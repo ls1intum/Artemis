@@ -110,6 +110,15 @@
                                         (structureRequested)="structureRequested.emit()"
                                     />
                                 }
+                                @case ('behavior') {
+                                    <jhi-sandbox-test-behavior
+                                        [behavior]="document.testBehavior"
+                                        [available]="behaviorAvailable()"
+                                        [frameworkVersion]="frameworkVersion()"
+                                        [disabled]="disabled()"
+                                        (behaviorChange)="onBehaviorChange(document, $event)"
+                                    />
+                                }
                                 @case ('yaml') {
                                     <ng-container [ngTemplateOutlet]="yaml" />
                                 }

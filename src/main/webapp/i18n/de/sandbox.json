@@ -140,6 +140,10 @@
                         "one": "1 deklarierte Testklasse",
                         "other": "{{ count }} deklarierte Testklassen"
                     },
+                    "behavior": {
+                        "one": "1 Einstellung zum Testverhalten",
+                        "other": "{{ count }} Einstellungen zum Testverhalten"
+                    },
                     "added": {
                         "one": "1 neue Sicherheitsrichtlinie",
                         "other": "{{ count }} neue Sicherheitsrichtlinien"
@@ -179,6 +183,7 @@
                     "tab": {
                         "access": "Erlaubte Zugriffe",
                         "tests": "Zugeordnete Tests",
+                        "behavior": "Testverhalten",
                         "yaml": "YAML"
                     },
                     "rename": "Umbenennen"
@@ -429,6 +434,71 @@
                     },
                     "declareClasses": "Testklassen deklarieren"
                 },
+                "behavior": {
+                    "unavailable": "Ares2 {{ version }} liest diese Einstellungen noch nicht, daher sind sie gesperrt. Sie werden verfügbar, sobald die Aufgabe eine Ares2-Version verwendet, die sie unterstützt.",
+                    "default": "Standard",
+                    "timeout": {
+                        "title": "Laufzeit jedes Testfalls begrenzen",
+                        "help": "Ares2 bricht einen Testfall ab, der länger als das Zeitlimit läuft, und wertet ihn als fehlgeschlagen.",
+                        "limit": "Zeitlimit",
+                        "limitUnit": "Einheit des Zeitlimits",
+                        "gracePeriod": "Nachfrist",
+                        "gracePeriodUnit": "Einheit der Nachfrist"
+                    },
+                    "output": {
+                        "title": "Konsolenausgabe in den Testergebnissen anzeigen",
+                        "help": "Text, den der Code auf der Konsole ausgibt, erscheint auch in der Build-Ausgabe. Ein Testfall, der mehr als das Limit ausgibt, schlägt fehl.",
+                        "maximumCharacters": "Maximale Anzahl ausgegebener Zeichen",
+                        "managedBy": "Konsolenein- und -ausgabe verwaltet von",
+                        "customManager": "Klasse der eigenen Verwaltung",
+                        "customManagerPlaceholder": "z. B. de.example.ConsoleManager"
+                    },
+                    "manager": {
+                        "IO_TESTER": "Ares2 (Standard)",
+                        "NONE": "Keine Verwaltung",
+                        "CUSTOM": "Eigene Klasse"
+                    },
+                    "feedback": {
+                        "title": "Unerwartete Exceptions durch eine feste Nachricht ersetzen",
+                        "help": "Studierende sehen die Nachricht statt der Exception eines fehlgeschlagenen Testfalls, außer der Test meldet die Exception als privilegiert.",
+                        "message": "Nachricht",
+                        "messagePlaceholder": "Test failed.",
+                        "violationLevel": "Detailgrad des Feedbacks zu Sicherheitsverstößen"
+                    },
+                    "level": {
+                        "DEBUG": "Debug",
+                        "HIGH": "Hoch (Standard)",
+                        "MEDIUM": "Mittel",
+                        "LOW": "Niedrig"
+                    },
+                    "visibility": {
+                        "title": "Testfälle bis zu einer Frist verbergen",
+                        "help": "Verborgene Testfälle laufen nicht vor der Frist; Studierende sehen nur, dass sie verborgen sind.",
+                        "deadline": "Frist",
+                        "extension": "Verlängerung der Frist",
+                        "extensionUnit": "Einheit der Verlängerung",
+                        "runBefore": "Verborgene Testfälle laufen auch vor",
+                        "zone": "Die Zeitangaben gelten in der Zeitzone {{ zone }}.",
+                        "hideOtherTests": "Alle Testfälle verbergen, die unten nicht aufgeführt sind",
+                        "hiddenTests": "Verborgene Tests",
+                        "publicTests": "Öffentliche Tests",
+                        "testsHint": "Eine Testklasse oder ein Testfall pro Zeile, z. B. de.example.SortingTest#testLargeInput."
+                    },
+                    "problem": {
+                        "customManager": "{{ policy }} verwendet eine eigene Konsolenverwaltung, ohne deren Klasse zu nennen.",
+                        "runBefore": "{{ policy }} führt verborgene Testfälle vor einem Zeitpunkt aus, der nicht vor der Frist liegt.",
+                        "network": "{{ policy }} hat Einstellungen zum Testverhalten. Dafür muss jeder Netzwerk-Endpunkt das Öffnen von Verbindungen, das Senden und das Empfangen erlauben."
+                    },
+                    "unit": {
+                        "NANOSECONDS": "Nanosekunden",
+                        "MICROSECONDS": "Mikrosekunden",
+                        "MILLISECONDS": "Millisekunden",
+                        "SECONDS": "Sekunden",
+                        "MINUTES": "Minuten",
+                        "HOURS": "Stunden",
+                        "DAYS": "Tage"
+                    }
+                },
                 "assign": {
                     "title": "Testfälle zuordnen",
                     "description": "Angehakte Testfälle werden von {{ file }} erfasst. Entferne den Haken, um einen Testfall für eine andere Richtlinie freizugeben; von einer anderen Richtlinie erfasste Testfälle sind gesperrt.",
@@ -534,6 +604,10 @@
                             "one": "1 deklarierte Testklasse geändert",
                             "other": "{{ count }} deklarierte Testklassen geändert"
                         },
+                        "behavior": {
+                            "one": "1 Einstellung zum Testverhalten geändert",
+                            "other": "{{ count }} Einstellungen zum Testverhalten geändert"
+                        },
                         "added": {
                             "one": "1 Sicherheitsrichtlinie hinzugefügt",
                             "other": "{{ count }} Sicherheitsrichtlinien hinzugefügt"
@@ -591,7 +665,7 @@
                     "rendering": "Die Richtlinie wird erzeugt…",
                     "source": "YAML-Quelltext",
                     "import": "YAML importieren",
-                    "importHelp": "Übernimmt die erlaubten Zugriffe und die deklarierten Hilfsklassen einer Richtliniendatei als ungespeicherte Änderungen. Name, zugeordnete Tests und überwachter Code bleiben.",
+                    "importHelp": "Übernimmt die erlaubten Zugriffe, das Testverhalten und die deklarierten Hilfsklassen einer Richtliniendatei als ungespeicherte Änderungen. Name, zugeordnete Tests und überwachter Code bleiben.",
                     "export": "YAML exportieren",
                     "imported": "{{ file }} wurde importiert. Prüfe die erlaubten Zugriffe und die deklarierten Testklassen und speichere dann die Änderungen.",
                     "importFailed": "{{ file }} konnte nicht importiert werden. Versuche es erneut.",

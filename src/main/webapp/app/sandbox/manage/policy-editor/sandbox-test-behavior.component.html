@@ -1,0 +1,242 @@
+@let prefix = 'artemisApp.sandbox.editor.behavior.';
+<div class="flex flex-col gap-5">
+    @if (!available()) {
+        <tumaet-ui-message severity="info" [icon]="faCircleInfo" data-testid="sandbox-behavior-unavailable">
+            <span class="text-sm">{{ prefix + 'unavailable' | artemisTranslate: { version: frameworkVersion() ?? '–' } }}</span>
+        </tumaet-ui-message>
+    }
+
+    <section class="flex flex-col gap-3" aria-labelledby="sandboxBehaviorTimeout">
+        <div class="flex items-center gap-3">
+            <tumaet-ui-toggle-switch
+                inputId="sandboxBehaviorTimeoutSwitch"
+                ariaLabelledBy="sandboxBehaviorTimeout"
+                [ngModel]="!!timeout()"
+                [disabled]="timeoutLocked()"
+                (changed)="setTimeoutEnabled($event)"
+                data-testid="sandbox-behavior-timeout"
+            />
+            <h3 id="sandboxBehaviorTimeout" class="m-0 text-sm font-semibold" [jhiTranslate]="prefix + 'timeout.title'"></h3>
+            <jhi-sandbox-help [text]="prefix + 'timeout.help' | artemisTranslate" />
+        </div>
+        @if (timeout()) {
+            <div class="grid grid-cols-[repeat(auto-fit,minmax(min(100%,18rem),1fr))] gap-3">
+                <ng-container [ngTemplateOutlet]="duration" [ngTemplateOutletContext]="{ field: 'limit', key: 'timeout.limit', locked: timeoutLocked() }" />
+                <ng-container [ngTemplateOutlet]="duration" [ngTemplateOutletContext]="{ field: 'gracePeriod', key: 'timeout.gracePeriod', locked: timeoutLocked() }" />
+            </div>
+        }
+    </section>
+
+    <section class="flex flex-col gap-3 border-0 border-t border-solid border-(--tumaet-ui-border-color) pt-5" aria-labelledby="sandboxBehaviorOutput">
+        <div class="flex items-center gap-3">
+            <tumaet-ui-toggle-switch
+                inputId="sandboxBehaviorOutputSwitch"
+                ariaLabelledBy="sandboxBehaviorOutput"
+                [ngModel]="!!output()?.mirrored"
+                [disabled]="outputLocked() || unmanaged()"
+                (changed)="patchOutput({ mirrored: $event || undefined })"
+                data-testid="sandbox-behavior-mirror"
+            />
+            <h3 id="sandboxBehaviorOutput" class="m-0 text-sm font-semibold" [jhiTranslate]="prefix + 'output.title'"></h3>
+            <jhi-sandbox-help [text]="prefix + 'output.help' | artemisTranslate" />
+        </div>
+        <div class="grid grid-cols-[repeat(auto-fit,minmax(min(100%,18rem),1fr))] gap-3">
+            <div class="flex flex-col gap-2">
+                <label class="text-sm font-semibold" for="sandboxBehaviorCharacters">{{ prefix + 'output.maximumCharacters' | artemisTranslate }}</label>
+                <input
+                    id="sandboxBehaviorCharacters"
+                    tumAetUiInputId="sandboxBehaviorCharacters"
+                    tumAetUiInput
+                    inputmode="numeric"
+                    [placeholder]="prefix + 'default' | artemisTranslate"
+                    [value]="output()?.maximumCharacters ?? ''"
+                    (change)="setMaximumCharacters($event)"
+                    [disabled]="outputLocked() || unmanaged()"
+                    data-testid="sandbox-behavior-characters"
+                />
+            </div>
+            <div class="flex flex-col gap-2">
+                <label class="text-sm font-semibold" for="sandboxBehaviorManager">{{ prefix + 'output.managedBy' | artemisTranslate }}</label>
+                <tumaet-ui-select
+                    inputId="sandboxBehaviorManager"
+                    [options]="managerOptions()"
+                    optionLabel="label"
+                    optionValue="value"
+                    [ngModel]="output()?.managedBy ?? defaultManager"
+                    [disabled]="outputLocked()"
+                    (selectionChange)="setManager($event)"
+                    data-testid="sandbox-behavior-manager"
+                />
+            </div>
+            @if (custom()) {
+                <div class="flex flex-col gap-2">
+                    <label class="text-sm font-semibold" for="sandboxBehaviorCustomManager">{{ prefix + 'output.customManager' | artemisTranslate }}</label>
+                    <input
+                        id="sandboxBehaviorCustomManager"
+                        tumAetUiInputId="sandboxBehaviorCustomManager"
+                        tumAetUiInput
+                        class="font-mono"
+                        [placeholder]="prefix + 'output.customManagerPlaceholder' | artemisTranslate"
+                        [value]="output()?.customManager ?? ''"
+                        (change)="patchOutput({ customManager: textOf($event) })"
+                        [disabled]="outputLocked()"
+                        data-testid="sandbox-behavior-custom-manager"
+                    />
+                </div>
+            }
+        </div>
+    </section>
+
+    <section class="flex flex-col gap-3 border-0 border-t border-solid border-(--tumaet-ui-border-color) pt-5" aria-labelledby="sandboxBehaviorFeedback">
+        <div class="flex items-center gap-3">
+            <tumaet-ui-toggle-switch
+                inputId="sandboxBehaviorFeedbackSwitch"
+                ariaLabelledBy="sandboxBehaviorFeedback"
+                [ngModel]="!!feedback()?.privilegedOnly"
+                [disabled]="feedbackLocked()"
+                (changed)="setPrivilegedOnly($event)"
+                data-testid="sandbox-behavior-privileged"
+            />
+            <h3 id="sandboxBehaviorFeedback" class="m-0 text-sm font-semibold" [jhiTranslate]="prefix + 'feedback.title'"></h3>
+            <jhi-sandbox-help [text]="prefix + 'feedback.help' | artemisTranslate" />
+        </div>
+        <div class="grid grid-cols-[repeat(auto-fit,minmax(min(100%,18rem),1fr))] gap-3">
+            @if (feedback()?.privilegedOnly || feedback()?.message) {
+                <div class="flex flex-col gap-2">
+                    <label class="text-sm font-semibold" for="sandboxBehaviorMessage">{{ prefix + 'feedback.message' | artemisTranslate }}</label>
+                    <input
+                        id="sandboxBehaviorMessage"
+                        tumAetUiInputId="sandboxBehaviorMessage"
+                        tumAetUiInput
+                        [placeholder]="prefix + 'feedback.messagePlaceholder' | artemisTranslate"
+                        [value]="feedback()?.message ?? ''"
+                        (change)="patchFeedback({ message: textOf($event) })"
+                        [disabled]="feedbackLocked()"
+                        data-testid="sandbox-behavior-message"
+                    />
+                </div>
+            }
+            <div class="flex flex-col gap-2">
+                <label class="text-sm font-semibold" for="sandboxBehaviorLevel">{{ prefix + 'feedback.violationLevel' | artemisTranslate }}</label>
+                <tumaet-ui-select
+                    inputId="sandboxBehaviorLevel"
+                    [options]="levelOptions()"
+                    optionLabel="label"
+                    optionValue="value"
+                    [ngModel]="feedback()?.violationLevel ?? defaultLevel"
+                    [disabled]="feedbackLocked()"
+                    (selectionChange)="setLevel($event)"
+                    data-testid="sandbox-behavior-level"
+                />
+            </div>
+        </div>
+    </section>
+
+    <section class="flex flex-col gap-3 border-0 border-t border-solid border-(--tumaet-ui-border-color) pt-5" aria-labelledby="sandboxBehaviorVisibility">
+        <div class="flex items-center gap-3">
+            <tumaet-ui-toggle-switch
+                inputId="sandboxBehaviorVisibilitySwitch"
+                ariaLabelledBy="sandboxBehaviorVisibility"
+                [ngModel]="!!visibility()"
+                [disabled]="visibilityLocked()"
+                (changed)="setHidden($event)"
+                data-testid="sandbox-behavior-hide"
+            />
+            <h3 id="sandboxBehaviorVisibility" class="m-0 text-sm font-semibold" [jhiTranslate]="prefix + 'visibility.title'"></h3>
+            <jhi-sandbox-help [text]="prefix + 'visibility.help' | artemisTranslate" />
+        </div>
+        @if (visibility(); as hidden) {
+            <div class="grid grid-cols-[repeat(auto-fit,minmax(min(100%,18rem),1fr))] gap-3">
+                <div class="flex flex-col gap-2">
+                    <label class="text-sm font-semibold" for="sandboxBehaviorDeadline">{{ prefix + 'visibility.deadline' | artemisTranslate }}</label>
+                    <input
+                        id="sandboxBehaviorDeadline"
+                        tumAetUiInputId="sandboxBehaviorDeadline"
+                        tumAetUiInput
+                        type="datetime-local"
+                        [value]="deadline().local"
+                        (change)="setDate('deadline', $event)"
+                        [disabled]="visibilityLocked()"
+                        data-testid="sandbox-behavior-deadline"
+                    />
+                </div>
+                <ng-container [ngTemplateOutlet]="duration" [ngTemplateOutletContext]="{ field: 'extension', key: 'visibility.extension', locked: visibilityLocked() }" />
+                <div class="flex flex-col gap-2">
+                    <label class="text-sm font-semibold" for="sandboxBehaviorRunBefore">{{ prefix + 'visibility.runBefore' | artemisTranslate }}</label>
+                    <input
+                        id="sandboxBehaviorRunBefore"
+                        tumAetUiInputId="sandboxBehaviorRunBefore"
+                        tumAetUiInput
+                        type="datetime-local"
+                        [value]="runBefore().local"
+                        (change)="setDate('runBefore', $event)"
+                        [disabled]="visibilityLocked()"
+                        data-testid="sandbox-behavior-run-before"
+                    />
+                </div>
+            </div>
+            <p class="text-muted-color m-0 text-xs">{{ prefix + 'visibility.zone' | artemisTranslate: { zone: zone() } }}</p>
+            <div class="flex items-center gap-3">
+                <tumaet-ui-toggle-switch
+                    inputId="sandboxBehaviorOthersSwitch"
+                    ariaLabelledBy="sandboxBehaviorOthers"
+                    [ngModel]="!!hidden.hideOtherTests"
+                    [disabled]="visibilityLocked()"
+                    (changed)="patchVisibility({ hideOtherTests: $event })"
+                    data-testid="sandbox-behavior-hide-others"
+                />
+                <span id="sandboxBehaviorOthers" class="text-sm" [jhiTranslate]="prefix + 'visibility.hideOtherTests'"></span>
+            </div>
+            <div class="grid grid-cols-[repeat(auto-fit,minmax(min(100%,18rem),1fr))] gap-3">
+                @for (field of TEST_LISTS; track field) {
+                    <div class="flex flex-col gap-2">
+                        <label class="text-sm font-semibold" [for]="'sandboxBehavior-' + field">{{ prefix + 'visibility.' + field | artemisTranslate }}</label>
+                        <textarea
+                            [id]="'sandboxBehavior-' + field"
+                            [tumAetUiInputId]="'sandboxBehavior-' + field"
+                            tumAetUiTextarea
+                            class="font-mono"
+                            rows="3"
+                            [value]="(hidden[field] ?? []).join('\n')"
+                            (change)="setTests(field, $event)"
+                            [disabled]="visibilityLocked()"
+                            [attr.data-testid]="'sandbox-behavior-' + field"
+                        ></textarea>
+                    </div>
+                }
+            </div>
+            <p class="text-muted-color m-0 text-xs" [jhiTranslate]="prefix + 'visibility.testsHint'"></p>
+        }
+    </section>
+</div>
+
+<ng-template #duration let-field="field" let-key="key" let-locked="locked">
+    <div class="flex flex-col gap-2">
+        <label class="text-sm font-semibold" [for]="'sandboxBehavior-' + field">{{ prefix + key | artemisTranslate }}</label>
+        <div class="flex items-center gap-2">
+            <input
+                [id]="'sandboxBehavior-' + field"
+                [tumAetUiInputId]="'sandboxBehavior-' + field"
+                tumAetUiInput
+                class="min-w-0 flex-1"
+                inputmode="numeric"
+                [value]="durationOf(field).amount"
+                (change)="setAmount(field, $event)"
+                [disabled]="locked"
+                [attr.data-testid]="'sandbox-behavior-' + field"
+            />
+            <tumaet-ui-select
+                class="min-w-40"
+                [inputId]="'sandboxBehaviorUnit-' + field"
+                [ariaLabel]="prefix + key + 'Unit' | artemisTranslate"
+                [options]="unitOptions()"
+                optionLabel="label"
+                optionValue="value"
+                [ngModel]="durationOf(field).unit"
+                [disabled]="locked"
+                (selectionChange)="setUnit(field, $event)"
+                [attr.data-testid]="'sandbox-behavior-unit-' + field"
+            />
+        </div>
+    </div>
+</ng-template>

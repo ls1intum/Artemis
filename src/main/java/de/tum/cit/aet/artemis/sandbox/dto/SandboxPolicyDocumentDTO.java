@@ -10,8 +10,8 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
- * The content of an Ares policy file as the policy editor edits it. The components follow the fields of the policy file that Ares 2.2.1 reads, see
- * {@code sandbox/ares-compatibility.yml}.
+ * The content of an Ares policy file as the policy editor edits it. The components follow the fields of the policy file, see
+ * {@code sandbox/ares-compatibility.yml} for the ones each Ares release reads.
  *
  * @param policyPath            the path of the policy file relative to the root of the tests repository
  * @param languageConfiguration {@code theFollowingProgrammingLanguageConfigurationIsUsed}
@@ -25,11 +25,12 @@ import io.swagger.v3.oas.annotations.media.Schema;
  * @param packages              {@code regardingPackageImports}
  * @param timeouts              {@code regardingTimeouts}, which the editor keeps but does not offer; each a decimal number of milliseconds as text, because a
  *                                  value up to {@link Long#MAX_VALUE} does not fit into a JavaScript number and would change on the way through the client
+ * @param testBehavior          {@code theFollowingTestBehaviorIsConfigured}; absent if the policy configures none
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
 public record SandboxPolicyDocumentDTO(String policyPath, String languageConfiguration, @Nullable String supervisedPackage, @Nullable String mainClass, List<String> testClasses,
         List<FilePermissionDTO> files, List<NetworkPermissionDTO> network, List<CommandPermissionDTO> commands, List<ThreadPermissionDTO> threads,
-        List<PackagePermissionDTO> packages, List<String> timeouts) {
+        List<PackagePermissionDTO> packages, List<String> timeouts, @Nullable SandboxTestBehaviorDTO testBehavior) {
 
     /**
      * Replaces lists that the client omitted, because they are empty, by empty lists.

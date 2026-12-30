@@ -305,7 +305,7 @@ While the sandbox is **Active**, the page lists every policy file that an active
 refers to; a policy file that no test refers to is not shown. You decide which resources the student code may access
 and which test cases run under which policy, without editing YAML or annotations.
 
-Choose a policy in the list to see its name, its file, the supervised code it applies to and three tabs:
+Choose a policy in the list to see its name, its file, the supervised code it applies to and four tabs:
 
 - **Allowed Access** has a filter for each kind of resource: **Files**, **Network**, **Commands**, **Threads** and
   **Imports**. Each row permits exactly one path, endpoint, command,
@@ -319,12 +319,17 @@ Choose a policy in the list to see its name, its file, the supervised code it ap
   of another policy are locked. Test methods that share a name, and test methods a class inherits, always use the
   policy of their class, so you select them together. **Declare Test Classes** declares helper classes of your tests
   that contain no test cases, so that Ares does not treat them as student code.
+- **Test Behavior** configures how the test cases of the policy run: their time limit and grace period, their console
+  output, what students see when a test case fails, and which test cases stay hidden until a deadline. Ares 2.2.2 and
+  older versions do not read these settings, so the tab is locked while the exercise pins such a version. Settings that
+  the policy already has can still be changed and removed. A policy with these settings uses format version 2, in which
+  a network endpoint always permits opening connections, sending and receiving.
 - **YAML** shows the file of the policy, as saved and with your unsaved changes. The keys are the names the
   [Ares 2 policy reference](https://ls1intum.github.io/Ares2/instructor/policy-reference) uses, so you can relate the
   editor to it. **Export YAML** downloads the file with your unsaved changes. **Import YAML** takes the allowed
-  accesses and the helper classes from a policy file on your computer; the name, the assigned test cases, the build tool
-  and the supervised code of the policy stay as they are. The import is an unsaved change like any other, so you
-  can review it before you save.
+  accesses, the test behavior and the helper classes from a policy file on your computer; the name, the assigned test
+  cases, the build tool and the supervised code of the policy stay as they are. The import is an unsaved change like
+  any other, so you can review it before you save.
 
 The name of a policy determines its file name, for example `StressTests.yaml` for **Stress Tests**.
 **Rename** changes both.

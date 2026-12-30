@@ -260,6 +260,7 @@ describe('sandbox-policy-editor.util', () => {
             supervisedPackage: 'de.other',
             testClasses: ['de.example.SortingTest', 'de.example.Helper', 'de.example.MathTest#adds'],
             packages: [{ packageName: 'java.util' }],
+            testBehavior: { timeout: { limit: '2 SECONDS' } },
         });
 
         expect(imported.working).toEqual({
@@ -272,10 +273,11 @@ describe('sandbox-policy-editor.util', () => {
             commands: [],
             threads: [],
             packages: [{ packageName: 'java.util' }],
+            testBehavior: { timeout: { limit: '2 SECONDS' } },
         });
         expect(imported.tests).toEqual(['de.example.SortingTest']);
         expect(imported.extraClasses).toEqual(['de.example.Helper']);
         // One package was replaced by another, and one helper by another.
-        expect(summarizeChanges(imported)).toMatchObject({ restrictions: 2, testClasses: 2, testCases: 0 });
+        expect(summarizeChanges(imported)).toMatchObject({ restrictions: 2, testClasses: 2, testCases: 0, behavior: 1 });
     });
 });

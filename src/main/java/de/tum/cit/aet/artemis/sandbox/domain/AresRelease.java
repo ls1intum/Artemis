@@ -15,11 +15,25 @@ import java.util.Set;
  */
 public record AresRelease(String aresVersion, int minimumFormatVersion, int maximumFormatVersion, Set<String> fields, List<String> upgradeNotes) {
 
+    private static final String TEST_BEHAVIOR = "regardingTheSupervisedCode.theFollowingTestBehaviorIsConfigured.";
+
+    /** The categories of test behavior settings that the policy editor offers. */
+    private static final Set<String> TEST_BEHAVIOR_CATEGORIES = Set.of(TEST_BEHAVIOR + "regardingTheStrictTimeoutForTheTestCases",
+            TEST_BEHAVIOR + "regardingTheOutputOfTheTestCases", TEST_BEHAVIOR + "regardingTheFailureFeedbackForTheTestCases",
+            TEST_BEHAVIOR + "regardingTheVisibilityAndScheduleOfTheTestCases");
+
     /**
      * @return whether the manifest states which format versions and fields the release accepts; a release without them cannot be checked, like one the
      *         manifest does not list
      */
     public boolean checkable() {
         return !fields.isEmpty();
+    }
+
+    /**
+     * @return whether the release reads every category of test behavior settings, which only policy format 2 has
+     */
+    public boolean acceptsTestBehavior() {
+        return maximumFormatVersion >= 2 && fields.containsAll(TEST_BEHAVIOR_CATEGORIES);
     }
 }

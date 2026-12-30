@@ -66,6 +66,7 @@ import {
 import { SandboxPolicyPanelComponent } from 'app/sandbox/manage/policy-editor/sandbox-policy-panel.component';
 import { AssignmentChange, ReviewAssignmentsState, SandboxReviewDialogComponent } from 'app/sandbox/manage/policy-editor/sandbox-review-dialog.component';
 import { SandboxScanDialogComponent } from 'app/sandbox/manage/policy-editor/sandbox-scan-dialog.component';
+import { behaviorProblems } from 'app/sandbox/manage/policy-editor/sandbox-test-behavior.util';
 
 const PREFIX = 'artemisApp.sandbox.editor';
 
@@ -94,6 +95,8 @@ interface ChangeParts {
     /** Test case assignments added or removed, including those of deleted policies. */
     testCases: number;
     testClasses: number;
+    /** Test behavior settings added, changed or removed. */
+    behavior: number;
     /** New policies. */
     added: number;
     /** Deleted committed policies. */
@@ -103,7 +106,7 @@ interface ChangeParts {
     total: number;
 }
 
-const CHANGE_KINDS: readonly (keyof ChangeParts)[] = ['restrictions', 'testCases', 'testClasses', 'added', 'deleted', 'renamed'];
+const CHANGE_KINDS: readonly (keyof ChangeParts)[] = ['restrictions', 'testCases', 'testClasses', 'behavior', 'added', 'deleted', 'renamed'];
 
 /**
  * The policy editor of the sandbox card (Objective 2): the list of the security policies of the exercise, and next to it which resources the selected one
@@ -280,11 +283,12 @@ export class SandboxPolicyEditorComponent {
     protected readonly noChanges: PolicyChangeSummary = summarizeChanges(editorPolicyOf({ policyPath: '' }));
 
     readonly changeParts = computed<ChangeParts>(() => {
-        const parts: ChangeParts = { restrictions: 0, testCases: 0, testClasses: 0, added: 0, deleted: 0, renamed: 0, total: 0 };
+        const parts: ChangeParts = { restrictions: 0, testCases: 0, testClasses: 0, behavior: 0, added: 0, deleted: 0, renamed: 0, total: 0 };
         this.summaries().forEach((summary) => {
             parts.restrictions += summary.restrictions;
             parts.testCases += summary.testCases;
             parts.testClasses += summary.testClasses;
+            parts.behavior += summary.behavior;
             parts.added += summary.isNew ? 1 : 0;
             parts.renamed += summary.renamed;
             parts.total += summary.total;
@@ -376,6 +380,12 @@ export class SandboxPolicyEditorComponent {
             if (!policy.name.trim() || !path) {
                 problems.push(this.translateService.instant(`${PREFIX}.problem.nameRequired`));
                 continue;
+            }
+            behaviorProblems(policy.working.testBehavior).forEach((problem) =>
+                problems.push(this.translateService.instant(`${PREFIX}.behavior.problem.${problem}`, { policy: policy.name })),
+            );
+            if (policy.working.testBehavior && policy.working.network?.some((endpoint) => !endpoint.open || !endpoint.send || !endpoint.receive)) {
+                problems.push(this.translateService.instant(`${PREFIX}.behavior.problem.network`, { policy: policy.name }));
             }
             // Like the server, only a policy the save writes must be used by a test, unless no test used it before and it keeps its file: a class annotation
             // may still name it while every test case of the class overrides it.

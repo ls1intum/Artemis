@@ -28,6 +28,7 @@ import de.tum.cit.aet.artemis.sandbox.dto.SandboxPolicyDocumentDTO.FilePermissio
 import de.tum.cit.aet.artemis.sandbox.dto.SandboxPolicyDocumentDTO.NetworkPermissionDTO;
 import de.tum.cit.aet.artemis.sandbox.dto.SandboxPolicyDocumentDTO.PackagePermissionDTO;
 import de.tum.cit.aet.artemis.sandbox.dto.SandboxPolicyDocumentDTO.ThreadPermissionDTO;
+import de.tum.cit.aet.artemis.sandbox.dto.SandboxTestBehaviorDTO;
 
 /**
  * Converts an Ares policy file into the {@link SandboxPolicyDocumentDTO} the policy editor edits, and renders such a document back into a policy file.
@@ -70,8 +71,6 @@ public final class PolicyDocuments {
     private static final String TEST_CLASSES_KEY = "theFollowingClassesAreTestClasses";
 
     private static final String RESOURCES_KEY = "theFollowingResourceAccessesArePermitted";
-
-    private static final String BEHAVIOR_KEY = "theFollowingTestBehaviorIsConfigured";
 
     private static final String FILES_KEY = "regardingFileSystemInteractions";
 
@@ -179,7 +178,7 @@ public final class PolicyDocuments {
     public static Optional<SandboxPolicyDocumentDTO> newPolicyTemplate(BuildFiles buildFiles, @Nullable String packageName) {
         return TestRepositoryFiles.detectBuildTool(buildFiles.gradleBuild(), buildFiles.mavenPom())
                 .map(buildTool -> new SandboxPolicyDocumentDTO("", buildTool.aresLanguageConfiguration(), packageName == null || packageName.isBlank() ? null : packageName, null,
-                        List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of()));
+                        List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), null));
     }
 
     /**
@@ -239,18 +238,20 @@ public final class PolicyDocuments {
     private static Optional<SandboxPolicyDocumentDTO> toDocument(String policyPath, Object tree) {
         try {
             Map<?, ?> root = mapping(tree, Set.of(VERSION_KEY, SUPERVISED_CODE_KEY));
-            if (!BigInteger.ONE.equals(root.get(VERSION_KEY))) {
+            Map<?, ?> code = mapping(root.get(SUPERVISED_CODE_KEY),
+                    Set.of(LANGUAGE_KEY, PACKAGE_KEY, MAIN_CLASS_KEY, TEST_CLASSES_KEY, RESOURCES_KEY, PolicyTestBehavior.BEHAVIOR_KEY));
+            Map<?, ?> resources = mapping(code.get(RESOURCES_KEY), Set.of(FILES_KEY, NETWORK_KEY, COMMANDS_KEY, THREADS_KEY, PACKAGES_KEY, TIMEOUTS_KEY));
+            SandboxTestBehaviorDTO testBehavior = PolicyTestBehavior.read(code.get(PolicyTestBehavior.BEHAVIOR_KEY));
+            // The rendering writes the format version that the test behavior needs, so a file of the other version would change.
+            if (!formatVersion(testBehavior != null).equals(root.get(VERSION_KEY))) {
                 return Optional.empty();
             }
-            Map<?, ?> code = mapping(root.get(SUPERVISED_CODE_KEY), Set.of(LANGUAGE_KEY, PACKAGE_KEY, MAIN_CLASS_KEY, TEST_CLASSES_KEY, RESOURCES_KEY, BEHAVIOR_KEY));
-            Map<?, ?> resources = mapping(code.get(RESOURCES_KEY), Set.of(FILES_KEY, NETWORK_KEY, COMMANDS_KEY, THREADS_KEY, PACKAGES_KEY, TIMEOUTS_KEY));
-            requireNoTestBehavior(code.get(BEHAVIOR_KEY));
             return Optional.of(new SandboxPolicyDocumentDTO(policyPath, text(code.get(LANGUAGE_KEY)), optionalText(code.get(PACKAGE_KEY)), optionalText(code.get(MAIN_CLASS_KEY)),
                     texts(code.get(TEST_CLASSES_KEY)), entries(resources.get(FILES_KEY), PolicyDocuments::filePermission),
-                    entries(resources.get(NETWORK_KEY), PolicyDocuments::networkPermission), entries(resources.get(COMMANDS_KEY), PolicyDocuments::commandPermission),
-                    entries(resources.get(THREADS_KEY), PolicyDocuments::threadPermission),
+                    entries(resources.get(NETWORK_KEY), testBehavior == null ? PolicyDocuments::networkPermission : PolicyDocuments::networkConnection),
+                    entries(resources.get(COMMANDS_KEY), PolicyDocuments::commandPermission), entries(resources.get(THREADS_KEY), PolicyDocuments::threadPermission),
                     entries(resources.get(PACKAGES_KEY), entry -> new PackagePermissionDTO(text(mapping(entry, Set.of(PACKAGE_IMPORT_KEY)).get(PACKAGE_IMPORT_KEY)))),
-                    entries(resources.get(TIMEOUTS_KEY), entry -> integer(mapping(entry, Set.of(TIMEOUT_KEY)).get(TIMEOUT_KEY), MAX_LONG).toString())));
+                    entries(resources.get(TIMEOUTS_KEY), entry -> integer(mapping(entry, Set.of(TIMEOUT_KEY)).get(TIMEOUT_KEY), MAX_LONG).toString()), testBehavior));
         }
         catch (UnsupportedContentException _) {
             return Optional.empty();
@@ -269,6 +270,12 @@ public final class PolicyDocuments {
                 flag(permission.get(SEND_KEY)), flag(permission.get(RECEIVE_KEY)));
     }
 
+    /** An endpoint of format version 2, which has no flags: the code may connect to it, send to it and receive from it. */
+    private static NetworkPermissionDTO networkConnection(Object entry) {
+        Map<?, ?> permission = mapping(entry, Set.of(HOST_KEY, PORT_KEY));
+        return new NetworkPermissionDTO(text(permission.get(HOST_KEY)), integer(permission.get(PORT_KEY), MAX_PORT).intValue(), true, true, true);
+    }
+
     private static CommandPermissionDTO commandPermission(Object entry) {
         Map<?, ?> permission = mapping(entry, Set.of(COMMAND_KEY, ARGUMENTS_KEY));
         return new CommandPermissionDTO(text(permission.get(COMMAND_KEY)), texts(permission.get(ARGUMENTS_KEY)));
@@ -279,54 +286,49 @@ public final class PolicyDocuments {
         return new ThreadPermissionDTO(text(permission.get(THREAD_CLASS_KEY)), integer(permission.get(THREAD_COUNT_KEY), MAX_INT).intValue());
     }
 
-    /**
-     * Ares 2.2.1 accepts only the empty section {@code theFollowingTestBehaviorIsConfigured}, see {@code sandbox/ares-compatibility.yml}, so the editor offers
-     * no test behavior; a policy that configures some is kept read-only, because rewriting it would drop the settings.
-     */
-    private static void requireNoTestBehavior(@Nullable Object value) {
-        if (value != null && !(value instanceof Map<?, ?> behavior && behavior.isEmpty())) {
-            throw new UnsupportedContentException();
-        }
+    /** Only format version 2 has test behavior settings. A policy without them stays in version 1, which every supported Ares release reads. */
+    private static BigInteger formatVersion(boolean withTestBehavior) {
+        return withTestBehavior ? BigInteger.TWO : BigInteger.ONE;
     }
 
     /** Thrown while converting a tree that uses a field or value the editor cannot represent. */
-    private static final class UnsupportedContentException extends RuntimeException {
+    static final class UnsupportedContentException extends RuntimeException {
 
-        private UnsupportedContentException() {
+        UnsupportedContentException() {
             super(null, null, false, false);
         }
     }
 
-    private static Map<?, ?> mapping(@Nullable Object value, Set<String> allowedKeys) {
+    static Map<?, ?> mapping(@Nullable Object value, Set<String> allowedKeys) {
         if (!(value instanceof Map<?, ?> mapping) || !allowedKeys.containsAll(mapping.keySet())) {
             throw new UnsupportedContentException();
         }
         return mapping;
     }
 
-    private static String text(@Nullable Object value) {
+    static String text(@Nullable Object value) {
         if (!(value instanceof String text)) {
             throw new UnsupportedContentException();
         }
         return text;
     }
 
-    private static @Nullable String optionalText(@Nullable Object value) {
+    static @Nullable String optionalText(@Nullable Object value) {
         return value == null ? null : text(value);
     }
 
-    private static List<String> texts(@Nullable Object value) {
+    static List<String> texts(@Nullable Object value) {
         return entries(value, PolicyDocuments::text);
     }
 
-    private static boolean flag(@Nullable Object value) {
+    static boolean flag(@Nullable Object value) {
         if (!(value instanceof Boolean flag)) {
             throw new UnsupportedContentException();
         }
         return flag;
     }
 
-    private static BigInteger integer(@Nullable Object value, BigInteger maximum) {
+    static BigInteger integer(@Nullable Object value, BigInteger maximum) {
         if (!(value instanceof BigInteger integer) || integer.signum() < 0 || integer.compareTo(maximum) > 0) {
             throw new UnsupportedContentException();
         }
@@ -371,8 +373,10 @@ public final class PolicyDocuments {
     }
 
     private static String renderWithoutComments(SandboxPolicyDocumentDTO document) {
+        String testBehavior = PolicyTestBehavior.render(document.testBehavior(), INDENT);
+        boolean withFlags = testBehavior.isEmpty();
         StringBuilder yaml = new StringBuilder();
-        yaml.append(VERSION_KEY).append(": 1\n");
+        yaml.append(VERSION_KEY).append(": ").append(formatVersion(!testBehavior.isEmpty())).append('\n');
         yaml.append(SUPERVISED_CODE_KEY).append(":\n");
         String code = INDENT;
         yaml.append(code).append(LANGUAGE_KEY).append(": ").append(document.languageConfiguration()).append('\n');
@@ -390,16 +394,18 @@ public final class PolicyDocuments {
                         + flags(indent + INDENT,
                                 Map.of(READ_KEY, file.read(), OVERWRITE_KEY, file.overwrite(), CREATE_KEY, file.create(), EXECUTE_KEY, file.execute(), DELETE_KEY, file.delete()),
                                 READ_KEY, OVERWRITE_KEY, CREATE_KEY, EXECUTE_KEY, DELETE_KEY));
-        appendList(yaml, resources, NETWORK_KEY, document.network(),
-                (endpoint, indent) -> indent + "- " + HOST_KEY + ": " + quote(endpoint.host()) + "\n" + indent + INDENT + PORT_KEY + ": " + endpoint.port() + "\n"
-                        + flags(indent + INDENT, Map.of(OPEN_KEY, endpoint.open(), SEND_KEY, endpoint.send(), RECEIVE_KEY, endpoint.receive()), OPEN_KEY, SEND_KEY, RECEIVE_KEY));
+        appendList(yaml, resources, NETWORK_KEY, document.network(), (endpoint, indent) -> indent + "- " + HOST_KEY + ": " + quote(endpoint.host()) + "\n" + indent + INDENT
+                + PORT_KEY + ": " + endpoint.port() + "\n"
+                + (withFlags
+                        ? flags(indent + INDENT, Map.of(OPEN_KEY, endpoint.open(), SEND_KEY, endpoint.send(), RECEIVE_KEY, endpoint.receive()), OPEN_KEY, SEND_KEY, RECEIVE_KEY)
+                        : ""));
         appendList(yaml, resources, COMMANDS_KEY, document.commands(), (command, indent) -> indent + "- " + COMMAND_KEY + ": " + quote(command.command()) + "\n" + indent + INDENT
                 + ARGUMENTS_KEY + ": [" + command.arguments().stream().map(PolicyDocuments::quote).collect(Collectors.joining(", ")) + "]\n");
         appendList(yaml, resources, THREADS_KEY, document.threads(), (thread, indent) -> indent + "- " + THREAD_COUNT_KEY + ": " + thread.maxThreads() + "\n" + indent + INDENT
                 + THREAD_CLASS_KEY + ": " + quote(thread.threadClass()) + "\n");
         appendList(yaml, resources, PACKAGES_KEY, document.packages(), (permission, indent) -> indent + "- " + PACKAGE_IMPORT_KEY + ": " + quote(permission.packageName()) + "\n");
         appendList(yaml, resources, TIMEOUTS_KEY, document.timeouts(), (timeout, indent) -> indent + "- " + TIMEOUT_KEY + ": " + timeout + "\n");
-        return yaml.toString();
+        return yaml.append(testBehavior).toString();
     }
 
     /** Renders one list entry, starting at the given indentation and ending with a line break. */
@@ -522,6 +528,13 @@ public final class PolicyDocuments {
         }
         if (!document.timeouts().stream().allMatch(PolicyDocuments::isTimeout)) {
             problems.add("A timeout must be a positive whole number of at most " + Long.MAX_VALUE + ".");
+        }
+        if (document.testBehavior() != null) {
+            PolicyTestBehavior.validate(document.testBehavior(), problems);
+            if (!document.network().stream().allMatch(endpoint -> endpoint.open() && endpoint.send() && endpoint.receive())) {
+                // Format version 2 would permit all three, so writing the endpoint would widen what the student code may do.
+                problems.add("With test behavior settings, every network endpoint must permit opening connections, sending and receiving.");
+            }
         }
         if (listsAResourceTwice(document)) {
             problems.add("A resource is listed more than once; the editor could not tell the entries apart afterwards.");

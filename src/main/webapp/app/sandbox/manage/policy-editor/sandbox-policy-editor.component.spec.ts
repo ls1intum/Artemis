@@ -306,7 +306,7 @@ describe('SandboxPolicyEditorComponent', () => {
 
         expect(comp.problems()).toEqual([]);
         // The new policy starts with the two resource accesses of the first one, and the deleted policy releases its test class.
-        expect(comp.changeParts()).toEqual({ restrictions: 3, testCases: 3, testClasses: 0, added: 1, deleted: 1, renamed: 0, total: 8 });
+        expect(comp.changeParts()).toEqual({ restrictions: 3, testCases: 3, testClasses: 0, behavior: 0, added: 1, deleted: 1, renamed: 0, total: 8 });
         save();
 
         const change = sent();
@@ -389,8 +389,16 @@ describe('SandboxPolicyEditorComponent', () => {
         expect(comp.problems()).toEqual(['artemisApp.sandbox.editor.problem.noTests']);
         handlers.onPolicyChange({ ...withAssignment(added, ['de.example.MergeTest'], []), name: ' ' });
         expect(comp.problems()).toEqual(['artemisApp.sandbox.editor.problem.nameRequired']);
+        // The format of a policy with test behavior settings permits all three actions of an endpoint, so one that permits fewer cannot be kept.
+        const working = {
+            ...comp.policies()[1].working!,
+            network: [{ host: 'localhost', port: 80, open: true, send: false, receive: false }],
+            testBehavior: { output: { managedBy: 'CUSTOM' as const } },
+        };
+        handlers.onPolicyChange({ ...comp.policies()[1], name: 'Stress Tests', working });
+        expect(comp.problems()).toEqual(['artemisApp.sandbox.editor.behavior.problem.customManager', 'artemisApp.sandbox.editor.behavior.problem.network']);
         // Two policies that would be saved to the same file.
-        handlers.onPolicyChange({ ...comp.policies()[1], name: 'Security Policy' });
+        handlers.onPolicyChange({ ...comp.policies()[1], name: 'Security Policy', working: added.working });
         expect(comp.problems()).toEqual(['artemisApp.sandbox.editor.problem.sameFile']);
 
         save();

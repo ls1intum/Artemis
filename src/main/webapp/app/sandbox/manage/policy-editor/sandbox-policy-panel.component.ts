@@ -13,20 +13,22 @@ import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { cloneWith } from 'app/foundation/util/deep-clone.util';
+import { SandboxTestBehavior } from 'app/openapi/model/sandbox-test-behavior';
 import { SandboxTestStructure } from 'app/openapi/model/sandbox-test-structure';
 import { SandboxHelpComponent } from 'app/sandbox/manage/policy-editor/sandbox-help.component';
 import { PolicyDocument } from 'app/sandbox/manage/policy-editor/sandbox-policy-editor.model';
 import { SandboxPolicyYamlComponent } from 'app/sandbox/manage/policy-editor/sandbox-policy-yaml.component';
 import { SandboxResourceAccessComponent } from 'app/sandbox/manage/policy-editor/sandbox-resource-access.component';
+import { SandboxTestBehaviorComponent } from 'app/sandbox/manage/policy-editor/sandbox-test-behavior.component';
 import { SandboxTestCasesComponent } from 'app/sandbox/manage/policy-editor/sandbox-test-cases.component';
 import { EditorPolicy, PolicyChangeSummary, fileNameOf, withAssignment, withImported } from 'app/sandbox/manage/policy-editor/sandbox-policy-editor.util';
 
-const TABS = ['access', 'tests', 'yaml'] as const;
+const TABS = ['access', 'tests', 'behavior', 'yaml'] as const;
 type PolicyTab = (typeof TABS)[number];
 
 /**
- * The selected security policy of the policy editor: its name, file and supervised code, and the tabs for the resources it permits, the tests assigned to it
- * and its YAML file. A policy the editor cannot keep completely is shown read-only, with its file only.
+ * The selected security policy of the policy editor: its name, file and supervised code, and the tabs for the resources it permits, the tests assigned to it,
+ * how those tests behave, and its YAML file. A policy the editor cannot keep completely is shown read-only, with its file only.
  */
 @Component({
     selector: 'jhi-sandbox-policy-panel',
@@ -49,6 +51,7 @@ type PolicyTab = (typeof TABS)[number];
         SandboxHelpComponent,
         SandboxPolicyYamlComponent,
         SandboxResourceAccessComponent,
+        SandboxTestBehaviorComponent,
         SandboxTestCasesComponent,
     ],
 })
@@ -68,6 +71,9 @@ export class SandboxPolicyPanelComponent {
     /** The label of the policy that captures each test of the other policies. */
     readonly otherTests = input<Map<string, string>>(new Map());
     readonly disabled = input(false);
+    /** Whether the pinned Ares version reads test behavior settings. */
+    readonly behaviorAvailable = input(false);
+    readonly frameworkVersion = input<string | undefined>(undefined);
     /** The short hash of the commit the policy was loaded from. */
     readonly commitHash = input<string | undefined>(undefined);
     /** The YAML with the unsaved changes; undefined while it renders. */
@@ -81,8 +87,8 @@ export class SandboxPolicyPanelComponent {
 
     readonly activeTab = signal<PolicyTab>('access');
     readonly tabs = computed(() => {
-        const { restrictions, testCases, testClasses } = this.summary();
-        const changes: Record<PolicyTab, number> = { access: restrictions, tests: testCases + testClasses, yaml: 0 };
+        const { restrictions, testCases, testClasses, behavior } = this.summary();
+        const changes: Record<PolicyTab, number> = { access: restrictions, tests: testCases + testClasses, behavior, yaml: 0 };
         return TABS.map((value) => ({ value, changes: changes[value] }));
     });
     /** Whether the name is being edited; choosing another policy ends it. */
@@ -115,6 +121,10 @@ export class SandboxPolicyPanelComponent {
 
     protected onDocumentChange(document: PolicyDocument): void {
         this.policyChange.emit(cloneWith(this.policy(), { working: document }));
+    }
+
+    protected onBehaviorChange(document: PolicyDocument, testBehavior: SandboxTestBehavior | undefined): void {
+        this.onDocumentChange(cloneWith(document, { testBehavior }));
     }
 
     protected onAssignmentChange(change: { tests: string[]; extraClasses: string[] }): void {
