@@ -1,5 +1,5 @@
-import { HttpContext, HttpErrorResponse } from '@angular/common/http';
-import { Component, DestroyRef, computed, effect, inject, input, model, output, signal, untracked } from '@angular/core';
+import { HttpErrorResponse } from '@angular/common/http';
+import { Component, DestroyRef, computed, effect, inject, input, model, output, signal, untracked, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { faChevronRight } from '@fortawesome/free-solid-svg-icons/faChevronRight';
@@ -19,8 +19,6 @@ import { TumAetUiTagComponent } from '@tumaet/ui-angular/tag';
 import { Subscription, timer } from 'rxjs';
 import { switchMap, timeout } from 'rxjs/operators';
 
-import { translationNotFoundMessage } from 'app/core/config/translation.config';
-import { SKIP_HTTP_ERROR_ALERT } from 'app/core/interceptor/errorhandler.interceptor';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { cloneWith } from 'app/foundation/util/deep-clone.util';
@@ -28,12 +26,15 @@ import { SandboxPolicySuggestionApi } from 'app/openapi/api/sandbox-policy-sugge
 import { SandboxPolicyPreview } from 'app/openapi/model/sandbox-policy-preview';
 import { SandboxApi } from 'app/openapi/api/sandbox-api';
 import { PolicySuggestionFailure } from 'app/openapi/model/policy-suggestion-failure';
+import { PolicySuggestionLoopStep } from 'app/openapi/model/policy-suggestion-loop-step';
 import { PolicySuggestionState } from 'app/openapi/model/policy-suggestion-state';
 import { SandboxPolicySuggestion } from 'app/openapi/model/sandbox-policy-suggestion';
 import { SandboxSuggestionAccess } from 'app/openapi/model/sandbox-suggestion-access';
 import { SandboxSuggestionTest } from 'app/openapi/model/sandbox-suggestion-test';
 import { countKey, nameFromPath } from 'app/sandbox/manage/policy-editor/sandbox-policy-editor.util';
 import { AssignmentChange, SandboxReviewDialogComponent } from 'app/sandbox/manage/policy-editor/sandbox-review-dialog.component';
+import { SandboxPolicySuggestionLoopComponent } from 'app/sandbox/manage/policy-suggestion/sandbox-policy-suggestion-loop.component';
+import { answered, errorKeyOf, errorMessage, ownErrors } from 'app/sandbox/manage/policy-suggestion/sandbox-policy-suggestion.util';
 
 const PREFIX = 'artemisApp.sandbox.suggestion';
 const REVIEW_PREFIX = 'artemisApp.sandbox.editor.review';
@@ -72,6 +73,8 @@ interface ShownTest {
 
 const SAVED_BUT_NOT_READ = 'error.sandboxPolicySavedButNotRead';
 const PROCESSING_FAILED = 'error.sandboxProcessingFailed';
+/** The server starts and saves no suggestion while an automatic application of suggestions runs for the exercise. */
+const LOOP_RUNNING = 'error.sandboxSuggestionLoopRunning';
 /** The refusal while another save of the exercise holds it; the suggestion can be saved once that save ended. */
 const EXERCISE_SAVE_RUNNING = 'error.exerciseSaveRunning';
 
@@ -96,6 +99,7 @@ const EXERCISE_SAVE_RUNNING = 'error.exerciseSaveRunning';
         TranslateDirective,
         ArtemisTranslatePipe,
         SandboxReviewDialogComponent,
+        SandboxPolicySuggestionLoopComponent,
     ],
 })
 export class SandboxPolicySuggestionDialogComponent {
@@ -148,6 +152,27 @@ export class SandboxPolicySuggestionDialogComponent {
     /** The rendered files of the suggested change; undefined while they render. */
     readonly reviewPreview = signal<SandboxPolicyPreview | undefined>(undefined);
     readonly saving = signal(false);
+    /** Whether an automatic application of suggestions runs for the exercise, during which the server starts and saves no other suggestion. */
+    readonly loopRunning = signal(false);
+    /** The automatic application, which the dialog asks to read its state again when the server says that one runs. */
+    private readonly loop = viewChild(SandboxPolicySuggestionLoopComponent);
+    /**
+     * Whether the dialog waits for the suggestion of a running automatic application: it shows none yet, one that was made before the application started,
+     * or one that ended while the application still suggests, e.g. the succeeded one of the previous round, which the server still shows while the next
+     * round starts its suggestion.
+     */
+    private readonly waitsForTheSuggestionOfALoop = computed(() => {
+        if (!this.loopRunning()) {
+            return false;
+        }
+        const suggestion = this.suggestion();
+        const loop = this.loop()?.loop();
+        const loopStartedAt = loop?.startedAt;
+        if (!suggestion || (!!loopStartedAt && !!suggestion.startedAt && Date.parse(suggestion.startedAt) < Date.parse(loopStartedAt))) {
+            return true;
+        }
+        return loop?.step === PolicySuggestionLoopStep.Suggesting && (suggestion.state === PolicySuggestionState.Failed || suggestion.state === PolicySuggestionState.Succeeded);
+    });
 
     /** The number of requests for the suggestion, so that only the answer to the latest one applies, and none after the dialog closed. */
     private suggestionRequests = 0;
@@ -229,7 +254,16 @@ export class SandboxPolicySuggestionDialogComponent {
      * Whether a suggestion can be started: not while a change is saved, and not before the builds of a saved change are started, because a new suggestion
      * would be made for builds that this save is about to change.
      */
-    readonly canStart = computed(() => !this.starting() && !this.saving() && !this.unprocessed());
+    readonly canStart = computed(() => !this.starting() && !this.saving() && !this.unprocessed() && !this.loopRunning());
+
+    /**
+     * Whether an automatic application of suggestions can be started: for the same reasons as a suggestion, and not while a suggestion runs or the dialog
+     * reads one, because the application starts a suggestion of its own.
+     */
+    readonly loopStartAllowed = computed(() => {
+        const shown = this.view();
+        return !this.starting() && !this.saving() && !this.unprocessed() && (shown === 'intro' || shown === 'succeeded' || shown === 'failed');
+    });
 
     /**
      * Whether the suggested change can be reviewed and saved: not after a save, not once the tests repository moved on, and not while another suggestion
@@ -282,6 +316,15 @@ export class SandboxPolicySuggestionDialogComponent {
         effect(() => {
             const visible = this.visible();
             untracked(() => (visible ? this.load() : this.close()));
+        });
+        effect(() => {
+            // An automatic application starts its suggestion a moment after it was started, so the dialog asks for it until it is there.
+            const waits = this.waitsForTheSuggestionOfALoop() && this.visible() && !this.loading() && !this.loadFailed();
+            untracked(() => {
+                if (waits && (!this.poll || this.poll.closed)) {
+                    this.pollLater();
+                }
+            });
         });
         this.destroyRef.onDestroy(() => this.poll?.unsubscribe());
     }
@@ -379,6 +422,13 @@ export class SandboxPolicySuggestionDialogComponent {
                     if (error.status === 409 && (current || reopened())) {
                         // Someone started a suggestion for this exercise meanwhile: it is read, so that it is shown and waited for.
                         this.load();
+                        if (errorKeyOf(error) === LOOP_RUNNING) {
+                            // Another instructor started an automatic application, which the dialog shows and follows from now on.
+                            if (current) {
+                                this.failure.set(this.errorMessage(error, `${PREFIX}.startFailed`));
+                            }
+                            this.loop()?.reload();
+                        }
                     } else if ((!answered(error) || error.status === 500) && (current || reopened())) {
                         // The server may have started this suggestion although its answer got lost, did not arrive in time or reports an error that occurred
                         // after the start: the suggestion of the exercise is read instead of starting another one, and the failure is shown only if it
@@ -457,7 +507,7 @@ export class SandboxPolicySuggestionDialogComponent {
                         return;
                     }
                     this.closeReview();
-                    const errorKey = (error.error as { message?: string } | null | undefined)?.message;
+                    const errorKey = errorKeyOf(error);
                     if (errorKey === SAVED_BUT_NOT_READ) {
                         // The change is pushed and its builds started; only reading the new commit failed.
                         this.confirmedSave.set({ saved, hash: '' });
@@ -465,6 +515,10 @@ export class SandboxPolicySuggestionDialogComponent {
                         // The change is pushed, but its builds did not start; a retry starts them without changing the repository again.
                         this.confirmedSave.set({ saved, hash: '' });
                         this.unprocessed.set(true);
+                    } else if (errorKey === LOOP_RUNNING) {
+                        // Another instructor started an automatic application meanwhile, so this save changed nothing.
+                        this.failure.set(this.errorMessage(error, `${PREFIX}.saveFailed`));
+                        this.loop()?.reload();
                     } else if (error.status === 409 && isSuggestionOf(this.suggestion(), saved)) {
                         this.showRefusalOfShownSuggestion(error, `${PREFIX}.saveFailed`);
                     } else {
@@ -514,7 +568,7 @@ export class SandboxPolicySuggestionDialogComponent {
         // The server answers without content if no suggestion was made.
         this.suggestion.set(outdated && suggestion ? cloneWith(suggestion, { outdated: true }) : (suggestion ?? undefined));
         this.failedPolls = 0;
-        if (this.view() === 'running') {
+        if (this.view() === 'running' || this.waitsForTheSuggestionOfALoop()) {
             this.pollLater();
         }
     }
@@ -591,15 +645,7 @@ export class SandboxPolicySuggestionDialogComponent {
 
     /** The message of a refused request: the server's translated explanation, or a generic one. */
     private errorMessage(error: HttpErrorResponse, fallbackKey: string): string {
-        const body = error.error as { title?: string; detail?: string; message?: string; params?: Record<string, unknown> | null } | undefined;
-        if (typeof body?.message === 'string' && body.message.startsWith('error.')) {
-            const params = typeof body.params === 'object' && body.params !== null ? body.params : undefined;
-            const translated: string = this.translateService.instant(body.message, params);
-            if (!translated.startsWith(translationNotFoundMessage)) {
-                return translated;
-            }
-        }
-        return body?.title ?? body?.detail ?? this.translateService.instant(fallbackKey);
+        return errorMessage(this.translateService, error, fallbackKey);
     }
 }
 
@@ -612,17 +658,4 @@ interface SavedSuggestion {
 /** Whether a suggestion is the one whose change a save wrote. */
 function isSuggestionOf(suggestion: SandboxPolicySuggestion | undefined, saved: SavedSuggestion): boolean {
     return !!suggestion && suggestion.startedAt === saved.startedAt && suggestion.baseCommitHash === saved.baseCommitHash;
-}
-
-/**
- * Whether the server answered a request itself, so that it did not do what the request asked for. A gateway that reports a server it could not reach or
- * that answered too late (502, 504) did not hear from the server, which may have done it.
- */
-function answered(error: HttpErrorResponse): boolean {
-    return error.status >= 400 && error.status < 600 && error.status !== 502 && error.status !== 504;
-}
-
-/** The options of a request whose failure the dialog shows itself, so no error alert pops up for it as well. */
-function ownErrors(): { context: HttpContext } {
-    return { context: new HttpContext().set(SKIP_HTTP_ERROR_ALERT, true) };
 }

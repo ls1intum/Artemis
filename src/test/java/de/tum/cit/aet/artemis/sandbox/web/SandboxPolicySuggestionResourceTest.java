@@ -18,6 +18,7 @@ import de.tum.cit.aet.artemis.programming.service.ProgrammingExerciseMutationGua
 import de.tum.cit.aet.artemis.programming.service.ProgrammingExerciseMutationGuardService.MutationLease;
 import de.tum.cit.aet.artemis.sandbox.dto.SandboxPolicyChangeDTO;
 import de.tum.cit.aet.artemis.sandbox.service.SandboxPolicyService;
+import de.tum.cit.aet.artemis.sandbox.service.SandboxPolicySuggestionLoopService;
 import de.tum.cit.aet.artemis.sandbox.service.SandboxPolicySuggestionService;
 
 class SandboxPolicySuggestionResourceTest {
@@ -38,8 +39,8 @@ class SandboxPolicySuggestionResourceTest {
         when(policyService.saveAtUnchangedHead(any(), any(), any())).thenReturn("a".repeat(40));
         SandboxPolicyChangeDTO change = new SandboxPolicyChangeDTO("b".repeat(40), null, List.of(), List.of("SecurityPolicy.yaml"));
 
-        new SandboxPolicySuggestionResource(programmingExerciseRepository, mock(SandboxPolicySuggestionService.class), policyService, userRepository, mutationGuard)
-                .saveSuggestedPolicies(42L, change);
+        new SandboxPolicySuggestionResource(programmingExerciseRepository, mock(SandboxPolicySuggestionService.class), policyService, userRepository,
+                mock(SandboxPolicySuggestionLoopService.class), mutationGuard).saveSuggestedPolicies(42L, change);
 
         // Live saves and generation runs change the same repositories, so the exercise is claimed before the save and released after it.
         InOrder order = inOrder(mutationGuard, policyService, release);

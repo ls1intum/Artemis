@@ -114,6 +114,20 @@ public class SandboxPolicySuggestionService {
      * @throws ServiceUnavailableAlertException if too many suggestions are running
      */
     public SandboxPolicySuggestionDTO start(ProgrammingExercise exercise, long courseId, long userId) {
+        return start(exercise, courseId, userId, false);
+    }
+
+    /**
+     * Starts a suggestion like {@link #start(ProgrammingExercise, long, long)}, but, if asked to, from the builds of the commit it is made for, e.g. for the
+     * next round of an automatic application, which judges the commit it saved by the builds of that commit only, not by a later build of another one.
+     *
+     * @param exercise              the programming exercise, with its template and solution participation
+     * @param courseId              the course of the exercise, for which the token usage of the model is recorded
+     * @param userId                the instructor who starts the suggestion, for whom the token usage of the model is recorded
+     * @param buildsOfTheBaseCommit whether the suggestion reads the latest builds of the head commit of the tests repository instead of the latest builds
+     * @return the state of the suggestion right after its start
+     */
+    public SandboxPolicySuggestionDTO start(ProgrammingExercise exercise, long courseId, long userId, boolean buildsOfTheBaseCommit) {
         SandboxPolicyService.Snapshot snapshot = policyService.getSnapshot(exercise);
         if (snapshot.status() != SandboxStatus.CONFIGURED) {
             throw new BadRequestAlertException("A policy can only be suggested while the sandbox is active and configured.", ENTITY_NAME, "sandboxSuggestionNotConfigured");
@@ -128,7 +142,7 @@ public class SandboxPolicySuggestionService {
         suggestions.put(key, write(started));
         try {
             SandboxPolicySuggestionModelService.Caller caller = new SandboxPolicySuggestionModelService.Caller(courseId, exercise.getId(), userId);
-            executor.execute(() -> run(key, exercise, snapshot, progress, caller));
+            executor.execute(() -> run(key, exercise, snapshot, buildsOfTheBaseCommit, progress, caller));
         }
         catch (TaskRejectedException _) {
             suggestions.remove(key);
@@ -153,19 +167,21 @@ public class SandboxPolicySuggestionService {
     /**
      * Makes the suggestion and stores how it ended. Every failure ends in a stored state, so that the client never waits for a suggestion that is gone.
      */
-    private void run(String key, ProgrammingExercise exercise, SandboxPolicyService.Snapshot snapshot, Progress progress, SandboxPolicySuggestionModelService.Caller caller) {
-        store(key, collectAndSuggest(key, exercise, snapshot, progress, caller));
+    private void run(String key, ProgrammingExercise exercise, SandboxPolicyService.Snapshot snapshot, boolean buildsOfTheBaseCommit, Progress progress,
+            SandboxPolicySuggestionModelService.Caller caller) {
+        store(key, collectAndSuggest(key, exercise, snapshot, buildsOfTheBaseCommit, progress, caller));
     }
 
     /**
      * Reads the input of the suggestion and asks the model.
      *
+     * @param buildsOfTheBaseCommit whether the input takes the latest builds of the base commit, see {@link #start(ProgrammingExercise, long, long, boolean)}
      * @return the suggestion as it ended, also a failed one
      */
-    private SandboxPolicySuggestionDTO collectAndSuggest(String key, ProgrammingExercise exercise, SandboxPolicyService.Snapshot snapshot, Progress progress,
-            SandboxPolicySuggestionModelService.Caller caller) {
+    private SandboxPolicySuggestionDTO collectAndSuggest(String key, ProgrammingExercise exercise, SandboxPolicyService.Snapshot snapshot, boolean buildsOfTheBaseCommit,
+            Progress progress, SandboxPolicySuggestionModelService.Caller caller) {
         try {
-            PolicySuggestionInput input = inputService.collect(exercise, snapshot);
+            PolicySuggestionInput input = inputService.collect(exercise, snapshot, buildsOfTheBaseCommit);
             PolicySuggestionPrompt.Data data = PolicySuggestionPrompt.data(input, snapshot.policies(), snapshot.structure());
             progress.builds = PolicySuggestionResults.builds(input.builds(), snapshot.structure());
             progress.inputTruncated = data.truncated();

@@ -16,6 +16,7 @@
 import { httpResource, HttpResourceRef } from '@angular/common/http';
 import { Signal } from '@angular/core';
 import { SandboxPolicySuggestion } from '../model/sandbox-policy-suggestion';
+import { SandboxPolicySuggestionLoop } from '../model/sandbox-policy-suggestion-loop';
 
 const BASE_PATH = '';
 
@@ -32,6 +33,22 @@ export function getPolicySuggestionResource(exerciseId: Signal<number | undefine
             return undefined;
         }
         return `${BASE_PATH}/api/sandbox/programming-exercises/${exerciseIdValue}/policy-suggestion`;
+    });
+}
+
+/**
+ *
+ *
+ * Creates a reactive HTTP resource that automatically refetches when signals change.
+ * @param exerciseId
+ */
+export function getPolicySuggestionLoopResource(exerciseId: Signal<number | undefined> | number): HttpResourceRef<SandboxPolicySuggestionLoop | undefined> {
+    return httpResource<SandboxPolicySuggestionLoop>(() => {
+        const exerciseIdValue = typeof exerciseId === 'function' ? exerciseId() : exerciseId;
+        if (exerciseIdValue === undefined) {
+            return undefined;
+        }
+        return `${BASE_PATH}/api/sandbox/programming-exercises/${exerciseIdValue}/policy-suggestion/loop`;
     });
 }
 
