@@ -120,6 +120,21 @@ describe('EntityTitleService', () => {
         http.verify();
     });
 
+    it('fetches a competency title as plain text through the generated API', () => {
+        vi.useFakeTimers();
+        const titles: string[] = [];
+        service.getTitle(EntityType.COMPETENCY, [17]).subscribe((title) => titles.push(title));
+        vi.advanceTimersByTime(3000);
+
+        const http = TestBed.inject(HttpTestingController);
+        const request = http.expectOne('/api/atlas/course-competencies/17/title');
+        expect(request.request.method).toBe('GET');
+        expect(request.request.responseType).toBe('text');
+        request.flush('Competency title');
+        expect(titles).toEqual(['Competency title']);
+        http.verify();
+    });
+
     it('fetches a tutorial group title as plain text through the generated API', () => {
         vi.useFakeTimers();
         const titles: string[] = [];
