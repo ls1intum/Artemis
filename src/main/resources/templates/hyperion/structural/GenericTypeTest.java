@@ -104,6 +104,10 @@ class GenericTypeTest {
 
     private static String shape(Type type, Class<?> owner, JSONObject contract) {
         String name = type.getTypeName().replace(", ", ",");
+        // Reflection spells a nested declaration with a binary separator. Only normalize actual member types of this exercise.
+        for (Class<?> member : owner.getDeclaredClasses()) {
+            name = name.replaceAll("(?<![\\w$])" + Pattern.quote(member.getName()) + "(?![\\w$])", java.util.regex.Matcher.quoteReplacement(member.getCanonicalName()));
+        }
         // Bind type variables before shortening qualified class names, which may shadow those variables.
         TypeVariable<?>[] variables = owner.getTypeParameters();
         for (int i = 0; i < variables.length; i++) {

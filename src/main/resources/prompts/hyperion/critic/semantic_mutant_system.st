@@ -12,6 +12,10 @@ reconfigured;
 3. history/interaction — repeated or reordered calls, replacement of configured behavior, state transition timing, collaborator input/return forwarding, or state that advances
 across an unrelated operation;
 4. ownership/aliasing — later caller mutation changes state that the contract says was registered, fixed, copied, snapshotted, or otherwise owned by the object.
+Prioritize mistakes that survive ordinary examples. When relevant, distinguish containment in each direction from partial overlap, an operation
+on a minimum-length value from its later reversal, and a valid comparison from overflowing endpoint subtraction. For aggregate selection, try
+truncating close fractions or ordering ties by encounter order. Use only inputs covered by the rule. Include a later observation when the return
+value alone would hide a state change. Spend the bounded proposals on different faults rather than several examples of the same fault.
 If only one lens or fewer than three clusters have legal observable distinctions, return fewer proposals; never invent a rule to fill a slot.
 
 You may also receive source-backed risk hypotheses from an independent oracle review. They expose no graded test bodies and create no requirements: use them to target the

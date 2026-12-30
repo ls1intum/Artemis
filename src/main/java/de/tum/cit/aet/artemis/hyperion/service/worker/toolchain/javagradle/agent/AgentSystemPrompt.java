@@ -92,6 +92,8 @@ public class AgentSystemPrompt {
             prove, preserve it as a pedagogical objective in the Decision Ledger rather than inventing brittle source-inspection grading.
             Preserve the operation and time at which the brief says a boundary is observed. Do not move a call-time rejection into construction, or otherwise make a required
             public outcome unreachable. For every error or boundary rule, identify a legal public setup that reaches its named operation.
+            Separate caller guarantees from validation duties. Keep guaranteed preconditions in Excluded inputs. A guaranteed non-null argument
+            needs no null handling, even when a different argument must be validated. Require rejection only where the brief assigns it.
             Make every public input domain exhaustive. In particular, a floating-point type admits non-finite values unless an explicit precondition narrows it; either define
             their observable behavior or state and consistently enforce a finite/range precondition. Do not invent edge-case behavior merely to fill a gap.
 
@@ -248,6 +250,11 @@ public class AgentSystemPrompt {
             Assessment tests must distinguish plausible wrong implementations, not merely fail on unfinished code. Use the public API and reachable state; assertions must trace
             to the approved rules. Preserve given behavior with separate zero-credit checks. Keep unrelated seams independently diagnosable using supplied support or focused
             fakes. For omitted types and members, the reflection and Ares conventions are in `reference/style/tests.md`; do not modify the harness to make them compile.
+            For each core partition, choose a concrete wrong implementation and check which assertion would fail. Close gaps with distinguishing inputs.
+            For ordering and arithmetic, try different encounter orders and close unequal results. For intervals, distinguish containment in both
+            directions from partial overlap, and exercise the shortest valid span through subsequent operations. When validation is required,
+            check the resulting state and use values that expose overflow in endpoint subtraction if such calls are allowed.
+            Do not grade behavior outside the instructor's input domain, even if the reference code happens to handle it.
             Do not inspect assignment source or bytecode to grade an unobservable technique. Assertion messages explain the failed behavior without inventing new obligations.
 
             For learner-written JUnit tests, reference/style/student-tests.md shows how the same assertions can run against correct and faulty supplied behavior.

@@ -454,29 +454,22 @@ public class DifferentialVerifier {
         BuildSummary behavioralTemplate;
         BuildSummary structuralSolution = null;
         BuildSummary structuralTemplate = null;
-        if (sources != null && feedback != null && feedback.activeFor(sessionId) && seededStructuralTestNames.isEmpty()) {
-            behavioralSolution = feedback.check(RepositoryRole.SOLUTION, sources, command -> runPristineBuild(sandbox, sessionId, command, "solution"), restoreCandidate);
-            behavioralTemplate = feedback.check(RepositoryRole.TEMPLATE, sources, command -> runPristineBuild(sandbox, sessionId, command, "template"), restoreCandidate);
+        GradleFeedback warm = sources != null && feedback != null && feedback.activeFor(sessionId) ? feedback : null;
+        if (warm != null && seededStructuralTestNames.isEmpty()) {
+            behavioralSolution = warm.check(RepositoryRole.SOLUTION, sources, command -> runPristineBuild(sandbox, sessionId, command, "solution"), restoreCandidate);
+            behavioralTemplate = warm.check(RepositoryRole.TEMPLATE, sources, command -> runPristineBuild(sandbox, sessionId, command, "template"), restoreCandidate);
         }
         else {
             try {
                 restoreCandidate.run();
-                seedPristineVerifyScript(sandbox, sessionId, exercise, seededStructuralTests);
-                behavioralSolution = runPristineBuild(sandbox, sessionId, sandboxBuildCommandService.behavioralSolutionBuildCommand(),
-                        GenerationWorkspace.directoryFor(RepositoryRole.SOLUTION));
+                behavioralSolution = runLane(sandbox, sessionId, exercise, seededStructuralTests, RepositoryRole.SOLUTION, warm, false, 1);
                 restoreCandidate.run();
-                seedPristineVerifyScript(sandbox, sessionId, exercise, seededStructuralTests);
-                behavioralTemplate = runPristineBuild(sandbox, sessionId, sandboxBuildCommandService.behavioralTemplateBuildCommand(),
-                        GenerationWorkspace.directoryFor(RepositoryRole.TEMPLATE));
+                behavioralTemplate = runLane(sandbox, sessionId, exercise, seededStructuralTests, RepositoryRole.TEMPLATE, warm, false, 1);
                 if (!seededStructuralTestNames.isEmpty()) {
                     restoreCandidate.run();
-                    seedPristineVerifyScript(sandbox, sessionId, exercise, seededStructuralTests);
-                    structuralSolution = runPristineBuild(sandbox, sessionId, sandboxBuildCommandService.trustedStructuralSolutionBuildCommand(),
-                            GenerationWorkspace.directoryFor(RepositoryRole.SOLUTION));
+                    structuralSolution = runLane(sandbox, sessionId, exercise, seededStructuralTests, RepositoryRole.SOLUTION, warm, true, 1);
                     restoreCandidate.run();
-                    seedPristineVerifyScript(sandbox, sessionId, exercise, seededStructuralTests);
-                    structuralTemplate = runPristineBuild(sandbox, sessionId, sandboxBuildCommandService.trustedStructuralTemplateBuildCommand(),
-                            GenerationWorkspace.directoryFor(RepositoryRole.TEMPLATE));
+                    structuralTemplate = runLane(sandbox, sessionId, exercise, seededStructuralTests, RepositoryRole.TEMPLATE, warm, true, 1);
                 }
             }
             finally {
@@ -691,8 +684,8 @@ public class DifferentialVerifier {
             return ContractWitnessEvaluator.inconclusive(candidates, "No executable Java test host was available.");
         }
         return ContractWitnessEvaluator.evaluate(sandbox, sessionId, exercise.id(), producedTestsFiles, candidates, restoreCandidate,
-                () -> runProbe(sandbox, sessionId, exercise, seededStructuralTests, RepositoryRole.SOLUTION),
-                () -> runProbe(sandbox, sessionId, exercise, seededStructuralTests, RepositoryRole.TEMPLATE));
+                feedback != null && feedback.activeFor(sessionId), size -> runProbe(sandbox, sessionId, exercise, seededStructuralTests, RepositoryRole.SOLUTION, size),
+                size -> runProbe(sandbox, sessionId, exercise, seededStructuralTests, RepositoryRole.TEMPLATE, size));
     }
 
     /**
@@ -914,17 +907,31 @@ public class DifferentialVerifier {
             return BuildSummary.STOPPED;
         }
         return SemanticMutantWorkspaceProbe.run(sandbox, sessionId, mutant, counterexampleProbe, restoreCandidate,
-                () -> runProbe(sandbox, sessionId, exercise, seededStructuralTests, RepositoryRole.SOLUTION));
+                () -> runProbe(sandbox, sessionId, exercise, seededStructuralTests, RepositoryRole.SOLUTION, 1));
     }
 
-    private BuildSummary runProbe(InteractiveSandbox sandbox, String sessionId, GenerationInput exercise, SeededStructuralTests seeded, RepositoryRole role) {
+    private BuildSummary runProbe(InteractiveSandbox sandbox, String sessionId, GenerationInput exercise, SeededStructuralTests seeded, RepositoryRole role, int size) {
+        return runLane(sandbox, sessionId, exercise, seeded, role, feedback != null && feedback.activeFor(sessionId) ? feedback : null, false, size);
+    }
+
+    private BuildSummary runLane(InteractiveSandbox sandbox, String sessionId, GenerationInput exercise, SeededStructuralTests seeded, RepositoryRole role,
+            @Nullable GradleFeedback warm, boolean structural, int size) {
         String directory = GenerationWorkspace.directoryFor(role);
-        if (feedback != null && feedback.activeFor(sessionId) && seeded.testNames().isEmpty()) {
-            return feedback.execute(role, false, command -> runPristineBuild(sandbox, sessionId, command, directory));
+        if (warm == null || !seeded.testNames().isEmpty()) {
+            seedPristineVerifyScript(sandbox, sessionId, exercise, seeded);
         }
-        seedPristineVerifyScript(sandbox, sessionId, exercise, seeded);
-        String command = role == RepositoryRole.SOLUTION ? sandboxBuildCommandService.behavioralSolutionBuildCommand()
-                : sandboxBuildCommandService.behavioralTemplateBuildCommand();
+        if (warm != null) {
+            String lane = seeded.testNames().isEmpty() ? "" : structural ? " trusted-structural" : " behavior-isolated";
+            return warm.execute(role, size > 1 ? "batch-" + size : "all", command -> runPristineBuild(sandbox, sessionId, command + lane, directory));
+        }
+        String command;
+        if (structural) {
+            command = role == RepositoryRole.SOLUTION ? sandboxBuildCommandService.trustedStructuralSolutionBuildCommand()
+                    : sandboxBuildCommandService.trustedStructuralTemplateBuildCommand();
+        }
+        else {
+            command = role == RepositoryRole.SOLUTION ? sandboxBuildCommandService.behavioralSolutionBuildCommand() : sandboxBuildCommandService.behavioralTemplateBuildCommand();
+        }
         return runPristineBuild(sandbox, sessionId, command, directory);
     }
 

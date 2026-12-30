@@ -28,7 +28,23 @@ reports="/opt/aiworker/reports/$1"
 rm -rf "$reports"
 mkdir -p "$reports"
 rm -f results.xml
-cp /workspace/tests/SecurityPolicy.yaml .
+rm -rf lane assignment
+if [[ $# == 3 ]]; then
+    LANE="$3"
+    mkdir lane
+    cp -R /workspace/tests/{test,SecurityPolicy.yaml} lane/
+    # The worker supplies the grading script fragment alongside this script at runtime.
+    # shellcheck source=/dev/null
+    BUILD_DIR="$PWD" TEST_DEST="$PWD/lane" source ../isolate.sh
+    cp lane/SecurityPolicy.yaml .
+    # Only the trusted structural providers may scan the current assignment declarations.
+    if [[ $LANE == trusted-structural && -d /workspace/$1/src ]]; then
+        mkdir assignment
+        cp -R "/workspace/$1/src" assignment/
+    fi
+else
+    cp /workspace/tests/SecurityPolicy.yaml .
+fi
 exec 3<>requests 4<>responses
 [[ ! -e stopped ]] || exit 3
 echo "$2" >&3
@@ -36,8 +52,10 @@ if ! read -r -t 90 result <&4; then
     touch stopped
     exit 3
 fi
+rm -rf assignment
 if [[ $result == 0 || $result == 1 ]]; then
     mv results.xml "$reports/1__junit.xml"
+    if [[ $2 == batch-* ]]; then head -c 4000 log; fi
 else
     tail -c 4000 log
 fi

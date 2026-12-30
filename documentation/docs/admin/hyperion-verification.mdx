@@ -97,6 +97,9 @@ with no accepted semantic-mutant proposal can receive one proposal correction be
 any mutation history exists. An unexecuted hypothesis remains a review item, never an
 execution-proven defect or a resolved finding.
 
+A proposed test that passes on the solution and fails on the starter remains visible in the review. This result alone does not trigger a rewrite.
+If the reviewer demonstrates a grading gap, the worker can include the example in that repair.
+
 A repair that makes a previously failing, independently approved reference witness pass
 counts as executed progress, just as killing a previously surviving mutant does. The
 repaired checkpoint keeps its review findings when text review changes or is unavailable.

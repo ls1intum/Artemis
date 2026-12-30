@@ -140,6 +140,49 @@ public class SandboxBuildCommands {
         return pristineVerifyInvocation(assignmentDirectory) + " " + lane;
     }
 
+    /**
+     * Both the warm compiler and the grading build must execute only the test classes belonging to their lane.
+     *
+     * @return the shared shell commands to isolate sources and filter the Ares policy
+     */
+    public static String isolateTestSources() {
+        return """
+                if [ "$LANE" = "behavior-isolated" ] && [ -d "@@TRUSTED_STRUCTURAL_DIR@@" ]; then
+                    TRUSTED_MANIFEST="$BUILD_DIR/.hyperion-trusted-structural-files"
+                    ( cd "@@TRUSTED_STRUCTURAL_DIR@@" && find . -type f -print ) > "$TRUSTED_MANIFEST" || exit 74
+                    while IFS= read -r trusted; do
+                        rm -f "$TEST_DEST/${trusted#./}" 2>/dev/null || exit 74
+                    done < "$TRUSTED_MANIFEST"
+                elif [ "$LANE" = "trusted-structural" ]; then
+                    if [ ! -d "@@TRUSTED_STRUCTURAL_DIR@@" ] || ! find "@@TRUSTED_STRUCTURAL_DIR@@" -type f -print -quit | grep -q .; then
+                        echo "trusted structural fixture is unavailable" >&2
+                        exit 66
+                    fi
+                    rm -rf "$TEST_DEST/test" "$TEST_DEST/structural/test" "$TEST_DEST/behavior/test"
+                    rm -f "$TEST_DEST/test.json" 2>/dev/null || exit 74
+                    cp -a "@@TRUSTED_STRUCTURAL_DIR@@/." "$TEST_DEST"/ || exit 74
+                fi
+                # Ares loads every registered class. Intersect the server-owned list with the sources left in this isolated build.
+                POLICY="$TEST_DEST/SecurityPolicy.yaml"
+                if [ -n "$LANE" ] && [ -f "$POLICY" ] && [ -d "@@TRUSTED_STRUCTURAL_DIR@@" ]; then
+                    SOURCES="$BUILD_DIR/.hyperion-lane-sources"
+                    ( cd "$TEST_DEST" && find . -type f -name '*.java' -print ) > "$SOURCES" || exit 74
+                    awk '
+                        FILENAME == ARGV[1] {
+                            if (sub("^[.]/(structural/|behavior/)?test/", "")) {
+                                sub(/[.]java$/, "")
+                                gsub("/", ".")
+                                present["    - \\"" $0 "\\""] = 1
+                            }
+                            next
+                        }
+                        classes && /^    - "/ { if ($0 in present) print; next }
+                        { classes = ($0 == "  theFollowingClassesAreTestClasses:"); print }
+                    ' "$SOURCES" "$POLICY" > "$POLICY.hyp" && mv "$POLICY.hyp" "$POLICY" || exit 74
+                fi
+                """.replace("@@TRUSTED_STRUCTURAL_DIR@@", TRUSTED_STRUCTURAL_DIR);
+    }
+
     public String verifyScriptContent(GenerationInput exercise) {
         return verifyScriptContent(exercise, false);
     }
@@ -234,39 +277,7 @@ public class SandboxBuildCommands {
                         touch "$GRADLE_USER_HOME/.hyperion-ready" || exit 74
                     fi
                 fi
-                if [ "$LANE" = "behavior-isolated" ] && [ -d "@@TRUSTED_STRUCTURAL_DIR@@" ]; then
-                    TRUSTED_MANIFEST="$BUILD_DIR/.hyperion-trusted-structural-files"
-                    ( cd "@@TRUSTED_STRUCTURAL_DIR@@" && find . -type f -print ) > "$TRUSTED_MANIFEST" || exit 74
-                    while IFS= read -r trusted; do
-                        rm -f "$TEST_DEST/${trusted#./}" 2>/dev/null || exit 74
-                    done < "$TRUSTED_MANIFEST"
-                elif [ "$LANE" = "trusted-structural" ]; then
-                    if [ ! -d "@@TRUSTED_STRUCTURAL_DIR@@" ] || ! find "@@TRUSTED_STRUCTURAL_DIR@@" -type f -print -quit | grep -q .; then
-                        echo "trusted structural fixture is unavailable" >&2
-                        exit 66
-                    fi
-                    rm -rf "$TEST_DEST/test" "$TEST_DEST/structural/test" "$TEST_DEST/behavior/test"
-                    rm -f "$TEST_DEST/test.json" 2>/dev/null || exit 74
-                    cp -a "@@TRUSTED_STRUCTURAL_DIR@@/." "$TEST_DEST"/ || exit 74
-                fi
-                # Ares loads every registered class. Intersect the server-owned list with the sources left in this isolated build.
-                POLICY="$TEST_DEST/SecurityPolicy.yaml"
-                if [ -n "$LANE" ] && [ -f "$POLICY" ] && [ -d "@@TRUSTED_STRUCTURAL_DIR@@" ]; then
-                    SOURCES="$BUILD_DIR/.hyperion-lane-sources"
-                    ( cd "$TEST_DEST" && find . -type f -name '*.java' -print ) > "$SOURCES" || exit 74
-                    awk '
-                        FILENAME == ARGV[1] {
-                            if (sub("^[.]/(structural/|behavior/)?test/", "")) {
-                                sub(/[.]java$/, "")
-                                gsub("/", ".")
-                                present["    - \\"" $0 "\\""] = 1
-                            }
-                            next
-                        }
-                        classes && /^    - "/ { if ($0 in present) print; next }
-                        { classes = ($0 == "  theFollowingClassesAreTestClasses:"); print }
-                    ' "$SOURCES" "$POLICY" > "$POLICY.hyp" && mv "$POLICY.hyp" "$POLICY" || exit 74
-                fi
+                @@ISOLATE_TEST_SOURCES@@
                 @@READINESS_OVERLAY@@
                 @@SOLUTION_COPY@@
                 # Substitute the CI directory placeholders inside the COPIED harness with the exercise's real checkout layout, exactly as production exercise creation does, so a
@@ -323,7 +334,7 @@ public class SandboxBuildCommands {
                 .replace("@@REPORT_FIND@@", findExpression).replace("@@GRADLE_OPTIONS@@", buildToolOptions).replace("@@PHASES@@", phaseSection)
                 .replace("@@ISOLATED_PHASES@@", isolatedPhaseSection).replace("@@NAME_SEP@@", COLLECTED_NAME_SEPARATOR).replace("@@JUNIT_TOKEN@@", COLLECTED_JUNIT_TOKEN)
                 .replace("@@COLLECTED_MARKER@@", COLLECTED_MARKER).replace("@@READINESS_OVERLAY@@", readinessOverlay).replace("@@READINESS_FIXTURE@@", READINESS_FIXTURE_DIR)
-                .replace("@@TRUSTED_STRUCTURAL_DIR@@", TRUSTED_STRUCTURAL_DIR).replace("@@PRISTINE_VERIFY_DIR@@", PRISTINE_VERIFY_DIR);
+                .replace("@@ISOLATE_TEST_SOURCES@@", isolateTestSources()).replace("@@PRISTINE_VERIFY_DIR@@", PRISTINE_VERIFY_DIR);
     }
 
     /**

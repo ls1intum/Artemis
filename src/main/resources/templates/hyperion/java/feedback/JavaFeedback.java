@@ -1,3 +1,4 @@
+import static org.junit.platform.engine.discovery.DiscoverySelectors.selectClass;
 import static org.junit.platform.engine.discovery.DiscoverySelectors.selectClasspathRoots;
 
 import java.io.BufferedReader;
@@ -8,6 +9,7 @@ import java.net.URLClassLoader;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
@@ -50,14 +52,23 @@ class JavaFeedback {
             int result = 2;
             try {
                 boolean compiled = change.equals("tests") || compile(compiler, WORKSPACE.resolve(args[0]).resolve("src"), MAIN);
-                if (compiled && compile(compiler, TEST_ROOT, TEST)) {
+                var tests = Files.isDirectory(Path.of("lane")) ? Path.of("lane/test") : TEST_ROOT;
+                var roots = compiled && change.startsWith("batch-") ? compileProbes(compiler, tests, Integer.parseInt(change.substring(6))) : List.of(TEST);
+                if (compiled && !roots.isEmpty() && compile(compiler, tests, TEST)) {
+                    if (tests.startsWith("lane")) {
+                        try (var files = Files.walk(tests)) {
+                            for (var file : files.filter(JavaFeedback::javaSource).toList()) {
+                                Files.delete(file);
+                            }
+                        }
+                    }
                     // Match the source isolation of the behavioral Gradle lane. The worker restores its captured inputs.
                     try (var files = Files.walk(WORKSPACE)) {
                         for (var file : files.filter(JavaFeedback::javaSource).toList()) {
                             Files.delete(file);
                         }
                     }
-                    result = test(report);
+                    result = test(report, roots, tests);
                 }
             }
             catch (Exception | LinkageError failure) {
@@ -65,6 +76,28 @@ class JavaFeedback {
             }
             Files.writeString(Path.of("responses"), result + "\n", StandardOpenOption.WRITE);
         }
+    }
+
+    // Compile the assignment and original suite once. Each proposed test still gets its own imports, bytecode and static state.
+    private static List<Path> compileProbes(javax.tools.JavaCompiler compiler, Path tests, int count) throws Exception {
+        Path first;
+        try (var files = Files.walk(tests)) {
+            first = files.filter(p -> p.endsWith("HyperionContractWitnessProbeTest.java")).findFirst().orElseThrow();
+        }
+        List<Path> roots = new ArrayList<>();
+        Path source = Files.createTempDirectory("witness");
+        Path file = source.resolve(first.getFileName());
+        for (int i = 0; i < count; i++) {
+            Path input = i == 0 ? first : Path.of(first + "." + i);
+            Files.move(input, file);
+            Path output = Path.of("build/classes/java/witness-" + i);
+            if (compile(compiler, source, output)) {
+                roots.add(output);
+            }
+            Files.delete(file);
+        }
+        Files.delete(source);
+        return roots;
     }
 
     private static boolean javaSource(Path path) {
@@ -104,18 +137,42 @@ class JavaFeedback {
         return messages.getErrors().length == 0;
     }
 
-    private static int test(Path report) throws Exception {
+    private static int test(Path report, List<Path> roots, Path resources) throws Exception {
         var thread = Thread.currentThread();
         var parent = thread.getContextClassLoader();
-        // Keep the compiler, weaver and JUnit hot. Each run loads its own classes, including nested types and static fields.
-        try (var loader = new URLClassLoader(new URL[] { MAIN.toUri().toURL(), TEST.toUri().toURL(), TEST_ROOT.toUri().toURL() }, parent);
-                var stream = Files.newOutputStream(report)) {
-            thread.setContextClassLoader(loader);
-            var request = LauncherDiscoveryRequestBuilder.request().selectors(selectClasspathRoots(Set.of(TEST.toAbsolutePath()))).build();
+        try (var stream = Files.newOutputStream(report)) {
             var xml = XMLOutputFactory.newFactory().createXMLStreamWriter(stream);
             xml.writeStartElement("testsuite");
             var listener = new Report(xml);
-            LauncherFactory.create().execute(request, listener);
+            for (var root : roots) {
+                List<Path> installed = new ArrayList<>();
+                try (var loader = testLoader(parent, resources.toUri().toURL())) {
+                    thread.setContextClassLoader(loader);
+                    var request = LauncherDiscoveryRequestBuilder.request();
+                    if (root.equals(TEST)) {
+                        request.selectors(selectClasspathRoots(Set.of(TEST.toAbsolutePath())));
+                    }
+                    else {
+                        // Ares verifies class files in Gradle's test output. Expose one proposal there at a time.
+                        try (var files = Files.walk(root)) {
+                            for (var file : files.filter(Files::isRegularFile).toList()) {
+                                Path destination = TEST.resolve(root.relativize(file));
+                                Files.createDirectories(destination.getParent());
+                                installed.add(Files.move(file, destination));
+                            }
+                        }
+                        var probe = installed.stream().filter(file -> file.endsWith("HyperionContractWitnessProbeTest.class")).findFirst().orElseThrow();
+                        request.selectors(selectClass(TEST.relativize(probe).toString().replace('/', '.').replace(".class", "")));
+                    }
+                    LauncherFactory.create().execute(request.build(), listener);
+                }
+                finally {
+                    thread.setContextClassLoader(parent);
+                    for (var file : installed) {
+                        Files.delete(file);
+                    }
+                }
+            }
             xml.writeEndElement();
             xml.close();
             return listener.status;
@@ -123,6 +180,25 @@ class JavaFeedback {
         finally {
             thread.setContextClassLoader(parent);
         }
+    }
+
+    private static URLClassLoader testLoader(ClassLoader parent, URL resources) throws Exception {
+        URL main = MAIN.toUri().toURL();
+        URL tests = TEST.toUri().toURL();
+        if (!Files.isDirectory(Path.of("assignment/src"))) {
+            return new URLClassLoader(new URL[] { main, tests, resources }, parent);
+        }
+        // StructuralTestProvider loads the assignment with its own defining loader. Give it the same lifetime as the assignment.
+        URL ares = de.tum.cit.ase.ares.api.structural.StructuralTestProvider.class.getProtectionDomain().getCodeSource().getLocation();
+        return new URLClassLoader(new URL[] { ares, main, tests, resources }, parent) {
+            @Override
+            protected Class<?> loadClass(String name, boolean resolve) throws ClassNotFoundException {
+                if (name.startsWith("de.tum.cit.ase.ares.api.structural.") && findLoadedClass(name) == null) {
+                    return findClass(name);
+                }
+                return super.loadClass(name, resolve);
+            }
+        };
     }
 
     private static final class Report implements TestExecutionListener {

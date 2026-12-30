@@ -262,11 +262,12 @@ class DockerGradleBuildTest {
             })).isInstanceOf(IllegalStateException.class).hasMessage("injected build failure");
         }
         else {
-            assertThatThrownBy(() -> ContractWitnessEvaluator.evaluate(sandbox, session, exercise.id(), seed.testsSeedSnapshot(), List.of(HIGH_SCORE_WITNESS), restore, () -> {
-                throw new IllegalStateException("injected build failure");
-            }, () -> {
-                throw new AssertionError("starter build must not run after a failed reference build");
-            })).isInstanceOf(DifferentialVerifier.VerificationInfrastructureException.class);
+            assertThatThrownBy(
+                    () -> ContractWitnessEvaluator.evaluate(sandbox, session, exercise.id(), seed.testsSeedSnapshot(), List.of(HIGH_SCORE_WITNESS), restore, false, _ -> {
+                        throw new IllegalStateException("injected build failure");
+                    }, _ -> {
+                        throw new AssertionError("starter build must not run after a failed reference build");
+                    })).isInstanceOf(DifferentialVerifier.VerificationInfrastructureException.class);
         }
         assertCandidateRestored(session, seed);
     }
@@ -612,6 +613,53 @@ class DockerGradleBuildTest {
     }
 
     @Test
+    void warmStructuralChecksUseOnlySeededTestsAndRecognizeNestedTypes() throws IOException {
+        String session = sandbox.createSession();
+        var seed = workspace.seedWorkspace(sandbox, session, exercise, Mode.ADAPT, snapshot(), true);
+        var verifier = new DifferentialVerifier(commands, _ -> true);
+        workspace.stageBuildReadinessFixture(sandbox, session, exercise);
+        assertThat(verifier.checkBuildEnvironment(sandbox, session, exercise)).isEmpty();
+        verifier.prepareFeedback(sandbox, session, exercise, seed.testsSeedSnapshot());
+        var specifications = new ApprovedSpecRegistry();
+        specifications.approve(session, """
+                ## Design
+                | Type | Role | Template status |
+                |---|---|---|
+                | Stations | Group station readings | student-creates |
+                | Reading | Supplied nested measurement | supplied |
+                ## Public API
+                ```java
+                public class Stations {
+                    public record Reading(int value) {}
+                    public static java.util.List<String> warmest(java.util.List<Stations.Reading> readings);
+                }
+                ```
+                """);
+        var seeder = new StructuralOracleSeeder(workspace, specifications);
+        seeder.captureBaseline(session, seed.testsSeedSnapshot());
+        var structural = seeder.seedIfStructuralDiff(sandbox, session, exercise);
+        assertThat(structural.testNames()).contains("testClass[GenericApi:Stations]");
+        String path = "solution/src/de/tum/cit/aet/reference/Stations.java";
+        String correct = """
+                package de.tum.cit.aet.reference;
+                public class Stations {
+                    public record Reading(int value) {}
+                    public static java.util.List<String> warmest(java.util.List<Reading> readings) { return java.util.List.of(); }
+                }
+                """;
+        writeWorkspaceFiles(session, Map.of(path, correct));
+        var first = verifier.selfCheckTestsStage(sandbox, session, exercise, seed.testsSeedSnapshot(), structural);
+        assertThat(first.solutionPassed()).as(first.toObservation()).isTrue();
+        assertThat(first.exactTestNames()).containsAll(structural.testNames()).contains("testBoundaryScores");
+        var processes = feedbackProcesses(session);
+        writeWorkspaceFiles(session, Map.of(path, correct.replace("List<Reading>", "List<Integer>")));
+        var wrong = verifier.selfCheckTestsStage(sandbox, session, exercise, seed.testsSeedSnapshot(), structural);
+        assertThat(wrong.solutionFailedNames()).as(wrong.toObservation()).contains("testClass[GenericApi:Stations]");
+        assertThat(feedbackProcesses(session)).isEqualTo(processes);
+        assertThat(sandbox.exec(session, Duration.ofSeconds(5), "test", "-s", "/tmp/hyperion-feedback/solution/lane/test/de/tum/cit/aet/reference/test.json").isSuccess()).isTrue();
+    }
+
+    @Test
     void reviewUsesWarmProcessesForMutantsAndWitnessesAndRestoresTheDraft() throws IOException {
         String session = sandbox.createSession();
         var seed = workspace.seedWorkspace(sandbox, session, exercise, Mode.ADAPT, snapshot(), true);
@@ -636,6 +684,15 @@ class DockerGradleBuildTest {
         var witnesses = verifier.evaluateContractWitnesses(sandbox, session, exercise, seed.testsSeedSnapshot(), SeededStructuralTests.EMPTY, List.of(witness), restore);
         assertThat(witnesses).singleElement()
                 .satisfies(outcome -> assertThat(outcome.disposition()).as(outcome.diagnostic()).isEqualTo(ContractWitnessOutcome.Disposition.REFERENCE_PASSED_STARTER_FAILED));
+        var invalid = new ContractWitness("R1", "broken", "@Test void broken() { missingMethod(); }", "malformed");
+        var wrong = new ContractWitness("R1", "wrong", "@Test void wrong() { assertEquals(2, ScoreCalculator.countPassing(new int[]{50})); }", "incorrect expectation");
+        var lower = new ContractWitness("R1", "lower", "@Test void lower() { assertEquals(0, ScoreCalculator.countPassing(new int[]{49})); }", "passes below fifty");
+        var batch = verifier.evaluateContractWitnesses(sandbox, session, exercise, seed.testsSeedSnapshot(), SeededStructuralTests.EMPTY, List.of(invalid, witness, wrong, lower),
+                restore);
+        assertThat(batch).as(batch.toString()).extracting(ContractWitnessOutcome::disposition).containsExactlyInAnyOrder(ContractWitnessOutcome.Disposition.INCONCLUSIVE,
+                ContractWitnessOutcome.Disposition.REFERENCE_TEST_FAILED, ContractWitnessOutcome.Disposition.REFERENCE_PASSED_STARTER_FAILED,
+                ContractWitnessOutcome.Disposition.REFERENCE_PASSED_STARTER_FAILED);
+        assertThat(batch).filteredOn(outcome -> outcome.witness().equals(invalid)).singleElement().satisfies(outcome -> assertThat(outcome.diagnostic()).contains("missingMethod"));
         assertCandidateRestored(session, seed);
         assertThat(feedbackProcesses(session)).isEqualTo(processes);
         assertThat(sandbox.exec(session, Duration.ofSeconds(5), "test", "!", "-e", "/opt/aiworker/verify.sh").isSuccess()).isTrue();

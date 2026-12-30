@@ -411,12 +411,8 @@ class GenerationAttemptLoop {
                 specFidelityReport = SpecFidelityReport.empty();
             }
 
-            // A GENERATE run may spend one otherwise-idle round offering advisory witnesses. An unrelated instructor-only blocker must not discard that coverage, but a contested
-            // specification or concept cannot authorize adopting reviewer-proposed tests.
-            boolean hasSchedulableRepair = repairScheduler.nextRepairBatch(schedulingReport()).isPresent();
-            boolean adoptWitnesses = verification.mechanicallyVerified() && !hasSchedulableRepair && !RepairRoundScheduler.hasInstrumentUnavailableFinding(specFidelityReport)
-                    && designAuthorityApproved() && attempt < maxGenerationAttempts && mode == Mode.GENERATE && repairScheduler.witnessAdoption(specFidelityReport).isPresent();
-            if (verification.mechanicallyVerified() && !specFidelityReport.hasBlockingFindings() && !adoptWitnesses) {
+            // A valid example alone does not demonstrate a coverage gap. Offer it alongside a blocking grading repair only.
+            if (verification.mechanicallyVerified() && !specFidelityReport.hasBlockingFindings()) {
                 terminationReason = TerminationReason.CONVERGED;
                 break;
             }
@@ -430,7 +426,7 @@ class GenerationAttemptLoop {
                 break;
             }
             if (verification.mechanicallyVerified()) {
-                if (applySemanticRepair(attempt, adoptWitnesses, artifacts, specDocumentSnapshot) == LoopStep.STOP) {
+                if (applySemanticRepair(attempt, artifacts, specDocumentSnapshot) == LoopStep.STOP) {
                     break;
                 }
                 continue;
@@ -812,17 +808,14 @@ class GenerationAttemptLoop {
      * @return {@link LoopStep#NEXT_ATTEMPT} once a repair prompt is prepared, or {@link LoopStep#STOP} to keep the current candidate — because the budget is spent, the reviewer
      *         never returned a verdict, or no blocking finding maps to a repairable surface
      */
-    private LoopStep applySemanticRepair(int attempt, boolean adoptWitnesses, CandidateArtifacts artifacts, @Nullable String specDocumentSnapshot) {
+    private LoopStep applySemanticRepair(int attempt, CandidateArtifacts artifacts, @Nullable String specDocumentSnapshot) {
         if (repairScheduler.budgetExhausted()) {
             emit("The bounded semantic repair phase is exhausted; keeping the latest mechanically verified candidate and its current review findings.");
             terminationReason = TerminationReason.REPAIR_BUDGET_EXHAUSTED;
             return LoopStep.STOP;
         }
         boolean reviewUnavailable = RepairRoundScheduler.hasPrimaryReviewUnavailableFinding(specFidelityReport);
-        Optional<SemanticRepairBatch> repairBatch = adoptWitnesses ? repairScheduler.witnessAdoption(specFidelityReport) : repairScheduler.nextRepairBatch(schedulingReport());
-        if (adoptWitnesses) {
-            repairScheduler.markWitnessAdoptionAttempted();
-        }
+        Optional<SemanticRepairBatch> repairBatch = repairScheduler.nextRepairBatch(schedulingReport());
         if (reviewUnavailable && repairBatch.isEmpty() && executableEvidence.hasMutantsAwaitingRecheck()) {
             emit("Executable semantic evidence remains inconclusive; keeping the latest mechanically verified candidate for instructor review.");
             terminationReason = TerminationReason.REVIEW_UNAVAILABLE;
@@ -861,21 +854,14 @@ class GenerationAttemptLoop {
         pendingSemanticRepair = repairBatch.get();
         executableEvidence
                 .beginRepair(pendingSemanticRepair.report().findings().stream().anyMatch(finding -> finding.kind() == SpecFidelityReport.Kind.EXECUTABLE_WEAK_TEST_ORACLE));
-        if (adoptWitnesses) {
-            repairScheduler.recordAdoptionRound();
-        }
-        else {
-            repairScheduler.recordRepairRound(pendingSemanticRepair.surface());
-        }
+        repairScheduler.recordRepairRound(pendingSemanticRepair.surface());
         // Logs both what the critic raised and what this attempt was given to repair; without the pair, a weakness that was found but never scheduled cannot be told apart from
         // one that was never found.
         log.info("Exercise {} semantic repair {}/{} on surface {}: critic findings {}; repairing {}", exercise.id(), repairScheduler.roundsStarted(), repairScheduler.roundLimit(),
                 pendingSemanticRepair.surface(), specFidelityReport.findings().stream().collect(Collectors.groupingBy(SpecFidelityReport.Finding::kind, Collectors.counting())),
                 pendingSemanticRepair.report().findings().stream().map(SpecFidelityReport.Finding::kind).distinct().toList());
-        emit(adoptWitnesses ? "The exercise is verified; offering the AI the contract tests an independent reviewer prepared for it."
-                : "Mechanical verification passed, but the exercise review found requirements or quality issues; asking the AI to correct them.");
-        currentPrompt = adoptWitnesses ? repairPrompts.witnessAdoption(attempt, specSnapshot.get(), repairBatch.get())
-                : repairPrompts.semanticRepair(attempt, specSnapshot.get(), repairBatch.get());
+        emit("Mechanical verification passed, but the exercise review found requirements or quality issues; asking the AI to correct them.");
+        currentPrompt = repairPrompts.semanticRepair(attempt, specSnapshot.get(), repairBatch.get());
         return LoopStep.NEXT_ATTEMPT;
     }
 

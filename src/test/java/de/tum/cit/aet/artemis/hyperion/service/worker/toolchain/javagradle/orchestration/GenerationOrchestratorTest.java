@@ -1640,6 +1640,8 @@ class GenerationOrchestratorTest {
         when(specFidelityCritic.adjudicateReferenceWitnesses(anyString(), anyString(), any(), any(), any())).thenReturn(approvedForAdoption(WITNESS));
 
         GenerationOutcome outcome = generate(() -> false);
+        assertThat(outcome.terminationReason()).isEqualTo(TerminationReason.CONVERGED);
+        verify(agentLoopRunner).runSession(anyString(), any(), anyString(), any(), anyInt(), any(), any(), any());
         assertThat(outcome.isMechanicallyVerified()).as("an advisory witness never unseats an accepted candidate").isTrue();
         assertThat(outcome.specFidelityReport().findings()).anySatisfy(finding -> {
             assertThat(finding.kind()).isEqualTo(SpecFidelityReport.Kind.CONTRACT_WITNESS_AVAILABLE);
@@ -1667,22 +1669,6 @@ class GenerationOrchestratorTest {
 
         generate(() -> false);
         verify(specFidelityCritic, atLeastOnce()).authorContractWitnesses(anyString(), anyString(), anyString(), any(), any());
-    }
-
-    @Test
-    void theWitnessAdoptionPromptOffersTheTestsInsteadOfReportingBlockers() {
-        // The times(2) pins the budget: without a round the agent never reads the witness, and more than one would let witnesses drive repeated rewrites of a finished exercise.
-        acceptedCandidateWithSpecAndTests();
-        when(specFidelityCritic.authorContractWitnesses(anyString(), anyString(), anyString(), any(), any())).thenReturn(List.of(WITNESS));
-        when(verifier.evaluateContractWitnesses(any(), anyString(), any(), any(), any(), any(), any()))
-                .thenReturn(List.of(new ContractWitnessOutcome(WITNESS, ContractWitnessOutcome.Disposition.REFERENCE_PASSED_STARTER_FAILED, "")));
-        when(specFidelityCritic.adjudicateReferenceWitnesses(anyString(), anyString(), any(), any(), any())).thenReturn(approvedForAdoption(WITNESS));
-
-        generate(() -> false);
-        ArgumentCaptor<String> prompts = ArgumentCaptor.forClass(String.class);
-        verify(agentLoopRunner, times(2)).runSession(anyString(), any(), prompts.capture(), any(), anyInt(), any(), any(), any());
-        assertThat(prompts.getAllValues().getLast()).contains("fully verified and accepted", "unless an existing assertion already distinguishes")
-                .doesNotContain("review blockers");
     }
 
     @Test

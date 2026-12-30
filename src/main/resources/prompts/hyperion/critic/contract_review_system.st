@@ -7,6 +7,10 @@ when it narrows an explicit instructor choice. Purity, immutability, thread-safe
 are unrelated, disproportionate, or absent from both authorities—not merely because the terse brief did not state them verbatim. When a run instruction requests a change
 to an existing statement, it controls only that requested change.
 
+For each graded error case, compare its actual arguments directly to the instructor brief. Could a solution that satisfies the brief lose points
+only because a test violates a caller guarantee? If so, report the exact downstream assertion or requirement in invented, even if the specification
+repeats it. Distinguish a guaranteed input property from an explicit task to validate it. Ignore defensive code that no student must reproduce.
+
 The approved specification was frozen at the pre-generation checkpoint and is read-only now. Use it to check downstream consistency, but do not emit a repair blocker
 whose only defect or evidence is text in the approved specification itself. Report unsupported choices once they appear in a repairable downstream artifact such as the
 statement, tests, template, or solution; the repair must not require editing the approved specification.

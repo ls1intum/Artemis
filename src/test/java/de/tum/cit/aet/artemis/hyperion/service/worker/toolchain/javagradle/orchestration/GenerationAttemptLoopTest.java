@@ -2166,7 +2166,7 @@ class GenerationAttemptLoopTest {
         }
 
         @Test
-        void validatedWitnessSurvivesAnUnrelatedRepairAndItsAdoptionIsKeptBesideAnUnrepairableBlocker() {
+        void validatedWitnessRemainsAvailableAfterAnUnrelatedRepairWithoutStartingAnOptionalRound() {
             SpecFidelityReport contractRepair = report(SpecFidelityReport.Kind.CONTRACT_CONTRADICTION, SpecFidelityReport.Kind.UNENFORCEABLE_TECHNIQUE_RULE);
             SpecFidelityReport instructorOnly = report(SpecFidelityReport.Kind.UNENFORCEABLE_TECHNIQUE_RULE);
             when(specFidelityCritic.critique(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any())).thenReturn(contractRepair, instructorOnly,
@@ -2186,13 +2186,14 @@ class GenerationAttemptLoopTest {
             GenerationAttemptLoop loop = newGenerateLoop(4, 3);
             loop.run();
 
-            assertThat(enteredRepairScopes()).containsExactly(Set.of("solution", "template", "tests", "test-plan.json", "problem-statement.md"),
-                    Set.of("tests", "test-plan.json", "problem-statement.md"));
-            ArgumentCaptor<String> prompts = ArgumentCaptor.forClass(String.class);
-            verify(agentLoopRunner, times(3)).runSession(anyString(), isNull(), prompts.capture(), any(), anyInt(), any(), any(), any());
-            assertThat(prompts.getAllValues()).anySatisfy(prompt -> assertThat(prompt).contains("tests below", witness.testName(), wrongBehavior, witnessCode));
-            // The unchanged technique blocker is beyond any repair, so it cannot make the adoption a regression; the adopted candidate is kept.
-            assertThat(loop.lastMechanicallyVerifiedCandidate().problemStatement()).isEqualTo("PROBLEM STATEMENT 3");
+            assertThat(enteredRepairScopes()).containsExactly(Set.of("solution", "template", "tests", "test-plan.json", "problem-statement.md"));
+            verify(agentLoopRunner, times(2)).runSession(anyString(), isNull(), anyString(), any(), anyInt(), any(), any(), any());
+            var retained = loop.lastMechanicallyVerifiedCandidate();
+            assertThat(retained.problemStatement()).isEqualTo("PROBLEM STATEMENT 2");
+            assertThat(retained.reviewReport().findings()).anySatisfy(finding -> {
+                assertThat(finding.kind()).isEqualTo(SpecFidelityReport.Kind.CONTRACT_WITNESS_AVAILABLE);
+                assertThat(finding.detail()).contains(witness.testName(), wrongBehavior, witnessCode);
+            });
             assertThat(loop.terminationReason()).isEqualTo(TerminationReason.NO_SCHEDULABLE_SURFACE);
         }
 

@@ -14,6 +14,7 @@ import de.tum.cit.aet.artemis.aiworker.api.InteractiveSandbox;
 import de.tum.cit.aet.artemis.hyperion.service.worker.toolchain.javagradle.GenerationResources;
 import de.tum.cit.aet.artemis.hyperion.service.worker.toolchain.javagradle.RepositoryRole;
 import de.tum.cit.aet.artemis.hyperion.service.worker.toolchain.javagradle.verification.DifferentialVerifier.VerificationInfrastructureException;
+import de.tum.cit.aet.artemis.hyperion.service.worker.toolchain.javagradle.workspace.SandboxBuildCommands;
 import de.tum.cit.aet.artemis.hyperion.service.worker.toolchain.javagradle.workspace.WorkspaceArchive;
 
 /** One generation's advisory results. Neither the compiler nor the generated tests run in the worker JVM. */
@@ -44,6 +45,7 @@ final class GradleFeedback {
         catch (IOException e) {
             throw new VerificationInfrastructureException("Could not load the Java feedback tools", e);
         }
+        files.put("hyperion-feedback/isolate.sh", SandboxBuildCommands.isolateTestSources());
         sandbox.copyIn(sessionId, "/tmp", WorkspaceArchive.buildWorkspaceTarStream(files, Map.of()));
         var start = sandbox.exec(sessionId, Duration.ofMinutes(1), "sh", "-c", COMMAND + "start");
         if (!start.isSuccess()) {
@@ -68,7 +70,7 @@ final class GradleFeedback {
         }
         BuildSummary result;
         try {
-            result = execute(role, sameAssignment, build);
+            result = execute(role, sameAssignment ? "tests" : "all", build);
         }
         finally {
             restoreSources.run();
@@ -80,9 +82,9 @@ final class GradleFeedback {
     }
 
     // Probes overlay temporary files outside the editor. Always compile them and invalidate the affected side before a repair can reuse it.
-    BuildSummary execute(RepositoryRole role, boolean testsOnly, Function<String, BuildSummary> build) {
+    BuildSummary execute(RepositoryRole role, String change, Function<String, BuildSummary> build) {
         checks.remove(role);
-        String command = COMMAND + (role == RepositoryRole.SOLUTION ? "solution" : "template") + (testsOnly ? " tests" : " all");
+        String command = COMMAND + (role == RepositoryRole.SOLUTION ? "solution" : "template") + " " + change;
         BuildSummary result = build.apply(command);
         if (result.exitCode() == 3) {
             throw VerificationInfrastructureException.sessionLost("The feedback JVM stopped or exceeded its deadline");
