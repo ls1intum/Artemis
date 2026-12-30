@@ -27,7 +27,7 @@ import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 })
 export class QuizReEvaluateWarningComponent implements OnInit {
     private dialogRef = inject(TumAetUiDialogRef<boolean>);
-    private dialogConfig = inject(TumAetUiDialogConfig<{ quizExercise: QuizExercise; files: Map<string, File> }>);
+    private dialogConfig = inject(TumAetUiDialogConfig<{ quizExercise: QuizExercise; files: Map<string, File>; includeCategories: boolean }>);
     private quizExerciseService = inject(QuizExerciseService);
     private quizExerciseEvaluationApi = inject(QuizExerciseEvaluationApi);
     private navigationUtilService = inject(ArtemisNavigationUtilService);
@@ -37,6 +37,8 @@ export class QuizReEvaluateWarningComponent implements OnInit {
     readonly successful = signal(false);
     readonly failed = signal(false);
     readonly busy = signal(false);
+    /** Whether the saved quiz is loaded, so the changes are known. */
+    readonly changesKnown = signal(false);
 
     readonly questionElementDeleted = signal(false);
     readonly questionElementInvalid = signal(false);
@@ -69,6 +71,7 @@ export class QuizReEvaluateWarningComponent implements OnInit {
             (quizExercise) => {
                 this.backUpQuiz = quizExercise;
                 this.loadQuizSuccess();
+                this.changesKnown.set(true);
             },
         );
     }
@@ -263,16 +266,18 @@ export class QuizReEvaluateWarningComponent implements OnInit {
     confirmChange(): void {
         this.busy.set(true);
 
-        this.quizExerciseEvaluationApi.reEvaluateQuizExercise(this.quizExercise.id!, toQuizExerciseReEvaluate(this.quizExercise), toNamedFiles(this.files)).subscribe({
-            next: () => {
-                this.busy.set(false);
-                this.successful.set(true);
-            },
-            error: () => {
-                this.busy.set(false);
-                this.failed.set(true);
-            },
-        });
+        this.quizExerciseEvaluationApi
+            .reEvaluateQuizExercise(this.quizExercise.id!, toQuizExerciseReEvaluate(this.quizExercise, this.dialogConfig.data!.includeCategories), toNamedFiles(this.files))
+            .subscribe({
+                next: () => {
+                    this.busy.set(false);
+                    this.successful.set(true);
+                },
+                error: () => {
+                    this.busy.set(false);
+                    this.failed.set(true);
+                },
+            });
     }
 
     /**

@@ -954,7 +954,7 @@ export class CourseExerciseDetailsComponent implements OnInit, OnDestroy {
         return {
             routerLink: `${this.baseResource()}re-evaluate`,
             icon: faWrench,
-            translation: 'entity.action.re-evaluate',
+            translation: 'entity.action.edit',
         };
     }
 

@@ -355,7 +355,7 @@ export class NavbarComponent implements OnInit, OnDestroy {
         scores: 'entity.action.scores',
         assessment: 'artemisApp.assessment.assessment',
         export: 'artemisApp.quizExercise.export.export',
-        re_evaluate: 'entity.action.re-evaluate',
+        re_evaluate: 'entity.action.edit',
         solution: 'artemisApp.quizExercise.solution',
         preview: 'artemisApp.quizExercise.preview',
         quiz_statistic: 'artemisApp.quizExercise.statistics',
