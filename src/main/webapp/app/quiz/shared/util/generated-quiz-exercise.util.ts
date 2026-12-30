@@ -64,7 +64,7 @@ export function toQuizBatch(batch: GeneratedQuizBatch | QuizBatchWithPassword): 
     return quizBatch;
 }
 
-function toExerciseVariantGroupReference(group: GeneratedExerciseVariantGroupReference): ExerciseVariantGroupReference {
+export function toExerciseVariantGroupReference(group: GeneratedExerciseVariantGroupReference): ExerciseVariantGroupReference {
     // The group carries the shared timeline of its variants; a string date here would be written back as missing and
     // wipe that timeline the next time the group is saved.
     return {
