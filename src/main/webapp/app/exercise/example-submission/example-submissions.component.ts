@@ -76,9 +76,7 @@ export class ExampleSubmissionsComponent implements OnInit, OnDestroy {
             this.accountService.setAccessRightsForCourse(exercise.course);
             this.exercise.set(exercise);
 
-            this.createdExampleAssessment.set(
-                this.exercise().exampleSubmissions?.map((exampleSubmission) => exampleSubmission.submission?.results?.some((result) => result.exampleResult) ?? false) ?? [],
-            );
+            this.createdExampleAssessment.set(this.exercise().exampleSubmissions?.map((exampleSubmission) => !!exampleSubmission.submission?.results?.length) ?? []);
         });
         this.exercise()?.exampleSubmissions?.forEach((exampleSubmission) => {
             if (exampleSubmission.submission) {

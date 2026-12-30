@@ -2404,21 +2404,17 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
         User tutor = userUtilService.getUserByLogin(TEST_PREFIX + "tutor1");
 
         // Example #1: the tutor has already trained on (and assessed) this one.
-        ExampleParticipation trainedExample = participationUtilService.generateExampleSubmission("trained example text", textExercise, false, true);
+        ExampleParticipation trainedExample = participationUtilService.generateExampleSubmission("trained example text", textExercise, true);
         trainedExample = exampleSubmissionService.save(trainedExample);
-        var trainedResult = submissionService.saveNewEmptyResult(trainedExample.getSubmission(), textExercise.getId());
-        trainedResult.setExampleResult(true);
-        resultRepository.save(trainedResult);
+        submissionService.saveNewEmptyResult(trainedExample.getSubmission(), textExercise.getId());
 
         // Example #2: a newly-added example the tutor has NOT trained on yet -- the "unreviewed" example from the finding.
-        ExampleParticipation untrainedExample = participationUtilService.generateExampleSubmission("untrained example text", textExercise, false, true);
+        ExampleParticipation untrainedExample = participationUtilService.generateExampleSubmission("untrained example text", textExercise, true);
         untrainedExample = exampleSubmissionService.save(untrainedExample);
-        var untrainedResult = submissionService.saveNewEmptyResult(untrainedExample.getSubmission(), textExercise.getId());
-        untrainedResult.setExampleResult(true);
-        resultRepository.save(untrainedResult);
+        submissionService.saveNewEmptyResult(untrainedExample.getSubmission(), textExercise.getId());
 
         // A submission without a result must not affect the training graph.
-        exampleSubmissionService.save(participationUtilService.generateExampleSubmission("unassessed example", textExercise, false, true));
+        exampleSubmissionService.save(participationUtilService.generateExampleSubmission("unassessed example", textExercise, true));
 
         // The tutor's status is TRAINED, but they have only trained on example #1.
         TutorParticipation tutorParticipation = tutorParticipationService.createNewParticipation(textExercise, tutor);

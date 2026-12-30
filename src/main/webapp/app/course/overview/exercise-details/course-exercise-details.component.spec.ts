@@ -1725,7 +1725,7 @@ describe('CourseExerciseDetailsComponent', () => {
             expect(actionsOf({ type: ExerciseType.MODELING, isAtLeastEditor: true })).toEqual(['modeling-exercises/5/exercise-statistics']);
         });
 
-        it('should offer an editor to edit a quiz that did not start and an instructor to re-evaluate a quiz that is open for practice', () => {
+        it('should offer an editor to edit a quiz that did not start and an instructor to edit a quiz that is open for practice', () => {
             expect(actionsOf({ type: ExerciseType.QUIZ, isAtLeastEditor: true }, QuizStatus.INVISIBLE)).toEqual(['quiz-exercises/5/quiz-point-statistic', 'quiz-exercises/5/edit']);
             expect(actionsOf({ type: ExerciseType.QUIZ, isAtLeastEditor: true, isAtLeastInstructor: true }, QuizStatus.OPEN_FOR_PRACTICE)).toEqual([
                 'quiz-exercises/5/quiz-point-statistic',

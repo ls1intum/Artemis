@@ -109,7 +109,6 @@ describe('FileUploadAssessmentComponent', () => {
         result.rated = true;
         result.submission = submission;
         result.assessmentType = AssessmentType.MANUAL;
-        result.exampleResult = false;
         result.hasComplaint = false;
         result.feedbacks = [];
         return result;

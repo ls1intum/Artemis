@@ -381,7 +381,7 @@ For an ordinary JSON body, use `@RequestBody @Valid`.
 ### Validate nested records {/* #nested-validation-cascading */}
 
 Put `@Valid` on each nested record or collection element that needs validation. In
-`@NotEmpty List<@Valid QuizQuestionReEvaluateDTO> quizQuestions`, `@NotEmpty` checks the collection and
+`@Nullable @Size(min = 1) List<@Valid QuizQuestionReEvaluateDTO> quizQuestions`, `@Size` checks the collection and
 `@Valid` checks each question. Add `@NotNull` to the element type if null elements must be rejected.
 
 ### Check the request against stored data {/* #validation-complexity */}

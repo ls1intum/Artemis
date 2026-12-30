@@ -23,7 +23,6 @@ export interface FileUploadResult {
     assessmentType?: AssessmentType;
     correctionRound?: number;
     hasComplaint?: boolean;
-    exampleResult?: boolean;
     assessmentNote?: FileUploadAssessmentNote;
     assessor?: FileUploadUser;
     feedbacks?: Array<FileUploadFeedback>;

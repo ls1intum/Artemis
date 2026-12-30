@@ -505,7 +505,7 @@ public class CourseUtilService {
         }
 
         for (int i = 1; i <= numberOfTutorParticipations; i++) {
-            var exampleSubmission = participationUtilService.addExampleSubmission(participationUtilService.generateExampleSubmission(exampleModel, exercise, true));
+            var exampleSubmission = participationUtilService.addExampleSubmission(participationUtilService.generateExampleSubmission(exampleModel, exercise));
             exampleSubmission.assessmentExplanation("exp");
             exampleSubmissionRepo.save(exampleSubmission);
             tutorParticipations.forEach(tutorParticipation -> tutorParticipation.addTrainedExampleParticipation(exampleSubmission));

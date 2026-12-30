@@ -52,4 +52,5 @@ export class BuildAgentDetails {
     public dockerVersion?: string;
     public buildRunner?: string;
     public buildRunnerVersion?: string;
+    public operatingSystem?: string;
 }

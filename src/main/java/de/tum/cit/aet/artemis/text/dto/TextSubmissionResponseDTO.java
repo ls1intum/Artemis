@@ -27,7 +27,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
 public record TextSubmissionResponseDTO(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) Long id,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String submissionExerciseType, String text, Language language, Boolean submitted, ZonedDateTime submissionDate,
-        SubmissionType type, Boolean exampleSubmission, StudentParticipationDTO participation, List<ResultDTO> results, List<TextBlockDTO> blocks) implements Serializable {
+        SubmissionType type, StudentParticipationDTO participation, List<ResultDTO> results, List<TextBlockDTO> blocks) implements Serializable {
 
     /**
      * Converts a {@link TextSubmission} into a {@link TextSubmissionResponseDTO} without the participation's student.
@@ -59,7 +59,7 @@ public record TextSubmissionResponseDTO(@Schema(requiredMode = Schema.RequiredMo
     public static TextSubmissionResponseDTO of(TextSubmission submission, StudentParticipationDTO participation) {
         TextSubmissionResponseDTO mapped = of(submission, false);
         return new TextSubmissionResponseDTO(mapped.id(), mapped.submissionExerciseType(), mapped.text(), mapped.language(), mapped.submitted(), mapped.submissionDate(),
-                mapped.type(), mapped.exampleSubmission(), participation, mapped.results(), mapped.blocks());
+                mapped.type(), participation, mapped.results(), mapped.blocks());
     }
 
     /**
@@ -90,6 +90,6 @@ public record TextSubmissionResponseDTO(@Schema(requiredMode = Schema.RequiredMo
         }
 
         return new TextSubmissionResponseDTO(submission.getId(), submission.getSubmissionExerciseType(), submission.getText(), submission.getLanguage(), submission.isSubmitted(),
-                submission.getSubmissionDate(), submission.getType(), submission.isExampleSubmission(), participation, results, blocks);
+                submission.getSubmissionDate(), submission.getType(), participation, results, blocks);
     }
 }
