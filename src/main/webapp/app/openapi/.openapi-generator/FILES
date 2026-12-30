@@ -4,6 +4,8 @@ api/admin-exam-api.ts
 api/admin-exam-resources.ts
 api/admin-exam-room-management-api.ts
 api/admin-exam-room-management-resources.ts
+api/admin-exercise-api.ts
+api/admin-exercise-resources.ts
 api/admin-hyperion-generation-api.ts
 api/admin-hyperion-generation-monitoring-api.ts
 api/admin-hyperion-generation-monitoring-resources.ts
@@ -70,8 +72,10 @@ api/exam-user-api.ts
 api/exam-user-resources.ts
 api/example-submission-api.ts
 api/example-submission-resources.ts
+api/exercise-api.ts
 api/exercise-group-api.ts
 api/exercise-group-resources.ts
+api/exercise-resources.ts
 api/exercise-review-api.ts
 api/exercise-review-resources.ts
 api/exercise-scores-chart-api.ts
@@ -315,6 +319,8 @@ model/bonus-response.ts
 model/bonus-result.ts
 model/bonus-strategy.ts
 model/bonus.ts
+model/build-config-advanced-settings.ts
+model/build-time-window.ts
 model/calendar-event-type.ts
 model/calendar-event.ts
 model/calendar-subscription-filter-option.ts
@@ -564,6 +570,9 @@ model/exercise-competency-mapping.ts
 model/exercise-complaints-for-tutor-query.ts
 model/exercise-complaints-query.ts
 model/exercise-course.ts
+model/exercise-deletion-summary.ts
+model/exercise-details-exercise.ts
+model/exercise-details.ts
 model/exercise-for-assessment-dashboard.ts
 model/exercise-for-competency.ts
 model/exercise-for-exercise-group.ts
@@ -613,6 +622,7 @@ model/exercise-reference.ts
 model/exercise-response.ts
 model/exercise-result.ts
 model/exercise-scores.ts
+model/exercise-title.ts
 model/exercise-tutor-participation.ts
 model/exercise-type.ts
 model/exercise-unit-exercise-reference.ts
@@ -874,6 +884,7 @@ model/one-to-one-chat-creation.ts
 model/one-to-one-chat.ts
 model/online-course-configuration.ts
 model/online-course.ts
+model/online-ide-experience-level.ts
 model/online-resource.ts
 model/online-unit.ts
 model/orchestrator-defaults.ts
@@ -1215,6 +1226,7 @@ model/submission-for-export.ts
 model/submission-overview.ts
 model/submission-participation.ts
 model/submission-policy-for-conduction.ts
+model/submission-policy.ts
 model/submission-request.ts
 model/submission-response.ts
 model/submission-result.ts
@@ -1310,6 +1322,8 @@ model/tutorial-group-unassigned-payload.ts
 model/type.ts
 model/unsupported-reason-type.ts
 model/upcoming-exam.ts
+model/upcoming-exercise-course.ts
+model/upcoming-exercise.ts
 model/update-course-competency-relation.ts
 model/update-exercise-variant-group.ts
 model/update-faq.ts
@@ -1317,6 +1331,7 @@ model/update-file-upload-exercise.ts
 model/update-global-notification-setting.ts
 model/update-modeling-exercise.ts
 model/update-posting.ts
+model/update-programming-exercise-build-config.ts
 model/update-quiz-exercise.ts
 model/update-text-exercise.ts
 model/update-thread-resolved-state.ts
