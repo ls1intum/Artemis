@@ -17,6 +17,7 @@ import de.tum.cit.aet.artemis.communication.domain.DisplayPriority;
 import de.tum.cit.aet.artemis.communication.domain.Post;
 import de.tum.cit.aet.artemis.communication.domain.UserRole;
 import de.tum.cit.aet.artemis.plagiarism.dto.PlagiarismCaseRefDTO;
+import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
  * Cycle-free projection of {@link Post} for REST and websocket responses.
@@ -54,10 +55,11 @@ import de.tum.cit.aet.artemis.plagiarism.dto.PlagiarismCaseRefDTO;
  * @param answers              answers on the post, ordered by creation date ascending
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
-public record PostResponseDTO(Long id, @Nullable UserSummaryDTO author, @Nullable UserRole authorRole, @Nullable ZonedDateTime creationDate, @Nullable ZonedDateTime updatedDate,
-        @Nullable String content, @Nullable String title, @Nullable Boolean visibleForStudents, @Nullable DisplayPriority displayPriority,
-        @Nullable ConversationRefDTO conversation, @Nullable PlagiarismCaseRefDTO plagiarismCase, boolean resolved, @JsonProperty("isSaved") boolean isSaved,
-        boolean hasForwardedMessages, Set<ReactionResponseDTO> reactions, List<AnswerPostResponseDTO> answers) {
+public record PostResponseDTO(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) Long id, @Nullable UserSummaryDTO author, @Nullable UserRole authorRole,
+        @Nullable ZonedDateTime creationDate, @Nullable ZonedDateTime updatedDate, @Nullable String content, @Nullable String title, @Nullable Boolean visibleForStudents,
+        @Nullable DisplayPriority displayPriority, @Nullable ConversationRefDTO conversation, @Nullable PlagiarismCaseRefDTO plagiarismCase,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean resolved, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @JsonProperty("isSaved") boolean isSaved,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean hasForwardedMessages, Set<ReactionResponseDTO> reactions, List<AnswerPostResponseDTO> answers) {
 
     /**
      * Build a {@link PostResponseDTO} from a {@link Post} entity.

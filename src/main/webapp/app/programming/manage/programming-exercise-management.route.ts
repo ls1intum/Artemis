@@ -2,13 +2,13 @@ import {
     programmingExerciseBuildPlanRoute,
     programmingExerciseDetailRoute,
     programmingExerciseGradingRoute,
+    programmingExerciseSecurityPoliciesRoute,
     programmingExerciseUpdateRoute,
     programmingExerciseVersionHistoryRoute,
 } from 'app/programming/manage/programming-exercise-shared.route';
 import { inject } from '@angular/core';
 import { Router, Routes } from '@angular/router';
 import { UserRouteAccessService } from 'app/core/auth/user-route-access-service';
-import { PendingChangesGuard } from 'app/foundation/guard/pending-changes.guard';
 
 import { IS_AT_LEAST_EDITOR, IS_AT_LEAST_TUTOR } from 'app/foundation/constants/authority.constants';
 
@@ -20,12 +20,12 @@ import { canLeaveCodeEditorTutorAssessmentContainer } from 'app/programming/mana
 
 export const routes: Routes = [
     programmingExerciseUpdateRoute('programming-exercises/new'),
-    // The security policies of an exercise are saved apart from it, so the page asks before their unsaved changes are lost.
-    programmingExerciseUpdateRoute('programming-exercises/:exerciseId/edit', { canDeactivate: [PendingChangesGuard] }),
+    programmingExerciseUpdateRoute('programming-exercises/:exerciseId/edit'),
     programmingExerciseUpdateRoute('programming-exercises/import/:exerciseId', { pageTitle: 'artemisApp.programmingExercise.home.importLabel' }),
     programmingExerciseUpdateRoute('programming-exercises/import-from-file', { pageTitle: 'artemisApp.programmingExercise.home.importLabel' }),
     programmingExerciseDetailRoute('programming-exercises/:exerciseId'),
     programmingExerciseVersionHistoryRoute('programming-exercises/:exerciseId/version-history'),
+    programmingExerciseSecurityPoliciesRoute('programming-exercises/:exerciseId/security-policies'),
     {
         path: 'programming-exercises/:exerciseId/generation/runs/:runId',
         canActivate: [

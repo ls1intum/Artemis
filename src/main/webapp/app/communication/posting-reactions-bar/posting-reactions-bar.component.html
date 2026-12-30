@@ -173,12 +173,12 @@
         }
 
         <!-- Pin button -->
-        @if (getPostingType() === 'post' && !isEmojiCount() && (displayPriority() === DisplayPriority.PINNED || canPin())) {
+        @if (getPostingType() === 'post' && !isEmojiCount() && (displayPriority() === DisplayPriority.Pinned || canPin())) {
             <button
                 type="button"
                 class="reaction-button pin clickable cursor-pointer text-sm"
                 [class.reaction-button--not-hoverable]="!canPin()"
-                [class.reaction-button--reacted]="displayPriority() === DisplayPriority.PINNED && canPin()"
+                [class.reaction-button--reacted]="displayPriority() === DisplayPriority.Pinned && canPin()"
                 [disabled]="!canPin() || isReadOnlyMode()"
                 (click)="canPin() && togglePin()"
             >

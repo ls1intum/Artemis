@@ -19,7 +19,7 @@ import { AddUsersFormData, ConversationAddUsersFormComponent } from './add-users
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { ChannelService } from 'app/communication/conversations/service/channel.service';
 import { ConversationService } from 'app/communication/conversations/service/conversation.service';
-import { GroupChatService } from 'app/communication/conversations/service/group-chat.service';
+import { GroupChatApi } from 'app/openapi/api/group-chat-api';
 import { MAX_GROUP_CHAT_PARTICIPANTS } from 'app/communication/conversations/conversation-settings';
 
 @Component({
@@ -31,7 +31,7 @@ export class ConversationAddUsersDialogComponent extends AbstractDialogComponent
     private alertService = inject(AlertService);
     channelService = inject(ChannelService);
     conversationService = inject(ConversationService);
-    groupChatService = inject(GroupChatService);
+    private groupChatApi = inject(GroupChatApi);
 
     protected readonly faXmark = faXmark;
 
@@ -90,8 +90,8 @@ export class ConversationAddUsersDialogComponent extends AbstractDialogComponent
                     },
                 });
         } else if (isGroupChatDTO(activeConversation)) {
-            this.groupChatService
-                .addUsersToGroupChat(this.course()!.id!, activeConversation.id!, userLogins)
+            this.groupChatApi
+                .registerUsersToGroupChat(this.course()!.id!, activeConversation.id!, userLogins)
                 .pipe(
                     finalize(() => {
                         this.isLoading.set(false);

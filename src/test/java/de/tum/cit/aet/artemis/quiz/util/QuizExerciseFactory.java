@@ -16,6 +16,7 @@ import org.springframework.util.ResourceUtils;
 import de.tum.cit.aet.artemis.core.util.FilePathConverter;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.exam.domain.ExerciseGroup;
+import de.tum.cit.aet.artemis.exercise.domain.IncludedInOverallScore;
 import de.tum.cit.aet.artemis.exercise.participation.util.ParticipationFactory;
 import de.tum.cit.aet.artemis.exercise.util.ExerciseFactory;
 import de.tum.cit.aet.artemis.quiz.domain.AnswerOption;
@@ -39,6 +40,7 @@ import de.tum.cit.aet.artemis.quiz.domain.ShortAnswerSpot;
 import de.tum.cit.aet.artemis.quiz.domain.ShortAnswerSubmittedAnswer;
 import de.tum.cit.aet.artemis.quiz.domain.ShortAnswerSubmittedText;
 import de.tum.cit.aet.artemis.quiz.domain.SubmittedAnswer;
+import de.tum.cit.aet.artemis.quiz.dto.exercise.QuizExerciseReEvaluateDTO;
 
 /**
  * Factory for creating QuizExercises and related objects.
@@ -682,5 +684,18 @@ public class QuizExerciseFactory {
      */
     public static void setQuizQuestionsIdToNull(QuizSubmission quizSubmission) {
         quizSubmission.getSubmittedAnswers().forEach(answer -> answer.getQuizQuestion().setId(null));
+    }
+
+    /**
+     * Creates a re-evaluation that recalculates all results but does not change how the answers are scored: it only switches how the quiz counts towards the overall score.
+     *
+     * @param quizExercise the saved quiz exercise
+     * @return the re-evaluation request
+     */
+    public static QuizExerciseReEvaluateDTO generateReEvaluationWithSameScoring(QuizExercise quizExercise) {
+        QuizExerciseReEvaluateDTO unchanged = QuizExerciseReEvaluateDTO.of(quizExercise);
+        IncludedInOverallScore changedInclusion = unchanged.includedInOverallScore() == IncludedInOverallScore.INCLUDED_COMPLETELY ? IncludedInOverallScore.INCLUDED_AS_BONUS
+                : IncludedInOverallScore.INCLUDED_COMPLETELY;
+        return new QuizExerciseReEvaluateDTO(unchanged.title(), changedInclusion, unchanged.randomizeQuestionOrder(), unchanged.quizQuestions(), unchanged.categories());
     }
 }

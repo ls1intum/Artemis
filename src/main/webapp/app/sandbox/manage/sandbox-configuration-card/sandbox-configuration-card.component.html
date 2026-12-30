@@ -1,164 +1,159 @@
 @if (isAvailable()) {
-    <section aria-labelledby="artemisApp.sandbox.title">
-        <h4 id="artemisApp.sandbox.title" class="form-field-label mt-0" jhiTranslate="artemisApp.sandbox.title"></h4>
-        <p jhiTranslate="artemisApp.sandbox.description"></p>
-
+    <section class="flex flex-col gap-4">
         @if (loadFailed()) {
-            <tumaet-ui-message severity="error" class="sf-warning block" data-testid="sandbox-load-error">
-                <span jhiTranslate="artemisApp.sandbox.loadError"></span>
-                <button type="button" class="sf-retry" (click)="retryLoadConfiguration()" data-testid="sandbox-load-retry">
-                    <fa-icon [icon]="faRotateRight" />
-                    <span jhiTranslate="artemisApp.sandbox.retry"></span>
-                </button>
+            <tumaet-ui-message severity="error" [icon]="faCircleXmark" class="[&_.tumaet-ui-message-text]:flex-1" data-testid="sandbox-load-error">
+                <span class="flex w-full flex-wrap items-center gap-3">
+                    <span class="min-w-0 flex-1" jhiTranslate="artemisApp.sandbox.loadError"></span>
+                    <button type="button" tumAetUiButton severity="secondary" variant="outlined" (click)="retryLoadConfiguration()" data-testid="sandbox-load-retry">
+                        <fa-icon [icon]="faRotateRight" />
+                        <span jhiTranslate="artemisApp.sandbox.retry"></span>
+                    </button>
+                </span>
             </tumaet-ui-message>
         }
         <!-- A failed change stays shown with its Retry also when a load fails afterwards, e.g. a saved change whose builds did not start yet. -->
         @if (!loadFailed() || hasFailedOperation()) {
-            <div class="sf-card" [class]="'sf-card--' + statusVariant()" data-testid="sandbox-card">
-                <div class="sf-card__main">
-                    <div class="sf-card__left">
-                        @if (showToggle()) {
-                            <tumaet-ui-toggle-switch
-                                inputId="sandboxActivateToggle"
-                                [ngModel]="isToggleOn()"
-                                [ngModelOptions]="{ standalone: true }"
-                                [disabled]="isToggleDisabled()"
-                                (changed)="$event ? onActivate() : onDeactivate()"
-                                [ariaLabel]="'artemisApp.sandbox.activateLabel' | artemisTranslate"
-                                data-testid="sandbox-activate-toggle"
-                            />
+            <!-- A live region has to exist before its text changes, so it stays outside the two layouts and tells screen readers that a deactivation completed. -->
+            <output class="sr-only" data-testid="sandbox-inactive-announcement">
+                @if (isInactive()) {
+                    <span jhiTranslate="artemisApp.sandbox.desc.inactive"></span>
+                }
+            </output>
+            @if (isInactive()) {
+                <tumaet-ui-empty-state
+                    [icon]="faShieldHalved"
+                    [title]="'artemisApp.sandbox.desc.inactive' | artemisTranslate"
+                    [description]="'artemisApp.sandbox.desc.inactiveHint' | artemisTranslate"
+                    data-testid="sandbox-inactive"
+                >
+                    <ng-template tumAetUiEmptyStateActions>
+                        <ng-container [ngTemplateOutlet]="activateButton" />
+                    </ng-template>
+                </tumaet-ui-empty-state>
+                <!-- Without the versions, an exercise that pins none cannot be activated, so the reason and its Retry are shown here as well. -->
+                <ng-container [ngTemplateOutlet]="versionsLoadError" />
+            } @else {
+                <div class="flex flex-wrap items-start gap-4 rounded-md border border-(--tumaet-ui-border-color) p-4" data-testid="sandbox-card">
+                    <tumaet-ui-tag [severity]="statusSeverity()" data-testid="sandbox-status-pill">
+                        @if (isBusy()) {
+                            <fa-icon [icon]="faSpinner" class="me-1 animate-spin" />
                         }
-                        <div>
-                            <div class="sf-title-row">
-                                <span class="font-medium" jhiTranslate="artemisApp.sandbox.activateLabel"></span>
-                                <span class="text-muted-color" jhiTranslate="artemisApp.sandbox.subtitle"></span>
-                                <span class="sf-pill" [class]="'sf-pill--' + statusVariant()" data-testid="sandbox-status-pill">
-                                    @if (isBusy()) {
-                                        <fa-icon [icon]="faCircleNotch" class="sf-spin text-xs" />
-                                    } @else if (status() === SandboxCardStatus.ERROR || isMisconfigured()) {
-                                        <fa-icon [icon]="faTriangleExclamation" class="text-xs" />
-                                    } @else {
-                                        <span class="sf-dot"></span>
-                                    }
-                                    <span [jhiTranslate]="'artemisApp.sandbox.status.' + statusVariant()"></span>
-                                </span>
-                            </div>
-                            <div class="sf-desc" data-testid="sandbox-status-text">
-                                @if (loading()) {
-                                    <span jhiTranslate="artemisApp.sandbox.desc.loading" data-testid="sandbox-loading"></span>
-                                } @else {
-                                    @switch (status()) {
-                                        @case (SandboxCardStatus.GENERATING) {
-                                            <span jhiTranslate="artemisApp.sandbox.desc.generating"></span>
-                                        }
-                                        @case (SandboxCardStatus.DELETING) {
-                                            <span jhiTranslate="artemisApp.sandbox.desc.deleting"></span>
-                                        }
-                                        @case (SandboxCardStatus.ERROR) {
-                                            <span jhiTranslate="artemisApp.sandbox.desc.error"></span>
-                                            <!-- A failed change of an active sandbox keeps showing what the repository needs, e.g. its missing test classes. -->
-                                            @if (repositoryActive()) {
-                                                <ng-container [ngTemplateOutlet]="testClassDetails" />
-                                            }
-                                        }
-                                        @case (SandboxCardStatus.CONFIGURED) {
-                                            <span jhiTranslate="artemisApp.sandbox.desc.configured"></span>
-                                            <ng-container [ngTemplateOutlet]="testClassDetails" />
-                                        }
-                                        @case (SandboxCardStatus.INACTIVE) {
-                                            <span jhiTranslate="artemisApp.sandbox.desc.inactive"></span>
-                                        }
-                                        @case (SandboxCardStatus.MISCONFIGURED) {
-                                            <ul class="sf-list" data-testid="sandbox-misconfigured-problems">
-                                                @for (message of problemMessages(); track $index) {
-                                                    <li>{{ message.key | artemisTranslate: message.params }}</li>
-                                                }
-                                            </ul>
-                                            @if (hasUnrepairableProblem()) {
-                                                <span class="block" jhiTranslate="artemisApp.sandbox.desc.notRepairable" data-testid="sandbox-not-repairable"></span>
-                                            } @else {
-                                                <span class="block" jhiTranslate="artemisApp.sandbox.desc.repairable" data-testid="sandbox-repairable"></span>
-                                            }
-                                        }
-                                        @case (SandboxCardStatus.UNSUPPORTED) {
-                                            <span jhiTranslate="artemisApp.sandbox.desc.unsupported"></span>
-                                            <ul class="sf-list" data-testid="sandbox-unsupported-reasons">
-                                                @for (message of problemMessages(); track $index) {
-                                                    <li>{{ message.key | artemisTranslate: message.params }}</li>
-                                                }
-                                            </ul>
-                                        }
-                                        @default {}
-                                    }
-                                }
-                            </div>
-                            @if (isMisconfigured()) {
-                                <div class="sf-actions">
-                                    <button
-                                        type="button"
-                                        tumAetUiButton
-                                        size="small"
-                                        [disabled]="isBusy() || hasUnrepairableProblem() || !activationVersion()"
-                                        (click)="onRepair()"
-                                        data-testid="sandbox-repair"
-                                        jhiTranslate="artemisApp.sandbox.repair"
-                                    ></button>
-                                    <button
-                                        type="button"
-                                        tumAetUiButton
-                                        size="small"
-                                        severity="danger"
-                                        variant="outlined"
-                                        [disabled]="isBusy()"
-                                        (click)="onDeactivate()"
-                                        data-testid="sandbox-deactivate"
-                                        jhiTranslate="artemisApp.sandbox.deactivate"
-                                    ></button>
-                                </div>
+                        <span [jhiTranslate]="'artemisApp.sandbox.status.' + statusVariant()"></span>
+                    </tumaet-ui-tag>
+                    <!-- An output element is a polite live region, so screen readers announce when the card loads and when a change completes or fails. -->
+                    <output class="flex min-w-0 flex-1 basis-80 flex-col items-start gap-2 wrap-anywhere" data-testid="sandbox-status-text">
+                        @switch (loading() ? undefined : status()) {
+                            @case (SandboxCardStatus.GENERATING) {
+                                <span jhiTranslate="artemisApp.sandbox.desc.generating"></span>
                             }
-                        </div>
-                    </div>
-
-                    @if (showVersionSelect()) {
-                        <div class="sf-version">
-                            <span class="form-field-label sf-version-label">
-                                <span jhiTranslate="artemisApp.sandbox.frameworkVersion"></span>
+                            @case (SandboxCardStatus.DELETING) {
+                                <span jhiTranslate="artemisApp.sandbox.desc.deleting"></span>
+                            }
+                            @case (SandboxCardStatus.ERROR) {
+                                <span jhiTranslate="artemisApp.sandbox.desc.error"></span>
+                                <!-- A failed change of an active sandbox keeps showing what the repository needs, e.g. its missing test classes. -->
+                                @if (repositoryActive()) {
+                                    <ng-container [ngTemplateOutlet]="testClassDetails" />
+                                }
+                            }
+                            @case (SandboxCardStatus.CONFIGURED) {
+                                <span jhiTranslate="artemisApp.sandbox.desc.configured"></span>
+                                <ng-container [ngTemplateOutlet]="testClassDetails" />
+                            }
+                            @case (SandboxCardStatus.MISCONFIGURED) {
+                                <ul class="m-0 list-disc ps-5" data-testid="sandbox-misconfigured-problems">
+                                    @for (message of problemMessages(); track $index) {
+                                        <li>{{ message.key | artemisTranslate: message.params }}</li>
+                                    }
+                                </ul>
+                                @if (hasUnrepairableProblem()) {
+                                    <span jhiTranslate="artemisApp.sandbox.desc.notRepairable" data-testid="sandbox-not-repairable"></span>
+                                } @else {
+                                    <span jhiTranslate="artemisApp.sandbox.desc.repairable" data-testid="sandbox-repairable"></span>
+                                }
+                            }
+                            @case (SandboxCardStatus.UNSUPPORTED) {
+                                <span jhiTranslate="artemisApp.sandbox.desc.unsupported"></span>
+                                <ul class="m-0 list-disc ps-5" data-testid="sandbox-unsupported-reasons">
+                                    @for (message of problemMessages(); track $index) {
+                                        <li>{{ message.key | artemisTranslate: message.params }}</li>
+                                    }
+                                </ul>
+                            }
+                            @default {
+                                <span jhiTranslate="artemisApp.sandbox.desc.loading" data-testid="sandbox-loading"></span>
+                            }
+                        }
+                        <!-- A change that was saved before the repository became unsupported or misconfigured may still need its builds, which its Retry starts. -->
+                        @if (hasFailedOperation() && !isBusy()) {
+                            @if (state().errorDetail) {
+                                <span class="text-state-danger" data-testid="sandbox-error-detail">{{ state().errorDetail }}</span>
+                            }
+                            <button
+                                type="button"
+                                tumAetUiButton
+                                severity="secondary"
+                                variant="outlined"
+                                [disabled]="hasUnsavedPolicyChanges()"
+                                (click)="onRetry()"
+                                data-testid="sandbox-retry"
+                            >
+                                <fa-icon [icon]="faRotateRight" />
+                                <span jhiTranslate="artemisApp.sandbox.retry"></span>
+                            </button>
+                        }
+                    </output>
+                    @if (!isUnsupported()) {
+                        <div class="flex flex-wrap items-center gap-3">
+                            <span class="inline-flex items-center gap-2">
+                                <span class="inline-flex items-center gap-1">
+                                    <span jhiTranslate="artemisApp.sandbox.frameworkVersion"></span>
+                                    <jhi-sandbox-help [text]="'artemisApp.sandbox.frameworkVersionHelp' | artemisTranslate" />
+                                </span>
+                                <!-- The option list is exactly as wide as the select, so it needs room for a label like "2.2.1 (latest)" next to the check mark. -->
+                                <tumaet-ui-select
+                                    class="min-w-40"
+                                    inputId="sandboxFrameworkVersion"
+                                    [ariaLabel]="'artemisApp.sandbox.frameworkVersion' | artemisTranslate"
+                                    [options]="frameworkVersions()"
+                                    optionLabel="label"
+                                    optionValue="version"
+                                    optionDisabled="incompatible"
+                                    [ngModel]="selectedVersion()"
+                                    [ngModelOptions]="{ standalone: true }"
+                                    [disabled]="isVersionSelectDisabled()"
+                                    (selectionChange)="onFrameworkVersionChanged($event)"
+                                    data-testid="sandbox-framework-version-select"
+                                />
+                            </span>
+                            @if (isMisconfigured()) {
                                 <button
                                     type="button"
-                                    class="sf-help"
-                                    [tumAetUiTooltip]="'artemisApp.sandbox.frameworkVersionHelp' | artemisTranslate"
-                                    [attr.aria-label]="'artemisApp.sandbox.frameworkVersionHelp' | artemisTranslate"
-                                    data-testid="sandbox-framework-version-help"
-                                >
-                                    <fa-icon [icon]="faQuestionCircle" />
-                                </button>
-                            </span>
-                            <tumaet-ui-select
-                                inputId="sandboxFrameworkVersion"
-                                [ariaLabel]="'artemisApp.sandbox.frameworkVersion' | artemisTranslate"
-                                [options]="frameworkVersions()"
-                                optionLabel="label"
-                                optionValue="version"
-                                optionDisabled="incompatible"
-                                [ngModel]="selectedVersion()"
-                                [ngModelOptions]="{ standalone: true }"
-                                [disabled]="isVersionSelectDisabled()"
-                                (selectionChange)="onFrameworkVersionChanged($event)"
-                                size="small"
-                                data-testid="sandbox-framework-version-select"
-                            />
+                                    tumAetUiButton
+                                    [disabled]="isBusy() || hasUnrepairableProblem() || !activationVersion()"
+                                    (click)="onRepair()"
+                                    data-testid="sandbox-repair"
+                                    jhiTranslate="artemisApp.sandbox.repair"
+                                ></button>
+                            }
+                            @if (isMisconfigured() || repositoryActive()) {
+                                <button
+                                    type="button"
+                                    tumAetUiButton
+                                    severity="danger"
+                                    variant="outlined"
+                                    [disabled]="isBusy() || hasUnsavedPolicyChanges()"
+                                    (click)="onDeactivate()"
+                                    data-testid="sandbox-deactivate"
+                                    jhiTranslate="artemisApp.sandbox.deactivate"
+                                ></button>
+                            } @else {
+                                <ng-container [ngTemplateOutlet]="activateButton" />
+                            }
                         </div>
-                        @if (versionsLoadFailed()) {
-                            <div class="sf-hint" data-testid="sandbox-versions-load-error">
-                                <span jhiTranslate="artemisApp.sandbox.versionsLoadError"></span>
-                                <button type="button" class="sf-retry" (click)="retryLoadVersions()" data-testid="sandbox-versions-retry">
-                                    <fa-icon [icon]="faRotateRight" />
-                                    <span jhiTranslate="artemisApp.sandbox.retry"></span>
-                                </button>
-                            </div>
-                        }
+                        <ng-container [ngTemplateOutlet]="versionsLoadError" />
                         @if (incompatibleVersions().length > 0) {
-                            <ul class="sf-list" data-testid="sandbox-incompatible-versions">
+                            <ul class="text-muted-color m-0 basis-full list-disc ps-5 wrap-anywhere" data-testid="sandbox-incompatible-versions">
                                 @for (compatibility of incompatibleVersions(); track compatibility.version) {
                                     <li
                                         jhiTranslate="artemisApp.sandbox.versionIncompatible"
@@ -168,84 +163,16 @@
                             </ul>
                         }
                         @if (versionsUncheckedForPolicyProblem()) {
-                            <ul class="sf-list" data-testid="sandbox-versions-unchecked">
-                                <li jhiTranslate="artemisApp.sandbox.versionsUnchecked"></li>
-                            </ul>
+                            <span class="text-muted-color basis-full" data-testid="sandbox-versions-unchecked" jhiTranslate="artemisApp.sandbox.versionsUnchecked"></span>
                         }
                         @if (hasUnsavedPolicyChanges()) {
-                            <div class="sf-hint text-sm" data-testid="sandbox-version-locked-by-draft" jhiTranslate="artemisApp.sandbox.versionLockedByPolicyDraft"></div>
+                            <span class="text-muted-color basis-full" data-testid="sandbox-locked-by-draft" jhiTranslate="artemisApp.sandbox.lockedByPolicyDraft"></span>
                         }
                     }
                 </div>
-
-                <!-- An output element is a polite live region, so screen readers announce when the card loads and when a change completes or fails -->
-                <output class="sf-syncline" data-testid="sandbox-sync-line">
-                    @if (isUnsupported()) {
-                        <span jhiTranslate="artemisApp.sandbox.sync.unsupported"></span>
-                        <!-- A change that was saved before the repository became unsupported may still need its builds, which its Retry starts. -->
-                        @if (hasFailedOperation()) {
-                            @if (state().errorDetail) {
-                                <span class="sf-error-detail" data-testid="sandbox-error-detail">{{ state().errorDetail }}</span>
-                            }
-                            <button type="button" class="sf-retry" [disabled]="isBusy()" (click)="onRetry()" data-testid="sandbox-retry">
-                                <fa-icon [icon]="faRotateRight" />
-                                <span jhiTranslate="artemisApp.sandbox.retry"></span>
-                            </button>
-                        }
-                    } @else if (loading()) {
-                        <fa-icon [icon]="faCircleNotch" class="sf-spin" />
-                        <span jhiTranslate="artemisApp.sandbox.sync.loading"></span>
-                    } @else {
-                        @switch (status()) {
-                            @case (SandboxCardStatus.GENERATING) {
-                                <fa-icon [icon]="faCircleNotch" class="sf-spin" />
-                                <span jhiTranslate="artemisApp.sandbox.sync.generating"></span>
-                            }
-                            @case (SandboxCardStatus.DELETING) {
-                                <fa-icon [icon]="faCircleNotch" class="sf-spin" />
-                                <span jhiTranslate="artemisApp.sandbox.sync.deleting"></span>
-                            }
-                            @case (SandboxCardStatus.CONFIGURED) {
-                                <span jhiTranslate="artemisApp.sandbox.sync.configured"></span>
-                            }
-                            @case (SandboxCardStatus.MISCONFIGURED) {
-                                <fa-icon [icon]="faTriangleExclamation" />
-                                <span jhiTranslate="artemisApp.sandbox.sync.misconfigured"></span>
-                                @if (state().errorDetail) {
-                                    <span class="sf-error-detail" data-testid="sandbox-error-detail">{{ state().errorDetail }}</span>
-                                }
-                                @if (hasFailedOperation()) {
-                                    <button type="button" class="sf-retry" [disabled]="isBusy() || hasUnsavedPolicyChanges()" (click)="onRetry()" data-testid="sandbox-retry">
-                                        <fa-icon [icon]="faRotateRight" />
-                                        <span jhiTranslate="artemisApp.sandbox.retry"></span>
-                                    </button>
-                                    @if (hasUnsavedPolicyChanges()) {
-                                        <span class="sf-hint text-sm" data-testid="sandbox-locked-by-draft" jhiTranslate="artemisApp.sandbox.lockedByPolicyDraft"></span>
-                                    }
-                                }
-                            }
-                            @case (SandboxCardStatus.ERROR) {
-                                <fa-icon [icon]="faTriangleExclamation" />
-                                <span jhiTranslate="artemisApp.sandbox.sync.error"></span>
-                                @if (state().errorDetail) {
-                                    <span class="sf-error-detail" data-testid="sandbox-error-detail">{{ state().errorDetail }}</span>
-                                }
-                                <button type="button" class="sf-retry" [disabled]="isBusy() || hasUnsavedPolicyChanges()" (click)="onRetry()" data-testid="sandbox-retry">
-                                    <fa-icon [icon]="faRotateRight" />
-                                    <span jhiTranslate="artemisApp.sandbox.retry"></span>
-                                </button>
-                                @if (hasUnsavedPolicyChanges()) {
-                                    <span class="sf-hint text-sm" data-testid="sandbox-locked-by-draft" jhiTranslate="artemisApp.sandbox.lockedByPolicyDraft"></span>
-                                }
-                            }
-                            @default {
-                                <span jhiTranslate="artemisApp.sandbox.sync.inactive"></span>
-                            }
-                        }
-                    }
-                </output>
-            </div>
-            <tumaet-ui-confirm-dialog [key]="ACTIVATE_CONFIRMATION_KEY" />
+            }
+            <!-- The dialogs open in an overlay. Their hosts are hidden, because an empty box would add a gap. -->
+            <tumaet-ui-confirm-dialog class="hidden" [key]="ACTIVATE_CONFIRMATION_KEY" />
             <ng-template #activationDetails>
                 <div class="flex flex-col gap-4" data-testid="sandbox-activate-details">
                     <div>
@@ -278,7 +205,7 @@
                     }
                 </div>
             </ng-template>
-            <tumaet-ui-confirm-dialog [key]="UPGRADE_CONFIRMATION_KEY" />
+            <tumaet-ui-confirm-dialog class="hidden" [key]="UPGRADE_CONFIRMATION_KEY" />
             <ng-template #upgradeDetails>
                 <div class="flex flex-col gap-4" data-testid="sandbox-upgrade-details">
                     @if (pendingUpgradeNotes().length) {
@@ -296,7 +223,7 @@
                     }
                 </div>
             </ng-template>
-            <tumaet-ui-confirm-dialog [key]="DEACTIVATE_CONFIRMATION_KEY" />
+            <tumaet-ui-confirm-dialog class="hidden" [key]="DEACTIVATE_CONFIRMATION_KEY" />
             <ng-template #deactivationDetails>
                 <div class="flex flex-col gap-4" data-testid="sandbox-deactivate-details">
                     <div>
@@ -319,52 +246,54 @@
         }
         <!-- The editor stays when loading the configuration fails, so its unsaved changes do; it is locked until the configuration is loaded again. -->
         @if (showPolicyEditor()) {
-            <div class="mt-4">
-                <jhi-sandbox-policy-editor
-                    [programmingExercise]="programmingExercise()"
-                    [configuration]="configuration()"
-                    [locked]="(isBusy() || loadFailed()) && !policySaving()"
-                    (configurationChange)="onPoliciesSaved($event)"
-                    (reloadRequested)="onPolicyReloadRequested()"
-                    (savingChange)="policySaving.set($event)"
-                />
-            </div>
+            <jhi-sandbox-policy-editor
+                [programmingExercise]="programmingExercise()"
+                [configuration]="configuration()"
+                [locked]="(isBusy() || loadFailed()) && !policySaving()"
+                (configurationChange)="onPoliciesSaved($event)"
+                (reloadRequested)="onPolicyReloadRequested()"
+                (savingChange)="policySaving.set($event)"
+            />
         }
     </section>
 }
 
+<ng-template #activateButton>
+    <button type="button" tumAetUiButton severity="success" [disabled]="isActivateDisabled()" (click)="onActivate()" data-testid="sandbox-activate">
+        <fa-icon [icon]="faShieldHalved" />
+        <span jhiTranslate="artemisApp.sandbox.activate"></span>
+    </button>
+</ng-template>
+
+<ng-template #versionsLoadError>
+    @if (versionsLoadFailed()) {
+        <div class="flex basis-full flex-wrap items-center gap-3" data-testid="sandbox-versions-load-error">
+            <span class="text-muted-color" jhiTranslate="artemisApp.sandbox.versionsLoadError"></span>
+            <button type="button" tumAetUiButton severity="secondary" variant="outlined" (click)="retryLoadVersions()" data-testid="sandbox-versions-retry">
+                <fa-icon [icon]="faRotateRight" />
+                <span jhiTranslate="artemisApp.sandbox.retry"></span>
+            </button>
+        </div>
+    }
+</ng-template>
+
 <ng-template #testClassDetails>
     @if (missingTestClasses().length) {
-        <span
-            class="block"
-            jhiTranslate="artemisApp.sandbox.desc.missingTestClasses"
-            [translateValues]="{ classes: missingTestClassesText() }"
-            data-testid="sandbox-missing-test-classes"
-        ></span>
+        <span jhiTranslate="artemisApp.sandbox.desc.missingTestClasses" [translateValues]="{ classes: missingTestClassesText() }" data-testid="sandbox-missing-test-classes"></span>
         <button
             type="button"
             tumAetUiButton
-            size="small"
-            class="mt-1"
             [disabled]="isBusy() || hasUnsavedPolicyChanges() || uncheckedPolicyFiles().length > 0"
             (click)="onAddMissingTestClasses()"
             data-testid="sandbox-add-test-classes"
             jhiTranslate="artemisApp.sandbox.addTestClasses"
         ></button>
-        @if (hasUnsavedPolicyChanges()) {
-            <span class="block text-sm" data-testid="sandbox-add-test-classes-locked-by-draft" jhiTranslate="artemisApp.sandbox.lockedByPolicyDraft"></span>
-        }
         <!-- The server adds the test classes to every policy file at once, so it refuses while it cannot find the list of one of them. -->
         @if (uncheckedPolicyFiles().length) {
-            <span class="block" jhiTranslate="artemisApp.sandbox.desc.fixTestClassListFirst" data-testid="sandbox-add-test-classes-blocked"></span>
+            <span jhiTranslate="artemisApp.sandbox.desc.fixTestClassListFirst" data-testid="sandbox-add-test-classes-blocked"></span>
         }
     }
     @for (policyPath of uncheckedPolicyFiles(); track policyPath) {
-        <span
-            class="block"
-            jhiTranslate="artemisApp.sandbox.desc.testClassListNotFound"
-            [translateValues]="{ path: policyPath }"
-            data-testid="sandbox-test-class-list-not-found"
-        ></span>
+        <span jhiTranslate="artemisApp.sandbox.desc.testClassListNotFound" [translateValues]="{ path: policyPath }" data-testid="sandbox-test-class-list-not-found"></span>
     }
 </ng-template>

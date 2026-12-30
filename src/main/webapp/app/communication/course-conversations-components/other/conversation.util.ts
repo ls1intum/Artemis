@@ -1,6 +1,6 @@
 import { User } from 'app/account/user/user.model';
 import { ConversationUserDTO } from 'app/communication/shared/entities/conversation/conversation-user-dto.model';
-import { ChannelSubType } from 'app/communication/shared/entities/conversation/channel.model';
+import { ChannelSubType } from 'app/openapi/model/channel-sub-type';
 import { TumAetUiDialogOptions } from '@tumaet/ui-angular/dialog';
 
 export function getUserLabel({ firstName, lastName, login }: User | ConversationUserDTO, showLogin = true) {
@@ -20,11 +20,11 @@ export function getUserLabel({ firstName, lastName, login }: User | Conversation
 export function getChannelSubTypeReferenceTranslationKey(subType: ChannelSubType | undefined) {
     const prefix = 'artemisApp.conversationsLayout.';
     switch (subType) {
-        case ChannelSubType.EXERCISE:
+        case ChannelSubType.Exercise:
             return prefix + 'goToExercise';
-        case ChannelSubType.LECTURE:
+        case ChannelSubType.Lecture:
             return prefix + 'goToLecture';
-        case ChannelSubType.EXAM:
+        case ChannelSubType.Exam:
             return prefix + 'goToExam';
         default:
             return undefined;

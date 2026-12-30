@@ -17,7 +17,6 @@ import { TranslateService } from '@ngx-translate/core';
 import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
 import { TumAetUiEmptyStateComponent } from '@tumaet/ui-angular/empty-state';
 import { TumAetUiMessageComponent } from '@tumaet/ui-angular/message';
-import { TumAetUiPanelComponent } from '@tumaet/ui-angular/panel';
 import { TumAetUiProgressSpinnerComponent } from '@tumaet/ui-angular/progress-spinner';
 import { TumAetUiTagComponent } from '@tumaet/ui-angular/tag';
 
@@ -41,7 +40,9 @@ import { LoadedPolicies, toLoadedPolicies } from 'app/sandbox/manage/policy-edit
 import {
     EditorPolicy,
     PolicyChangeSummary,
+    RESOURCE_KINDS,
     TEST_CASE_SEPARATOR,
+    classesOfTests,
     countKey,
     editorPolicyOf,
     fileNameOf,
@@ -52,20 +53,20 @@ import {
     newPolicyDocument,
     normalizedPolicyPath,
     policyPathFor,
+    rowsOf,
     summarizeChanges,
     testClassOf,
     withAssignment,
 } from 'app/sandbox/manage/policy-editor/sandbox-policy-editor.util';
 import { SandboxPolicyPanelComponent } from 'app/sandbox/manage/policy-editor/sandbox-policy-panel.component';
 import { AssignmentChange, ReviewAssignmentsState, SandboxReviewDialogComponent } from 'app/sandbox/manage/policy-editor/sandbox-review-dialog.component';
-import { SandboxYamlDialogComponent } from 'app/sandbox/manage/policy-editor/sandbox-yaml-dialog.component';
 
 const PREFIX = 'artemisApp.sandbox.editor';
 
 /** Separates the parts of a file's description in the review. */
 const REVIEW_SEPARATOR = ' · ';
 
-/** The message below the editor that reports a save. */
+/** The message above the policies that reports a save. */
 type Banner =
     | { kind: 'saving' }
     | { kind: 'saved'; hash: string }
@@ -96,8 +97,8 @@ interface ChangeParts {
 const CHANGE_KINDS: readonly (keyof ChangeParts)[] = ['restrictions', 'testCases', 'testClasses', 'added', 'deleted', 'renamed'];
 
 /**
- * The policy editor of the sandbox card (Objective 2): the security policies of the exercise, which resources each of them permits and which test cases use
- * it. It loads the policies from the tests repository, keeps every change as an unsaved change of a working copy, and saves all of them at once in one commit
+ * The policy editor of the sandbox card (Objective 2): the list of the security policies of the exercise, and next to it which resources the selected one
+ * permits and which test cases use it. It loads the policies from the tests repository, keeps every change as an unsaved change of a working copy, and saves all of them at once in one commit
  * of the tests repository after a review of the diff. The sandbox card around it shows it to editors and instructors of the course, who may save.
  */
 @Component({
@@ -109,7 +110,6 @@ const CHANGE_KINDS: readonly (keyof ChangeParts)[] = ['restrictions', 'testCases
         TumAetUiButtonDirective,
         TumAetUiTagComponent,
         TumAetUiMessageComponent,
-        TumAetUiPanelComponent,
         TumAetUiEmptyStateComponent,
         TumAetUiProgressSpinnerComponent,
         FaIconComponent,
@@ -118,7 +118,6 @@ const CHANGE_KINDS: readonly (keyof ChangeParts)[] = ['restrictions', 'testCases
         SandboxPolicyPanelComponent,
         SandboxConfirmDialogComponent,
         SandboxReviewDialogComponent,
-        SandboxYamlDialogComponent,
     ],
 })
 export class SandboxPolicyEditorComponent {
@@ -162,11 +161,12 @@ export class SandboxPolicyEditorComponent {
     /** Emits whether a save waits for its answer; the card must not change the tests repository meanwhile. */
     readonly savingChange = output<boolean>();
 
-    readonly sectionCollapsed = signal(true);
     readonly loading = signal(false);
     readonly loadFailed = signal(false);
     readonly loaded = signal<LoadedPolicies | undefined>(undefined);
     readonly policies = signal<EditorPolicy[]>([]);
+    /** The policy chosen in the list, see {@link selectedPolicy}. */
+    readonly selectedPolicyId = signal<string | undefined>(undefined);
     /** Committed policies deleted since they were loaded; saving removes their files. */
     readonly deletedPolicies = signal<EditorPolicy[]>([]);
     readonly structure = signal<SandboxTestStructure | undefined>(undefined);
@@ -180,9 +180,7 @@ export class SandboxPolicyEditorComponent {
     readonly reviewOpen = signal(false);
     /** The rendered files of the change the review shows; undefined while they render. */
     readonly reviewPreview = signal<SandboxPolicyPreview | undefined>(undefined);
-    readonly yamlOpen = signal(false);
-    readonly yamlPolicyId = signal<string | undefined>(undefined);
-    /** The YAML of the policy of the dialog with the unsaved changes, rendered by the server; undefined until it is rendered. */
+    /** The YAML of the selected policy with the unsaved changes, rendered by the server; undefined until it is rendered. */
     readonly yamlUnsaved = signal<string | undefined>(undefined);
     readonly yamlUnsavedFailed = signal(false);
 
@@ -247,6 +245,24 @@ export class SandboxPolicyEditorComponent {
     });
 
     readonly summaries = computed(() => new Map(this.policies().map((policy) => [policy.id, summarizeChanges(policy)])));
+
+    /** The policy shown next to the list: the chosen one, or the first one if none is chosen or the chosen one is gone. */
+    readonly selectedPolicy = computed(() => this.policies().find((policy) => policy.id === this.selectedPolicyId()) ?? this.policies()[0]);
+
+    /** The policies as the list shows them. */
+    protected readonly policyEntries = computed(() =>
+        this.policies().map((policy) => {
+            const working = policy.working;
+            return {
+                id: policy.id,
+                name: policy.name,
+                unsaved: (this.summaries().get(policy.id)?.total ?? 0) > 0,
+                readOnly: !working,
+                testClasses: classesOfTests(policy.tests).length,
+                accesses: working ? RESOURCE_KINDS.reduce((sum, kind) => sum + rowsOf(working, kind).length, 0) : 0,
+            };
+        }),
+    );
 
     /** The summary of a policy without changes, for a panel whose summary is not computed yet. */
     protected readonly noChanges: PolicyChangeSummary = summarizeChanges(editorPolicyOf({ policyPath: '' }));
@@ -424,8 +440,6 @@ export class SandboxPolicyEditorComponent {
         return texts.join(REVIEW_SEPARATOR);
     });
 
-    readonly yamlPolicy = computed(() => this.policies().find((policy) => policy.id === this.yamlPolicyId()));
-
     readonly deleteHeader: SandboxTranslatable = { key: `${PREFIX}.deletePolicy.title` };
     readonly deleteQuestion = computed<SandboxTranslatable>(() => ({ key: `${PREFIX}.deletePolicy.question`, params: { policy: this.deletingPolicy()?.name ?? '' } }));
     readonly deleteWarning = computed<SandboxTranslatable>(() => {
@@ -508,10 +522,16 @@ export class SandboxPolicyEditorComponent {
     }
 
     private apply(loaded: LoadedPolicies): void {
+        // A committed policy has its path as its id, so a policy that was new or renamed stays selected once it is saved.
+        const target = this.paths().get(this.selectedPolicy()?.id ?? '');
+        const policies = (loaded.policies ?? []).map(editorPolicyOf);
+        const selected = policies.find((policy) => policy.id === target) ?? policies.find((policy) => target && normalizedPolicyPath(policy.id) === normalizedPolicyPath(target));
+        this.selectedPolicyId.set(selected?.id);
         this.showLoaded(loaded);
-        this.policies.set((loaded.policies ?? []).map(editorPolicyOf));
+        this.policies.set(policies);
         this.deletedPolicies.set([]);
-        this.closeDialogsOfOlderPolicies();
+        // The review shows the draft as it was before, so it is opened again to see it as it is now.
+        this.reviewOpen.set(false);
     }
 
     /** Takes the policies of a commit as the committed state. */
@@ -526,12 +546,6 @@ export class SandboxPolicyEditorComponent {
             this.structureFailed.set(false);
             this.structureCommit = undefined;
         }
-    }
-
-    /** The review and the YAML of a policy show the draft as it was before, so they are opened again to see it as it is now. */
-    private closeDialogsOfOlderPolicies(): void {
-        this.reviewOpen.set(false);
-        this.yamlOpen.set(false);
     }
 
     /**
@@ -649,7 +663,7 @@ export class SandboxPolicyEditorComponent {
         // well, so the new policy declares them, too; the instructor removes those its test cases do not need.
         const policy = withAssignment(empty, [], templatePolicy?.extraClasses ?? []);
         this.policies.update((policies) => [...policies, policy]);
-        this.sectionCollapsed.set(false);
+        this.selectedPolicyId.set(policy.id);
         this.clearSettledBanner();
     }
 
@@ -862,24 +876,16 @@ export class SandboxPolicyEditorComponent {
             });
     }
 
-    /** Opens the YAML file of a policy, as committed and with the unsaved changes. */
-    protected openYaml(policy: EditorPolicy): void {
-        this.yamlPolicyId.set(policy.id);
-        this.yamlRequests++;
-        this.yamlUnsaved.set(undefined);
-        this.yamlUnsavedFailed.set(false);
-        this.yamlOpen.set(true);
-    }
-
-    /** Renders the YAML of the policy of the dialog with the unsaved changes; a policy without changes is shown as committed. */
+    /** Renders the YAML of the selected policy with the unsaved changes; a policy without changes is shown as committed. */
     protected renderYamlUnsaved(): void {
-        const policy = this.yamlPolicy();
+        const policy = this.selectedPolicy();
         const exerciseId = this.exerciseId();
         if (!policy || exerciseId === undefined) {
             return;
         }
         const request = ++this.yamlRequests;
-        // A retry shows that it renders again, not the failure of the previous attempt.
+        // It shows that it renders, not what an earlier request brought.
+        this.yamlUnsaved.set(undefined);
         this.yamlUnsavedFailed.set(false);
         if (!policy.working || ((this.summaries().get(policy.id)?.total ?? 0) === 0 && policy.file?.content !== undefined)) {
             this.yamlUnsaved.set(policy.file?.content);

@@ -70,13 +70,16 @@ import de.tum.cit.aet.artemis.course.repository.CourseConfigurationRepository;
 import de.tum.cit.aet.artemis.exam.util.InvalidExamExerciseDatesArgumentProvider;
 import de.tum.cit.aet.artemis.exam.util.InvalidExamExerciseDatesArgumentProvider.InvalidExamExerciseDateConfiguration;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
+import de.tum.cit.aet.artemis.exercise.domain.ExerciseMode;
 import de.tum.cit.aet.artemis.exercise.domain.InitializationState;
 import de.tum.cit.aet.artemis.exercise.domain.SubmissionType;
 import de.tum.cit.aet.artemis.exercise.dto.CreateExerciseVariantGroupDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ExerciseSettingsDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ExerciseVariantGroupAssignmentDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ExerciseVariantGroupDTO;
+import de.tum.cit.aet.artemis.exercise.dto.TeamAssignmentConfigDTO;
 import de.tum.cit.aet.artemis.exercise.repository.ExerciseVariantGroupRepository;
+import de.tum.cit.aet.artemis.exercise.repository.TeamAssignmentConfigRepository;
 import de.tum.cit.aet.artemis.exercise.util.AsyncDeletionTestUtilService;
 import de.tum.cit.aet.artemis.exercise.util.ExerciseUtilService;
 import de.tum.cit.aet.artemis.globalsearch.config.schema.entityschemas.SearchableEntitySchema;
@@ -159,6 +162,9 @@ class ProgrammingExerciseLocalVCLocalCIIntegrationTest extends AbstractProgrammi
 
     @Value("${artemis.git.email}")
     private String artemisGitEmail;
+
+    @Autowired
+    private TeamAssignmentConfigRepository teamAssignmentConfigRepository;
 
     @Autowired
     private CourseConfigurationRepository courseConfigurationRepository;
@@ -634,6 +640,9 @@ class ProgrammingExerciseLocalVCLocalCIIntegrationTest extends AbstractProgrammi
         sourcePolicy.setSubmissionLimit(3);
         sourcePolicy.setActive(true);
         programmingExerciseUtilService.addSubmissionPolicyToExercise(sourcePolicy, programmingExercise);
+        programmingExercise.setMode(ExerciseMode.TEAM);
+        programmingExerciseRepository.save(programmingExercise);
+        teamAssignmentConfigRepository.applyTo(programmingExercise.getId(), new TeamAssignmentConfigDTO(null, 2, 3));
         Course targetCourse = courseUtilService.addEnrolledEmptyCourse(TEST_PREFIX);
         var options = new CourseMaterialImportOptionsDTO(course.getId(), true, false, false, false, false, false);
 
@@ -645,6 +654,8 @@ class ProgrammingExerciseLocalVCLocalCIIntegrationTest extends AbstractProgrammi
         var importedExercises = programmingExerciseRepository.findAllByCourseId(targetCourse.getId());
         assertThat(importedExercises).hasSize(1);
         ProgrammingExercise imported = programmingExerciseRepository.findWithTemplateAndSolutionParticipationCategoriesById(importedExercises.getFirst().getId()).orElseThrow();
+        assertThat(imported.isTeamMode()).isTrue();
+        assertThat(teamAssignmentConfigRepository.loadFor(imported).withoutId()).isEqualTo(new TeamAssignmentConfigDTO(null, 2, 3));
         assertThat(imported.getShortName()).isEqualTo(programmingExercise.getShortName());
         assertThat(imported.getProgrammingLanguage()).isEqualTo(programmingExercise.getProgrammingLanguage());
         assertThat(imported.getProjectType()).isEqualTo(programmingExercise.getProjectType());

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MarkdownDirective } from 'app/foundation/directives/markdown.directive';
 import { OverlayModule } from '@angular/cdk/overlay';
 import { DOCUMENT } from '@angular/common';
-import { HttpResponse, provideHttpClient } from '@angular/common/http';
+import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { DebugElement, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
@@ -13,7 +13,9 @@ import { TranslateService } from '@ngx-translate/core';
 import { ConversationService } from 'app/communication/conversations/service/conversation.service';
 import { OneToOneChatService } from 'app/communication/conversations/service/one-to-one-chat.service';
 import { CourseWideSearchConfig } from 'app/communication/course-conversations-components/course-wide-search/course-wide-search.component';
-import { DisplayPriority, PageType, SortDirection } from 'app/communication/communication.util';
+import { PageType } from 'app/communication/communication.util';
+import { DisplayPriority } from 'app/openapi/model/display-priority';
+import { SortingOrder } from 'app/openapi/model/sorting-order';
 import { PostComponent } from 'app/communication/post/post.component';
 import { ForwardedMessageComponent } from 'app/communication/forwarded-message/forwarded-message.component';
 import { PostingContentComponent } from 'app/communication/posting-content/posting-content.components';
@@ -25,7 +27,8 @@ import { CommunicationService } from 'app/communication/service/communication.se
 import { AnswerPost } from 'app/communication/shared/entities/answer-post.model';
 import { OneToOneChatDTO } from 'app/communication/shared/entities/conversation/one-to-one-chat.model';
 import { Post } from 'app/communication/shared/entities/post.model';
-import { Posting, PostingType } from 'app/communication/shared/entities/posting.model';
+import { Posting } from 'app/communication/shared/entities/posting.model';
+import { PostingType } from 'app/openapi/model/posting-type';
 import { AccountService } from 'app/core/auth/account.service';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { ArtemisDatePipe } from 'app/foundation/pipes/artemis-date.pipe';
@@ -81,7 +84,7 @@ describe('PostComponent', () => {
             filterToUnresolved: false,
             filterToAnsweredOrReacted: false,
             filterToUnverifiedIris: false,
-            sortingOrder: SortDirection.ASCENDING,
+            sortingOrder: SortingOrder.Ascending,
         };
 
         await TestBed.configureTestingModule({
@@ -233,7 +236,7 @@ describe('PostComponent', () => {
     it('should create or navigate to oneToOneChat when not on messaging page', () => {
         const navigateSpy = vi.spyOn(router, 'navigate');
         const oneToOneChatService = TestBed.inject(OneToOneChatService);
-        const createChatSpy = vi.spyOn(oneToOneChatService, 'create').mockReturnValue(of({ body: { id: 1 } } as HttpResponse<OneToOneChatDTO>));
+        const createChatSpy = vi.spyOn(oneToOneChatService, 'create').mockReturnValue(of({ id: 1 } as OneToOneChatDTO));
 
         component.onUserReferenceClicked(communicationUser1.login!);
 
@@ -247,7 +250,7 @@ describe('PostComponent', () => {
 
     it('should create or navigate to oneToOneChat when on messaging page', () => {
         const courseConversationsService = TestBed.inject(CourseConversationsService);
-        const createOneToOneChatSpy = vi.fn().mockReturnValue(of({ body: { id: 1 } } as HttpResponse<OneToOneChatDTO>));
+        const createOneToOneChatSpy = vi.fn().mockReturnValue(of({ id: 1 } as OneToOneChatDTO));
         Object.defineProperty(courseConversationsService, 'createOneToOneChat', { value: createOneToOneChatSpy });
         fixture.componentRef.setInput('isCommunicationPage', true);
 
@@ -324,12 +327,12 @@ describe('PostComponent', () => {
     });
 
     it('should return true if the post is pinned', () => {
-        component.posting.set({ ...post, displayPriority: DisplayPriority.PINNED });
+        component.posting.set({ ...post, displayPriority: DisplayPriority.Pinned });
         expect(component.isPinned()).toBe(true);
     });
 
     it('should return false if the post is not pinned', () => {
-        component.posting.set({ ...post, displayPriority: DisplayPriority.NONE });
+        component.posting.set({ ...post, displayPriority: DisplayPriority.None });
         expect(component.isPinned()).toBe(false);
     });
 
@@ -432,7 +435,7 @@ describe('PostComponent', () => {
                 internal: false,
             },
             content: 'Test Content',
-            postingType: PostingType.POST,
+            postingType: PostingType.Post,
         };
         // @ts-ignore method is private
         const spy = vi.spyOn(component, 'assignPostingToPost');
@@ -633,7 +636,7 @@ describe('PostComponent', () => {
             filterToUnresolved: false,
             filterToAnsweredOrReacted: false,
             filterToUnverifiedIris: false,
-            sortingOrder: SortDirection.ASCENDING,
+            sortingOrder: SortingOrder.Ascending,
         });
         component.showSearchResultInAnswersHint.set(false);
         fixture.detectChanges();

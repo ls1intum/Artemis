@@ -233,6 +233,7 @@
                 "participants": "Mitglieder"
             },
             "categories": "Kategorien",
+            "categories[]": "Kategorie",
             "noCategory": "Keine Kategorie",
             "selectCategories": "Kategorien auswählen",
             "workMode": "Arbeitsform",

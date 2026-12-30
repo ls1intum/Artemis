@@ -67,7 +67,9 @@ import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { CalendarService } from 'app/calendar/shared/service/calendar.service';
 import { SessionStorageService } from 'app/foundation/service/session-storage.service';
 import { LocalStorageService } from 'app/foundation/service/local-storage.service';
-import { ScienceCourseConsent, ScienceSettingsService } from 'app/account/user/settings/profile/science-settings/science-settings.service';
+import { ScienceSettingsService } from 'app/account/user/settings/profile/science-settings/science-settings.service';
+import { ScienceApi } from 'app/openapi/api/science-api';
+import { ScienceCourseConsent } from 'app/openapi/model/science-course-consent';
 import { ScienceService } from 'app/foundation/science/science.service';
 import { LLMSelectionModalService } from 'app/logos/llm-selection-popup.service';
 import { LLM_MODAL_DISMISSED } from 'app/account/user/shared/dto/updateLLMSelectionDecision.dto';
@@ -149,8 +151,8 @@ describe('CourseOverviewComponent', () => {
     let featureToggleService: FeatureToggleService;
     let scienceSettingsServiceMock: {
         getConsentForCourse: ReturnType<typeof vi.fn<(courseId: number) => Observable<ScienceCourseConsent | undefined>>>;
-        saveConsentForCourse: ReturnType<typeof vi.fn>;
     };
+    let scienceApiMock: { saveConsentForCurrentUser: ReturnType<typeof vi.fn> };
     let router: MockRouter;
     let findCourseForOverviewStub: ReturnType<typeof vi.spyOn>;
     let route: ActivatedRoute;
@@ -194,8 +196,8 @@ describe('CourseOverviewComponent', () => {
         router = new MockRouter();
         scienceSettingsServiceMock = {
             getConsentForCourse: vi.fn<(courseId: number) => Observable<ScienceCourseConsent | undefined>>().mockReturnValue(of(undefined)),
-            saveConsentForCourse: vi.fn().mockReturnValue(of(undefined)),
         };
+        scienceApiMock = { saveConsentForCurrentUser: vi.fn().mockReturnValue(of(undefined)) };
 
         TestBed.configureTestingModule({
             imports: [
@@ -235,6 +237,7 @@ describe('CourseOverviewComponent', () => {
                 { provide: AccountService, useClass: MockAccountService },
                 { provide: ProfileService, useClass: MockProfileService },
                 { provide: ScienceSettingsService, useValue: scienceSettingsServiceMock },
+                { provide: ScienceApi, useValue: scienceApiMock },
                 provideHttpClient(),
                 provideHttpClientTesting(),
             ],
@@ -1004,7 +1007,7 @@ describe('CourseOverviewComponent', () => {
             ['accept', true],
             ['decline', false],
         ])('should store the decision and close the dialog when the student chooses to %s', (_choice, expected) => {
-            scienceSettingsServiceMock.saveConsentForCourse.mockReturnValue(of(undefined));
+            scienceApiMock.saveConsentForCurrentUser.mockReturnValue(of(undefined));
             enterCourse(undecidedConsent);
 
             if (expected) {
@@ -1013,7 +1016,7 @@ describe('CourseOverviewComponent', () => {
                 component.declineScienceConsent();
             }
 
-            expect(scienceSettingsServiceMock.saveConsentForCourse).toHaveBeenCalledWith(course1.id, expected);
+            expect(scienceApiMock.saveConsentForCurrentUser).toHaveBeenCalledWith(course1.id, { active: expected });
             expect(scienceService().courseConsent()).toEqual({ ...undecidedConsent, active: expected });
             expect(component.showScienceConsentModal()).toBeFalsy();
         });
@@ -1022,7 +1025,7 @@ describe('CourseOverviewComponent', () => {
             // Two overlapping saves can reach the server in either order, so "Contribute data" followed by "Do not
             // contribute" could leave the student contributing although their last choice was to decline.
             const pendingSave = new Subject<void>();
-            scienceSettingsServiceMock.saveConsentForCourse.mockReturnValue(pendingSave);
+            scienceApiMock.saveConsentForCurrentUser.mockReturnValue(pendingSave);
             enterCourse(undecidedConsent);
 
             component.acceptScienceConsent();
@@ -1032,7 +1035,7 @@ describe('CourseOverviewComponent', () => {
             expect(document.querySelector<HTMLButtonElement>('[data-testid="science-consent-decline"]')?.disabled).toBeTruthy();
 
             component.declineScienceConsent();
-            expect(scienceSettingsServiceMock.saveConsentForCourse).toHaveBeenCalledExactlyOnceWith(course1.id, true);
+            expect(scienceApiMock.saveConsentForCurrentUser).toHaveBeenCalledExactlyOnceWith(course1.id, { active: true });
 
             pendingSave.next();
             pendingSave.complete();
@@ -1041,14 +1044,14 @@ describe('CourseOverviewComponent', () => {
         });
 
         it('should unlock the decisions after a failed save so the student can try again', () => {
-            scienceSettingsServiceMock.saveConsentForCourse.mockReturnValueOnce(throwError(() => new Error('boom')));
+            scienceApiMock.saveConsentForCurrentUser.mockReturnValueOnce(throwError(() => new Error('boom')));
             enterCourse(undecidedConsent);
 
             component.acceptScienceConsent();
             expect(component.scienceConsentSaving()).toBeFalsy();
             component.acceptScienceConsent();
 
-            expect(scienceSettingsServiceMock.saveConsentForCourse).toHaveBeenCalledTimes(2);
+            expect(scienceApiMock.saveConsentForCurrentUser).toHaveBeenCalledTimes(2);
         });
 
         it('should stop prompting for this course once the dialog is dismissed', () => {
@@ -1130,13 +1133,13 @@ describe('CourseOverviewComponent', () => {
 
             component.acceptScienceConsent();
 
-            expect(scienceSettingsServiceMock.saveConsentForCourse).not.toHaveBeenCalled();
+            expect(scienceApiMock.saveConsentForCurrentUser).not.toHaveBeenCalled();
         });
 
         it('should report a failed decision with the error text and keep the dialog open', () => {
             const alertService = TestBed.inject(AlertService);
             const alertSpy = vi.spyOn(alertService, 'error');
-            scienceSettingsServiceMock.saveConsentForCourse.mockReturnValue(throwError(() => new Error('boom')));
+            scienceApiMock.saveConsentForCurrentUser.mockReturnValue(throwError(() => new Error('boom')));
             enterCourse(undecidedConsent);
 
             component.acceptScienceConsent();

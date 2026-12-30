@@ -20,6 +20,7 @@ export const quizManagementRoute: Routes = [
             pageTitle: 'artemisApp.quizExercise.home.title',
         },
         canActivate: [UserRouteAccessService],
+        canDeactivate: [PendingChangesGuard],
     },
     quizExerciseUpdateRoute('quiz-exercises/:exerciseId/edit', { canDeactivate: [PendingChangesGuard] }),
     quizExerciseUpdateRoute('quiz-exercises/:exerciseId/import', { pageTitle: 'artemisApp.quizExercise.home.importLabel', canDeactivate: [PendingChangesGuard] }),
