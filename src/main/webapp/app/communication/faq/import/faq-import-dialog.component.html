@@ -68,7 +68,7 @@
                                     </td>
                                     <td class="wrap-anywhere">
                                         <label [for]="'faq-import-select-' + faq.id" class="mb-0 cursor-pointer font-medium">{{ faq.questionTitle }}</label>
-                                        @if (faq.faqState !== FaqState.ACCEPTED) {
+                                        @if (faq.faqState !== FaqState.Accepted) {
                                             <tumaet-ui-tag severity="secondary" class="ms-2"
                                                 ><span [jhiTranslate]="'artemisApp.faq.import.state.' + faq.faqState"></span
                                             ></tumaet-ui-tag>

@@ -143,6 +143,20 @@ class OpenApiSpecificationTest {
     }
 
     /**
+     * The whole {@code communication.web} package is scanned, but {@code gradle/openapi.gradle} matches only the paths of the course FAQs.
+     */
+    @Test
+    void applicationSpecificationExposesExactlyTheFaqOperationsOfCommunication() {
+        assertThat(operationsWithPrefix("/api/communication/")).containsExactlyInAnyOrder("post /api/communication/courses/{courseId}/faqs",
+                "get /api/communication/courses/{courseId}/faqs", "get /api/communication/courses/{courseId}/faqs/for-management",
+                "get /api/communication/courses/{courseId}/faqs/for-import", "post /api/communication/courses/{courseId}/faqs/import",
+                "get /api/communication/courses/{courseId}/faqs/{faqId}", "put /api/communication/courses/{courseId}/faqs/{faqId}",
+                "delete /api/communication/courses/{courseId}/faqs/{faqId}", "get /api/communication/courses/{courseId}/faqs/{faqId}/for-management",
+                "get /api/communication/courses/{courseId}/faq-state/{faqState}", "get /api/communication/courses/{courseId}/faq-categories",
+                "get /api/communication/courses/{courseId}/faq-categories/for-management", "get /api/communication/courses/{courseId}/faq-categories/{faqState}");
+    }
+
+    /**
      * The generic context names are reserved for the Course, Exercise and Exam migrations, and the course-management union for the Course migration.
      */
     @Test

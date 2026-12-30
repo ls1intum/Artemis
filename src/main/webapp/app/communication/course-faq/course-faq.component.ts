@@ -1,14 +1,14 @@
 import { Component, ElementRef, OnDestroy, OnInit, Renderer2, ViewEncapsulation, effect, inject, signal, viewChild, viewChildren } from '@angular/core';
 import { ActivatedRoute, NavigationEnd, Router } from '@angular/router';
 import { CourseTabRefreshService } from 'app/course/overview/services/course-tab-refresh.service';
-import { debounceTime, filter, map } from 'rxjs/operators';
+import { debounceTime, filter } from 'rxjs/operators';
 import { BehaviorSubject, Subscription } from 'rxjs';
 import { faFilter } from '@fortawesome/free-solid-svg-icons/faFilter';
 
 import { CourseFaqAccordionComponent } from 'app/communication/course-faq/course-faq-accordion-component';
-import { Faq, FaqState } from 'app/communication/shared/entities/faq.model';
+import { Faq } from 'app/communication/shared/entities/faq.model';
 import { FaqService } from 'app/communication/faq/faq.service';
-import { HttpErrorResponse, HttpResponse } from '@angular/common/http';
+import { HttpErrorResponse } from '@angular/common/http';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { FaqCategory } from 'app/communication/shared/entities/faq-category.model';
 import { loadCourseFaqCategories } from 'app/communication/faq/faq.utils';
@@ -22,6 +22,8 @@ import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pip
 import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
 import { TumAetUiCheckboxComponent } from '@tumaet/ui-angular/checkbox';
 import { TumAetUiPopoverComponent, TumAetUiPopoverTriggerDirective } from '@tumaet/ui-angular/popover';
+import { FaqApi } from 'app/openapi/api/faq-api';
+import { FaqState } from 'app/openapi/model/faq-state';
 
 @Component({
     selector: 'jhi-course-faq',
@@ -47,6 +49,7 @@ export class CourseFaqComponent implements OnInit, OnDestroy {
     private router = inject(Router);
     private courseTabRefreshService = inject(CourseTabRefreshService);
     private faqService = inject(FaqService);
+    private faqApi = inject(FaqApi);
     private alertService = inject(AlertService);
     private renderer = inject(Renderer2);
 
@@ -58,7 +61,7 @@ export class CourseFaqComponent implements OnInit, OnDestroy {
     // Every reference notifies, also a repeated one with the same id, so the FAQ is scrolled to again.
     readonly referencedFaqId = signal<number | undefined>(undefined, { equal: () => false });
     readonly faqs = signal<Faq[]>([]);
-    faqState = FaqState.ACCEPTED;
+    faqState = FaqState.Accepted;
 
     readonly filteredFaqs = signal<Faq[]>([]);
     readonly existingCategories = signal<FaqCategory[]>([]);
@@ -124,23 +127,20 @@ export class CourseFaqComponent implements OnInit, OnDestroy {
     }
 
     private loadCourseExerciseCategories(courseId: number) {
-        loadCourseFaqCategories(courseId, this.alertService, this.faqService, this.faqState).subscribe((existingCategories) => {
+        loadCourseFaqCategories(courseId, this.alertService, this.faqApi, this.faqState).subscribe((existingCategories) => {
             this.existingCategories.set(existingCategories);
             this.hasCategories.set(existingCategories.length > 0);
         });
     }
 
     private loadFaqs() {
-        this.faqService
-            .findAllByCourseIdAndState(this.courseId, this.faqState)
-            .pipe(map((res: HttpResponse<Faq[]>) => res.body ?? []))
-            .subscribe({
-                next: (res: Faq[]) => {
-                    this.faqs.set(res);
-                    this.applyFilters();
-                },
-                error: (res: HttpErrorResponse) => onError(this.alertService, res),
-            });
+        this.faqService.findAllByCourseIdAndState(this.courseId, this.faqState).subscribe({
+            next: (res: Faq[]) => {
+                this.faqs.set(res);
+                this.applyFilters();
+            },
+            error: (res: HttpErrorResponse) => onError(this.alertService, res),
+        });
     }
 
     ngOnDestroy() {
