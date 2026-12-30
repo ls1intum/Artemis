@@ -21,6 +21,8 @@ import { CompatibilityVerdict } from 'app/openapi/model/compatibility-verdict';
 import { GitDiffFileComponent } from 'app/programming/shared/git-diff-report/git-diff-file/git-diff-file.component';
 import { DiffInformation, FileStatus } from 'app/programming/shared/utils/diff.utils';
 
+const PREFIX = 'artemisApp.sandbox.editor.review.';
+
 /** The diff of one changed file. */
 interface FileDiff {
     path: string;
@@ -103,6 +105,12 @@ export class SandboxReviewDialogComponent {
      * based on, so the save waits for it and a failed load offers Retry.
      */
     readonly assignmentsState = input<ReviewAssignmentsState>('ready');
+    /**
+     * The translation keys of the texts that say where the change comes from: the explanation above the files and the button that closes the review.
+     * They are those of the policy editor unless the review shows another change, e.g. a suggested one.
+     */
+    readonly explanationKey = input(PREFIX + 'explanation');
+    readonly backKey = input(PREFIX + 'back');
 
     /** Emits the commit message the instructor confirmed. */
     readonly saveRequested = output<string>();

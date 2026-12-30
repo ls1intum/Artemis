@@ -243,6 +243,20 @@
                         <fa-icon [icon]="faPlus" />
                         <span [jhiTranslate]="prefix + 'section.addPolicy'"></span>
                     </button>
+                    @if (suggestionAvailable()) {
+                        <button
+                            type="button"
+                            tumAetUiButton
+                            variant="outlined"
+                            [disabled]="editingDisabled()"
+                            [tumAetUiTooltip]="'artemisApp.sandbox.suggestion.menuItemTooltip' | artemisTranslate"
+                            (click)="openSuggestion()"
+                            data-testid="sandbox-policies-suggest"
+                        >
+                            <fa-icon [icon]="faShieldHalved" />
+                            <span jhiTranslate="artemisApp.sandbox.suggestion.menuItem"></span>
+                        </button>
+                    }
                 </div>
 
                 @if (selectedPolicy(); as policy) {
@@ -286,6 +300,14 @@
     (saveRequested)="saveReviewed($event)"
     (assignmentsRetry)="requestStructure()"
 />
+@defer (when suggestionRequested()) {
+    <jhi-sandbox-policy-suggestion-dialog
+        [(visible)]="suggestionOpen"
+        (visibleChange)="onSuggestionClosed($event)"
+        (saveSettled)="onSuggestionSaveSettled()"
+        [exerciseId]="programmingExercise().id!"
+    />
+}
 <jhi-sandbox-scan-dialog [(visible)]="scanDialogOpen" [scanning]="pendingScan() ?? true" (confirmed)="switchScanning()" (cancelled)="cancelScan()" />
 <jhi-sandbox-confirm-dialog
     [(visible)]="discardOpen"

@@ -12,6 +12,7 @@ import { faCircleXmark } from '@fortawesome/free-solid-svg-icons/faCircleXmark';
 import { faLock } from '@fortawesome/free-solid-svg-icons/faLock';
 import { faPlus } from '@fortawesome/free-solid-svg-icons/faPlus';
 import { faRotateRight } from '@fortawesome/free-solid-svg-icons/faRotateRight';
+import { faShieldHalved } from '@fortawesome/free-solid-svg-icons/faShieldHalved';
 import { faSpinner } from '@fortawesome/free-solid-svg-icons/faSpinner';
 import { faTriangleExclamation } from '@fortawesome/free-solid-svg-icons/faTriangleExclamation';
 import { TranslateService } from '@ngx-translate/core';
@@ -21,9 +22,12 @@ import { TumAetUiMessageComponent } from '@tumaet/ui-angular/message';
 import { TumAetUiProgressSpinnerComponent } from '@tumaet/ui-angular/progress-spinner';
 import { TumAetUiTagComponent } from '@tumaet/ui-angular/tag';
 import { TumAetUiToggleSwitchComponent } from '@tumaet/ui-angular/toggle-switch';
+import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
+import { MODULE_FEATURE_SANDBOX_POLICY_SUGGESTION } from 'app/app.constants';
 
 import { translationNotFoundMessage } from 'app/core/config/translation.config';
 import { AccountService } from 'app/core/auth/account.service';
+import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
 import { SKIP_HTTP_ERROR_ALERT } from 'app/core/interceptor/errorhandler.interceptor';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
@@ -66,6 +70,7 @@ import {
 import { SandboxPolicyPanelComponent } from 'app/sandbox/manage/policy-editor/sandbox-policy-panel.component';
 import { AssignmentChange, ReviewAssignmentsState, SandboxReviewDialogComponent } from 'app/sandbox/manage/policy-editor/sandbox-review-dialog.component';
 import { SandboxScanDialogComponent } from 'app/sandbox/manage/policy-editor/sandbox-scan-dialog.component';
+import { SandboxPolicySuggestionDialogComponent } from 'app/sandbox/manage/policy-suggestion/sandbox-policy-suggestion-dialog.component';
 
 const PREFIX = 'artemisApp.sandbox.editor';
 
@@ -129,13 +134,16 @@ const CHANGE_KINDS: readonly (keyof ChangeParts)[] = ['restrictions', 'testCases
         SandboxReviewDialogComponent,
         SandboxScanDialogComponent,
         TumAetUiToggleSwitchComponent,
+        TumAetUiTooltipDirective,
         FormsModule,
+        SandboxPolicySuggestionDialogComponent,
     ],
 })
 export class SandboxPolicyEditorComponent {
     private readonly policyApi = inject(SandboxPolicyApi);
     private readonly sandboxApi = inject(SandboxApi);
     private readonly accountService = inject(AccountService);
+    private readonly profileService = inject(ProfileService);
     private readonly translateService = inject(TranslateService);
     private readonly destroyRef = inject(DestroyRef);
 
@@ -150,6 +158,7 @@ export class SandboxPolicyEditorComponent {
     protected readonly faLock = faLock;
     protected readonly faPlus = faPlus;
     protected readonly faRotateRight = faRotateRight;
+    protected readonly faShieldHalved = faShieldHalved;
     protected readonly faSpinner = faSpinner;
     protected readonly faTriangleExclamation = faTriangleExclamation;
 
@@ -221,6 +230,21 @@ export class SandboxPolicyEditorComponent {
      * may not save.
      */
     readonly editingDisabled = computed(() => this.isSaving() || this.locked() || !this.canSave() || this.loading() || this.loadFailed() || !this.loaded());
+    /**
+     * Whether a language model can suggest the policies: for an instructor, on a server that offers the suggestion, while the sandbox is configured, since the
+     * suggestion reads the build results that the sandbox produces.
+     */
+    protected readonly suggestionAvailable = computed(
+        () =>
+            this.configuration()?.status === 'CONFIGURED' &&
+            !!this.programmingExercise().isAtLeastInstructor &&
+            this.profileService.isModuleFeatureActive(MODULE_FEATURE_SANDBOX_POLICY_SUGGESTION),
+    );
+    /** Whether the suggestion dialog is shown. */
+    protected readonly suggestionOpen = signal(false);
+    /** Whether the suggestion was opened once; its dialog is loaded only then. */
+    protected readonly suggestionRequested = signal(false);
+
     readonly shortBaseCommit = computed(() => this.loaded()?.baseCommitHash?.substring(0, 7));
 
     /** The route to the tests repository, where a read-only policy can be fixed; an exam exercise has its course through its exam. */
@@ -589,6 +613,29 @@ export class SandboxPolicyEditorComponent {
             this.structure.set(undefined);
             this.structureFailed.set(false);
             this.structureCommit = undefined;
+        }
+    }
+
+    /** Opens the suggestion dialog, which is loaded the first time. */
+    protected openSuggestion(): void {
+        this.suggestionRequested.set(true);
+        this.suggestionOpen.set(true);
+    }
+
+    /**
+     * The suggestion may have saved policies while its dialog was open, so the card reads its configuration again, after which the editor reads the policies
+     * unless it has unsaved changes; a later save of these reports the conflict.
+     */
+    protected onSuggestionClosed(visible: boolean): void {
+        if (!visible) {
+            this.reloadRequested.emit();
+        }
+    }
+
+    /** A save of the suggestion that settles after its dialog closed may have committed after the page read the policies, so the page reads them again. */
+    protected onSuggestionSaveSettled(): void {
+        if (!this.suggestionOpen()) {
+            this.reloadRequested.emit();
         }
     }
 

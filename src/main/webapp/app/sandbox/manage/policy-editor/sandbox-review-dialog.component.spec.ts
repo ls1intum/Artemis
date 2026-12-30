@@ -79,6 +79,19 @@ describe('SandboxReviewDialogComponent', () => {
         expect(saves).toEqual(['Allow reading the input']);
     });
 
+    it('uses the texts of the policy editor unless the review shows a change from elsewhere', () => {
+        const text = (testId: string) => root().querySelector(`[data-testid="${testId}"]`)?.textContent;
+        expect(text('sandbox-review-explanation')).toContain('artemisApp.sandbox.editor.review.explanation');
+        expect(text('sandbox-review-back')).toContain('artemisApp.sandbox.editor.review.back');
+
+        fixture.componentRef.setInput('explanationKey', 'suggestion.explanation');
+        fixture.componentRef.setInput('backKey', 'suggestion.back');
+        fixture.detectChanges();
+
+        expect(text('sandbox-review-explanation')).toContain('suggestion.explanation');
+        expect(text('sandbox-review-back')).toContain('suggestion.back');
+    });
+
     it('creates the diff of a file only once the file is opened', () => {
         const files = root().querySelectorAll<HTMLDetailsElement>('[data-testid="sandbox-review-file"]');
         const toggle = (file: HTMLDetailsElement, open: boolean) => {

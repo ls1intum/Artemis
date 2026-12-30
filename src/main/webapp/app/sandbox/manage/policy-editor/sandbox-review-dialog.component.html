@@ -7,7 +7,7 @@
         </div>
     </ng-template>
     <div class="flex flex-col gap-3">
-        <p class="text-muted-color m-0 text-sm" [jhiTranslate]="prefix + 'explanation'"></p>
+        <p class="text-muted-color m-0 text-sm" [jhiTranslate]="explanationKey()" data-testid="sandbox-review-explanation"></p>
         @if (!preview()) {
             <div class="flex flex-wrap items-center gap-2" data-testid="sandbox-review-loading">
                 <tumaet-ui-progress-spinner />
@@ -173,7 +173,15 @@
         }
     </div>
     <ng-template #footer>
-        <button type="button" tumAetUiButton severity="secondary" variant="outlined" (click)="visible.set(false)" [jhiTranslate]="prefix + 'back'"></button>
+        <button
+            type="button"
+            tumAetUiButton
+            severity="secondary"
+            variant="outlined"
+            (click)="visible.set(false)"
+            [jhiTranslate]="backKey()"
+            data-testid="sandbox-review-back"
+        ></button>
         <button type="button" tumAetUiButton [disabled]="!canSave()" (click)="save()" data-testid="sandbox-review-save">
             {{ prefix + 'save' | artemisTranslate }}
         </button>
