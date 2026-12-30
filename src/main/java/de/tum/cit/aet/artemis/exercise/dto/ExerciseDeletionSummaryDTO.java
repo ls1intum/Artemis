@@ -2,6 +2,8 @@ package de.tum.cit.aet.artemis.exercise.dto;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 
+import io.swagger.v3.oas.annotations.media.Schema;
+
 /**
  * What deleting an exercise removes besides the exercise itself, shown to the instructor before they confirm.
  *
@@ -21,7 +23,12 @@ import com.fasterxml.jackson.annotation.JsonInclude;
  * @param numberOfStudentExams          count of the student exams that contain the exercise, which is only more than zero for exam exercises
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY) // Note: Primitive long will be included even if 0
-public record ExerciseDeletionSummaryDTO(long numberOfStudentParticipations, long numberOfTeams, long numberOfSubmissions, long numberOfResults, long numberOfAssessments,
-        long numberOfComplaints, long numberOfPlagiarismComparisons, long numberOfExampleSubmissions, long numberOfBuilds, long numberOfCommunicationPosts,
-        long numberOfAnswerPosts, long numberOfCompetencyLinks, long numberOfLectureUnitLinks, long numberOfStudentExams) {
+public record ExerciseDeletionSummaryDTO(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) long numberOfStudentParticipations,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) long numberOfTeams, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) long numberOfSubmissions,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) long numberOfResults, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) long numberOfAssessments,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) long numberOfComplaints, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) long numberOfPlagiarismComparisons,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) long numberOfExampleSubmissions, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) long numberOfBuilds,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) long numberOfCommunicationPosts, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) long numberOfAnswerPosts,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) long numberOfCompetencyLinks, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) long numberOfLectureUnitLinks,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) long numberOfStudentExams) {
 }

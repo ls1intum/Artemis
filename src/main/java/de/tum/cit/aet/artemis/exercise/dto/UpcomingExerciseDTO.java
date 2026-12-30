@@ -7,6 +7,7 @@ import org.jspecify.annotations.Nullable;
 import com.fasterxml.jackson.annotation.JsonInclude;
 
 import de.tum.cit.aet.artemis.exercise.domain.ExerciseType;
+import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
  * One row of the admin "upcoming exams and exercises" table: the exercise icon and title, the course it belongs to and
@@ -22,8 +23,9 @@ import de.tum.cit.aet.artemis.exercise.domain.ExerciseType;
  * @param course      the course the exercise belongs to
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
-public record UpcomingExerciseDTO(long id, String type, @Nullable String title, @Nullable ZonedDateTime releaseDate, @Nullable ZonedDateTime dueDate,
-        @Nullable UpcomingExerciseCourseDTO course) {
+public record UpcomingExerciseDTO(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) long id, @Schema(requiredMode = Schema.RequiredMode.REQUIRED, allowableValues = {
+        "programming", "modeling", "quiz", "text", "file-upload" }) String type, @Nullable String title, @Nullable ZonedDateTime releaseDate, @Nullable ZonedDateTime dueDate,
+        @Nullable UpcomingExerciseCourseDTO course){
 
     /**
      * The course of an upcoming exercise, reduced to what the table links to and renders.
@@ -32,7 +34,7 @@ public record UpcomingExerciseDTO(long id, String type, @Nullable String title, 
      * @param title the title of the course
      */
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
-    public record UpcomingExerciseCourseDTO(long id, @Nullable String title) {
+    public record UpcomingExerciseCourseDTO(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) long id, @Nullable String title) {
     }
 
     /** Builds the nested course reference from the upcoming exercise query. */
