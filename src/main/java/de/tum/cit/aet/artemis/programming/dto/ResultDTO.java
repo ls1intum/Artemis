@@ -11,7 +11,6 @@ import de.tum.cit.aet.artemis.assessment.domain.FeedbackType;
 import de.tum.cit.aet.artemis.assessment.domain.Visibility;
 import de.tum.cit.aet.artemis.exercise.dto.ParticipationDTO;
 import de.tum.cit.aet.artemis.exercise.dto.SubmissionDTO;
-import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
  * Stable result representation shared with queued build jobs.
@@ -30,7 +29,6 @@ public record ResultDTO(Long id, ZonedDateTime completionDate, Boolean successfu
             Visibility visibility, TestCaseDTO testCase) implements Serializable {
     }
 
-    @Schema(name = "FeedbackTestCaseDTO")
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
     public record TestCaseDTO(String testName, Long id) implements Serializable {
     }

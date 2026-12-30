@@ -18,6 +18,7 @@ import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
 import de.tum.cit.aet.artemis.assessment.domain.FeedbackType;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.assessment.domain.Visibility;
+import de.tum.cit.aet.artemis.assessment.dto.FeedbackDTO;
 import de.tum.cit.aet.artemis.assessment.dto.FeedbackItemDTO;
 import de.tum.cit.aet.artemis.assessment.dto.GradingInstructionDTO;
 import de.tum.cit.aet.artemis.core.domain.Language;
@@ -30,8 +31,6 @@ import de.tum.cit.aet.artemis.exercise.domain.participation.Participation;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
 import de.tum.cit.aet.artemis.modeling.domain.ModelingSubmission;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingSubmission;
-import de.tum.cit.aet.artemis.programming.dto.ResultDTO.TestCaseDTO;
-import de.tum.cit.aet.artemis.programming.service.ProgrammingResultMapper;
 import de.tum.cit.aet.artemis.text.domain.TextSubmission;
 import io.swagger.v3.oas.annotations.media.Schema;
 
@@ -252,11 +251,25 @@ public record SubmissionResponseDTO(@Schema(requiredMode = Schema.RequiredMode.R
         @JsonInclude(JsonInclude.Include.NON_EMPTY)
         public record SubmissionFeedbackDTO(Long id, @Nullable String text, @JsonSerialize(using = KeepEmptyStringSerializer.class) @Nullable String detailText,
                 @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean hasLongFeedbackText, @Nullable String reference, @Nullable Double credits, @Nullable Boolean positive,
-                @Nullable FeedbackType type, @Nullable Visibility visibility, @Nullable GradingInstructionDTO gradingInstruction, @Nullable TestCaseDTO testCase) {
+                @Nullable FeedbackType type, @Nullable Visibility visibility, @Nullable GradingInstructionDTO gradingInstruction, @Nullable FeedbackTestCaseDTO testCase) {
 
             static SubmissionFeedbackDTO of(FeedbackItemDTO item) {
                 return new SubmissionFeedbackDTO(item.id(), item.text(), item.detailText(), item.hasLongFeedbackText(), item.reference(), item.credits(), item.positive(),
-                        item.type(), item.visibility(), item.gradingInstruction(), ProgrammingResultMapper.testCase(item.testCase()));
+                        item.type(), item.visibility(), item.gradingInstruction(), FeedbackTestCaseDTO.of(item.testCase()));
+            }
+
+            /**
+             * The programming test case of a feedback, with a name of its own in the API specification.
+             *
+             * @param testName the name of the test
+             * @param id       the test case id
+             */
+            @JsonInclude(JsonInclude.Include.NON_EMPTY)
+            public record FeedbackTestCaseDTO(String testName, Long id) {
+
+                static @Nullable FeedbackTestCaseDTO of(FeedbackDTO.@Nullable TestCaseDTO testCase) {
+                    return testCase == null ? null : new FeedbackTestCaseDTO(testCase.testName(), testCase.id());
+                }
             }
         }
     }
