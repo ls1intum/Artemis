@@ -48,7 +48,7 @@ fi
 exec 3<>requests 4<>responses
 [[ ! -e stopped ]] || exit 3
 echo "$2" >&3
-if ! read -r -t 90 result <&4; then
+if ! read -r -t 95 result <&4; then
     touch stopped
     exit 3
 fi

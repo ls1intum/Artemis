@@ -703,6 +703,11 @@ class DockerGradleBuildTest {
         var invalid = new ContractWitness("R1", "broken", "@Test void broken() { missingMethod(); }", "malformed");
         var wrong = new ContractWitness("R1", "wrong", "@Test void wrong() { assertEquals(2, ScoreCalculator.countPassing(new int[]{50})); }", "incorrect expectation");
         var lower = new ContractWitness("R1", "lower", "@Test void lower() { assertEquals(0, ScoreCalculator.countPassing(new int[]{49})); }", "passes below fifty");
+        var example = new ContractWitness("R1", "worked", "@Test void worked() { assertEquals(1, ScoreCalculator.countPassing(new int[]{50})); }", "missed boundary",
+                "One score passes.");
+        var replay = verifier.evaluateContractWitnesses(sandbox, session, exercise, seed.testsSeedSnapshot(), SeededStructuralTests.EMPTY, List.of(example, witness), restore);
+        assertThat(replay).extracting(ContractWitnessOutcome::disposition).containsExactlyInAnyOrder(ContractWitnessOutcome.Disposition.EXAMPLE_PASSED,
+                ContractWitnessOutcome.Disposition.REFERENCE_PASSED_STARTER_FAILED);
         var batch = verifier.evaluateContractWitnesses(sandbox, session, exercise, seed.testsSeedSnapshot(), SeededStructuralTests.EMPTY, List.of(invalid, witness, wrong, lower),
                 restore);
         assertThat(batch).as(batch.toString()).extracting(ContractWitnessOutcome::disposition).containsExactlyInAnyOrder(ContractWitnessOutcome.Disposition.INCONCLUSIVE,
@@ -712,6 +717,26 @@ class DockerGradleBuildTest {
         assertCandidateRestored(session, seed);
         assertThat(feedbackProcesses(session)).isEqualTo(processes);
         assertThat(sandbox.exec(session, Duration.ofSeconds(5), "test", "!", "-e", "/opt/aiworker/verify.sh").isSuccess()).isTrue();
+    }
+
+    @Test
+    void stoppedFeedbackCheckIsInconclusiveAndTheNextProposalStillRuns() throws IOException {
+        String session = sandbox.createSession();
+        var seed = workspace.seedWorkspace(sandbox, session, exercise, Mode.ADAPT, snapshot(), true);
+        var verifier = new DifferentialVerifier(commands, _ -> true);
+        var restore = candidateRestorer(session, seed);
+        installVerifyScript(session, exercise);
+        assertThat(build(session, "solution", "behavior-isolated").failures()).isZero();
+        restore.run();
+        verifier.prepareFeedback(sandbox, session, exercise, seed.testsSeedSnapshot());
+        var stopped = new ContractWitness("R1", "blocked", "@Test void blocked() { while (true) { } }", "execution does not finish");
+        var first = verifier.evaluateContractWitnesses(sandbox, session, exercise, seed.testsSeedSnapshot(), SeededStructuralTests.EMPTY, List.of(stopped), restore);
+        assertThat(first).extracting(ContractWitnessOutcome::disposition).containsExactly(ContractWitnessOutcome.Disposition.INCONCLUSIVE);
+        assertThat(sandbox.exec(session, Duration.ofSeconds(5), "sh", "-c", "ps -eo args | grep '[J]avaFeedback[.]java solution'").stdout()).isBlank();
+        var valid = new ContractWitness("R1", "high", "@Test void high() { assertEquals(1, ScoreCalculator.countPassing(new int[]{150})); }", "rejects high scores");
+        var next = verifier.evaluateContractWitnesses(sandbox, session, exercise, seed.testsSeedSnapshot(), SeededStructuralTests.EMPTY, List.of(valid), restore);
+        assertThat(next).extracting(ContractWitnessOutcome::disposition).containsExactly(ContractWitnessOutcome.Disposition.REFERENCE_PASSED_STARTER_FAILED);
+        assertCandidateRestored(session, seed);
     }
 
     private String feedbackProcesses(String session) {

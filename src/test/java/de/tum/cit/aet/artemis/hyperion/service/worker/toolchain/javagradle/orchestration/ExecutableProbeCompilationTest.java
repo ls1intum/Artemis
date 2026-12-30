@@ -69,8 +69,24 @@ class ExecutableProbeCompilationTest {
     }
 
     private SpecFidelityReport review() {
-        return ledger.review(SpecFidelityReport.empty(), FILES, FILES, null, SPEC, SeededStructuralTests.EMPTY, () -> {
+        return ledger.review(SpecFidelityReport.empty(), FILES, FILES, null, SPEC, "Returns one.", SeededStructuralTests.EMPTY, () -> {
         });
+    }
+
+    @Test
+    void anExampleMismatchTargetsTheStatementWithoutAdoptingTheReplayAsAStudentTest() {
+        var replay = new ContractWitness("R1", "demo", "@Test void demo() { assertEquals(1, value()); }", "wrong answer", "Returns one.");
+        when(critic.authorContractWitnesses(anyString(), eq("Returns one."), anyString(), anyString(), any(), any())).thenReturn(List.of(replay));
+        when(verifier.evaluateContractWitnesses(any(), anyString(), any(), anyMap(), any(), eq(List.of(replay)), any()))
+                .thenReturn(List.of(new ContractWitnessOutcome(replay, ContractWitnessOutcome.Disposition.REFERENCE_TEST_FAILED, "expected 1 but was 2")));
+        var findings = review().findings();
+        assertThat(findings).anySatisfy(finding -> {
+            assertThat(finding.kind()).isEqualTo(SpecFidelityReport.Kind.CONTRACT_CONTRADICTION);
+            assertThat(finding.requirement()).isEqualTo("Returns one.");
+            assertThat(finding.detail()).contains("expected 1 but was 2");
+        });
+        assertThat(findings).noneMatch(finding -> finding.kind() == SpecFidelityReport.Kind.CONTRACT_WITNESS_AVAILABLE);
+        verify(critic, never()).adjudicateReferenceWitnesses(anyString(), anyString(), anyList(), any(), any());
     }
 
     @Test
@@ -159,7 +175,7 @@ class ExecutableProbeCompilationTest {
     @Test
     void anEarlierReferenceFailureCannotHaveItsWitnessRewrittenDuringRecheck() {
         when(critic.authorSemanticMutants(anyString(), anyMap(), anyList(), anyList(), any(), any())).thenReturn(List.of());
-        when(critic.authorContractWitnesses(anyString(), anyString(), anyString(), any(), any())).thenReturn(List.of(BROKEN));
+        when(critic.authorContractWitnesses(anyString(), anyString(), anyString(), anyString(), any(), any())).thenReturn(List.of(BROKEN));
         when(verifier.evaluateContractWitnesses(any(), anyString(), any(), anyMap(), any(), eq(List.of(BROKEN)), any())).thenReturn(
                 List.of(new ContractWitnessOutcome(BROKEN, ContractWitnessOutcome.Disposition.REFERENCE_TEST_FAILED, "reference returned two")),
                 List.of(new ContractWitnessOutcome(BROKEN, ContractWitnessOutcome.Disposition.INCONCLUSIVE, DIAGNOSTIC)));
@@ -176,7 +192,7 @@ class ExecutableProbeCompilationTest {
     void anInterruptedCorrectedWitnessBuildRetainsOtherExecutedReferenceFailures() {
         var failedReference = new ContractWitness("R2", "keepsRequests", "@Test void keepsRequests() { fail(); }", "drops a request");
         when(critic.authorSemanticMutants(anyString(), anyMap(), anyList(), anyList(), any(), any())).thenReturn(List.of());
-        when(critic.authorContractWitnesses(anyString(), anyString(), anyString(), any(), any())).thenReturn(List.of(BROKEN, failedReference));
+        when(critic.authorContractWitnesses(anyString(), anyString(), anyString(), anyString(), any(), any())).thenReturn(List.of(BROKEN, failedReference));
         when(verifier.evaluateContractWitnesses(any(), anyString(), any(), anyMap(), any(), eq(List.of(BROKEN, failedReference)), any()))
                 .thenReturn(List.of(new ContractWitnessOutcome(BROKEN, ContractWitnessOutcome.Disposition.INCONCLUSIVE, DIAGNOSTIC),
                         new ContractWitnessOutcome(failedReference, ContractWitnessOutcome.Disposition.REFERENCE_TEST_FAILED, "request missing")));
@@ -191,7 +207,7 @@ class ExecutableProbeCompilationTest {
     @Test
     void aFreshWitnessUsesTheSameCompilerFeedbackAndExecutionPath() {
         when(critic.authorSemanticMutants(anyString(), anyMap(), anyList(), anyList(), any(), any())).thenReturn(List.of());
-        when(critic.authorContractWitnesses(anyString(), anyString(), anyString(), any(), any())).thenReturn(List.of(BROKEN));
+        when(critic.authorContractWitnesses(anyString(), anyString(), anyString(), anyString(), any(), any())).thenReturn(List.of(BROKEN));
         when(verifier.evaluateContractWitnesses(any(), anyString(), any(), anyMap(), any(), eq(List.of(BROKEN)), any()))
                 .thenReturn(List.of(new ContractWitnessOutcome(BROKEN, ContractWitnessOutcome.Disposition.INCONCLUSIVE, DIAGNOSTIC)));
         when(critic.repairProbeCompilation(anyString(), anyString(), anyList(), any(), any())).thenReturn(List.of(REPAIRED));

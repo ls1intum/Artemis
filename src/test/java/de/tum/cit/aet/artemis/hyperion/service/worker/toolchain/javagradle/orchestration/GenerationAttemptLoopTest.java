@@ -760,7 +760,7 @@ class GenerationAttemptLoopTest {
         stubSchedulerFixture();
         ContractWitness witness = new ContractWitness("R1", "handlesExtremeInput", "@Test void handlesExtremeInput() { assertEquals(42, compute(Integer.MAX_VALUE)); }",
                 "narrows the input before computing");
-        when(specFidelityCritic.authorContractWitnesses(anyString(), anyString(), anyString(), any(), any())).thenReturn(List.of(witness), List.of());
+        when(specFidelityCritic.authorContractWitnesses(anyString(), anyString(), anyString(), anyString(), any(), any())).thenReturn(List.of(witness), List.of());
         when(verifier.evaluateContractWitnesses(any(), anyString(), any(), any(), any(), any(), any()))
                 .thenReturn(List.of(new ContractWitnessOutcome(witness, ContractWitnessOutcome.Disposition.REFERENCE_PASSED_STARTER_FAILED, "")));
         when(specFidelityCritic.adjudicateReferenceWitnesses(anyString(), anyString(), any(), any(), any())).thenReturn(approvedForAdoption(witness));
@@ -811,7 +811,7 @@ class GenerationAttemptLoopTest {
         when(workspace.extractRepository(any(), anyString(), Mockito.eq(RepositoryRole.TESTS), any()))
                 .thenReturn(new GenerationWorkspace.RepositoryExtraction(Map.of("test/CycleTest.java", "class CycleTest {}"), false));
         ContractWitness witness = new ContractWitness("R1", "wrapsToFirst", "void wrapsToFirst() {}", "stops after the final element");
-        when(specFidelityCritic.authorContractWitnesses(anyString(), anyString(), anyString(), any(), any())).thenReturn(List.of(witness));
+        when(specFidelityCritic.authorContractWitnesses(anyString(), anyString(), anyString(), anyString(), any(), any())).thenReturn(List.of(witness));
         when(verifier.evaluateContractWitnesses(any(), anyString(), any(), any(), any(), any(), any()))
                 .thenReturn(List.of(new ContractWitnessOutcome(witness, ContractWitnessOutcome.Disposition.REFERENCE_PASSED_STARTER_FAILED, "")));
         when(specFidelityCritic.adjudicateReferenceWitnesses(anyString(), anyString(), any(), any(), any()))
@@ -864,7 +864,8 @@ class GenerationAttemptLoopTest {
         when(specFidelityCritic.authorSemanticMutants(anyString(), any(), any(), any(), any(), any())).thenReturn(List.of(mutant));
         when(verifier.evaluateSemanticMutants(any(), anyString(), any(), any(), any(), any(), any(), any()))
                 .thenReturn(List.of(new SemanticMutantOutcome(mutant, Disposition.SURVIVED_GRADED_SUITE)));
-        when(specFidelityCritic.authorContractWitnesses(anyString(), anyString(), anyString(), any(), any())).thenThrow(new IllegalStateException("provider unavailable"));
+        when(specFidelityCritic.authorContractWitnesses(anyString(), anyString(), anyString(), anyString(), any(), any()))
+                .thenThrow(new IllegalStateException("provider unavailable"));
         GenerationAttemptLoop loop = newGenerateLoop(2, 1);
 
         loop.run();
@@ -875,7 +876,7 @@ class GenerationAttemptLoopTest {
             assertThat(finding.detail()).contains("previously proven semantic mutant", "R1", mutant.solutionPath(), counterexample.testName(), "remains unresolved");
         });
         assertThat(loop.terminationReason()).isEqualTo(TerminationReason.REVIEW_UNAVAILABLE);
-        verify(specFidelityCritic).authorContractWitnesses(anyString(), anyString(), anyString(), any(), any());
+        verify(specFidelityCritic).authorContractWitnesses(anyString(), anyString(), anyString(), anyString(), any(), any());
         verify(baseTools, never()).enterRepairScope(any());
     }
 
@@ -975,7 +976,7 @@ class GenerationAttemptLoopTest {
                 .thenReturn(List.of(new SemanticMutantOutcome(mutant, Disposition.SURVIVED_GRADED_SUITE)));
         when(verifier.checkSemanticMutants(any(), anyString(), any(), any(), any(), any(), any()))
                 .thenReturn(List.of(new SemanticMutantOutcome(mutant, Disposition.SURVIVED_GRADED_SUITE)));
-        when(specFidelityCritic.authorContractWitnesses(anyString(), anyString(), anyString(), any(), any())).thenReturn(List.of())
+        when(specFidelityCritic.authorContractWitnesses(anyString(), anyString(), anyString(), anyString(), any(), any())).thenReturn(List.of())
                 .thenThrow(new IllegalStateException("witness reviewer unavailable"));
 
         GenerationAttemptLoop loop = newGenerateLoop(3, 2);
@@ -1713,7 +1714,7 @@ class GenerationAttemptLoopTest {
         ContractWitness witness = new ContractWitness("R1", "boundary", "@Test void boundary() { assertEquals(0, choose()); }", "returns one at the admitted boundary");
         SpecFidelityReport.Finding defect = new SpecFidelityReport.Finding(SpecFidelityReport.Kind.CONTRACT_CONTRADICTION,
                 "Reference solution violates R1 in executable witness boundary", "Independent review grounded the executed assertion failure.");
-        when(specFidelityCritic.authorContractWitnesses(anyString(), anyString(), anyString(), any(), any())).thenReturn(List.of(witness), List.of());
+        when(specFidelityCritic.authorContractWitnesses(anyString(), anyString(), anyString(), anyString(), any(), any())).thenReturn(List.of(witness), List.of());
         when(verifier.evaluateContractWitnesses(any(), anyString(), any(), any(), any(), any(), any())).thenReturn(
                 List.of(new ContractWitnessOutcome(witness, ContractWitnessOutcome.Disposition.REFERENCE_TEST_FAILED, "expected zero")),
                 List.of(new ContractWitnessOutcome(witness, ContractWitnessOutcome.Disposition.REFERENCE_PASSED_STARTER_FAILED, "")));
@@ -1740,7 +1741,7 @@ class GenerationAttemptLoopTest {
                 reportWithRequirements("Another contract concern"));
         ContractWitness witness = new ContractWitness("R1", "boundary", "@Test void boundary() { assertEquals(0, choose()); }", "wrong boundary result");
         SpecFidelityReport.Finding defect = new SpecFidelityReport.Finding(SpecFidelityReport.Kind.CONTRACT_CONTRADICTION, "Reference boundary fails", "Source-approved failure");
-        when(specFidelityCritic.authorContractWitnesses(anyString(), anyString(), anyString(), any(), any())).thenReturn(List.of(witness), List.of());
+        when(specFidelityCritic.authorContractWitnesses(anyString(), anyString(), anyString(), anyString(), any(), any())).thenReturn(List.of(witness), List.of());
         when(verifier.evaluateContractWitnesses(any(), anyString(), any(), any(), any(), any(), any())).thenReturn(
                 List.of(new ContractWitnessOutcome(witness, ContractWitnessOutcome.Disposition.REFERENCE_TEST_FAILED, "expected zero")),
                 List.of(new ContractWitnessOutcome(witness, recheck, "no passing reference evidence")));
@@ -1766,7 +1767,7 @@ class GenerationAttemptLoopTest {
         SpecFidelityReport.Finding firstDefect = new SpecFidelityReport.Finding(SpecFidelityReport.Kind.CONTRACT_CONTRADICTION, "Reference boundary fails", "Grounded R1 failure");
         SpecFidelityReport.Finding regression = new SpecFidelityReport.Finding(SpecFidelityReport.Kind.CONTRACT_CONTRADICTION, "Reference existing behavior fails",
                 "Grounded R2 failure");
-        when(specFidelityCritic.authorContractWitnesses(anyString(), anyString(), anyString(), any(), any())).thenReturn(List.of(failing, passing), List.of());
+        when(specFidelityCritic.authorContractWitnesses(anyString(), anyString(), anyString(), anyString(), any(), any())).thenReturn(List.of(failing, passing), List.of());
         when(verifier.evaluateContractWitnesses(any(), anyString(), any(), any(), any(), any(), any())).thenReturn(
                 List.of(new ContractWitnessOutcome(failing, ContractWitnessOutcome.Disposition.REFERENCE_TEST_FAILED, "expected zero"),
                         new ContractWitnessOutcome(passing, ContractWitnessOutcome.Disposition.REFERENCE_PASSED_STARTER_FAILED, "")),
@@ -1792,7 +1793,7 @@ class GenerationAttemptLoopTest {
                 "uses overflowing integer subtraction");
         SpecFidelityReport.Finding defect = new SpecFidelityReport.Finding(SpecFidelityReport.Kind.CONTRACT_CONTRADICTION,
                 "Reference solution violates R1 in executable witness extremeBoundary", "the named reference assertion failed and independent review grounded it");
-        when(specFidelityCritic.authorContractWitnesses(anyString(), anyString(), anyString(), any(), any())).thenReturn(List.of(witness));
+        when(specFidelityCritic.authorContractWitnesses(anyString(), anyString(), anyString(), anyString(), any(), any())).thenReturn(List.of(witness));
         when(verifier.evaluateContractWitnesses(any(), anyString(), any(), any(), any(), any(), any())).thenReturn(
                 List.of(new ContractWitnessOutcome(witness, ContractWitnessOutcome.Disposition.REFERENCE_TEST_FAILED, "expected zero")),
                 List.of(new ContractWitnessOutcome(witness, ContractWitnessOutcome.Disposition.REFERENCE_PASSED_STARTER_FAILED, "")));
@@ -1893,7 +1894,7 @@ class GenerationAttemptLoopTest {
                 "uses overflowing integer subtraction");
         SpecFidelityReport.Finding defect = new SpecFidelityReport.Finding(SpecFidelityReport.Kind.CONTRACT_CONTRADICTION,
                 "Reference solution violates R1 in executable witness extremeBoundary", "the named reference assertion failed and independent review grounded it");
-        when(specFidelityCritic.authorContractWitnesses(anyString(), anyString(), anyString(), any(), any())).thenReturn(List.of(witness));
+        when(specFidelityCritic.authorContractWitnesses(anyString(), anyString(), anyString(), anyString(), any(), any())).thenReturn(List.of(witness));
         when(verifier.evaluateContractWitnesses(any(), anyString(), any(), any(), any(), any(), any())).thenReturn(
                 List.of(new ContractWitnessOutcome(witness, ContractWitnessOutcome.Disposition.REFERENCE_TEST_FAILED, "expected zero")),
                 List.of(new ContractWitnessOutcome(witness, ContractWitnessOutcome.Disposition.INCONCLUSIVE, "test report unavailable")));
@@ -1914,7 +1915,7 @@ class GenerationAttemptLoopTest {
                 .thenReturn(new GenerationWorkspace.RepositoryExtraction(Map.of("test/NearestTest.java", "class NearestTest {}"), false));
         ContractWitness witness = new ContractWitness("R1", "extremeBoundary", "@Test void extremeBoundary() { assertEquals(0, choose()); }",
                 "uses overflowing integer subtraction");
-        when(specFidelityCritic.authorContractWitnesses(anyString(), anyString(), anyString(), any(), any())).thenReturn(List.of(witness));
+        when(specFidelityCritic.authorContractWitnesses(anyString(), anyString(), anyString(), anyString(), any(), any())).thenReturn(List.of(witness));
         when(verifier.evaluateContractWitnesses(any(), anyString(), any(), any(), any(), any(), any()))
                 .thenReturn(List.of(new ContractWitnessOutcome(witness, ContractWitnessOutcome.Disposition.REFERENCE_TEST_FAILED, "expected zero")));
         when(specFidelityCritic.adjudicateReferenceWitnesses(anyString(), anyString(), any(), any(), any())).thenReturn(SpecFidelityCritic.ReferenceWitnessReview.empty());
@@ -2084,7 +2085,7 @@ class GenerationAttemptLoopTest {
         loop.run();
 
         assertThat(loop.specFidelityReport().findings()).containsExactly(scaffoldGap);
-        verify(specFidelityCritic).authorContractWitnesses(anyString(), anyString(), anyString(), any(), any());
+        verify(specFidelityCritic).authorContractWitnesses(anyString(), anyString(), anyString(), anyString(), any(), any());
     }
 
     private static SpecFidelityReport report(SpecFidelityReport.Kind... kinds) {
@@ -2177,7 +2178,7 @@ class GenerationAttemptLoopTest {
             String witnessCode = "@Test void handlesExtremeInput() { assertEquals(42, compute(Integer.MAX_VALUE)); }";
             String wrongBehavior = "narrows the input before computing";
             ContractWitness witness = new ContractWitness("R1", "handlesExtremeInput", witnessCode, wrongBehavior);
-            when(specFidelityCritic.authorContractWitnesses(anyString(), anyString(), anyString(), any(), any())).thenReturn(List.of(witness), List.of(), List.of());
+            when(specFidelityCritic.authorContractWitnesses(anyString(), anyString(), anyString(), anyString(), any(), any())).thenReturn(List.of(witness), List.of(), List.of());
             when(verifier.evaluateContractWitnesses(any(), anyString(), any(), any(), any(), any(), any())).thenReturn(
                     List.of(new ContractWitnessOutcome(witness, ContractWitnessOutcome.Disposition.REFERENCE_PASSED_STARTER_FAILED, "")),
                     List.of(new ContractWitnessOutcome(witness, ContractWitnessOutcome.Disposition.REFERENCE_PASSED_STARTER_FAILED, "")), List.of());

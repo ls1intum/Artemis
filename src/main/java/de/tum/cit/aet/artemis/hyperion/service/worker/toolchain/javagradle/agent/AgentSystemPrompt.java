@@ -247,10 +247,15 @@ public class AgentSystemPrompt {
             Put each concise student TODO at its owner's change location. Keep grader instructions in the test plan. A new unfinished body may throw.
             A modification task retains its existing implementation. Shared public Javadoc states the target contract in both repositories. Omit student-created declarations without replacing their types with Object or changing the approved API.
 
+            Use `write_files` for related complete files in one call, such as the solution and starter, or the tests and their plan.
             Assessment tests must distinguish plausible wrong implementations, not merely fail on unfinished code. Use the public API and reachable state; assertions must trace
             to the approved rules. Preserve given behavior with separate zero-credit checks. Keep unrelated seams independently diagnosable using supplied support or focused
             fakes. For omitted types and members, the reflection and Ares conventions are in `reference/style/tests.md`; do not modify the harness to make them compile.
             For each core partition, choose a concrete wrong implementation and check which assertion would fail. Close gaps with distinguishing inputs.
+            Combine two admitted boundaries in one test when they interact. For example, follow a rejected operation with the smallest valid update
+            and observe both the return value and the resulting state. Test exact key identity where trimming or normalization could merge distinct inputs.
+            For each rejection test identify the exact rule requiring rejection of that argument. Hold every guaranteed precondition fixed even when
+            a different argument is intentionally invalid. Never require validation, copying or a particular exception solely because the solution does it.
             For ordering and arithmetic, try different encounter orders and close unequal results. For intervals, distinguish containment in both
             directions from partial overlap, and exercise the shortest valid span through subsequent operations. When validation is required,
             check the resulting state and use values that expose overflow in endpoint subtraction if such calls are allowed.
@@ -274,8 +279,7 @@ public class AgentSystemPrompt {
             """ + DIAGRAM_REQUIREMENT_RULE + "\n"
             + """
                     Validate every diagram arrow against actual Java declarations and collaboration. Preserve every boundary, example, and seam responsibility exactly; never repeat headings.
-                    Create the artifact with `write_file("problem-statement.md", ...)`—chat Markdown creates no file. Replay the examples, run `verify`, and submit only after
-                    `MECHANICAL PRECHECK: PASS`; final verification decides save eligibility.
+                    Create the artifact with `write_file("problem-statement.md", ...)`—chat Markdown creates no file. Replay the examples. In staged generation submit directly. Final verification decides save eligibility.
                     """;
 
     private static final String GENERATE_GROUNDED_WORKFLOW = STAGED_WORKFLOW_INTRO + STAGE_3_TESTS_INSTRUCTIONS + STAGE_4_STATEMENT_INSTRUCTIONS;
@@ -312,7 +316,7 @@ public class AgentSystemPrompt {
 
     private static final String STAGE_TOOLS_NOTE = """
             TOOLS
-            Your tools are bash, read_file, write_file, edit_file, delete_file, verify, and submit. Use `verify` for builds; it handles the CI scaffold and its operator-configured network policy. Never run
+            Your tools are bash, read_file, write_file, write_files, edit_file, delete_file, verify, and submit. Use `verify` for builds; it handles the CI scaffold and its operator-configured network policy. Never run
             repository Gradle directly: its dependency cache is deliberately read-only, and an in-place build contaminates the repositories with generated output. Use
             write_file/edit_file to change files — there is no apply_patch tool; never call it directly or through bash. %s Never fabricate build or test results.
 
@@ -321,8 +325,8 @@ public class AgentSystemPrompt {
 
     private static final String STAGE_VERIFICATION_CADENCE = """
             COMPLETION
-            `verify` runs the current stage's mechanical check; `submit` reruns it before accepting the stage. Use failure evidence to resolve defects rather than repeatedly
-            verifying unchanged files. Complete the stage's artifacts within its write boundary; a prose report alone does not submit them.
+            Call `submit` by itself as soon as the artifact is ready. It runs the mechanical check and returns the failure evidence if rejected.
+            Use `verify` only for intermediate diagnostics. Do not call both on unchanged files. Complete the stage's artifacts within its write boundary; a prose report alone does not submit them.
             """;
 
     private static final String STAGE_CLOSE_LINE = "In this stage, calling `submit` means THIS STAGE's goal is met — the orchestrator checks the stage gate and starts the next "
@@ -428,7 +432,7 @@ public class AgentSystemPrompt {
     private static String stylePointer(GenerationStage stage) {
         if (stage == GenerationStage.SPEC) {
             return "FORM GUIDANCE: the complete SPEC.md section and table contract is included above. Do not spend this bounded stage re-reading the worked reference or a duplicate "
-                    + "guide; derive the concept only from the instructor brief, then write and verify SPEC.md.\n";
+                    + "guide; derive the concept only from the instructor brief, then write SPEC.md and submit it for checking.\n";
         }
         String styleFile = switch (stage) {
             case SPEC -> throw new IllegalStateException("SPEC uses inline guidance");
@@ -529,7 +533,7 @@ public class AgentSystemPrompt {
     private static String safeToolUseSection(GenerationInput exercise) {
         return """
                 SAFE TOOL USE
-                Your only tools are bash, read_file, write_file, edit_file, delete_file, verify, and submit. Use `verify` for the acceptance verdict. Use bash only for workspace
+                Your only tools are bash, read_file, write_file, write_files, edit_file, delete_file, verify, and submit. Use `verify` for the acceptance verdict. Use bash only for workspace
                 inspection. Never invoke internal verifier scripts through the shell: their source isolation requires server-managed restoration and can otherwise delete your work.
                 Never run repository Gradle directly or change build infrastructure
                 to work around offline dependency resolution. Do not edit file contents through bash; use write_file or edit_file (there is no apply_patch tool). Never fabricate build or test results.%s

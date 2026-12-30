@@ -1638,7 +1638,7 @@ class GenerationOrchestratorTest {
     @Test
     void validatedContractWitness_reachesTheReportWithoutFlippingTheVerdict() {
         acceptedCandidateWithSpecAndTests();
-        when(specFidelityCritic.authorContractWitnesses(anyString(), anyString(), anyString(), any(), any())).thenReturn(List.of(WITNESS));
+        when(specFidelityCritic.authorContractWitnesses(anyString(), anyString(), anyString(), anyString(), any(), any())).thenReturn(List.of(WITNESS));
         when(verifier.evaluateContractWitnesses(any(), anyString(), any(), any(), any(), any(), any()))
                 .thenReturn(List.of(new ContractWitnessOutcome(WITNESS, ContractWitnessOutcome.Disposition.REFERENCE_PASSED_STARTER_FAILED, "")));
         when(specFidelityCritic.adjudicateReferenceWitnesses(anyString(), anyString(), any(), any(), any())).thenReturn(approvedForAdoption(WITNESS));
@@ -1657,7 +1657,7 @@ class GenerationOrchestratorTest {
     @Test
     void contractWitnessThatTheReferenceSolutionDoesNotSatisfy_neverReachesTheReport() {
         acceptedCandidateWithSpecAndTests();
-        when(specFidelityCritic.authorContractWitnesses(anyString(), anyString(), anyString(), any(), any())).thenReturn(List.of(WITNESS));
+        when(specFidelityCritic.authorContractWitnesses(anyString(), anyString(), anyString(), anyString(), any(), any())).thenReturn(List.of(WITNESS));
         when(verifier.evaluateContractWitnesses(any(), anyString(), any(), any(), any(), any(), any())).thenReturn(List.of());
 
         GenerationOutcome outcome = generate(() -> false);
@@ -1672,7 +1672,7 @@ class GenerationOrchestratorTest {
                 List.of(new SpecFidelityReport.Finding(SpecFidelityReport.Kind.EXECUTABLE_WEAK_TEST_ORACLE, "rollback", "a plausible wrong implementation survives"))));
 
         generate(() -> false);
-        verify(specFidelityCritic, atLeastOnce()).authorContractWitnesses(anyString(), anyString(), anyString(), any(), any());
+        verify(specFidelityCritic, atLeastOnce()).authorContractWitnesses(anyString(), anyString(), anyString(), anyString(), any(), any());
     }
 
     @Test
@@ -1682,7 +1682,7 @@ class GenerationOrchestratorTest {
         SpecFidelityReport blocking = new SpecFidelityReport(
                 List.of(new SpecFidelityReport.Finding(SpecFidelityReport.Kind.EXECUTABLE_WEAK_TEST_ORACLE, "rollback", "a plausible wrong implementation survives")));
         when(specFidelityCritic.critique(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any())).thenReturn(blocking);
-        when(specFidelityCritic.authorContractWitnesses(anyString(), anyString(), anyString(), any(), any())).thenReturn(List.of(WITNESS));
+        when(specFidelityCritic.authorContractWitnesses(anyString(), anyString(), anyString(), anyString(), any(), any())).thenReturn(List.of(WITNESS));
         when(verifier.evaluateContractWitnesses(any(), anyString(), any(), any(), any(), any(), any()))
                 .thenReturn(List.of(new ContractWitnessOutcome(WITNESS, ContractWitnessOutcome.Disposition.REFERENCE_PASSED_STARTER_FAILED, "")));
 
@@ -1876,7 +1876,7 @@ class GenerationOrchestratorTest {
         // Unavailable probes preserve the verified exercise, but must not claim that executable quality review completed.
         acceptedCandidateWithSpecAndTests();
         AtomicBoolean cancelled = new AtomicBoolean();
-        when(specFidelityCritic.authorContractWitnesses(anyString(), anyString(), anyString(), any(), any())).thenAnswer(invocation -> {
+        when(specFidelityCritic.authorContractWitnesses(anyString(), anyString(), anyString(), anyString(), any(), any())).thenAnswer(invocation -> {
             cancelled.set(operatorCancelled);
             throw new IllegalStateException("provider down");
         });
@@ -1886,13 +1886,13 @@ class GenerationOrchestratorTest {
         assertThat(outcome.specFidelityReport().findings()).anyMatch(finding -> finding.kind() == SpecFidelityReport.Kind.EXECUTABLE_EVIDENCE_UNAVAILABLE);
         assertThat(outcome.specFidelityReport().findings()).noneMatch(finding -> finding.kind() == SpecFidelityReport.Kind.CONTRACT_WITNESS_AVAILABLE);
         assertThat(outcome.terminationReason()).isEqualTo(operatorCancelled ? TerminationReason.CANCELLED : TerminationReason.REVIEW_UNAVAILABLE);
-        verify(specFidelityCritic).authorContractWitnesses(anyString(), anyString(), anyString(), any(), any());
+        verify(specFidelityCritic).authorContractWitnesses(anyString(), anyString(), anyString(), anyString(), any(), any());
     }
 
     @Test
     void aContractWitnessProbeInfrastructureFailurePreservesTheVerifiedPreReviewCheckpoint() {
         acceptedCandidateWithSpecAndTests();
-        when(specFidelityCritic.authorContractWitnesses(anyString(), anyString(), anyString(), any(), any())).thenReturn(List.of(WITNESS));
+        when(specFidelityCritic.authorContractWitnesses(anyString(), anyString(), anyString(), anyString(), any(), any())).thenReturn(List.of(WITNESS));
         when(verifier.evaluateContractWitnesses(any(), anyString(), any(), any(), any(), any(), any()))
                 .thenThrow(new DifferentialVerifier.VerificationInfrastructureException("restore failed", new IllegalStateException("session lost")));
 

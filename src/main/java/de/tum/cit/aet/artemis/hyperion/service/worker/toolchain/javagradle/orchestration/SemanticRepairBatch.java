@@ -90,7 +90,7 @@ record SemanticRepairBatch(RepairSurface surface, SpecFidelityReport report, Set
                 "Repair only the starter/reference scaffold and its point-of-use student guidance. A type marked given is supplied code, so keep its canonical source identical in "
                         + "solution and template; never weaken supplied code merely to force the starter to fail a test. ";
             case CONTRACT ->
-                "Reconcile only the contradictory or invented contract surface named in the evidence. Preserve the frozen specification and every unaffected behavior, test, API, and "
+                "Remove graded assertions that violate a caller guarantee and update their test plan and task bindings. Keep all explicitly requested validation. Reconcile only the contradictory or invented contract surface named in the evidence. Preserve the frozen specification and every unaffected behavior, test, API, and "
                         + "example. ";
         };
     }

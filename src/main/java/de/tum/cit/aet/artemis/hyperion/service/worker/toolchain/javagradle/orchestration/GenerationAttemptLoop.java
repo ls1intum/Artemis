@@ -874,7 +874,8 @@ class GenerationAttemptLoop {
         try {
             Map<RepositoryRole, Map<String, String>> candidateFiles = copyProducedFiles(producedFilesByType);
             Runnable restoreCandidate = candidateRestorer(candidateFiles, specDocumentSnapshot, artifacts.testPlanJson());
-            return executableEvidence.review(report, producedFilesByType, candidateFiles, artifacts.testPlanJson(), specDocumentSnapshot, seededStructuralTests, restoreCandidate);
+            return executableEvidence.review(report, producedFilesByType, candidateFiles, artifacts.testPlanJson(), specDocumentSnapshot, producedProblemStatement,
+                    seededStructuralTests, restoreCandidate);
         }
         catch (DifferentialVerifier.VerificationInfrastructureException exception) {
             throw exception;

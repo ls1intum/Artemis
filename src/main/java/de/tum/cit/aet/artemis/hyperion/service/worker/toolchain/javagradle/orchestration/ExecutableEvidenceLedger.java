@@ -293,12 +293,13 @@ final class ExecutableEvidenceLedger {
      * @param candidateFiles        an immutable copy of them, which {@code restoreCandidate} materializes
      * @param testPlanJson          the candidate's grading plan
      * @param specDocumentSnapshot  the approved specification the probes are authored against
+     * @param statement             student-facing statement whose examples need to agree with the reference
      * @param seededStructuralTests the exact server-owned structural authority
      * @param restoreCandidate      restores the verified candidate between probes
      * @return the review reconciled with the executed evidence
      */
     SpecFidelityReport review(SpecFidelityReport report, Map<RepositoryRole, Map<String, String>> producedFiles, Map<RepositoryRole, Map<String, String>> candidateFiles,
-            @Nullable String testPlanJson, String specDocumentSnapshot, SeededStructuralTests seededStructuralTests, Runnable restoreCandidate) {
+            @Nullable String testPlanJson, String specDocumentSnapshot, String statement, SeededStructuralTests seededStructuralTests, Runnable restoreCandidate) {
         Map<String, String> testsFiles = producedFiles.getOrDefault(RepositoryRole.TESTS, Map.of());
         Map<String, String> solutionFiles = producedFiles.getOrDefault(RepositoryRole.SOLUTION, Map.of());
         executableReviewRan = true;
@@ -362,13 +363,16 @@ final class ExecutableEvidenceLedger {
         Set<String> pendingReferenceAdjudicationNames = referenceWitnessesAwaitingAdjudication.stream().map(ContractWitness::testName).collect(Collectors.toSet());
         Set<String> pendingAdoptionAdjudicationNames = positiveWitnessesAwaitingAdjudication.stream().map(ContractWitness::testName).collect(Collectors.toSet());
         Set<String> approvedAdoptionNames = contractWitnessesPendingAdoption.stream().map(ContractWitness::testName).collect(Collectors.toSet());
-        List<ContractWitness> proposed = specFidelityCritic.authorContractWitnesses(specDocumentSnapshot, GenerationReviewSupport.renderArtifactSources(testsFiles),
+        List<ContractWitness> proposed = specFidelityCritic.authorContractWitnesses(specDocumentSnapshot, statement, GenerationReviewSupport.renderArtifactSources(testsFiles),
                 GenerationReviewSupport.renderArtifactSources(solutionFiles), usageSink, cancelled);
         List<ContractWitness> candidates = ReferenceWitnessEvidence.candidates(referenceWitnessesAwaitingPass, referenceWitnessesAwaitingAdjudication,
                 positiveWitnessesAwaitingAdjudication, contractWitnessesPendingAdoption, ContractWitnessProbe.novelProposals(testsFiles, proposed));
         Set<String> mutatedRules = validatedMutants.stream().map(SemanticMutant::ruleId).collect(Collectors.toUnmodifiableSet());
         List<ContractWitnessOutcome> witnessOutcomes = verifier.evaluateContractWitnesses(sandbox, sessionId, exercise, testsFiles, seededStructuralTests, candidates,
                 restoreCandidate);
+        // A replay checks a claim in this exact statement. Never adopt it into the grader or carry it into a later repair.
+        var examples = witnessOutcomes.stream().filter(outcome -> outcome.witness().exampleQuote() != null).toList();
+        witnessOutcomes = witnessOutcomes.stream().filter(outcome -> outcome.witness().exampleQuote() == null).toList();
         Set<String> retainedWitnessNames = java.util.stream.Stream
                 .of(pendingWitnessNames, pendingReferenceAdjudicationNames, pendingAdoptionAdjudicationNames, approvedAdoptionNames).flatMap(Set::stream)
                 .collect(Collectors.toSet());
@@ -404,6 +408,16 @@ final class ExecutableEvidenceLedger {
         emitter.accept(new GenerationReviewSupport.ExecutableProbeSummary(mutantOutcomes, witnessOutcomes, contractWitnessesPendingAdoption.size(),
                 referenceWitnessesAwaitingPass.size(), referenceWitnessesAwaitingAdjudication.size(), positiveWitnessesAwaitingAdjudication.size()).render());
         List<SpecFidelityReport.Finding> combined = new ArrayList<>(SemanticEvidenceReconciler.reconcile(report, mutantOutcomes));
+        for (var example : examples) {
+            if (example.disposition() == ContractWitnessOutcome.Disposition.REFERENCE_TEST_FAILED) {
+                combined.add(new SpecFidelityReport.Finding(SpecFidelityReport.Kind.CONTRACT_CONTRADICTION, example.witness().exampleQuote(),
+                        "The executable replay disagrees with the reference. Check the quoted result and call sequence against the brief before editing. "
+                                + "Correct a mistaken example without changing correct behavior. Replay: " + example.witness().code() + "\n" + example.diagnostic()));
+            }
+            else if (example.disposition() == ContractWitnessOutcome.Disposition.INCONCLUSIVE) {
+                combined.addAll(SpecFidelityReport.executableEvidenceUnavailable("The worked example could not be checked against the reference.").findings());
+            }
+        }
         combined.addAll(referenceReview.findings());
         long failedCompilations = java.util.stream.Stream
                 .concat(mutantOutcomes.stream().filter(outcome -> outcome.disposition() == Disposition.INCONCLUSIVE).map(SemanticMutantOutcome::diagnostic), witnessOutcomes

@@ -2139,6 +2139,7 @@ class SpecFidelityCriticTest {
                         """, null, null);
         assertThat(report.findings()).hasSize(1).allMatch((SpecFidelityReport.Finding finding) -> finding.kind() == Kind.INVENTED_REQUIREMENT);
         assertThat(report.findings()).extracting(SpecFidelityReport.Finding::requirement).containsExactly("O(1) extra space");
+        assertThat(report.findings().getFirst().detail()).contains("Evidence: O(1) extra space");
         assertThat(report.hasBlockingFindings()).isTrue();
     }
 
@@ -2794,11 +2795,11 @@ class SpecFidelityCriticTest {
     private static final String SPEC_WITH_RULES = "## Rules\n| ID | Rule |\n| R1 | A negative salary makes the record invalid. |\n";
 
     private List<ContractWitness> witnessesFrom(String body) {
-        return criticReturning(rawResponse(body)).authorContractWitnesses(SPEC_WITH_RULES, "class RosterParserTest { }", "class RosterParser { }", null, () -> false);
+        return criticReturning(rawResponse(body)).authorContractWitnesses(SPEC_WITH_RULES, "", "class RosterParserTest { }", "class RosterParser { }", null, () -> false);
     }
 
     private List<ContractWitness> witnessesFrom(String body, String testSources) {
-        return criticReturning(rawResponse(body)).authorContractWitnesses(SPEC_WITH_RULES, testSources, "class RosterParser { }", null, () -> false);
+        return criticReturning(rawResponse(body)).authorContractWitnesses(SPEC_WITH_RULES, "", testSources, "class RosterParser { }", null, () -> false);
     }
 
     @Test
@@ -2912,7 +2913,7 @@ class SpecFidelityCriticTest {
         ContractWitnessAuthor author = new ContractWitnessAuthor(reviewer, JsonMapper.builder().build());
 
         assertThatExceptionOfType(IllegalStateException.class)
-                .isThrownBy(() -> author.authorContractWitnesses(SPEC_WITH_RULES, "class Test {}", "class Solution {}", Map.of(), null, () -> false)).isSameAs(failure);
+                .isThrownBy(() -> author.authorContractWitnesses(SPEC_WITH_RULES, "", "class Test {}", "class Solution {}", Map.of(), null, () -> false)).isSameAs(failure);
     }
 
     @Test
@@ -2925,7 +2926,7 @@ class SpecFidelityCriticTest {
         SpecFidelityCritic critic = criticReturning(rawResponse(
                 "{\"witnesses\":[{\"rule\":\"R1\",\"testName\":\"testW\",\"code\":\"@Test void testW() { assertEquals(1, 1, \\\"w\\\"); }\",\"wrongBehavior\":\"wrong\"}]}"));
 
-        assertThat(critic.authorContractWitnesses(SPEC_WITH_RULES, "class T { }", "class S { }", null, () -> true)).isEmpty();
+        assertThat(critic.authorContractWitnesses(SPEC_WITH_RULES, "", "class T { }", "class S { }", null, () -> true)).isEmpty();
     }
 
     @Test
@@ -3135,7 +3136,7 @@ class SpecFidelityCriticTest {
                 {"witnesses":[{"rule":"R1","testName":"testBoundary","code":"@Test void testBoundary() { assertEquals(1, 1); }","wrongBehavior":"An incorrect boundary"}]}
                 """);
         ContractWitnessAuthor author = new ContractWitnessAuthor(reviewer, JsonMapper.builder().build());
-        assertThat(author.authorContractWitnesses(SPEC_WITH_RULES, "class Test {}", "class Solution {}", Map.of(), null, () -> false)).extracting(ContractWitness::testName)
+        assertThat(author.authorContractWitnesses(SPEC_WITH_RULES, "", "class Test {}", "class Solution {}", Map.of(), null, () -> false)).extracting(ContractWitness::testName)
                 .containsExactly("testBoundary");
         verify(reviewer, times(2)).call(anyString(), anyString(), any(), any(), anyInt());
     }

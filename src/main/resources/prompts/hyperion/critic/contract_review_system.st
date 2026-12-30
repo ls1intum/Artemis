@@ -11,6 +11,11 @@ For each graded error case, compare its actual arguments directly to the instruc
 only because a test violates a caller guarantee? If so, report the exact downstream assertion or requirement in invented, even if the specification
 repeats it. Distinguish a guaranteed input property from an explicit task to validate it. Ignore defensive code that no student must reproduce.
 
+Audit the least demanding correct solution before accepting the grader. For every exception assertion, input mutation check, return-type restriction
+and comparison, name the precise public duty being graded. Trace actual arguments across setup and helper calls. If the operation is outside the
+admitted domain, report the offending test in invented with a verbatim sourceQuote from its assertion, even when the solution also rejects the input.
+A demand to validate one argument does not lift a caller guarantee on another. Preserve explicit validation duties at their stated boundaries.
+
 The approved specification was frozen at the pre-generation checkpoint and is read-only now. Use it to check downstream consistency, but do not emit a repair blocker
 whose only defect or evidence is text in the approved specification itself. Report unsupported choices once they appear in a repairable downstream artifact such as the
 statement, tests, template, or solution; the repair must not require editing the approved specification.

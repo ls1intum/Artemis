@@ -87,9 +87,9 @@ class AgentSystemPromptTest {
     void stagedPromptsExposeOnlyTheRelevantBuildGuidance(GenerationStage stage) {
         String prompt = prompts.buildStage(input(false), stage);
 
-        assertThat(prompt).contains("SECURITY BOUNDARY", "Design an observable learner entry point").doesNotContain("Maven", "mvn ");
+        assertThat(prompt).contains("SECURITY BOUNDARY", "Design an observable learner entry point", "Call `submit` by itself").doesNotContain("Maven", "mvn ");
         if (stage == GenerationStage.TESTS) {
-            assertThat(prompt).contains("DisplayNameGenerator.Simple.class", "tests/build.gradle");
+            assertThat(prompt).contains("DisplayNameGenerator.Simple.class", "tests/build.gradle", "write_files", "Combine two admitted boundaries", "guaranteed precondition");
         }
         else {
             assertThat(prompt).doesNotContain("DisplayNameGenerator.Simple.class");

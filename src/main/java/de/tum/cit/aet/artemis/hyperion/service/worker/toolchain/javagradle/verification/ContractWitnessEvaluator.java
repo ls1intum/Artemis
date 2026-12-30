@@ -83,7 +83,12 @@ final class ContractWitnessEvaluator {
                         outcomes.add(outcome(candidate, execution, ContractWitnessOutcome.Disposition.REFERENCE_TEST_FAILED, solution));
                     }
                     else if ((solution.exitCode() == 0 && solution.failures() == 0) || (group.size() > 1 && solution.exitCode() == 1)) {
-                        passed.add(candidate);
+                        if (candidate.exampleQuote() != null) {
+                            outcomes.add(new ContractWitnessOutcome(candidate, ContractWitnessOutcome.Disposition.EXAMPLE_PASSED, ""));
+                        }
+                        else {
+                            passed.add(candidate);
+                        }
                     }
                     else {
                         outcomes.add(new ContractWitnessOutcome(candidate, ContractWitnessOutcome.Disposition.INCONCLUSIVE, solution.buildDiagnostic()));

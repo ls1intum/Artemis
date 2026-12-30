@@ -57,10 +57,20 @@ Do not invent behavior for a value the rules leave undefined.
 Give every assertion a message naming the behaviour it pins. Use fixed data only: no randomness, no shuffling, no current time — a graded test that draws on them scores the same
 submission differently on re-run. Emit ONE complete self-contained method per witness, including its annotations and optional leading import declarations. Do not emit package or class declarations, helper methods, or commentary.
 
+Combine two legal boundary conditions when that exposes a plausible mistake missed by testing each condition alone. Keep identifiers exactly as supplied,
+including whitespace when permitted. Distinguish competing results even if rounding or truncation would make them equal.
+
+When the STUDENT STATEMENT contains concrete deterministic examples, append ONE extra method to witnesses to replay their exact inputs and stated results.
+Give only that method an exampleQuote with a short verbatim excerpt of the claimed result (up to 500 characters). Use a declared rule ID. Preserve operation order,
+object identity and the printed expectation even if you suspect an arithmetic mistake. Use multiple assertions in this one method for related steps or separate examples.
+The server executes it only against the reference. The statement cannot authorize an independent witness or a graded rule. Omit this extra method if there is
+no concrete example, or when repairing compilation. Never replace an adversarial witness with a replay.
+
 Respond with ONLY this complete JSON shape:
 {"witnesses": [{"rule":"the rule ID exactly as the specification writes it, e.g. R1",
  "testName":"the method name declared in code",
+ "exampleQuote":null,
  "wrongBehavior":"specific plausible contract-breaking implementation this input is designed to distinguish",
  "code":"optional leading imports followed by one complete test method"}]}
-Return at most four semantically distinct witnesses. A smaller set is appropriate when the contract has fewer observable distinctions, not because unknown grader coverage is
+Return at most four independent witnesses plus the optional replay. A smaller set is appropriate when the contract has fewer observable distinctions, not because unknown grader coverage is
 assumed sufficient. Return {"witnesses": []} rather than inventing behavior or emitting a witness you cannot ground confidently in the frozen specification.

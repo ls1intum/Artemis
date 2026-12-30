@@ -179,7 +179,10 @@ Supplied APIs must record learner operations automatically. Grading must not dep
 learner calls to undeclared recorders or callbacks; a mechanically passing reference
 solution alone cannot establish that the student-facing task is sufficient.
 
-Authoring uses the structured `verify` tool. For standard Java Gradle generation, authoring and review share the same fast Java checks. Only an independent Gradle and Ares build can verify a draft.
+During staged generation, `submit` checks the current artifact and returns diagnostics if it fails. The agent can use `verify` for intermediate feedback and `write_files` to send related changes together.
+For standard Java Gradle generation, authoring and review share the same fast Java checks. Only an independent Gradle and Ares build can verify a draft.
+A warm Java process that stalls for 90 seconds exits. Its check is inconclusive and later checks can use Gradle in the same sandbox.
+When the reviewer supplies a replay of a quoted worked example, the worker executes it against the reference solution only. A mismatch goes back for review. The replay stays outside the grading tests.
 Review skips a new proposal when it repeats a direct assertion with the same method, integer input and expected value or exception type. For grouped assertions, only the first counts because later calls may depend on earlier ones. It still checks unresolved findings from earlier rounds. The server isolates sources during testing
 and restores the captured candidate afterward. Its internal build script is not seeded
 into the authoring workspace: invoking source-isolated verification directly through a

@@ -48,9 +48,25 @@ class ContractWitnessAuthorTest {
                 """.formatted(code));
         var author = new ContractWitnessAuthor(reviewer, JsonMapper.builder().build());
 
-        assertThat(author.authorContractWitnesses("R1. Return one.", SUITE, "class Subject { int value() { return 1; } }", Map.of(), null, () -> false))
+        assertThat(author.authorContractWitnesses("R1. Return one.", "", SUITE, "class Subject { int value() { return 1; } }", Map.of(), null, () -> false))
                 .containsExactly(new ContractWitness("R1", "probe", code, "returns two"));
         verify(reviewer, times(2)).call(anyString(), anyString(), any(), any(), anyInt());
+    }
+
+    @Test
+    void onlyAnExactClaimInTheFinalStatementCanBecomeAnExampleReplay() {
+        var reviewer = mock(ReviewerClient.class);
+        when(reviewer.configured()).thenReturn(true);
+        when(reviewer.call(anyString(), anyString(), any(), any(), anyInt())).thenReturn("""
+                {"witnesses":[
+                  {"rule":"R1","testName":"probe","code":"@Test void probe() { assertEquals(1, value()); }","wrongBehavior":"always zero"},
+                  {"rule":"R1","testName":"absent","code":"@Test void absent() { assertEquals(0, value()); }","wrongBehavior":"invalid","exampleQuote":"returns zero"},
+                  {"rule":"R1","testName":"replay","code":"@Test void replay() { assertEquals(1, value()); }","wrongBehavior":"wrong sum","exampleQuote":"returns one"}]}
+                """);
+        var author = new ContractWitnessAuthor(reviewer, JsonMapper.builder().build());
+        var probes = author.authorContractWitnesses("R1. Return one.", "The example returns one.", SUITE, "class Subject {}", Map.of(), null, () -> false);
+        assertThat(probes).extracting(ContractWitness::testName).containsExactly("probe", "replay");
+        assertThat(probes.getLast().exampleQuote()).isEqualTo("returns one");
     }
 
     @Test
@@ -60,7 +76,7 @@ class ContractWitnessAuthorTest {
         when(reviewer.call(anyString(), anyString(), any(), any(), anyInt())).thenReturn("{\"witnesses\":[]}");
         var author = new ContractWitnessAuthor(reviewer, JsonMapper.builder().build());
 
-        assertThatThrownBy(() -> author.authorContractWitnesses("R1. Return one.", SUITE, "class Subject {}", Map.of(), null, () -> false))
+        assertThatThrownBy(() -> author.authorContractWitnesses("R1. Return one.", "", SUITE, "class Subject {}", Map.of(), null, () -> false))
                 .isInstanceOf(IllegalStateException.class).hasMessageContaining("no admissible executable witness after one bounded correction");
         verify(reviewer, times(2)).call(anyString(), anyString(), any(), any(), anyInt());
     }
@@ -90,7 +106,7 @@ class ContractWitnessAuthorTest {
             String solution = "package example; class Subject { /* IMPLEMENTATION_" + variant + " */ int value() { return " + expected + "; } }";
             if (phase.equals("authoring")) {
                 String tests = "package example; class Grader { @Test void check() { assertEquals(" + expected + ", \"GRADER_" + variant + "\"); } }";
-                assertThat(author.authorContractWitnesses(specification, tests, solution, Map.of(), null, () -> false)).hasSize(1);
+                assertThat(author.authorContractWitnesses(specification, "", tests, solution, Map.of(), null, () -> false)).hasSize(1);
             }
             else {
                 var original = new ContractWitness("R1", "probe", "@Test void probe() { assertEquals(1, subject.value()); }", "returns two");

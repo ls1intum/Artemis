@@ -93,7 +93,7 @@ public final class ContractWitnessProbe {
         List<ContractWitness> novel = new ArrayList<>();
         for (ContractWitness witness : proposed) {
             List<String> assertions = JavaSourceInspector.integerAssertions(buildProbeSource("", List.of(witness)), false);
-            if (assertions.size() != 1 || seen.add(assertions.getFirst())) {
+            if (witness.exampleQuote() != null || assertions.size() != 1 || seen.add(assertions.getFirst())) {
                 novel.add(witness);
             }
         }
@@ -222,7 +222,7 @@ public final class ContractWitnessProbe {
             throw new IllegalArgumentException("The witness has no matching method declaration.");
         }
         String code = witness.code().substring(0, start) + name + witness.code().substring(end);
-        return new ContractWitness(witness.ruleId(), name, code, witness.wrongBehavior());
+        return new ContractWitness(witness.ruleId(), name, code, witness.wrongBehavior(), witness.exampleQuote());
     }
 
     /** Report forms differ per framework ({@code testFoo}, {@code testFoo()}, {@code ClassName.testFoo}), so matching on the bare name keeps attribution stable. */

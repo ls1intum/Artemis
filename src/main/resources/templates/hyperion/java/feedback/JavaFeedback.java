@@ -14,6 +14,8 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import java.util.Timer;
+import java.util.TimerTask;
 
 import javax.tools.ToolProvider;
 import javax.xml.stream.XMLOutputFactory;
@@ -47,8 +49,17 @@ class JavaFeedback {
         Files.delete(sample);
         Files.delete(warmup);
         LauncherFactory.create();
+        // A blocked test must release the sandbox's CPU and memory before the next build.
+        var watchdog = new Timer("feedback-deadline", true);
         String change;
         while ((change = requests.readLine()) != null) {
+            var deadline = new TimerTask() {
+                @Override
+                public void run() {
+                    Runtime.getRuntime().halt(3);
+                }
+            };
+            watchdog.schedule(deadline, 90_000);
             int result = 2;
             try {
                 boolean compiled = change.equals("tests") || compile(compiler, WORKSPACE.resolve(args[0]).resolve("src"), MAIN);
@@ -73,6 +84,9 @@ class JavaFeedback {
             }
             catch (Exception | LinkageError failure) {
                 failure.printStackTrace();
+            }
+            finally {
+                deadline.cancel();
             }
             Files.writeString(Path.of("responses"), result + "\n", StandardOpenOption.WRITE);
         }
