@@ -5,16 +5,20 @@ import { Channel } from 'app/communication/shared/entities/conversation/channel.
 import { Conversation, ConversationType } from 'app/communication/shared/entities/conversation/conversation.model';
 import { PostBroadcastDTO, PostUpdate } from 'app/communication/shared/entities/post-broadcast-dto.model';
 import { Post } from 'app/communication/shared/entities/post.model';
+import { Posting } from 'app/communication/shared/entities/posting.model';
 import { Reaction } from 'app/communication/shared/entities/reaction.model';
 import { convertDateStringFromServer } from 'app/foundation/util/date.utils';
 import { AnswerMessage } from 'app/openapi/model/answer-message';
 import { AnswerPostResponse } from 'app/openapi/model/answer-post-response';
 import { ConversationRef, ConversationRefTypeEnum } from 'app/openapi/model/conversation-ref';
 import { DisplayPriority } from 'app/openapi/model/display-priority';
+import { PlagiarismPostCreationResponse } from 'app/openapi/model/plagiarism-post-creation-response';
 import { PostResponse } from 'app/openapi/model/post-response';
+import { Posting as SavedPosting } from 'app/openapi/model/posting';
 import { PostingType } from 'app/openapi/model/posting-type';
 import { Reaction as ReactionDTO } from 'app/openapi/model/reaction';
 import { ReactionResponse } from 'app/openapi/model/reaction-response';
+import { ConversationType as SavedConversationType } from 'app/openapi/model/conversation-type';
 import { UserSummary } from 'app/openapi/model/user-summary';
 import { VerifiedBy } from 'app/openapi/model/verified-by';
 
@@ -22,6 +26,12 @@ const CONVERSATION_TYPES: Record<ConversationRefTypeEnum, ConversationType> = {
     channel: ConversationType.CHANNEL,
     groupChat: ConversationType.GROUP_CHAT,
     oneToOneChat: ConversationType.ONE_TO_ONE,
+};
+
+/** For a saved message the server only tells channels from other chats, so a group chat counts as a one-to-one chat here. */
+const SAVED_CONVERSATION_TYPES: Record<SavedConversationType, ConversationType> = {
+    CHANNEL: ConversationType.CHANNEL,
+    DIRECT: ConversationType.ONE_TO_ONE,
 };
 
 function toUser(source: Partial<UserSummary> & Partial<VerifiedBy>): User {
@@ -129,6 +139,54 @@ export function toPost(source: PostResponse): Post {
         reactions: source.reactions?.map(toReaction),
         answers: source.answers?.map(toAnswerPost),
     };
+}
+
+/**
+ * Converts the post the server sends after an instructor notified the student of a plagiarism case. It has no answers or reactions yet.
+ * @param source the created post
+ */
+export function toCreatedPlagiarismPost(source: PlagiarismPostCreationResponse): Post {
+    return {
+        id: source.id,
+        author: toUser(source.author),
+        authorRole: source.authorRole,
+        creationDate: convertDateStringFromServer(source.creationDate),
+        content: source.content,
+        title: source.title,
+        visibleForStudents: source.visibleForStudents,
+        displayPriority: source.displayPriority,
+        plagiarismCase: { id: source.plagiarismCase.id },
+        resolved: source.resolved,
+        reactions: [],
+        answers: [],
+        forwardedPosts: [],
+        forwardedAnswerPosts: [],
+    };
+}
+
+/**
+ * Converts a saved message or answer. The result is an instance of its class, because removing it or changing its status depends on the class.
+ * @param source the saved message or answer
+ */
+export function toSavedPosting(source: SavedPosting): Posting {
+    const posting = source.postingType === PostingType.Post ? new Post() : new AnswerPost();
+    posting.id = source.id;
+    posting.referencePostId = source.referencePostId;
+    posting.author = toUser(source.author);
+    posting.creationDate = convertDateStringFromServer(source.creationDate);
+    posting.updatedDate = convertDateStringFromServer(source.updatedDate);
+    posting.content = source.content;
+    posting.isSaved = source.isSaved;
+    posting.savedPostStatus = source.savedPostStatus;
+    posting.postingType = source.postingType;
+    posting.reactions = source.reactions?.map(toReaction);
+    posting.conversation = {
+        id: source.conversation.id,
+        type: SAVED_CONVERSATION_TYPES[source.conversation.type],
+        // A group chat without a name has no title. The list then shows only the icon of the conversation.
+        title: source.conversation.title ?? '',
+    };
+    return posting;
 }
 
 /**

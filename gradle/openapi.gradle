@@ -123,18 +123,15 @@
                 // Legacy URL aliases stay mapped in Java for old clients (canonical path first, legacy second), but are kept out
                 // of the specification: springdoc would give each alias a numbered operation id, which pruneOpenApiSpec rejects.
                 // The LTI redirect endpoints and the JWKS endpoint are kept out as well, because the LMS calls them, not the client.
-                // The plagiarism posts and answer posts share the scanned plagiarism.web package but still use the handwritten
-                // communication services, so they stay out of the specification until the Communication migration. The agent
-                // specification lists no plagiarism endpoint (none carries @AllowedScopes), so excluding them there changes nothing.
                 // The TUM Live approval callback is reached by an OAuth redirect and answers with HTML, so no client calls it.
                 // The endpoints below /api/iris/internal are called by Pyris, not by a client.
                 // The two proactive-outcome endpoints take a single JSON enum value, which generator 4.3.0 sends as plain text. The
                 // web client does not call them, so they stay out until the generator sends such a body as JSON.
-                // Only the FAQ, conversation, channel, group chat, one-to-one chat, message, answer and reaction operations of the communication.web package are part of the
-                // specification (see paths-to-match below). The web client uses the one-to-one-chats path without a user id, so its legacy alias stays out.
+                // The web client uses the one-to-one-chats path without a user id, so its legacy alias stays out.
+                // The two .well-known resources of the communication.web package answer the mobile operating systems, so paths-to-match below leaves them out.
                 // QuizOpenApiSpecificationArchitectureTest and OpenApiOperationIdArchitectureTest read this list from this file: keep it one
                 // string literal.
-                "-Dspringdoc.paths-to-exclude=/api/athena/internal/**,/api/quiz/quiz-exercises/*/start-batch,/api/tutorialgroup/courses/*/tutorial-groups-configuration,/api/tutorialgroup/courses/*/tutorial-groups-configuration/**,/api/exam/courses/*/exams/*/test-run,/api/exam/courses/*/test-exams-per-user,/api/plagiarism/courses/*/posts/**,/api/plagiarism/courses/*/answer-posts/**,/.well-known/jwks.json,/api/lti/public/**,/api/videosource/public/**,/api/text/text-editor/*,/api/iris/internal/**,/api/iris/chat/*/sessions/overview,/api/iris/sessions/*/messages/*/proactive-outcome,/api/iris/chat/exercises/*/episodes/*/proactive-outcome,/api/communication/courses/*/one-to-one-chats/*",
+                "-Dspringdoc.paths-to-exclude=/api/athena/internal/**,/api/quiz/quiz-exercises/*/start-batch,/api/tutorialgroup/courses/*/tutorial-groups-configuration,/api/tutorialgroup/courses/*/tutorial-groups-configuration/**,/api/exam/courses/*/exams/*/test-run,/api/exam/courses/*/test-exams-per-user,/.well-known/jwks.json,/api/lti/public/**,/api/videosource/public/**,/api/text/text-editor/*,/api/iris/internal/**,/api/iris/chat/*/sessions/overview,/api/iris/sessions/*/messages/*/proactive-outcome,/api/iris/chat/exercises/*/episodes/*/proactive-outcome,/api/communication/courses/*/one-to-one-chats/*",
                 "-Dartemis.hyperion.enabled=true",
                 "-Dartemis.hyperion.exercise-generation.enabled=true",
                 // Hyperion beans resolve their presets during startup, but springdoc does not call the model.
@@ -167,7 +164,7 @@
 
             // Limit the paths of the application client without restricting the annotation-selected agent group.
             if (!openApiGroup) {
-                jvmArgs.add("-Dspringdoc.paths-to-match=/api/aiworker/**,/api/athena/**,/api/lecture/**,/api/assessment/**,/api/calendar/**,/api/global-search/**,/api/search/**,/api/hyperion/**,/api/quiz/**,/api/tutorialgroup/**,/api/sandbox/**,/api/exam/**,/api/metis/**,/api/plagiarism/**,/api/atlas/**,/api/notification/**,/api/fileupload/**,/api/iris/**,/api/lti/**,/api/videosource/**,/api/modeling/**,/api/text/**,/api/communication/courses/*/faqs/**,/api/communication/courses/*/faq-state/*,/api/communication/courses/*/faq-categories/**,/api/communication/courses/*/channels/**,/api/communication/courses/*/exercises/*/channel,/api/communication/courses/*/exercises/*/feedback-channel,/api/communication/courses/*/lectures/*/channel,/api/communication/courses/*/group-chats/**,/api/communication/courses/*/one-to-one-chats,/api/communication/courses/*/conversations/**,/api/communication/courses/*/unread-messages,/api/communication/courses/*/code-of-conduct/**,/api/communication/courses/*/enable,/api/communication/courses/*/messages/**,/api/communication/courses/*/announcements,/api/communication/courses/*/messages-source-posts,/api/communication/courses/*/answer-messages/**,/api/communication/courses/*/answer-messages-source-posts,/api/communication/courses/*/postings/reactions/**")
+                jvmArgs.add("-Dspringdoc.paths-to-match=/api/aiworker/**,/api/athena/**,/api/lecture/**,/api/assessment/**,/api/calendar/**,/api/global-search/**,/api/search/**,/api/hyperion/**,/api/quiz/**,/api/tutorialgroup/**,/api/sandbox/**,/api/exam/**,/api/metis/**,/api/plagiarism/**,/api/atlas/**,/api/notification/**,/api/fileupload/**,/api/iris/**,/api/lti/**,/api/videosource/**,/api/modeling/**,/api/text/**,/api/communication/**")
             }
 
             // TODO add package later add ${System.getProperty("springdoc.packages-to-scan")} package via cli property

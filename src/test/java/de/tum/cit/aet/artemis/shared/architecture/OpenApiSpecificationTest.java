@@ -93,11 +93,10 @@ class OpenApiSpecificationTest {
     }
 
     /**
-     * The plagiarism posts and answer posts share the scanned {@code plagiarism.web} package but stay on the handwritten communication client until the
-     * Communication migration, so {@code gradle/openapi.gradle} keeps their paths out of the application specification.
+     * The whole {@code plagiarism.web} package is scanned, without a path exclusion.
      */
     @Test
-    void applicationSpecificationExposesExactlyThePlagiarismCaseAndComparisonOperations() {
+    void applicationSpecificationExposesExactlyThePlagiarismOperations() {
         assertThat(operationsWithPrefix("/api/plagiarism/")).containsExactlyInAnyOrder("put /api/plagiarism/courses/{courseId}/plagiarism-comparisons/{comparisonId}/status",
                 "get /api/plagiarism/courses/{courseId}/plagiarism-comparisons/{comparisonId}/for-split-view",
                 "delete /api/plagiarism/exercises/{exerciseId}/plagiarism-results/{plagiarismResultId}/plagiarism-comparisons",
@@ -107,18 +106,20 @@ class OpenApiSpecificationTest {
                 "get /api/plagiarism/courses/{courseId}/exercises/{exerciseId}/plagiarism-cases-count",
                 "put /api/plagiarism/courses/{courseId}/plagiarism-cases/{plagiarismCaseId}/verdict",
                 "get /api/plagiarism/courses/{courseId}/exercises/{exerciseId}/plagiarism-case", "get /api/plagiarism/courses/{courseId}/plagiarism-cases",
-                "get /api/plagiarism/courses/{courseId}/plagiarism-cases/{plagiarismCaseId}/for-student");
+                "get /api/plagiarism/courses/{courseId}/plagiarism-cases/{plagiarismCaseId}/for-student", "get /api/plagiarism/courses/{courseId}/posts",
+                "post /api/plagiarism/courses/{courseId}/posts", "put /api/plagiarism/courses/{courseId}/posts/{postId}",
+                "delete /api/plagiarism/courses/{courseId}/posts/{postId}", "post /api/plagiarism/courses/{courseId}/answer-posts",
+                "put /api/plagiarism/courses/{courseId}/answer-posts/{answerPostId}", "delete /api/plagiarism/courses/{courseId}/answer-posts/{answerPostId}");
     }
 
+    /**
+     * The posts of a plagiarism case and the messages share one filter record. The posts read only the plagiarism case, which they need, and the messages ignore it.
+     */
     @Test
-    void applicationSpecificationExcludesThePlagiarismPostsAndAnswerPosts() {
-        List<String> postPaths = new ArrayList<>();
-        specification.path("paths").properties().forEach(path -> {
-            if (path.getKey().startsWith("/api/plagiarism/") && (path.getKey().contains("/posts") || path.getKey().contains("/answer-posts"))) {
-                postPaths.add(path.getKey());
-            }
-        });
-        assertThat(postPaths).isEmpty();
+    void onlyThePlagiarismPostsAreFilteredByPlagiarismCase() {
+        assertThat(queryParameters("/api/plagiarism/courses/{courseId}/posts")).containsExactly("plagiarismCaseId required=true");
+        assertThat(queryParameters("/api/communication/courses/{courseId}/messages")).contains("conversationIds required=true")
+                .noneMatch(parameter -> parameter.startsWith("plagiarismCaseId"));
     }
 
     /**
@@ -143,11 +144,11 @@ class OpenApiSpecificationTest {
     }
 
     /**
-     * The whole {@code communication.web} package is scanned, but {@code gradle/openapi.gradle} matches only the paths of the course FAQs, the
-     * conversations, the messages, the answers and the reactions. Saved posts, forwarded messages and link previews stay on the handwritten client.
+     * The whole {@code communication.web} package is scanned. The legacy alias of the one-to-one chats is excluded, and the {@code /.well-known} resources
+     * for the mobile operating systems are not matched, because they are not below {@code /api}.
      */
     @Test
-    void applicationSpecificationExposesExactlyTheOperationsOfFaqsConversationsAndMessages() {
+    void applicationSpecificationExposesExactlyTheCommunicationOperations() {
         assertThat(operationsWithPrefix("/api/communication/")).containsExactlyInAnyOrder("post /api/communication/courses/{courseId}/faqs",
                 "get /api/communication/courses/{courseId}/faqs", "get /api/communication/courses/{courseId}/faqs/for-management",
                 "get /api/communication/courses/{courseId}/faqs/for-import", "post /api/communication/courses/{courseId}/faqs/import",
@@ -183,7 +184,10 @@ class OpenApiSpecificationTest {
                 "post /api/communication/courses/{courseId}/announcements", "post /api/communication/courses/{courseId}/answer-messages",
                 "put /api/communication/courses/{courseId}/answer-messages/{answerMessageId}", "delete /api/communication/courses/{courseId}/answer-messages/{answerMessageId}",
                 "patch /api/communication/courses/{courseId}/answer-messages/{answerMessageId}/verify", "get /api/communication/courses/{courseId}/answer-messages-source-posts",
-                "post /api/communication/courses/{courseId}/postings/reactions", "delete /api/communication/courses/{courseId}/postings/reactions/{reactionId}");
+                "post /api/communication/courses/{courseId}/postings/reactions", "delete /api/communication/courses/{courseId}/postings/reactions/{reactionId}",
+                "get /api/communication/saved-posts", "post /api/communication/saved-posts/{postId}", "put /api/communication/saved-posts/{postId}",
+                "delete /api/communication/saved-posts/{postId}", "get /api/communication/forwarded-messages", "post /api/communication/forwarded-messages",
+                "get /api/communication/link-preview");
     }
 
     /**
@@ -261,6 +265,16 @@ class OpenApiSpecificationTest {
             return schema;
         }
         return specification.path("components").path("schemas").path(reference.substring(reference.lastIndexOf('/') + 1));
+    }
+
+    private static List<String> queryParameters(String path) {
+        List<String> parameters = new ArrayList<>();
+        specification.path("paths").path(path).path("get").path("parameters").forEach(parameter -> {
+            if ("query".equals(parameter.path("in").asString())) {
+                parameters.add(parameter.path("name").asString() + " required=" + parameter.path("required").asBoolean(false));
+            }
+        });
+        return parameters;
     }
 
     private static List<String> operationsWithPrefix(String prefix) {

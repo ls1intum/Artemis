@@ -47,6 +47,11 @@ import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;
 import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
 import de.tum.cit.aet.artemis.core.util.TimeLogUtil;
 import de.tum.cit.aet.artemis.course.domain.Course;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 
 /**
  * REST controller for managing Message Posts.
@@ -61,6 +66,8 @@ public class SavedPostResource {
     private static final Logger log = LoggerFactory.getLogger(SavedPostResource.class);
 
     public static final String ENTITY_NAME = "savedPost";
+
+    private static final String TYPE_DESCRIPTION = "Whether the ID belongs to a message or an answer. The forwarded messages spell the same values in upper case.";
 
     private final SavedPostService savedPostService;
 
@@ -95,9 +102,13 @@ public class SavedPostResource {
      * @return ResponseEntity with status 200 (Success) if course id and status are ok,
      *         or with status 400 (Bad Request) if the checks on type or post validity fail
      */
+    @Operation(summary = "List the saved messages and answers of a course", description = "Lists what the caller saved with the given status. Leaves out what the caller may no longer read.")
+    @ApiResponse(responseCode = "200", description = "The saved messages and answers")
+    @ApiResponse(responseCode = "403", description = "The caller is not a member of the course.", content = @Content)
     @GetMapping("saved-posts")
     @EnforceAtLeastStudent
-    public ResponseEntity<List<PostingDTO>> getSavedPosts(@RequestParam Long courseId, @RequestParam(name = "status") String status) {
+    public ResponseEntity<List<PostingDTO>> getSavedPosts(@RequestParam Long courseId,
+            @Parameter(schema = @Schema(type = "string", allowableValues = { "in_progress", "completed", "archived" })) @RequestParam(name = "status") String status) {
         SavedPostStatus savedPostStatus = SavedPostStatus.fromString(status);
         log.debug("GET getSavedPosts invoked for course {} and status {}", courseId, savedPostStatus);
         long start = System.nanoTime();
@@ -140,9 +151,14 @@ public class SavedPostResource {
      * @return ResponseEntity with status 201 (Created) if successfully saved post,
      *         or with status 400 (Bad Request) if the checks on type or post validity fail
      */
+    @Operation(summary = "Save a message or an answer", description = "Changes nothing if the caller has already saved it.")
+    @ApiResponse(responseCode = "201", description = "The response has no body.", content = @Content)
+    @ApiResponse(responseCode = "400", description = "The caller has already saved 100 messages and answers.", content = @Content)
+    @ApiResponse(responseCode = "403", description = "The message or answer does not exist, or the caller may not read it.", content = @Content)
     @PostMapping("saved-posts/{postId}")
     @EnforceAtLeastStudent
-    public ResponseEntity<Void> savePost(@PathVariable Long postId, @RequestParam(name = "type") String type) {
+    public ResponseEntity<Void> savePost(@PathVariable Long postId,
+            @Parameter(description = TYPE_DESCRIPTION, schema = @Schema(type = "string", allowableValues = { "post", "answer" })) @RequestParam(name = "type") String type) {
         PostingType postingType = PostingType.fromString(type);
         log.debug("POST savePost invoked for post {}", postId);
         long start = System.nanoTime();
@@ -181,9 +197,14 @@ public class SavedPostResource {
      * @return ResponseEntity with status 204 (No content) if successfully deleted post,
      *         or with status 400 (Bad Request) if the checks on type or post validity fail
      */
+    @Operation(summary = "Remove a saved message or answer")
+    @ApiResponse(responseCode = "204", description = "The response has no body.", content = @Content)
+    @ApiResponse(responseCode = "400", description = "The message or answer does not exist.", content = @Content)
+    @ApiResponse(responseCode = "403", description = "The caller has not saved the message or answer.", content = @Content)
     @DeleteMapping("saved-posts/{postId}")
     @EnforceAtLeastStudent
-    public ResponseEntity<Void> deleteSavedPost(@PathVariable Long postId, @RequestParam(name = "type") String type) {
+    public ResponseEntity<Void> deleteSavedPost(@PathVariable Long postId,
+            @Parameter(description = TYPE_DESCRIPTION, schema = @Schema(type = "string", allowableValues = { "post", "answer" })) @RequestParam(name = "type") String type) {
         PostingType postingType = PostingType.fromString(type);
         log.debug("DELETE deletePost invoked for post {}", postId);
         long start = System.nanoTime();
@@ -209,9 +230,14 @@ public class SavedPostResource {
      * @return ResponseEntity with status 200 (Success) if successfully updated saved post status,
      *         or with status 400 (Bad Request) if the checks on type or post validity fail
      */
+    @Operation(summary = "Change the status of a saved message or answer", description = "Changes nothing if the caller has not saved it.")
+    @ApiResponse(responseCode = "200", description = "The response has no body.", content = @Content)
+    @ApiResponse(responseCode = "400", description = "The message or answer does not exist.", content = @Content)
     @PutMapping("saved-posts/{postId}")
     @EnforceAtLeastStudent
-    public ResponseEntity<Void> putSavedPost(@PathVariable Long postId, @RequestParam(name = "type") String type, @RequestParam(name = "status") String status) {
+    public ResponseEntity<Void> putSavedPost(@PathVariable Long postId,
+            @Parameter(description = TYPE_DESCRIPTION, schema = @Schema(type = "string", allowableValues = { "post", "answer" })) @RequestParam(name = "type") String type,
+            @Parameter(schema = @Schema(type = "string", allowableValues = { "in_progress", "completed", "archived" })) @RequestParam(name = "status") String status) {
         PostingType postingType = PostingType.fromString(type);
         SavedPostStatus savedPostStatus = SavedPostStatus.fromString(status);
         log.debug("DELETE putSavedPost invoked for post {}", postId);

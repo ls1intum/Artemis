@@ -54,7 +54,8 @@ import { ConversationDTO } from 'app/communication/shared/entities/conversation/
 import { isOneToOneChatDTO } from 'app/communication/shared/entities/conversation/one-to-one-chat.model';
 import { FaqState } from 'app/openapi/model/faq-state';
 import { Post } from 'app/communication/shared/entities/post.model';
-import { Posting, SavedPostStatus, toSavedPostStatus } from 'app/communication/shared/entities/posting.model';
+import { Posting, toSavedPostStatus } from 'app/communication/shared/entities/posting.model';
+import { SavedPostStatus, SavedPostStatusValues } from 'app/openapi/model/saved-post-status';
 import { PostingType } from 'app/openapi/model/posting-type';
 import { CourseOverviewService } from 'app/course/overview/services/course-overview.service';
 import { CourseSidebarService } from 'app/course/overview/services/course-sidebar.service';
@@ -456,12 +457,7 @@ export class CourseConversationsComponent implements OnInit, OnDestroy, SidebarV
 
             // NOTE: queryParams.conversationId can either be a number or a string according to SavedPostStatus
             if (queryParams.conversationId) {
-                if (
-                    isNaN(Number(queryParams.conversationId)) &&
-                    Object.values(SavedPostStatus)
-                        .map((status) => status.toString().toLowerCase())
-                        .includes(queryParams.conversationId)
-                ) {
+                if (Number.isNaN(Number(queryParams.conversationId)) && SavedPostStatusValues.map((status) => status.toLowerCase()).includes(queryParams.conversationId)) {
                     this.selectedSavedPostStatus.set(toSavedPostStatus(queryParams.conversationId));
                 } else {
                     this.courseConversationsService.setActiveConversation(Number(queryParams.conversationId));
@@ -721,12 +717,8 @@ export class CourseConversationsComponent implements OnInit, OnDestroy, SidebarV
         this.focusPostId.set(undefined);
         this.openThreadOnFocus.set(false);
         if (typeof conversationId === 'string') {
-            if (
-                Object.values(SavedPostStatus)
-                    .map((status) => status.toString().toLowerCase())
-                    .includes(conversationId)
-            ) {
-                this.selectedSavedPostStatus.set(conversationId.toUpperCase() as SavedPostStatus);
+            if (SavedPostStatusValues.map((status) => status.toLowerCase()).includes(conversationId)) {
+                this.selectedSavedPostStatus.set(toSavedPostStatus(conversationId));
                 this.postInThread.set(undefined);
                 this.courseConversationsService.setActiveConversation(undefined);
                 this.activeConversation.set(undefined);
