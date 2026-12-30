@@ -20,7 +20,8 @@ import { Post } from 'app/communication/shared/entities/post.model';
 import { PostingDirective } from 'app/communication/directive/posting.directive';
 import { CommunicationService } from 'app/communication/service/communication.service';
 import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
-import { ContextInformation, DisplayPriority, PageType, RouteComponents } from '../communication.util';
+import { ContextInformation, PageType, RouteComponents } from '../communication.util';
+import { DisplayPriority } from 'app/openapi/model/display-priority';
 import { faBookmark } from '@fortawesome/free-solid-svg-icons/faBookmark';
 import { faBullhorn } from '@fortawesome/free-solid-svg-icons/faBullhorn';
 import { faComments } from '@fortawesome/free-solid-svg-icons/faComments';
@@ -182,7 +183,7 @@ export class PostComponent extends PostingDirective<Post> implements OnInit, OnD
      * Returns true if the current post is pinned to the top.
      */
     isPinned(): boolean {
-        return this.posting()?.displayPriority === DisplayPriority.PINNED;
+        return this.posting()?.displayPriority === DisplayPriority.Pinned;
     }
 
     /** Updates internal flag for edit permission */

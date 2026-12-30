@@ -16,12 +16,13 @@ import { TumAetUiPaginatorComponent } from '@tumaet/ui-angular/paginator';
 import { TumAetUiTableDirective } from '@tumaet/ui-angular/table-directive';
 import { TumAetUiTableLayoutComponent } from '@tumaet/ui-angular/table-layout';
 import { TumAetUiTagComponent } from '@tumaet/ui-angular/tag';
-import { FaqService } from 'app/communication/faq/faq.service';
-import { FaqImportCandidate, FaqState } from 'app/communication/shared/entities/faq.model';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { ImportRowDetailsComponent } from 'app/shared-ui/import/import-row-details.component';
 import { MarkdownDirective } from 'app/foundation/directives/markdown.directive';
+import { FaqImportApi } from 'app/openapi/api/faq-import-api';
+import { FaqImportCandidate } from 'app/openapi/model/faq-import-candidate';
+import { FaqState } from 'app/openapi/model/faq-state';
 
 /** Searches visible FAQs and keeps the user's selection when changing the query or page. */
 @Component({
@@ -47,7 +48,7 @@ import { MarkdownDirective } from 'app/foundation/directives/markdown.directive'
     ],
 })
 export class FaqImportDialogComponent implements OnInit {
-    private readonly faqService = inject(FaqService);
+    private readonly faqImportApi = inject(FaqImportApi);
     private readonly destroyRef = inject(DestroyRef);
 
     readonly courseId = input.required<number>();
@@ -113,9 +114,10 @@ export class FaqImportDialogComponent implements OnInit {
         this.loading.set(true);
         this.searchFailed.set(false);
         this.faqs.set([]);
-        this.searchSubscription = this.faqService.searchForImport(this.courseId(), this.searchTerm().trim(), page).subscribe({
+        this.searchSubscription = this.faqImportApi.searchForImport(this.courseId(), this.searchTerm().trim(), page).subscribe({
             next: (result) => {
-                this.faqs.set(result.resultsOnPage);
+                // The server leaves out an empty page.
+                this.faqs.set(result.resultsOnPage ?? []);
                 this.totalElements.set(result.totalElements);
                 this.loading.set(false);
             },
@@ -193,13 +195,13 @@ export class FaqImportDialogComponent implements OnInit {
         }
         this.importing.set(true);
         this.importFailed.set(false);
-        this.faqService
-            .importFaqs(this.courseId(), [...this.selectedIds()])
+        this.faqImportApi
+            .importSelected(this.courseId(), { faqIds: [...this.selectedIds()] })
             .pipe(takeUntilDestroyed(this.destroyRef))
             .subscribe({
-                next: (response) => {
+                next: (importedFaqs) => {
                     this.importing.set(false);
-                    this.imported.emit(response.body?.length ?? 0);
+                    this.imported.emit(importedFaqs.length);
                     this.visible.set(false);
                 },
                 error: () => {

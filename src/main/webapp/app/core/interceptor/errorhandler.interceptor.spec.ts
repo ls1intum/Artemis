@@ -119,9 +119,9 @@ describe('Forwarded-source HTTP error handling', () => {
         let receivedError: HttpErrorResponse | undefined;
         request.subscribe({ error: (error: HttpErrorResponse) => (receivedError = error) });
 
-        const endpoint = sourceType === 'post' ? 'messages-source-posts' : 'answer-messages-source-posts';
+        const endpoint = sourceType === 'post' ? 'messages-source-posts?postIds' : 'answer-messages-source-posts?answerPostIds';
         httpMock
-            .expectOne((req) => req.url === `api/communication/courses/589/${endpoint}`)
+            .expectOne(`/api/communication/courses/589/${endpoint}=54700%2C54706`)
             .flush({ title: 'Forbidden', message: `error.http.${status}` }, { status, statusText: 'Request failed' });
 
         expect(receivedError?.status).toBe(status);
