@@ -26,6 +26,7 @@ import org.springframework.web.bind.annotation.RestController;
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
 import de.tum.cit.aet.artemis.atlas.api.CompetencyProgressApi;
 import de.tum.cit.aet.artemis.atlas.dto.CompetencyProgressDTO;
+import de.tum.cit.aet.artemis.core.config.openapi.NullableSuccessBody;
 import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
@@ -158,6 +159,7 @@ public class LectureUnitResource {
     @FeatureUsage(UserFeature.LECTURE_UNITS)
     @PostMapping("lectures/{lectureId}/lecture-units/{lectureUnitId}/completion")
     @EnforceAtLeastStudentInLectureUnit
+    @NullableSuccessBody
     public ResponseEntity<CompetencyProgressDTO> completeLectureUnit(@PathVariable Long lectureUnitId, @PathVariable Long lectureId, @RequestParam("completed") boolean completed,
             @RequestParam(required = false) Long competencyId) {
         log.info("REST request to mark lecture unit as completed: {}", lectureUnitId);

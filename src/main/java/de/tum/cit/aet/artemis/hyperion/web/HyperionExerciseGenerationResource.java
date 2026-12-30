@@ -51,6 +51,8 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingLanguage;
 import de.tum.cit.aet.artemis.programming.domain.RepositoryType;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseRepository;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 
 /**
  * REST controller for Hyperion's agentic whole-exercise generation and adaptation.
@@ -190,6 +192,8 @@ public class HyperionExerciseGenerationResource {
      */
     @GetMapping("programming-exercises/{exerciseId}/generate-exercise/status")
     @EnforceAtLeastEditorInExercise
+    @ApiResponse(responseCode = "200", description = "The status of the run with the events so far.")
+    @ApiResponse(responseCode = "204", description = "The caller has no run to show for this exercise.", content = @Content)
     public ResponseEntity<ExerciseGenerationStatusDTO> getExerciseGenerationStatus(@PathVariable long exerciseId) {
         log.debug("REST request to get the agentic exercise generation status for exercise [{}]", exerciseId);
         ProgrammingExercise exercise = loadExercise(exerciseId);

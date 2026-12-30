@@ -104,7 +104,7 @@ export class TextSubmissionApi {
      * @param correctionRound
      * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
      */
-    getTextSubmissionWithoutAssessment(exerciseId: number, head?: boolean, lock?: boolean, correctionRound?: number, options?: import('./request-options').RequestOptions): Observable<TextSubmissionWithoutAssessment> {
+    getTextSubmissionWithoutAssessment(exerciseId: number, head?: boolean, lock?: boolean, correctionRound?: number, options?: import('./request-options').RequestOptions): Observable<(TextSubmissionWithoutAssessment) | null> {
         const queryParams = new URLSearchParams();
         appendQueryParam(queryParams, 'head', head);
         appendQueryParam(queryParams, 'lock', lock);
@@ -112,7 +112,7 @@ export class TextSubmissionApi {
         const queryString = queryParams.toString();
         const query = queryString ? '?' + queryString : '';
         const url = `${this.basePath}/api/text/exercises/${exerciseId}/text-submission-without-assessment${query}`;
-        return this.http.get<TextSubmissionWithoutAssessment>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
+        return this.http.get<(TextSubmissionWithoutAssessment) | null>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 
     /**

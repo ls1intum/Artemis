@@ -155,9 +155,9 @@ export class TutorialGroupApi {
      * @param tutorialGroupId
      * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
      */
-    getTutorialGroupSchedule(courseId: number, tutorialGroupId: number, options?: import('./request-options').RequestOptions): Observable<TutorialGroupSchedule> {
+    getTutorialGroupSchedule(courseId: number, tutorialGroupId: number, options?: import('./request-options').RequestOptions): Observable<(TutorialGroupSchedule) | null> {
         const url = `${this.basePath}/api/tutorialgroup/courses/${courseId}/tutorial-groups/${tutorialGroupId}/schedule`;
-        return this.http.get<TutorialGroupSchedule>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
+        return this.http.get<(TutorialGroupSchedule) | null>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 
     /**

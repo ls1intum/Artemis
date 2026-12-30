@@ -97,7 +97,7 @@ export class TutorialEditContainerComponent {
         this.isScheduleLoading.set(true);
         return this.tutorialGroupApiService.getTutorialGroupSchedule(courseId, tutorialGroupId).subscribe({
             next: (schedule) => {
-                this.schedule.set(schedule);
+                this.schedule.set(schedule ?? undefined);
                 this.isScheduleLoaded.set(true);
                 this.isScheduleLoading.set(false);
             },

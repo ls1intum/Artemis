@@ -60,8 +60,8 @@ export function getAllGradingScalesInInstructorGroupOnPageResource(params: Signa
  * Creates a reactive HTTP resource that automatically refetches when signals change.
  * @param courseId
  */
-export function getGradingScaleForCourseResource(courseId: Signal<number | undefined> | number): HttpResourceRef<GradingScale | undefined> {
-    return httpResource<GradingScale>(() => {
+export function getGradingScaleForCourseResource(courseId: Signal<number | undefined> | number): HttpResourceRef<(GradingScale) | null | undefined> {
+    return httpResource<(GradingScale) | null>(() => {
         const courseIdValue = typeof courseId === 'function' ? courseId() : courseId;
         if (courseIdValue === undefined) {
             return undefined;
@@ -77,8 +77,8 @@ export function getGradingScaleForCourseResource(courseId: Signal<number | undef
  * @param courseId
  * @param examId
  */
-export function getGradingScaleForExamResource(courseId: Signal<number | undefined> | number, examId: Signal<number | undefined> | number): HttpResourceRef<GradingScale | undefined> {
-    return httpResource<GradingScale>(() => {
+export function getGradingScaleForExamResource(courseId: Signal<number | undefined> | number, examId: Signal<number | undefined> | number): HttpResourceRef<(GradingScale) | null | undefined> {
+    return httpResource<(GradingScale) | null>(() => {
         const courseIdValue = typeof courseId === 'function' ? courseId() : courseId;
         if (courseIdValue === undefined) {
             return undefined;

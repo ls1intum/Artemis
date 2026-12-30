@@ -29,8 +29,8 @@ const BASE_PATH = '';
  * Creates a reactive HTTP resource that automatically refetches when signals change.
  * @param exerciseId
  */
-export function getExerciseGenerationStatusResource(exerciseId: Signal<number | undefined> | number): HttpResourceRef<ExerciseGenerationStatus | undefined> {
-    return httpResource<ExerciseGenerationStatus>(() => {
+export function getExerciseGenerationStatusResource(exerciseId: Signal<number | undefined> | number): HttpResourceRef<(ExerciseGenerationStatus) | null | undefined> {
+    return httpResource<(ExerciseGenerationStatus) | null>(() => {
         const exerciseIdValue = typeof exerciseId === 'function' ? exerciseId() : exerciseId;
         if (exerciseIdValue === undefined) {
             return undefined;
