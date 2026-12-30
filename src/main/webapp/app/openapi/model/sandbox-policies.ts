@@ -16,6 +16,7 @@ export interface SandboxPolicies {
     baseCommitHash?: string;
     lastCommit?: SandboxPolicyCommit;
     frameworkVersion?: string;
+    scanAvailable?: boolean;
     policies?: Array<SandboxPolicy>;
     newPolicyTemplate?: SandboxPolicyDocument;
 }
