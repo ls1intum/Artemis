@@ -191,7 +191,9 @@ class JavaFeedback {
         return new URLClassLoader(new URL[] { ares, main, tests, resources }, parent) {
             @Override
             protected Class<?> loadClass(String name, boolean resolve) throws ClassNotFoundException {
-                boolean loadsAssignment = name.startsWith("de.tum.cit.ase.ares.api.structural.") || name.equals("de.tum.cit.ase.ares.api.util.ReflectionTestUtils");
+                // ReflectionTestUtils and its package-private accessor must belong to the same runtime package.
+                boolean loadsAssignment = name.startsWith("de.tum.cit.ase.ares.api.structural.")
+                        || name.equals("de.tum.cit.ase.ares.api.util.ReflectionTestUtils") || name.equals("de.tum.cit.ase.ares.api.util.ClassMemberAccessor");
                 if (loadsAssignment && findLoadedClass(name) == null) {
                     return findClass(name);
                 }

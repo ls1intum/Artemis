@@ -575,6 +575,9 @@ class DockerGradleBuildTest {
                         org.junit.jupiter.api.Assertions.assertNotNull(ScoreCalculatorTest.class.getResource("/example/cases.txt"));
                         Class<?> loaded = de.tum.cit.ase.ares.api.util.ReflectionTestUtils.getClazz(ScoreCalculator.class.getName());
                         org.junit.jupiter.api.Assertions.assertSame(ScoreCalculator.class, loaded);
+                        var method = de.tum.cit.ase.ares.api.util.ReflectionTestUtils.getMethod(loaded, "countPassing", int[].class);
+                        var count = de.tum.cit.ase.ares.api.util.ReflectionTestUtils.invokeMethod(null, method, new int[] { 70, 5, 65 });
+                        org.junit.jupiter.api.Assertions.assertEquals(2, count);
                 """);
         writeWorkspaceFiles(session, Map.of("tests/test/" + testPath, withResource, "tests/test/example/cases.txt", "73,18,91,50,42"));
         verifier.prepareFeedback(sandbox, session, exercise, seed.testsSeedSnapshot());
