@@ -88,6 +88,7 @@
                     "removeFile": "{{ file }} entfernen",
                     "noFileSelected": "Keine Datei ausgewählt",
                     "checking": "Dateien werden geprüft…",
+                    "tooManyFiles": "Du hast {{ count }} Dateien ausgewählt, es können aber höchstens {{ max }} auf einmal importiert werden. Entferne einige Dateien oder packe sie in eine ZIP-Datei.",
                     "checkError": "Die Dateien konnten nicht geprüft werden.",
                     "previewTitle": "{{ count }} Raum/Räume zu speichern: {{ new }} neu, {{ replaced }} ersetzen einen bestehenden Raum",
                     "errorsTitle": "{{ count }} Problem(e) gefunden. Korrigiere die Dateien und wähle sie erneut aus; gespeichert wird erst, wenn alle Dateien gültig sind.",

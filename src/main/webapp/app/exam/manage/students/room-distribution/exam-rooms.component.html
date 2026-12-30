@@ -336,6 +336,11 @@
             @if (isChecking()) {
                 <p class="my-0 text-muted-color" aria-live="polite" [jhiTranslate]="t + '.importDialog.checking'"></p>
             }
+            @if (hasTooManyFiles()) {
+                <tumaet-ui-message severity="error" data-testid="exam-room-too-many-files">
+                    <span [jhiTranslate]="t + '.importDialog.tooManyFiles'" [translateValues]="{ count: selectedFiles().length, max: maxFilesPerImport }"></span>
+                </tumaet-ui-message>
+            }
             @if (checkFailed()) {
                 <tumaet-ui-message severity="error">
                     <span [jhiTranslate]="t + '.importDialog.checkError'"></span>

@@ -339,6 +339,27 @@ describe('ExamRoomsComponent', () => {
             expect(adminExamRoomApi.uploadExamRooms).not.toHaveBeenCalled();
         });
 
+        it('asks for fewer files instead of sending more files than the server accepts', () => {
+            adminExamRoomApi.previewExamRoomUpload.mockReturnValue(of({ rooms: [{ fileName: '0.json', room: OTHER_ROOM }] }));
+            component.openImportDialog();
+            const files = Array.from({ length: 51 }, (_, index) => new File(['{}'], `${index}.json`));
+            const message = () => document.querySelector('[data-testid="exam-room-too-many-files"]');
+
+            component.onFilesSelected(fileSelection(files));
+            fixture.detectChanges();
+
+            expect(adminExamRoomApi.previewExamRoomUpload).not.toHaveBeenCalled();
+            expect(message()).not.toBeNull();
+            expect(component.canSave()).toBe(false);
+
+            component.removeFile(files[50]);
+            fixture.detectChanges();
+
+            expect(adminExamRoomApi.previewExamRoomUpload).toHaveBeenCalledExactlyOnceWith(files.slice(0, 50));
+            expect(message()).toBeNull();
+            expect(component.canSave()).toBe(true);
+        });
+
         it('reports files that cannot be checked and ignores an empty selection', () => {
             adminExamRoomApi.previewExamRoomUpload.mockReturnValue(throwError(() => new Error('too large')));
 

@@ -88,6 +88,7 @@
                     "removeFile": "Remove {{ file }}",
                     "noFileSelected": "No file selected",
                     "checking": "Checking files…",
+                    "tooManyFiles": "You selected {{ count }} files, but at most {{ max }} can be imported at once. Remove some files or pack them into one ZIP file.",
                     "checkError": "The files could not be checked.",
                     "previewTitle": "{{ count }} room(s) to save: {{ new }} new, {{ replaced }} replacing an existing room",
                     "errorsTitle": "{{ count }} problem(s) found. Fix the files and select them again; nothing is saved until all files are valid.",

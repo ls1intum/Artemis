@@ -37,6 +37,8 @@ import { SEAT_SIZE_PX, SeatKind, buildSeatPlan } from 'app/exam/manage/students/
 /** The name of the layout that the room distribution uses unless an exam names another one. */
 const DEFAULT_LAYOUT_NAME = 'default';
 const TRANSLATION_PREFIX = 'artemisApp.examRooms.management';
+/** The server rejects a request with more files (Tomcat's default for server.tomcat.max-part-count). A ZIP file counts as one file. */
+const MAX_FILES_PER_IMPORT = 50;
 
 interface ExamRoomTableRow {
     room: ExamRoom;
@@ -158,7 +160,9 @@ export class ExamRoomsComponent {
 
     // The import dialog
     readonly importVisible = signal(false);
+    protected readonly maxFilesPerImport = MAX_FILES_PER_IMPORT;
     readonly selectedFiles = signal<File[]>([]);
+    readonly hasTooManyFiles = computed(() => this.selectedFiles().length > MAX_FILES_PER_IMPORT);
     readonly importPreview = signal<ExamRoomImportPreview | undefined>(undefined);
     readonly isChecking = signal(false);
     readonly checkFailed = signal(false);
@@ -266,6 +270,10 @@ export class ExamRoomsComponent {
         this.checkSubscription?.unsubscribe();
         this.importPreview.set(undefined);
         this.checkFailed.set(false);
+        if (this.hasTooManyFiles()) {
+            this.isChecking.set(false);
+            return;
+        }
         this.isChecking.set(true);
         this.checkSubscription = this.adminExamRoomApi.previewExamRoomUpload(files).subscribe({
             next: (preview) => {
