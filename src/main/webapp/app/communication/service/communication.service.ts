@@ -1,8 +1,7 @@
-import { HttpClient, HttpErrorResponse, HttpParams, HttpResponse } from '@angular/common/http';
+import { HttpErrorResponse, HttpResponse } from '@angular/common/http';
 import { Injectable, OnDestroy, inject } from '@angular/core';
 import { Params } from '@angular/router';
 import { AnswerPostService } from 'app/communication/service/answer-post.service';
-import { ConversationService } from 'app/communication/conversations/service/conversation.service';
 import { ForwardedMessageService } from 'app/communication/service/forwarded-message.service';
 import {
     CommunicationCrudAction,
@@ -21,6 +20,7 @@ import { ReactionService } from 'app/communication/service/reaction.service';
 import { SavedPostService } from 'app/communication/service/saved-post.service';
 import { AnswerPost } from 'app/communication/shared/entities/answer-post.model';
 import { ChannelDTO, getAsChannelDTO } from 'app/communication/shared/entities/conversation/channel.model';
+import { ConversationApi } from 'app/openapi/api/conversation-api';
 import { ChannelSubType } from 'app/openapi/model/channel-sub-type';
 import { Conversation, ConversationDTO } from 'app/communication/shared/entities/conversation/conversation.model';
 import { getAsGroupChatDTO } from 'app/communication/shared/entities/conversation/group-chat.model';
@@ -50,12 +50,11 @@ export class CommunicationService implements OnDestroy {
     private reactionService = inject(ReactionService);
     private accountService = inject(AccountService);
     private websocketService = inject(WebsocketService);
-    private conversationService = inject(ConversationService);
+    private conversationApi = inject(ConversationApi);
     private forwardedMessageService = inject(ForwardedMessageService);
     private savedPostService = inject(SavedPostService);
     private courseConversationsService = inject(CourseConversationsService);
     private alertService = inject(AlertService);
-    private http = inject(HttpClient);
     private posts$: ReplaySubject<Post[]> = new ReplaySubject<Post[]>(1);
     private totalNumberOfPosts$: ReplaySubject<number> = new ReplaySubject<number>(1);
     private pinnedPosts$: BehaviorSubject<Post[]> = new BehaviorSubject<Post[]>([]);
@@ -794,7 +793,7 @@ export class CommunicationService implements OnDestroy {
     }
 
     public markMessageAsUnread(post: Post) {
-        this.conversationService
+        this.conversationApi
             .markMessageAsUnread(this.courseId, post.conversation!.id!, post.id!)
             .pipe(take(1))
             .subscribe({
@@ -1146,10 +1145,5 @@ export class CommunicationService implements OnDestroy {
             const updatedPinnedPosts = currentPinnedPosts.filter((pinnedPost) => pinnedPost.id !== postId);
             this.pinnedPosts$.next(updatedPinnedPosts);
         }
-    }
-
-    enable(courseId: number, withMessaging: boolean): Observable<void> {
-        const httpParams = new HttpParams().set('withMessaging', withMessaging);
-        return this.http.put<void>('api/communication/courses/' + courseId + '/enable', undefined, { params: httpParams });
     }
 }

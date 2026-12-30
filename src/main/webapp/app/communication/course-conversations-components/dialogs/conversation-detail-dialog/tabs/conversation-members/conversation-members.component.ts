@@ -24,7 +24,8 @@ import { TumAetUiPaginatorComponent } from '@tumaet/ui-angular/paginator';
 import { TumAetUiSelectComponent } from '@tumaet/ui-angular/select';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { canAddUsersToConversation } from 'app/communication/conversations/conversation-permissions.utils';
-import { ConversationMemberSearchFilter, ConversationService } from 'app/communication/conversations/service/conversation.service';
+import { ConversationApi } from 'app/openapi/api/conversation-api';
+import { ConversationMemberSearchFilters } from 'app/openapi/model/conversation-member-search-filters';
 import { ConversationAddUsersDialogComponent } from 'app/communication/course-conversations-components/dialogs/conversation-add-users-dialog/conversation-add-users-dialog.component';
 import { TranslateService } from '@ngx-translate/core';
 import { cloneWith } from 'app/foundation/util/deep-clone.util';
@@ -33,6 +34,10 @@ interface SearchQuery {
     searchTerm: string;
     force: boolean;
 }
+
+/** The filter options of the dialog. The server has no value for all members, so that option sends no filter. */
+type MemberFilter = ConversationMemberSearchFilters | 'ALL';
+
 @Component({
     selector: 'jhi-conversation-members',
     templateUrl: './conversation-members.component.html',
@@ -53,7 +58,7 @@ interface SearchQuery {
     ],
 })
 export class ConversationMembersComponent implements OnInit, OnDestroy {
-    public conversationService = inject(ConversationService);
+    private conversationApi = inject(ConversationApi);
     private alertService = inject(AlertService);
     private dialogService = inject(TumAetUiDialogService);
     private translateService = inject(TranslateService);
@@ -84,27 +89,20 @@ export class ConversationMembersComponent implements OnInit, OnDestroy {
     faMagnifyingGlass = faMagnifyingGlass;
     faUserPlus = faUserPlus;
 
-    selectedFilter: ConversationMemberSearchFilter = ConversationMemberSearchFilter.ALL;
-
-    ALL = ConversationMemberSearchFilter.ALL;
-    INSTRUCTOR_FILTER_OPTION = ConversationMemberSearchFilter.INSTRUCTOR;
-
-    // note: tutors searches for Editors and Tutors
-    TUTOR_FILTER_OPTION = ConversationMemberSearchFilter.TUTOR;
-    STUDENT_FILTER_OPTION = ConversationMemberSearchFilter.STUDENT;
-    CHANNEL_MODERATOR_FILTER_OPTION = ConversationMemberSearchFilter.CHANNEL_MODERATOR;
+    selectedFilter: MemberFilter = 'ALL';
 
     filterOptions = computed(() => {
-        const options = [
-            { label: this.translateService.instant('artemisApp.dialogs.conversationDetail.memberTab.allFilter'), value: ConversationMemberSearchFilter.ALL },
-            { label: this.translateService.instant('artemisApp.dialogs.conversationDetail.memberTab.instructorFilter'), value: ConversationMemberSearchFilter.INSTRUCTOR },
-            { label: this.translateService.instant('artemisApp.dialogs.conversationDetail.memberTab.tutorFilter'), value: ConversationMemberSearchFilter.TUTOR },
-            { label: this.translateService.instant('artemisApp.dialogs.conversationDetail.memberTab.studentFilter'), value: ConversationMemberSearchFilter.STUDENT },
+        const options: { label: string; value: MemberFilter }[] = [
+            { label: this.translateService.instant('artemisApp.dialogs.conversationDetail.memberTab.allFilter'), value: 'ALL' },
+            { label: this.translateService.instant('artemisApp.dialogs.conversationDetail.memberTab.instructorFilter'), value: ConversationMemberSearchFilters.Instructor },
+            // The server also returns editors for this filter
+            { label: this.translateService.instant('artemisApp.dialogs.conversationDetail.memberTab.tutorFilter'), value: ConversationMemberSearchFilters.Tutor },
+            { label: this.translateService.instant('artemisApp.dialogs.conversationDetail.memberTab.studentFilter'), value: ConversationMemberSearchFilters.Student },
         ];
         if (isChannelDTO(this.activeConversation()!)) {
             options.push({
                 label: this.translateService.instant('artemisApp.dialogs.conversationDetail.memberTab.channelModeratorFilter'),
-                value: ConversationMemberSearchFilter.CHANNEL_MODERATOR,
+                value: ConversationMemberSearchFilters.ChannelModerator,
             });
         }
         return options;
@@ -167,13 +165,14 @@ export class ConversationMembersComponent implements OnInit, OnDestroy {
                 }),
                 switchMap(() => {
                     if (this.course()?.id && this.activeConversation()?.id) {
-                        return this.conversationService.searchMembersOfConversation(
+                        return this.conversationApi.searchMembersOfConversation(
                             this.course().id!,
                             this.activeConversation()!.id!,
                             this.searchTerm,
+                            this.selectedFilter === 'ALL' ? undefined : this.selectedFilter,
                             this.page() - 1,
                             this.itemsPerPage,
-                            Number(this.selectedFilter),
+                            ['firstName,asc', 'lastName,asc'],
                         );
                     } else {
                         return EMPTY;
@@ -207,7 +206,7 @@ export class ConversationMembersComponent implements OnInit, OnDestroy {
         this.ngUnsubscribe.complete();
     }
 
-    onFilterChange(newFilterValue: ConversationMemberSearchFilter) {
+    onFilterChange(newFilterValue: MemberFilter) {
         this.selectedFilter = newFilterValue;
         this.page.set(1);
         this.search$.next({

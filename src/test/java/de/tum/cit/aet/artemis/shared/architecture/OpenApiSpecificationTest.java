@@ -143,11 +143,11 @@ class OpenApiSpecificationTest {
     }
 
     /**
-     * The whole {@code communication.web} package is scanned, but {@code gradle/openapi.gradle} matches only the paths of the course FAQs, the channels and
-     * the group chats.
+     * The whole {@code communication.web} package is scanned, but {@code gradle/openapi.gradle} matches only the paths of the course FAQs and the
+     * conversations. The messages, answers and reactions stay on the handwritten client.
      */
     @Test
-    void applicationSpecificationExposesExactlyTheOperationsOfFaqsChannelsAndGroupChats() {
+    void applicationSpecificationExposesExactlyTheOperationsOfFaqsAndConversations() {
         assertThat(operationsWithPrefix("/api/communication/")).containsExactlyInAnyOrder("post /api/communication/courses/{courseId}/faqs",
                 "get /api/communication/courses/{courseId}/faqs", "get /api/communication/courses/{courseId}/faqs/for-management",
                 "get /api/communication/courses/{courseId}/faqs/for-import", "post /api/communication/courses/{courseId}/faqs/import",
@@ -167,7 +167,16 @@ class OpenApiSpecificationTest {
                 "post /api/communication/courses/{courseId}/channels/{channelId}/toggle-privacy", "post /api/communication/courses/{courseId}/channels/mark-as-read",
                 "post /api/communication/courses/{courseId}/exercises/{exerciseId}/feedback-channel", "post /api/communication/courses/{courseId}/group-chats",
                 "put /api/communication/courses/{courseId}/group-chats/{groupChatId}", "post /api/communication/courses/{courseId}/group-chats/{groupChatId}/register",
-                "post /api/communication/courses/{courseId}/group-chats/{groupChatId}/deregister");
+                "post /api/communication/courses/{courseId}/group-chats/{groupChatId}/deregister", "post /api/communication/courses/{courseId}/one-to-one-chats",
+                "get /api/communication/courses/{courseId}/conversations", "post /api/communication/courses/{courseId}/conversations/{conversationId}/favorite",
+                "post /api/communication/courses/{courseId}/conversations/{conversationId}/hidden",
+                "post /api/communication/courses/{courseId}/conversations/{conversationId}/muted",
+                "patch /api/communication/courses/{courseId}/conversations/{conversationId}/mark-as-read",
+                "patch /api/communication/courses/{courseId}/conversations/{conversationId}/messages/{messageId}/mark-as-unread",
+                "get /api/communication/courses/{courseId}/conversations/{conversationId}/members/search",
+                "get /api/communication/courses/{courseId}/conversations/{conversationId}/members/mentions", "get /api/communication/courses/{courseId}/unread-messages",
+                "get /api/communication/courses/{courseId}/code-of-conduct/agreement", "patch /api/communication/courses/{courseId}/code-of-conduct/agreement",
+                "get /api/communication/courses/{courseId}/code-of-conduct/responsible-users", "put /api/communication/courses/{courseId}/enable");
     }
 
     /**

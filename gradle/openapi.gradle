@@ -130,8 +130,8 @@
                 // The endpoints below /api/iris/internal are called by Pyris, not by a client.
                 // The two proactive-outcome endpoints take a single JSON enum value, which generator 4.3.0 sends as plain text. The
                 // web client does not call them, so they stay out until the generator sends such a body as JSON.
-                // Only the FAQ, channel and group chat operations of the communication.web package are part of the specification (see paths-to-match below). The
-                // legacy one-to-one-chats alias is still excluded here, because OpenApiOperationIdArchitectureTest reads all its controllers.
+                // Only the FAQ, conversation, channel, group chat and one-to-one chat operations of the communication.web package are part of the
+                // specification (see paths-to-match below). The web client uses the one-to-one-chats path without a user id, so its legacy alias stays out.
                 // QuizOpenApiSpecificationArchitectureTest and OpenApiOperationIdArchitectureTest read this list from this file: keep it one
                 // string literal.
                 "-Dspringdoc.paths-to-exclude=/api/athena/internal/**,/api/quiz/quiz-exercises/*/start-batch,/api/tutorialgroup/courses/*/tutorial-groups-configuration,/api/tutorialgroup/courses/*/tutorial-groups-configuration/**,/api/exam/courses/*/exams/*/test-run,/api/exam/courses/*/test-exams-per-user,/api/plagiarism/courses/*/posts/**,/api/plagiarism/courses/*/answer-posts/**,/.well-known/jwks.json,/api/lti/public/**,/api/videosource/public/**,/api/text/text-editor/*,/api/iris/internal/**,/api/iris/chat/*/sessions/overview,/api/iris/sessions/*/messages/*/proactive-outcome,/api/iris/chat/exercises/*/episodes/*/proactive-outcome,/api/communication/courses/*/one-to-one-chats/*",
@@ -167,7 +167,7 @@
 
             // Limit the paths of the application client without restricting the annotation-selected agent group.
             if (!openApiGroup) {
-                jvmArgs.add("-Dspringdoc.paths-to-match=/api/aiworker/**,/api/athena/**,/api/lecture/**,/api/assessment/**,/api/calendar/**,/api/global-search/**,/api/search/**,/api/hyperion/**,/api/quiz/**,/api/tutorialgroup/**,/api/sandbox/**,/api/exam/**,/api/metis/**,/api/plagiarism/**,/api/atlas/**,/api/notification/**,/api/fileupload/**,/api/iris/**,/api/lti/**,/api/videosource/**,/api/modeling/**,/api/text/**,/api/communication/courses/*/faqs/**,/api/communication/courses/*/faq-state/*,/api/communication/courses/*/faq-categories/**,/api/communication/courses/*/channels/**,/api/communication/courses/*/exercises/*/channel,/api/communication/courses/*/exercises/*/feedback-channel,/api/communication/courses/*/lectures/*/channel,/api/communication/courses/*/group-chats/**")
+                jvmArgs.add("-Dspringdoc.paths-to-match=/api/aiworker/**,/api/athena/**,/api/lecture/**,/api/assessment/**,/api/calendar/**,/api/global-search/**,/api/search/**,/api/hyperion/**,/api/quiz/**,/api/tutorialgroup/**,/api/sandbox/**,/api/exam/**,/api/metis/**,/api/plagiarism/**,/api/atlas/**,/api/notification/**,/api/fileupload/**,/api/iris/**,/api/lti/**,/api/videosource/**,/api/modeling/**,/api/text/**,/api/communication/courses/*/faqs/**,/api/communication/courses/*/faq-state/*,/api/communication/courses/*/faq-categories/**,/api/communication/courses/*/channels/**,/api/communication/courses/*/exercises/*/channel,/api/communication/courses/*/exercises/*/feedback-channel,/api/communication/courses/*/lectures/*/channel,/api/communication/courses/*/group-chats/**,/api/communication/courses/*/one-to-one-chats,/api/communication/courses/*/conversations/**,/api/communication/courses/*/unread-messages,/api/communication/courses/*/code-of-conduct/**,/api/communication/courses/*/enable")
             }
 
             // TODO add package later add ${System.getProperty("springdoc.packages-to-scan")} package via cli property

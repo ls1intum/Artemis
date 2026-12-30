@@ -7,7 +7,7 @@ import { CourseConversationsComponent } from 'app/communication/shared/course-co
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { Conversation, ConversationDTO, ConversationType } from 'app/communication/shared/entities/conversation/conversation.model';
 import { OneToOneChatDTO } from 'app/communication/shared/entities/conversation/one-to-one-chat.model';
-import { generateExampleChannelDTO, generateExampleGroupChatDTO, generateOneToOneChatDTO } from 'test/helpers/sample/conversationExampleModels';
+import { asSentByServer, generateExampleChannelDTO, generateExampleGroupChatDTO, generateOneToOneChatDTO } from 'test/helpers/sample/conversationExampleModels';
 import { MockComponent, MockDirective, MockInstance, MockPipe, MockProvider } from 'ng-mocks';
 import { CourseConversationsService } from 'app/communication/service/course-conversations.service';
 import { CommunicationCrudAction, SortDirection } from 'app/communication/communication.util';
@@ -52,7 +52,7 @@ import { ConversationGlobalSearchComponent } from 'app/communication/shared/conv
 import { AlertService } from 'app/foundation/service/alert.service';
 import { FaqService } from 'app/communication/faq/faq.service';
 import { provideTranslateService } from '@ngx-translate/core';
-import { HttpErrorResponse, HttpResponse, provideHttpClient } from '@angular/common/http';
+import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { ConversationService } from 'app/communication/conversations/service/conversation.service';
 import { GroupChatService } from 'app/communication/conversations/service/group-chat.service';
@@ -1480,8 +1480,7 @@ describe('CourseConversationsComponent membership updates with the conversation 
         const membership = new Subject<ConversationWebsocketDTO>();
         const conversationService = TestBed.inject(ConversationService);
         vi.spyOn(TestBed.inject(WebsocketService), 'subscribe').mockReturnValue(membership);
-        vi.spyOn(conversationService, 'convertServerDates').mockImplementation((conversation) => conversation);
-        const get = vi.spyOn(conversationService, 'getConversationsOfUser').mockReturnValue(of(new HttpResponse({ body: [emptyChat] })));
+        const get = vi.spyOn(conversationService, 'getConversationsOfUser').mockReturnValue(of([emptyChat]));
         const overview = TestBed.inject(CourseOverviewService);
         vi.spyOn(overview, 'mapConversationsToSidebarCardElements').mockImplementation((conversations) =>
             conversations.map((conversation) => ({ id: conversation.id!, title: 'chat', size: 'S', conversation })),
@@ -1499,7 +1498,7 @@ describe('CourseConversationsComponent membership updates with the conversation 
         expect(component.sidebarConversations()).toEqual([]);
         get.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 503 }))).mockClear();
 
-        membership.next({ action: CommunicationCrudAction.CREATE, conversation: { ...emptyChat, lastMessageDate: dayjs('2026-01-01T12:00:00Z') } });
+        membership.next({ action: CommunicationCrudAction.CREATE, conversation: asSentByServer({ ...emptyChat, lastMessageDate: dayjs('2026-01-01T12:00:00Z') }) });
 
         expect(component.sidebarConversations().map((card) => card.id)).toEqual([2]);
         expect(get).not.toHaveBeenCalled();

@@ -1,6 +1,6 @@
 import { Injectable, OnDestroy, inject } from '@angular/core';
 import { EMPTY, Observable, ReplaySubject, Subject, Subscription, catchError, defer, filter, finalize, map, merge, of, switchMap, takeWhile, tap, throwError, timer } from 'rxjs';
-import { HttpErrorResponse, HttpResponse } from '@angular/common/http';
+import { HttpErrorResponse } from '@angular/common/http';
 import { ConversationService } from 'app/communication/conversations/service/conversation.service';
 import { WebsocketService } from 'app/foundation/service/websocket.service';
 import { AccountService } from 'app/core/auth/account.service';
@@ -9,11 +9,12 @@ import { CommunicationCrudAction, CommunicationWebsocketChannelPrefix, RouteComp
 import { ConversationDTO } from 'app/communication/shared/entities/conversation/conversation.model';
 import { AlertService, AlertType } from 'app/foundation/service/alert.service';
 import { ChannelService } from 'app/communication/conversations/service/channel.service';
+import { toConversationDTO } from 'app/communication/conversations/service/conversation-dto-mapper';
 import { ChannelApi } from 'app/openapi/api/channel-api';
+import { ConversationApi } from 'app/openapi/api/conversation-api';
 import { onError } from 'app/foundation/util/global.utils';
 import { Course } from 'app/course/shared/entities/course.model';
 import { ChannelDTO } from 'app/communication/shared/entities/conversation/channel.model';
-import { OneToOneChatDTO } from 'app/communication/shared/entities/conversation/one-to-one-chat.model';
 import { GroupChatService } from 'app/communication/conversations/service/group-chat.service';
 import dayjs from 'dayjs/esm';
 import { Params } from '@angular/router';
@@ -42,6 +43,7 @@ export class CourseConversationsService implements OnDestroy {
     private oneToOneChatService = inject(OneToOneChatService);
     private channelApi = inject(ChannelApi);
     private channelService = inject(ChannelService);
+    private conversationApi = inject(ConversationApi);
     private conversationService = inject(ConversationService);
     private websocketService = inject(WebsocketService);
     private accountService = inject(AccountService);
@@ -302,9 +304,8 @@ export class CourseConversationsService implements OnDestroy {
             this.unreadRefreshRequested = false;
             return this.conversationService.getConversationsOfUser(this._courseId);
         }, attempts).pipe(
-            map((response) => {
+            tap(() => {
                 this.unreadRefreshRetryAvailable = true;
-                return response.body ?? [];
             }),
         );
     }
@@ -394,18 +395,16 @@ export class CourseConversationsService implements OnDestroy {
         );
     }
 
-    public createOneToOneChat = (loginOfChatPartner: string): Observable<HttpResponse<OneToOneChatDTO>> =>
-        this.onConversationCreation(this.oneToOneChatService.create(this._courseId, loginOfChatPartner).pipe(map((response) => response.body)));
-    public createOneToOneChatWithId = (userId: number): Observable<HttpResponse<OneToOneChatDTO>> =>
-        this.onConversationCreation(this.oneToOneChatService.createWithId(this._courseId, userId).pipe(map((response) => response.body)));
+    public createOneToOneChat = (loginOfChatPartner: string): Observable<never> => this.onConversationCreation(this.oneToOneChatService.create(this._courseId, loginOfChatPartner));
+    public createOneToOneChatWithId = (userId: number): Observable<never> => this.onConversationCreation(this.oneToOneChatService.createWithId(this._courseId, userId));
     public createChannel = (channel: ChannelDTO) => this.onConversationCreation(this.channelService.create(this._courseId, channel));
     public createGroupChat = (loginsOfChatPartners: string[]) => this.onConversationCreation(this.groupChatService.create(this._courseId, loginsOfChatPartners));
     /** Defer selection until metadata is accepted so the displayed conversation and automatic-read ownership change together. */
-    private onConversationCreation = (creation$: Observable<ConversationDTO | null>): Observable<never> => {
+    private onConversationCreation = (creation$: Observable<ConversationDTO>): Observable<never> => {
         return creation$.pipe(
             tap((conversation) => {
                 this.unreadStateVersion++;
-                this.requestedConversationId = conversation?.id;
+                this.requestedConversationId = conversation.id;
             }),
             catchError((res: HttpErrorResponse) => {
                 if (!res.error?.skipAlert) {
@@ -431,7 +430,7 @@ export class CourseConversationsService implements OnDestroy {
         return this.groupChatService.create(this._courseId, loginsOfChatPartners);
     }
 
-    public createDirectConversation(loginsOfChatPartners: string): Observable<HttpResponse<ConversationDTO>> {
+    public createDirectConversation(loginsOfChatPartners: string): Observable<ConversationDTO> {
         return this.oneToOneChatService.create(this._courseId, loginsOfChatPartners);
     }
 
@@ -484,11 +483,11 @@ export class CourseConversationsService implements OnDestroy {
         }
 
         const badgeVersion = ++this.unreadBadgeVersion;
-        this.currentUnreadSnapshot(() => this.conversationService.checkForUnreadMessages(course.id!)).subscribe({
+        this.currentUnreadSnapshot(() => this.conversationApi.hasUnreadMessages(course.id!)).subscribe({
             next: (hasNewMessages) => {
                 if (badgeVersion !== this.unreadBadgeVersion) return;
-                if (hasNewMessages?.body !== this.hasUnreadMessages) {
-                    this.hasUnreadMessages = hasNewMessages?.body ?? false;
+                if (hasNewMessages !== this.hasUnreadMessages) {
+                    this.hasUnreadMessages = hasNewMessages;
                     this._hasUnreadMessages$.next(this.hasUnreadMessages);
                 }
             },
@@ -503,7 +502,7 @@ export class CourseConversationsService implements OnDestroy {
             return;
         }
 
-        this.conversationService.acceptCodeOfConduct(course.id).subscribe({
+        this.conversationApi.acceptCodeOfConduct(course.id).subscribe({
             next: () => {
                 this.isCodeOfConductAccepted = true;
                 this._isCodeOfConductAccepted$.next(true);
@@ -519,12 +518,10 @@ export class CourseConversationsService implements OnDestroy {
             return;
         }
 
-        this.conversationService.checkIsCodeOfConductAccepted(course.id).subscribe({
-            next: (response) => {
-                if (response.body !== null) {
-                    this.isCodeOfConductAccepted = response.body;
-                    this._isCodeOfConductAccepted$.next(this.isCodeOfConductAccepted);
-                }
+        this.conversationApi.isCodeOfConductAccepted(course.id).subscribe({
+            next: (isAccepted) => {
+                this.isCodeOfConductAccepted = isAccepted;
+                this._isCodeOfConductAccepted$.next(this.isCodeOfConductAccepted);
             },
             error: (errorResponse: HttpErrorResponse) => {
                 onError(this.alertService, errorResponse);
@@ -655,7 +652,7 @@ export class CourseConversationsService implements OnDestroy {
             return;
         }
         const request = this.messagesRequested(conversationId!);
-        this.conversationService.markAsRead(this._courseId, conversationId!).subscribe({
+        this.conversationApi.markAsRead(this._courseId, conversationId!).subscribe({
             next: () => this.readCompleted(conversationId!, request),
             // A rejected read leaves the server count intact. Fetch it rather than inventing a contribution.
             error: () => this.readCompleted(conversationId!, request),
@@ -669,7 +666,7 @@ export class CourseConversationsService implements OnDestroy {
     }
 
     private onConversationMembershipMessageReceived(websocketDTO: ConversationWebsocketDTO) {
-        const conversationDTO = this.conversationService.convertServerDates(websocketDTO.conversation);
+        const conversationDTO = toConversationDTO(websocketDTO.conversation);
         const action = websocketDTO.action;
 
         switch (action) {

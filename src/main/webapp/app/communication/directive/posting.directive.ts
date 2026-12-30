@@ -223,10 +223,10 @@ export abstract class PostingDirective<T extends Posting> implements OnInit, OnD
                     error: () => {},
                 });
             } else {
-                this.oneToOneChatService.create(course.id!, referencedUserLogin).subscribe((res) => {
+                this.oneToOneChatService.create(course.id!, referencedUserLogin).subscribe((chat) => {
                     void this.router.navigate(['courses', course.id, 'communication'], {
                         queryParams: {
-                            conversationId: res.body!.id,
+                            conversationId: chat.id,
                         },
                     });
                 });
@@ -252,10 +252,10 @@ export abstract class PostingDirective<T extends Posting> implements OnInit, OnD
                     error: () => {},
                 });
             } else {
-                this.oneToOneChatService.createWithId(course.id!, referencedUserId).subscribe((res) => {
+                this.oneToOneChatService.createWithId(course.id!, referencedUserId).subscribe((chat) => {
                     void this.router.navigate(['courses', course.id, 'communication'], {
                         queryParams: {
-                            conversationId: res.body!.id,
+                            conversationId: chat.id,
                         },
                     });
                 });

@@ -2,7 +2,7 @@ import { User } from 'app/account/user/user.model';
 import dayjs from 'dayjs/esm';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TestBed } from '@angular/core/testing';
-import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { Post } from 'app/communication/shared/entities/post.model';
 import { Course } from 'app/course/shared/entities/course.model';
 import { SessionStorageService } from 'app/foundation/service/session-storage.service';
@@ -25,7 +25,7 @@ import { MockRouter } from 'test/helpers/mocks/mock-router';
 import { MockProvider } from 'ng-mocks';
 import { WebsocketService } from 'app/foundation/service/websocket.service';
 import { PostBroadcastDTO } from 'app/communication/shared/entities/post-broadcast-dto.model';
-import { Subject, of, throwError } from 'rxjs';
+import { EMPTY, Subject, of, throwError } from 'rxjs';
 import { MockWebsocketService } from 'test/helpers/mocks/service/mock-websocket.service';
 import {
     communicationCourse,
@@ -48,7 +48,7 @@ import { ChannelDTO } from 'app/communication/shared/entities/conversation/chann
 import { ChannelSubType } from 'app/openapi/model/channel-sub-type';
 import { Conversation, ConversationDTO, ConversationType } from 'app/communication/shared/entities/conversation/conversation.model';
 import { HttpHeaders, HttpResponse, provideHttpClient } from '@angular/common/http';
-import { ConversationService } from 'app/communication/conversations/service/conversation.service';
+import { ConversationApi } from 'app/openapi/api/conversation-api';
 import { SavedPostService } from 'app/communication/service/saved-post.service';
 import { Posting, PostingType, SavedPostStatus } from 'app/communication/shared/entities/posting.model';
 import { ForwardedMessageService } from 'app/communication/service/forwarded-message.service';
@@ -68,7 +68,7 @@ describe('CommunicationService', () => {
     let postService: PostService;
     let forwardedMessageService: ForwardedMessageService;
     let answerPostService: AnswerPostService;
-    let conversationService: ConversationService;
+    let conversationApi: ConversationApi;
     let post: Post;
     let answerPost: AnswerPost;
     let reaction: Reaction;
@@ -79,7 +79,6 @@ describe('CommunicationService', () => {
     let targetConversation: Conversation;
     let newContent: string;
     let forwardedMessageCreateSpy: ReturnType<typeof vi.spyOn>;
-    let httpMock: HttpTestingController;
 
     beforeEach(() => {
         vi.useFakeTimers();
@@ -88,7 +87,7 @@ describe('CommunicationService', () => {
                 provideHttpClient(),
                 provideHttpClientTesting(),
                 MockProvider(SessionStorageService),
-                MockProvider(ConversationService),
+                MockProvider(ConversationApi),
                 { provide: CommunicationService, useClass: CommunicationService },
                 { provide: CourseConversationsService, useClass: MockCourseConversationsService },
                 { provide: ReactionService, useClass: MockReactionService },
@@ -107,14 +106,13 @@ describe('CommunicationService', () => {
         postService = TestBed.inject(PostService);
         forwardedMessageService = TestBed.inject(ForwardedMessageService);
         answerPostService = TestBed.inject(AnswerPostService);
-        conversationService = TestBed.inject(ConversationService);
+        conversationApi = TestBed.inject(ConversationApi);
         savedPostService = TestBed.inject(SavedPostService);
         communicationServiceGetFilteredPostsSpy = vi.spyOn(communicationService, 'getFilteredPosts');
         communicationServiceCreateWebsocketSubscriptionSpy = vi.spyOn(communicationService, 'createWebsocketSubscription');
         communicationServiceUserStub = vi.spyOn(communicationService, 'getUser');
         // @ts-ignore method is private
         setIsSavedAndStatusOfPostSpy = vi.spyOn(communicationService, 'setIsSavedAndStatusOfPost');
-        httpMock = TestBed.inject(HttpTestingController);
 
         post = communicationPostExerciseUser1;
         post.displayPriority = DisplayPriority.PINNED;
@@ -211,7 +209,7 @@ describe('CommunicationService', () => {
             const socket = TestBed.inject(WebsocketService);
             if (!(socket instanceof MockWebsocketService)) throw new Error('Expected the shared websocket test service');
             const handleUnread = vi.spyOn(TestBed.inject(CourseConversationsService), 'handleNewMessage');
-            const directPatch = vi.spyOn(conversationService, 'markAsRead');
+            const directPatch = vi.spyOn(conversationApi, 'markAsRead');
             communicationService['currentConversation'] = { id: 77 };
             communicationService['currentPostContextFilter'] = { conversationIds: [77] };
             communicationService.setCourse(course);
@@ -1577,7 +1575,7 @@ describe('CommunicationService', () => {
 
                 // Emulate receiving a message
                 const getPostsSpy = vi.spyOn(postService, 'getPosts');
-                const markAsReadSpy = vi.spyOn(conversationService, 'markAsRead');
+                const markAsReadSpy = vi.spyOn(conversationApi, 'markAsRead');
                 mockReceiveObservable.next(mockPostDTO);
 
                 expect(markAsReadSpy).not.toHaveBeenCalled();
@@ -1607,7 +1605,7 @@ describe('CommunicationService', () => {
 
                 // Emulate receiving a message
                 const getPostsSpy = vi.spyOn(postService, 'getPosts');
-                const markAsReadSpy = vi.spyOn(conversationService, 'markAsRead');
+                const markAsReadSpy = vi.spyOn(conversationApi, 'markAsRead');
                 mockReceiveObservable.next(mockPostDTO);
 
                 expect(markAsReadSpy).not.toHaveBeenCalled();
@@ -1666,7 +1664,7 @@ describe('CommunicationService', () => {
             // set currentPostContextFilter with search text
             communicationService.getFilteredPosts({ conversationIds: [mockPostDTO.post.conversation?.id], searchText: 'Search text' } as PostContextFilter);
 
-            vi.spyOn(conversationService, 'markAsRead').mockReturnValue(of());
+            vi.spyOn(conversationApi, 'markAsRead').mockReturnValue(of());
             // Emulate receiving a message matching the search text
             mockReceiveObservable.next(mockPostDTO);
             // Emulate receiving a message not matching the search text
@@ -2088,13 +2086,12 @@ describe('CommunicationService', () => {
         });
     });
 
-    it('should make PUT request to enable communication with messaging', () => {
-        communicationService.enable(1, true).subscribe((resp) => expect(resp).toEqual(of()));
-        httpMock.expectOne({ method: 'PUT', url: `api/communication/courses/1/enable?withMessaging=true` });
-    });
+    it('marks a message as unread with the course, conversation and message id', () => {
+        const markAsUnread = vi.spyOn(conversationApi, 'markMessageAsUnread').mockReturnValue(EMPTY);
+        communicationService.setCourse({ id: 5 });
 
-    it('should make PUT request to enable communication without messaging', () => {
-        communicationService.enable(1, false).subscribe((resp) => expect(resp).toEqual(of()));
-        httpMock.expectOne({ method: 'PUT', url: `api/communication/courses/1/enable?withMessaging=false` });
+        communicationService.markMessageAsUnread({ id: 7, conversation: { id: 42 } });
+
+        expect(markAsUnread).toHaveBeenCalledExactlyOnceWith(5, 42, 7);
     });
 });

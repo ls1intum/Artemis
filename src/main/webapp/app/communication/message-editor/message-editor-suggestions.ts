@@ -4,7 +4,7 @@ import { EmojiSearch } from '@ctrl/ngx-emoji-mart';
 import { EMOTICON_TO_EMOJI } from 'app/editor/monaco-editor/model/emoticon-emoji.util';
 import { CourseManagementService } from 'app/course/manage/services/course-management.service';
 import { ChannelApi } from 'app/openapi/api/channel-api';
-import { ConversationService } from 'app/communication/conversations/service/conversation.service';
+import { ConversationMentionApi } from 'app/openapi/api/conversation-mention-api';
 import { ExerciseService } from 'app/exercise/services/exercise.service';
 import { LectureService } from 'app/lecture/manage/services/lecture.service';
 import { ConversationDTO, ConversationType } from 'app/communication/shared/entities/conversation/conversation.model';
@@ -26,7 +26,7 @@ export class MessageEditorSuggestions {
     private readonly emojis = inject(EmojiSearch);
     private readonly members = inject(CourseManagementService);
     private readonly channels = inject(ChannelApi);
-    private readonly conversations = inject(ConversationService);
+    private readonly mentions = inject(ConversationMentionApi);
     private readonly exercises = inject(ExerciseService);
     private readonly lectures = inject(LectureService);
 
@@ -47,10 +47,10 @@ export class MessageEditorSuggestions {
                 .map((emoji) => ({ label: `${emoji.native} :${emoji.id}:`, kind: 'emoji', markdown: emoji.native! }));
         }
         if (trigger === '@') {
-            const response = await firstValueFrom(
-                conversation?.id ? this.conversations.searchMembersForUserMentions(courseId, conversation.id, query) : this.members.searchMembersForUserMentions(courseId, query),
-            );
-            const items: MessageSuggestion[] = (response.body ?? [])
+            const users = conversation?.id
+                ? await firstValueFrom(this.mentions.suggestMentionRecipients(courseId, conversation.id, query))
+                : ((await firstValueFrom(this.members.searchMembersForUserMentions(courseId, query))).body ?? []);
+            const items: MessageSuggestion[] = users
                 // The server validates the exact full name; stripping mention delimiters would invalidate the whole message.
                 .filter((user) => sanitizeStringForMarkdownEditor(user.name) === user.name)
                 .map((user) => ({

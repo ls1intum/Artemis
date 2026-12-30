@@ -11,8 +11,8 @@
 import type { ConversationUser } from './conversation-user';
 
 export interface GroupChat {
-    /** Kind of conversation: channel, groupChat or oneToOneChat. The server refuses a request without it. */
-    type: string;
+    /** Always groupChat. The server refuses a request without it. */
+    type: GroupChatTypeEnum;
     id?: number;
     creationDate?: string;
     /** Time of the last message, if one exists */
@@ -32,3 +32,11 @@ export interface GroupChat {
     name?: string;
     members?: Array<ConversationUser>;
 }
+
+export type GroupChatTypeEnum = 'groupChat';
+
+export const GroupChatTypeEnum = {
+    GroupChat: 'groupChat' as const,
+} as const;
+
+export const GroupChatTypeEnumValues = ['groupChat'] as const;

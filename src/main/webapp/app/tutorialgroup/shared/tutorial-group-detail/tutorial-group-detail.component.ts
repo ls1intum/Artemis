@@ -205,8 +205,8 @@ export class TutorialGroupDetailComponent {
         const tutorLogin = this.tutorialGroup().tutorLogin;
         if (courseId) {
             this.oneToOneChatService.create(courseId, tutorLogin).subscribe({
-                next: (response) => {
-                    const chatId = response.body?.id;
+                next: (chat) => {
+                    const chatId = chat.id;
                     if (chatId) {
                         void this.router.navigate(['/courses', courseId, 'communication'], { queryParams: { conversationId: chatId } });
                     } else {

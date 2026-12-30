@@ -12,11 +12,11 @@ import { ChannelDTO, isChannelDTO } from 'app/communication/shared/entities/conv
 import { isGroupChatDTO } from 'app/communication/shared/entities/conversation/group-chat.model';
 import { isOneToOneChatDTO } from 'app/communication/shared/entities/conversation/one-to-one-chat.model';
 import { ArtemisDatePipe } from 'app/foundation/pipes/artemis-date.pipe';
-import { HttpErrorResponse, HttpResponse } from '@angular/common/http';
+import { HttpErrorResponse } from '@angular/common/http';
 import { BehaviorSubject, of, throwError } from 'rxjs';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { ConversationInfoComponent } from 'app/communication/course-conversations-components/dialogs/conversation-detail-dialog/tabs/conversation-info/conversation-info.component';
-import { ConversationService } from 'app/communication/conversations/service/conversation.service';
+import { ConversationApi } from 'app/openapi/api/conversation-api';
 import { TranslateService, provideTranslateService } from '@ngx-translate/core';
 import { CourseNotificationSettingInfo, CourseNotificationSettingService } from 'app/notification/course-notification/course-notification-setting.service';
 import { MockRouter } from 'test/helpers/mocks/mock-router';
@@ -53,7 +53,7 @@ examples.forEach((activeConversation) => {
                     MockProvider(ChannelService),
                     MockProvider(GroupChatService),
                     MockProvider(AlertService),
-                    MockProvider(ConversationService),
+                    MockProvider(ConversationApi),
                     MockProvider(CourseNotificationSettingService),
                     { provide: TranslateService, useClass: MockTranslateService },
                     { provide: Router, useClass: MockRouter },
@@ -89,13 +89,13 @@ examples.forEach((activeConversation) => {
 
             const channelService = TestBed.inject(ChannelService);
             const groupChatService = TestBed.inject(GroupChatService);
-            const conversationService = TestBed.inject(ConversationService);
+            const conversationApi = TestBed.inject(ConversationApi);
             updateChannelSpy = vi.spyOn(channelService, 'update');
             updateChannelSpy.mockReturnValue(of(exampleUpdatedChannel));
             updateGroupChatSpy = vi.spyOn(groupChatService, 'update');
             updateGroupChatSpy.mockReturnValue(of(exampleUpdatedGroupChat));
-            updateIsMutedSpy = vi.spyOn(conversationService, 'updateIsMuted');
-            updateIsMutedSpy.mockReturnValue(of(new HttpResponse({ body: undefined })));
+            updateIsMutedSpy = vi.spyOn(conversationApi, 'updateIsMuted');
+            updateIsMutedSpy.mockReturnValue(of(undefined));
         });
 
         afterEach(() => {

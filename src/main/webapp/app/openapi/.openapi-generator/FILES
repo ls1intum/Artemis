@@ -42,6 +42,10 @@ api/competency-resources.ts
 api/complaint-api.ts
 api/complaint-resources.ts
 api/complaint-response-api.ts
+api/conversation-api.ts
+api/conversation-mention-api.ts
+api/conversation-mention-resources.ts
+api/conversation-resources.ts
 api/course-competency-api.ts
 api/course-competency-resources.ts
 api/course-learner-profile-api.ts
@@ -146,6 +150,7 @@ api/modeling-exercise-resources.ts
 api/modeling-submission-api.ts
 api/modeling-submission-resources.ts
 api/multipart.ts
+api/one-to-one-chat-api.ts
 api/online-unit-api.ts
 api/online-unit-resources.ts
 api/participant-score-api.ts
@@ -331,7 +336,9 @@ model/completion-status.ts
 model/consistency-check-response.ts
 model/consistency-issue-category.ts
 model/consistency-issue.ts
+model/conversation-member-search-filters.ts
 model/conversation-user.ts
+model/conversation.ts
 model/costs.ts
 model/course-browser-data.ts
 model/course-competency-progress.ts
@@ -783,6 +790,8 @@ model/new-post-course-notification.ts
 model/new-post-payload.ts
 model/notification-channel-option.ts
 model/nullable-course-notification.ts
+model/one-to-one-chat-creation.ts
+model/one-to-one-chat.ts
 model/online-course-configuration.ts
 model/online-course.ts
 model/online-resource.ts
@@ -959,6 +968,7 @@ model/relation-type.ts
 model/removed-from-channel-course-notification.ts
 model/removed-from-channel-payload.ts
 model/reseat-information.ts
+model/responsible-user.ts
 model/result-after-evaluation-with-submission.ts
 model/result-after-evaluation.ts
 model/result-for-conduction.ts
