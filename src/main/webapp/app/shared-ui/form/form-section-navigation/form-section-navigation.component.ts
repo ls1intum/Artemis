@@ -8,13 +8,13 @@ import { fromEvent, merge } from 'rxjs';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { getFormSectionIcon } from 'app/shared-ui/form/form-section-navigation/form-section-icons';
-import { getReadingPosition, scrollToFormSection } from 'app/shared-ui/form/form-section/form-section-scroll';
+import { VisibleRange, getVisibleRange, scrollToFormSection } from 'app/shared-ui/form/form-section/form-section-scroll';
 import { FormSectionStatus } from 'app/shared-ui/form/form-section/form-section-status';
 
 /**
- * The bar above a form that lists its sections, shows which of them are complete and scrolls to them. The line below each section fills
- * while the page scrolls through it. Where the titles do not fit side by side, the bar shows the icons only. The layout around it is
- * `form-page` in layout.css.
+ * The bar above a form that lists its sections, shows which of them are complete and scrolls to them. The line below each section shows
+ * which part of it is visible, or that it is complete. Where the titles do not fit side by side, the bar shows the icons only. The layout
+ * around it is `form-page` in layout.css.
  */
 @Component({
     selector: 'jhi-form-section-navigation',
@@ -35,14 +35,14 @@ export class FormSectionNavigationComponent {
     protected readonly faCircleExclamation = faCircleExclamation;
 
     protected readonly iconsOnly = signal(false);
-    /** Where the page is scrolled to: the index of the section and, after the decimal point, how much of it has passed. */
-    protected readonly position = signal(0);
-    /** The clicked section. It stays active although the page may end before the section reaches the top. */
-    private readonly pinnedTitle = signal<string | undefined>(undefined);
-    protected readonly activeIndex = computed(() => {
-        const pinnedIndex = this.sections().findIndex((section) => section.title === this.pinnedTitle());
-        return pinnedIndex >= 0 ? pinnedIndex : Math.min(Math.floor(this.position()), this.sections().length - 1);
+    protected readonly visibleRange = signal<VisibleRange>({ start: 0, end: 0 });
+    /** Whether each section is visible. Less than a hundredth of it does not count, because the browser can stop a fraction of a pixel beside it. */
+    protected readonly inView = computed(() => {
+        const { start, end } = this.visibleRange();
+        return this.sections().map((_, index) => Math.min(end, index + 1) - Math.max(start, index) > 0.01);
     });
+    /** The clicked section. It stays marked until the user scrolls on, because the page may end before the section reaches the top. */
+    protected readonly clickedTitle = signal<string | undefined>(undefined);
 
     /** Changes only when sections appear, disappear or move, not when the status of one changes, which can happen with every key. */
     private readonly titles = computed(() => this.sections().map((section) => section.title), {
@@ -53,7 +53,7 @@ export class FormSectionNavigationComponent {
     /** The scroll area of the page. */
     private content?: HTMLElement;
     private scrolling = false;
-    /** Whether the next scrolling leaves the clicked section. Until then it stays active, for example while the user fills in its fields. */
+    /** Whether the next scrolling leaves the clicked section. Until then it stays marked, for example while the user fills in its fields. */
     private released = false;
     /** Watches everything that decides about the layout: the bar, its titles, which change with the language, and the height of the sections. */
     private readonly resizeObserver = new ResizeObserver(() => this.updateLayout());
@@ -66,7 +66,7 @@ export class FormSectionNavigationComponent {
     }
 
     protected goTo(section: FormSectionStatus): void {
-        this.pinnedTitle.set(section.title);
+        this.clickedTitle.set(section.title);
         this.released = false;
         this.scrolling = false;
         scrollToFormSection(section.title);
@@ -84,9 +84,9 @@ export class FormSectionNavigationComponent {
             .subscribe(() => {
                 this.scrolling = true;
                 if (this.released) {
-                    this.pinnedTitle.set(undefined);
+                    this.clickedTitle.set(undefined);
                 }
-                this.updatePosition();
+                this.updateVisibleRange();
             });
         fromEvent(content, 'scrollend', passive)
             .pipe(takeUntilDestroyed(this.destroyRef))
@@ -98,8 +98,8 @@ export class FormSectionNavigationComponent {
     }
 
     private observeSections(titles: string[]): void {
-        if (!titles.includes(this.pinnedTitle() ?? '')) {
-            this.pinnedTitle.set(undefined);
+        if (!titles.includes(this.clickedTitle() ?? '')) {
+            this.clickedTitle.set(undefined);
         }
         const list = this.list().nativeElement;
         this.resizeObserver.disconnect();
@@ -123,14 +123,14 @@ export class FormSectionNavigationComponent {
         list.classList.remove('icons-only');
         this.iconsOnly.set(list.scrollWidth > list.clientWidth);
         list.classList.toggle('icons-only', this.iconsOnly());
-        this.updatePosition();
+        this.updateVisibleRange();
     }
 
-    private updatePosition(): void {
+    private updateVisibleRange(): void {
         if (this.content) {
             const contentTop = this.content.getBoundingClientRect().top - this.content.scrollTop;
             const sectionTops = this.findSections(this.titles()).map((section) => section.getBoundingClientRect().top - contentTop);
-            this.position.set(getReadingPosition(sectionTops, this.content));
+            this.visibleRange.set(getVisibleRange(sectionTops, this.content));
         }
     }
 

@@ -65,8 +65,9 @@ describe('FormSectionNavigationComponent', () => {
         fixture.detectChanges();
         content = fixture.nativeElement.querySelector('.page-scroll-layout__content');
         content.scrollTo = vi.fn();
-        Object.defineProperty(content, 'clientHeight', { value: VISIBLE_HEIGHT });
+        Object.defineProperty(content, 'clientHeight', { configurable: true, value: VISIBLE_HEIGHT });
         Object.defineProperty(content, 'scrollHeight', { configurable: true, get: () => content.children.length * SECTION_HEIGHT });
+        resize();
         await fixture.whenStable();
     });
 
@@ -80,11 +81,16 @@ describe('FormSectionNavigationComponent', () => {
         return Array.from(fixture.nativeElement.querySelectorAll(`[data-testid="${testId}"]`));
     };
     const bar = (): HTMLElement => fixture.nativeElement.querySelector('.form-section-list');
-    /** How much of the line below each section is filled, as the stylesheet calculates it. */
-    const filled = () => {
-        const position = Number(queryAll('form-section-link')[0].closest('ul')!.style.getPropertyValue('--position'));
-        return queryAll('form-section-link').map((link) => Math.min(Math.max(position - Number(link.closest('li')!.style.getPropertyValue('--index')), 0), 1));
+    /** Where the visible part of each section starts and ends in the line below it, from 0 to 1, as the stylesheet calculates it. */
+    const visibleParts = () => {
+        const property = (element: HTMLElement, name: string) => Number(element.style.getPropertyValue(name));
+        const clamp = (value: number) => Math.min(Math.max(value, 0), 1);
+        return queryAll('form-section-link').map((link) => {
+            const index = property(link.closest('li')!, '--index');
+            return [clamp(property(bar(), '--visible-start') - index), 1 - clamp(index + 1 - property(bar(), '--visible-end'))];
+        });
     };
+    const withClass = (name: string) => queryAll('form-section-link').flatMap((link, index) => (link.classList.contains(name) ? [index] : []));
     const current = () => queryAll('form-section-link').flatMap((link, index) => (link.getAttribute('aria-current') === 'true' ? [index] : []));
     const scrollContentTo = (top: number) => {
         content.scrollTop = top;
@@ -103,44 +109,56 @@ describe('FormSectionNavigationComponent', () => {
         expect(queryAll('form-section-link').map((link) => link.querySelectorAll('.form-section-link-status fa-icon').length)).toEqual([1, 1, 0, 1]);
     });
 
-    it('highlights the section that is being read', () => {
-        expect(current()).toEqual([0]);
-        scrollContentTo(SECTION_HEIGHT);
-        expect(current()).toEqual([1]);
+    it('has a green line below complete sections only', () => {
+        expect(withClass('complete')).toEqual([0, 3]);
+        fixture.componentInstance.sections.update((sections) => sections.map((section) => ({ ...section, valid: true })));
+        expect(withClass('complete')).toEqual([0, 1, 3]);
+    });
+
+    it('marks the visible part of every section, in step with the scroll position', () => {
+        expect(withClass('in-view')).toEqual([0, 1]);
+        expect(visibleParts().slice(0, 3)).toEqual([
+            [0, 1],
+            [0, 0.5],
+            [0, 0],
+        ]);
+        scrollContentTo(SECTION_HEIGHT * 0.75);
+        expect(withClass('in-view')).toEqual([0, 1, 2]);
+        expect(visibleParts().slice(0, 3)).toEqual([
+            [0.75, 1],
+            [0, 1],
+            [0, 0.25],
+        ]);
         scrollContentToEnd();
-        expect(current()).toEqual([3]);
+        expect(withClass('in-view')).toEqual([2, 3]);
+        expect(visibleParts().slice(1)).toEqual([
+            [1, 1],
+            [0.5, 1],
+            [0, 1],
+        ]);
     });
 
-    it('highlights the first section of a page that is too short to scroll', () => {
-        Object.defineProperty(content, 'scrollHeight', { value: VISIBLE_HEIGHT });
-        content.dispatchEvent(new Event('scroll'));
-        expect(current()).toEqual([0]);
-        expect(filled()).toEqual([0, 0, 0, 0]);
+    it('does not mark a section of which only a fraction of a pixel is visible', () => {
+        scrollContentTo(SECTION_HEIGHT - 0.5);
+        expect(withClass('in-view')).toEqual([1, 2]);
     });
 
-    it('fills the line of a section in step with the scroll position', () => {
-        expect(filled()).toEqual([0, 0, 0, 0]);
-        scrollContentTo(SECTION_HEIGHT / 4);
-        expect(filled()).toEqual([0.25, 0, 0, 0]);
-        scrollContentTo(SECTION_HEIGHT);
-        expect(filled()).toEqual([1, 0, 0, 0]);
-        // Near the end the lines fill faster, because the last sections cannot reach the top.
-        scrollContentTo(SECTION_HEIGHT * 1.5);
-        expect(filled()).toEqual([1, expect.closeTo(0.6), 0, 0]);
-        scrollContentToEnd();
-        expect(filled()).toEqual([1, 1, 1, 1]);
+    it('marks all sections of a page that is too short to scroll', () => {
+        Object.defineProperty(content, 'clientHeight', { value: 4 * SECTION_HEIGHT });
+        resize();
+        expect(withClass('in-view')).toEqual([0, 1, 2, 3]);
+        expect(current()).toEqual([]);
     });
 
-    it('fills the line again when the height of a section changes', () => {
-        scrollContentTo(SECTION_HEIGHT / 2);
-        expect(filled()[0]).toBe(0.5);
+    it('marks the visible sections again when the height of a section changes', () => {
         expect(observed).toEqual(expect.arrayContaining([bar(), content, document.getElementById('a')]));
         vi.mocked(Element.prototype.getBoundingClientRect).mockImplementation(function (this: Element) {
             return { top: this.id ? CONTENT_TOP + Array.from(content.children).indexOf(this) * 800 - content.scrollTop : CONTENT_TOP } as DOMRect;
         });
         Object.defineProperty(content, 'scrollHeight', { value: 3200 });
         resize();
-        expect(filled()[0]).toBe(0.25);
+        expect(withClass('in-view')).toEqual([0]);
+        expect(visibleParts()[0]).toEqual([0, 0.75]);
     });
 
     it('shows the icons only, with the titles as tooltips, while the titles do not fit', () => {
@@ -166,14 +184,17 @@ describe('FormSectionNavigationComponent', () => {
         expect(document.activeElement?.id).toBe('b');
     });
 
-    it('keeps a clicked section highlighted while the page scrolls to its end', () => {
+    it('keeps a clicked section highlighted until the user scrolls on', () => {
+        expect(current()).toEqual([]);
         queryAll('form-section-link')[2].click();
-        scrollContentToEnd(); // dispatches "scroll" with atEnd geometry
-        expect(queryAll('form-section-link')[2].getAttribute('aria-current')).toBe('true');
+        scrollContentToEnd();
+        expect(current()).toEqual([2]);
+        expect(withClass('active')).toEqual([2]);
         content.dispatchEvent(new Event('scrollend'));
         content.dispatchEvent(new Event('wheel', { bubbles: true }));
-        scrollContentToEnd();
-        expect(queryAll('form-section-link')[3].getAttribute('aria-current')).toBe('true');
+        scrollContentTo(SECTION_HEIGHT);
+        expect(current()).toEqual([]);
+        expect(withClass('active')).toEqual([]);
     });
 
     it('ignores input until the page has finished scrolling to the clicked section', () => {
@@ -192,7 +213,7 @@ describe('FormSectionNavigationComponent', () => {
         // No "scroll" and no "scrollend", because the page cannot scroll further.
         content.dispatchEvent(new Event('wheel', { bubbles: true }));
         scrollContentTo(0);
-        expect(current()).toEqual([0]);
+        expect(current()).toEqual([]);
     });
 
     it.each(['pointerdown', 'keydown'])('keeps the clicked section highlighted while it is edited after a %s', (input) => {
@@ -204,29 +225,31 @@ describe('FormSectionNavigationComponent', () => {
         expect(current()).toEqual([2]);
         expect(queryAll('form-section-link')[2].textContent).toContain('artemisApp.exercise.form.navigation.needsAttention');
         scrollContentToEnd();
-        expect(current()).toEqual([3]);
+        expect(current()).toEqual([]);
     });
 
     it('leaves the clicked section when something outside of the form scrolls the page, such as the footer', () => {
         queryAll('form-section-link')[0].click();
         document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }));
         scrollContentToEnd();
-        expect(current()).toEqual([3]);
+        expect(current()).toEqual([]);
     });
 
     it('follows sections that appear and disappear', () => {
-        scrollContentTo(SECTION_HEIGHT);
-        fixture.componentInstance.sections.update((sections) => sections.filter((section) => section.title !== 'b'));
+        expect(withClass('in-view')).toEqual([0, 1]);
+        fixture.componentInstance.sections.update((sections) => sections.slice(2));
         fixture.detectChanges();
-        expect(current()).toEqual([1]);
-        expect(queryAll('form-section-link')[0].textContent).toContain('a');
+        expect(withClass('in-view')).toEqual([0, 1]);
+        fixture.componentInstance.sections.update((sections) => sections.slice(1));
+        fixture.detectChanges();
+        expect(withClass('in-view')).toEqual([0]);
     });
 
     it('leaves a clicked section that disappears', () => {
         queryAll('form-section-link')[3].click();
         fixture.componentInstance.sections.update((sections) => sections.slice(0, 3));
         fixture.detectChanges();
-        expect(current()).toEqual([0]);
+        expect(current()).toEqual([]);
     });
 
     it('stops listening when it is destroyed', () => {

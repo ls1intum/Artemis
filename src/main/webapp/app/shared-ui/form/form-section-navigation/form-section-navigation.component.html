@@ -1,13 +1,15 @@
 <nav [attr.aria-label]="'artemisApp.exercise.form.navigation.label' | artemisTranslate">
-    <ul #list class="form-section-list" [style.--position]="position()">
+    <ul #list class="form-section-list" [style.--visible-start]="visibleRange().start" [style.--visible-end]="visibleRange().end">
         @for (section of sections(); track section.title; let index = $index) {
             <li [style.--index]="index">
                 <button
                     type="button"
                     class="form-section-link"
                     data-testid="form-section-link"
-                    [class.active]="index === activeIndex()"
-                    [attr.aria-current]="index === activeIndex() ? 'true' : undefined"
+                    [class.active]="section.title === clickedTitle()"
+                    [class.in-view]="inView()[index]"
+                    [class.complete]="section.valid && !section.empty"
+                    [attr.aria-current]="section.title === clickedTitle() ? 'true' : undefined"
                     [tumAetUiTooltip]="iconsOnly() ? (section.title | artemisTranslate) : undefined"
                     [tumAetUiTooltipDescribesHost]="false"
                     tumAetUiTooltipPlacement="bottom"
@@ -26,7 +28,7 @@
                             <span class="sr-only" jhiTranslate="artemisApp.exercise.form.navigation.complete"></span>
                         }
                     </span>
-                    <span class="form-section-link-progress" data-testid="form-section-progress"></span>
+                    <span class="form-section-link-line" data-testid="form-section-line"></span>
                 </button>
             </li>
         }

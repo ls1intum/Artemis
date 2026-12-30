@@ -30,7 +30,7 @@
     border: 0;
     border-radius: var(--tumaet-ui-radius-md);
     background: transparent;
-    color: var(--body-color);
+    color: var(--text-body-secondary);
     white-space: nowrap;
     cursor: pointer;
 }
@@ -39,7 +39,11 @@
     background: var(--raised-bg);
 }
 
-/* Not bold, because a wider title would move the lines of all sections while the user scrolls. */
+.form-section-link.in-view {
+    color: var(--body-color);
+}
+
+/* Not bold, because a wider title would move the other sections. */
 .form-section-link.active {
     color: var(--tumaet-ui-accent-color);
 }
@@ -60,27 +64,31 @@
     font-size: var(--text-sm);
 }
 
-/* The line below the section. How much of it is filled follows the scroll position without a transition. */
-.form-section-link-progress {
+/* The line below the section. Its blue part is the visible part of the section and follows the scroll position without a transition. */
+.form-section-link-line {
     position: absolute;
     inset: auto 10px 6px;
     height: 3px;
-    overflow: hidden;
     background: var(--border-color);
     border-radius: 2px;
 }
 
-.active .form-section-link-progress {
-    background: color-mix(in srgb, var(--primary) 30%, var(--module-bg));
-}
-
-.form-section-link-progress::before {
+.form-section-link-line::before {
     position: absolute;
     inset: 0;
-    background: var(--primary);
+    left: calc(100% * clamp(0, var(--visible-start) - var(--index), 1));
+    right: calc(100% * clamp(0, var(--index) + 1 - var(--visible-end), 1));
+    background: color-mix(in srgb, var(--primary) 50%, var(--border-color));
+    border-radius: inherit;
     content: '';
-    transform: scaleX(clamp(0, var(--position) - var(--index), 1));
-    transform-origin: left;
+}
+
+.complete .form-section-link-line {
+    background: var(--success);
+}
+
+.complete .form-section-link-line::before {
+    content: none;
 }
 
 .icons-only {
@@ -98,7 +106,7 @@
     padding-inline: 0 8px;
 }
 
-.icons-only .form-section-link-progress {
+.icons-only .form-section-link-line {
     inset-inline: 2px;
 }
 

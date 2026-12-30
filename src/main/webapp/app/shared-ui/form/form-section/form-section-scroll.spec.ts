@@ -4,7 +4,7 @@ import { TranslateService } from '@ngx-translate/core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 import { FormFoldComponent } from 'app/shared-ui/form/form-section/form-fold.component';
-import { getReadingPosition, scrollToFormField, scrollToFormSection } from 'app/shared-ui/form/form-section/form-section-scroll';
+import { getVisibleRange, scrollToFormField, scrollToFormSection } from 'app/shared-ui/form/form-section/form-section-scroll';
 
 @Component({
     template: `<div class="page-scroll-layout__content">
@@ -14,47 +14,33 @@ import { getReadingPosition, scrollToFormField, scrollToFormSection } from 'app/
 })
 class ClosedFoldComponent {}
 
-describe('getReadingPosition', () => {
+describe('getVisibleRange', () => {
     // Sections of 300, 700, 200, 300 and 500px, of which 800px are visible, so the page scrolls by up to 1200px.
     const tops = [0, 300, 1000, 1200, 1500];
     const page = { clientHeight: 800, scrollHeight: 2000 };
-    const positionAt = (scrollTop: number, sectionTops = tops) => getReadingPosition(sectionTops, { ...page, scrollTop });
 
-    it('counts the sections that passed the top and the part of the current one', () => {
-        expect(positionAt(0)).toBe(0);
-        expect(positionAt(150)).toBe(0.5);
-        expect(positionAt(300)).toBe(1);
+    it.each([
+        { scrollTop: 0, start: 0, end: 1 + 500 / 700 },
+        { scrollTop: 150, start: 0.5, end: 1 + 650 / 700 },
+        { scrollTop: 300, start: 1, end: 2.5 },
+        { scrollTop: 1200, start: 3, end: 5 },
+    ])('goes from $start to $end after scrolling by $scrollTop pixels', ({ scrollTop, start, end }) => {
+        const range = getVisibleRange(tops, { ...page, scrollTop });
+        expect(range.start).toBeCloseTo(start);
+        expect(range.end).toBeCloseTo(end);
     });
 
-    it('reads faster near the end, where the last sections cannot reach the top', () => {
-        // The third section starts at 1000px, but 1000px are left to read then with 200px to scroll, so it is read from 867px.
-        expect(positionAt(860)).toBeLessThan(2);
-        expect(positionAt(867)).toBeCloseTo(2, 1);
+    it('assigns what is above the first section to it', () => {
+        expect(getVisibleRange([100, 1600], { ...page, scrollTop: 400 })).toEqual({ start: 0.25, end: 0.75 });
     });
 
-    it('is through with all sections at the end of the page', () => expect(positionAt(1200)).toBe(5));
-
-    it('starts a section although the browser stops a fraction of a pixel before it', () => expect(positionAt(299.5)).toBe(1));
-
-    it('assigns what is above the first section to it', () => expect(positionAt(150, [100, 300])).toBe(0.5));
-
-    it('reads the sections one after another without a jump, also those that cannot reach the top', () => {
-        const positions = Array.from({ length: 1201 }, (_, scrollTop) => positionAt(scrollTop));
-        const steps = positions.slice(1).map((position, index) => position - positions[index]);
-        expect(Math.min(...steps)).toBeGreaterThanOrEqual(0);
-        // The shortest section has 200px and is read three times as fast at most. One pixel is the tolerance at its start.
-        expect(Math.max(...steps)).toBeLessThan((3 / 200) * 2.1);
+    it('stays in the page while Safari scrolls beyond its ends', () => {
+        expect(getVisibleRange(tops, { ...page, scrollTop: -50 }).start).toBe(0);
+        expect(getVisibleRange(tops, { ...page, scrollTop: 1250 }).end).toBe(5);
     });
 
-    it('spreads the sections evenly over a page that scrolls only a little', () => {
-        expect(getReadingPosition([0, 500], { clientHeight: 900, scrollHeight: 1000, scrollTop: 50 })).toBe(1);
-    });
-
-    it('is at the start of a page that is too short to scroll or has no sections', () => {
-        expect(getReadingPosition([0, 200], { clientHeight: 800, scrollHeight: 800, scrollTop: 0 })).toBe(0);
-        expect(positionAt(100, [])).toBe(0);
-        // Here the tolerance of one pixel is as long as the whole way to scroll.
-        expect(getReadingPosition([0, 300], { clientHeight: 999, scrollHeight: 1000, scrollTop: 0 })).toBe(0);
+    it('covers all sections of a page that is too short to scroll', () => {
+        expect(getVisibleRange([0, 200], { clientHeight: 800, scrollHeight: 800, scrollTop: 0 })).toEqual({ start: 0, end: 2 });
     });
 });
 

@@ -95,34 +95,28 @@ function focusInTheMiddle(field: HTMLElement, focus: (field: HTMLElement) => voi
     scrollContainer.scrollTo({ top: Math.max(0, topInContent - (container.height - height) / 2), behavior: getScrollBehavior() });
 }
 
-/** How many times faster than the page scrolls it is read near its end, see {@link getReadingPosition}. A page that scrolls only a little needs more. */
-const READING_SPEED_NEAR_END = 3;
+/** The part of a form that is visible. Each end is the index of a section plus how much of this section lies above it. */
+export type VisibleRange = { start: number; end: number };
 
 /**
- * Finds out how far a form is read: a section starts when it reaches the top of the scroll area and is read when the next one gets there.
- * The last sections never get there, because the page ends before. So towards the end the reading speeds up just enough to be through with
- * all of them when the page is.
+ * Finds out which part of a form is visible. A section ends where the next one starts, the last one with the page.
  * @param sectionTops the positions of the sections in the scrolled content, in the order of the page
  * @param content the scroll area
- * @returns the index of the section that is being read plus the part of it that is read; the number of sections at the end of the page
  */
-export function getReadingPosition(
+export function getVisibleRange(
     sectionTops: readonly number[],
     { scrollTop, clientHeight, scrollHeight }: Pick<Element, 'scrollTop' | 'clientHeight' | 'scrollHeight'>,
-): number {
-    const end = scrollHeight - clientHeight;
-    // A page that is too short to scroll is at its start.
-    if (end < 1 || scrollTop <= 0 || !sectionTops.length) {
-        return 0;
-    }
-    const speed = Math.max(READING_SPEED_NEAR_END, scrollHeight / end);
-    // What is above the first section belongs to it.
-    const stops = [0, ...sectionTops.slice(1), scrollHeight].map((top) => Math.min(top, end - (scrollHeight - top) / speed));
-    // The browser can stop a fraction of a pixel short of the start of a section.
-    const next = stops.findIndex((stop, index) => index > 0 && scrollTop < stop - 1);
-    if (next < 0) {
-        return sectionTops.length;
-    }
-    const start = stops[next - 1];
-    return next - 1 + Math.max(0, scrollTop - start) / (stops[next] - start);
+): VisibleRange {
+    const positionAt = (offset: number) => {
+        // What is above the first section belongs to it.
+        const index = Math.max(
+            0,
+            sectionTops.findLastIndex((top) => top <= offset),
+        );
+        const start = index ? sectionTops[index] : 0;
+        const end = sectionTops[index + 1] ?? scrollHeight;
+        // Safari scrolls a little beyond both ends of the page.
+        return end > start ? index + Math.min(1, Math.max(0, offset - start) / (end - start)) : index;
+    };
+    return { start: positionAt(scrollTop), end: positionAt(scrollTop + clientHeight) };
 }

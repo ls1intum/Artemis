@@ -37,13 +37,14 @@ export class ExerciseFormPage {
         return this.page.getByTestId('form-section-link').filter({ has: this.page.getByText(name, { exact: true }) });
     }
 
-    /** How much of the line below a section is filled, from 0 to 1, measured on the pseudo element that the stylesheet draws. */
-    async getFilledPart(name: string): Promise<number> {
+    /** Where the visible part of a section starts and ends in the line below its title, from 0 to 1, measured on the pseudo element that the stylesheet draws. */
+    async getVisiblePart(name: string): Promise<{ start: number; end: number }> {
         return this.getSectionLink(name)
-            .getByTestId('form-section-progress')
+            .getByTestId('form-section-line')
             .evaluate((line) => {
-                const { width, transform } = getComputedStyle(line, '::before');
-                return (parseFloat(width) * new DOMMatrix(transform).a) / line.clientWidth;
+                const style = getComputedStyle(line, '::before');
+                const [left, width, right] = [style.left, style.width, style.right].map(parseFloat);
+                return { start: left / (left + width + right), end: (left + width) / (left + width + right) };
             });
     }
 

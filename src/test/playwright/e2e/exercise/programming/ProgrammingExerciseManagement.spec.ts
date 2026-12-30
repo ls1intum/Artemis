@@ -102,13 +102,14 @@ test.describe('Programming Exercise Management', { tag: '@fast' }, () => {
             await exerciseForm.expectSectionInView('General');
             await expect(exerciseForm.getSectionHeading('Grading')).not.toBeInViewport();
 
-            // The line below a section fills while the page scrolls through it.
-            await expect.poll(() => exerciseForm.getFilledPart('General')).toBe(0);
+            // The line below a section shows which part of it is visible.
+            await expect.poll(() => exerciseForm.getVisiblePart('General')).toEqual({ start: 0, end: 1 });
+            expect(await exerciseForm.getVisiblePart('Grading')).toEqual({ start: 0, end: 0 });
             await exerciseForm.getSectionHeading('General').hover();
             await page.mouse.wheel(0, 100);
-            await expect.poll(() => exerciseForm.getFilledPart('General')).toBeGreaterThan(0.1);
-            expect(await exerciseForm.getFilledPart('General')).toBeLessThan(0.9);
-            expect(await exerciseForm.getFilledPart('Problem statement')).toBe(0);
+            await expect.poll(async () => (await exerciseForm.getVisiblePart('General')).start).toBeGreaterThan(0.1);
+            expect(await exerciseForm.getVisiblePart('General')).toEqual({ start: expect.any(Number), end: 1 });
+            expect((await exerciseForm.getVisiblePart('General')).start).toBeLessThan(0.9);
         });
     });
 
