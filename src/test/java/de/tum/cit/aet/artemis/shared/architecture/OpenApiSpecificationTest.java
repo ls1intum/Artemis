@@ -191,7 +191,7 @@ class OpenApiSpecificationTest {
     }
 
     /**
-     * Other endpoints of the exercise module are not described yet, so a path pattern that matches too much shows up here.
+     * The version history of exercises is not described yet, so a path pattern that matches too much shows up here.
      */
     @Test
     void applicationSpecificationExposesOnlyTheDescribedExerciseOperations() {
@@ -226,7 +226,14 @@ class OpenApiSpecificationTest {
                 "put /api/exercise/courses/{courseId}/exercises/{exerciseId}/variant-group", "get /api/exercise/courses/{courseId}/charts/exercise-scores",
                 "get /api/exercise/courses/{courseId}/charts/peer-comparison", "get /api/exercise/programming-exercises/{programmingExerciseId}/consistency-check",
                 "get /api/exercise/exercises/{exerciseId}/problem-statement", "post /api/exercise/exercises/{exerciseId}/problem-statement/preview",
-                "post /api/exercise/problem-statement/render");
+                "post /api/exercise/problem-statement/render", "get /api/exercise/admin/exercises/upcoming", "get /api/exercise/courses/{courseId}/exercise-titles",
+                "get /api/exercise/courses/{courseId}/exercise-titles/for-staff", "get /api/exercise/exercises/{exerciseId}", "get /api/exercise/exercises/{exerciseId}/for-staff",
+                "get /api/exercise/exercises/{exerciseId}/for-exam-assessment", "get /api/exercise/exercises/{exerciseId}/for-exam-management",
+                "get /api/exercise/exercises/{exerciseId}/example-solution", "get /api/exercise/exercises/{exerciseId}/for-assessment-dashboard",
+                "get /api/exercise/exercises/{exerciseId}/title", "get /api/exercise/exercises/{exerciseId}/deletion-summary",
+                "get /api/exercise/exercises/{exerciseId}/deletion-progress", "get /api/exercise/exercises/{exerciseId}/stats-for-assessment-dashboard",
+                "get /api/exercise/exercises/{exerciseId}/details", "get /api/exercise/exercises/{exerciseId}/latest-due-date", "delete /api/exercise/exercises/{exerciseId}/reset",
+                "put /api/exercise/exercises/{exerciseId}/toggle-second-correction");
     }
 
     /**
