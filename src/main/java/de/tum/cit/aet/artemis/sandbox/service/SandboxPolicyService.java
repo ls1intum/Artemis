@@ -15,6 +15,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.function.Function;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
 import org.eclipse.jgit.errors.IncorrectObjectTypeException;
@@ -144,13 +145,88 @@ public class SandboxPolicyService {
         return readTestRepository(exercise, (repository, commit) -> {
             // Like the save, so the review never shows a change that the save refuses.
             if (change.baseCommitHash() != null) {
-                requireUnchangedSince(change.baseCommitHash(), commit);
+                requireUnchangedSince(change.baseCommitHash(), commit, SandboxPolicyService::policiesChanged);
             }
-            return previewAt(repository, commit, change, exercise.getProjectType());
+            return previewAt(repository, commit, change, false, exercise.getProjectType());
         });
     }
 
-    private SandboxPolicyPreviewDTO previewAt(Repository repository, RevCommit commit, SandboxPolicyChangeDTO change, @Nullable ProjectType projectType) throws IOException {
+    /**
+     * Renders a change like {@link #preview(ProgrammingExercise, SandboxPolicyChangeDTO)}, but only while the commit the change is based on is still the head
+     * commit of the tests repository. A suggested change is made for everything that commit holds, e.g. for what its tests do, so it is not shown for
+     * another one. Unlike the preview of the editor, it refuses invalid test case assignments as the save does, so that it never shows less than a save writes.
+     *
+     * @param exercise the programming exercise
+     * @param change   the changes, with the commit they were made for
+     * @return the files before and after the change, and whether the pinned version accepts the policies
+     * @throws ConflictException        if the tests repository has another head commit
+     * @throws BadRequestAlertException if a test case assignment of the change is invalid, e.g. names a test that does not exist
+     */
+    public SandboxPolicyPreviewDTO previewAtUnchangedHead(ProgrammingExercise exercise, SandboxPolicyChangeDTO change) {
+        validateJavaExercise(exercise);
+        PolicyChangeRules.requireValidChange(change);
+        return readTestRepository(exercise, (repository, commit) -> {
+            if (!commit.name().equals(change.baseCommitHash())) {
+                throw repositoryChanged();
+            }
+            return previewAt(repository, commit, change, true, exercise.getProjectType());
+        });
+    }
+
+    /**
+     * Renders a change like {@link #preview(ProgrammingExercise, SandboxPolicyChangeDTO)}, but against the commit the change is based on instead of the head
+     * commit, so that a change built from a snapshot is checked against that snapshot even if someone pushed since.
+     *
+     * @param exercise the programming exercise
+     * @param change   the changes, with the commit they are based on
+     * @return the files before and after the change, and whether the version pinned in that commit accepts the policies
+     * @throws ConflictException if the tests repository has no such commit
+     */
+    public SandboxPolicyPreviewDTO previewAtBaseCommit(ProgrammingExercise exercise, SandboxPolicyChangeDTO change) {
+        validateJavaExercise(exercise);
+        PolicyChangeRules.requireValidChange(change);
+        return readTestRepository(exercise,
+                (repository, _) -> previewAt(repository, requireCommit(repository, String.valueOf(change.baseCommitHash())), change, false, exercise.getProjectType()));
+    }
+
+    /**
+     * What a commit of the tests repository holds for the sandbox, read at once, so that its parts never mix two states.
+     *
+     * @param status             whether the sandbox is active and configured in the commit
+     * @param policies           the policies as the editor shows them, with the hash of the commit
+     * @param structure          the test classes with their test cases
+     * @param javaSources        the Java sources, by their path
+     * @param buildFiles         the build files at the root of the repository
+     * @param tooLargeBuildFiles the build files that are not read because they are too large
+     * @param takenPaths         the paths of all files and directories of the commit
+     */
+    public record Snapshot(SandboxStatus status, SandboxPoliciesDTO policies, SandboxTestStructureDTO structure, Map<String, String> javaSources, BuildFiles buildFiles,
+            Set<String> tooLargeBuildFiles, Set<String> takenPaths) {
+    }
+
+    /**
+     * Reads the head commit of the tests repository for a policy suggestion.
+     *
+     * @param exercise the programming exercise
+     * @return the policies, the test cases and the files of the head commit
+     */
+    public Snapshot getSnapshot(ProgrammingExercise exercise) {
+        validateJavaExercise(exercise);
+        return readTestRepository(exercise, (repository, commit) -> {
+            RevTree tree = commit.getTree();
+            Map<String, String> javaSources = TestRepositoryCommitFiles.javaSources(repository, tree);
+            return new Snapshot(TestRepositoryCommitFiles.evaluate(repository, tree).status(), policiesAt(repository, commit, exercise.getPackageName(), exercise.getProjectType()),
+                    PolicyAssignments.testStructure(javaSources), javaSources, TestRepositoryCommitFiles.buildFiles(repository, tree),
+                    TestRepositoryCommitFiles.tooLargeBuildFiles(repository, tree), TestRepositoryCommitFiles.takenPaths(repository, tree));
+        });
+    }
+
+    /**
+     * @param strictAssignments whether invalid test case assignments refuse the preview, as they refuse the save; otherwise the preview shows no rewritten
+     *                              test class for them
+     */
+    private SandboxPolicyPreviewDTO previewAt(Repository repository, RevCommit commit, SandboxPolicyChangeDTO change, boolean strictAssignments, @Nullable ProjectType projectType)
+            throws IOException {
         RevTree tree = commit.getTree();
         @Nullable
         String frameworkVersion = TestRepositoryCommitFiles.aresVersion(repository, tree).orElse(null);
@@ -174,10 +250,25 @@ public class SandboxPolicyService {
             previewOfRemovedPolicy(repository, tree, PolicyChangeRules.requireValidPolicyPath(removedPath), existingPaths).ifPresent(files::add);
         }
         List<VersionCheck> checks = files.stream().filter(file -> file.after() != null).map(file -> checkAgainstVersion(file.path(), file.after(), frameworkVersion)).toList();
-        RewrittenTestClasses rewritten = rewrittenTestClasses(repository, commit, change, configured, existingPaths);
-        files.addAll(rewritten.files());
+        @Nullable
+        String assignmentProblem = null;
+        if (strictAssignments) {
+            // Every invalid assignment is refused, and, as by the ordinary preview and the commit, a policy that no test would use, also if no test class
+            // needs a rewrite.
+            Map<String, String> javaSources = TestRepositoryCommitFiles.javaSources(repository, tree);
+            List<SandboxPolicyPreviewDTO.FileDTO> rewritten = PolicyChanges.rewrittenTestClasses(javaSources, change);
+            if (configured) {
+                PolicyChanges.requireUsedPolicies(javaSources, rewritten, change, existingPaths);
+            }
+            files.addAll(rewritten);
+        }
+        else {
+            RewrittenTestClasses rewritten = rewrittenTestClasses(repository, commit, change, configured, existingPaths);
+            files.addAll(rewritten.files());
+            assignmentProblem = rewritten.problem();
+        }
         VersionCheck combined = combined(checks);
-        return new SandboxPolicyPreviewDTO(files, frameworkVersion, combined.verdict(), combined.problems(), rewritten.problem());
+        return new SandboxPolicyPreviewDTO(files, frameworkVersion, combined.verdict(), combined.problems(), assignmentProblem);
     }
 
     /**
@@ -282,6 +373,31 @@ public class SandboxPolicyService {
      * @return the policies and the sandbox configuration after the commit
      */
     public SandboxPolicySaveResultDTO save(ProgrammingExercise exercise, SandboxPolicyChangeDTO change, User user) {
+        requireSavable(exercise, change);
+        SandboxConfigurationDTO configuration = testRepositoryService.changeTestRepository(exercise, user, commitMessage(change.commitMessage()), POLICY_ACTION,
+                repository -> applyChange(repository, change, exercise.getProjectType(), SandboxPolicyService::policiesChanged));
+        logSave(exercise, change, user);
+        return new SandboxPolicySaveResultDTO(getPolicies(exercise), configuration);
+    }
+
+    /**
+     * Saves a suggested change like {@link #save(ProgrammingExercise, SandboxPolicyChangeDTO, User)}.
+     *
+     * @param exercise the programming exercise
+     * @param change   the changes, with the commit they were made for
+     * @param user     the acting user, who authors the commit
+     * @return the hash of the commit that holds the change; the commit it was made for if the files held it already
+     * @throws ConflictException if the tests repository has another head commit than the one the change was made for
+     */
+    public String saveAtUnchangedHead(ProgrammingExercise exercise, SandboxPolicyChangeDTO change, User user) {
+        requireSavable(exercise, change);
+        String commit = testRepositoryService.commitToTestRepository(exercise, user, commitMessage(change.commitMessage()), POLICY_ACTION,
+                repository -> applyChange(repository, change, exercise.getProjectType(), SandboxPolicyService::repositoryChanged));
+        logSave(exercise, change, user);
+        return commit;
+    }
+
+    private static void requireSavable(ProgrammingExercise exercise, SandboxPolicyChangeDTO change) {
         validateJavaExercise(exercise);
         PolicyChangeRules.requireValidChange(change);
         if (change.policies().isEmpty() && change.removedPolicyPaths().isEmpty()) {
@@ -290,32 +406,44 @@ public class SandboxPolicyService {
         if (change.baseCommitHash() == null) {
             throw new BadRequestAlertException("The change does not name the commit the policies were loaded from.", ENTITY_NAME, "sandboxPolicyNoBaseCommit");
         }
-        SandboxConfigurationDTO configuration = testRepositoryService.changeTestRepository(exercise, user, commitMessage(change.commitMessage()), POLICY_ACTION,
-                repository -> applyChange(repository, change, exercise.getProjectType()));
+    }
+
+    private static void logSave(ProgrammingExercise exercise, SandboxPolicyChangeDTO change, User user) {
         log.info("User {} changed the security policies {} and removed {} of programming exercise {}", user.getLogin(),
                 change.policies().stream().map(policy -> policy.document().policyPath()).toList(), change.removedPolicyPaths(), exercise.getId());
-        return new SandboxPolicySaveResultDTO(getPolicies(exercise), configuration);
     }
 
     /**
      * Refuses a change if the tests repository changed since the editor loaded the policies, because the change rewrites the policy files and the annotations
      * from the state it was loaded with.
      */
-    private static void requireUnchangedSince(String baseCommitHash, @Nullable ObjectId head) {
+    private static void requireUnchangedSince(String baseCommitHash, @Nullable ObjectId head, Supplier<ConflictException> refusal) {
         if (head == null || !head.name().equals(baseCommitHash)) {
-            throw new ConflictException("The tests repository changed after the editor loaded the security policies. Reload them and try again.", ENTITY_NAME,
-                    "sandboxPolicyChanged");
+            throw refusal.get();
         }
+    }
+
+    private static ConflictException policiesChanged() {
+        return new ConflictException("The tests repository changed after the editor loaded the security policies. Reload them and try again.", ENTITY_NAME, "sandboxPolicyChanged");
+    }
+
+    /**
+     * @return the refusal of a suggested change that was made for another commit than the head commit of the tests repository
+     */
+    private static ConflictException repositoryChanged() {
+        return new ConflictException("The tests repository changed after this change was made for it. Suggest the policies again.", ENTITY_NAME, "sandboxRepositoryChanged");
     }
 
     /**
      * Applies a change to the checkout: checks that the tests repository did not change since the editor loaded them, writes, renames and deletes the policy files and
      * rewrites the {@code @Policy} annotations of the test classes whose assignment changes.
+     *
+     * @param refusal the refusal if the tests repository changed
      */
-    private void applyChange(Repository repository, SandboxPolicyChangeDTO change, @Nullable ProjectType projectType) {
+    private void applyChange(Repository repository, SandboxPolicyChangeDTO change, @Nullable ProjectType projectType, Supplier<ConflictException> refusal) {
         Path root = repository.getLocalPath();
         try {
-            requireUnchangedSince(change.baseCommitHash(), repository.resolve(Constants.HEAD));
+            requireUnchangedSince(change.baseCommitHash(), repository.resolve(Constants.HEAD), refusal);
         }
         catch (IOException e) {
             throw new UncheckedIOException(e);

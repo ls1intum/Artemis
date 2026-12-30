@@ -922,8 +922,10 @@ class SandboxPolicyServiceTest {
                 .satisfies(exception -> assertThat(exception.getErrorKey()).isEqualTo("sandboxPolicyUnused"));
         assertThat(pushedHead()).isEqualTo(loaded.baseCommitHash());
         assertThat(readPushed("StressTests.yaml")).isEmpty();
-        // The review refuses it alike, before the instructor confirms the save.
+        // The review refuses it alike, before the instructor confirms the save, also the strict one of a suggestion, although no test class needs a rewrite.
         assertThatExceptionOfType(BadRequestAlertException.class).isThrownBy(() -> policyService.preview(exercise(), change(loaded, added(unused, List.of()))))
+                .satisfies(exception -> assertThat(exception.getErrorKey()).isEqualTo("sandboxPolicyUnused"));
+        assertThatExceptionOfType(BadRequestAlertException.class).isThrownBy(() -> policyService.previewAtUnchangedHead(exercise(), change(loaded, added(unused, List.of()))))
                 .satisfies(exception -> assertThat(exception.getErrorKey()).isEqualTo("sandboxPolicyUnused"));
     }
 
@@ -982,6 +984,17 @@ class SandboxPolicyServiceTest {
 
         policyService.save(exercise(), change(loaded, edited(loadedPolicy(loaded), List.of("de.example.SortingTest#testMergeSort", "de.example.StressTest"))), user);
         assertThat(policyService.getPolicies(exercise()).policies().getFirst().assignedTests()).containsExactly("de.example.SortingTest#testMergeSort", "de.example.StressTest");
+    }
+
+    @Test
+    void aSuggestedChangeThatWritesNothingNewAnswersWithTheCommitItWasMadeForAlthoughSomeonePushedSince() throws Exception {
+        SandboxPoliciesDTO loaded = policyService.getPolicies(exercise());
+        SandboxPolicyChangeDTO unchanged = change(loaded, edited(loadedPolicy(loaded), loaded.policies().getFirst().assignedTests()));
+        // Someone pushes after the change was checked against the commit it was made for, but before the save reads its commit back.
+        afterNextCheckout = () -> pushToTests("README.md", "Edited in the online editor");
+
+        assertThat(policyService.saveAtUnchangedHead(exercise(), unchanged, user)).isEqualTo(loaded.baseCommitHash());
+        assertThat(pushedHead()).isNotEqualTo(loaded.baseCommitHash());
     }
 
     @Test

@@ -3,6 +3,7 @@ package de.tum.cit.aet.artemis.sandbox.util;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -64,6 +65,28 @@ public final class TestRepositoryCommitFiles {
     }
 
     /**
+     * Names the build files at the root of a commit that {@link #buildFiles} counts as missing although they are files, because they are larger than
+     * {@link TestRepositoryFiles#MAX_SOURCE_SIZE}.
+     *
+     * @param repository the exercise-tests repository
+     * @param tree       the tree of the commit
+     * @return the paths of those build files
+     * @throws IOException if the tree cannot be read
+     */
+    public static Set<String> tooLargeBuildFiles(Repository repository, RevTree tree) throws IOException {
+        Set<String> tooLarge = new TreeSet<>();
+        for (String path : List.of(GRADLE_BUILD_FILE, MAVEN_BUILD_FILE)) {
+            try (TreeWalk treeWalk = TreeWalk.forPath(repository, path, tree)) {
+                if (treeWalk != null && (treeWalk.getRawMode(0) & FileMode.TYPE_MASK) == FileMode.TYPE_FILE
+                        && repository.open(treeWalk.getObjectId(0)).getSize() > TestRepositoryFiles.MAX_SOURCE_SIZE) {
+                    tooLarge.add(path);
+                }
+            }
+        }
+        return tooLarge;
+    }
+
+    /**
      * Applies {@link TestRepositoryFiles#evaluate(Map, Function, BuildFiles)}
      * to a commit of the repository. Like the scan of a checkout, it only considers regular files, never symbolic links, and selects the Java sources with
      * {@link TestRepositoryFiles#isJavaSourcePath}, so build output is skipped in the same way.
@@ -84,7 +107,7 @@ public final class TestRepositoryCommitFiles {
      * @param read      the content of each source within {@link TestRepositoryFiles#MAX_SOURCE_SIZE}, by its path in the repository
      * @param oversized the paths of the sources above it, which were not loaded
      */
-    private record JavaSources(Map<String, String> read, Set<String> oversized) {
+    public record JavaSources(Map<String, String> read, Set<String> oversized) {
     }
 
     /**
@@ -100,7 +123,15 @@ public final class TestRepositoryCommitFiles {
         return readJavaSources(repository, tree).read();
     }
 
-    private static JavaSources readJavaSources(Repository repository, RevTree tree) throws IOException {
+    /**
+     * Reads the Java sources of a commit like {@link #javaSources}, and names the ones that were left out because they are too large.
+     *
+     * @param repository the exercise-tests repository
+     * @param tree       the tree of the commit
+     * @return the content of each Java source within the limit and the paths of the ones above it
+     * @throws IOException if a file of the commit cannot be read
+     */
+    public static JavaSources readJavaSources(Repository repository, RevTree tree) throws IOException {
         Map<String, ObjectId> files = new TreeMap<>();
         try (TreeWalk treeWalk = new TreeWalk(repository)) {
             treeWalk.addTree(tree);
@@ -126,6 +157,28 @@ public final class TestRepositoryCommitFiles {
             }
         }
         return new JavaSources(javaSources, oversized);
+    }
+
+    /**
+     * Lists the paths a commit has taken, to find one for a new file. The directories count, because a file cannot have the path of a directory either.
+     *
+     * @param repository the exercise-tests repository
+     * @param tree       the tree of the commit
+     * @return the path of every file, directory, symbolic link and submodule of the commit
+     * @throws IOException if the tree cannot be read
+     */
+    public static Set<String> takenPaths(Repository repository, RevTree tree) throws IOException {
+        Set<String> paths = new TreeSet<>();
+        try (TreeWalk treeWalk = new TreeWalk(repository)) {
+            treeWalk.addTree(tree);
+            while (treeWalk.next()) {
+                paths.add(treeWalk.getPathString());
+                if (treeWalk.isSubtree()) {
+                    treeWalk.enterSubtree();
+                }
+            }
+        }
+        return paths;
     }
 
     /**

@@ -166,6 +166,31 @@ public class SandboxTestRepositoryService {
      *                                      refused until the end date of the course is extended
      */
     public SandboxConfigurationDTO changeTestRepository(ProgrammingExercise exercise, User user, String commitMessage, String action, Consumer<Repository> change) {
+        return change(exercise, user, commitMessage, action, change, repository -> configurationAfter(exercise, repository, configurationService.repositoryBranch(exercise)));
+    }
+
+    /**
+     * Like {@link #changeTestRepository(ProgrammingExercise, User, String, String, Consumer)}, but names the commit instead of reading the configuration.
+     *
+     * @param exercise      the programming exercise
+     * @param user          the acting user, who authors the commit
+     * @param commitMessage the message of the commit
+     * @param action        what the change does, recorded in the commit
+     * @param change        changes the files of the checkout
+     * @return the hash of the commit of the change, or of the commit the checkout started from if the change wrote nothing new
+     */
+    public String commitToTestRepository(ProgrammingExercise exercise, User user, String commitMessage, String action, Consumer<Repository> change) {
+        return change(exercise, user, commitMessage, action, change, gitService::getLocalHeadHash);
+    }
+
+    /** Reads what the caller needs from the checkout once the change is pushed. */
+    @FunctionalInterface
+    private interface CheckoutReader<T> {
+
+        T read(Repository repository) throws IOException;
+    }
+
+    private <T> T change(ProgrammingExercise exercise, User user, String commitMessage, String action, Consumer<Repository> change, CheckoutReader<T> afterChange) {
         Course course = exercise.getCourseViaExerciseGroupOrCourseMember();
         if (course != null && ExerciseDateService.isCourseEnded(course.getEndDate())) {
             throw new AccessForbiddenException("The course has ended. Extend the course end date to change the sandbox of this exercise.");
@@ -191,7 +216,7 @@ public class SandboxTestRepositoryService {
             else if (checkedOutHead != null) {
                 resumeProcessing(exercise, user, branch);
             }
-            return configurationAfter(exercise, repository, branch);
+            return afterChange.read(repository);
         }
         catch (GitAPIException | IOException | UncheckedIOException e) {
             // Writing a file of the checkout throws UncheckedIOException; like a failed push, it leaves nothing pushed.

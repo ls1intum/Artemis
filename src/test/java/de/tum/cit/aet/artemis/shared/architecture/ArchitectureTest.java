@@ -955,7 +955,7 @@ class ArchitectureTest extends AbstractArchitectureTest {
                 "ProgrammingExerciseDeletionResourceMutationGuardTest", "ProgrammingExerciseBuildConfigResourceMutationGuardTest", "ProgrammingExercisePartialUpdateResourceTest",
                 "ProgrammingExerciseTestCaseResourceTest", "ProgrammingExerciseUpdateResourceTest", "RepositoryResourceMutationGuardTest",
                 "StaticCodeAnalysisResourceMutationGuardTest", "SubmissionPolicyResourceMutationGuardTest", "AdminHyperionLiveSaveRecoveryTest",
-                "ProgrammingGradingLiveSaveCoordinationTest", "StudentExamConductionResourceTest" };
+                "ProgrammingGradingLiveSaveCoordinationTest", "StudentExamConductionResourceTest", "SandboxPolicySuggestionResourceTest" };
         final var classes = classesAndNestedExcept(classesExcept(allClasses, exceptions), resourceBehaviourTests);
         classes().should(IMPORT_RESTCONTROLLER).check(classes);
     }
