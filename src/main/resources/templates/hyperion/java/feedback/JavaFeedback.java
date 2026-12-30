@@ -185,15 +185,14 @@ class JavaFeedback {
     private static URLClassLoader testLoader(ClassLoader parent, URL resources) throws Exception {
         URL main = MAIN.toUri().toURL();
         URL tests = TEST.toUri().toURL();
-        if (!Files.isDirectory(Path.of("assignment/src"))) {
-            return new URLClassLoader(new URL[] { main, tests, resources }, parent);
-        }
-        // StructuralTestProvider loads the assignment with its own defining loader. Give it the same lifetime as the assignment.
+        // These Ares helpers use Class.forName with their defining loader, including in ordinary behavioral tests.
+        // Load them alongside the assignment while keeping the JUnit extensions and policy enforcement shared.
         URL ares = de.tum.cit.ase.ares.api.structural.StructuralTestProvider.class.getProtectionDomain().getCodeSource().getLocation();
         return new URLClassLoader(new URL[] { ares, main, tests, resources }, parent) {
             @Override
             protected Class<?> loadClass(String name, boolean resolve) throws ClassNotFoundException {
-                if (name.startsWith("de.tum.cit.ase.ares.api.structural.") && findLoadedClass(name) == null) {
+                boolean loadsAssignment = name.startsWith("de.tum.cit.ase.ares.api.structural.") || name.equals("de.tum.cit.ase.ares.api.util.ReflectionTestUtils");
+                if (loadsAssignment && findLoadedClass(name) == null) {
                     return findClass(name);
                 }
                 return super.loadClass(name, resolve);

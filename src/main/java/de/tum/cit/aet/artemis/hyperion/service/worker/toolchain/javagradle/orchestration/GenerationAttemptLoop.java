@@ -648,7 +648,7 @@ class GenerationAttemptLoop {
             emitPhase(Phase.REVIEWING, "The draft passed the build checks. Reviewing learning-goal coverage and testing deliberately broken solutions");
         }
         if (result.mechanicallyVerified()) {
-            if (mode == Mode.GENERATE && seededStructuralTests.testNames().isEmpty()) {
+            if (mode == Mode.GENERATE) {
                 verifier.prepareFeedback(sandbox, sessionId, exercise, context.testsSeedSnapshot());
             }
             result = executableEvidence.recheckAfterVerification(result, candidateFiles, testPlanSnapshot, candidateBeforeCurrentRepair != null, seededStructuralTests,

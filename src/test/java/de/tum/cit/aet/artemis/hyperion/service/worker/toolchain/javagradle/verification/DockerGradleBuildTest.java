@@ -573,6 +573,8 @@ class DockerGradleBuildTest {
         String withResource = test.replace("void testRepresentativeScores() {", """
                 void testRepresentativeScores() {
                         org.junit.jupiter.api.Assertions.assertNotNull(ScoreCalculatorTest.class.getResource("/example/cases.txt"));
+                        Class<?> loaded = de.tum.cit.ase.ares.api.util.ReflectionTestUtils.getClazz(ScoreCalculator.class.getName());
+                        org.junit.jupiter.api.Assertions.assertSame(ScoreCalculator.class, loaded);
                 """);
         writeWorkspaceFiles(session, Map.of("tests/test/" + testPath, withResource, "tests/test/example/cases.txt", "73,18,91,50,42"));
         verifier.prepareFeedback(sandbox, session, exercise, seed.testsSeedSnapshot());
@@ -627,18 +629,22 @@ class DockerGradleBuildTest {
                 |---|---|---|
                 | Stations | Group station readings | student-creates |
                 | Reading | Supplied nested measurement | supplied |
+                | Forecast | List the station measurements | student-creates |
                 ## Public API
                 ```java
                 public class Stations {
                     public record Reading(int value) {}
                     public static java.util.List<String> warmest(java.util.List<Stations.Reading> readings);
                 }
+                public class Forecast {
+                    public java.util.List<Stations.Reading> readings();
+                }
                 ```
                 """);
         var seeder = new StructuralOracleSeeder(workspace, specifications);
         seeder.captureBaseline(session, seed.testsSeedSnapshot());
         var structural = seeder.seedIfStructuralDiff(sandbox, session, exercise);
-        assertThat(structural.testNames()).contains("testClass[GenericApi:Stations]");
+        assertThat(structural.testNames()).contains("testClass[GenericApi:Stations]", "testClass[GenericApi:Forecast]");
         String path = "solution/src/de/tum/cit/aet/reference/Stations.java";
         String correct = """
                 package de.tum.cit.aet.reference;
@@ -647,14 +653,21 @@ class DockerGradleBuildTest {
                     public static java.util.List<String> warmest(java.util.List<Reading> readings) { return java.util.List.of(); }
                 }
                 """;
-        writeWorkspaceFiles(session, Map.of(path, correct));
+        String otherPath = "solution/src/de/tum/cit/aet/reference/Forecast.java";
+        String other = """
+                package de.tum.cit.aet.reference;
+                public class Forecast {
+                    public java.util.List<Stations.Reading> readings() { return java.util.List.of(); }
+                }
+                """;
+        writeWorkspaceFiles(session, Map.of(path, correct, otherPath, other));
         var first = verifier.selfCheckTestsStage(sandbox, session, exercise, seed.testsSeedSnapshot(), structural);
         assertThat(first.solutionPassed()).as(first.toObservation()).isTrue();
         assertThat(first.exactTestNames()).containsAll(structural.testNames()).contains("testBoundaryScores");
         var processes = feedbackProcesses(session);
-        writeWorkspaceFiles(session, Map.of(path, correct.replace("List<Reading>", "List<Integer>")));
+        writeWorkspaceFiles(session, Map.of(path, correct.replace("List<Reading>", "List<Integer>"), otherPath, other.replace("Stations.Reading", "Integer")));
         var wrong = verifier.selfCheckTestsStage(sandbox, session, exercise, seed.testsSeedSnapshot(), structural);
-        assertThat(wrong.solutionFailedNames()).as(wrong.toObservation()).contains("testClass[GenericApi:Stations]");
+        assertThat(wrong.solutionFailedNames()).as(wrong.toObservation()).contains("testClass[GenericApi:Stations]", "testClass[GenericApi:Forecast]");
         assertThat(feedbackProcesses(session)).isEqualTo(processes);
         assertThat(sandbox.exec(session, Duration.ofSeconds(5), "test", "-s", "/tmp/hyperion-feedback/solution/lane/test/de/tum/cit/aet/reference/test.json").isSuccess()).isTrue();
     }

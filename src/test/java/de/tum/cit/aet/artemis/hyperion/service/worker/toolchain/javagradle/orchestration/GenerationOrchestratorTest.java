@@ -1230,10 +1230,14 @@ class GenerationOrchestratorTest {
         verify(workspace, times(2)).materializeRepositoryFiles(eq(sandbox), eq(SESSION_ID), any(), any(), any(), any(), any(), any(), any(), any());
     }
 
-    @Test
-    void restartsFeedbackAfterGradingAndKeepsItAcrossReviewRestores() {
+    @ParameterizedTest
+    @ValueSource(booleans = { false, true })
+    void restartsFeedbackAfterGradingAndKeepsItAcrossReviewRestores(boolean withStructuralTests) {
         when(exercise.buildTool()).thenReturn(GenerationBuildTool.GRADLE);
         acceptedCandidateWithSpecAndTests();
+        if (withStructuralTests) {
+            when(structuralOracleSeeder.seedIfStructuralDiff(any(), anyString(), any())).thenReturn(structuralTests("testMethods"));
+        }
         when(verifier.finishFeedback()).thenReturn(true);
         assertThat(generate(() -> false).isMechanicallyVerified()).isTrue();
 
