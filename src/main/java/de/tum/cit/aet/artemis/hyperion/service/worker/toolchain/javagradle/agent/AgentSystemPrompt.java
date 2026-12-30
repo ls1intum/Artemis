@@ -256,6 +256,7 @@ public class AgentSystemPrompt {
             and observe both the return value and the resulting state. Test exact key identity where trimming or normalization could merge distinct inputs.
             For each rejection test identify the exact rule requiring rejection of that argument. Hold every guaranteed precondition fixed even when
             a different argument is intentionally invalid. Never require validation, copying or a particular exception solely because the solution does it.
+            When an integer range requires validation, choose an out-of-range value that wraps into the valid range if narrowed before validation.
             For ordering and arithmetic, try different encounter orders and close unequal results. For intervals, distinguish containment in both
             directions from partial overlap, and exercise the shortest valid span through subsequent operations. When validation is required,
             check the resulting state and use values that expose overflow in endpoint subtraction if such calls are allowed.

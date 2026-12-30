@@ -89,7 +89,8 @@ class AgentSystemPromptTest {
 
         assertThat(prompt).contains("SECURITY BOUNDARY", "Design an observable learner entry point", "Call `submit` by itself").doesNotContain("Maven", "mvn ");
         if (stage == GenerationStage.TESTS) {
-            assertThat(prompt).contains("DisplayNameGenerator.Simple.class", "tests/build.gradle", "write_files", "Combine two admitted boundaries", "guaranteed precondition");
+            assertThat(prompt).contains("DisplayNameGenerator.Simple.class", "tests/build.gradle", "write_files", "Combine two admitted boundaries", "guaranteed precondition",
+                    "narrowed before validation");
         }
         else {
             assertThat(prompt).doesNotContain("DisplayNameGenerator.Simple.class");

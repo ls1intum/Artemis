@@ -9,6 +9,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
@@ -50,10 +51,25 @@ class ContractWitnessAuthor {
 
     private static final Pattern PACKAGE_DECLARATION = Pattern.compile("(?m)^[ \\t]*package[ \\t]+[\\w.$]+[ \\t]*;");
 
-    private record ContractWitnessResponse(@Nullable List<ContractWitnessItem> witnesses) {
+    private record ContractWitnessResponse(@Nullable ExampleReplay exampleReplay, @Nullable List<ContractWitnessItem> witnesses) {
     }
 
-    private record ContractWitnessItem(@Nullable String rule, @Nullable String testName, @Nullable String code, @Nullable String wrongBehavior, @Nullable String exampleQuote) {
+    private record ExampleReplay(@Nullable String rule, @Nullable String testName, @Nullable String code, @Nullable String exampleQuote) {
+
+        Optional<ContractWitness> validated(String statement, String specification, String testSources, Set<String> usedNames) {
+            if (isBlank(exampleQuote) || isBlank(rule) || isBlank(testName) || isBlank(code)) {
+                return Optional.empty();
+            }
+            String claim = exampleQuote.strip();
+            if (claim.length() > 500 || !statement.contains(claim) || usedNames.contains(testName.strip())
+                    || !validProbe(code.strip(), testName.strip(), testSources, specification, rule.strip())) {
+                return Optional.empty();
+            }
+            return Optional.of(new ContractWitness(rule.strip(), testName.strip(), code.strip(), "The worked example disagrees with the reference.", claim));
+        }
+    }
+
+    private record ContractWitnessItem(@Nullable String rule, @Nullable String testName, @Nullable String code, @Nullable String wrongBehavior) {
     }
 
     private final ReviewerClient reviewer;
@@ -205,7 +221,6 @@ class ContractWitnessAuthor {
             throw new IllegalStateException("Contract-witness authoring returned no witnesses array");
         }
         List<ContractWitness> witnesses = new ArrayList<>();
-        ContractWitness replay = null;
         Set<String> seenNames = new HashSet<>();
         for (ContractWitnessItem item : parsed.witnesses()) {
             if (item == null || isBlank(item.testName()) || isBlank(item.code())) {
@@ -224,25 +239,24 @@ class ContractWitnessAuthor {
             String wrongBehavior = original == null ? item.wrongBehavior().strip() : original.wrongBehavior();
             // The name must be the method the code DECLARES, or a build result could never be attributed to it; a witness with no assertion passes against every implementation;
             // and a rule the specification does not contain is an invented requirement.
-            if (!declaresMethod(code, testName) || !containsAssertion(code) || !specificationDeclaresRule(specificationContract, ruleId)
-                    || usesSuiteLocalHelper(code, testName, testSources) || !seenNames.add(testName)) {
+            if (!validProbe(code, testName, testSources, specificationContract, ruleId) || !seenNames.add(testName)) {
                 continue;
             }
-            if (original == null && !isBlank(item.exampleQuote())) {
-                String claim = item.exampleQuote().strip();
-                if (replay == null && claim.length() <= 500 && statement.contains(claim)) {
-                    replay = new ContractWitness(ruleId, testName, code, wrongBehavior, claim);
-                }
-            }
-            else if (witnesses.size() < MAX_CONTRACT_WITNESSES) {
-                witnesses.add(new ContractWitness(ruleId, testName, code, wrongBehavior));
+            witnesses.add(new ContractWitness(ruleId, testName, code, wrongBehavior));
+            if (witnesses.size() == MAX_CONTRACT_WITNESSES) {
+                break;
             }
         }
-        // An example copied from the statement cannot replace independent review.
-        if (replay != null && !witnesses.isEmpty()) {
-            witnesses.add(replay);
+        // An example copied from the statement cannot replace independent review or become a grading proposal.
+        if (!witnesses.isEmpty() && originals.isEmpty() && parsed.exampleReplay() != null) {
+            parsed.exampleReplay().validated(statement, specificationContract, testSources, seenNames).ifPresent(witnesses::add);
         }
         return List.copyOf(witnesses);
+    }
+
+    private static boolean validProbe(String code, String testName, String testSources, String specificationContract, String ruleId) {
+        return declaresMethod(code, testName) && containsAssertion(code) && specificationDeclaresRule(specificationContract, ruleId)
+                && !usesSuiteLocalHelper(code, testName, testSources);
     }
 
     private static boolean declaresMethod(String code, String testName) {

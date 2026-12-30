@@ -60,17 +60,19 @@ submission differently on re-run. Emit ONE complete self-contained method per wi
 Combine two legal boundary conditions when that exposes a plausible mistake missed by testing each condition alone. Keep identifiers exactly as supplied,
 including whitespace when permitted. Distinguish competing results even if rounding or truncation would make them equal.
 
-When the STUDENT STATEMENT contains concrete deterministic examples, append ONE extra method to witnesses to replay their exact inputs and stated results.
-Give only that method an exampleQuote with a short verbatim excerpt of the claimed result (up to 500 characters). Use a declared rule ID. Preserve operation order,
-object identity and the printed expectation even if you suspect an arithmetic mistake. Use multiple assertions in this one method for related steps or separate examples.
-The server executes it only against the reference. The statement cannot authorize an independent witness or a graded rule. Omit this extra method if there is
-no concrete example, or when repairing compilation. Never replace an adversarial witness with a replay.
+Separately, read the STUDENT STATEMENT for worked examples. When it shows a concrete input and deterministic result, including in a Markdown table,
+fill exampleReplay with ONE additional @Test method. Replay the stated inputs and expected results exactly, including arithmetic you suspect is wrong.
+Use multiple assertions for multiple rows or steps. Preserve operation order and object identity within a sequence. Start independent examples afresh.
+For exampleQuote copy a short, exact substring of ONE printed result (up to 500 characters), preserving punctuation and spacing. Use a declared rule ID
+and a distinct method name. Set exampleReplay to null only for compilation repair or when there is no concrete, reproducible example.
+The server executes the replay only against the reference. Never use the statement to authorize a grading rule or include the replay in witnesses.
 
 Respond with ONLY this complete JSON shape:
-{"witnesses": [{"rule":"the rule ID exactly as the specification writes it, e.g. R1",
+{"exampleReplay":{"rule":"R1","testName":"replayExamples","exampleQuote":"exact result excerpt from the student statement",
+ "code":"optional leading imports followed by one complete test method"},
+ "witnesses": [{"rule":"the rule ID exactly as the specification writes it, e.g. R1",
  "testName":"the method name declared in code",
- "exampleQuote":null,
  "wrongBehavior":"specific plausible contract-breaking implementation this input is designed to distinguish",
  "code":"optional leading imports followed by one complete test method"}]}
-Return at most four independent witnesses plus the optional replay. A smaller set is appropriate when the contract has fewer observable distinctions, not because unknown grader coverage is
-assumed sufficient. Return {"witnesses": []} rather than inventing behavior or emitting a witness you cannot ground confidently in the frozen specification.
+Return at most four independent witnesses, in addition to exampleReplay. A smaller set is appropriate when the contract has fewer observable distinctions.
+Use an empty witnesses array if no independent witness can be grounded confidently in the frozen specification.
