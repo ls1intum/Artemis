@@ -8,6 +8,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -47,6 +48,9 @@ import de.tum.cit.aet.artemis.core.service.file.FileUploadService;
 import de.tum.cit.aet.artemis.core.util.FileSystemLocation;
 import de.tum.cit.aet.artemis.localvc.service.StudentGitTokenService;
 import de.tum.cit.aet.artemis.localvc.service.UserVcsAccessTokenService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 
 /**
  * REST controller for managing the current user's account.
@@ -116,6 +120,11 @@ public class AccountResource {
      */
     @PutMapping("basic-information")
     @EnforceAtLeastStudent
+    @Operation(summary = "Save the basic information of the own account", description = "Saves the first name, the last name and the language at once and ignores every other value except the email address. A new email address of an account that Artemis manages is only requested: it is applied once the links sent to the current and to the new address are confirmed. With SAML2 sign-in only the language is saved.")
+    @ApiResponse(responseCode = "200", description = "The values are saved. The body contains the email change that waits for confirmation, if there is one.")
+    @ApiResponse(responseCode = "400", description = "A value is invalid, the email address belongs to another account, or the email address cannot be changed now.", content = @Content)
+    @ApiResponse(responseCode = "401", description = "The email address cannot be changed until the user signs in again.", content = @Content)
+    @ApiResponse(responseCode = "403", description = "The account is managed outside Artemis and registration is switched off.", content = @Content)
     public ResponseEntity<BasicInformationUpdateResultDTO> saveAccount(@Valid @RequestBody UserDTO userDTO) {
         return ResponseEntity.ok(accountService.updateBasicInformationOfCurrentUser(userDTO));
     }
@@ -127,6 +136,9 @@ public class AccountResource {
      */
     @GetMapping("pending-email-change")
     @EnforceAtLeastStudent
+    @Operation(summary = "Get the email change of the own account that waits for confirmation")
+    @ApiResponse(responseCode = "200", description = "The email change that waits for confirmation.")
+    @ApiResponse(responseCode = "204", description = "No email change waits for confirmation.", content = @Content)
     public ResponseEntity<PendingEmailChangeDTO> getPendingEmailChange() {
         return emailChangeService.findPendingChange(userRepository.getUserIdElseThrow()).map(ResponseEntity::ok).orElseGet(() -> ResponseEntity.noContent().build());
     }
@@ -138,6 +150,8 @@ public class AccountResource {
      */
     @DeleteMapping("pending-email-change")
     @EnforceAtLeastStudent
+    @Operation(summary = "Cancel the email change of the own account", description = "Does nothing if no email change waits for confirmation.")
+    @ApiResponse(responseCode = "200", description = "The response has no body.", content = @Content)
     public ResponseEntity<Void> cancelPendingEmailChange() {
         emailChangeService.cancel(userRepository.getUserIdElseThrow());
         return ResponseEntity.ok().build();
@@ -151,6 +165,10 @@ public class AccountResource {
      */
     @PostMapping("pending-email-change/resend")
     @EnforceAtLeastStudent
+    @Operation(summary = "Send the confirmation links of the email change again", description = "Sends new links to the current and to the new address. The earlier links and confirmations no longer count, and the time to confirm starts again.")
+    @ApiResponse(responseCode = "200", description = "The email change with its new dates.")
+    @ApiResponse(responseCode = "400", description = "No email change waits for confirmation, or the links cannot be sent now.", content = @Content)
+    @ApiResponse(responseCode = "401", description = "The links cannot be sent until the user signs in again.", content = @Content)
     public ResponseEntity<PendingEmailChangeDTO> resendPendingEmailChange() {
         return ResponseEntity.ok(emailChangeService.resend(userRepository.getUser()));
     }
@@ -271,8 +289,13 @@ public class AccountResource {
      * @param file the image file that is being uploaded
      * @return the ResponseEntity with status 200 (OK) and with body of current user
      */
-    @PutMapping("profile-picture")
+    @PutMapping(value = "profile-picture", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     @EnforceAtLeastStudent
+    // The file is required, so the body is too; the part alone leaves it optional in the specification.
+    @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true)
+    @Operation(summary = "Replace the profile picture of the own account")
+    @ApiResponse(responseCode = "200", description = "The user with the address of the new picture.")
+    @ApiResponse(responseCode = "400", description = "The file is missing, is not a PNG or JPEG image, or is larger than 0.1 MB. The previous picture stays.", content = @Content)
     public ResponseEntity<UserDTO> updateProfilePicture(@RequestPart MultipartFile file) {
         log.debug("REST request to update profile picture for logged-in user");
         String contentType = file.getContentType();
@@ -307,6 +330,8 @@ public class AccountResource {
      */
     @DeleteMapping("profile-picture")
     @EnforceAtLeastStudent
+    @Operation(summary = "Remove the profile picture of the own account", description = "Does nothing if the account has no picture.")
+    @ApiResponse(responseCode = "200", description = "The response has no body.", content = @Content)
     public ResponseEntity<Void> removeProfilePicture() {
         log.debug("REST request to remove profile picture for logged-in user");
         User user = userRepository.getUser();
