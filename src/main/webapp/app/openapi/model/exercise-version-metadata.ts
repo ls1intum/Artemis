@@ -12,6 +12,6 @@ import type { UserPublicInfo } from './user-public-info';
 
 export interface ExerciseVersionMetadata {
     id: number;
-    author?: UserPublicInfo;
-    createdDate?: string;
+    author: UserPublicInfo;
+    createdDate: string;
 }

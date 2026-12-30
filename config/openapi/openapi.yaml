@@ -26624,7 +26624,7 @@ components:
         id: {type: integer, format: int64}
         author: {$ref: '#/components/schemas/UserPublicInfo'}
         createdDate: {type: string, format: date-time}
-      required: [id]
+      required: [author, createdDate, id]
     AuxiliaryRepositorySnapshot:
       type: object
       properties:
