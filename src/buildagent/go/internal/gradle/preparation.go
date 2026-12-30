@@ -114,8 +114,8 @@ func (plan *exercisePlan) environment(current stage) string {
 }
 
 // probeOptions describes a container for a preparation. It has the limits of the job,
-// but neither its script nor its name. The container ends by itself if the agent goes
-// away.
+// but neither its script nor its name. A started container ends by itself if the agent
+// goes away. The cleanup of the agent removes a container that never started.
 func (plan *exercisePlan) probeOptions(current stage, lifetime time.Duration) client.ContainerCreateOptions {
 	host := plan.host
 	if current == verify {

@@ -180,7 +180,9 @@ func newExercise(t *testing.T, script string, log *agentLog) *exercise {
 			TestRepositoryURI: new(server.URL + "/git/P/p-tests.git")},
 		BuildConfig: model.BuildConfig{BuildScript: gradle.GeneratedScript(t, script), DockerImage: currentImage(t),
 			ProgrammingLanguage: "JAVA", ProjectType: "PLAIN_GRADLE", ScaEnabled: analysis,
-			ResultPaths: []string{"**/test-results/test/*.xml", "target/spotbugsXml.xml", "target/checkstyle-result.xml", "target/pmd.xml"}}}
+			// The core sends absolute paths.
+			ResultPaths: []string{"/var/tmp/testing-dir/**/test-results/test/*.xml", "/var/tmp/testing-dir/target/spotbugsXml.xml",
+				"/var/tmp/testing-dir/target/checkstyle-result.xml", "/var/tmp/testing-dir/target/pmd.xml"}}}
 	return exercise
 }
 
@@ -242,11 +244,14 @@ func (exercise *exercise) waitFor(what string, condition func() bool) {
 	}
 }
 
-// prepare offers a free slot and waits until the exercise is ready.
+// prepare offers a free slot and waits until the exercise is ready. Like the agent, it
+// repeats the offer, because an interrupted preparation needs a moment to end.
 func (exercise *exercise) prepare(name string) {
 	exercise.Helper()
-	exercise.agent.PrepareWhenIdle()
-	exercise.waitFor("the preparation", func() bool { return exercise.log.contains(name) })
+	exercise.waitFor("the preparation", func() bool {
+		exercise.agent.PrepareWhenIdle()
+		return exercise.log.contains(name)
+	})
 	if !exercise.log.contains("Gradle preparation ready " + name) {
 		exercise.Fatalf("the preparation failed: %s", exercise.log.content.String())
 	}
@@ -264,7 +269,7 @@ func TestPreparedExercise(t *testing.T) {
 		t.Parallel()
 		exercise := newExercise(t, "standard-analysis", log)
 		first, normal := exercise.build(0)
-		if normal[0] == 0 || normal[1] != 0 {
+		if normal[0] == 0 || normal[1] != 0 || normal[2] == 0 {
 			t.Fatalf("unexpected results %v of the normal build, log: %s", normal, first)
 		}
 		// A job needs the slot while Gradle runs. The exercise waits and the container
