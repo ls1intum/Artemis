@@ -711,7 +711,7 @@
                 "solutionBuildPlan": "Lösungs-Build-Plan"
             },
             "reEvaluate": "Alle erneut bewerten",
-            "reEvaluateTooltip": "Neubewertung der letzten automatischen Ergebnisse aller Teilnahmen. Manuelle Bewertungen sind davon nicht betroffen.",
+            "reEvaluateTooltip": "Neubewertung des letzten automatischen Ergebnisses und der manuellen Bewertungen aller Teilnahmen.",
             "reEvaluateSuccessful": "{{number}} automatischen Ergebnisse wurden erfolgreich aktualisiert, einschließlich der Vorlage und der Lösung.",
             "reEvaluateFailed": "Die Neubewertung ist fehlgeschlagen: {{message}}",
             "editSelectedModal": {

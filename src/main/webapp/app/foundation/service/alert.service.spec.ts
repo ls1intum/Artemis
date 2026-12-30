@@ -276,6 +276,17 @@ describe('Alert Service Test', () => {
         expect(addAlert).toHaveBeenNthCalledWith(2, expect.objectContaining({ translationKey: 'error.http.429' }));
     });
 
+    it.each([
+        ['stay open with the names of an incomplete re-evaluation', 'reEvaluationIncomplete', 0],
+        ['close other server errors automatically', 'other', 15000],
+    ])('should %s', (_, errorKey, timeout) => {
+        const error = { title: 'Server error', errorKey };
+        eventManager.broadcast({ name: 'artemisApp.httpError', content: new HttpErrorResponse({ status: 500, error }) });
+
+        expect(service.get()).toHaveLength(1);
+        expect(service.get()[0].timeout).toBe(timeout);
+    });
+
     describe('showsHttpErrorAlert', () => {
         const rejection = (status: number, body?: unknown, headers?: Record<string, string>) => new HttpErrorResponse({ status, error: body, headers: new HttpHeaders(headers) });
 

@@ -68,6 +68,7 @@
                                     tumAetUiInput
                                     class="w-full max-w-[22.5rem]"
                                     type="text"
+                                    maxlength="255"
                                     [id]="'criterionTitle-' + criterionIndex"
                                     [tumAetUiInputId]="'criterionTitle-' + criterionIndex"
                                     [name]="'criterionTitle-' + criterionIndex"
@@ -129,6 +130,7 @@
                                                     [ngModelOptions]="{ standalone: true }"
                                                     [disabled]="!editable()"
                                                     type="text"
+                                                    maxlength="255"
                                                     [placeholder]="'artemisApp.exercise.gradingScalePlaceholder' | artemisTranslate"
                                                     (change)="updateGradingInstruction(instruction, criterion)"
                                                 />
