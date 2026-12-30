@@ -4,7 +4,6 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { FeedbackAnalysisService, FeedbackDetail } from 'app/programming/manage/grading/feedback-analysis/service/feedback-analysis.service';
 import { provideHttpClient } from '@angular/common/http';
 import { SortingOrder } from 'app/foundation/pagination/pageable-table';
-import { ChannelDTO } from 'app/communication/shared/entities/conversation/channel.model';
 
 describe('FeedbackAnalysisService', () => {
     let service: FeedbackAnalysisService;
@@ -143,47 +142,6 @@ describe('FeedbackAnalysisService', () => {
             const result = await responsePromise;
             expect(result).toEqual(participationResponseMock);
             expect(result[0].firstName).toBe('A');
-        });
-    });
-
-    describe('createChannel', () => {
-        it('should send a POST request to create a feedback-specific channel and return the created channel DTO', async () => {
-            const courseId = 1;
-            const exerciseId = 2;
-
-            const channelDtoMock = {
-                name: 'feedback-channel',
-                description: 'Discussion channel for feedback',
-                isPublic: true,
-                isAnnouncementChannel: false,
-            } as ChannelDTO;
-
-            const feedbackChannelRequestMock = {
-                channel: channelDtoMock,
-                feedbackDetailTexts: ['Sample feedback detail text'],
-                testCaseName: 'test1',
-            };
-
-            const createdChannelMock = {
-                id: 1001,
-                name: 'feedback-channel',
-                description: 'Discussion channel for feedback',
-                isPublic: true,
-                isAnnouncementChannel: false,
-            };
-
-            const responsePromise = service.createChannel(courseId, exerciseId, feedbackChannelRequestMock);
-
-            const req = httpMock.expectOne(`api/communication/courses/${courseId}/exercises/${exerciseId}/feedback-channel`);
-            expect(req.request.method).toBe('POST');
-            expect(req.request.body).toEqual(feedbackChannelRequestMock);
-
-            req.flush(createdChannelMock);
-
-            const result = await responsePromise;
-            expect(result).toEqual(createdChannelMock);
-            expect(result.name).toBe('feedback-channel');
-            expect(result.description).toBe('Discussion channel for feedback');
         });
     });
 });

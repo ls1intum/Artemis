@@ -284,7 +284,7 @@ test.describe('Formatted message editor native editing', { tag: '@fast' }, () =>
         const matcher = `**/api/communication/courses/${composer.course.id}/messages?**`;
         await page.route(matcher, async (route) => {
             const url = new URL(route.request().url());
-            if (url.searchParams.get('conversationIds') !== String(composer.channel.id) || url.searchParams.get('pagingEnabled') !== 'true') {
+            if (url.searchParams.get('conversationIds') !== String(composer.channel.id) || !url.searchParams.has('page')) {
                 await route.continue();
                 return;
             }
@@ -306,7 +306,7 @@ test.describe('Formatted message editor native editing', { tag: '@fast' }, () =>
             const initialRequests = pageRequests;
             const response = page.waitForResponse((result) => {
                 const url = new URL(result.url());
-                return url.pathname === `/api/communication/courses/${composer.course.id}/messages` && url.searchParams.get('pagingEnabled') === 'true';
+                return url.pathname === `/api/communication/courses/${composer.course.id}/messages` && url.searchParams.has('page');
             });
             releaseSnapshot();
             await response;

@@ -70,7 +70,7 @@
                                 #keyboardAction80
                                 tabindex="0"
                                 [attr.aria-label]="
-                                    (sortingOrder() === SortDirection.ASCENDING
+                                    (sortingOrder() === SortingOrder.Ascending
                                         ? 'artemisApp.communication.overview.sortAscending'
                                         : 'artemisApp.communication.overview.sortDescending'
                                     ) | artemisTranslate
@@ -80,9 +80,9 @@
                                 (keyup.space)="$event.target === $event.currentTarget ? keyboardAction80.click() : undefined"
                             >
                                 <fa-icon
-                                    [icon]="sortingOrder() === SortDirection.ASCENDING ? faLongArrowAltUp : faLongArrowAltDown"
+                                    [icon]="sortingOrder() === SortingOrder.Ascending ? faLongArrowAltUp : faLongArrowAltDown"
                                     [tumAetUiTooltip]="
-                                        sortingOrder() === SortDirection.ASCENDING
+                                        sortingOrder() === SortingOrder.Ascending
                                             ? ('artemisApp.communication.overview.sortAscending' | artemisTranslate)
                                             : ('artemisApp.communication.overview.sortDescending' | artemisTranslate)
                                     "

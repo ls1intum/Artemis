@@ -5,7 +5,6 @@ import { MockComponent, MockPipe, MockProvider } from 'ng-mocks';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { ChannelService } from 'app/communication/conversations/service/channel.service';
 import { ConversationService } from 'app/communication/conversations/service/conversation.service';
-import { GroupChatService } from 'app/communication/conversations/service/group-chat.service';
 import { ConversationDTO } from 'app/communication/shared/entities/conversation/conversation.model';
 import { Course } from 'app/course/shared/entities/course.model';
 import { generateExampleChannelDTO, generateExampleGroupChatDTO } from 'test/helpers/sample/conversationExampleModels';
@@ -17,10 +16,10 @@ import { By } from '@angular/platform-browser';
 import { ChannelDTO, isChannelDTO } from 'app/communication/shared/entities/conversation/channel.model';
 import { GroupChatDTO, isGroupChatDTO } from 'app/communication/shared/entities/conversation/group-chat.model';
 import { Subject, of } from 'rxjs';
-import { HttpResponse, provideHttpClient } from '@angular/common/http';
+import { provideHttpClient } from '@angular/common/http';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 import { TranslateService } from '@ngx-translate/core';
-import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ConversationAddUsersDialogComponent } from 'app/communication/course-conversations-components/dialogs/conversation-add-users-dialog/conversation-add-users-dialog.component';
 import { AddUsersFormData } from 'app/communication/course-conversations-components/dialogs/conversation-add-users-dialog/add-users-form/conversation-add-users-form.component';
 import { TumAetUiDialogConfig, TumAetUiDialogRef } from '@tumaet/ui-angular/dialog';
@@ -31,7 +30,7 @@ examples.forEach((activeConversation) => {
     describe('ConversationAddUsersDialogComponent with ' + activeConversation.type, () => {
         let component: ConversationAddUsersDialogComponent;
         let fixture: ComponentFixture<ConversationAddUsersDialogComponent>;
-        const course = { id: 1 } as Course;
+        const course = { id: 4 } as Course;
 
         beforeEach(async () => {
             TestBed.configureTestingModule({
@@ -42,7 +41,6 @@ examples.forEach((activeConversation) => {
                     { provide: TumAetUiDialogConfig, useValue: new TumAetUiDialogConfig({ data: {} }) },
                     MockProvider(ChannelService),
                     MockProvider(ConversationService),
-                    MockProvider(GroupChatService),
                     { provide: TranslateService, useClass: MockTranslateService },
                     SessionStorageService,
                     provideHttpClient(),
@@ -80,7 +78,7 @@ examples.forEach((activeConversation) => {
                 const channelService = TestBed.inject(ChannelService);
                 const dialogRef = TestBed.inject(TumAetUiDialogRef);
                 vi.spyOn(dialogRef, 'close');
-                vi.spyOn(channelService, 'registerUsersToChannel').mockReturnValue(of(new HttpResponse({ status: 200 }) as HttpResponse<void>));
+                vi.spyOn(channelService, 'registerUsersToChannel').mockReturnValue(of(undefined));
                 form.formSubmitted.emit(addUsersFormData);
                 expect(channelService.registerUsersToChannel).toHaveBeenCalledOnce();
                 expect(channelService.registerUsersToChannel).toHaveBeenCalledWith(
@@ -95,17 +93,12 @@ examples.forEach((activeConversation) => {
             }
 
             if (isGroupChatDTO(activeConversation)) {
-                const groupChatService = TestBed.inject(GroupChatService);
                 const dialogRef = TestBed.inject(TumAetUiDialogRef);
                 vi.spyOn(dialogRef, 'close');
-                vi.spyOn(groupChatService, 'addUsersToGroupChat').mockReturnValue(of(new HttpResponse({ status: 200 }) as HttpResponse<void>));
                 form.formSubmitted.emit(addUsersFormData);
-                expect(groupChatService.addUsersToGroupChat).toHaveBeenCalledOnce();
-                expect(groupChatService.addUsersToGroupChat).toHaveBeenCalledWith(
-                    course.id,
-                    activeConversation.id,
-                    addUsersFormData.selectedUsers?.map((user) => user.login),
-                );
+                const request = TestBed.inject(HttpTestingController).expectOne({ method: 'POST', url: '/api/communication/courses/4/group-chats/1/register' });
+                expect(request.request.body).toEqual(['loginA']);
+                request.flush(null);
                 expect(dialogRef.close).toHaveBeenCalledExactlyOnceWith(true);
             }
         });

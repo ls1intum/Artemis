@@ -1,6 +1,6 @@
 import { Component, effect, inject, input, signal, untracked } from '@angular/core';
 import { LocalStorageService } from 'app/foundation/service/local-storage.service';
-import { FeedbackAnalysisResponse, FeedbackAnalysisService, FeedbackChannelRequestDTO, FeedbackDetail } from './service/feedback-analysis.service';
+import { FeedbackAnalysisResponse, FeedbackAnalysisService, FeedbackDetail } from './service/feedback-analysis.service';
 import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
 import { TumAetUiInputDirective } from '@tumaet/ui-angular/input';
 import { TumAetUiPaginatorComponent } from '@tumaet/ui-angular/paginator';
@@ -23,6 +23,9 @@ import { BaseApiHttpService } from 'app/foundation/service/base-api-http.service
 import { AffectedStudentsModalComponent } from 'app/programming/manage/grading/feedback-analysis/modal/feedback-affected-students/feedback-affected-students-modal.component';
 import { FeedbackDetailChannelModalComponent } from 'app/programming/manage/grading/feedback-analysis/modal/feedback-detail-channel/feedback-detail-channel-modal.component';
 import { ChannelDTO } from 'app/communication/shared/entities/conversation/channel.model';
+import { toChannelRequest } from 'app/communication/conversations/service/conversation-dto-mapper';
+import { ChannelApi } from 'app/openapi/api/channel-api';
+import { firstValueFrom } from 'rxjs';
 import { Router } from '@angular/router';
 import dayjs from 'dayjs/esm';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
@@ -66,6 +69,7 @@ export interface FeedbackAnalysisState {
     providers: [FeedbackAnalysisService],
 })
 export class FeedbackAnalysisComponent {
+    private channelApi = inject(ChannelApi);
     private feedbackAnalysisService = inject(FeedbackAnalysisService);
     private alertService = inject(AlertService);
     private localStorageService = inject(LocalStorageService);
@@ -297,12 +301,13 @@ export class FeedbackAnalysisComponent {
      */
     async createFeedbackChannel(feedbackDetail: FeedbackDetail, { channelDto, navigate }: { channelDto: ChannelDTO; navigate: boolean }): Promise<void> {
         try {
-            const feedbackChannelRequest: FeedbackChannelRequestDTO = {
-                channel: channelDto,
-                feedbackDetailTexts: feedbackDetail.detailTexts,
-                testCaseName: feedbackDetail.testCaseName,
-            };
-            const createdChannel = await this.feedbackAnalysisService.createChannel(this.courseId(), this.exerciseId(), feedbackChannelRequest);
+            const createdChannel = await firstValueFrom(
+                this.channelApi.createFeedbackChannel(this.courseId(), this.exerciseId(), {
+                    channel: toChannelRequest(channelDto),
+                    feedbackDetailTexts: feedbackDetail.detailTexts,
+                    testCaseName: feedbackDetail.testCaseName,
+                }),
+            );
             const channelName = createdChannel.name;
             this.alertService.success(this.TRANSLATION_BASE + '.channelSuccess', { channelName });
             if (navigate) {

@@ -22,10 +22,11 @@ import { ChannelDTO, getAsChannelDTO } from 'app/communication/shared/entities/c
 import { PostCreateEditModalComponent } from 'app/communication/posting-create-edit-modal/post-create-edit-modal/post-create-edit-modal.component';
 import dayjs from 'dayjs/esm';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
-import { HttpErrorResponse, HttpResponse } from '@angular/common/http';
-import { ForwardedMessage, ForwardedMessagesGroupDTO } from 'app/communication/shared/entities/forwarded-message.model';
+import { HttpErrorResponse } from '@angular/common/http';
+import { ForwardedMessage } from 'app/openapi/model/forwarded-message';
+import { ForwardedMessagesGroup } from 'app/openapi/model/forwarded-messages-group';
 import { AnswerPost } from 'app/communication/shared/entities/answer-post.model';
-import { PostingType } from '../../../shared/entities/posting.model';
+import { PostingType } from 'app/openapi/model/posting-type';
 import { InfiniteScrollDirective } from 'app/shared-ui/infinite-scroll/infinite-scroll.directive';
 import { TranslateService } from '@ngx-translate/core';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
@@ -762,7 +763,7 @@ examples.forEach((activeConversation) => {
             container.scrollTop = 230;
             component.canStartSaving = true;
             component.totalNumberOfPosts.set(100);
-            const forwarded = new Subject<HttpResponse<ForwardedMessagesGroupDTO[]>>();
+            const forwarded = new Subject<ForwardedMessagesGroup[]>();
             const sources = new Subject<Post[]>();
             vi.spyOn(communicationService, 'getForwardedMessagesByIds').mockReturnValue(forwarded);
             vi.spyOn(communicationService, 'getSourcePostsByIds').mockReturnValue(sources);
@@ -781,7 +782,7 @@ examples.forEach((activeConversation) => {
             expect(component.page).toBe(2);
 
             container.scrollTop = 330; // Reader movement while forwarded metadata is still loading.
-            forwarded.next(new HttpResponse({ body: [{ id: 2, messages: delaySources ? [{ sourceType: PostingType.POST, sourceId: 10 }] : [] }] }));
+            forwarded.next([{ id: 2, messages: delaySources ? [{ sourceType: PostingType.Post, sourceId: 10 }] : [] }]);
             forwarded.complete();
             if (delaySources) {
                 fixture.detectChanges();
@@ -804,7 +805,7 @@ examples.forEach((activeConversation) => {
         });
 
         it('ignores a forwarded lookup superseded by a newer message list', () => {
-            const forwarded = new Subject<HttpResponse<ForwardedMessagesGroupDTO[]>>();
+            const forwarded = new Subject<ForwardedMessagesGroup[]>();
             vi.spyOn(communicationService, 'getForwardedMessagesByIds').mockReturnValue(forwarded);
             const sources = vi.spyOn(communicationService, 'getSourcePostsByIds');
             component.allPosts.set([{ id: 2, hasForwardedMessages: true } as Post]);
@@ -813,7 +814,7 @@ examples.forEach((activeConversation) => {
             component.setPosts();
             const currentGroups = component.groupedPosts();
 
-            forwarded.next(new HttpResponse({ body: [{ id: 2, messages: [{ sourceType: PostingType.POST, sourceId: 10 }] }] }));
+            forwarded.next([{ id: 2, messages: [{ sourceType: PostingType.Post, sourceId: 10 }] }]);
             forwarded.complete();
 
             expect(sources).not.toHaveBeenCalled();
@@ -960,18 +961,16 @@ examples.forEach((activeConversation) => {
 
         it('should fetch forwarded messages correctly', () => {
             const mockForwardedMessages: ForwardedMessage[] = [
-                { id: 101, sourceId: 10, sourceType: 'POST' } as unknown as ForwardedMessage,
-                { id: 102, sourceId: 11, sourceType: 'ANSWER' } as unknown as ForwardedMessage,
+                { id: 101, sourceId: 10, sourceType: PostingType.Post },
+                { id: 102, sourceId: 11, sourceType: PostingType.Answer },
             ];
 
-            const mockResponse = new HttpResponse({
-                body: [{ id: 1, messages: mockForwardedMessages }],
-            });
+            const mockResponse: ForwardedMessagesGroup[] = [{ id: 1, messages: mockForwardedMessages }];
 
             vi.spyOn(communicationService, 'getForwardedMessagesByIds').mockReturnValue(of(mockResponse));
 
-            communicationService.getForwardedMessagesByIds([1], PostingType.POST)?.subscribe((response) => {
-                expect(response.body).toEqual(mockResponse.body);
+            communicationService.getForwardedMessagesByIds([1], PostingType.Post)?.subscribe((response) => {
+                expect(response).toEqual(mockResponse);
             });
         });
 
@@ -1003,9 +1002,7 @@ examples.forEach((activeConversation) => {
 
         it('should publish forwarded sources when they finish loading for an already open thread', () => {
             const sources = new Subject<Post[]>();
-            vi.spyOn(communicationService, 'getForwardedMessagesByIds').mockReturnValue(
-                of(new HttpResponse({ body: [{ id: 1, messages: [{ sourceId: 10, sourceType: PostingType.POST }] }] })),
-            );
+            vi.spyOn(communicationService, 'getForwardedMessagesByIds').mockReturnValue(of([{ id: 1, messages: [{ sourceId: 10, sourceType: PostingType.Post }] }]));
             vi.spyOn(communicationService, 'getSourcePostsByIds').mockReturnValue(sources);
             const wrapper = new Post();
             wrapper.id = 1;
@@ -1028,7 +1025,7 @@ examples.forEach((activeConversation) => {
         });
 
         it('should handle posts without forwarded messages gracefully', () => {
-            vi.spyOn(communicationService, 'getForwardedMessagesByIds').mockReturnValue(of(new HttpResponse({ body: [] })));
+            vi.spyOn(communicationService, 'getForwardedMessagesByIds').mockReturnValue(of([]));
 
             component.posts.set([{ id: 1, hasForwardedMessages: false } as Post]);
 
@@ -1040,14 +1037,14 @@ examples.forEach((activeConversation) => {
 
         it('should handle forwarded messages with missing source gracefully', () => {
             const mockForwardedMessages: ForwardedMessage[] = [
-                { id: 101, sourceId: 99, sourceType: 'POST' } as unknown as ForwardedMessage,
-                { id: 102, sourceId: 100, sourceType: 'ANSWER' } as unknown as ForwardedMessage,
+                { id: 101, sourceId: 99, sourceType: PostingType.Post },
+                { id: 102, sourceId: 100, sourceType: PostingType.Answer },
             ];
 
             vi.spyOn(communicationService, 'getSourcePostsByIds').mockReturnValue(of([]));
             vi.spyOn(communicationService, 'getSourceAnswerPostsByIds').mockReturnValue(of([]));
 
-            vi.spyOn(communicationService, 'getForwardedMessagesByIds').mockReturnValue(of(new HttpResponse({ body: [{ id: 1, messages: mockForwardedMessages }] })));
+            vi.spyOn(communicationService, 'getForwardedMessagesByIds').mockReturnValue(of([{ id: 1, messages: mockForwardedMessages }]));
 
             component.allPosts.set([{ id: 1, hasForwardedMessages: true } as Post]);
             component.setPosts();
@@ -1064,7 +1061,7 @@ examples.forEach((activeConversation) => {
             vi.spyOn(communicationService, 'getSourcePostsByIds').mockReturnValue(of([]));
             vi.spyOn(communicationService, 'getSourceAnswerPostsByIds').mockReturnValue(of([]));
 
-            vi.spyOn(communicationService, 'getForwardedMessagesByIds').mockReturnValue(of(new HttpResponse({ body: [{ id: 1, messages: mockForwardedMessages }] })));
+            vi.spyOn(communicationService, 'getForwardedMessagesByIds').mockReturnValue(of([{ id: 1, messages: mockForwardedMessages }]));
 
             const getSourcePostsSpy = vi.spyOn(communicationService, 'getSourcePostsByIds');
             const getSourceAnswersSpy = vi.spyOn(communicationService, 'getSourceAnswerPostsByIds');
@@ -1080,14 +1077,14 @@ examples.forEach((activeConversation) => {
 
         it('should correctly assign forwarded posts and answers', () => {
             const mockForwardedMessages: ForwardedMessage[] = [
-                { id: 101, sourceId: 10, sourceType: 'POST' } as unknown as ForwardedMessage,
-                { id: 102, sourceId: 11, sourceType: 'ANSWER' } as unknown as ForwardedMessage,
+                { id: 101, sourceId: 10, sourceType: PostingType.Post },
+                { id: 102, sourceId: 11, sourceType: PostingType.Answer },
             ];
 
             const mockSourcePosts: Post[] = [{ id: 10, content: 'Forwarded Post Content', conversation: component._activeConversation() as Conversation } as Post];
             const mockSourceAnswerPosts: AnswerPost[] = [{ id: 11, content: 'Forwarded Answer Content', resolvesPost: true } as AnswerPost];
 
-            vi.spyOn(communicationService, 'getForwardedMessagesByIds').mockReturnValue(of(new HttpResponse({ body: [{ id: 1, messages: mockForwardedMessages }] })));
+            vi.spyOn(communicationService, 'getForwardedMessagesByIds').mockReturnValue(of([{ id: 1, messages: mockForwardedMessages }]));
             vi.spyOn(communicationService, 'getSourcePostsByIds').mockReturnValue(of(mockSourcePosts));
             vi.spyOn(communicationService, 'getSourceAnswerPostsByIds').mockReturnValue(of(mockSourceAnswerPosts));
 
@@ -1142,19 +1139,15 @@ examples.forEach((activeConversation) => {
             const sourcePost: Post = { id: 10, content: 'Forwarded private message', resolved: false };
             const sourceAnswer: AnswerPost = { id: 11, content: 'Forwarded private reply', resolvesPost: false };
             vi.spyOn(communicationService, 'getForwardedMessagesByIds').mockReturnValue(
-                of(
-                    new HttpResponse({
-                        body: [
-                            {
-                                id: 1,
-                                messages: [
-                                    { id: 101, sourceId: 10, sourceType: PostingType.POST },
-                                    { id: 102, sourceId: 11, sourceType: PostingType.ANSWER },
-                                ],
-                            },
+                of([
+                    {
+                        id: 1,
+                        messages: [
+                            { id: 101, sourceId: 10, sourceType: PostingType.Post },
+                            { id: 102, sourceId: 11, sourceType: PostingType.Answer },
                         ],
-                    }),
-                ),
+                    },
+                ]),
             );
             vi.spyOn(communicationService, 'getSourcePostsByIds').mockReturnValue(of([sourcePost]));
             vi.spyOn(communicationService, 'getSourceAnswerPostsByIds').mockReturnValue(of([sourceAnswer]));
@@ -1168,12 +1161,12 @@ examples.forEach((activeConversation) => {
 
         it('should still render messages when a forwarded-source fetch fails', () => {
             const mockForwardedMessages: ForwardedMessage[] = [
-                { id: 101, sourceId: 10, sourceType: 'POST' } as unknown as ForwardedMessage,
-                { id: 102, sourceId: 11, sourceType: 'ANSWER' } as unknown as ForwardedMessage,
+                { id: 101, sourceId: 10, sourceType: PostingType.Post },
+                { id: 102, sourceId: 11, sourceType: PostingType.Answer },
             ];
             const mockSourceAnswerPosts: AnswerPost[] = [{ id: 11, content: 'Forwarded Answer Content', resolvesPost: true } as AnswerPost];
 
-            vi.spyOn(communicationService, 'getForwardedMessagesByIds').mockReturnValue(of(new HttpResponse({ body: [{ id: 1, messages: mockForwardedMessages }] })));
+            vi.spyOn(communicationService, 'getForwardedMessagesByIds').mockReturnValue(of([{ id: 1, messages: mockForwardedMessages }]));
             // Access may be revoked while loading; a failed source request must not break the rest of the rendering.
             vi.spyOn(communicationService, 'getSourcePostsByIds').mockReturnValue(throwError(() => new HttpErrorResponse({ status: 403 })));
             vi.spyOn(communicationService, 'getSourceAnswerPostsByIds').mockReturnValue(of(mockSourceAnswerPosts));

@@ -27,6 +27,9 @@ import de.tum.cit.aet.artemis.communication.service.ReactionService;
 import de.tum.cit.aet.artemis.core.security.annotations.EnforceAtLeastStudent;
 import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;
 import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 
 /**
  * REST controller for Reaction on Postings.
@@ -55,6 +58,12 @@ public class ReactionResource {
      *         or 409 (Conflict) if a database constraint prevents creating the reaction,
      *         or 400 (Bad Request) if validation of the DTO, courseId or postingId fails
      */
+    @Operation(summary = "React to a message or an answer")
+    @ApiResponse(responseCode = "201", description = "The created reaction")
+    @ApiResponse(responseCode = "400", description = "The request has an ID, no emoji or no posting ID, the posting ID fits both a message and an answer in the course and postingType is missing, the posting belongs to another course, or communication is disabled in the course.", content = @Content)
+    @ApiResponse(responseCode = "403", description = "The caller may not access the conversation.", content = @Content)
+    @ApiResponse(responseCode = "404", description = "The course or the posting does not exist.", content = @Content)
+    @ApiResponse(responseCode = "409", description = "The caller already added this reaction.", content = @Content)
     @PostMapping("courses/{courseId}/postings/reactions")
     @EnforceAtLeastStudent
     public ResponseEntity<ReactionDTO> createReaction(@PathVariable Long courseId, @Valid @RequestBody ReactionDTO reactionDto) throws URISyntaxException {
@@ -78,6 +87,11 @@ public class ReactionResource {
      * @return ResponseEntity with status 200 (OK),
      *         or 400 (Bad Request) if the checks on user, course or posting validity fail
      */
+    @Operation(summary = "Remove a reaction")
+    @ApiResponse(responseCode = "200", description = "The response has no body.", content = @Content)
+    @ApiResponse(responseCode = "400", description = "The reaction belongs to another course, or communication is disabled in the course.", content = @Content)
+    @ApiResponse(responseCode = "403", description = "The caller did not add the reaction or may not access the conversation.", content = @Content)
+    @ApiResponse(responseCode = "404", description = "The course or the reaction does not exist.", content = @Content)
     @DeleteMapping("courses/{courseId}/postings/reactions/{reactionId}")
     @EnforceAtLeastStudent
     public ResponseEntity<Void> deleteReaction(@PathVariable long courseId, @PathVariable long reactionId) {

@@ -4,12 +4,10 @@ import { TutorialGroup } from 'app/tutorialgroup/shared/entities/tutorial-group.
 import { LegacyTutorialGroupSession, TutorialGroupSessionStatus } from 'app/tutorialgroup/shared/entities/tutorial-group-session.model';
 import { TutorialGroupSchedule } from 'app/tutorialgroup/shared/entities/tutorial-group-schedule.model';
 import { TutorialGroupSummary } from 'app/openapi/model/tutorial-group-summary';
-import { Channel as TutorialGroupSummaryChannel } from 'app/openapi/model/channel';
 import { TutorialGroupSummarySchedule } from 'app/openapi/model/tutorial-group-summary-schedule';
 import { TutorialGroupSummarySession } from 'app/openapi/model/tutorial-group-summary-session';
 import { TutorialGroupFreePeriod as TutorialGroupSummaryFreePeriod } from 'app/openapi/model/tutorial-group-free-period';
-import { ChannelDTO, ChannelSubType } from 'app/communication/shared/entities/conversation/channel.model';
-import { ConversationUserDTO } from 'app/communication/shared/entities/conversation/conversation-user-dto.model';
+import { toChannelDTO } from 'app/communication/conversations/service/conversation-dto-mapper';
 import { deepClone } from 'app/foundation/util/deep-clone.util';
 
 function convertTutorialGroupSummaryFreePeriod(freePeriodSummary: TutorialGroupSummaryFreePeriod): TutorialGroupFreePeriod {
@@ -48,69 +46,6 @@ function convertTutorialGroupSummarySchedule(scheduleSummary: TutorialGroupSumma
     return schedule;
 }
 
-function convertTutorialGroupSummaryChannel(channelSummary: TutorialGroupSummaryChannel): ChannelDTO {
-    const channel = new ChannelDTO();
-    channel.id = channelSummary.id;
-    channel.creationDate = convertDateStringFromServer(channelSummary.creationDate);
-    channel.lastMessageDate = convertDateStringFromServer(channelSummary.lastMessageDate);
-    channel.lastReadDate = convertDateStringFromServer(channelSummary.lastReadDate);
-    channel.unreadMessagesCount = channelSummary.unreadMessagesCount;
-    channel.isFavorite = channelSummary.isFavorite;
-    channel.isHidden = channelSummary.isHidden;
-    channel.isMuted = channelSummary.isMuted;
-    channel.isCreator = channelSummary.isCreator;
-    channel.isMember = channelSummary.isMember;
-    channel.numberOfMembers = channelSummary.numberOfMembers;
-    channel.name = channelSummary.name;
-    channel.description = channelSummary.description;
-    channel.topic = channelSummary.topic;
-    channel.isPublic = channelSummary.isPublic ?? false;
-    channel.isAnnouncementChannel = channelSummary.isAnnouncementChannel ?? false;
-    channel.isArchived = channelSummary.isArchived ?? false;
-    channel.isCourseWide = channelSummary.isCourseWide ?? false;
-    channel.hasChannelModerationRights = channelSummary.hasChannelModerationRights ?? false;
-    channel.isChannelModerator = channelSummary.isChannelModerator ?? false;
-    channel.tutorialGroupId = channelSummary.tutorialGroupId;
-    channel.tutorialGroupTitle = channelSummary.tutorialGroupTitle;
-    channel.subTypeReferenceId = channelSummary.subTypeReferenceId;
-
-    if (channelSummary.creator) {
-        const creator = new ConversationUserDTO();
-        creator.id = channelSummary.creator.id;
-        creator.login = channelSummary.creator.login;
-        creator.name = channelSummary.creator.name;
-        creator.firstName = channelSummary.creator.firstName;
-        creator.lastName = channelSummary.creator.lastName;
-        creator.imageUrl = channelSummary.creator.imageUrl;
-        creator.isInstructor = channelSummary.creator.isInstructor;
-        creator.isEditor = channelSummary.creator.isEditor;
-        creator.isTeachingAssistant = channelSummary.creator.isTeachingAssistant;
-        creator.isStudent = channelSummary.creator.isStudent;
-        creator.isChannelModerator = channelSummary.creator.isChannelModerator;
-        creator.isRequestingUser = channelSummary.creator.isRequestingUser;
-        channel.creator = creator;
-    }
-
-    switch (channelSummary.subType) {
-        case 'general':
-            channel.subType = ChannelSubType.GENERAL;
-            break;
-        case 'exercise':
-            channel.subType = ChannelSubType.EXERCISE;
-            break;
-        case 'lecture':
-            channel.subType = ChannelSubType.LECTURE;
-            break;
-        case 'exam':
-            channel.subType = ChannelSubType.EXAM;
-            break;
-        case 'feedbackDiscussion':
-            channel.subType = ChannelSubType.FEEDBACK_DISCUSSION;
-            break;
-    }
-    return channel;
-}
-
 export function convertTutorialGroupSummaryArrayDatesFromServer(tutorialGroups: TutorialGroupSummary[]): TutorialGroup[] {
     return tutorialGroups.map((tutorialGroupSummary) => {
         const summary = deepClone(tutorialGroupSummary);
@@ -135,7 +70,7 @@ export function convertTutorialGroupSummaryArrayDatesFromServer(tutorialGroups: 
         tutorialGroup.tutorialGroupSchedule = summary.tutorialGroupSchedule ? convertTutorialGroupSummarySchedule(summary.tutorialGroupSchedule) : undefined;
         tutorialGroup.tutorialGroupSessions = summary.tutorialGroupSessions?.map(convertTutorialGroupSummarySession);
         tutorialGroup.nextSession = summary.nextSession ? convertTutorialGroupSummarySession(summary.nextSession) : undefined;
-        tutorialGroup.channel = summary.channel ? convertTutorialGroupSummaryChannel(summary.channel) : undefined;
+        tutorialGroup.channel = summary.channel ? toChannelDTO(summary.channel) : undefined;
         return tutorialGroup;
     });
 }

@@ -8,13 +8,15 @@ import { MockComponent, MockDirective, MockPipe, MockProvider } from 'ng-mocks';
 import { BehaviorSubject, of, throwError } from 'rxjs';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
-import { HttpErrorResponse, HttpResponse } from '@angular/common/http';
+import { HttpErrorResponse } from '@angular/common/http';
 import { CourseFaqComponent } from 'app/communication/course-faq/course-faq.component';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { FaqService } from 'app/communication/faq/faq.service';
 import { MockRouter } from 'test/helpers/mocks/mock-router';
 import { CourseFaqAccordionComponent } from 'app/communication/course-faq/course-faq-accordion-component';
-import { Faq, FaqState } from 'app/communication/shared/entities/faq.model';
+import { Faq } from 'app/communication/shared/entities/faq.model';
+import { FaqApi } from 'app/openapi/api/faq-api';
+import { FaqState } from 'app/openapi/model/faq-state';
 import { FaqCategory } from 'app/communication/shared/entities/faq-category.model';
 import { SearchFilterComponent } from 'app/shared-ui/search-filter/search-filter.component';
 import { ElementRef, signal } from '@angular/core';
@@ -35,6 +37,7 @@ describe('CourseFaqs', () => {
     let courseFaqComponent: CourseFaqComponent;
 
     let faqService: FaqService;
+    let faqApi: FaqApi;
     let alertServiceStub: ReturnType<typeof vi.spyOn>;
     let alertService: AlertService;
 
@@ -83,34 +86,7 @@ describe('CourseFaqs', () => {
                     },
                 },
                 MockProvider(FaqService, {
-                    findAllByCourseIdAndState: () => {
-                        return of(
-                            new HttpResponse({
-                                body: [faq1, faq2, faq3],
-                                status: 200,
-                            }),
-                        );
-                    },
-                    delete: () => {
-                        return of(new HttpResponse<void>({ status: 200 }));
-                    },
-                    findAllCategoriesByCourseId: () => {
-                        return of(
-                            new HttpResponse({
-                                body: [],
-                                status: 200,
-                            }),
-                        );
-                    },
-                    findAllCategoriesByCourseIdAndCategory: () => {
-                        return of(
-                            new HttpResponse({
-                                body: [],
-                                status: 200,
-                            }),
-                        );
-                    },
-                    convertFaqCategoriesAsStringFromServer: () => [],
+                    findAllByCourseIdAndState: () => of([faq1, faq2, faq3]),
                     applyFilters: () => {
                         return [faq2, faq3];
                     },
@@ -118,6 +94,7 @@ describe('CourseFaqs', () => {
                         return true;
                     },
                 }),
+                MockProvider(FaqApi, { getFaqCategoriesForCourseByState: () => of([]) }),
             ],
         });
 
@@ -125,6 +102,7 @@ describe('CourseFaqs', () => {
         courseFaqComponent = courseFaqComponentFixture.componentInstance;
 
         faqService = TestBed.inject(FaqService);
+        faqApi = TestBed.inject(FaqApi);
         alertService = TestBed.inject(AlertService);
     });
 
@@ -138,7 +116,7 @@ describe('CourseFaqs', () => {
         const findAllSpy = vi.spyOn(faqService, 'findAllByCourseIdAndState');
 
         courseFaqComponentFixture.detectChanges();
-        expect(findAllSpy).toHaveBeenCalledExactlyOnceWith(1, FaqState.ACCEPTED);
+        expect(findAllSpy).toHaveBeenCalledExactlyOnceWith(1, FaqState.Accepted);
         expect(courseFaqComponent.faqs()).toHaveLength(3);
     });
 
@@ -195,7 +173,7 @@ describe('CourseFaqs', () => {
     it('should catch error if no categories are found', () => {
         alertServiceStub = vi.spyOn(alertService, 'error');
         const error = { status: 404 };
-        vi.spyOn(faqService, 'findAllCategoriesByCourseIdAndCategory').mockReturnValue(throwError(() => new HttpErrorResponse(error)));
+        vi.spyOn(faqApi, 'getFaqCategoriesForCourseByState').mockReturnValue(throwError(() => new HttpErrorResponse(error)));
         courseFaqComponentFixture.detectChanges();
         expect(alertServiceStub).toHaveBeenCalledOnce();
     });
@@ -207,12 +185,7 @@ describe('CourseFaqs', () => {
         const oldestFaq = createFaq(1, 'category1', '#94a11c');
 
         vi.spyOn(faqService, 'findAllByCourseIdAndState').mockReturnValue(
-            of(
-                new HttpResponse({
-                    body: [newestFaq, middleFaq, oldestFaq], // Server returns sorted
-                    status: 200,
-                }),
-            ),
+            of([newestFaq, middleFaq, oldestFaq]), // Server returns sorted
         );
 
         courseFaqComponentFixture.detectChanges();
