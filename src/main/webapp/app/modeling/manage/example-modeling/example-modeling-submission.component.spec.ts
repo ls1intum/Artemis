@@ -114,6 +114,7 @@ describe('Example Modeling Submission Component', () => {
 
     const exercise = {
         id: EXERCISE_ID,
+        type: 'modeling',
         diagramType: UMLDiagramType.ClassDiagram,
         course: { id: 2 },
         maxPoints: 30,
@@ -932,6 +933,7 @@ describe('Example Modeling Submission Component', () => {
         // The server answers an empty body until the instructor saves the first assessment of the example.
         httpMock.expectOne(`/api/modeling/exercises/${EXERCISE_ID}/modeling-submissions/${submission.id}/example-assessment`).flush(null);
 
+        expect(comp.exercise()?.id).toBe(EXERCISE_ID);
         expect(comp.result()).toBeUndefined();
         expect(comp.referencedFeedback()).toEqual([]);
         httpMock.verify();
