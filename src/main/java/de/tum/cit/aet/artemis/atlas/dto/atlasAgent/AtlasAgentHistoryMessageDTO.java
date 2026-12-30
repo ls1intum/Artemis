@@ -6,6 +6,8 @@ import org.jspecify.annotations.Nullable;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 
+import io.swagger.v3.oas.annotations.media.Schema;
+
 /**
  * DTO for representing a single message in the conversation history.
  * Uses unified array-based approach for both competencies and relations.
@@ -18,8 +20,8 @@ import com.fasterxml.jackson.annotation.JsonInclude;
  * @param exerciseMappingPreview Optional exercise-to-competency mapping preview data
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
-public record AtlasAgentHistoryMessageDTO(String content, boolean isUser, @Nullable List<CompetencyPreviewDTO> competencyPreviews,
-        @Nullable List<CompetencyRelationPreviewDTO> relationPreviews, @Nullable RelationGraphPreviewDTO relationGraphPreview,
-        @Nullable ExerciseCompetencyMappingDTO exerciseMappingPreview) {
+public record AtlasAgentHistoryMessageDTO(String content, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean isUser,
+        @Nullable List<CompetencyPreviewDTO> competencyPreviews, @Nullable List<CompetencyRelationPreviewDTO> relationPreviews,
+        @Nullable RelationGraphPreviewDTO relationGraphPreview, @Nullable ExerciseCompetencyMappingDTO exerciseMappingPreview) {
 
 }

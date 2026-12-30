@@ -1,5 +1,7 @@
 import { Component, effect, input, output, signal, untracked } from '@angular/core';
-import { Posting, PostingType, SavedPostStatus } from 'app/communication/shared/entities/posting.model';
+import { Posting } from 'app/communication/shared/entities/posting.model';
+import { PostingType } from 'app/openapi/model/posting-type';
+import { SavedPostStatus } from 'app/openapi/model/saved-post-status';
 import { faBarsProgress } from '@fortawesome/free-solid-svg-icons/faBarsProgress';
 import { faBookmark } from '@fortawesome/free-solid-svg-icons/faBookmark';
 import { faBoxArchive } from '@fortawesome/free-solid-svg-icons/faBoxArchive';
@@ -72,7 +74,7 @@ export class PostingSummaryComponent {
                 this.isShowPosting.set(isShowPosting);
                 this.isShowSummary.set(isShowPosting && post.conversation !== undefined && post.conversation.type !== undefined && post.conversation.title !== undefined);
                 this.isShowContent.set(isShowPosting && post.author !== undefined && post.content !== undefined && post.postingType !== undefined);
-                this.isAnswerPost.set(post?.postingType === PostingType.ANSWER.valueOf());
+                this.isAnswerPost.set(post?.postingType === PostingType.Answer);
                 if (post) {
                     this.postingIsOfToday.set(dayjs().isSame(post.creationDate, 'day'));
                 }

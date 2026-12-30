@@ -50,7 +50,7 @@ import { PlagiarismVerdict } from 'app/plagiarism/shared/entities/PlagiarismVerd
 import { PlagiarismCaseInfo } from 'app/plagiarism/shared/entities/PlagiarismCaseInfo';
 import { isCommunicationEnabled, isMessagingEnabled } from 'app/course/shared/entities/course.model';
 import { ExerciseCacheService } from 'app/exercise/services/exercise-cache.service';
-import { ScienceEventType } from 'app/foundation/science/science.model';
+import { ScienceEventType } from 'app/openapi/model/science-event-type';
 import { MODULE_FEATURE_ATHENA, MODULE_FEATURE_IRIS, MODULE_FEATURE_METIS } from 'app/app.constants';
 import { IrisSettingsService } from 'app/iris/manage/settings/shared/iris-settings.service';
 import { MetisService } from 'app/metis/shared/services/metis.service';
@@ -331,7 +331,7 @@ export class CourseExerciseDetailsComponent implements OnInit, OnDestroy {
                         this.loadExercise();
                     }
 
-                    this.scienceService.logEvent(ScienceEventType.EXERCISE__OPEN, this.exerciseId, this.courseId);
+                    this.scienceService.logEvent(ScienceEventType.ExerciseOpen, this.exerciseId, this.courseId);
                 });
         }
     }
