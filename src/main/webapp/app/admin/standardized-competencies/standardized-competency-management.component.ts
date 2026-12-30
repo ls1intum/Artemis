@@ -15,7 +15,7 @@ import {
     convertToStandardizedCompetencyForTree,
 } from 'app/atlas/shared/entities/standardized-competency.model';
 import { onError } from 'app/foundation/util/global.utils';
-import { AdminStandardizedCompetencyService } from 'app/admin/standardized-competencies/admin-standardized-competency.service';
+import { AdminStandardizedCompetencyApi } from 'app/openapi/api/admin-standardized-competency-api';
 import { HttpErrorResponse } from '@angular/common/http';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { Subject, finalize, forkJoin, map } from 'rxjs';
@@ -41,7 +41,13 @@ import { StandardizedCompetencyService } from 'app/atlas/shared/standardized-com
 import { AdminTitleBarTitleDirective } from 'app/admin/shared/admin-title-bar-title.directive';
 import { AdminTitleBarActionsDirective } from 'app/admin/shared/admin-title-bar-actions.directive';
 import { ResizableDirective } from 'app/shared-ui/directives/resizable.directive';
-import { knowledgeAreaForView, sourceForView } from 'app/atlas/shared/standardized-competencies/standardized-competency-api.mapper';
+import {
+    competencyForRequest,
+    competencyForView,
+    knowledgeAreaForRequest,
+    knowledgeAreaForView,
+    sourceForView,
+} from 'app/atlas/shared/standardized-competencies/standardized-competency-api.mapper';
 import { cloneWith } from 'app/foundation/util/deep-clone.util';
 
 @Component({
@@ -75,7 +81,7 @@ import { cloneWith } from 'app/foundation/util/deep-clone.util';
     ],
 })
 export class StandardizedCompetencyManagementComponent extends StandardizedCompetencyFilterPageComponent implements OnInit, OnDestroy, ComponentCanDeactivate {
-    private adminStandardizedCompetencyService = inject(AdminStandardizedCompetencyService);
+    private adminStandardizedCompetencyApi = inject(AdminStandardizedCompetencyApi);
     private standardizedCompetencyService = inject(StandardizedCompetencyService);
     private alertService = inject(AlertService);
     private translateService = inject(TranslateService);
@@ -177,7 +183,7 @@ export class StandardizedCompetencyManagementComponent extends StandardizedCompe
     deleteKnowledgeArea(id: number) {
         const currentKnowledgeArea = this.selectedKnowledgeArea();
         const deletedKnowledgeArea = currentKnowledgeArea?.id === id ? currentKnowledgeArea : undefined;
-        this.adminStandardizedCompetencyService.deleteKnowledgeArea(id).subscribe({
+        this.adminStandardizedCompetencyApi.deleteKnowledgeArea(id).subscribe({
             next: () => {
                 this.alertService.success('artemisApp.knowledgeArea.manage.successAlerts.delete', { title: currentKnowledgeArea?.title });
                 this.dialogErrorSource.next('');
@@ -198,9 +204,9 @@ export class StandardizedCompetencyManagementComponent extends StandardizedCompe
      */
     saveKnowledgeArea(knowledgeArea: KnowledgeAreaDTO) {
         if (knowledgeArea.id === undefined) {
-            this.adminStandardizedCompetencyService
-                .createKnowledgeArea(knowledgeArea)
-                .pipe(map((response) => response.body!))
+            this.adminStandardizedCompetencyApi
+                .createKnowledgeArea(knowledgeAreaForRequest(knowledgeArea))
+                .pipe(map(knowledgeAreaForView))
                 .subscribe({
                     next: (resultKnowledgeArea) => {
                         this.alertService.success('artemisApp.knowledgeArea.manage.successAlerts.create', { title: resultKnowledgeArea.title });
@@ -213,9 +219,9 @@ export class StandardizedCompetencyManagementComponent extends StandardizedCompe
                     error: (error: HttpErrorResponse) => onError(this.alertService, error),
                 });
         } else {
-            this.adminStandardizedCompetencyService
-                .updateKnowledgeArea(knowledgeArea)
-                .pipe(map((response) => response.body!))
+            this.adminStandardizedCompetencyApi
+                .updateKnowledgeArea(knowledgeArea.id, knowledgeAreaForRequest(knowledgeArea))
+                .pipe(map(knowledgeAreaForView))
                 .subscribe({
                     next: (resultKnowledgeArea) => {
                         this.alertService.success('artemisApp.knowledgeArea.manage.successAlerts.update', { title: resultKnowledgeArea.title });
@@ -253,7 +259,7 @@ export class StandardizedCompetencyManagementComponent extends StandardizedCompe
     deleteCompetency(id: number) {
         const currentCompetency = this.selectedCompetency();
         const deletedCompetency = currentCompetency?.id === id ? currentCompetency : undefined;
-        this.adminStandardizedCompetencyService.deleteStandardizedCompetency(id).subscribe({
+        this.adminStandardizedCompetencyApi.deleteStandardizedCompetency(id).subscribe({
             next: () => {
                 this.alertService.success('artemisApp.standardizedCompetency.manage.successAlerts.delete', { title: deletedCompetency?.title });
                 this.updateAfterDeleteCompetency(deletedCompetency);
@@ -273,10 +279,15 @@ export class StandardizedCompetencyManagementComponent extends StandardizedCompe
      * @param competency the competency to save
      */
     saveCompetency(competency: StandardizedCompetencyDTO) {
+        const knowledgeAreaId = competency.knowledgeAreaId;
+        if (knowledgeAreaId === undefined) {
+            // The form does not save a competency without a knowledge area.
+            return;
+        }
         if (competency.id === undefined) {
-            this.adminStandardizedCompetencyService
-                .createStandardizedCompetency(competency)
-                .pipe(map((response) => response.body!))
+            this.adminStandardizedCompetencyApi
+                .createStandardizedCompetency(competencyForRequest(competency, knowledgeAreaId))
+                .pipe(map(competencyForView))
                 .subscribe({
                     next: (resultCompetency) => {
                         this.alertService.success('artemisApp.standardizedCompetency.manage.successAlerts.create', { title: resultCompetency.title });
@@ -292,9 +303,9 @@ export class StandardizedCompetencyManagementComponent extends StandardizedCompe
             // save the previous competency values to update the tree afterward
             const currentCompetency = this.selectedCompetency();
             const previousCompetency = currentCompetency?.id === competency.id ? currentCompetency : undefined;
-            this.adminStandardizedCompetencyService
-                .updateStandardizedCompetency(competency)
-                .pipe(map((response) => response.body!))
+            this.adminStandardizedCompetencyApi
+                .updateStandardizedCompetency(competency.id, competencyForRequest(competency, knowledgeAreaId))
+                .pipe(map(competencyForView))
                 .subscribe({
                     next: (resultCompetency) => {
                         this.alertService.success('artemisApp.standardizedCompetency.manage.successAlerts.update', { title: resultCompetency.title });

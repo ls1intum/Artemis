@@ -14,18 +14,18 @@ import { TranslateDirective } from 'app/foundation/language/translate.directive'
 import { TranslateService } from '@ngx-translate/core';
 import { FormsModule } from '@angular/forms';
 import { AgentChatService } from '../services/agent-chat.service';
-import { CompetencyPreviewResponse, CompetencyRelationPreviewResponse } from 'app/atlas/shared/entities/chat-message.model';
-import {
-    AgentChatResponse,
-    ChatMessage,
-    CompetencyMappingViewModel,
-    ExerciseMappingPreview,
-    ExerciseMappingPreviewViewModel,
-    RelationGraphPreview,
-} from 'app/atlas/shared/entities/chat-message.model';
+import { ChatMessage, CompetencyMappingViewModel, ExerciseMappingPreviewViewModel } from 'app/atlas/shared/entities/chat-message.model';
+import { taxonomyByValue, toCompetencyRelationDTO } from 'app/atlas/shared/dto/course-competency-response.dto';
+import type { AtlasAgentChatResponse } from 'app/openapi/model/atlas-agent-chat-response';
+import type { CompetencyGraphEdge } from 'app/openapi/model/competency-graph-edge';
+import type { CompetencyGraphNode } from 'app/openapi/model/competency-graph-node';
+import type { CompetencyPreview } from 'app/openapi/model/competency-preview';
+import type { CompetencyRelationPreview } from 'app/openapi/model/competency-relation-preview';
+import type { ExerciseCompetencyMapping } from 'app/openapi/model/exercise-competency-mapping';
+import type { RelationGraphPreview } from 'app/openapi/model/relation-graph-preview';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { CompetencyCardComponent } from 'app/atlas/overview/competency-card/competency-card.component';
-import { Competency, CompetencyRelationDTO, CompetencyRelationType, CourseCompetency } from 'app/atlas/shared/entities/competency.model';
+import { Competency, CompetencyRelationDTO, CourseCompetency } from 'app/atlas/shared/entities/competency.model';
 import { CourseCompetenciesRelationGraphComponent } from 'app/atlas/manage/course-competencies-relation-graph/course-competencies-relation-graph.component';
 import { getCurrentLocaleSignal } from 'app/foundation/util/global.utils';
 import { cloneWith } from 'app/foundation/util/deep-clone.util';
@@ -127,7 +127,7 @@ export class AgentChatModalComponent implements OnInit, AfterViewInit, AfterView
                     this.addMessage(this.translateService.instant('artemisApp.agent.chat.welcome'), false);
                 }
                 history.forEach((msg) => {
-                    this.addMessage(msg.content, msg.isUser, msg.competencyPreviews, msg.relationPreviews, msg.relationGraphPreview, msg.exerciseMappingPreview);
+                    this.addMessage(msg.content ?? '', msg.isUser, msg.competencyPreviews, msg.relationPreviews, msg.relationGraphPreview, msg.exerciseMappingPreview);
                 });
             },
             error: () => {
@@ -317,7 +317,7 @@ export class AgentChatModalComponent implements OnInit, AfterViewInit, AfterView
         });
     }
 
-    private handleAgentResponse(response: AgentChatResponse, fallbackKey: string, refreshCompetencies: boolean): void {
+    private handleAgentResponse(response: AtlasAgentChatResponse, fallbackKey: string, refreshCompetencies: boolean): void {
         this.addMessage(
             response.message ?? this.translateService.instant(fallbackKey),
             false,
@@ -335,7 +335,7 @@ export class AgentChatModalComponent implements OnInit, AfterViewInit, AfterView
     /**
      * Gets the list of selected competencies with their weights for the message.
      */
-    private getSelectedCompetencies(message: ChatMessage): Array<{ competencyId: number; weight: number }> {
+    private getSelectedCompetencies(message: ChatMessage): Array<{ competencyId: number; weight?: number }> {
         if (!message.exerciseMappingPreview) {
             return [];
         }
@@ -356,10 +356,10 @@ export class AgentChatModalComponent implements OnInit, AfterViewInit, AfterView
     private addMessage(
         content: string,
         isUser: boolean,
-        competencyPreviews?: CompetencyPreviewResponse[],
-        relationPreviews?: CompetencyRelationPreviewResponse[],
+        competencyPreviews?: CompetencyPreview[],
+        relationPreviews?: CompetencyRelationPreview[],
         relationGraphPreview?: RelationGraphPreview,
-        exerciseMappingPreview?: ExerciseMappingPreview,
+        exerciseMappingPreview?: ExerciseCompetencyMapping,
     ): void {
         const message: ChatMessage = {
             id: this.generateMessageId(),
@@ -370,33 +370,24 @@ export class AgentChatModalComponent implements OnInit, AfterViewInit, AfterView
 
         if (competencyPreviews && competencyPreviews.length > 0) {
             message.competencyPreviews = competencyPreviews.map((preview) => ({
-                title: preview.title,
+                title: preview.title ?? '',
                 description: preview.description,
-                taxonomy: preview.taxonomy,
-                icon: preview.icon,
+                taxonomy: preview.taxonomy ? taxonomyByValue[preview.taxonomy] : undefined,
                 competencyId: preview.competencyId,
                 viewOnly: preview.viewOnly,
             }));
         }
 
         if (relationPreviews && relationPreviews.length > 0) {
-            message.relationPreviews = relationPreviews.map((preview) => ({
-                relationId: preview.relationId,
-                headCompetencyId: preview.headCompetencyId,
-                headCompetencyTitle: preview.headCompetencyTitle,
-                tailCompetencyId: preview.tailCompetencyId,
-                tailCompetencyTitle: preview.tailCompetencyTitle,
-                relationType: preview.relationType,
-                viewOnly: preview.viewOnly,
-            }));
+            message.relationPreviews = relationPreviews;
         }
 
         if (relationGraphPreview) {
             message.relationGraphPreview = relationGraphPreview;
             // Pre-compute graph data for stable rendering of the relation graph
             // Pass message.id to ensure unique edge IDs across multiple graph instances
-            message.graphCompetencies = this.convertNodesToCompetencies(relationGraphPreview.nodes);
-            message.graphRelations = this.convertEdgesToRelations(relationGraphPreview.edges, message.id);
+            message.graphCompetencies = this.convertNodesToCompetencies(relationGraphPreview.nodes ?? []);
+            message.graphRelations = this.convertEdgesToRelations(relationGraphPreview.edges ?? [], message.id);
         }
 
         if (exerciseMappingPreview) {
@@ -407,25 +398,23 @@ export class AgentChatModalComponent implements OnInit, AfterViewInit, AfterView
     }
 
     /**
-     * Converts a raw {@link ExerciseMappingPreview} from the server into a
+     * Converts a raw {@link ExerciseCompetencyMapping} from the server into a
      * {@link ExerciseMappingPreviewViewModel} where each competency carries a
      * reactive `selected` signal pre-initialized based on `alreadyMapped` and `suggested` flags.
      */
-    private toExerciseMappingPreviewViewModel(preview: ExerciseMappingPreview): ExerciseMappingPreviewViewModel {
+    private toExerciseMappingPreviewViewModel(preview: ExerciseCompetencyMapping): ExerciseMappingPreviewViewModel {
         return {
             exerciseId: preview.exerciseId,
             exerciseTitle: preview.exerciseTitle,
             viewOnly: preview.viewOnly,
-            competencies: preview.competencies.map((comp): CompetencyMappingViewModel =>
-                cloneWith(comp, { selected: signal((comp.alreadyMapped ?? false) || (comp.suggested ?? false)) }),
-            ),
+            competencies: (preview.competencies ?? []).map((comp): CompetencyMappingViewModel => cloneWith(comp, { selected: signal(comp.alreadyMapped || comp.suggested) })),
         };
     }
 
     /**
      * Converts graph nodes to CourseCompetency objects.
      */
-    private convertNodesToCompetencies(nodes: { id: string; label: string }[]): CourseCompetency[] {
+    private convertNodesToCompetencies(nodes: CompetencyGraphNode[]): CourseCompetency[] {
         return nodes.map((node) => {
             const competency = new Competency();
             competency.id = Number(node.id);
@@ -438,17 +427,17 @@ export class AgentChatModalComponent implements OnInit, AfterViewInit, AfterView
      * Converts graph edges to CompetencyRelationDTO objects.
      * Generates unique IDs per graph instance to avoid SVG ID collisions when multiple graphs are rendered.
      */
-    private convertEdgesToRelations(edges: { id: string; source: string; target: string; relationType: CompetencyRelationType }[], messageId: string): CompetencyRelationDTO[] {
+    private convertEdgesToRelations(edges: CompetencyGraphEdge[], messageId: string): CompetencyRelationDTO[] {
         return edges.map((edge) => {
             // Combine message ID with edge ID to ensure uniqueness across graph instances
             const relationId = this.hashStringToPositiveInt(messageId + edge.id);
 
-            return {
+            return toCompetencyRelationDTO({
                 id: relationId,
                 headCompetencyId: Number(edge.source),
                 tailCompetencyId: Number(edge.target),
                 relationType: edge.relationType,
-            };
+            });
         });
     }
 

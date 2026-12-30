@@ -9,14 +9,14 @@ import { Subject, of } from 'rxjs';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ErrorHandlerInterceptor } from 'app/core/interceptor/errorhandler.interceptor';
 import { AccountService } from 'app/core/auth/account.service';
-import { HTTP_INTERCEPTORS, HttpResponse, provideHttpClient, withInterceptorsFromDi } from '@angular/common/http';
+import { HTTP_INTERCEPTORS, provideHttpClient, withInterceptorsFromDi } from '@angular/common/http';
 import { ActivatedRoute } from '@angular/router';
 import { TranslateService } from '@ngx-translate/core';
 import { By } from '@angular/platform-browser';
 import { MockProvider } from 'ng-mocks';
 
 import { StandardizedCompetencyManagementComponent } from 'app/admin/standardized-competencies/standardized-competency-management.component';
-import { AdminStandardizedCompetencyService } from 'app/admin/standardized-competencies/admin-standardized-competency.service';
+import { AdminStandardizedCompetencyApi } from 'app/openapi/api/admin-standardized-competency-api';
 import {
     KnowledgeAreaDTO,
     KnowledgeAreaForTree,
@@ -32,6 +32,7 @@ import { AlertService } from 'app/foundation/service/alert.service';
 import { MockActivatedRoute } from 'test/helpers/mocks/activated-route/mock-activated-route';
 import { StandardizedCompetencyService } from 'app/atlas/shared/standardized-competencies/standardized-competency.service';
 import { KnowledgeAreaResult } from 'app/openapi/model/knowledge-area-result';
+import { StandardizedCompetencyResult } from 'app/openapi/model/standardized-competency-result';
 import { Source as ApiSource } from 'app/openapi/model/source';
 import { DeleteDialogService } from 'app/shared-ui/delete-dialog/service/delete-dialog.service';
 
@@ -213,8 +214,8 @@ describe('StandardizedCompetencyManagementComponent', () => {
     });
 
     it('should delete competency', () => {
-        const adminStandardizedCompetencyService = TestBed.inject(AdminStandardizedCompetencyService);
-        const deleteSpy = vi.spyOn(adminStandardizedCompetencyService, 'deleteStandardizedCompetency').mockReturnValue(of(new HttpResponse<void>()));
+        const adminStandardizedCompetencyApi = TestBed.inject(AdminStandardizedCompetencyApi);
+        const deleteSpy = vi.spyOn(adminStandardizedCompetencyApi, 'deleteStandardizedCompetency').mockReturnValue(of(undefined));
         const competencyToDelete = { id: 1, title: 'competency1', knowledgeAreaId: 1 } satisfies StandardizedCompetencyDTO;
         const c2 = { id: 2, title: 'competency2', knowledgeAreaId: 1, isVisible: true } satisfies StandardizedCompetencyForTree;
         const c3 = { id: 3, title: 'competency3', knowledgeAreaId: 1, isVisible: true } satisfies StandardizedCompetencyForTree;
@@ -249,12 +250,12 @@ describe('StandardizedCompetencyManagementComponent', () => {
 
         // Important that this has no id, so we create a competency!
         const competencyToCreate: StandardizedCompetencyDTO = { title: 'competency1', knowledgeAreaId: 1 };
-        const createdCompetency: StandardizedCompetencyDTO = { id: 5, ...competencyToCreate };
+        const createdCompetency = { id: 5, title: 'competency1', knowledgeAreaId: 1 } satisfies StandardizedCompetencyResult;
         const expectedCompetencyInTree: StandardizedCompetencyForTree = { ...createdCompetency, isVisible: true };
         component['selectedCompetency'].set(competencyToCreate);
-        const adminStandardizedCompetencyService = TestBed.inject(AdminStandardizedCompetencyService);
-        const createSpy = vi.spyOn(adminStandardizedCompetencyService, 'createStandardizedCompetency');
-        createSpy.mockReturnValue(of(new HttpResponse({ body: createdCompetency })));
+        const adminStandardizedCompetencyApi = TestBed.inject(AdminStandardizedCompetencyApi);
+        const createSpy = vi.spyOn(adminStandardizedCompetencyApi, 'createStandardizedCompetency');
+        createSpy.mockReturnValue(of(createdCompetency));
         componentFixture.detectChanges();
 
         const detailComponent = componentFixture.debugElement.query(By.directive(StandardizedCompetencyEditComponent)).componentInstance;
@@ -307,6 +308,28 @@ describe('StandardizedCompetencyManagementComponent', () => {
         const competencies2 = component['knowledgeAreaMap'].get(2)!.competencies!;
         expect(competencies2).toContainEqual(expectedCompetencyInTree);
         expect(competencies2).toHaveLength(2);
+    });
+
+    it('sends each change to its own address with only the editable fields', () => {
+        const http = TestBed.inject(HttpTestingController);
+        const url = '/api/atlas/admin/standardized-competencies';
+        const competency: StandardizedCompetencyDTO = { title: 'c', description: 'd', taxonomy: CompetencyTaxonomy.APPLY, knowledgeAreaId: 7, sourceId: 4 };
+        const area: KnowledgeAreaDTO = { title: 'ka', shortTitle: 'k', description: 'd', parentId: 2 };
+
+        component.saveCompetency(competency);
+        expect(http.expectOne({ method: 'POST', url }).request.body).toEqual(competency);
+        component.saveCompetency({ ...competency, id: 3, version: '1.0.0' });
+        expect(http.expectOne({ method: 'PUT', url: `${url}/3` }).request.body).toEqual(competency);
+        component.deleteCompetency(3);
+        http.expectOne({ method: 'DELETE', url: `${url}/3` });
+
+        component.saveKnowledgeArea(area);
+        expect(http.expectOne({ method: 'POST', url: `${url}/knowledge-areas` }).request.body).toEqual(area);
+        component.saveKnowledgeArea({ ...area, id: 7, children: [{ id: 8 }], competencies: [{ id: 3 }] });
+        expect(http.expectOne({ method: 'PUT', url: `${url}/knowledge-areas/7` }).request.body).toEqual(area);
+        component.deleteKnowledgeArea(7);
+        http.expectOne({ method: 'DELETE', url: `${url}/knowledge-areas/7` });
+        http.verify();
     });
 
     it('should open new knowledgeArea', () => {
@@ -367,8 +390,8 @@ describe('StandardizedCompetencyManagementComponent', () => {
     });
 
     it('should delete knowledgeArea', () => {
-        const adminStandardizedCompetencyService = TestBed.inject(AdminStandardizedCompetencyService);
-        const deleteSpy = vi.spyOn(adminStandardizedCompetencyService, 'deleteKnowledgeArea').mockReturnValue(of(new HttpResponse<void>()));
+        const adminStandardizedCompetencyApi = TestBed.inject(AdminStandardizedCompetencyApi);
+        const deleteSpy = vi.spyOn(adminStandardizedCompetencyApi, 'deleteKnowledgeArea').mockReturnValue(of(undefined));
         const knowledgeAreaToDelete = createKnowledgeAreaDTO(1, 'title', 't1', 'd1');
         const ka2 = { id: 2, title: 'title2', isVisible: true, level: 0 } satisfies KnowledgeAreaForTree;
         const ka3 = { id: 3, title: 'title2', isVisible: true, level: 0 } satisfies KnowledgeAreaForTree;
@@ -388,8 +411,8 @@ describe('StandardizedCompetencyManagementComponent', () => {
     });
 
     it('should delete knowledgeArea and descendants', () => {
-        const adminStandardizedCompetencyService = TestBed.inject(AdminStandardizedCompetencyService);
-        const deleteSpy = vi.spyOn(adminStandardizedCompetencyService, 'deleteKnowledgeArea').mockReturnValue(of(new HttpResponse<void>()));
+        const adminStandardizedCompetencyApi = TestBed.inject(AdminStandardizedCompetencyApi);
+        const deleteSpy = vi.spyOn(adminStandardizedCompetencyApi, 'deleteKnowledgeArea').mockReturnValue(of(undefined));
 
         const deletedIds = [10, 11, 12, 13];
         const childToDelete2_2 = createKnowledgeAreaDTO(deletedIds[3], 'titleA', 'tA', '', deletedIds[2]);
@@ -435,12 +458,12 @@ describe('StandardizedCompetencyManagementComponent', () => {
 
         // Important that this has no id, so we create!
         const knowledgeAreaToCreate: KnowledgeAreaDTO = { title: 'ka1', parentId: 1 };
-        const createdKnowledgeArea: KnowledgeAreaDTO = { id: 5, ...knowledgeAreaToCreate };
+        const createdKnowledgeArea = { id: 5, title: 'ka1', parentId: 1 } satisfies KnowledgeAreaResult;
         const expectedKnowledgeAreaInTree = convertToKnowledgeAreaForTree(createdKnowledgeArea, true, 1);
         component['selectedKnowledgeArea'].set(knowledgeAreaToCreate);
-        const adminStandardizedCompetencyService = TestBed.inject(AdminStandardizedCompetencyService);
-        const createSpy = vi.spyOn(adminStandardizedCompetencyService, 'createKnowledgeArea');
-        createSpy.mockReturnValue(of(new HttpResponse({ body: createdKnowledgeArea })));
+        const adminStandardizedCompetencyApi = TestBed.inject(AdminStandardizedCompetencyApi);
+        const createSpy = vi.spyOn(adminStandardizedCompetencyApi, 'createKnowledgeArea');
+        createSpy.mockReturnValue(of(createdKnowledgeArea));
         componentFixture.detectChanges();
 
         const detailComponent = componentFixture.debugElement.query(By.directive(KnowledgeAreaEditComponent)).componentInstance;
@@ -465,11 +488,11 @@ describe('StandardizedCompetencyManagementComponent', () => {
 
         // Important that this has no id, so we create!
         const knowledgeAreaToCreate: KnowledgeAreaDTO = { title: 'ka1', parentId: 1 };
-        const createdKnowledgeArea: KnowledgeAreaDTO = { id: 5, ...knowledgeAreaToCreate };
+        const createdKnowledgeArea = { id: 5, title: 'ka1', parentId: 1 } satisfies KnowledgeAreaResult;
         const expectedKnowledgeAreaInTree = convertToKnowledgeAreaForTree(createdKnowledgeArea, false, 1);
-        const adminStandardizedCompetencyService = TestBed.inject(AdminStandardizedCompetencyService);
-        const createSpy = vi.spyOn(adminStandardizedCompetencyService, 'createKnowledgeArea');
-        createSpy.mockReturnValue(of(new HttpResponse({ body: createdKnowledgeArea })));
+        const adminStandardizedCompetencyApi = TestBed.inject(AdminStandardizedCompetencyApi);
+        const createSpy = vi.spyOn(adminStandardizedCompetencyApi, 'createKnowledgeArea');
+        createSpy.mockReturnValue(of(createdKnowledgeArea));
         componentFixture.detectChanges();
 
         component.saveKnowledgeArea(knowledgeAreaToCreate);
@@ -563,13 +586,13 @@ describe('StandardizedCompetencyManagementComponent', () => {
     function prepareAndExecuteCompetencyUpdate(
         tree: (KnowledgeAreaDTO & KnowledgeAreaResult)[],
         competencyToUpdate: StandardizedCompetencyDTO,
-        updatedCompetency: StandardizedCompetencyDTO,
+        updatedCompetency: StandardizedCompetencyResult,
     ) {
         getForTreeViewSpy.mockReturnValue(of(tree));
         component['selectedCompetency'].set(competencyToUpdate);
-        const adminStandardizedCompetencyService = TestBed.inject(AdminStandardizedCompetencyService);
-        const updateSpy = vi.spyOn(adminStandardizedCompetencyService, 'updateStandardizedCompetency');
-        updateSpy.mockReturnValue(of(new HttpResponse({ body: updatedCompetency })));
+        const adminStandardizedCompetencyApi = TestBed.inject(AdminStandardizedCompetencyApi);
+        const updateSpy = vi.spyOn(adminStandardizedCompetencyApi, 'updateStandardizedCompetency');
+        updateSpy.mockReturnValue(of(updatedCompetency));
         componentFixture.detectChanges();
 
         const detailComponent = componentFixture.debugElement.query(By.directive(StandardizedCompetencyEditComponent)).componentInstance;
@@ -584,13 +607,13 @@ describe('StandardizedCompetencyManagementComponent', () => {
     function prepareAndExecuteKnowledgeAreaUpdate(
         tree: (KnowledgeAreaDTO & KnowledgeAreaResult)[],
         knowledgeAreaToUpdate: KnowledgeAreaDTO,
-        updatedKnowledgeArea: KnowledgeAreaDTO,
+        updatedKnowledgeArea: KnowledgeAreaResult,
     ) {
         getForTreeViewSpy.mockReturnValue(of(tree));
         component['selectedKnowledgeArea'].set(knowledgeAreaToUpdate);
-        const adminStandardizedCompetencyService = TestBed.inject(AdminStandardizedCompetencyService);
-        const updateSpy = vi.spyOn(adminStandardizedCompetencyService, 'updateKnowledgeArea');
-        updateSpy.mockReturnValue(of(new HttpResponse({ body: updatedKnowledgeArea })));
+        const adminStandardizedCompetencyApi = TestBed.inject(AdminStandardizedCompetencyApi);
+        const updateSpy = vi.spyOn(adminStandardizedCompetencyApi, 'updateKnowledgeArea');
+        updateSpy.mockReturnValue(of(updatedKnowledgeArea));
         componentFixture.detectChanges();
 
         const detailComponent = componentFixture.debugElement.query(By.directive(KnowledgeAreaEditComponent)).componentInstance;
