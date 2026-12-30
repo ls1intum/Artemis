@@ -96,9 +96,9 @@
                         severity="secondary"
                         variant="outlined"
                         size="small"
-                        [disabled]="post()!.savedPostStatus === SavedPostStatus.IN_PROGRESS"
+                        [disabled]="post()!.savedPostStatus === SavedPostStatus.InProgress"
                         [tumAetUiTooltip]="'artemisApp.communication.post.bookmarkPostProgress' | artemisTranslate"
-                        (click)="onStatusChangeClick($event, SavedPostStatus.IN_PROGRESS)"
+                        (click)="onStatusChangeClick($event, SavedPostStatus.InProgress)"
                     >
                         <fa-icon [icon]="faBarsProgress" />
                     </button>
@@ -108,9 +108,9 @@
                         severity="secondary"
                         variant="outlined"
                         size="small"
-                        [disabled]="post()!.savedPostStatus === SavedPostStatus.COMPLETED"
+                        [disabled]="post()!.savedPostStatus === SavedPostStatus.Completed"
                         [tumAetUiTooltip]="'artemisApp.communication.post.bookmarkPostComplete' | artemisTranslate"
-                        (click)="onStatusChangeClick($event, SavedPostStatus.COMPLETED)"
+                        (click)="onStatusChangeClick($event, SavedPostStatus.Completed)"
                     >
                         <fa-icon [icon]="faCheckSquare" />
                     </button>
@@ -120,9 +120,9 @@
                         severity="secondary"
                         variant="outlined"
                         size="small"
-                        [disabled]="post()!.savedPostStatus === SavedPostStatus.ARCHIVED"
+                        [disabled]="post()!.savedPostStatus === SavedPostStatus.Archived"
                         [tumAetUiTooltip]="'artemisApp.communication.post.bookmarkPostArchived' | artemisTranslate"
-                        (click)="onStatusChangeClick($event, SavedPostStatus.ARCHIVED)"
+                        (click)="onStatusChangeClick($event, SavedPostStatus.Archived)"
                     >
                         <fa-icon [icon]="faBoxArchive" />
                     </button>

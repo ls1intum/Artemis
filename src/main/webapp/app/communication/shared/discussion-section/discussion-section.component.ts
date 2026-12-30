@@ -1,7 +1,10 @@
 import { AfterViewInit, Component, ElementRef, OnDestroy, afterRenderEffect, effect, inject, input, signal, untracked, viewChild, viewChildren } from '@angular/core';
 import { Exercise } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { Lecture } from 'app/lecture/shared/entities/lecture.model';
-import { DisplayPriority, PageType, PostSortCriterion, SortDirection } from 'app/communication/communication.util';
+import { PageType } from 'app/communication/communication.util';
+import { DisplayPriority } from 'app/openapi/model/display-priority';
+import { PostSortCriterion } from 'app/openapi/model/post-sort-criterion';
+import { SortingOrder } from 'app/openapi/model/sorting-order';
 import { ActivatedRoute, Params, Router } from '@angular/router';
 import { Subject, combineLatest, takeUntil } from 'rxjs';
 import { CommunicationService } from 'app/communication/service/communication.service';
@@ -101,7 +104,7 @@ export class DiscussionSectionComponent extends CourseDiscussionDirective implem
 
     constructor() {
         super();
-        this.currentSortDirection.set(SortDirection.DESCENDING);
+        this.currentSortDirection.set(SortingOrder.Descending);
         effect(() => {
             const exerciseValue = this.exercise();
             const lectureValue = this.lecture();
@@ -153,10 +156,10 @@ export class DiscussionSectionComponent extends CourseDiscussionDirective implem
                 posts
                     .slice()
                     .sort((a, b) => {
-                        if (a.displayPriority === DisplayPriority.PINNED && b.displayPriority !== DisplayPriority.PINNED) {
+                        if (a.displayPriority === DisplayPriority.Pinned && b.displayPriority !== DisplayPriority.Pinned) {
                             return 1;
                         }
-                        if (a.displayPriority !== DisplayPriority.PINNED && b.displayPriority === DisplayPriority.PINNED) {
+                        if (a.displayPriority !== DisplayPriority.Pinned && b.displayPriority === DisplayPriority.Pinned) {
                             return -1;
                         }
                         return 0;
@@ -192,7 +195,7 @@ export class DiscussionSectionComponent extends CourseDiscussionDirective implem
      * sorted on the server
      */
     onChangeSortDir(): void {
-        this.currentSortDirection.set(this.currentSortDirection() === SortDirection.DESCENDING ? SortDirection.ASCENDING : SortDirection.DESCENDING);
+        this.currentSortDirection.set(this.currentSortDirection() === SortingOrder.Descending ? SortingOrder.Ascending : SortingOrder.Descending);
         this.onSelectContext();
     }
 
@@ -282,13 +285,14 @@ export class DiscussionSectionComponent extends CourseDiscussionDirective implem
     }
 
     /**
-     * Fetches this page with request-scoped completion. Live publications cannot unlock pagination, and superseded
+     * Fetches this page with request-scoped completion. Without a channel the section stays in its loading state, because a message could not be sent yet.
+     * {@link setChannel} loads the posts when the channel arrives. Live publications cannot unlock pagination, and superseded
      * completions cannot change a newer context. Restore the last applied page when no response was applied.
      * @param forceUpdate whether to replace the context rather than append a page
      * @param previousPage the last applied one-based page; zero means the initial context has not loaded
      */
     public fetchPosts(forceUpdate = false, previousPage = forceUpdate ? 0 : this.page): void {
-        if (!this.currentPostContextFilter || (this.isFetchingPosts && !forceUpdate)) return;
+        if (!this.channel()?.id || !this.currentPostContextFilter || (this.isFetchingPosts && !forceUpdate)) return;
         if (forceUpdate) this.clearPageScroll();
         const requestId = ++this.postRequestId;
         this.isFetchingPosts = true;
@@ -346,7 +350,7 @@ export class DiscussionSectionComponent extends CourseDiscussionDirective implem
             pagingEnabled: true,
             page: 0,
             pageSize: this.PAGE_SIZE,
-            postSortCriterion: PostSortCriterion.CREATION_DATE,
+            postSortCriterion: PostSortCriterion.CreationDate,
             sortingOrder: this.currentSortDirection(),
         };
     }

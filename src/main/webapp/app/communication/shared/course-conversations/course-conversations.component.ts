@@ -41,9 +41,11 @@ import { SavedPostsComponent } from 'app/communication/course-conversations-comp
 import { FaqService } from 'app/communication/faq/faq.service';
 import { LinkPreviewService } from 'app/communication/link-preview/services/link-preview.service';
 import { LinkifyService } from 'app/communication/link-preview/services/linkify.service';
-import { PageType, SortDirection } from 'app/communication/communication.util';
+import { PageType } from 'app/communication/communication.util';
+import { SortingOrder } from 'app/openapi/model/sorting-order';
 import { CourseConversationsService } from 'app/communication/service/course-conversations.service';
 import { CommunicationService } from 'app/communication/service/communication.service';
+import { ConversationApi } from 'app/openapi/api/conversation-api';
 import { ConversationGlobalSearchComponent, ConversationGlobalSearchConfig } from 'app/communication/shared/conversation-global-search/conversation-global-search.component';
 import { AnswerPost } from 'app/communication/shared/entities/answer-post.model';
 import { ChannelDTO, getAsChannelDTO } from 'app/communication/shared/entities/conversation/channel.model';
@@ -52,7 +54,9 @@ import { ConversationDTO } from 'app/communication/shared/entities/conversation/
 import { isOneToOneChatDTO } from 'app/communication/shared/entities/conversation/one-to-one-chat.model';
 import { FaqState } from 'app/openapi/model/faq-state';
 import { Post } from 'app/communication/shared/entities/post.model';
-import { Posting, PostingType, SavedPostStatus, toSavedPostStatus } from 'app/communication/shared/entities/posting.model';
+import { Posting, toSavedPostStatus } from 'app/communication/shared/entities/posting.model';
+import { SavedPostStatus, SavedPostStatusValues } from 'app/openapi/model/saved-post-status';
+import { PostingType } from 'app/openapi/model/posting-type';
 import { CourseOverviewService } from 'app/course/overview/services/course-overview.service';
 import { CourseSidebarService } from 'app/course/overview/services/course-sidebar.service';
 import { Course, CourseInformationSharingConfiguration, isCommunicationEnabled, isMessagingEnabled } from 'app/course/shared/entities/course.model';
@@ -160,6 +164,7 @@ export class CourseConversationsComponent implements OnInit, OnDestroy, SidebarV
     private readonly selectionState = inject(ConversationSelectionState);
     private courseConversationsService = inject(CourseConversationsService);
     private communicationService = inject(CommunicationService);
+    private conversationApi = inject(ConversationApi);
     private faqService = inject(FaqService);
     private courseOverviewService = inject(CourseOverviewService);
     private dialogService = inject(TumAetUiDialogService);
@@ -452,12 +457,7 @@ export class CourseConversationsComponent implements OnInit, OnDestroy, SidebarV
 
             // NOTE: queryParams.conversationId can either be a number or a string according to SavedPostStatus
             if (queryParams.conversationId) {
-                if (
-                    isNaN(Number(queryParams.conversationId)) &&
-                    Object.values(SavedPostStatus)
-                        .map((status) => status.toString().toLowerCase())
-                        .includes(queryParams.conversationId)
-                ) {
+                if (Number.isNaN(Number(queryParams.conversationId)) && SavedPostStatusValues.map((status) => status.toLowerCase()).includes(queryParams.conversationId)) {
                     this.selectedSavedPostStatus.set(toSavedPostStatus(queryParams.conversationId));
                 } else {
                     this.courseConversationsService.setActiveConversation(Number(queryParams.conversationId));
@@ -473,7 +473,7 @@ export class CourseConversationsComponent implements OnInit, OnDestroy, SidebarV
         }
 
         this.focusPostId.set(post.referencePostId);
-        this.openThreadOnFocus.set((post.postingType as PostingType) === PostingType.ANSWER);
+        this.openThreadOnFocus.set(post.postingType === PostingType.Answer);
         this.courseConversationsService.setActiveConversation(post.conversation.id);
     }
 
@@ -582,7 +582,7 @@ export class CourseConversationsComponent implements OnInit, OnDestroy, SidebarV
         this.courseWideSearchConfig.filterToCourseWide = false;
         this.courseWideSearchConfig.filterToUnresolved = false;
         this.courseWideSearchConfig.filterToAnsweredOrReacted = false;
-        this.courseWideSearchConfig.sortingOrder = SortDirection.DESCENDING;
+        this.courseWideSearchConfig.sortingOrder = SortingOrder.Descending;
         this.courseWideSearchConfig.selectedAuthors = [];
         this.courseWideSearchConfig.selectedConversations = [];
         this.commitCourseWideSearchConfig();
@@ -717,12 +717,8 @@ export class CourseConversationsComponent implements OnInit, OnDestroy, SidebarV
         this.focusPostId.set(undefined);
         this.openThreadOnFocus.set(false);
         if (typeof conversationId === 'string') {
-            if (
-                Object.values(SavedPostStatus)
-                    .map((status) => status.toString().toLowerCase())
-                    .includes(conversationId)
-            ) {
-                this.selectedSavedPostStatus.set(conversationId.toUpperCase() as SavedPostStatus);
+            if (SavedPostStatusValues.map((status) => status.toLowerCase()).includes(conversationId)) {
+                this.selectedSavedPostStatus.set(toSavedPostStatus(conversationId));
                 this.postInThread.set(undefined);
                 this.courseConversationsService.setActiveConversation(undefined);
                 this.activeConversation.set(undefined);
@@ -1000,7 +996,7 @@ export class CourseConversationsComponent implements OnInit, OnDestroy, SidebarV
         const id = this.course()?.id;
         if (id) {
             try {
-                await firstValueFrom(this.communicationService.enable(id, withMessaging));
+                await firstValueFrom(this.conversationApi.enableCommunication(id, withMessaging));
                 const updatedCourse = cloneWith(this.course()!, {
                     courseInformationSharingConfiguration: withMessaging
                         ? CourseInformationSharingConfiguration.COMMUNICATION_AND_MESSAGING

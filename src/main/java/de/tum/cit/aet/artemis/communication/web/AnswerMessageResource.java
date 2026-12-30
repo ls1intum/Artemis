@@ -44,6 +44,13 @@ import de.tum.cit.aet.artemis.core.service.AuthorizationCheckService;
 import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;
 import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
 import de.tum.cit.aet.artemis.core.util.TimeLogUtil;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.enums.Explode;
+import io.swagger.v3.oas.annotations.media.ArraySchema;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 
 @Profile(PROFILE_CORE)
 @Lazy
@@ -74,6 +81,11 @@ public class AnswerMessageResource {
      * @return ResponseEntity with status 201 (Created) containing the created answer message in the response body,
      *         or with status 400 (Bad Request) if the checks on user, course or post validity fail
      */
+    @Operation(summary = "Answer a message")
+    @ApiResponse(responseCode = "201", description = "The created answer")
+    @ApiResponse(responseCode = "400", description = "The message belongs to another course, the text is too long, a mention does not match a user, or communication is disabled in the course.", content = @Content)
+    @ApiResponse(responseCode = "403", description = "The caller may not access the conversation, or the channel is archived.", content = @Content)
+    @ApiResponse(responseCode = "404", description = "The message does not exist.", content = @Content)
     @PostMapping("courses/{courseId}/answer-messages")
     @EnforceAtLeastStudent
     public ResponseEntity<AnswerPostResponseDTO> createAnswerMessage(@PathVariable Long courseId, @Valid @RequestBody CreateAnswerPostDTO answerMessage) throws URISyntaxException {
@@ -94,6 +106,11 @@ public class AnswerMessageResource {
      * @return ResponseEntity with status 200 (OK) containing the updated answer message in the response body,
      *         or with status 400 (Bad Request) if the checks on user, course or associated post validity fail
      */
+    @Operation(summary = "Edit an answer or mark it as resolving", description = "The author of the message and tutors may mark an answer as resolving.")
+    @ApiResponse(responseCode = "200", description = "The updated answer")
+    @ApiResponse(responseCode = "400", description = "The IDs in the path and the body differ, the answer belongs to another course, the text is too long, a mention does not match a user, or communication is disabled in the course.", content = @Content)
+    @ApiResponse(responseCode = "403", description = "The caller may not change this answer, or the channel is archived.", content = @Content)
+    @ApiResponse(responseCode = "404", description = "The answer does not exist.", content = @Content)
     @PutMapping("courses/{courseId}/answer-messages/{answerMessageId}")
     @EnforceAtLeastStudent
     public ResponseEntity<AnswerPostResponseDTO> updateAnswerMessage(@PathVariable Long courseId, @PathVariable Long answerMessageId,
@@ -113,6 +130,11 @@ public class AnswerMessageResource {
      * @return ResponseEntity with status 200 (OK),
      *         or 400 (Bad Request) if the checks on user or course validity fail
      */
+    @Operation(summary = "Delete an answer")
+    @ApiResponse(responseCode = "200", description = "The response has no body.", content = @Content)
+    @ApiResponse(responseCode = "400", description = "The answer belongs to another course, or communication is disabled in the course.", content = @Content)
+    @ApiResponse(responseCode = "403", description = "The caller may not delete this answer, or the channel is archived.", content = @Content)
+    @ApiResponse(responseCode = "404", description = "The course or the answer does not exist.", content = @Content)
     @DeleteMapping("courses/{courseId}/answer-messages/{answerMessageId}")
     @EnforceAtLeastStudent
     public ResponseEntity<Void> deleteAnswerMessage(@PathVariable Long courseId, @PathVariable Long answerMessageId) {
@@ -134,9 +156,15 @@ public class AnswerMessageResource {
      *         or 404 (Not Found) if no matching answer posts are found
      * @throws BadRequestAlertException if the provided answer post IDs are null, empty, or belong to a different course
      */
+    @Operation(summary = "Get the original answers of forwarded messages", description = "If the caller sees an answer only because someone forwarded it, the response leaves out its message and reactions.")
+    @ApiResponse(responseCode = "200", description = "The answers that exist")
+    @ApiResponse(responseCode = "400", description = "An ID is missing or not positive, or an answer belongs to another course.", content = @Content)
+    @ApiResponse(responseCode = "403", description = "The caller may not read one of the answers.", content = @Content)
+    @ApiResponse(responseCode = "404", description = "None of the answers exists, or Iris wrote them and no tutor has approved them yet.", content = @Content)
     @GetMapping("courses/{courseId}/answer-messages-source-posts")
     @EnforceAtLeastStudent
-    public ResponseEntity<List<AnswerPostResponseDTO>> getSourceAnswerPostsByIds(@PathVariable Long courseId, @RequestParam List<Long> answerPostIds) {
+    public ResponseEntity<List<AnswerPostResponseDTO>> getSourceAnswerPostsByIds(@PathVariable Long courseId,
+            @Parameter(description = "IDs of the answers, separated by commas", array = @ArraySchema(schema = @Schema(implementation = Long.class)), explode = Explode.FALSE) @RequestParam List<Long> answerPostIds) {
         log.debug("GET getSourceAnswerPostsByIds invoked for course {} with {} posts", courseId, answerPostIds == null ? 0 : answerPostIds.size());
         var viewer = authorizationCheckService.getCurrentCourseViewerElseThrow(courseId);
         long start = System.nanoTime();
@@ -193,6 +221,11 @@ public class AnswerMessageResource {
      * @param verifyDto       optional updated content; if content is null/blank, the existing content is kept
      * @return ResponseEntity with status 200 (OK) containing the verified answer message
      */
+    @Operation(summary = "Approve an answer of Iris", description = "Makes the answer visible to students. If the body has a text, it replaces the text of the answer.")
+    @ApiResponse(responseCode = "200", description = "The approved answer")
+    @ApiResponse(responseCode = "400", description = "The answer belongs to another course, is not from Iris or is already approved, the text is too long, a mention does not match a user, or communication is disabled in the course.", content = @Content)
+    @ApiResponse(responseCode = "403", description = "The caller is not a tutor of the course or may not access the conversation.", content = @Content)
+    @ApiResponse(responseCode = "404", description = "The course or the answer does not exist.", content = @Content)
     @PatchMapping("courses/{courseId}/answer-messages/{answerMessageId}/verify")
     @EnforceAtLeastStudent
     public ResponseEntity<AnswerMessageDTO> verifyAnswerMessage(@PathVariable Long courseId, @PathVariable Long answerMessageId,

@@ -30,6 +30,9 @@ import de.tum.cit.aet.artemis.core.service.AuthorizationCheckService;
 import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;
 import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
 import de.tum.cit.aet.artemis.course.repository.CourseRepository;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 
 @Profile(PROFILE_CORE)
 @Lazy
@@ -63,6 +66,10 @@ public class ConversationMentionResource extends ConversationManagementResource 
      * @param loginOrName    the optional search term
      * @return up to ten eligible recipients, with only their display name and login
      */
+    @Operation(summary = "Suggest users to mention", description = "Matches the start of the login or any part of the name. Returns at most 10 members, the most recently active first.")
+    @ApiResponse(responseCode = "200", description = "The suggested members")
+    @ApiResponse(responseCode = "403", description = "The caller may not search the members of this conversation, communication is disabled in the course, or the conversation belongs to another course.", content = @Content)
+    @ApiResponse(responseCode = "404", description = "The course or the conversation does not exist.", content = @Content)
     @GetMapping("{courseId}/conversations/{conversationId}/members/mentions")
     @EnforceAtLeastStudent
     public ResponseEntity<List<UserNameAndLoginDTO>> suggestMentionRecipients(@PathVariable long courseId, @PathVariable long conversationId,

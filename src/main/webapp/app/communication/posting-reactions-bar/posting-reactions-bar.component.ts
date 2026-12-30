@@ -27,7 +27,7 @@ import { CdkConnectedOverlay, CdkOverlayOrigin } from '@angular/cdk/overlay';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { AsyncPipe, KeyValuePipe, NgClass } from '@angular/common';
 import { AccountService } from 'app/core/auth/account.service';
-import { DisplayPriority } from '../communication.util';
+import { DisplayPriority } from 'app/openapi/model/display-priority';
 import { Post } from 'app/communication/shared/entities/post.model';
 import { Conversation, ConversationDTO, ConversationType } from 'app/communication/shared/entities/conversation/conversation.model';
 import { ChannelDTO, getAsChannelDTO, isChannelDTO } from 'app/communication/shared/entities/conversation/channel.model';
@@ -40,7 +40,7 @@ import dayjs from 'dayjs/esm';
 import { ConversationService } from 'app/communication/conversations/service/conversation.service';
 import { CourseConversationsService } from '../service/course-conversations.service';
 import { Course } from 'app/course/shared/entities/course.model';
-import { finalize, map } from 'rxjs';
+import { finalize } from 'rxjs';
 import { ForwardMessageDialogComponent } from 'app/communication/course-conversations-components/forward-message-dialog/forward-message-dialog.component';
 import { defaultFirstLayerDialogOptions } from 'app/communication/course-conversations-components/other/conversation.util';
 import { UserPublicInfoDTO } from 'app/account/user/user.model';
@@ -306,10 +306,10 @@ export class PostingReactionsBarComponent<T extends Posting> implements OnInit {
      *
      */
     getPinTooltip(): string {
-        if (this.canPin() && this.displayPriority() === DisplayPriority.PINNED) {
+        if (this.canPin() && this.displayPriority() === DisplayPriority.Pinned) {
             return 'artemisApp.communication.removePinPostTooltip';
         }
-        if (this.canPin() && this.displayPriority() !== DisplayPriority.PINNED) {
+        if (this.canPin() && this.displayPriority() !== DisplayPriority.Pinned) {
             return 'artemisApp.communication.pinPostTooltip';
         }
         return 'artemisApp.communication.pinnedPostTooltip';
@@ -511,10 +511,10 @@ export class PostingReactionsBarComponent<T extends Posting> implements OnInit {
      */
     togglePin() {
         if (this.canPin()) {
-            if (this.displayPriority() === DisplayPriority.PINNED) {
-                this.displayPriority.set(DisplayPriority.NONE);
+            if (this.displayPriority() === DisplayPriority.Pinned) {
+                this.displayPriority.set(DisplayPriority.None);
             } else {
-                this.displayPriority.set(DisplayPriority.PINNED);
+                this.displayPriority.set(DisplayPriority.Pinned);
             }
             (this.posting() as Post).displayPriority = this.displayPriority();
             this.communicationService.updatePostDisplayPriority((this.posting() as Posting).id!, this.displayPriority()).subscribe();
@@ -618,78 +618,72 @@ export class PostingReactionsBarComponent<T extends Posting> implements OnInit {
         this.users = [];
 
         // Load all conversations the user is part of
-        this.conversationService
-            .getConversationsOfUser(this.course()!.id!)
-            .pipe(map((response) => response.body || []))
-            .subscribe({
-                next: (conversations) => {
-                    // Filter only non-announcement channels for forwarding
-                    conversations.forEach((conversation) => {
-                        if (conversation.type === ConversationType.CHANNEL && !(conversation as ChannelDTO).isAnnouncementChannel) {
-                            this.channels.push(conversation);
-                        } else if (conversation.type === ConversationType.GROUP_CHAT) {
-                            (conversation as GroupChatDTO).name = this.conversationService.getConversationName(conversation);
-                            this.channels.push(conversation);
-                        }
-                    });
+        this.conversationService.getConversationsOfUser(this.course()!.id!).subscribe({
+            next: (conversations) => {
+                // Filter only non-announcement channels for forwarding
+                conversations.forEach((conversation) => {
+                    if (conversation.type === ConversationType.CHANNEL && !(conversation as ChannelDTO).isAnnouncementChannel) {
+                        this.channels.push(conversation);
+                    } else if (conversation.type === ConversationType.GROUP_CHAT) {
+                        (conversation as GroupChatDTO).name = this.conversationService.getConversationName(conversation);
+                        this.channels.push(conversation);
+                    }
+                });
 
-                    // The dialog renders its own header, so the kit dialog only supplies the accessible name, and it is a form dialog.
-                    // The dialog reads the data through TumAetUiDialogConfig while it initialises, so it is passed here and never assigned afterwards.
-                    const ref = this.dialogService.open<ForwardMessageDialogComponent, ForwardMessageSelection>(
-                        ForwardMessageDialogComponent,
-                        cloneWith(defaultFirstLayerDialogOptions, {
-                            autoFocus: 'first-tabbable',
-                            ariaLabel: this.translateService.instant('artemisApp.communication.forward.forwardMessage'),
-                            data: {
-                                users: [],
-                                channels: this.channels,
-                                postToForward: post,
-                                courseId: this.course()?.id,
-                            },
-                        }),
-                    );
+                // The dialog renders its own header, so the kit dialog only supplies the accessible name, and it is a form dialog.
+                // The dialog reads the data through TumAetUiDialogConfig while it initialises, so it is passed here and never assigned afterwards.
+                const ref = this.dialogService.open<ForwardMessageDialogComponent, ForwardMessageSelection>(
+                    ForwardMessageDialogComponent,
+                    cloneWith(defaultFirstLayerDialogOptions, {
+                        autoFocus: 'first-tabbable',
+                        ariaLabel: this.translateService.instant('artemisApp.communication.forward.forwardMessage'),
+                        data: {
+                            users: [],
+                            channels: this.channels,
+                            postToForward: post,
+                            courseId: this.course()?.id,
+                        },
+                    }),
+                );
 
-                    ref.onClose.subscribe(async (selection) => {
-                        if (selection) {
-                            const allSelections: Conversation[] = [...selection.channels];
-                            const userLogins = selection.users.map((user) => user.login!);
+                ref.onClose.subscribe(async (selection) => {
+                    if (selection) {
+                        const allSelections: Conversation[] = [...selection.channels];
+                        const userLogins = selection.users.map((user) => user.login!);
 
-                            // Create new conversation if necessary
-                            if (userLogins.length > 0) {
-                                let newConversation: Conversation | undefined;
+                        // Create new conversation if necessary
+                        if (userLogins.length > 0) {
+                            let newConversation: Conversation | undefined;
 
-                                if (userLogins.length === 1) {
-                                    // Direct message
-                                    try {
-                                        const response = await firstValueFrom(this.courseConversationsService.createDirectConversation(userLogins[0]));
-                                        newConversation = (response?.body ?? undefined) as Conversation;
-                                        if (newConversation) {
-                                            allSelections.push(newConversation);
-                                        }
-                                    } catch (error) {
-                                        return;
-                                    }
-                                } else {
-                                    // Group message
-                                    try {
-                                        newConversation = (await firstValueFrom(this.courseConversationsService.createGroupConversation(userLogins))) as Conversation;
-                                        allSelections.push(newConversation);
-                                    } catch (error) {
-                                        return;
-                                    }
+                            if (userLogins.length === 1) {
+                                // Direct message
+                                try {
+                                    newConversation = (await firstValueFrom(this.courseConversationsService.createDirectConversation(userLogins[0]))) as Conversation;
+                                    allSelections.push(newConversation);
+                                } catch (error) {
+                                    return;
+                                }
+                            } else {
+                                // Group message
+                                try {
+                                    newConversation = (await firstValueFrom(this.courseConversationsService.createGroupConversation(userLogins))) as Conversation;
+                                    allSelections.push(newConversation);
+                                } catch (error) {
+                                    return;
                                 }
                             }
-
-                            // Send the forwarded post to each selected conversation
-                            allSelections.forEach((conversation) => {
-                                if (conversation && conversation.id) {
-                                    this.forwardPost(post, conversation, selection.messageContent, isAnswer);
-                                }
-                            });
                         }
-                    });
-                },
-            });
+
+                        // Send the forwarded post to each selected conversation
+                        allSelections.forEach((conversation) => {
+                            if (conversation && conversation.id) {
+                                this.forwardPost(post, conversation, selection.messageContent, isAnswer);
+                            }
+                        });
+                    }
+                });
+            },
+        });
     }
 
     /**

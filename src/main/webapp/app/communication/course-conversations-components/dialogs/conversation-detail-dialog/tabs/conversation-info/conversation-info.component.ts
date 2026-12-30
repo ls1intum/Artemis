@@ -16,7 +16,7 @@ import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pip
 import { canChangeChannelProperties, canChangeGroupChatProperties } from 'app/communication/conversations/conversation-permissions.utils';
 import { ChannelService } from 'app/communication/conversations/service/channel.service';
 import { GroupChatService } from 'app/communication/conversations/service/group-chat.service';
-import { ConversationService } from 'app/communication/conversations/service/conversation.service';
+import { ConversationApi } from 'app/openapi/api/conversation-api';
 import { FormsModule } from '@angular/forms';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { faCalendarPlus } from '@fortawesome/free-solid-svg-icons/faCalendarPlus';
@@ -48,7 +48,7 @@ export class ConversationInfoComponent implements OnInit, OnDestroy {
     private channelService = inject(ChannelService);
     private groupChatService = inject(GroupChatService);
     private alertService = inject(AlertService);
-    private conversationService = inject(ConversationService);
+    private conversationApi = inject(ConversationApi);
     private courseNotificationSettingService = inject(CourseNotificationSettingService);
     private translateService = inject(TranslateService);
 
@@ -272,7 +272,7 @@ export class ConversationInfoComponent implements OnInit, OnDestroy {
 
             if (!courseId || !conversationId) return;
 
-            this.conversationService.updateIsMuted(courseId, conversationId, isMuted).subscribe({
+            this.conversationApi.updateIsMuted(courseId, conversationId, isMuted).subscribe({
                 next: () => {
                     const conversation = this.activeConversation();
                     if (conversation) {

@@ -1,6 +1,5 @@
 import { Course, CourseInformationSharingConfiguration } from 'app/course/shared/entities/course.model';
 import { User } from 'app/account/user/user.model';
-import { Reaction } from 'app/communication/shared/entities/reaction.model';
 import { Exercise, ExerciseType } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { Lecture } from 'app/lecture/shared/entities/lecture.model';
 import { Post } from 'app/communication/shared/entities/post.model';
@@ -45,9 +44,6 @@ export const communicationUser2 = { id: 2, name: 'username2', login: 'login2' } 
 export const communicationTutor = { id: 4, name: 'username4', login: 'login4' } as User;
 
 export const communicationTags = ['Tag1', 'Tag2'];
-
-export const communicationReactionUser2 = { id: 2, user: communicationUser2, emojiId: 'smile', creationDate: undefined } as Reaction;
-export const communicationReactionToCreate = { emojiId: 'cheerio', creationDate: undefined } as Reaction;
 
 export const communicationFaq1 = { id: 1, questionTitle: 'title', questionAnswer: 'answer' };
 export const communicationFaq2 = { id: 2, questionTitle: 'title', questionAnswer: 'answer' };

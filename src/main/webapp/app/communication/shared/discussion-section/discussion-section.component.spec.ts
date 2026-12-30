@@ -37,8 +37,10 @@ import {
     messagesBetweenUser1User2,
 } from 'test/helpers/sample/communication-sample-data';
 import { ChannelService } from 'app/communication/conversations/service/channel.service';
+import { ChannelDTO } from 'app/communication/shared/entities/conversation/channel.model';
 import { Post } from 'app/communication/shared/entities/post.model';
-import { PostContextFilter, SortDirection } from 'app/communication/communication.util';
+import { PostContextFilter } from 'app/communication/communication.util';
+import { SortingOrder } from 'app/openapi/model/sorting-order';
 import { Course, CourseInformationSharingConfiguration } from 'app/course/shared/entities/course.model';
 import { User } from 'app/account/user/user.model';
 import { Exercise } from 'app/exercise/shared/entities/exercise/exercise.model';
@@ -256,6 +258,28 @@ describe('DiscussionSectionComponent', () => {
         expect(component.currentPostContextFilter.authorIds!.length > 0).toBe(true);
         expect(component.currentPostContextFilter.filterToAnsweredOrReacted).toBe(true);
         expect(communicationServiceGetFilteredPostsSpy).toHaveBeenCalledTimes(4);
+    });
+
+    it('keeps loading and offers no editor while a filter is clicked before the channel has arrived', () => {
+        const channel = new Subject<ChannelDTO>();
+        getChannelOfExerciseSpy.mockReturnValue(channel);
+        const request = vi.spyOn(TestBed.inject(PostService), 'getPosts');
+        fixture.componentRef.setInput('exercise', { ...communicationExercise, course: communicationCourse });
+        fixture.detectChanges();
+
+        const checkbox = getElement(fixture.debugElement, 'input[name=filterToUnresolved]') as HTMLInputElement;
+        checkbox.checked = true;
+        checkbox.dispatchEvent(new Event('change'));
+        fixture.changeDetectorRef.detectChanges();
+        expect(request).not.toHaveBeenCalled();
+        expect(component.isLoading()).toBe(true);
+        expect(getElement(fixture.debugElement, '#new-post')).toBeNull();
+
+        channel.next(communicationExerciseChannelDTO);
+        fixture.changeDetectorRef.detectChanges();
+        expect(request).toHaveBeenCalledOnce();
+        expect(request.mock.calls[0][1].conversationIds).toEqual([communicationExerciseChannelDTO.id]);
+        expect(getElement(fixture.debugElement, '#new-post')).not.toBeNull();
     });
 
     it('loads exercise messages if communication only', () => {
@@ -525,12 +549,12 @@ describe('DiscussionSectionComponent', () => {
 
     it('should change sort direction', () => {
         fixture.detectChanges();
-        component.currentSortDirection.set(SortDirection.ASCENDING);
+        component.currentSortDirection.set(SortingOrder.Ascending);
         fixture.changeDetectorRef.detectChanges();
         component.onChangeSortDir();
-        expect(component.currentSortDirection()).toBe(SortDirection.DESCENDING);
+        expect(component.currentSortDirection()).toBe(SortingOrder.Descending);
         component.onChangeSortDir();
-        expect(component.currentSortDirection()).toBe(SortDirection.ASCENDING);
+        expect(component.currentSortDirection()).toBe(SortingOrder.Ascending);
     });
 
     it('fetches new messages on scroll up if more messages are available', () => {

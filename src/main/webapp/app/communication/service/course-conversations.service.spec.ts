@@ -10,28 +10,33 @@ import { AlertService } from 'app/foundation/service/alert.service';
 import { WebsocketService } from 'app/foundation/service/websocket.service';
 import { Course } from 'app/course/shared/entities/course.model';
 import { ConversationService } from 'app/communication/conversations/service/conversation.service';
+import { ConversationApi } from 'app/openapi/api/conversation-api';
 import { ChannelService } from 'app/communication/conversations/service/channel.service';
 import { ChannelApi } from 'app/openapi/api/channel-api';
 import { AccountService } from 'app/core/auth/account.service';
-import { HttpErrorResponse, HttpResponse } from '@angular/common/http';
+import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideLocationMocks } from '@angular/common/testing';
 import { Router, provideRouter } from '@angular/router';
 import { EMPTY, Subject, forkJoin, of, switchMap, take, throwError } from 'rxjs';
 import { ConversationDTO } from '../shared/entities/conversation/conversation.model';
-import { generateExampleChannelDTO, generateExampleGroupChatDTO, generateOneToOneChatDTO } from 'test/helpers/sample/conversationExampleModels';
+import { asSentByServer, generateExampleChannelDTO, generateExampleGroupChatDTO, generateOneToOneChatDTO } from 'test/helpers/sample/conversationExampleModels';
 import { GroupChatDTO } from 'app/communication/shared/entities/conversation/group-chat.model';
 import { OneToOneChatDTO } from 'app/communication/shared/entities/conversation/one-to-one-chat.model';
-import { ChannelDTO } from 'app/communication/shared/entities/conversation/channel.model';
+import { ChannelDTO, getAsChannelDTO } from 'app/communication/shared/entities/conversation/channel.model';
 import { ConversationWebsocketDTO } from 'app/communication/shared/entities/conversation/conversation-websocket-dto.model';
 import { MockAccountService } from 'test/helpers/mocks/service/mock-account.service';
+import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
+import { TranslateService } from '@ngx-translate/core';
+import { Channel } from 'app/openapi/model/channel';
 import { CommunicationCrudAction } from 'app/communication/communication.util';
 import dayjs from 'dayjs/esm';
 import { PostBroadcastDTO } from 'app/communication/shared/entities/post-broadcast-dto.model';
-import { Post } from 'app/communication/shared/entities/post.model';
 
 describe('CourseConversationsService', () => {
     let courseConversationsService: CourseConversationsService;
     let conversationService: ConversationService;
+    let conversationApi: ConversationApi;
     let groupChatService: GroupChatService;
     let oneToOneChatService: OneToOneChatService;
     let channelService: ChannelService;
@@ -57,6 +62,7 @@ describe('CourseConversationsService', () => {
                 MockProvider(ChannelApi),
                 MockProvider(OneToOneChatService),
                 MockProvider(ConversationService),
+                MockProvider(ConversationApi),
                 MockProvider(WebsocketService),
                 MockProvider(AlertService),
                 { provide: AccountService, useClass: MockAccountService },
@@ -75,10 +81,10 @@ describe('CourseConversationsService', () => {
         channelService = TestBed.inject(ChannelService);
         channelApi = TestBed.inject(ChannelApi);
         conversationService = TestBed.inject(ConversationService);
+        conversationApi = TestBed.inject(ConversationApi);
         alertService = TestBed.inject(AlertService);
 
-        vi.spyOn(conversationService, 'getConversationsOfUser').mockReturnValue(of(new HttpResponse({ body: [groupChat, oneToOneChat, channel] })));
-        vi.spyOn(conversationService, 'convertServerDates').mockImplementation((conversation) => conversation);
+        vi.spyOn(conversationService, 'getConversationsOfUser').mockReturnValue(of([groupChat, oneToOneChat, channel]));
     });
 
     it('switches the notification topic when another user signs in', () => {
@@ -223,7 +229,7 @@ describe('CourseConversationsService', () => {
             courseConversationsService.setUpConversationService(course).subscribe({
                 complete: () => {
                     const addAlertSpy = vi.spyOn(alertService, 'addAlert');
-                    vi.spyOn(conversationService, 'getConversationsOfUser').mockReturnValue(of(new HttpResponse({ body: [groupChat, oneToOneChat, channel, newChannel] })));
+                    vi.spyOn(conversationService, 'getConversationsOfUser').mockReturnValue(of([groupChat, oneToOneChat, channel, newChannel]));
 
                     courseConversationsService.setActiveConversation(newChannel.id);
 
@@ -290,10 +296,7 @@ describe('CourseConversationsService', () => {
         list.mockClear();
         active.mockClear();
         const refreshed = [groupChat, oneToOneChat, channel].map((row) => ({ ...row, unreadMessagesCount: 7, hasUnreadMessage: true }));
-        const get = vi
-            .spyOn(conversationService, 'getConversationsOfUser')
-            .mockReturnValue(of(new HttpResponse({ body: refreshed })))
-            .mockClear();
+        const get = vi.spyOn(conversationService, 'getConversationsOfUser').mockReturnValue(of(refreshed)).mockClear();
 
         courseConversationsService.forceRefresh(notifyActive, notifyList).subscribe();
 
@@ -360,10 +363,10 @@ describe('CourseConversationsService', () => {
         // Both requests are made while the conversations are still in flight, which is the only window in which one can
         // be pending: the url asks for one on load, and the user picks another before the answer arrives. The later
         // request is the more recent intent and has to be the one that opens.
-        const conversationsResponse = new Subject<HttpResponse<ConversationDTO[]>>();
+        const conversationsResponse = new Subject<ConversationDTO[]>();
         vi.spyOn(conversationService, 'getConversationsOfUser')
             .mockReturnValueOnce(conversationsResponse.asObservable())
-            .mockReturnValue(of(new HttpResponse({ body: [groupChat, oneToOneChat, channel] })));
+            .mockReturnValue(of([groupChat, oneToOneChat, channel]));
 
         return new Promise((done) => {
             courseConversationsService.setUpConversationService(course).subscribe({
@@ -379,14 +382,14 @@ describe('CourseConversationsService', () => {
             courseConversationsService.setActiveConversation(9999);
             courseConversationsService.setActiveConversation(groupChat.id);
 
-            conversationsResponse.next(new HttpResponse({ body: [groupChat, oneToOneChat, channel] }));
+            conversationsResponse.next([groupChat, oneToOneChat, channel]);
             conversationsResponse.complete();
         });
     });
 
     it('should not open a refreshed channel after the user selected another conversation meanwhile', () => {
         const newChannel = generateExampleChannelDTO({ id: 10, isCourseWide: true } as ChannelDTO);
-        const refreshResponse = new Subject<HttpResponse<ConversationDTO[]>>();
+        const refreshResponse = new Subject<ConversationDTO[]>();
         return new Promise((done) => {
             courseConversationsService.setUpConversationService(course).subscribe({
                 complete: () => {
@@ -395,7 +398,7 @@ describe('CourseConversationsService', () => {
 
                     // the user picks a cached conversation while the refresh for the channel is still running
                     courseConversationsService.setActiveConversation(groupChat);
-                    refreshResponse.next(new HttpResponse({ body: [groupChat, oneToOneChat, channel, newChannel] }));
+                    refreshResponse.next([groupChat, oneToOneChat, channel, newChannel]);
                     refreshResponse.complete();
 
                     courseConversationsService.activeConversation$.pipe(take(1)).subscribe((activeConversation) => {
@@ -410,9 +413,9 @@ describe('CourseConversationsService', () => {
     it('should only open the latest selection when refreshes for two uncached channels finish out of order', () => {
         const olderChannel = generateExampleChannelDTO({ id: 10, isCourseWide: true } as ChannelDTO);
         const newerChannel = generateExampleChannelDTO({ id: 11, isCourseWide: true } as ChannelDTO);
-        const olderRefresh = new Subject<HttpResponse<ConversationDTO[]>>();
-        const newerRefresh = new Subject<HttpResponse<ConversationDTO[]>>();
-        const allConversations = new HttpResponse({ body: [groupChat, oneToOneChat, channel, olderChannel, newerChannel] });
+        const olderRefresh = new Subject<ConversationDTO[]>();
+        const newerRefresh = new Subject<ConversationDTO[]>();
+        const allConversations = [groupChat, oneToOneChat, channel, olderChannel, newerChannel];
         courseConversationsService.setUpConversationService(course).subscribe();
         const get = vi
             .spyOn(conversationService, 'getConversationsOfUser')
@@ -502,9 +505,7 @@ describe('CourseConversationsService', () => {
                 complete: () => {
                     const newChannel = generateExampleChannelDTO({ id: 99 } as ChannelDTO);
                     const createChannelSpy = vi.spyOn(channelService, 'create').mockReturnValue(of(newChannel));
-                    const getConversationSpy = vi
-                        .spyOn(conversationService, 'getConversationsOfUser')
-                        .mockReturnValue(of(new HttpResponse({ body: [groupChat, oneToOneChat, channel, newChannel] })));
+                    const getConversationSpy = vi.spyOn(conversationService, 'getConversationsOfUser').mockReturnValue(of([groupChat, oneToOneChat, channel, newChannel]));
                     createChannelSpy.mockClear();
                     courseConversationsService.createChannel(newChannel).subscribe({
                         complete: () => {
@@ -528,9 +529,7 @@ describe('CourseConversationsService', () => {
                 complete: () => {
                     const newGroupChat = generateExampleGroupChatDTO({ id: 99 });
                     const createGroupChatSpy = vi.spyOn(groupChatService, 'create').mockReturnValue(of(newGroupChat));
-                    const getConversationSpy = vi
-                        .spyOn(conversationService, 'getConversationsOfUser')
-                        .mockReturnValue(of(new HttpResponse({ body: [groupChat, oneToOneChat, channel, newGroupChat] })));
+                    const getConversationSpy = vi.spyOn(conversationService, 'getConversationsOfUser').mockReturnValue(of([groupChat, oneToOneChat, channel, newGroupChat]));
                     createGroupChatSpy.mockClear();
                     courseConversationsService.createGroupChat(['login']).subscribe({
                         complete: () => {
@@ -553,10 +552,8 @@ describe('CourseConversationsService', () => {
             courseConversationsService.setUpConversationService(course).subscribe({
                 complete: () => {
                     const newOneToOneChat = generateOneToOneChatDTO({ id: 99 });
-                    const createOneToOneChatSpy = vi.spyOn(oneToOneChatService, 'create').mockReturnValue(of(new HttpResponse({ body: newOneToOneChat })));
-                    const getConversationSpy = vi
-                        .spyOn(conversationService, 'getConversationsOfUser')
-                        .mockReturnValue(of(new HttpResponse({ body: [groupChat, oneToOneChat, channel, newOneToOneChat] })));
+                    const createOneToOneChatSpy = vi.spyOn(oneToOneChatService, 'create').mockReturnValue(of(newOneToOneChat));
+                    const getConversationSpy = vi.spyOn(conversationService, 'getConversationsOfUser').mockReturnValue(of([groupChat, oneToOneChat, channel, newOneToOneChat]));
                     createOneToOneChatSpy.mockClear();
                     courseConversationsService.createOneToOneChat('login').subscribe({
                         complete: () => {
@@ -579,10 +576,8 @@ describe('CourseConversationsService', () => {
             courseConversationsService.setUpConversationService(course).subscribe({
                 complete: () => {
                     const newOneToOneChat = generateOneToOneChatDTO({ id: 99 });
-                    const createOneToOneChatSpy = vi.spyOn(oneToOneChatService, 'createWithId').mockReturnValue(of(new HttpResponse({ body: newOneToOneChat })));
-                    const getConversationSpy = vi
-                        .spyOn(conversationService, 'getConversationsOfUser')
-                        .mockReturnValue(of(new HttpResponse({ body: [groupChat, oneToOneChat, channel, newOneToOneChat] })));
+                    const createOneToOneChatSpy = vi.spyOn(oneToOneChatService, 'createWithId').mockReturnValue(of(newOneToOneChat));
+                    const getConversationSpy = vi.spyOn(conversationService, 'getConversationsOfUser').mockReturnValue(of([groupChat, oneToOneChat, channel, newOneToOneChat]));
                     createOneToOneChatSpy.mockClear();
                     courseConversationsService.createOneToOneChatWithId(1).subscribe({
                         complete: () => {
@@ -606,11 +601,12 @@ describe('CourseConversationsService', () => {
                 complete: () => {
                     const websocketDTO = new ConversationWebsocketDTO();
                     websocketDTO.action = CommunicationCrudAction.CREATE;
-                    websocketDTO.conversation = generateExampleChannelDTO({ id: 99 } as ChannelDTO);
+                    const created = generateExampleChannelDTO({ id: 99 } as ChannelDTO);
+                    websocketDTO.conversation = asSentByServer(created);
 
                     receiveMockSubject.next(websocketDTO);
                     courseConversationsService.conversationsOfUser$.subscribe((conversationsOfUser) => {
-                        expect(conversationsOfUser).toEqual([groupChat, oneToOneChat, channel, websocketDTO.conversation]);
+                        expect(conversationsOfUser).toEqual([groupChat, oneToOneChat, channel, created]);
                         done({});
                     });
                 },
@@ -624,11 +620,12 @@ describe('CourseConversationsService', () => {
                 complete: () => {
                     const websocketDTO = new ConversationWebsocketDTO();
                     websocketDTO.action = CommunicationCrudAction.UPDATE;
-                    websocketDTO.conversation = { ...channel, name: 'newtitle' } as ChannelDTO;
+                    const updated = { ...channel, name: 'newtitle' };
+                    websocketDTO.conversation = asSentByServer(updated);
 
                     receiveMockSubject.next(websocketDTO);
                     courseConversationsService.conversationsOfUser$.subscribe((conversationsOfUser) => {
-                        expect(conversationsOfUser).toContainEqual(websocketDTO.conversation);
+                        expect(conversationsOfUser).toContainEqual(updated);
                         expect(conversationsOfUser).not.toContainEqual(channel);
                         expect(conversationsOfUser).toContainEqual(groupChat);
                         expect(conversationsOfUser).toContainEqual(oneToOneChat);
@@ -644,9 +641,9 @@ describe('CourseConversationsService', () => {
         vi.useFakeTimers();
         courseConversationsService.setUpConversationService(course).subscribe();
         const lastMessageDate = dayjs('2026-10-24T23:42:57Z');
-        vi.spyOn(conversationService, 'getConversationsOfUser').mockReturnValue(of(new HttpResponse({ body: [{ ...channel, lastMessageDate }] })));
+        vi.spyOn(conversationService, 'getConversationsOfUser').mockReturnValue(of([{ ...channel, lastMessageDate }]));
 
-        receiveMockSubject.next({ action: CommunicationCrudAction.NEW_MESSAGE, conversation: { id: channel.id } });
+        receiveMockSubject.next({ action: CommunicationCrudAction.NEW_MESSAGE, conversation: { type: 'channel', id: channel.id } });
         vi.advanceTimersByTime(1000);
 
         const updatedConversation = courseConversationsService['conversationsOfUser'].find((conversation) => conversation.id === channel.id);
@@ -658,7 +655,7 @@ describe('CourseConversationsService', () => {
 
         it('advances unread counts during sustained arrivals without overlapping or unbounded refreshes', () => {
             courseConversationsService.setUpConversationService(course).subscribe();
-            const responses = Array.from({ length: 4 }, () => new Subject<HttpResponse<ConversationDTO[]>>());
+            const responses = Array.from({ length: 4 }, () => new Subject<ConversationDTO[]>());
             let requestIndex = 0;
             const get = vi
                 .spyOn(conversationService, 'getConversationsOfUser')
@@ -681,7 +678,7 @@ describe('CourseConversationsService', () => {
                 courseConversationsService.handleNewMessage(channel.id);
                 vi.advanceTimersByTime(100);
                 expect(get).toHaveBeenCalledTimes(index + 1);
-                responses[index].next(new HttpResponse({ body: [{ ...channel, unreadMessagesCount: index + 1, hasUnreadMessage: true }] }));
+                responses[index].next([{ ...channel, unreadMessagesCount: index + 1, hasUnreadMessage: true }]);
                 responses[index].complete();
 
                 expect(counts.at(-1)).toBe(index + 1);
@@ -691,7 +688,7 @@ describe('CourseConversationsService', () => {
             // Arrivals during the last GET still need one final snapshot; no further traffic means no more requests.
             vi.advanceTimersByTime(1000);
             expect(get).toHaveBeenCalledTimes(4);
-            responses[3].next(new HttpResponse({ body: [{ ...channel, unreadMessagesCount: 6, hasUnreadMessage: true }] }));
+            responses[3].next([{ ...channel, unreadMessagesCount: 6, hasUnreadMessage: true }]);
             responses[3].complete();
             vi.advanceTimersByTime(10_000);
             expect(get).toHaveBeenCalledTimes(4);
@@ -706,7 +703,7 @@ describe('CourseConversationsService', () => {
 
             it.each([0, 503])('retries one failed arrival refresh (status %s) after one second without another external event', (status) => {
                 courseConversationsService.setUpConversationService(course).subscribe();
-                const retry = new Subject<HttpResponse<ConversationDTO[]>>();
+                const retry = new Subject<ConversationDTO[]>();
                 const get = vi
                     .spyOn(conversationService, 'getConversationsOfUser')
                     .mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status })))
@@ -724,7 +721,7 @@ describe('CourseConversationsService', () => {
                 vi.advanceTimersByTime(5000);
                 expect(get).toHaveBeenCalledTimes(2);
 
-                retry.next(new HttpResponse({ body: [{ ...channel, unreadMessagesCount: 1, hasUnreadMessage: true }] }));
+                retry.next([{ ...channel, unreadMessagesCount: 1, hasUnreadMessage: true }]);
                 retry.complete();
                 expect(cachedUnreadCount()).toBe(1);
                 expect(courseConversationsService['hasUnreadMessages']).toBe(true);
@@ -740,7 +737,7 @@ describe('CourseConversationsService', () => {
                 vi.advanceTimersByTime(10_000);
                 expect(get).toHaveBeenCalledTimes(2);
                 expect(cachedUnreadCount()).toBe(0);
-                get.mockReturnValue(of(new HttpResponse({ body: [{ ...channel, unreadMessagesCount: 2, hasUnreadMessage: true }] })));
+                get.mockReturnValue(of([{ ...channel, unreadMessagesCount: 2, hasUnreadMessage: true }]));
                 courseConversationsService.handleNewMessage(channel.id);
                 vi.advanceTimersByTime(1000);
                 expect(get).toHaveBeenCalledTimes(3);
@@ -753,9 +750,9 @@ describe('CourseConversationsService', () => {
                     .spyOn(conversationService, 'getConversationsOfUser')
                     .mockReturnValueOnce(unavailable())
                     .mockReturnValueOnce(unavailable())
-                    .mockReturnValueOnce(of(new HttpResponse({ body: [channel] })))
+                    .mockReturnValueOnce(of([channel]))
                     .mockReturnValueOnce(unavailable())
-                    .mockReturnValueOnce(of(new HttpResponse({ body: [{ ...channel, unreadMessagesCount: 2, hasUnreadMessage: true }] })))
+                    .mockReturnValueOnce(of([{ ...channel, unreadMessagesCount: 2, hasUnreadMessage: true }]))
                     .mockClear();
 
                 courseConversationsService.handleNewMessage(channel.id);
@@ -776,7 +773,7 @@ describe('CourseConversationsService', () => {
                 const get = vi
                     .spyOn(conversationService, 'getConversationsOfUser')
                     .mockReturnValueOnce(unavailable())
-                    .mockReturnValueOnce(of(new HttpResponse({ body: [{ ...channel, lastReadDate: manualDate, unreadMessagesCount: 3, hasUnreadMessage: true }] })))
+                    .mockReturnValueOnce(of([{ ...channel, lastReadDate: manualDate, unreadMessagesCount: 3, hasUnreadMessage: true }]))
                     .mockClear();
 
                 courseConversationsService.handleNewMessage(channel.id);
@@ -794,7 +791,7 @@ describe('CourseConversationsService', () => {
 
             it('does not restore the HTTP retry budget for a superseded snapshot', () => {
                 courseConversationsService.setUpConversationService(course).subscribe();
-                const superseded = new Subject<HttpResponse<ConversationDTO[]>>();
+                const superseded = new Subject<ConversationDTO[]>();
                 const get = vi
                     .spyOn(conversationService, 'getConversationsOfUser')
                     .mockReturnValueOnce(unavailable())
@@ -806,7 +803,7 @@ describe('CourseConversationsService', () => {
                 vi.advanceTimersByTime(2000);
                 expect(get).toHaveBeenCalledTimes(2);
                 courseConversationsService.updateConversationUnreadState(channel.id, dayjs(), 3);
-                superseded.next(new HttpResponse({ body: [{ ...channel, unreadMessagesCount: 99 }] }));
+                superseded.next([{ ...channel, unreadMessagesCount: 99 }]);
                 superseded.complete();
                 expect(cachedUnreadCount()).toBe(3);
                 vi.advanceTimersByTime(10_000);
@@ -816,18 +813,18 @@ describe('CourseConversationsService', () => {
 
             it('does not consume the HTTP retry budget for a superseded snapshot', () => {
                 courseConversationsService.setUpConversationService(course).subscribe();
-                const superseded = new Subject<HttpResponse<ConversationDTO[]>>();
+                const superseded = new Subject<ConversationDTO[]>();
                 const get = vi
                     .spyOn(conversationService, 'getConversationsOfUser')
                     .mockReturnValueOnce(superseded)
                     .mockReturnValueOnce(unavailable())
-                    .mockReturnValueOnce(of(new HttpResponse({ body: [{ ...channel, unreadMessagesCount: 2, hasUnreadMessage: true }] })))
+                    .mockReturnValueOnce(of([{ ...channel, unreadMessagesCount: 2, hasUnreadMessage: true }]))
                     .mockClear();
 
                 courseConversationsService.handleNewMessage(channel.id);
                 vi.advanceTimersByTime(1000);
                 courseConversationsService.messagesRequested(channel.id!);
-                superseded.next(new HttpResponse({ body: [{ ...channel, unreadMessagesCount: 99 }] }));
+                superseded.next([{ ...channel, unreadMessagesCount: 99 }]);
                 superseded.complete();
                 expect(cachedUnreadCount()).toBe(0);
                 vi.advanceTimersByTime(2000);
@@ -875,20 +872,18 @@ describe('CourseConversationsService', () => {
             });
             courseConversationsService.setActiveConversation(conversation.id);
             courseConversationsService.messagesLoaded(conversation.id!, courseConversationsService.messagesRequested(conversation.id!));
-            const response = new Subject<HttpResponse<ConversationDTO[]>>();
+            const response = new Subject<ConversationDTO[]>();
             const get = vi.spyOn(conversationService, 'getConversationsOfUser').mockReturnValue(response).mockClear();
             courseConversationsService.setActiveConversation(other.id);
             expect(courseConversationsService['activeConversation']?.id).toBe(conversation.id);
             expect(get).toHaveBeenCalledTimes(1);
             response.next(
-                new HttpResponse({
-                    body: [conversation, other].map((row) => ({
-                        ...row,
-                        lastReadDate: row.id === conversation.id ? readDate : oldDate,
-                        unreadMessagesCount: 0,
-                        hasUnreadMessage: false,
-                    })),
-                }),
+                [conversation, other].map((row) => ({
+                    ...row,
+                    lastReadDate: row.id === conversation.id ? readDate : oldDate,
+                    unreadMessagesCount: 0,
+                    hasUnreadMessage: false,
+                })),
             );
             response.complete();
             expect(courseConversationsService['activeConversation']?.id).toBe(other.id);
@@ -906,14 +901,14 @@ describe('CourseConversationsService', () => {
             courseConversationsService.setUpConversationService(course).subscribe();
             courseConversationsService.setActiveConversation(channel);
             courseConversationsService.messagesLoaded(channel.id!, courseConversationsService.messagesRequested(channel.id!));
-            const pending = Array.from({ length: 3 }, () => new Subject<HttpResponse<ConversationDTO[]>>());
+            const pending = Array.from({ length: 3 }, () => new Subject<ConversationDTO[]>());
             const readDate = dayjs('2026-01-01T12:00:00Z');
             const get = vi
                 .spyOn(conversationService, 'getConversationsOfUser')
                 .mockReturnValueOnce(pending[0])
                 .mockReturnValueOnce(pending[1])
                 .mockReturnValueOnce(pending[2])
-                .mockReturnValue(of(new HttpResponse({ body: [{ ...channel, lastReadDate: readDate, unreadMessagesCount: 0, hasUnreadMessage: false }] })))
+                .mockReturnValue(of([{ ...channel, lastReadDate: readDate, unreadMessagesCount: 0, hasUnreadMessage: false }]))
                 .mockClear();
             const ready: boolean[] = [];
             const observedDates: string[] = [];
@@ -927,7 +922,7 @@ describe('CourseConversationsService', () => {
             });
             for (const response of pending) {
                 courseConversationsService.messagesRequested(channel.id!);
-                response.next(new HttpResponse({ body: [{ ...channel, unreadMessagesCount: 99 }] }));
+                response.next([{ ...channel, unreadMessagesCount: 99 }]);
                 response.complete();
             }
             expect(ready).toEqual([]);
@@ -949,7 +944,7 @@ describe('CourseConversationsService', () => {
             const get = vi
                 .spyOn(conversationService, 'getConversationsOfUser')
                 .mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 503 })))
-                .mockReturnValue(of(new HttpResponse({ body: [{ ...channel, lastReadDate: readDate, unreadMessagesCount: 0, hasUnreadMessage: false }] })))
+                .mockReturnValue(of([{ ...channel, lastReadDate: readDate, unreadMessagesCount: 0, hasUnreadMessage: false }]))
                 .mockClear();
             const ready: boolean[] = [];
             const completed = vi.fn();
@@ -968,16 +963,16 @@ describe('CourseConversationsService', () => {
             courseConversationsService.setUpConversationService(course).subscribe();
             courseConversationsService.setActiveConversation(channel);
             courseConversationsService.messagesLoaded(channel.id!, courseConversationsService.messagesRequested(channel.id!));
-            const pending = new Subject<HttpResponse<ConversationDTO[]>>();
+            const pending = new Subject<ConversationDTO[]>();
             const get = vi
                 .spyOn(conversationService, 'getConversationsOfUser')
                 .mockReturnValueOnce(pending)
-                .mockReturnValue(of(new HttpResponse({ body: [{ ...channel, unreadMessagesCount: 0, hasUnreadMessage: false }] })))
+                .mockReturnValue(of([{ ...channel, unreadMessagesCount: 0, hasUnreadMessage: false }]))
                 .mockClear();
             const ready = vi.fn();
             const subscription = courseConversationsService.prepareConversationView().subscribe(ready);
             subscription.unsubscribe();
-            pending.next(new HttpResponse({ body: [] }));
+            pending.next([]);
             pending.complete();
             expect(courseConversationsService['conversationsOfUser']).toHaveLength(3);
             vi.advanceTimersByTime(1000);
@@ -989,7 +984,7 @@ describe('CourseConversationsService', () => {
         it('does not rearm readiness reconciliation when the conversation service is disabled', () => {
             courseConversationsService.setUpConversationService(course).subscribe();
             courseConversationsService.messagesLoaded(channel.id!, courseConversationsService.messagesRequested(channel.id!));
-            const response = new Subject<HttpResponse<ConversationDTO[]>>();
+            const response = new Subject<ConversationDTO[]>();
             const get = vi.spyOn(conversationService, 'getConversationsOfUser').mockReturnValue(response).mockClear();
             const view = courseConversationsService.isServiceSetup$.pipe(switchMap((setup) => (setup ? courseConversationsService.prepareConversationView() : EMPTY))).subscribe();
             expect(get).toHaveBeenCalledTimes(1);
@@ -1005,7 +1000,7 @@ describe('CourseConversationsService', () => {
             courseConversationsService.setActiveConversation(channel);
             courseConversationsService.setConversationViewOpen(true);
             const get = vi.spyOn(conversationService, 'getConversationsOfUser').mockClear();
-            const mark = vi.spyOn(conversationService, 'markAsRead').mockReturnValue(of(new HttpResponse<void>()));
+            const mark = vi.spyOn(conversationApi, 'markAsRead').mockReturnValue(of(undefined));
             for (let index = 0; index < 10; index++) courseConversationsService.handleNewMessage(channel.id);
             expect(mark).toHaveBeenCalledTimes(10);
             expect(get).not.toHaveBeenCalled();
@@ -1020,7 +1015,7 @@ describe('CourseConversationsService', () => {
         it('bounds invalidated foreground requests and later reconciles without publishing stale state', () => {
             courseConversationsService.setUpConversationService(course).subscribe();
             courseConversationsService.setActiveConversation(channel);
-            const responses = Array.from({ length: 4 }, () => new Subject<HttpResponse<ConversationDTO[]>>());
+            const responses = Array.from({ length: 4 }, () => new Subject<ConversationDTO[]>());
             let index = 0;
             const get = vi.spyOn(conversationService, 'getConversationsOfUser').mockImplementation(() => responses[index++]);
             get.mockClear();
@@ -1034,7 +1029,7 @@ describe('CourseConversationsService', () => {
             courseConversationsService.forceRefresh(false).subscribe({ error: failed, complete: completed });
             for (let attempt = 0; attempt < 3; attempt++) {
                 courseConversationsService.messagesRequested(channel.id!);
-                responses[attempt].next(new HttpResponse({ body: [{ ...channel, unreadMessagesCount: 99 }] }));
+                responses[attempt].next([{ ...channel, unreadMessagesCount: 99 }]);
                 responses[attempt].complete();
             }
             expect(get).toHaveBeenCalledTimes(3);
@@ -1047,7 +1042,7 @@ describe('CourseConversationsService', () => {
             expect(courseConversationsService['isLoading']).toBe(false);
             vi.advanceTimersByTime(1000);
             expect(get).toHaveBeenCalledTimes(4);
-            responses[3].next(new HttpResponse({ body: [{ ...channel, unreadMessagesCount: 3, hasUnreadMessage: true }] }));
+            responses[3].next([{ ...channel, unreadMessagesCount: 3, hasUnreadMessage: true }]);
             responses[3].complete();
             vi.advanceTimersByTime(5000);
             expect(get).toHaveBeenCalledTimes(4);
@@ -1057,11 +1052,11 @@ describe('CourseConversationsService', () => {
 
         it('keeps one slow recovery in flight and delays its invalidated retry', () => {
             courseConversationsService.setUpConversationService(course).subscribe();
-            const first = new Subject<HttpResponse<ConversationDTO[]>>();
+            const first = new Subject<ConversationDTO[]>();
             const get = vi
                 .spyOn(conversationService, 'getConversationsOfUser')
                 .mockReturnValueOnce(first)
-                .mockReturnValue(of(new HttpResponse({ body: [{ ...channel, unreadMessagesCount: 0 }] })));
+                .mockReturnValue(of([{ ...channel, unreadMessagesCount: 0 }]));
             get.mockClear();
             const read = () => courseConversationsService.messagesLoaded(channel.id!, courseConversationsService.messagesRequested(channel.id!));
             read();
@@ -1069,7 +1064,7 @@ describe('CourseConversationsService', () => {
             read();
             vi.advanceTimersByTime(2000);
             expect(get).toHaveBeenCalledTimes(1);
-            first.next(new HttpResponse({ body: [{ ...channel, unreadMessagesCount: 99 }] }));
+            first.next([{ ...channel, unreadMessagesCount: 99 }]);
             first.complete();
             expect(get).toHaveBeenCalledTimes(1);
             expect(courseConversationsService['conversationsOfUser']).toHaveLength(3);
@@ -1083,31 +1078,31 @@ describe('CourseConversationsService', () => {
         });
 
         it('does not reject a startup selection using metadata captured before that selection', () => {
-            const old = new Subject<HttpResponse<ConversationDTO[]>>();
+            const old = new Subject<ConversationDTO[]>();
             const created = generateExampleChannelDTO({ id: 99 } as ChannelDTO);
             vi.spyOn(conversationService, 'getConversationsOfUser')
                 .mockReturnValueOnce(old)
-                .mockReturnValue(of(new HttpResponse({ body: [channel, created] })));
+                .mockReturnValue(of([channel, created]));
             const alert = vi.spyOn(alertService, 'addAlert');
             courseConversationsService.setUpConversationService(course).subscribe();
             courseConversationsService.setActiveConversation(created.id);
-            old.next(new HttpResponse({ body: [channel] }));
+            old.next([channel]);
             old.complete();
             expect(alert).not.toHaveBeenCalled();
             expect(courseConversationsService['activeConversation']?.id).toBe(created.id);
         });
 
         it('lets initial setup finish during arrivals and reconciles after the cache is available', () => {
-            const first = new Subject<HttpResponse<ConversationDTO[]>>();
+            const first = new Subject<ConversationDTO[]>();
             const get = vi
                 .spyOn(conversationService, 'getConversationsOfUser')
                 .mockReturnValueOnce(first)
-                .mockReturnValue(of(new HttpResponse({ body: [{ ...channel, unreadMessagesCount: 1 }] })));
+                .mockReturnValue(of([{ ...channel, unreadMessagesCount: 1 }]));
             get.mockClear();
             const complete = vi.fn();
             courseConversationsService.setUpConversationService(course).subscribe({ complete });
             for (let index = 0; index < 10; index++) courseConversationsService.handleNewMessage(channel.id);
-            first.next(new HttpResponse({ body: [channel] }));
+            first.next([channel]);
             first.complete();
             expect(complete).toHaveBeenCalledTimes(1);
             expect(get).toHaveBeenCalledTimes(1);
@@ -1118,12 +1113,12 @@ describe('CourseConversationsService', () => {
 
         it('ignores arrivals outside this course when validating a loaded snapshot', () => {
             courseConversationsService.setUpConversationService(course).subscribe();
-            const response = new Subject<HttpResponse<ConversationDTO[]>>();
+            const response = new Subject<ConversationDTO[]>();
             const get = vi.spyOn(conversationService, 'getConversationsOfUser').mockReturnValue(response).mockClear();
             const complete = vi.fn();
             courseConversationsService.forceRefresh().subscribe({ complete });
             courseConversationsService.handleNewMessage(99999);
-            response.next(new HttpResponse({ body: [channel] }));
+            response.next([channel]);
             response.complete();
             expect(complete).toHaveBeenCalledTimes(1);
             expect(get).toHaveBeenCalledTimes(1);
@@ -1131,7 +1126,7 @@ describe('CourseConversationsService', () => {
 
         it.each([false, true])('cancels queued and active recovery on destroy (in flight=%s)', (inFlight) => {
             courseConversationsService.setUpConversationService(course).subscribe();
-            const response = new Subject<HttpResponse<ConversationDTO[]>>();
+            const response = new Subject<ConversationDTO[]>();
             const get = vi.spyOn(conversationService, 'getConversationsOfUser').mockReturnValue(response).mockClear();
             const read = () => courseConversationsService.messagesLoaded(channel.id!, courseConversationsService.messagesRequested(channel.id!));
             read();
@@ -1140,7 +1135,7 @@ describe('CourseConversationsService', () => {
                 read();
             }
             courseConversationsService.ngOnDestroy();
-            response.next(new HttpResponse({ body: [] }));
+            response.next([]);
             response.complete();
             vi.advanceTimersByTime(5000);
             expect(get).toHaveBeenCalledTimes(inFlight ? 1 : 0);
@@ -1152,13 +1147,13 @@ describe('CourseConversationsService', () => {
             courseConversationsService.setActiveConversation(channel);
             const created = generateExampleGroupChatDTO({ id: 99 });
             vi.spyOn(groupChatService, 'create').mockReturnValue(of(created));
-            const responses = Array.from({ length: 3 }, () => new Subject<HttpResponse<ConversationDTO[]>>());
+            const responses = Array.from({ length: 3 }, () => new Subject<ConversationDTO[]>());
             const get = vi
                 .spyOn(conversationService, 'getConversationsOfUser')
                 .mockReturnValueOnce(responses[0])
                 .mockReturnValueOnce(responses[1])
                 .mockReturnValueOnce(responses[2])
-                .mockReturnValue(of(new HttpResponse({ body: [channel, created] })));
+                .mockReturnValue(of([channel, created]));
             get.mockClear();
             let displayed: number | undefined;
             const active = courseConversationsService.activeConversation$.subscribe((conversation) => (displayed = conversation?.id));
@@ -1166,7 +1161,7 @@ describe('CourseConversationsService', () => {
             else courseConversationsService.setActiveConversation(created.id);
             for (const response of responses) {
                 courseConversationsService.messagesRequested(channel.id!);
-                response.next(new HttpResponse({ body: [channel, created] }));
+                response.next([channel, created]);
                 response.complete();
             }
             expect(displayed).toBe(channel.id);
@@ -1182,8 +1177,8 @@ describe('CourseConversationsService', () => {
             courseConversationsService.setUpConversationService(course).subscribe();
             courseConversationsService.setActiveConversation(channel);
             const created = generateExampleGroupChatDTO({ id: 99 });
-            const old = new Subject<HttpResponse<ConversationDTO[]>>();
-            const fresh = new Subject<HttpResponse<ConversationDTO[]>>();
+            const old = new Subject<ConversationDTO[]>();
+            const fresh = new Subject<ConversationDTO[]>();
             vi.spyOn(conversationService, 'getConversationsOfUser').mockReturnValueOnce(old).mockReturnValueOnce(fresh);
             vi.spyOn(groupChatService, 'create').mockReturnValue(of(created));
             const alert = vi.spyOn(alertService, 'addAlert');
@@ -1191,11 +1186,11 @@ describe('CourseConversationsService', () => {
             vi.advanceTimersByTime(1000);
             if (kind === 'creation') courseConversationsService.createGroupChat(['partner']).subscribe({ error: () => {} });
             else courseConversationsService.setActiveConversation(created.id);
-            old.next(new HttpResponse({ body: [channel] }));
+            old.next([channel]);
             old.complete();
             expect(alert).not.toHaveBeenCalled();
             expect(courseConversationsService['activeConversation']?.id).toBe(channel.id);
-            fresh.next(new HttpResponse({ body: [channel, created] }));
+            fresh.next([channel, created]);
             fresh.complete();
             expect(courseConversationsService['activeConversation']?.id).toBe(created.id);
             expect(alert).not.toHaveBeenCalled();
@@ -1204,17 +1199,17 @@ describe('CourseConversationsService', () => {
         it('does not resume a cancelled selection after a newer cached selection', () => {
             courseConversationsService.setUpConversationService(course).subscribe();
             courseConversationsService.setActiveConversation(channel);
-            const responses = Array.from({ length: 3 }, () => new Subject<HttpResponse<ConversationDTO[]>>());
+            const responses = Array.from({ length: 3 }, () => new Subject<ConversationDTO[]>());
             const created = generateExampleGroupChatDTO({ id: 99 });
             vi.spyOn(conversationService, 'getConversationsOfUser')
                 .mockReturnValueOnce(responses[0])
                 .mockReturnValueOnce(responses[1])
                 .mockReturnValueOnce(responses[2])
-                .mockReturnValue(of(new HttpResponse({ body: [channel, groupChat, created] })));
+                .mockReturnValue(of([channel, groupChat, created]));
             courseConversationsService.setActiveConversation(created.id);
             for (const response of responses) {
                 courseConversationsService.messagesRequested(channel.id!);
-                response.next(new HttpResponse({ body: [channel] }));
+                response.next([channel]);
                 response.complete();
             }
             courseConversationsService.setActiveConversation(groupChat);
@@ -1225,7 +1220,7 @@ describe('CourseConversationsService', () => {
         it('never treats exhausted selection refreshes as proof of missing membership', () => {
             courseConversationsService.setUpConversationService(course).subscribe();
             courseConversationsService.setActiveConversation(channel);
-            const responses = Array.from({ length: 4 }, () => new Subject<HttpResponse<ConversationDTO[]>>());
+            const responses = Array.from({ length: 4 }, () => new Subject<ConversationDTO[]>());
             let index = 0;
             const get = vi
                 .spyOn(conversationService, 'getConversationsOfUser')
@@ -1235,7 +1230,7 @@ describe('CourseConversationsService', () => {
             courseConversationsService.setActiveConversation(99);
             for (let attempt = 0; attempt < 3; attempt++) {
                 courseConversationsService.messagesRequested(channel.id!);
-                responses[attempt].next(new HttpResponse({ body: [channel] }));
+                responses[attempt].next([channel]);
                 responses[attempt].complete();
             }
             expect(get).toHaveBeenCalledTimes(3);
@@ -1248,7 +1243,7 @@ describe('CourseConversationsService', () => {
         beforeEach(() => vi.useFakeTimers());
 
         const cachedConversation = () => courseConversationsService['conversationsOfUser'].find((conversation) => conversation.id === channel.id)!;
-        const notify = (action: CommunicationCrudAction, conversation: ConversationDTO) => receiveMockSubject.next({ action, conversation });
+        const notify = (action: CommunicationCrudAction, conversation: ConversationDTO) => receiveMockSubject.next({ action, conversation: asSentByServer(conversation) });
         const readDate = dayjs('2026-10-24T23:42:57.753Z');
 
         it.each([
@@ -1294,7 +1289,7 @@ describe('CourseConversationsService', () => {
             expect(cachedConversation().lastReadDate?.isSame(readDate)).toBe(true);
             expect(cachedConversation().unreadMessagesCount).toBe(0);
             expect(cachedConversation().hasUnreadMessage).toBe(false);
-            notify(CommunicationCrudAction.NEW_MESSAGE, { id: channel.id });
+            notify(CommunicationCrudAction.NEW_MESSAGE, channel);
             vi.advanceTimersByTime(1000);
 
             expect(get).toHaveBeenCalledOnce();
@@ -1315,8 +1310,8 @@ describe('CourseConversationsService', () => {
                 const get = vi.spyOn(conversationService, 'getConversationsOfUser');
                 get.mockClear();
 
-                notify(CommunicationCrudAction.NEW_MESSAGE, { id: channel.id, lastMessageDate });
-                notify(CommunicationCrudAction.NEW_MESSAGE, { id: channel.id, lastMessageDate });
+                notify(CommunicationCrudAction.NEW_MESSAGE, { ...channel, lastMessageDate });
+                notify(CommunicationCrudAction.NEW_MESSAGE, { ...channel, lastMessageDate });
 
                 expect(cachedConversation().unreadMessagesCount).toBe(1);
                 vi.advanceTimersByTime(1000);
@@ -1329,11 +1324,9 @@ describe('CourseConversationsService', () => {
             channel.lastReadDate = readDate;
             channel.unreadMessagesCount = 0;
             courseConversationsService.setUpConversationService(course).subscribe();
-            vi.spyOn(conversationService, 'getConversationsOfUser').mockReturnValue(
-                of(new HttpResponse({ body: [{ ...channel, unreadMessagesCount: 1, hasUnreadMessage: true, lastMessageDate }] })),
-            );
+            vi.spyOn(conversationService, 'getConversationsOfUser').mockReturnValue(of([{ ...channel, unreadMessagesCount: 1, hasUnreadMessage: true, lastMessageDate }]));
 
-            notify(CommunicationCrudAction.NEW_MESSAGE, { id: channel.id, lastMessageDate });
+            notify(CommunicationCrudAction.NEW_MESSAGE, { ...channel, lastMessageDate });
 
             expect(cachedConversation().unreadMessagesCount).toBe(0);
             vi.advanceTimersByTime(1000);
@@ -1348,7 +1341,7 @@ describe('CourseConversationsService', () => {
             courseConversationsService.setUpConversationService(course).subscribe();
             const unreadDate = readDate.subtract(1, 'day');
             const manuallyUnread = { ...channel, lastReadDate: unreadDate, unreadMessagesCount: 3, hasUnreadMessage: true };
-            vi.spyOn(conversationService, 'getConversationsOfUser').mockReturnValue(of(new HttpResponse({ body: [manuallyUnread] })));
+            vi.spyOn(conversationService, 'getConversationsOfUser').mockReturnValue(of([manuallyUnread]));
 
             notify(CommunicationCrudAction.UPDATE, manuallyUnread);
 
@@ -1364,12 +1357,12 @@ describe('CourseConversationsService', () => {
             channel.unreadMessagesCount = 0;
             courseConversationsService.setUpConversationService(course).subscribe();
 
-            notify(CommunicationCrudAction.DELETE, { id: channel.id });
+            notify(CommunicationCrudAction.DELETE, channel);
             expect(cachedConversation()).toBeUndefined();
             const recreated = { ...channel, lastReadDate: readDate.subtract(1, 'day'), unreadMessagesCount: 2, hasUnreadMessage: true };
             notify(CommunicationCrudAction.CREATE, recreated);
 
-            expect(cachedConversation()).toBe(recreated);
+            expect(cachedConversation().lastReadDate?.isSame(recreated.lastReadDate)).toBe(true);
             expect(cachedConversation().unreadMessagesCount).toBe(2);
         });
     });
@@ -1379,7 +1372,7 @@ describe('CourseConversationsService', () => {
         const eventFor = (conversation: ConversationDTO) => {
             const websocketDTO = new ConversationWebsocketDTO();
             websocketDTO.action = CommunicationCrudAction.NEW_MESSAGE;
-            websocketDTO.conversation = conversation;
+            websocketDTO.conversation = asSentByServer(conversation);
             return websocketDTO;
         };
 
@@ -1389,11 +1382,9 @@ describe('CourseConversationsService', () => {
         const reconcileUnreadCount = (conversation: ConversationDTO, unreadMessagesCount: number, lastMessageDate = conversation.lastMessageDate) => {
             vi.spyOn(conversationService, 'getConversationsOfUser').mockReturnValue(
                 of(
-                    new HttpResponse({
-                        body: courseConversationsService['conversationsOfUser'].map((row) =>
-                            row.id === conversation.id ? { ...row, unreadMessagesCount, hasUnreadMessage: unreadMessagesCount > 0, lastMessageDate } : row,
-                        ),
-                    }),
+                    courseConversationsService['conversationsOfUser'].map((row) =>
+                        row.id === conversation.id ? { ...row, unreadMessagesCount, hasUnreadMessage: unreadMessagesCount > 0, lastMessageDate } : row,
+                    ),
                 ),
             );
             vi.advanceTimersByTime(1000);
@@ -1404,7 +1395,7 @@ describe('CourseConversationsService', () => {
                 courseConversationsService.setUpConversationService(course).subscribe({
                     complete: () => {
                         courseConversationsService.setActiveConversation(groupChat);
-                        const markAsRead = vi.spyOn(conversationService, 'markAsRead').mockReturnValue(of(new HttpResponse<void>()));
+                        const markAsRead = vi.spyOn(conversationApi, 'markAsRead').mockReturnValue(of(undefined));
 
                         receiveMockSubject.next(eventFor(channel));
 
@@ -1423,7 +1414,7 @@ describe('CourseConversationsService', () => {
                     complete: () => {
                         courseConversationsService.setConversationViewOpen(true);
                         courseConversationsService.setActiveConversation(channel);
-                        const markAsRead = vi.spyOn(conversationService, 'markAsRead').mockReturnValue(of(new HttpResponse<void>()));
+                        const markAsRead = vi.spyOn(conversationApi, 'markAsRead').mockReturnValue(of(undefined));
 
                         // e.g. a reply in a thread of the user, which the server counted for them like a message
                         receiveMockSubject.next(eventFor(channel));
@@ -1444,7 +1435,7 @@ describe('CourseConversationsService', () => {
                         courseConversationsService.setConversationViewOpen(true);
                         courseConversationsService.setActiveConversation(channel);
                         courseConversationsService.setConversationViewOpen(false);
-                        const markAsRead = vi.spyOn(conversationService, 'markAsRead').mockReturnValue(of(new HttpResponse<void>()));
+                        const markAsRead = vi.spyOn(conversationApi, 'markAsRead').mockReturnValue(of(undefined));
 
                         receiveMockSubject.next(eventFor(channel));
 
@@ -1467,7 +1458,7 @@ describe('CourseConversationsService', () => {
                         expect(courseConversationsService.isConversationMarkedAsUnread(channel.id)).toBe(true);
                         expect(courseConversationsService.isConversationMarkedAsUnread(groupChat.id)).toBe(false);
                         expect(courseConversationsService.isConversationMarkedAsUnread(undefined)).toBe(false);
-                        const markAsRead = vi.spyOn(conversationService, 'markAsRead').mockReturnValue(of(new HttpResponse<void>()));
+                        const markAsRead = vi.spyOn(conversationApi, 'markAsRead').mockReturnValue(of(undefined));
 
                         receiveMockSubject.next(eventFor(channel));
 
@@ -1493,11 +1484,11 @@ describe('CourseConversationsService', () => {
                       ? generateExampleChannelDTO({ id: 99 } as ChannelDTO)
                       : generateOneToOneChatDTO({ id: 99 });
             vi.spyOn(groupChatService, 'create').mockReturnValue(of(created as GroupChatDTO));
-            vi.spyOn(oneToOneChatService, 'create').mockReturnValue(of(new HttpResponse({ body: created as OneToOneChatDTO })));
-            vi.spyOn(oneToOneChatService, 'createWithId').mockReturnValue(of(new HttpResponse({ body: created as OneToOneChatDTO })));
+            vi.spyOn(oneToOneChatService, 'create').mockReturnValue(of(created as OneToOneChatDTO));
+            vi.spyOn(oneToOneChatService, 'createWithId').mockReturnValue(of(created as OneToOneChatDTO));
             vi.spyOn(channelService, 'create').mockReturnValue(of(created as ChannelDTO));
-            vi.spyOn(conversationService, 'getConversationsOfUser').mockReturnValue(of(new HttpResponse({ body: [channel, created] })));
-            const markAsRead = vi.spyOn(conversationService, 'markAsRead').mockReturnValue(of(new HttpResponse<void>()));
+            vi.spyOn(conversationService, 'getConversationsOfUser').mockReturnValue(of([channel, created]));
+            const markAsRead = vi.spyOn(conversationApi, 'markAsRead').mockReturnValue(of(undefined));
             const result =
                 kind === 'group'
                     ? courseConversationsService.createGroupChat(['partner'])
@@ -1526,11 +1517,11 @@ describe('CourseConversationsService', () => {
             const current = kind === 'group' ? groupChat : oneToOneChat;
             courseConversationsService.setActiveConversation(current);
             courseConversationsService.updateConversationUnreadState(current.id, dayjs(), 2);
-            const response = new HttpResponse({ body: { ...current } });
-            vi.spyOn(groupChatService, 'create').mockReturnValue(of(response.body as GroupChatDTO));
-            vi.spyOn(oneToOneChatService, 'create').mockReturnValue(of(response as HttpResponse<OneToOneChatDTO>));
-            vi.spyOn(oneToOneChatService, 'createWithId').mockReturnValue(of(response as HttpResponse<OneToOneChatDTO>));
-            const markAsRead = vi.spyOn(conversationService, 'markAsRead');
+            const response = { ...current };
+            vi.spyOn(groupChatService, 'create').mockReturnValue(of(response as GroupChatDTO));
+            vi.spyOn(oneToOneChatService, 'create').mockReturnValue(of(response as OneToOneChatDTO));
+            vi.spyOn(oneToOneChatService, 'createWithId').mockReturnValue(of(response as OneToOneChatDTO));
+            const markAsRead = vi.spyOn(conversationApi, 'markAsRead');
             const result =
                 kind === 'group'
                     ? courseConversationsService.createGroupChat(['partner'])
@@ -1553,7 +1544,7 @@ describe('CourseConversationsService', () => {
             courseConversationsService.setActiveConversation(conversation);
             courseConversationsService.setConversationViewOpen(true);
             courseConversationsService.updateConversationUnreadState(conversation.id, dayjs(), 2);
-            const markAsRead = vi.spyOn(conversationService, 'markAsRead').mockReturnValue(of(new HttpResponse<void>()));
+            const markAsRead = vi.spyOn(conversationApi, 'markAsRead').mockReturnValue(of(undefined));
 
             // A thread query update within the current view must retain the explicit unread mark.
             courseConversationsService.setActiveConversation(conversation.id);
@@ -1571,7 +1562,7 @@ describe('CourseConversationsService', () => {
             courseConversationsService.setActiveConversation(conversation.id);
             const readDate = dayjs();
             vi.spyOn(conversationService, 'getConversationsOfUser').mockReturnValue(
-                of(new HttpResponse({ body: [{ ...conversation, unreadMessagesCount: 0, hasUnreadMessage: false, lastReadDate: readDate }] })),
+                of([{ ...conversation, unreadMessagesCount: 0, hasUnreadMessage: false, lastReadDate: readDate }]),
             );
             courseConversationsService.messagesLoaded(conversation.id!, courseConversationsService.messagesRequested(conversation.id!));
             vi.advanceTimersByTime(1000);
@@ -1644,9 +1635,9 @@ describe('CourseConversationsService', () => {
                         hasUnreadMessage: row.id === conversation.id && serverCount > 0,
                         lastReadDate: serverReadDate,
                     }));
-                vi.spyOn(conversationService, 'getConversationsOfUser').mockImplementation(() => of(new HttpResponse({ body: snapshot() })));
-                const responses = [new Subject<HttpResponse<void>>(), new Subject<HttpResponse<void>>()];
-                vi.spyOn(conversationService, 'markAsRead').mockReturnValueOnce(responses[0]).mockReturnValueOnce(responses[1]);
+                vi.spyOn(conversationService, 'getConversationsOfUser').mockImplementation(() => of(snapshot()));
+                const responses = [new Subject<void>(), new Subject<void>()];
+                vi.spyOn(conversationApi, 'markAsRead').mockReturnValueOnce(responses[0]).mockReturnValueOnce(responses[1]);
                 serverCount++;
                 receiveMockSubject.next(eventFor(conversation));
                 if (firstSucceeds) serverCount = 0;
@@ -1657,7 +1648,7 @@ describe('CourseConversationsService', () => {
                 const expected = serverCount;
                 for (const index of reverseResponses ? [1, 0] : [0, 1]) {
                     if (index === 0 ? firstSucceeds : secondSucceeds) {
-                        responses[index].next(new HttpResponse<void>());
+                        responses[index].next();
                         responses[index].complete();
                     } else {
                         responses[index].error(new Error('read rejected'));
@@ -1680,8 +1671,8 @@ describe('CourseConversationsService', () => {
                 const conversation = kind === 'channel' ? channel : kind === 'group' ? groupChat : oneToOneChat;
                 courseConversationsService.setActiveConversation(conversation);
                 courseConversationsService.setConversationViewOpen(true);
-                const pending = new Subject<HttpResponse<void>>();
-                vi.spyOn(conversationService, 'markAsRead').mockReturnValue(pending);
+                const pending = new Subject<void>();
+                vi.spyOn(conversationApi, 'markAsRead').mockReturnValue(pending);
                 const request = courseConversationsService.messagesRequested(conversation.id!);
                 receiveMockSubject.next(eventFor(conversation));
                 const manualDate = dayjs('2026-01-01T10:00:00Z');
@@ -1690,7 +1681,7 @@ describe('CourseConversationsService', () => {
                 const getConversations = vi.spyOn(conversationService, 'getConversationsOfUser');
                 getConversations.mockClear();
                 if (outcome === 'success') {
-                    pending.next(new HttpResponse<void>());
+                    pending.next();
                     pending.complete();
                 } else if (outcome === 'failure') pending.error(new Error('rejected'));
                 else courseConversationsService.messagesLoaded(conversation.id!, request);
@@ -1709,11 +1700,11 @@ describe('CourseConversationsService', () => {
                 courseConversationsService.setUpConversationService(course).subscribe();
                 courseConversationsService.setActiveConversation(channel);
                 courseConversationsService.setConversationViewOpen(true);
-                const pending = new Subject<HttpResponse<void>>();
-                vi.spyOn(conversationService, 'markAsRead').mockReturnValue(pending);
+                const pending = new Subject<void>();
+                vi.spyOn(conversationApi, 'markAsRead').mockReturnValue(pending);
                 receiveMockSubject.next(eventFor(channel));
                 const request = courseConversationsService.messagesRequested(channel.id!);
-                const stale = new Subject<HttpResponse<ConversationDTO[]>>();
+                const stale = new Subject<ConversationDTO[]>();
                 const expected =
                     mutation === 'manual' ? 3 : mutation === 'failure' || mutation === 'live-arrival-read' || mutation === 'bulk-failure' || mutation === 'read-start' ? 2 : 0;
                 const confirmedDate = dayjs('2026-01-01T12:00:00Z');
@@ -1721,7 +1712,7 @@ describe('CourseConversationsService', () => {
                 const getConversations = vi
                     .spyOn(conversationService, 'getConversationsOfUser')
                     .mockReturnValueOnce(stale)
-                    .mockImplementation(() => of(new HttpResponse({ body: fresh() })));
+                    .mockImplementation(() => of(fresh()));
                 const publishedCounts: number[] = [];
                 const counts = courseConversationsService.conversationsOfUser$.subscribe((rows) =>
                     publishedCounts.push(rows.find((row) => row.id === channel.id)?.unreadMessagesCount ?? 0),
@@ -1729,7 +1720,7 @@ describe('CourseConversationsService', () => {
                 const activeNotifications = vi.spyOn(courseConversationsService['_activeConversation$'], 'next');
                 courseConversationsService.forceRefresh(false).subscribe();
                 if (mutation === 'success') {
-                    pending.next(new HttpResponse<void>());
+                    pending.next();
                     pending.complete();
                 } else if (mutation === 'failure') pending.error(new Error('read failed'));
                 else if (mutation === 'messages') courseConversationsService.messagesLoaded(channel.id!, request);
@@ -1744,7 +1735,7 @@ describe('CourseConversationsService', () => {
                     courseConversationsService.markAllChannelsAsRead(course).subscribe();
                 }
                 publishedCounts.length = 0;
-                stale.next(new HttpResponse({ body: [{ ...channel, unreadMessagesCount: 7, hasUnreadMessage: true }] }));
+                stale.next([{ ...channel, unreadMessagesCount: 7, hasUnreadMessage: true }]);
                 stale.complete();
                 expect(cachedUnreadCount(channel.id)).toBe(expected);
                 expect(publishedCounts).not.toContain(7);
@@ -1760,9 +1751,7 @@ describe('CourseConversationsService', () => {
             courseConversationsService.setUpConversationService(course).subscribe();
             courseConversationsService.setActiveConversation(channel);
             const viewConversation = channel;
-            vi.spyOn(conversationService, 'getConversationsOfUser').mockReturnValue(
-                of(new HttpResponse({ body: [{ ...channel, unreadMessagesCount: 0, hasUnreadMessage: false, name: 'updated-channel' }] })),
-            );
+            vi.spyOn(conversationService, 'getConversationsOfUser').mockReturnValue(of([{ ...channel, unreadMessagesCount: 0, hasUnreadMessage: false, name: 'updated-channel' }]));
             courseConversationsService.forceRefresh().subscribe();
             courseConversationsService.messagesLoaded(channel.id!, courseConversationsService.messagesRequested(channel.id!));
             expect(courseConversationsService['activeConversation']).toBe(viewConversation);
@@ -1786,23 +1775,23 @@ describe('CourseConversationsService', () => {
             courseConversationsService.setUpConversationService(course).subscribe();
             courseConversationsService.setActiveConversation(channel);
             courseConversationsService.setConversationViewOpen(true);
-            const first = new Subject<HttpResponse<void>>();
-            const second = new Subject<HttpResponse<void>>();
-            vi.spyOn(conversationService, 'markAsRead').mockReturnValueOnce(first).mockReturnValueOnce(second);
+            const first = new Subject<void>();
+            const second = new Subject<void>();
+            vi.spyOn(conversationApi, 'markAsRead').mockReturnValueOnce(first).mockReturnValueOnce(second);
             receiveMockSubject.next(eventFor(channel));
             receiveMockSubject.next(eventFor(channel));
-            const recovery = new Subject<HttpResponse<ConversationDTO[]>>();
+            const recovery = new Subject<ConversationDTO[]>();
             const getConversations = vi
                 .spyOn(conversationService, 'getConversationsOfUser')
                 .mockReturnValueOnce(recovery)
-                .mockReturnValue(of(new HttpResponse({ body: [{ ...channel, unreadMessagesCount: 0, hasUnreadMessage: false, name: 'updated-channel' }] })));
+                .mockReturnValue(of([{ ...channel, unreadMessagesCount: 0, hasUnreadMessage: false, name: 'updated-channel' }]));
             getConversations.mockClear();
             first.error(new Error('first failed'));
             vi.advanceTimersByTime(1000);
-            second.next(new HttpResponse<void>());
+            second.next();
             second.complete();
             expect(getConversations).toHaveBeenCalledTimes(1);
-            recovery.next(new HttpResponse({ body: [{ ...channel, unreadMessagesCount: 1, hasUnreadMessage: true }] }));
+            recovery.next([{ ...channel, unreadMessagesCount: 1, hasUnreadMessage: true }]);
             recovery.complete();
             expect(getConversations).toHaveBeenCalledTimes(1);
             vi.advanceTimersByTime(1000);
@@ -1817,7 +1806,7 @@ describe('CourseConversationsService', () => {
             const getConversations = vi
                 .spyOn(conversationService, 'getConversationsOfUser')
                 .mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 503 })))
-                .mockReturnValue(of(new HttpResponse({ body: [{ ...channel, unreadMessagesCount: 2, hasUnreadMessage: true }] })));
+                .mockReturnValue(of([{ ...channel, unreadMessagesCount: 2, hasUnreadMessage: true }]));
             getConversations.mockClear();
             const request = courseConversationsService.messagesRequested(channel.id!);
             courseConversationsService.messagesLoaded(channel.id!, request);
@@ -1834,7 +1823,7 @@ describe('CourseConversationsService', () => {
         it('does not send automatic reads for another conversation, a closed view or a manual unread mark', () => {
             courseConversationsService.setUpConversationService(course).subscribe();
             courseConversationsService.setActiveConversation(channel);
-            const mark = vi.spyOn(conversationService, 'markAsRead');
+            const mark = vi.spyOn(conversationApi, 'markAsRead');
             courseConversationsService['readNewMessage'](channel.id);
             courseConversationsService.setConversationViewOpen(true);
             courseConversationsService['readNewMessage'](groupChat.id);
@@ -1852,7 +1841,7 @@ describe('CourseConversationsService', () => {
                 complete: () => {
                     const websocketDTO = new ConversationWebsocketDTO();
                     websocketDTO.action = CommunicationCrudAction.DELETE;
-                    websocketDTO.conversation = { ...channel } as ChannelDTO;
+                    websocketDTO.conversation = asSentByServer(channel);
 
                     receiveMockSubject.next(websocketDTO);
                     courseConversationsService.conversationsOfUser$.subscribe((conversationsOfUser) => {
@@ -1869,14 +1858,10 @@ describe('CourseConversationsService', () => {
 
     it.each([0, 2])('recalculates the course badge after a channel DELETE with %s unread messages remaining', (remainingUnread) => {
         vi.spyOn(conversationService, 'getConversationsOfUser').mockReturnValue(
-            of(
-                new HttpResponse({
-                    body: [
-                        { ...channel, unreadMessagesCount: 1 },
-                        { ...groupChat, unreadMessagesCount: remainingUnread },
-                    ],
-                }),
-            ),
+            of([
+                { ...channel, unreadMessagesCount: 1 },
+                { ...groupChat, unreadMessagesCount: remainingUnread },
+            ]),
         );
         const badges: boolean[] = [];
         const subscription = courseConversationsService.hasUnreadMessages$.subscribe((unread) => badges.push(unread));
@@ -1884,7 +1869,7 @@ describe('CourseConversationsService', () => {
         expect(badges).toEqual([true]);
 
         // Hidden-channel membership removals intentionally contain only the channel identifier.
-        receiveMockSubject.next({ action: CommunicationCrudAction.DELETE, conversation: { id: channel.id } });
+        receiveMockSubject.next({ action: CommunicationCrudAction.DELETE, conversation: { type: 'channel', id: channel.id } });
 
         expect(courseConversationsService.getCachedConversation(channel.id!)).toBeUndefined();
         expect(badges).toEqual(remainingUnread ? [true] : [true, false]);
@@ -1893,7 +1878,7 @@ describe('CourseConversationsService', () => {
     });
 
     it.each([true, false])('should update subscription for unread messages', (unreadMessages: boolean) => {
-        vi.spyOn(conversationService, 'checkForUnreadMessages').mockReturnValue(of(new HttpResponse<boolean>({ body: unreadMessages })));
+        vi.spyOn(conversationApi, 'hasUnreadMessages').mockReturnValue(of(unreadMessages));
         let numberOfSubscriptions = 0;
 
         courseConversationsService.hasUnreadMessages$.pipe().subscribe((hasUnreadMessages: boolean) => {
@@ -1914,7 +1899,7 @@ describe('CourseConversationsService', () => {
     });
 
     it('should check and accept code of conduct', () => {
-        const checkStub = vi.spyOn(conversationService, 'checkIsCodeOfConductAccepted').mockReturnValue(of(new HttpResponse<boolean>({ body: false })));
+        const checkStub = vi.spyOn(conversationApi, 'isCodeOfConductAccepted').mockReturnValue(of(false));
         courseConversationsService.checkIsCodeOfConductAccepted(course);
         let lastValue: boolean | undefined;
         const sub = courseConversationsService.isCodeOfConductAccepted$.subscribe((isCodeOfConductAccepted: boolean) => {
@@ -1924,7 +1909,7 @@ describe('CourseConversationsService', () => {
         sub.unsubscribe();
         expect(checkStub).toHaveBeenCalledOnce();
 
-        const acceptStub = vi.spyOn(conversationService, 'acceptCodeOfConduct').mockReturnValue(of(new HttpResponse<void>({})));
+        const acceptStub = vi.spyOn(conversationApi, 'acceptCodeOfConduct').mockReturnValue(of(undefined));
         courseConversationsService.acceptCodeOfConduct(course);
         let acceptedValue: boolean | undefined;
         const sub2 = courseConversationsService.isCodeOfConductAccepted$.subscribe((isCodeOfConductAccepted: boolean) => {
@@ -1937,14 +1922,11 @@ describe('CourseConversationsService', () => {
 
     it('rejects a stale course badge response after messages have been read', () => {
         courseConversationsService.setUpConversationService(course).subscribe();
-        const stale = new Subject<HttpResponse<boolean>>();
-        const check = vi
-            .spyOn(conversationService, 'checkForUnreadMessages')
-            .mockReturnValueOnce(stale)
-            .mockReturnValue(of(new HttpResponse({ body: false })));
+        const stale = new Subject<boolean>();
+        const check = vi.spyOn(conversationApi, 'hasUnreadMessages').mockReturnValueOnce(stale).mockReturnValue(of(false));
         courseConversationsService.checkForUnreadMessages(course);
         courseConversationsService.messagesLoaded(channel.id!, courseConversationsService.messagesRequested(channel.id!));
-        stale.next(new HttpResponse({ body: true }));
+        stale.next(true);
         stale.complete();
         expect(check).toHaveBeenCalledTimes(2);
         expect(courseConversationsService['hasUnreadMessages']).toBe(false);
@@ -1955,14 +1937,14 @@ describe('CourseConversationsService', () => {
         { staleBadge: true, unreadCount: 0 },
     ])('keeps the newer conversation snapshot when an older badge response is $staleBadge', ({ staleBadge, unreadCount }) => {
         courseConversationsService.setUpConversationService(course).subscribe();
-        const stale = new Subject<HttpResponse<boolean>>();
-        const check = vi.spyOn(conversationService, 'checkForUnreadMessages').mockReturnValue(stale);
+        const stale = new Subject<boolean>();
+        const check = vi.spyOn(conversationApi, 'hasUnreadMessages').mockReturnValue(stale);
         courseConversationsService.checkForUnreadMessages(course);
-        vi.spyOn(conversationService, 'getConversationsOfUser').mockReturnValue(of(new HttpResponse({ body: [{ ...channel, unreadMessagesCount: unreadCount }] })));
+        vi.spyOn(conversationService, 'getConversationsOfUser').mockReturnValue(of([{ ...channel, unreadMessagesCount: unreadCount }]));
 
         courseConversationsService.forceRefresh(false).subscribe();
         expect(courseConversationsService['hasUnreadMessages']).toBe(unreadCount > 0);
-        stale.next(new HttpResponse({ body: staleBadge }));
+        stale.next(staleBadge);
         stale.complete();
 
         expect(courseConversationsService['hasUnreadMessages']).toBe(unreadCount > 0);
@@ -1971,27 +1953,25 @@ describe('CourseConversationsService', () => {
 
     it('invalidates a pending badge response on arrival before the next conversation snapshot', () => {
         vi.useFakeTimers();
-        vi.spyOn(conversationService, 'getConversationsOfUser').mockReturnValue(of(new HttpResponse({ body: [{ ...channel, unreadMessagesCount: 1 }] })));
+        vi.spyOn(conversationService, 'getConversationsOfUser').mockReturnValue(of([{ ...channel, unreadMessagesCount: 1 }]));
         courseConversationsService.setUpConversationService(course).subscribe();
-        const stale = new Subject<HttpResponse<boolean>>();
-        vi.spyOn(conversationService, 'checkForUnreadMessages').mockReturnValue(stale);
+        const stale = new Subject<boolean>();
+        vi.spyOn(conversationApi, 'hasUnreadMessages').mockReturnValue(stale);
         courseConversationsService.checkForUnreadMessages(course);
 
         courseConversationsService.handleNewMessage(channel.id);
-        stale.next(new HttpResponse({ body: false }));
+        stale.next(false);
         stale.complete();
 
         expect(courseConversationsService['hasUnreadMessages']).toBe(true);
     });
 
     it('keeps the latest badge check when earlier checks finish afterwards', () => {
-        const stale = new Subject<HttpResponse<boolean>>();
-        vi.spyOn(conversationService, 'checkForUnreadMessages')
-            .mockReturnValueOnce(stale)
-            .mockReturnValueOnce(of(new HttpResponse({ body: true })));
+        const stale = new Subject<boolean>();
+        vi.spyOn(conversationApi, 'hasUnreadMessages').mockReturnValueOnce(stale).mockReturnValueOnce(of(true));
         courseConversationsService.checkForUnreadMessages(course);
         courseConversationsService.checkForUnreadMessages(course);
-        stale.next(new HttpResponse({ body: false }));
+        stale.next(false);
         stale.complete();
 
         expect(courseConversationsService['hasUnreadMessages']).toBe(true);
@@ -1999,12 +1979,12 @@ describe('CourseConversationsService', () => {
 
     it.each([false, true])('accepts a course badge check despite unrelated arrivals when the conversation cache is loaded: %s', (loaded) => {
         if (loaded) courseConversationsService.setUpConversationService(course).subscribe();
-        const response = new Subject<HttpResponse<boolean>>();
-        vi.spyOn(conversationService, 'checkForUnreadMessages').mockReturnValue(response);
+        const response = new Subject<boolean>();
+        vi.spyOn(conversationApi, 'hasUnreadMessages').mockReturnValue(response);
         courseConversationsService.checkForUnreadMessages(course);
 
         courseConversationsService.handleNewMessage(999999);
-        response.next(new HttpResponse({ body: true }));
+        response.next(true);
         response.complete();
 
         expect(courseConversationsService['hasUnreadMessages']).toBe(true);
@@ -2012,13 +1992,9 @@ describe('CourseConversationsService', () => {
 
     it('should handle new message', () => {
         vi.useFakeTimers();
-        const postDTO: PostBroadcastDTO = {
-            post: { author: { id: 456 }, content: 'Content', conversation: { id: 1 } } as Post,
-            action: CommunicationCrudAction.CREATE,
-        };
         courseConversationsService.setUpConversationService(course).subscribe();
-        vi.spyOn(conversationService, 'getConversationsOfUser').mockReturnValue(of(new HttpResponse({ body: [{ ...groupChat, unreadMessagesCount: 1 }] })));
-        courseConversationsService.handleNewMessage(postDTO.post.conversation?.id);
+        vi.spyOn(conversationService, 'getConversationsOfUser').mockReturnValue(of([{ ...groupChat, unreadMessagesCount: 1 }]));
+        courseConversationsService.handleNewMessage(1);
         vi.advanceTimersByTime(1000);
         expect(courseConversationsService['conversationsOfUser'][0].unreadMessagesCount).toBe(1);
     });
@@ -2098,9 +2074,7 @@ describe('CourseConversationsService', () => {
             courseConversationsService.setUpConversationService(course).subscribe();
             const pending = new Subject<void>();
             vi.spyOn(channelApi, 'markAllChannelsOfCourseAsRead').mockReturnValue(pending);
-            vi.spyOn(conversationService, 'getConversationsOfUser').mockReturnValue(
-                of(new HttpResponse({ body: [{ ...channel, unreadMessagesCount: 0, hasUnreadMessage: false, name: 'updated-channel' }] })),
-            );
+            vi.spyOn(conversationService, 'getConversationsOfUser').mockReturnValue(of([{ ...channel, unreadMessagesCount: 0, hasUnreadMessage: false, name: 'updated-channel' }]));
             courseConversationsService.markAllChannelsAsRead(course).subscribe();
             expect(courseConversationsService['conversationsOfUser'].find((row) => row.id === channel.id)?.unreadMessagesCount).toBe(3);
             pending.next();
@@ -2118,7 +2092,7 @@ describe('CourseConversationsService', () => {
                 { ...oneToOneChat, unreadMessagesCount: 2, hasUnreadMessage: true },
                 { ...channel, unreadMessagesCount: 1, hasUnreadMessage: true },
             ];
-            vi.spyOn(conversationService, 'getConversationsOfUser').mockReturnValue(of(new HttpResponse({ body: restored })));
+            vi.spyOn(conversationService, 'getConversationsOfUser').mockReturnValue(of(restored));
             const failedRead = new Subject<void>();
             vi.spyOn(channelApi, 'markAllChannelsOfCourseAsRead').mockReturnValue(failedRead);
             const completed = vi.fn();
@@ -2186,5 +2160,48 @@ describe('CourseConversationsService', () => {
         });
         expect(hasUnreadValue).toBe(true);
         sub.unsubscribe();
+    });
+});
+
+describe('CourseConversationsService with answers of the server', () => {
+    it('clears the topic and description that a refresh leaves out, and keeps the open channel and its unread mark', () => {
+        TestBed.configureTestingModule({
+            providers: [
+                CourseConversationsService,
+                provideHttpClient(),
+                provideHttpClientTesting(),
+                provideRouter([]),
+                MockProvider(WebsocketService, { subscribe: () => EMPTY }),
+                MockProvider(AlertService),
+                { provide: AccountService, useClass: MockAccountService },
+                { provide: TranslateService, useClass: MockTranslateService },
+            ],
+        });
+        const service = TestBed.inject(CourseConversationsService);
+        const httpMock = TestBed.inject(HttpTestingController);
+        // The server leaves empty fields out of its answer
+        const answerList = (channel: Channel) => httpMock.expectOne({ method: 'GET', url: '/api/communication/courses/1/conversations' }).flush([channel]);
+        let active: ConversationDTO | undefined;
+        service.activeConversation$.subscribe((conversation) => (active = conversation));
+
+        service.setUpConversationService({ id: 1 } as Course).subscribe();
+        answerList({ type: 'channel', id: 3, name: 'general', topic: 'Old topic', description: 'Old description' });
+        service.setActiveConversation(3);
+        const opened = getAsChannelDTO(active)!;
+        expect(opened).toMatchObject({ topic: 'Old topic', description: 'Old description' });
+        const firstUnread = '2026-01-01T10:00:00.000Z';
+        service.updateConversationUnreadState(3, dayjs(firstUnread), 2);
+
+        service.forceRefresh().subscribe();
+        answerList({ type: 'channel', id: 3, name: 'renamed', lastReadDate: firstUnread, unreadMessagesCount: 2 });
+
+        expect(active).toBe(opened);
+        expect(opened.name).toBe('renamed');
+        expect(opened.topic).toBeUndefined();
+        expect(opened.description).toBeUndefined();
+        expect(service.isConversationMarkedAsUnread(3)).toBe(true);
+        expect(opened.lastReadDate?.toISOString()).toBe(firstUnread);
+        expect(opened.unreadMessagesCount).toBe(2);
+        httpMock.verify();
     });
 });
