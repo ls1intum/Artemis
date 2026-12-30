@@ -11,7 +11,7 @@ import { ProgrammingExerciseBuildTimeWindowComponent } from 'app/programming/man
 import { ProgrammingExerciseRepositoriesComponent } from 'app/programming/manage/update/update-components/repositories/programming-exercise-repositories.component';
 import { ProgrammingExercise } from 'app/programming/shared/entities/programming-exercise.model';
 import { BuildTimeWindowError } from 'app/programming/shared/utils/build-time-window.utils';
-import { SandboxConfigurationCardComponent } from 'app/sandbox/manage/sandbox-configuration-card/sandbox-configuration-card.component';
+import { SandboxSummaryComponent } from 'app/sandbox/manage/sandbox-summary/sandbox-summary.component';
 import { HelpIconComponent } from 'app/shared-ui/components/help-icon/help-icon.component';
 import { FormFoldComponent } from 'app/shared-ui/form/form-section/form-fold.component';
 import { FormSectionComponent } from 'app/shared-ui/form/form-section/form-section.component';
@@ -30,7 +30,7 @@ const BASE_REPOSITORY_COUNT = 3;
         HelpIconComponent,
         ProgrammingExerciseBuildTimeWindowComponent,
         ProgrammingExerciseRepositoriesComponent,
-        SandboxConfigurationCardComponent,
+        SandboxSummaryComponent,
         TranslateDirective,
         TumAetUiCheckboxComponent,
     ],
@@ -50,11 +50,10 @@ export class ProgrammingExerciseBuildComponent {
     readonly repositoriesInvalid = input(false);
     readonly buildTimeWindowError = input<BuildTimeWindowError>();
     readonly showBuildTimeWindow = input(false);
-    /** Whether the user may configure the sandbox. The card is in the page in both modes and visible in the advanced mode. */
+    /** Whether the advanced mode shows the state of the sandbox with a link to the security policies. */
     readonly showSandbox = input(false);
 
     readonly buildTimeWindowComponent = viewChild(ProgrammingExerciseBuildTimeWindowComponent);
-    private readonly sandboxCard = viewChild(SandboxConfigurationCardComponent);
 
     /**
      * Whether the section has anything to show. Otherwise it is hidden, and the navigation of the form does not list it. The navigation is rendered before
@@ -69,14 +68,9 @@ export class ProgrammingExerciseBuildComponent {
             !!settings?.recreateBuildPlans ||
             this.areRepositoriesDisplayed() ||
             this.showBuildTimeWindow() ||
-            (!this.isSimpleMode() && !!this.sandboxCard()?.isAvailable())
+            (!this.isSimpleMode() && this.showSandbox())
         );
     });
-
-    /** Whether the security policies, which are saved apart from the exercise, have changes that leaving the page would lose. */
-    hasUnsavedPolicyChanges(): boolean {
-        return !!this.sandboxCard()?.hasUnsavedPolicyChanges();
-    }
 
     protected readonly areRepositoriesDisplayed = computed(() => !!this.displayedSettings()?.preview || !!this.displayedSettings()?.auxiliaryRepositories);
 

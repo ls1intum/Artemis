@@ -27,7 +27,6 @@ import io.swagger.v3.oas.annotations.media.Schema;
  * @param rated           whether the result is rated (counts for the final score)
  * @param assessmentType  the type of assessment (e.g. MANUAL, AUTOMATIC)
  * @param hasComplaint    whether a complaint has been filed for this result
- * @param exampleResult   whether this result belongs to an example submission
  * @param correctionRound which correction round the result belongs to
  * @param assessmentNote  the assessment note associated with the result
  * @param assessor        the tutor/instructor who assessed the submission
@@ -37,8 +36,8 @@ import io.swagger.v3.oas.annotations.media.Schema;
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
 public record FileUploadResultDTO(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) Long id, @Nullable ZonedDateTime completionDate, @Nullable Boolean successful,
         @Nullable Double score, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean rated, @Nullable AssessmentType assessmentType, @Nullable Integer correctionRound,
-        @Nullable Boolean hasComplaint, @Nullable Boolean exampleResult, @Nullable FileUploadAssessmentNoteDTO assessmentNote, @Nullable FileUploadUserDTO assessor,
-        @Nullable List<FileUploadFeedbackDTO> feedbacks, @Nullable FileUploadSubmissionDTO submission) {
+        @Nullable Boolean hasComplaint, @Nullable FileUploadAssessmentNoteDTO assessmentNote, @Nullable FileUploadUserDTO assessor, @Nullable List<FileUploadFeedbackDTO> feedbacks,
+        @Nullable FileUploadSubmissionDTO submission) {
 
     /**
      * Factory method to map a {@link Result} entity to a nested {@link FileUploadResultDTO} (without including submission loop).
@@ -89,6 +88,6 @@ public record FileUploadResultDTO(@Schema(requiredMode = Schema.RequiredMode.REQ
         }
 
         return new FileUploadResultDTO(result.getId(), result.getCompletionDate(), result.isSuccessful(), result.getScore(), result.isRated(), result.getAssessmentType(),
-                result.getCorrectionRound(), result.hasComplaint(), result.isExampleResult(), assessmentNoteDTO, assessorDTO, feedbackDTOs, submissionDTO);
+                result.getCorrectionRound(), result.hasComplaint(), assessmentNoteDTO, assessorDTO, feedbackDTOs, submissionDTO);
     }
 }

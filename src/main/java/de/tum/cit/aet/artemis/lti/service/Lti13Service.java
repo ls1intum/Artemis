@@ -349,7 +349,7 @@ public class Lti13Service {
         // assessed, so it would never reach the platform if it were held back until the assessment due date.
         boolean hideAfterDueDateFeedback = exercise.isExamExercise() || exerciseDateService.isAfterDueDateFeedbackHidden(participation, result.get().getAssessmentType());
         String concatenatedFeedbacks = FeedbackItemDTO.filterForStudents(feedback, hideAfterDueDateFeedback, exercise).stream().map(FeedbackItemDTO::detailText)
-                .collect(Collectors.joining(". "));
+                .filter(Objects::nonNull).collect(Collectors.joining(". "));
         Double score = result.get().getScore();
 
         launches.forEach(launch -> {

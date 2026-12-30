@@ -2,10 +2,10 @@ import { type Mocked, afterEach, beforeEach, describe, expect, it, vi } from 'vi
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { SavedPostsComponent } from 'app/communication/course-conversations-components/saved-posts/saved-posts.component';
 import { SavedPostService } from 'app/communication/service/saved-post.service';
-import { Posting, SavedPostStatus } from 'app/communication/shared/entities/posting.model';
+import { Posting } from 'app/communication/shared/entities/posting.model';
+import { SavedPostStatus } from 'app/openapi/model/saved-post-status';
 import { EMPTY, of, throwError } from 'rxjs';
 import { MockComponent, MockDirective } from 'ng-mocks';
-import { HttpResponse } from '@angular/common/http';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { PostingSummaryComponent } from 'app/communication/course-conversations-components/posting-summary/posting-summary.component';
@@ -30,7 +30,6 @@ describe('SavedPostsComponent', () => {
     beforeEach(async () => {
         const mockSavedPostService = {
             fetchSavedPosts: vi.fn(),
-            convertPostingToCorrespondingType: vi.fn((post) => post),
             changeSavedPostStatus: vi.fn(),
             removeSavedPost: vi.fn(),
         };
@@ -69,8 +68,8 @@ describe('SavedPostsComponent', () => {
     describe('Initialization', () => {
         it('should fetch saved posts successfully', () => {
             const courseId = 123;
-            const status = SavedPostStatus.IN_PROGRESS;
-            savedPostService.fetchSavedPosts.mockReturnValue(of(new HttpResponse({ body: mockPostings })));
+            const status = SavedPostStatus.InProgress;
+            savedPostService.fetchSavedPosts.mockReturnValue(of(mockPostings));
 
             fixture.componentRef.setInput('courseId', courseId);
             fixture.componentRef.setInput('savedPostStatus', status);
@@ -83,8 +82,8 @@ describe('SavedPostsComponent', () => {
 
         it('should handle empty response', () => {
             const courseId = 123;
-            const status = SavedPostStatus.IN_PROGRESS;
-            savedPostService.fetchSavedPosts.mockReturnValue(of(new HttpResponse({ body: [] })));
+            const status = SavedPostStatus.InProgress;
+            savedPostService.fetchSavedPosts.mockReturnValue(of([]));
 
             fixture.componentRef.setInput('courseId', courseId);
             fixture.componentRef.setInput('savedPostStatus', status);
@@ -95,7 +94,7 @@ describe('SavedPostsComponent', () => {
 
         it('should handle error response', () => {
             const courseId = 123;
-            const status = SavedPostStatus.IN_PROGRESS;
+            const status = SavedPostStatus.InProgress;
             savedPostService.fetchSavedPosts.mockReturnValue(throwError(() => new Error('Test error')));
 
             fixture.componentRef.setInput('courseId', courseId);
@@ -108,29 +107,29 @@ describe('SavedPostsComponent', () => {
 
     describe('Change post status', () => {
         it('should update post status and add to hidden posts', () => {
-            const newStatus = SavedPostStatus.ARCHIVED;
-            savedPostService.changeSavedPostStatus.mockReturnValue(of({}));
+            const newStatus = SavedPostStatus.Archived;
+            savedPostService.changeSavedPostStatus.mockReturnValue(of(undefined));
 
             component['changeSavedPostStatus'](mockPosting, newStatus);
 
-            expect(savedPostService.changeSavedPostStatus).toHaveBeenCalledWith(mockPosting, SavedPostStatus.ARCHIVED);
+            expect(savedPostService.changeSavedPostStatus).toHaveBeenCalledWith(mockPosting, SavedPostStatus.Archived);
             expect(component['hiddenPosts']()).toContain(mockPosting.id);
         });
 
         it('should handle error when changing post status', () => {
-            const newStatus = SavedPostStatus.ARCHIVED;
+            const newStatus = SavedPostStatus.Archived;
             savedPostService.changeSavedPostStatus.mockReturnValue(throwError(() => new Error('Test error')));
 
             component['changeSavedPostStatus'](mockPosting, newStatus);
 
-            expect(savedPostService.changeSavedPostStatus).toHaveBeenCalledWith(mockPosting, SavedPostStatus.ARCHIVED);
+            expect(savedPostService.changeSavedPostStatus).toHaveBeenCalledWith(mockPosting, SavedPostStatus.Archived);
             expect(alertService.error).toHaveBeenCalledWith('artemisApp.communication.post.changeSavedStatusError');
         });
     });
 
     describe('Remove saved post', () => {
         it('should remove saved post and add to hidden posts', () => {
-            savedPostService.removeSavedPost.mockReturnValue(of({}));
+            savedPostService.removeSavedPost.mockReturnValue(of(undefined));
             component['removeSavedPost'](mockPosting);
 
             expect(savedPostService.removeSavedPost).toHaveBeenCalledWith(mockPosting);
@@ -166,14 +165,14 @@ describe('SavedPostsComponent', () => {
 
     describe('Template interaction', () => {
         beforeEach(async () => {
-            const status = SavedPostStatus.IN_PROGRESS;
+            const status = SavedPostStatus.InProgress;
             fixture.componentRef.setInput('savedPostStatus', status);
             savedPostService.fetchSavedPosts.mockReturnValue(EMPTY);
         });
 
         it('should show empty notice when no posts are available', () => {
             component['posts'].set([]);
-            fixture.componentRef.setInput('savedPostStatus', SavedPostStatus.IN_PROGRESS);
+            fixture.componentRef.setInput('savedPostStatus', SavedPostStatus.InProgress);
             fixture.componentRef.setInput('courseId', 1);
             fixture.detectChanges();
 
@@ -183,7 +182,7 @@ describe('SavedPostsComponent', () => {
 
         it('should not show empty notice when posts are available', () => {
             const courseId = 123;
-            savedPostService.fetchSavedPosts.mockReturnValue(of(new HttpResponse({ body: mockPostings })));
+            savedPostService.fetchSavedPosts.mockReturnValue(of(mockPostings));
             fixture.componentRef.setInput('courseId', courseId);
             fixture.detectChanges();
             vi.advanceTimersByTime(0);
@@ -194,7 +193,7 @@ describe('SavedPostsComponent', () => {
         });
 
         it('should show delete post notice when archived is selected', () => {
-            fixture.componentRef.setInput('savedPostStatus', SavedPostStatus.ARCHIVED);
+            fixture.componentRef.setInput('savedPostStatus', SavedPostStatus.Archived);
             fixture.componentRef.setInput('courseId', 1);
             fixture.detectChanges();
             vi.advanceTimersByTime(0);
@@ -207,7 +206,7 @@ describe('SavedPostsComponent', () => {
 
         it('should keep an overflowing saved-post list as the scroll container', () => {
             const overflowingPosts = Array.from({ length: 20 }, (_, index) => ({ id: index + 1, content: `Saved post ${index + 1}` }) as Posting);
-            savedPostService.fetchSavedPosts.mockReturnValue(of(new HttpResponse({ body: overflowingPosts })));
+            savedPostService.fetchSavedPosts.mockReturnValue(of(overflowingPosts));
             fixture.componentRef.setInput('courseId', 1);
             fixture.detectChanges();
 

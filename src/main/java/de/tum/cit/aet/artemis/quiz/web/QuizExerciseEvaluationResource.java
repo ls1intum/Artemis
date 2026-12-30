@@ -34,6 +34,7 @@ import de.tum.cit.aet.artemis.core.util.HeaderUtil;
 import de.tum.cit.aet.artemis.exam.api.ExamDateApi;
 import de.tum.cit.aet.artemis.exam.config.ExamApiNotPresentException;
 import de.tum.cit.aet.artemis.exercise.service.ExerciseService;
+import de.tum.cit.aet.artemis.exercise.service.ExerciseVersionService;
 import de.tum.cit.aet.artemis.quiz.domain.QuizExercise;
 import de.tum.cit.aet.artemis.quiz.dto.exercise.QuizExerciseReEvaluateDTO;
 import de.tum.cit.aet.artemis.quiz.repository.QuizExerciseRepository;
@@ -63,6 +64,8 @@ public class QuizExerciseEvaluationResource {
 
     private final ExerciseService exerciseService;
 
+    private final ExerciseVersionService exerciseVersionService;
+
     private final Optional<ExamDateApi> examDateApi;
 
     private final QuizExerciseRepository quizExerciseRepository;
@@ -70,11 +73,12 @@ public class QuizExerciseEvaluationResource {
     private final UserRepository userRepository;
 
     public QuizExerciseEvaluationResource(QuizExerciseService quizExerciseService, QuizExerciseRepository quizExerciseRepository, UserRepository userRepository,
-            ExerciseService exerciseService, Optional<ExamDateApi> examDateApi, QuizResultService quizResultService) {
+            ExerciseService exerciseService, Optional<ExamDateApi> examDateApi, QuizResultService quizResultService, ExerciseVersionService exerciseVersionService) {
         this.quizExerciseService = quizExerciseService;
         this.quizExerciseRepository = quizExerciseRepository;
         this.userRepository = userRepository;
         this.exerciseService = exerciseService;
+        this.exerciseVersionService = exerciseVersionService;
         this.examDateApi = examDateApi;
         this.quizResultService = quizResultService;
     }
@@ -141,6 +145,9 @@ public class QuizExerciseEvaluationResource {
         exerciseService.logUpdate(originalQuizExercise, originalQuizExercise.getCourseViaExerciseGroupOrCourseMember(), user);
 
         originalQuizExercise.validateScoreSettings();
+        if (quizExercise.categories() != null && originalQuizExercise.isCourseExercise()) {
+            exerciseVersionService.createExerciseVersion(originalQuizExercise, user);
+        }
         return ResponseEntity.ok().build();
     }
 

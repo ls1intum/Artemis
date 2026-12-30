@@ -50,7 +50,7 @@ import de.tum.cit.aet.artemis.core.config.Constants;
 import de.tum.cit.aet.artemis.core.domain.Language;
 import de.tum.cit.aet.artemis.core.dto.SearchResultPageDTO;
 import de.tum.cit.aet.artemis.core.dto.pageablesearch.SearchTermPageableSearchDTO;
-import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
+import de.tum.cit.aet.artemis.core.exception.AccessForbiddenAlertException;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.core.service.file.FileUploadService;
 import de.tum.cit.aet.artemis.core.service.messaging.InstanceMessageSendService;
@@ -190,7 +190,8 @@ public class QuizExerciseService extends QuizService<QuizExercise> {
     }
 
     /**
-     * Apply the base data of a QuizExerciseReEvaluateDTO to a QuizExercise. This includes title, includedInOverallScore and randomizeQuestionOrder.
+     * Apply the base data of a QuizExerciseReEvaluateDTO to a QuizExercise. This includes title, includedInOverallScore, randomizeQuestionOrder and,
+     * for course quizzes, the categories.
      *
      * @param reEvaluateDTO        the DTO containing the new data
      * @param originalQuizExercise the original quiz exercise to apply the data to
@@ -198,12 +199,20 @@ public class QuizExerciseService extends QuizService<QuizExercise> {
      */
     private static boolean applyBaseQuizQuestionData(QuizExerciseReEvaluateDTO reEvaluateDTO, QuizExercise originalQuizExercise) {
         boolean recalculationNecessary = false;
-        originalQuizExercise.setTitle(reEvaluateDTO.title());
-        if (!originalQuizExercise.getIncludedInOverallScore().equals(reEvaluateDTO.includedInOverallScore())) {
+        if (reEvaluateDTO.title() != null) {
+            originalQuizExercise.setTitle(reEvaluateDTO.title());
+        }
+        if (reEvaluateDTO.includedInOverallScore() != null && !originalQuizExercise.getIncludedInOverallScore().equals(reEvaluateDTO.includedInOverallScore())) {
             recalculationNecessary = true;
             originalQuizExercise.setIncludedInOverallScore(reEvaluateDTO.includedInOverallScore());
         }
-        originalQuizExercise.setRandomizeQuestionOrder(reEvaluateDTO.randomizeQuestionOrder());
+        if (reEvaluateDTO.randomizeQuestionOrder() != null) {
+            originalQuizExercise.setRandomizeQuestionOrder(reEvaluateDTO.randomizeQuestionOrder());
+        }
+        // Categories only label the exercise and do not affect scores or statistics. They are not offered for exam quizzes.
+        if (reEvaluateDTO.categories() != null && originalQuizExercise.isCourseExercise()) {
+            originalQuizExercise.setCategories(new HashSet<>(reEvaluateDTO.categories()));
+        }
         return recalculationNecessary;
     }
 
@@ -564,6 +573,9 @@ public class QuizExerciseService extends QuizService<QuizExercise> {
     }
 
     private static boolean applyQuizQuestionsFromDTOAndCheckIfChanged(QuizExerciseReEvaluateDTO reEvaluateDTO, QuizExercise originalQuizExercise) {
+        if (reEvaluateDTO.quizQuestions() == null) {
+            return false;
+        }
         List<QuizQuestion> newQuestions = new ArrayList<>();
         boolean questionsChanged = false;
         var originalQuestions = originalQuizExercise.getQuizQuestions();
@@ -644,7 +656,8 @@ public class QuizExerciseService extends QuizService<QuizExercise> {
     }
 
     /**
-     * Removes the references of the submitted answers to changed question elements, and the answers to removed questions.
+     * Removes the references of the submitted answers to changed question elements, and the answers to removed questions. The other answers refer to the changed questions
+     * afterwards.
      *
      * @param quizSubmission the submission with its submitted answers
      * @param quizExercise   the changed quiz exercise
@@ -654,6 +667,8 @@ public class QuizExerciseService extends QuizService<QuizExercise> {
             answer.checkAndDeleteReferences(quizExercise);
             return answer.getQuizQuestion() == null;
         });
+        // The answers refer to the stored questions, but e.g. the letter case setting has to be read from the changed ones, which are saved later.
+        quizSubmission.getSubmittedAnswers().forEach(answer -> answer.setQuizQuestion(quizExercise.findQuestionById(answer.getQuizQuestion().getId())));
     }
 
     /**
@@ -664,8 +679,8 @@ public class QuizExerciseService extends QuizService<QuizExercise> {
      */
     public QuizExercise reEvaluate(QuizExerciseReEvaluateDTO quizExerciseDTO, QuizExercise originalQuizExercise, @NonNull List<MultipartFile> files) throws IOException {
         Map<FilePathType, Set<String>> oldPaths = getAllPathsFromDragAndDropQuestionsOfExercise(originalQuizExercise);
-        boolean questionsChanged = applyBaseQuizQuestionData(quizExerciseDTO, originalQuizExercise);
-        questionsChanged = applyQuizQuestionsFromDTOAndCheckIfChanged(quizExerciseDTO, originalQuizExercise) || questionsChanged;
+        boolean recalculationNecessary = applyBaseQuizQuestionData(quizExerciseDTO, originalQuizExercise);
+        recalculationNecessary = applyQuizQuestionsFromDTOAndCheckIfChanged(quizExerciseDTO, originalQuizExercise) || recalculationNecessary;
         validateQuizExerciseFiles(originalQuizExercise, files, oldPaths);
         Map<FilePathType, Set<String>> filesToRemove = new HashMap<>(oldPaths);
 
@@ -673,10 +688,13 @@ public class QuizExerciseService extends QuizService<QuizExercise> {
 
         originalQuizExercise.setMaxPoints(originalQuizExercise.getOverallQuizPoints());
         originalQuizExercise.setParentOfChildren();
-        updateResultsOnQuizChanges(originalQuizExercise);
+        // Changed categories, titles or texts keep all results, so the submissions do not have to be loaded and saved.
+        if (recalculationNecessary) {
+            updateResultsOnQuizChanges(originalQuizExercise);
+        }
         QuizExercise savedQuizExercise = save(originalQuizExercise);
 
-        if (questionsChanged) {
+        if (recalculationNecessary) {
             quizStatisticsService.notifyStatisticsChanged(savedQuizExercise.getId());
         }
         return quizExerciseRepository.findByIdWithQuestionsAndCategoriesAndBatchesElseThrow(savedQuizExercise.getId());
@@ -1491,7 +1509,7 @@ public class QuizExerciseService extends QuizService<QuizExercise> {
      *
      * @param quizExercise the quiz exercise to check
      * @return the quiz batches for course exercises (empty set for exam exercises), so callers can reuse them
-     * @throws AccessForbiddenException if the quiz is not editable
+     * @throws AccessForbiddenAlertException if the quiz is not editable
      */
     public Set<QuizBatch> checkQuizEditable(QuizExercise quizExercise) {
         if (quizExercise.isExamExercise()) {
@@ -1500,19 +1518,21 @@ public class QuizExerciseService extends QuizService<QuizExercise> {
                 ExamDateApi api = examDateApi.orElseThrow(() -> new ExamApiNotPresentException(ExamDateApi.class));
                 ZonedDateTime latestEnd = api.getLatestIndividualExamEndDate(exam);
                 if (latestEnd != null && ZonedDateTime.now().isAfter(latestEnd)) {
-                    throw new AccessForbiddenException("After the end of the quiz working time, editing is not possible.");
+                    throw new AccessForbiddenAlertException("After the end of the quiz working time, editing is not possible.", ENTITY_NAME, "quizEndedBeforeSaving");
                 }
-                throw new AccessForbiddenException("During the quiz, editing is not possible. You can re-evaluate after the quiz has finished.");
+                throw new AccessForbiddenAlertException("During the quiz, editing is not possible. Instructors can edit it after it has ended.", ENTITY_NAME,
+                        "quizStartedBeforeSaving");
             }
             return Set.of();
         }
         else {
             Set<QuizBatch> batches = quizBatchRepository.findAllByQuizExercise(quizExercise);
             if (quizExercise.isQuizEnded()) {
-                throw new AccessForbiddenException("After the end of the quiz working time, editing is not possible.");
+                throw new AccessForbiddenAlertException("After the end of the quiz working time, editing is not possible.", ENTITY_NAME, "quizEndedBeforeSaving");
             }
             if (batches.stream().anyMatch(QuizBatch::isStarted)) {
-                throw new AccessForbiddenException("During the quiz, editing is not possible. You can re-evaluate after the quiz has finished.");
+                throw new AccessForbiddenAlertException("During the quiz, editing is not possible. Instructors can edit it after it has ended.", ENTITY_NAME,
+                        "quizStartedBeforeSaving");
             }
             return batches;
         }

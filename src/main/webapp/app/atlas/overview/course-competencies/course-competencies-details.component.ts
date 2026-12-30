@@ -41,7 +41,7 @@ import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pip
 import { ArtemisTimeAgoPipe } from 'app/foundation/pipes/artemis-time-ago.pipe';
 import { MarkdownDirective } from 'app/foundation/directives/markdown.directive';
 import { FireworksComponent } from 'app/atlas/overview/fireworks/fireworks.component';
-import { ScienceEventType } from 'app/foundation/science/science.model';
+import { ScienceEventType } from 'app/openapi/model/science-event-type';
 import { ScienceService } from 'app/foundation/science/science.service';
 import { cloneWith, hydrate } from 'app/foundation/util/deep-clone.util';
 
@@ -106,7 +106,7 @@ export class CourseCompetenciesDetailsComponent implements OnInit, OnDestroy {
                     this.loadData();
                 }
 
-                this.scienceService.logEvent(ScienceEventType.COMPETENCY__OPEN, this.competencyId, this.courseId());
+                this.scienceService.logEvent(ScienceEventType.CompetencyOpen, this.competencyId, this.courseId());
             });
         }
     }

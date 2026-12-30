@@ -5,8 +5,12 @@ import java.util.Set;
 import com.fasterxml.jackson.annotation.JsonInclude;
 
 import de.tum.cit.aet.artemis.communication.domain.conversation.Conversation;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.media.SchemaProperty;
 
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
+@SchemaProperty(name = "type", schema = @Schema(type = "string", allowableValues = {
+        "oneToOneChat" }, description = "Always oneToOneChat. The server refuses a request without it."))
 // TODO: convert to record
 public class OneToOneChatDTO extends ConversationDTO {
 

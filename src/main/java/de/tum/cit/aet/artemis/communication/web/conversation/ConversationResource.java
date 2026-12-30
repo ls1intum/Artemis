@@ -11,6 +11,7 @@ import java.util.Set;
 import org.jspecify.annotations.NonNull;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
 import org.springframework.data.domain.Pageable;
@@ -33,8 +34,11 @@ import de.tum.cit.aet.artemis.account.repository.UserRepository;
 import de.tum.cit.aet.artemis.account.service.ConductAgreementService;
 import de.tum.cit.aet.artemis.communication.domain.conversation.Channel;
 import de.tum.cit.aet.artemis.communication.domain.conversation.Conversation;
+import de.tum.cit.aet.artemis.communication.dto.ChannelDTO;
 import de.tum.cit.aet.artemis.communication.dto.ConversationDTO;
 import de.tum.cit.aet.artemis.communication.dto.ConversationUserDTO;
+import de.tum.cit.aet.artemis.communication.dto.GroupChatDTO;
+import de.tum.cit.aet.artemis.communication.dto.OneToOneChatDTO;
 import de.tum.cit.aet.artemis.communication.dto.ResponsibleUserDTO;
 import de.tum.cit.aet.artemis.communication.service.conversation.ConversationService;
 import de.tum.cit.aet.artemis.communication.service.conversation.ConversationService.ConversationMemberSearchFilters;
@@ -56,6 +60,12 @@ import de.tum.cit.aet.artemis.core.web.util.PaginationUtil;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.course.domain.CourseInformationSharingConfiguration;
 import de.tum.cit.aet.artemis.course.repository.CourseRepository;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.headers.Header;
+import io.swagger.v3.oas.annotations.media.ArraySchema;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 
 @Profile(PROFILE_CORE)
 @Lazy
@@ -65,6 +75,14 @@ import de.tum.cit.aet.artemis.course.repository.CourseRepository;
 public class ConversationResource extends ConversationManagementResource {
 
     private static final Logger log = LoggerFactory.getLogger(ConversationResource.class);
+
+    private static final String COURSE_ACCESS = "The caller is not a member of the course, communication is disabled in the course, or the course does not exist.";
+
+    private static final String CONVERSATION_ACCESS = "The caller is not a member of the course or the conversation, the conversation is not visible to the caller, communication is disabled in the course, or the course does not exist.";
+
+    private static final String OTHER_COURSE = "The conversation belongs to another course.";
+
+    private static final String CONVERSATION_NOT_FOUND = "The conversation does not exist.";
 
     private final ConversationService conversationService;
 
@@ -89,6 +107,11 @@ public class ConversationResource extends ConversationManagementResource {
      * @param courseId the id of the course
      * @return ResponseEntity with status 200 (OK) and with body containing the list of conversations where the requesting user is a member
      */
+    @Operation(summary = "List the caller's conversations", description = "Returns the channels, group chats and one-to-one chats the caller can see. If messaging is disabled in the course, the list has only channels.")
+    @ApiResponse(responseCode = "200", description = "The conversations", content = @Content(array = @ArraySchema(schema = @Schema(title = "Conversation", type = "object", oneOf = {
+            ChannelDTO.class, GroupChatDTO.class, OneToOneChatDTO.class }))))
+    @ApiResponse(responseCode = "403", description = "The caller is not a member of the course, or communication is disabled in the course.", content = @Content)
+    @ApiResponse(responseCode = "404", description = "The course does not exist.", content = @Content)
     @GetMapping("{courseId}/conversations")
     @EnforceAtLeastStudent
     public ResponseEntity<List<ConversationDTO>> getConversationsOfUser(@PathVariable Long courseId) {
@@ -112,6 +135,11 @@ public class ConversationResource extends ConversationManagementResource {
      * @param isFavorite     the new favorite status
      * @return ResponseEntity with status 200 (Ok)
      */
+    @Operation(summary = "Mark a conversation as favorite or remove the mark", description = "The setting applies only to the caller.")
+    @ApiResponse(responseCode = "200", description = "The response has no body.", content = @Content)
+    @ApiResponse(responseCode = "400", description = OTHER_COURSE, content = @Content)
+    @ApiResponse(responseCode = "403", description = CONVERSATION_ACCESS, content = @Content)
+    @ApiResponse(responseCode = "404", description = CONVERSATION_NOT_FOUND, content = @Content)
     @PostMapping("{courseId}/conversations/{conversationId}/favorite")
     @EnforceAtLeastStudent
     public ResponseEntity<Void> updateIsFavorite(@PathVariable Long courseId, @PathVariable Long conversationId, @RequestParam boolean isFavorite) {
@@ -127,6 +155,11 @@ public class ConversationResource extends ConversationManagementResource {
      * @param isHidden       the new hidden status
      * @return ResponseEntity with status 200 (Ok)
      */
+    @Operation(summary = "Hide a conversation or show it again", description = "The setting applies only to the caller.")
+    @ApiResponse(responseCode = "200", description = "The response has no body.", content = @Content)
+    @ApiResponse(responseCode = "400", description = OTHER_COURSE, content = @Content)
+    @ApiResponse(responseCode = "403", description = CONVERSATION_ACCESS, content = @Content)
+    @ApiResponse(responseCode = "404", description = CONVERSATION_NOT_FOUND, content = @Content)
     @PostMapping("{courseId}/conversations/{conversationId}/hidden")
     @EnforceAtLeastStudent
     public ResponseEntity<Void> updateIsHidden(@PathVariable Long courseId, @PathVariable Long conversationId, @RequestParam boolean isHidden) {
@@ -142,6 +175,11 @@ public class ConversationResource extends ConversationManagementResource {
      * @param isMuted        the new muted status
      * @return ResponseEntity with status 200 (Ok)
      */
+    @Operation(summary = "Mute a conversation or unmute it", description = "The setting applies only to the caller.")
+    @ApiResponse(responseCode = "200", description = "The response has no body.", content = @Content)
+    @ApiResponse(responseCode = "400", description = OTHER_COURSE, content = @Content)
+    @ApiResponse(responseCode = "403", description = CONVERSATION_ACCESS, content = @Content)
+    @ApiResponse(responseCode = "404", description = CONVERSATION_NOT_FOUND, content = @Content)
     @PostMapping("{courseId}/conversations/{conversationId}/muted")
     @EnforceAtLeastStudent
     public ResponseEntity<Void> updateIsMuted(@PathVariable Long courseId, @PathVariable Long conversationId, @RequestParam boolean isMuted) {
@@ -163,6 +201,9 @@ public class ConversationResource extends ConversationManagementResource {
      * @param courseId the id of the course
      * @return ResponseEntity with status 200 (Ok) and the information if the user has unread messages
      */
+    @Operation(summary = "Check for unread messages")
+    @ApiResponse(responseCode = "200", description = "Whether the caller has unread messages in the course")
+    @ApiResponse(responseCode = "403", description = COURSE_ACCESS, content = @Content)
     @UsageInteraction(FeatureInteraction.AUTOMATIC)
     @GetMapping("{courseId}/unread-messages")
     @EnforceAtLeastStudent
@@ -180,10 +221,15 @@ public class ConversationResource extends ConversationManagementResource {
      * @param conversationId the id of the conversation
      * @return ResponseEntity with status 200 (Ok)
      */
+    @Operation(summary = "Mark a conversation as read", description = "Marks all messages of the conversation as read for the caller.")
+    @ApiResponse(responseCode = "200", description = "The response has no body.", content = @Content)
+    @ApiResponse(responseCode = "400", description = OTHER_COURSE, content = @Content)
+    @ApiResponse(responseCode = "403", description = CONVERSATION_ACCESS, content = @Content)
+    @ApiResponse(responseCode = "404", description = CONVERSATION_NOT_FOUND, content = @Content)
     @UsageInteraction(FeatureInteraction.AUTOMATIC)
     @PatchMapping("{courseId}/conversations/{conversationId}/mark-as-read")
     @EnforceAtLeastStudent
-    public ResponseEntity<Boolean> markAsRead(@PathVariable Long courseId, @PathVariable Long conversationId) {
+    public ResponseEntity<Void> markAsRead(@PathVariable Long courseId, @PathVariable Long conversationId) {
         checkCommunicationEnabledElseThrow(courseId);
 
         var requestingUser = userRepository.getUserWithAuthorities();
@@ -207,6 +253,11 @@ public class ConversationResource extends ConversationManagementResource {
      * @param messageId      the id of the message
      * @return ResponseEntity with status 200 (Ok)
      */
+    @Operation(summary = "Mark a message as unread", description = "Marks this message and all later messages of the conversation as unread for the caller.")
+    @ApiResponse(responseCode = "200", description = "The response has no body.", content = @Content)
+    @ApiResponse(responseCode = "400", description = "The conversation belongs to another course, or the caller wrote the message.", content = @Content)
+    @ApiResponse(responseCode = "403", description = CONVERSATION_ACCESS, content = @Content)
+    @ApiResponse(responseCode = "404", description = "The conversation or the message does not exist.", content = @Content)
     @PatchMapping("{courseId}/conversations/{conversationId}/messages/{messageId}/mark-as-unread")
     @EnforceAtLeastStudent
     public ResponseEntity<Void> markMessageAsUnread(@PathVariable Long courseId, @PathVariable Long conversationId, @PathVariable Long messageId) {
@@ -229,6 +280,9 @@ public class ConversationResource extends ConversationManagementResource {
      * @param courseId the course's ID
      * @return ResponseEntity with status 200 (Ok) and body is true if the user agreed to the course's code of conduct
      */
+    @Operation(summary = "Check whether the caller accepted the code of conduct")
+    @ApiResponse(responseCode = "200", description = "Whether the caller accepted the code of conduct of the course")
+    @ApiResponse(responseCode = "403", description = COURSE_ACCESS, content = @Content)
     @GetMapping("{courseId}/code-of-conduct/agreement")
     @EnforceAtLeastStudent
     public ResponseEntity<Boolean> isCodeOfConductAccepted(@PathVariable Long courseId) {
@@ -245,6 +299,9 @@ public class ConversationResource extends ConversationManagementResource {
      * @param courseId the course's ID
      * @return ResponseEntity with status 200 (Ok)
      */
+    @Operation(summary = "Accept the code of conduct")
+    @ApiResponse(responseCode = "200", description = "The response has no body.", content = @Content)
+    @ApiResponse(responseCode = "403", description = COURSE_ACCESS, content = @Content)
     @PatchMapping("{courseId}/code-of-conduct/agreement")
     @EnforceAtLeastStudent
     public ResponseEntity<Void> acceptCodeOfConduct(@PathVariable Long courseId) {
@@ -262,6 +319,9 @@ public class ConversationResource extends ConversationManagementResource {
      * @param courseId the course's ID
      * @return ResponseEntity with the status 200 (Ok) and a list of users responsible for the course
      */
+    @Operation(summary = "List the contacts for the code of conduct", description = "Returns the name and email address of every instructor of the course.")
+    @ApiResponse(responseCode = "200", description = "The instructors of the course")
+    @ApiResponse(responseCode = "403", description = COURSE_ACCESS, content = @Content)
     @GetMapping("{courseId}/code-of-conduct/responsible-users")
     @EnforceAtLeastStudent
     public ResponseEntity<List<ResponsibleUserDTO>> getResponsibleUsersForCodeOfConduct(@PathVariable Long courseId) {
@@ -288,10 +348,17 @@ public class ConversationResource extends ConversationManagementResource {
      * @param pageable       containing the pageable information
      * @return ResponseEntity with status 200 (OK) and with body containing the list of found members matching the criteria
      */
+    @Operation(summary = "Search the members of a conversation", description = "Matches login and name. Instructors may also search conversations they are not a member of.")
+    @ApiResponse(responseCode = "200", description = "One page of matching members", headers = {
+            @Header(name = "X-Total-Count", description = "The total number of elements over all pages", schema = @Schema(type = "integer", format = "int64")) })
+    @ApiResponse(responseCode = "400", description = "The page size is greater than 20, the filter is unknown, the search term is missing, or the conversation belongs to another course.", content = @Content)
+    @ApiResponse(responseCode = "403", description = "The caller may not search the members of this conversation, or communication is disabled in the course.", content = @Content)
+    @ApiResponse(responseCode = "404", description = "The course or the conversation does not exist.", content = @Content)
     @GetMapping("{courseId}/conversations/{conversationId}/members/search")
     @EnforceAtLeastStudent
     public ResponseEntity<List<ConversationUserDTO>> searchMembersOfConversation(@PathVariable Long courseId, @PathVariable Long conversationId,
-            @RequestParam("loginOrName") String loginOrName, @RequestParam(value = "filter", required = false) ConversationMemberSearchFilters filter, Pageable pageable) {
+            @RequestParam("loginOrName") String loginOrName, @RequestParam(value = "filter", required = false) ConversationMemberSearchFilters filter,
+            @ParameterObject Pageable pageable) {
         log.debug("REST request to get members of conversation : {} with login or name : {} in course: {}", conversationId, loginOrName, courseId);
         if (pageable.getPageSize() > 20) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "The page size must not be greater than 20");
@@ -349,6 +416,10 @@ public class ConversationResource extends ConversationManagementResource {
      * @param withMessaging if true, the course will allow direct messages, otherwise only communication in channels
      * @return ResponseEntity with status 200 (OK)
      */
+    @Operation(summary = "Enable communication in a course", description = "Also enables direct messages if withMessaging is true, and disables them otherwise.")
+    @ApiResponse(responseCode = "200", description = "The response has no body.", content = @Content)
+    @ApiResponse(responseCode = "403", description = "The caller is not an instructor of the course.", content = @Content)
+    @ApiResponse(responseCode = "404", description = "The course does not exist. Only administrators get this answer.", content = @Content)
     @FeatureUsage(UserFeature.COURSE_SETTINGS)
     @PutMapping("{courseId}/enable")
     @EnforceAtLeastInstructorInCourse

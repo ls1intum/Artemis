@@ -13,7 +13,7 @@ import { TranslateDirective } from 'app/foundation/language/translate.directive'
 import { AlertService } from 'app/foundation/service/alert.service';
 import { MarkdownDirective } from 'app/foundation/directives/markdown.directive';
 import { ScienceService } from 'app/foundation/science/science.service';
-import { ScienceEventType } from 'app/foundation/science/science.model';
+import { ScienceEventType } from 'app/openapi/model/science-event-type';
 import { onError } from 'app/foundation/util/global.utils';
 import { LectureService } from 'app/lecture/manage/services/lecture.service';
 import { LectureUnitType } from 'app/lecture/shared/entities/lecture-unit/lectureUnit.model';
@@ -80,7 +80,7 @@ export class TextUnitFullscreenComponent implements OnInit {
                             this.isTutorialLecture.set(!!lecture.isTutorialLecture);
                             this.textUnit.set(unit);
                             if (unit) {
-                                this.scienceService.logEvent(ScienceEventType.LECTURE__OPEN_UNIT, unit.id, this.courseId());
+                                this.scienceService.logEvent(ScienceEventType.LectureOpenUnit, unit.id, this.courseId());
                             }
                         }),
                         catchError((errorResponse: HttpErrorResponse) => {

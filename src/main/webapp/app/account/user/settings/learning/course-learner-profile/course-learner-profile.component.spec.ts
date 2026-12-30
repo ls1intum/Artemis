@@ -2,15 +2,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { CourseLearnerProfileComponent } from 'app/account/user/settings/learning/course-learner-profile/course-learner-profile.component';
 import { CourseManagementService } from 'app/course/manage/services/course-management.service';
-import { LearnerProfileApiService } from 'app/account/user/settings/learning/learner-profile-api.service';
+import { CourseLearnerProfileApi } from 'app/openapi/api/course-learner-profile-api';
+import { CourseLearnerProfile } from 'app/openapi/model/course-learner-profile';
 import { Course } from 'app/course/shared/entities/course.model';
 import { SessionStorageService } from 'app/foundation/service/session-storage.service';
-import { of } from 'rxjs';
+import { of, throwError } from 'rxjs';
 import { HttpErrorResponse, HttpHeaders, HttpResponse, provideHttpClient } from '@angular/common/http';
-import { CourseLearnerProfileDTO } from 'app/account/user/settings/learning/dto/course-learner-profile-dto.model';
 import { AlertService, AlertType } from 'app/foundation/service/alert.service';
 import { MockAlertService } from 'test/helpers/mocks/service/mock-alert.service';
-import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 import { TranslateService } from '@ngx-translate/core';
 
@@ -19,10 +19,10 @@ describe('CourseLearnerProfileComponent', () => {
     let component: CourseLearnerProfileComponent;
 
     let courseManagementService: CourseManagementService;
-    let learnerProfileApiService: LearnerProfileApiService;
+    let courseLearnerProfileApi: CourseLearnerProfileApi;
     let alertService: AlertService;
 
-    let putUpdatedCourseLearnerProfileSpy: ReturnType<typeof vi.spyOn>;
+    let updateCourseLearnerProfileSpy: ReturnType<typeof vi.spyOn>;
 
     const course1: Course = {
         id: 1,
@@ -34,21 +34,9 @@ describe('CourseLearnerProfileComponent', () => {
     };
     const courses = [course1, course2];
 
-    const clp1 = new CourseLearnerProfileDTO();
-    clp1.id = 1;
-    clp1.courseId = 1;
-    clp1.courseTitle = 'Course 1';
-    clp1.aimForGradeOrBonus = 2;
-    clp1.timeInvestment = 2;
-    clp1.repetitionIntensity = 2;
-
-    const clp2 = new CourseLearnerProfileDTO();
-    clp2.id = 2;
-    clp2.courseId = 2;
-    clp2.courseTitle = 'Course 2';
-    clp2.aimForGradeOrBonus = 1;
-    clp2.timeInvestment = 1;
-    clp2.repetitionIntensity = 1;
+    // The ids differ from the course ids, so a mix-up of the two fails.
+    const clp1: CourseLearnerProfile = { id: 11, courseId: 1, courseTitle: 'Course 1', aimForGradeOrBonus: 2, timeInvestment: 2, repetitionIntensity: 2 };
+    const clp2: CourseLearnerProfile = { id: 12, courseId: 2, courseTitle: 'Course 2', aimForGradeOrBonus: 1, timeInvestment: 1, repetitionIntensity: 1 };
     const profiles = [clp1, clp2];
 
     beforeEach(async () => {
@@ -61,7 +49,7 @@ describe('CourseLearnerProfileComponent', () => {
                 provideHttpClientTesting(),
             ],
         }).compileComponents();
-        learnerProfileApiService = TestBed.inject(LearnerProfileApiService);
+        courseLearnerProfileApi = TestBed.inject(CourseLearnerProfileApi);
         alertService = TestBed.inject(AlertService);
 
         courseManagementService = TestBed.inject(CourseManagementService);
@@ -82,9 +70,9 @@ describe('CourseLearnerProfileComponent', () => {
             );
         });
 
-        vi.spyOn(learnerProfileApiService, 'getCourseLearnerProfilesForCurrentUser').mockResolvedValue(profiles as CourseLearnerProfileDTO[]);
+        vi.spyOn(courseLearnerProfileApi, 'getCourseLearnerProfiles').mockReturnValue(of(profiles));
 
-        putUpdatedCourseLearnerProfileSpy = vi.spyOn(learnerProfileApiService, 'putUpdatedCourseLearnerProfile');
+        updateCourseLearnerProfileSpy = vi.spyOn(courseLearnerProfileApi, 'updateCourseLearnerProfile');
 
         fixture.detectChanges();
         await fixture.whenStable();
@@ -116,12 +104,8 @@ describe('CourseLearnerProfileComponent', () => {
         expect(component.activeCourseId()).toBe(course);
     });
 
-    async function setupUpdateTest(courseIndex: number, courseId: number, mockUpdate: boolean): Promise<CourseLearnerProfileDTO> {
-        const newProfile = new CourseLearnerProfileDTO();
-        Object.assign(newProfile, { ...profiles[courseIndex] });
-        newProfile.repetitionIntensity = 1;
-        newProfile.aimForGradeOrBonus = 2;
-        newProfile.timeInvestment = 3;
+    async function setupUpdateTest(courseIndex: number, courseId: number, mockUpdate: boolean): Promise<CourseLearnerProfile> {
+        const newProfile: CourseLearnerProfile = { ...profiles[courseIndex], repetitionIntensity: 1, aimForGradeOrBonus: 2, timeInvestment: 3 };
 
         // Set up component state
         component.courseLearnerProfiles.set([...profiles]);
@@ -139,9 +123,9 @@ describe('CourseLearnerProfileComponent', () => {
         component.courseLearnerProfiles.set(updatedProfiles);
 
         if (mockUpdate) {
-            putUpdatedCourseLearnerProfileSpy.mockResolvedValue(newProfile);
+            updateCourseLearnerProfileSpy.mockReturnValue(of(newProfile));
         } else {
-            putUpdatedCourseLearnerProfileSpy.mockRejectedValue(new Error('Bad Request'));
+            updateCourseLearnerProfileSpy.mockReturnValue(throwError(() => new Error('Bad Request')));
         }
 
         await component.onToggleChange();
@@ -151,20 +135,34 @@ describe('CourseLearnerProfileComponent', () => {
         return newProfile;
     }
 
-    function validateUpdate(index: number, profile: CourseLearnerProfileDTO) {
-        expect(putUpdatedCourseLearnerProfileSpy).toHaveBeenCalled();
-        expect((putUpdatedCourseLearnerProfileSpy.mock.calls[0] as any[])[0]).toEqual(profile);
+    function validateUpdate(index: number, profile: CourseLearnerProfile) {
+        expect(updateCourseLearnerProfileSpy).toHaveBeenCalled();
+        expect(updateCourseLearnerProfileSpy).toHaveBeenCalledWith(profile.id, profile);
         expect(component.courseLearnerProfiles()[index]).toEqual(profile);
     }
 
-    async function validateError(courseId: number, index: number, profile: CourseLearnerProfileDTO) {
+    async function validateError(courseId: number, index: number, profile: CourseLearnerProfile) {
         await fixture.whenStable();
-        expect(putUpdatedCourseLearnerProfileSpy).toHaveBeenCalled();
-        expect((putUpdatedCourseLearnerProfileSpy.mock.calls[0] as any[])[0]).toEqual(profile);
+        expect(updateCourseLearnerProfileSpy).toHaveBeenCalled();
+        expect(updateCourseLearnerProfileSpy).toHaveBeenCalledWith(profile.id, profile);
         expect(component.courseLearnerProfiles()[index]).toEqual(profile);
     }
 
     describe('Making put requests', () => {
+        it('should store the values of the selected course under the id of its profile', async () => {
+            component.courseChanged(clp2.courseId);
+            component.aimForGradeOrBonus.set(4);
+
+            const saved = component.onToggleChange();
+
+            const request = TestBed.inject(HttpTestingController).expectOne({ method: 'PUT', url: '/api/atlas/course-learner-profiles/12' });
+            const expected = { ...clp2, aimForGradeOrBonus: 4 };
+            expect(request.request.body).toEqual(expected);
+            request.flush(expected);
+            await saved;
+            expect(component.courseLearnerProfiles()).toEqual([clp1, expected]);
+        });
+
         it('should update profile on successful request', async () => {
             const courseIndex = 1;
             const profile = await setupUpdateTest(courseIndex, profiles[courseIndex].courseId, true);
@@ -187,7 +185,7 @@ describe('CourseLearnerProfileComponent', () => {
             await fixture.whenStable();
 
             // Assert
-            expect(putUpdatedCourseLearnerProfileSpy).not.toHaveBeenCalled();
+            expect(updateCourseLearnerProfileSpy).not.toHaveBeenCalled();
         });
 
         it('should not update profile when course profile is not found', async () => {
@@ -200,7 +198,7 @@ describe('CourseLearnerProfileComponent', () => {
             await fixture.whenStable();
 
             // Assert
-            expect(putUpdatedCourseLearnerProfileSpy).not.toHaveBeenCalled();
+            expect(updateCourseLearnerProfileSpy).not.toHaveBeenCalled();
         });
 
         it('should show error when profile values are invalid', async () => {
@@ -221,7 +219,7 @@ describe('CourseLearnerProfileComponent', () => {
             await fixture.whenStable();
 
             // Assert
-            expect(putUpdatedCourseLearnerProfileSpy).not.toHaveBeenCalled();
+            expect(updateCourseLearnerProfileSpy).not.toHaveBeenCalled();
         });
     });
 
@@ -229,7 +227,7 @@ describe('CourseLearnerProfileComponent', () => {
         it('should handle non-HTTP error when loading profiles', async () => {
             // Arrange
             const genericError = new Error('Network error');
-            vi.spyOn(learnerProfileApiService, 'getCourseLearnerProfilesForCurrentUser').mockRejectedValue(genericError);
+            vi.spyOn(courseLearnerProfileApi, 'getCourseLearnerProfiles').mockReturnValue(throwError(() => genericError));
             const alertSpy = vi.spyOn(alertService, 'addAlert');
 
             // Act - Call ngOnInit which internally calls loadProfiles
@@ -256,7 +254,7 @@ describe('CourseLearnerProfileComponent', () => {
                 error: { title: 'Server Error' },
                 status: 500,
             });
-            putUpdatedCourseLearnerProfileSpy.mockRejectedValue(httpError);
+            updateCourseLearnerProfileSpy.mockReturnValue(throwError(() => httpError));
             const alertSpy = vi.spyOn(alertService, 'addAlert');
 
             // Act - Call onToggleChange which will trigger handleError
@@ -264,7 +262,7 @@ describe('CourseLearnerProfileComponent', () => {
             await fixture.whenStable();
 
             // Assert
-            expect(putUpdatedCourseLearnerProfileSpy).toHaveBeenCalled();
+            expect(updateCourseLearnerProfileSpy).toHaveBeenCalled();
             expect(alertSpy).toHaveBeenCalledWith({
                 type: AlertType.DANGER,
                 message: 'Server Error',
@@ -285,7 +283,7 @@ describe('CourseLearnerProfileComponent', () => {
                 status: 500,
                 headers: new HttpHeaders().set('x-artemisapp-alert', 'Custom Error Message'),
             });
-            putUpdatedCourseLearnerProfileSpy.mockRejectedValue(httpError);
+            updateCourseLearnerProfileSpy.mockReturnValue(throwError(() => httpError));
             const alertSpy = vi.spyOn(alertService, 'addAlert');
 
             // Act - Call onToggleChange which will trigger handleError
@@ -293,7 +291,7 @@ describe('CourseLearnerProfileComponent', () => {
             await fixture.whenStable();
 
             // Assert - handleError prioritizes error.error?.title over header
-            expect(putUpdatedCourseLearnerProfileSpy).toHaveBeenCalled();
+            expect(updateCourseLearnerProfileSpy).toHaveBeenCalled();
             expect(alertSpy).toHaveBeenCalledWith({
                 type: AlertType.DANGER,
                 message: 'Server Error',
@@ -313,7 +311,7 @@ describe('CourseLearnerProfileComponent', () => {
                 status: 500,
                 headers: new HttpHeaders().set('x-artemisapp-alert', 'Custom Error Message'),
             });
-            putUpdatedCourseLearnerProfileSpy.mockRejectedValue(httpError);
+            updateCourseLearnerProfileSpy.mockReturnValue(throwError(() => httpError));
             const alertSpy = vi.spyOn(alertService, 'addAlert');
 
             // Act - Call onToggleChange which will trigger handleError
@@ -321,7 +319,7 @@ describe('CourseLearnerProfileComponent', () => {
             await fixture.whenStable();
 
             // Assert - handleError uses header when no title is present
-            expect(putUpdatedCourseLearnerProfileSpy).toHaveBeenCalled();
+            expect(updateCourseLearnerProfileSpy).toHaveBeenCalled();
             expect(alertSpy).toHaveBeenCalledWith({
                 type: AlertType.DANGER,
                 message: 'Custom Error Message',
@@ -338,7 +336,7 @@ describe('CourseLearnerProfileComponent', () => {
             const alertSpy = vi.spyOn(alertService, 'addAlert');
 
             // Set up component state and trigger error through API call
-            putUpdatedCourseLearnerProfileSpy.mockRejectedValue(httpError);
+            updateCourseLearnerProfileSpy.mockReturnValue(throwError(() => httpError));
             const courseIndex = 1;
             const courseId = profiles[courseIndex].courseId;
             component.courseLearnerProfiles.set([...profiles]);
@@ -365,7 +363,7 @@ describe('CourseLearnerProfileComponent', () => {
             const alertSpy = vi.spyOn(alertService, 'addAlert');
 
             // Set up component state and trigger error through API call
-            putUpdatedCourseLearnerProfileSpy.mockRejectedValue(httpError);
+            updateCourseLearnerProfileSpy.mockReturnValue(throwError(() => httpError));
             const courseIndex = 1;
             const courseId = profiles[courseIndex].courseId;
             component.courseLearnerProfiles.set([...profiles]);
@@ -389,7 +387,7 @@ describe('CourseLearnerProfileComponent', () => {
             const alertSpy = vi.spyOn(alertService, 'addAlert');
 
             // Set up component state and trigger error through API call
-            putUpdatedCourseLearnerProfileSpy.mockRejectedValue(genericError);
+            updateCourseLearnerProfileSpy.mockReturnValue(throwError(() => genericError));
             const courseIndex = 1;
             const courseId = profiles[courseIndex].courseId;
             component.courseLearnerProfiles.set([...profiles]);
@@ -455,13 +453,7 @@ describe('CourseLearnerProfileComponent', () => {
     describe('Profile management', () => {
         it('should update profile values correctly through course selection', () => {
             // Arrange
-            const profile = new CourseLearnerProfileDTO();
-            profile.id = 1;
-            profile.courseId = 1; // Set courseId so it can be found
-            profile.courseTitle = 'Test Course';
-            profile.aimForGradeOrBonus = 3;
-            profile.timeInvestment = 4;
-            profile.repetitionIntensity = 5;
+            const profile: CourseLearnerProfile = { id: 11, courseId: 1, courseTitle: 'Test Course', aimForGradeOrBonus: 3, timeInvestment: 4, repetitionIntensity: 5 };
             component.courseLearnerProfiles.set([profile]);
 
             // Act - Test through course selection which internally calls updateProfileValues

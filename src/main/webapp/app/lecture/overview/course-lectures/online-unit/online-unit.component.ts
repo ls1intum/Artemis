@@ -4,7 +4,7 @@ import { OnlineUnit } from 'app/lecture/shared/entities/lecture-unit/onlineUnit.
 import { LectureUnitComponent } from 'app/lecture/overview/course-lectures/lecture-unit/lecture-unit.component';
 import { faUpRightFromSquare } from '@fortawesome/free-solid-svg-icons/faUpRightFromSquare';
 import { ScienceService } from 'app/foundation/science/science.service';
-import { ScienceEventType } from 'app/foundation/science/science.model';
+import { ScienceEventType } from 'app/openapi/model/science-event-type';
 
 @Component({
     selector: 'jhi-online-unit',
@@ -17,7 +17,7 @@ export class OnlineUnitComponent extends LectureUnitDirective<OnlineUnit> {
     protected readonly faUpRightFromSquare = faUpRightFromSquare;
 
     handleIsolatedView() {
-        this.scienceService.logEvent(ScienceEventType.LECTURE__OPEN_UNIT, this.lectureUnit().id);
+        this.scienceService.logEvent(ScienceEventType.LectureOpenUnit, this.lectureUnit().id);
 
         const source = this.lectureUnit().source;
         if (source && OnlineUnitComponent.isWebAddress(source)) {

@@ -14,7 +14,7 @@ import { LearningPathNavOverviewLearningObjectsComponent } from 'app/atlas/overv
 import { LearningPathNavigationService } from 'app/atlas/overview/learning-path-navigation.service';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
-import { ScienceEventType } from 'app/foundation/science/science.model';
+import { ScienceEventType } from 'app/openapi/model/science-event-type';
 import { ScienceService } from 'app/foundation/science/science.service';
 import { lastValueFrom } from 'rxjs';
 
@@ -71,7 +71,7 @@ export class LearningPathNavOverviewComponent {
         effect(() => {
             const learningPathId = this.learningPathId();
 
-            this.scienceService.logEvent(ScienceEventType.LEARNING_PATH__OPEN_NAVIGATION, learningPathId);
+            this.scienceService.logEvent(ScienceEventType.LearningPathOpenNavigation, learningPathId);
 
             void untracked(() => this.loadCompetencies(learningPathId));
         });
@@ -110,7 +110,7 @@ export class LearningPathNavOverviewComponent {
 
     openCompetencyGraph(): void {
         // Logged here rather than in the modal, which is created outside the course overview that provides the ScienceService.
-        this.scienceService.logEvent(ScienceEventType.LEARNING_PATH__OPEN_GRAPH, this.learningPathId());
+        this.scienceService.logEvent(ScienceEventType.LearningPathOpenGraph, this.learningPathId());
         CompetencyGraphModalComponent.openCompetencyGraphModal(this.dialogService, this.learningPathId(), undefined);
     }
 }

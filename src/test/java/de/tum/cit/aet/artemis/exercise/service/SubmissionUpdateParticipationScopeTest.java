@@ -342,7 +342,7 @@ class SubmissionUpdateParticipationScopeTest extends AbstractSpringIntegrationIn
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void restSaveIgnoresExampleSubmissionId() throws Exception {
-        ExampleParticipation example = participationUtilService.addExampleSubmission(participationUtilService.generateExampleSubmission(EXISTING_TEXT, textExercise, true));
+        ExampleParticipation example = participationUtilService.addExampleSubmission(participationUtilService.generateExampleSubmission(EXISTING_TEXT, textExercise));
         TextSubmission exampleSubmission = (TextSubmission) example.getSubmission();
 
         var payload = new TextSubmissionRequestDTO(exampleSubmission.getId(), UPDATE_TEXT, Language.ENGLISH, true);

@@ -308,7 +308,6 @@ export class ExampleModelingSubmissionComponent implements OnInit, FeedbackMarke
         const submission = deepClone(this.modelingSubmission ?? new ModelingSubmission());
         submission.model = JSON.stringify(model);
         submission.explanationText = explanation;
-        submission.exampleSubmission = true;
         const exampleSubmission = deepClone(this.exampleSubmission());
         exampleSubmission.submission = submission;
         exampleSubmission.exercise = this.exercise();

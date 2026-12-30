@@ -17,7 +17,7 @@ import { LearningPathNavigationService } from 'app/atlas/overview/learning-path-
 import { getErrorMessage, onError } from 'app/foundation/util/global.utils';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
-import { ScienceEventType } from 'app/foundation/science/science.model';
+import { ScienceEventType } from 'app/openapi/model/science-event-type';
 import { ScienceService } from 'app/foundation/science/science.service';
 import { cloneWith } from 'app/foundation/util/deep-clone.util';
 
@@ -70,7 +70,7 @@ export class LearningPathStudentPageComponent {
             const learningPath = await lastValueFrom(this.learningPathApi.getLearningPathForCurrentUser(courseId));
             this.learningPath.set(learningPath);
 
-            this.scienceService.logEvent(ScienceEventType.LEARNING_PATH__OPEN, learningPath.id, courseId);
+            this.scienceService.logEvent(ScienceEventType.LearningPathOpen, learningPath.id, courseId);
         } catch (error) {
             // If learning path does not exist (404) ignore the error
             if (!(error instanceof HttpErrorResponse) || error.status != 404) {

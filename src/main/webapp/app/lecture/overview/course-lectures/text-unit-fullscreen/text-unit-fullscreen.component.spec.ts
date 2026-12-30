@@ -9,7 +9,7 @@ import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.
 import { MockScienceService } from 'test/helpers/mocks/service/mock-science-service';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { ScienceService } from 'app/foundation/science/science.service';
-import { ScienceEventType } from 'app/foundation/science/science.model';
+import { ScienceEventType } from 'app/openapi/model/science-event-type';
 import { LectureService } from 'app/lecture/manage/services/lecture.service';
 import { Lecture } from 'app/lecture/shared/entities/lecture.model';
 import { LectureUnitType } from 'app/lecture/shared/entities/lecture-unit/lectureUnit.model';
@@ -93,7 +93,7 @@ describe('TextUnitFullscreenComponent', () => {
     it('should log that the unit was opened', () => {
         fixture.detectChanges();
 
-        expect(scienceService.logEvent).toHaveBeenCalledExactlyOnceWith(ScienceEventType.LECTURE__OPEN_UNIT, textUnit.id, 42);
+        expect(scienceService.logEvent).toHaveBeenCalledExactlyOnceWith(ScienceEventType.LectureOpenUnit, textUnit.id, 42);
     });
 
     it('should show a message when the lecture has no text unit with that id', () => {

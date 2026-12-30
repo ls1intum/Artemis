@@ -74,7 +74,7 @@ import { mockCourseSettings } from 'test/helpers/mocks/iris/mock-settings';
 import { MockScienceService } from 'test/helpers/mocks/service/mock-science-service';
 import { CourseConversationsService } from 'app/communication/service/course-conversations.service';
 import { MockCourseConversationsService } from 'test/helpers/mocks/service/mock-course-conversations.service';
-import { ScienceEventType } from 'app/foundation/science/science.model';
+import { ScienceEventType } from 'app/openapi/model/science-event-type';
 import { MODULE_FEATURE_IRIS, MODULE_FEATURE_METIS } from 'app/app.constants';
 import { WebsocketService } from 'app/foundation/service/websocket.service';
 import { MockWebsocketService } from 'test/helpers/mocks/service/mock-websocket.service';
@@ -808,7 +808,7 @@ describe('CourseExerciseDetailsComponent', () => {
         fixture.detectChanges();
         // The course is named rather than left to be inferred from the route: consent is per course, so an event
         // attributed to the wrong one is a consent violation.
-        expect(logEventStub).toHaveBeenCalledExactlyOnceWith(ScienceEventType.EXERCISE__OPEN, exercise.id, parentParams.courseId);
+        expect(logEventStub).toHaveBeenCalledExactlyOnceWith(ScienceEventType.ExerciseOpen, exercise.id, parentParams.courseId);
     });
 
     it('should not show discussion section when communication is disabled', async () => {
@@ -1722,7 +1722,7 @@ describe('CourseExerciseDetailsComponent', () => {
             expect(actionsOf({ type: ExerciseType.MODELING, isAtLeastEditor: true })).toEqual(['modeling-exercises/5/exercise-statistics']);
         });
 
-        it('should offer an editor to edit a quiz that did not start and an instructor to re-evaluate a quiz that is open for practice', () => {
+        it('should offer an editor to edit a quiz that did not start and an instructor to edit a quiz that is open for practice', () => {
             expect(actionsOf({ type: ExerciseType.QUIZ, isAtLeastEditor: true }, QuizStatus.INVISIBLE)).toEqual(['quiz-exercises/5/quiz-point-statistic', 'quiz-exercises/5/edit']);
             expect(actionsOf({ type: ExerciseType.QUIZ, isAtLeastEditor: true, isAtLeastInstructor: true }, QuizStatus.OPEN_FOR_PRACTICE)).toEqual([
                 'quiz-exercises/5/quiz-point-statistic',
