@@ -227,7 +227,8 @@ Every build runs the same amount of work, so the way to keep the queue short is 
 | 3 | Builds of optional exercises, and builds after the due date, which includes an exam after its working period and the practice mode |
 | 4 | Builds that an instructor triggers for a whole exercise with **Trigger All**, and builds of a student or team whose last three builds in the exercise timed out |
 
-The lower priority after three timeouts does not apply to exam exercises. It ends with the first build that finishes without a timeout, so students can always submit a fix.
+The lower priority after three timeouts does not apply to exam exercises. It ends as soon as a newer push builds without a timeout, so students can always submit a fix.
+In an exercise with several containers, each container counts as a build.
 
 Courses that are marked as a test course add 5 to every priority, so their builds wait behind the builds of real courses. This includes exams in a test course, which can end up at priority 6.
 Because the number decides first, a flood of pushes to one normal exercise delays the builds of other normal exercises that are submitted after it, and builds of a lower priority such as practice mode.
