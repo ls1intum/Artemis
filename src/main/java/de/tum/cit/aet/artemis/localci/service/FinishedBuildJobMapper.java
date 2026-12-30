@@ -55,8 +55,8 @@ public final class FinishedBuildJobMapper {
         var participation = row.participationId() == null ? null
                 : new ParticipationDTO(row.participationId(), Boolean.TRUE.equals(row.testRun()), row.participationType(), row.state(), null, exercise);
         var submission = row.submissionId() == null ? null
-                : new SubmissionDTO(row.submissionId(), Boolean.TRUE.equals(row.submitted()), row.submissionType(), row.exampleSubmission(), row.submissionDate(), row.commitHash(),
-                        row.buildFailed(), participation, "programming", false, null, null);
+                : new SubmissionDTO(row.submissionId(), Boolean.TRUE.equals(row.submitted()), row.submissionType(), row.submissionDate(), row.commitHash(), row.buildFailed(),
+                        participation, "programming", false, null, null);
         var result = new ResultDTO(row.resultId(), row.completionDate(), row.successful(), row.score(), Boolean.TRUE.equals(row.rated()), participation, submission,
                 row.assessmentType(), row.testCaseCount(), row.passedTestCaseCount(), row.codeIssueCount());
         return of(row.job(), result);

@@ -35,6 +35,9 @@ import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;
 import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.course.service.CourseAtlasService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 
 @Conditional(AtlasEnabled.class)
 @Lazy
@@ -72,6 +75,10 @@ public class CourseLearnerProfileResource {
      */
     @GetMapping("course-learner-profiles")
     @EnforceAtLeastStudent
+    @Operation(summary = "List your course learner profiles", description = """
+            Returns the profiles of the active courses in which the caller is a student. Creates a missing profile for \
+            each active course with learning paths that the caller can access, and returns it too.""")
+    @ApiResponse(responseCode = "200", description = "The course learner profiles, in no particular order")
     public ResponseEntity<Set<CourseLearnerProfileDTO>> getCourseLearnerProfiles() {
         User user = userRepository.getUserWithCourseRolesAndAuthorities();
         log.debug("REST request to get all CourseLearnerProfiles of user {}", user.getLogin());
@@ -114,6 +121,9 @@ public class CourseLearnerProfileResource {
      */
     @PutMapping(value = "course-learner-profiles/{courseLearnerProfileId}")
     @EnforceAtLeastStudent
+    @Operation(summary = "Update one of your course learner profiles", description = "Stores aimForGradeOrBonus, timeInvestment and repetitionIntensity. courseId and courseTitle are not read.")
+    @ApiResponse(responseCode = "200", description = "The updated course learner profile")
+    @ApiResponse(responseCode = "400", description = "The id in the body differs from the path, the caller has no such profile, or a value is not between 1 and 5.", content = @Content)
     public ResponseEntity<CourseLearnerProfileDTO> updateCourseLearnerProfile(@PathVariable long courseLearnerProfileId,
             @RequestBody CourseLearnerProfileDTO courseLearnerProfileDTO) {
         User user = userRepository.getUser();

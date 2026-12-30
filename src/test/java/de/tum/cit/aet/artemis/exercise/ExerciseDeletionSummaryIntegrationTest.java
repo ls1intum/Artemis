@@ -342,8 +342,8 @@ class ExerciseDeletionSummaryIntegrationTest extends AbstractSpringIntegrationIn
         plagiarismComparisonRepository.save(comparison);
 
         // two example submissions
-        participationUtilService.addExampleSubmission(participationUtilService.generateExampleSubmission("first example", textExercise, true));
-        participationUtilService.addExampleSubmission(participationUtilService.generateExampleSubmission("second example", textExercise, true));
+        participationUtilService.addExampleSubmission(participationUtilService.generateExampleSubmission("first example", textExercise));
+        participationUtilService.addExampleSubmission(participationUtilService.generateExampleSubmission("second example", textExercise));
 
         // one competency link and two lecture units that link to the exercise
         competencyUtilService.linkExerciseToCompetency(competencyUtilService.createCompetency(course), textExercise);

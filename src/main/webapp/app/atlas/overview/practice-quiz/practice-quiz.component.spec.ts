@@ -2,15 +2,17 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { BehaviorSubject, Subject, of, throwError } from 'rxjs';
 import { ActivatedRoute, ParamMap, convertToParamMap } from '@angular/router';
 import { provideHttpClient } from '@angular/common/http';
-import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { MockComponent, MockPipe, MockProvider } from 'ng-mocks';
 import { ArtemisDatePipe } from 'app/foundation/pipes/artemis-date.pipe';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { PracticeQuizComponent } from 'app/atlas/overview/practice-quiz/practice-quiz.component';
-import { PracticeQuizService } from 'app/atlas/overview/practice-quiz/practice-quiz.service';
+import { PracticeQuizApi } from 'app/openapi/api/practice-quiz-api';
 import { ArtemisQuizService } from 'app/quiz/shared/service/quiz.service';
-import { PracticeSessionDTO, PracticeSessionReviewDTO, PracticeSessionSummaryDTO } from 'app/atlas/overview/practice-quiz/practice-quiz.model';
+import { PracticeSession } from 'app/openapi/model/practice-session';
+import { PracticeSessionReview } from 'app/openapi/model/practice-session-review';
+import { PracticeSessionSummary } from 'app/openapi/model/practice-session-summary';
 import { ScoringType } from 'app/quiz/shared/entities/quiz-question.model';
 import { QuizSubmission } from 'app/quiz/shared/entities/quiz-submission.model';
 import { MultipleChoiceQuestionComponent } from 'app/quiz/shared/questions/multiple-choice-question/multiple-choice-question.component';
@@ -21,16 +23,16 @@ import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.
 describe('PracticeQuizComponent', () => {
     let fixture: ComponentFixture<PracticeQuizComponent>;
     let component: PracticeQuizComponent;
-    let practiceQuizService: PracticeQuizService;
+    let practiceQuizApi: PracticeQuizApi;
     let paramMap: BehaviorSubject<ParamMap>;
 
-    const sessionWithoutQuestions: PracticeSessionDTO = {
+    const sessionWithoutQuestions: PracticeSession = {
         id: 42,
         courseId: 1,
         startTime: '2026-11-17T12:00:00Z',
     };
 
-    const mockSession: PracticeSessionDTO = {
+    const mockSession: PracticeSession = {
         ...sessionWithoutQuestions,
         questions: [
             {
@@ -48,7 +50,7 @@ describe('PracticeQuizComponent', () => {
         ],
     };
 
-    const mockReview: PracticeSessionReviewDTO = {
+    const mockReview: PracticeSessionReview = {
         id: 42,
         courseId: 1,
         startTime: '2026-11-17T12:00:00Z',
@@ -74,7 +76,7 @@ describe('PracticeQuizComponent', () => {
         ],
     };
 
-    const mockSummary: PracticeSessionSummaryDTO = {
+    const mockSummary: PracticeSessionSummary = {
         id: 42,
         courseId: 1,
         startTime: '2026-11-17T12:00:00Z',
@@ -93,7 +95,7 @@ describe('PracticeQuizComponent', () => {
                 provideHttpClientTesting(),
                 MockProvider(AlertService),
                 { provide: TranslateService, useClass: MockTranslateService },
-                MockProvider(PracticeQuizService),
+                MockProvider(PracticeQuizApi),
                 {
                     provide: ActivatedRoute,
                     useValue: {
@@ -107,8 +109,8 @@ describe('PracticeQuizComponent', () => {
 
         fixture = TestBed.createComponent(PracticeQuizComponent);
         component = fixture.componentInstance;
-        practiceQuizService = TestBed.inject(PracticeQuizService);
-        vi.spyOn(practiceQuizService, 'isPracticeReady').mockReturnValue(of(true));
+        practiceQuizApi = TestBed.inject(PracticeQuizApi);
+        vi.spyOn(practiceQuizApi, 'isPracticeReady').mockReturnValue(of(true));
     });
 
     afterEach(() => {
@@ -116,8 +118,8 @@ describe('PracticeQuizComponent', () => {
     });
 
     it('should stay in OVERVIEW when no active session exists', () => {
-        vi.spyOn(practiceQuizService, 'getCurrentSession').mockReturnValue(of(null));
-        vi.spyOn(practiceQuizService, 'getPastSessions').mockReturnValue(of([mockSummary]));
+        vi.spyOn(practiceQuizApi, 'getLatestUnfinishedSession').mockReturnValue(of(null));
+        vi.spyOn(practiceQuizApi, 'getPracticeSessions').mockReturnValue(of([mockSummary]));
 
         component.ngOnInit();
 
@@ -127,7 +129,7 @@ describe('PracticeQuizComponent', () => {
     });
 
     it('should resume into QUIZ state when an active session is returned', () => {
-        vi.spyOn(practiceQuizService, 'getCurrentSession').mockReturnValue(of(mockSession));
+        vi.spyOn(practiceQuizApi, 'getLatestUnfinishedSession').mockReturnValue(of(mockSession));
 
         component.ngOnInit();
 
@@ -138,9 +140,9 @@ describe('PracticeQuizComponent', () => {
     });
 
     it('should start a new quiz session on startNewQuiz', () => {
-        vi.spyOn(practiceQuizService, 'getCurrentSession').mockReturnValue(of(null));
-        vi.spyOn(practiceQuizService, 'getPastSessions').mockReturnValue(of([]));
-        vi.spyOn(practiceQuizService, 'startSession').mockReturnValue(of(mockSession));
+        vi.spyOn(practiceQuizApi, 'getLatestUnfinishedSession').mockReturnValue(of(null));
+        vi.spyOn(practiceQuizApi, 'getPracticeSessions').mockReturnValue(of([]));
+        vi.spyOn(practiceQuizApi, 'startPracticeQuiz').mockReturnValue(of(mockSession));
 
         component.ngOnInit();
         component.startNewQuiz();
@@ -152,10 +154,10 @@ describe('PracticeQuizComponent', () => {
     });
 
     it('shows a waiting state and keeps history available when no questions are eligible', () => {
-        vi.spyOn(practiceQuizService, 'getCurrentSession').mockReturnValue(of(null));
-        vi.spyOn(practiceQuizService, 'getPastSessions').mockReturnValue(of([mockSummary]));
-        vi.mocked(practiceQuizService.isPracticeReady).mockReturnValue(of(false));
-        const start = vi.spyOn(practiceQuizService, 'startSession');
+        vi.spyOn(practiceQuizApi, 'getLatestUnfinishedSession').mockReturnValue(of(null));
+        vi.spyOn(practiceQuizApi, 'getPracticeSessions').mockReturnValue(of([mockSummary]));
+        vi.mocked(practiceQuizApi.isPracticeReady).mockReturnValue(of(false));
+        const start = vi.spyOn(practiceQuizApi, 'startPracticeQuiz');
 
         fixture.detectChanges();
         expect(fixture.nativeElement.querySelector('[data-testid="start-practice-quiz"]')).toBeNull();
@@ -167,20 +169,20 @@ describe('PracticeQuizComponent', () => {
     });
 
     it('closes the practice view without requesting history or readiness when the current session is forbidden', () => {
-        vi.spyOn(practiceQuizService, 'getCurrentSession').mockReturnValue(throwError(() => ({ status: 403 })));
-        const history = vi.spyOn(practiceQuizService, 'getPastSessions');
+        vi.spyOn(practiceQuizApi, 'getLatestUnfinishedSession').mockReturnValue(throwError(() => ({ status: 403 })));
+        const history = vi.spyOn(practiceQuizApi, 'getPracticeSessions');
 
         fixture.detectChanges();
 
         expect(component.state()).toBe('UNAVAILABLE');
         expect(fixture.nativeElement.querySelector('[data-testid="practice-unavailable"]')).not.toBeNull();
         expect(history).not.toHaveBeenCalled();
-        expect(practiceQuizService.isPracticeReady).not.toHaveBeenCalled();
+        expect(practiceQuizApi.isPracticeReady).not.toHaveBeenCalled();
     });
 
     it('withdraws an open quiz when the course disables practice before submission', () => {
-        vi.spyOn(practiceQuizService, 'getCurrentSession').mockReturnValue(of(mockSession));
-        vi.spyOn(practiceQuizService, 'submitSession').mockReturnValue(throwError(() => ({ status: 403 })));
+        vi.spyOn(practiceQuizApi, 'getLatestUnfinishedSession').mockReturnValue(of(mockSession));
+        vi.spyOn(practiceQuizApi, 'submitPracticeQuiz').mockReturnValue(throwError(() => ({ status: 403 })));
         fixture.detectChanges();
         component.onSelectedAnswerOptionsChange(101, [{ id: 201 } as AnswerOption]);
 
@@ -194,11 +196,11 @@ describe('PracticeQuizComponent', () => {
     });
 
     it('keeps history and its review available if readiness fails, and prevents starting a quiz', () => {
-        vi.spyOn(practiceQuizService, 'getCurrentSession').mockReturnValue(of(null));
-        vi.spyOn(practiceQuizService, 'getPastSessions').mockReturnValue(of([mockSummary]));
-        vi.mocked(practiceQuizService.isPracticeReady).mockReturnValue(throwError(() => ({ status: 503 })));
-        vi.spyOn(practiceQuizService, 'getSessionReview').mockReturnValue(of(mockReview));
-        const start = vi.spyOn(practiceQuizService, 'startSession');
+        vi.spyOn(practiceQuizApi, 'getLatestUnfinishedSession').mockReturnValue(of(null));
+        vi.spyOn(practiceQuizApi, 'getPracticeSessions').mockReturnValue(of([mockSummary]));
+        vi.mocked(practiceQuizApi.isPracticeReady).mockReturnValue(throwError(() => ({ status: 503 })));
+        vi.spyOn(practiceQuizApi, 'getPracticeSessionForReview').mockReturnValue(of(mockReview));
+        const start = vi.spyOn(practiceQuizApi, 'startPracticeQuiz');
 
         fixture.detectChanges();
         expect(component.pastSessions()).toEqual([mockSummary]);
@@ -213,10 +215,10 @@ describe('PracticeQuizComponent', () => {
 
     it('retries only readiness after a temporary failure and enables Generate when questions are ready', () => {
         const retryResult = new Subject<boolean>();
-        vi.spyOn(practiceQuizService, 'getCurrentSession').mockReturnValue(of(null));
-        const history = vi.spyOn(practiceQuizService, 'getPastSessions').mockReturnValue(of([]));
+        vi.spyOn(practiceQuizApi, 'getLatestUnfinishedSession').mockReturnValue(of(null));
+        const history = vi.spyOn(practiceQuizApi, 'getPracticeSessions').mockReturnValue(of([]));
         const readiness = vi
-            .mocked(practiceQuizService.isPracticeReady)
+            .mocked(practiceQuizApi.isPracticeReady)
             .mockReturnValueOnce(throwError(() => ({ status: 503 })))
             .mockReturnValue(retryResult);
         fixture.detectChanges();
@@ -238,10 +240,10 @@ describe('PracticeQuizComponent', () => {
 
     it('keeps fresh overview readiness when an earlier retry fails after resuming an empty attempt', () => {
         const retryResult = new Subject<boolean>();
-        vi.spyOn(practiceQuizService, 'getCurrentSession').mockReturnValue(of(null));
-        vi.spyOn(practiceQuizService, 'getPastSessions').mockReturnValue(of([{ ...sessionWithoutQuestions, completed: false }]));
-        vi.spyOn(practiceQuizService, 'resumeSession').mockReturnValue(of(sessionWithoutQuestions));
-        vi.mocked(practiceQuizService.isPracticeReady)
+        vi.spyOn(practiceQuizApi, 'getLatestUnfinishedSession').mockReturnValue(of(null));
+        vi.spyOn(practiceQuizApi, 'getPracticeSessions').mockReturnValue(of([{ ...sessionWithoutQuestions, completed: false }]));
+        vi.spyOn(practiceQuizApi, 'resumePracticeSession').mockReturnValue(of(sessionWithoutQuestions));
+        vi.mocked(practiceQuizApi.isPracticeReady)
             .mockReturnValueOnce(throwError(() => ({ status: 503 })))
             .mockReturnValueOnce(retryResult)
             .mockReturnValue(of(true));
@@ -259,9 +261,9 @@ describe('PracticeQuizComponent', () => {
 
     it('cancels a pending readiness retry when switching courses', () => {
         const retryResult = new Subject<boolean>();
-        vi.spyOn(practiceQuizService, 'getCurrentSession').mockReturnValue(of(null));
-        vi.spyOn(practiceQuizService, 'getPastSessions').mockReturnValue(of([]));
-        vi.mocked(practiceQuizService.isPracticeReady)
+        vi.spyOn(practiceQuizApi, 'getLatestUnfinishedSession').mockReturnValue(of(null));
+        vi.spyOn(practiceQuizApi, 'getPracticeSessions').mockReturnValue(of([]));
+        vi.mocked(practiceQuizApi.isPracticeReady)
             .mockReturnValueOnce(throwError(() => ({ status: 503 })))
             .mockReturnValueOnce(retryResult)
             .mockReturnValue(of(false));
@@ -277,9 +279,9 @@ describe('PracticeQuizComponent', () => {
     });
 
     it('allows starting a ready quiz when history fails to load', () => {
-        vi.spyOn(practiceQuizService, 'getCurrentSession').mockReturnValue(of(null));
-        vi.spyOn(practiceQuizService, 'getPastSessions').mockReturnValue(throwError(() => ({ status: 503 })));
-        const start = vi.spyOn(practiceQuizService, 'startSession').mockReturnValue(of(mockSession));
+        vi.spyOn(practiceQuizApi, 'getLatestUnfinishedSession').mockReturnValue(of(null));
+        vi.spyOn(practiceQuizApi, 'getPracticeSessions').mockReturnValue(throwError(() => ({ status: 503 })));
+        const start = vi.spyOn(practiceQuizApi, 'startPracticeQuiz').mockReturnValue(of(mockSession));
 
         fixture.detectChanges();
 
@@ -290,10 +292,10 @@ describe('PracticeQuizComponent', () => {
     });
 
     it.each(['history', 'readiness'])('closes the overview when %s returns a 403', (denied) => {
-        vi.spyOn(practiceQuizService, 'getCurrentSession').mockReturnValue(of(null));
+        vi.spyOn(practiceQuizApi, 'getLatestUnfinishedSession').mockReturnValue(of(null));
         const forbidden = throwError(() => ({ status: 403 }));
-        vi.spyOn(practiceQuizService, 'getPastSessions').mockReturnValue(denied === 'history' ? forbidden : of([mockSummary]));
-        vi.mocked(practiceQuizService.isPracticeReady).mockReturnValue(denied === 'readiness' ? forbidden : of(true));
+        vi.spyOn(practiceQuizApi, 'getPracticeSessions').mockReturnValue(denied === 'history' ? forbidden : of([mockSummary]));
+        vi.mocked(practiceQuizApi.isPracticeReady).mockReturnValue(denied === 'readiness' ? forbidden : of(true));
 
         fixture.detectChanges();
 
@@ -304,10 +306,10 @@ describe('PracticeQuizComponent', () => {
 
     it('cancels the review readiness check before loading fresh overview data', () => {
         const reviewReadiness = new Subject<boolean>();
-        vi.spyOn(practiceQuizService, 'getCurrentSession').mockReturnValue(of(mockSession));
-        vi.spyOn(practiceQuizService, 'submitSession').mockReturnValue(of(mockReview));
-        vi.spyOn(practiceQuizService, 'getPastSessions').mockReturnValue(of([mockSummary]));
-        vi.mocked(practiceQuizService.isPracticeReady).mockReturnValueOnce(reviewReadiness).mockReturnValue(of(true));
+        vi.spyOn(practiceQuizApi, 'getLatestUnfinishedSession').mockReturnValue(of(mockSession));
+        vi.spyOn(practiceQuizApi, 'submitPracticeQuiz').mockReturnValue(of(mockReview));
+        vi.spyOn(practiceQuizApi, 'getPracticeSessions').mockReturnValue(of([mockSummary]));
+        vi.mocked(practiceQuizApi.isPracticeReady).mockReturnValueOnce(reviewReadiness).mockReturnValue(of(true));
 
         component.ngOnInit();
         component.submitQuiz();
@@ -324,10 +326,10 @@ describe('PracticeQuizComponent', () => {
     });
 
     it('returns to the waiting state if the last question is withdrawn before starting', () => {
-        vi.spyOn(practiceQuizService, 'getCurrentSession').mockReturnValue(of(null));
-        vi.spyOn(practiceQuizService, 'getPastSessions').mockReturnValue(of([mockSummary]));
-        vi.mocked(practiceQuizService.isPracticeReady).mockReturnValueOnce(of(true)).mockReturnValue(of(false));
-        vi.spyOn(practiceQuizService, 'startSession').mockReturnValue(throwError(() => ({ error: { message: 'error.noQuestionsAvailable' } })));
+        vi.spyOn(practiceQuizApi, 'getLatestUnfinishedSession').mockReturnValue(of(null));
+        vi.spyOn(practiceQuizApi, 'getPracticeSessions').mockReturnValue(of([mockSummary]));
+        vi.mocked(practiceQuizApi.isPracticeReady).mockReturnValueOnce(of(true)).mockReturnValue(of(false));
+        vi.spyOn(practiceQuizApi, 'startPracticeQuiz').mockReturnValue(throwError(() => ({ error: { message: 'error.noQuestionsAvailable' } })));
         const alert = vi.spyOn(TestBed.inject(AlertService), 'error');
 
         component.ngOnInit();
@@ -383,15 +385,15 @@ describe('PracticeQuizComponent', () => {
     });
 
     it('should submit answers and transition to REVIEW state', () => {
-        vi.spyOn(practiceQuizService, 'getCurrentSession').mockReturnValue(of(null));
-        vi.spyOn(practiceQuizService, 'getPastSessions').mockReturnValue(of([]));
+        vi.spyOn(practiceQuizApi, 'getLatestUnfinishedSession').mockReturnValue(of(null));
+        vi.spyOn(practiceQuizApi, 'getPracticeSessions').mockReturnValue(of([]));
         component.ngOnInit();
 
         component.setupQuizSession(mockSession);
         const optionA = { id: 201, text: 'Option A' } as AnswerOption;
         component.onSelectedAnswerOptionsChange(101, [optionA]);
 
-        const submitSpy = vi.spyOn(practiceQuizService, 'submitSession').mockReturnValue(of(mockReview));
+        const submitSpy = vi.spyOn(practiceQuizApi, 'submitPracticeQuiz').mockReturnValue(of(mockReview));
 
         component.submitQuiz();
 
@@ -414,10 +416,10 @@ describe('PracticeQuizComponent', () => {
     });
 
     it('opens only one review while the selected review is loading', () => {
-        const pendingReview = new Subject<PracticeSessionReviewDTO>();
-        vi.spyOn(practiceQuizService, 'getCurrentSession').mockReturnValue(of(null));
-        vi.spyOn(practiceQuizService, 'getPastSessions').mockReturnValue(of([mockSummary, { ...mockSummary, id: 43 }]));
-        const getReview = vi.spyOn(practiceQuizService, 'getSessionReview').mockReturnValue(pendingReview);
+        const pendingReview = new Subject<PracticeSessionReview>();
+        vi.spyOn(practiceQuizApi, 'getLatestUnfinishedSession').mockReturnValue(of(null));
+        vi.spyOn(practiceQuizApi, 'getPracticeSessions').mockReturnValue(of([mockSummary, { ...mockSummary, id: 43 }]));
+        const getReview = vi.spyOn(practiceQuizApi, 'getPracticeSessionForReview').mockReturnValue(pendingReview);
         fixture.detectChanges();
 
         const reviewButtons = Array.from<HTMLButtonElement>(fixture.nativeElement.querySelectorAll('tbody button'));
@@ -431,9 +433,9 @@ describe('PracticeQuizComponent', () => {
     });
 
     it('should open review of past session and return back to overview', () => {
-        vi.spyOn(practiceQuizService, 'getCurrentSession').mockReturnValue(of(null));
-        vi.spyOn(practiceQuizService, 'getPastSessions').mockReturnValue(of([mockSummary]));
-        vi.spyOn(practiceQuizService, 'getSessionReview').mockReturnValue(of(mockReview));
+        vi.spyOn(practiceQuizApi, 'getLatestUnfinishedSession').mockReturnValue(of(null));
+        vi.spyOn(practiceQuizApi, 'getPracticeSessions').mockReturnValue(of([mockSummary]));
+        vi.spyOn(practiceQuizApi, 'getPracticeSessionForReview').mockReturnValue(of(mockReview));
 
         component.ngOnInit();
         component.openReview(42);
@@ -450,8 +452,8 @@ describe('PracticeQuizComponent', () => {
     });
 
     it('should reset the previous course quiz when the route switches to another course', () => {
-        vi.spyOn(practiceQuizService, 'getCurrentSession').mockImplementation((courseId: number) => of(courseId === 1 ? mockSession : null));
-        const pastSpy = vi.spyOn(practiceQuizService, 'getPastSessions').mockReturnValue(of([]));
+        vi.spyOn(practiceQuizApi, 'getLatestUnfinishedSession').mockImplementation((courseId: number) => of(courseId === 1 ? mockSession : null));
+        const pastSpy = vi.spyOn(practiceQuizApi, 'getPracticeSessions').mockReturnValue(of([]));
 
         component.ngOnInit();
         component.onSelectedAnswerOptionsChange(101, [{ id: 201 } as AnswerOption]);
@@ -468,9 +470,9 @@ describe('PracticeQuizComponent', () => {
     });
 
     it('should resume the session of the selected row instead of the latest one', () => {
-        vi.spyOn(practiceQuizService, 'getCurrentSession').mockReturnValue(of(null));
-        vi.spyOn(practiceQuizService, 'getPastSessions').mockReturnValue(of([mockSummary]));
-        const resumeSpy = vi.spyOn(practiceQuizService, 'resumeSession').mockReturnValue(of(mockSession));
+        vi.spyOn(practiceQuizApi, 'getLatestUnfinishedSession').mockReturnValue(of(null));
+        vi.spyOn(practiceQuizApi, 'getPracticeSessions').mockReturnValue(of([mockSummary]));
+        const resumeSpy = vi.spyOn(practiceQuizApi, 'resumePracticeSession').mockReturnValue(of(mockSession));
 
         component.ngOnInit();
         component.onSelectedAnswerOptionsChange(101, [{ id: 201 } as AnswerOption]);
@@ -488,10 +490,10 @@ describe('PracticeQuizComponent', () => {
     ])('refreshes the overview after an empty resume when course readiness is $courseReady', ({ session, courseReady }) => {
         const unfinished = { ...sessionWithoutQuestions, completed: false };
         const readiness = new Subject<boolean>();
-        vi.spyOn(practiceQuizService, 'getCurrentSession').mockReturnValue(of(null));
-        vi.spyOn(practiceQuizService, 'getPastSessions').mockReturnValue(of([unfinished]));
-        vi.mocked(practiceQuizService.isPracticeReady).mockReturnValueOnce(of(!courseReady)).mockReturnValue(readiness);
-        const resume = vi.spyOn(practiceQuizService, 'resumeSession').mockReturnValue(of(session));
+        vi.spyOn(practiceQuizApi, 'getLatestUnfinishedSession').mockReturnValue(of(null));
+        vi.spyOn(practiceQuizApi, 'getPracticeSessions').mockReturnValue(of([unfinished]));
+        vi.mocked(practiceQuizApi.isPracticeReady).mockReturnValueOnce(of(!courseReady)).mockReturnValue(readiness);
+        const resume = vi.spyOn(practiceQuizApi, 'resumePracticeSession').mockReturnValue(of(session));
         fixture.detectChanges();
 
         fixture.nativeElement.querySelector('tbody button').click();
@@ -510,7 +512,7 @@ describe('PracticeQuizComponent', () => {
     });
 
     it('should label each question navigation button with its number and block cancelling while submitting', () => {
-        vi.spyOn(practiceQuizService, 'getCurrentSession').mockReturnValue(of(mockSession));
+        vi.spyOn(practiceQuizApi, 'getLatestUnfinishedSession').mockReturnValue(of(mockSession));
         fixture.detectChanges();
         component.isSubmitting.set(true);
         fixture.detectChanges();
@@ -527,9 +529,9 @@ describe('PracticeQuizComponent', () => {
     });
 
     it('should clear a failed submission error when returning to the overview', () => {
-        vi.spyOn(practiceQuizService, 'getCurrentSession').mockReturnValue(of(mockSession));
-        vi.spyOn(practiceQuizService, 'getPastSessions').mockReturnValue(of([]));
-        vi.spyOn(practiceQuizService, 'submitSession').mockReturnValue(throwError(() => ({})));
+        vi.spyOn(practiceQuizApi, 'getLatestUnfinishedSession').mockReturnValue(of(mockSession));
+        vi.spyOn(practiceQuizApi, 'getPracticeSessions').mockReturnValue(of([]));
+        vi.spyOn(practiceQuizApi, 'submitPracticeQuiz').mockReturnValue(throwError(() => ({})));
         component.ngOnInit();
         component.submitQuiz();
         expect(component.errorMessage()).not.toBeNull();
@@ -541,11 +543,11 @@ describe('PracticeQuizComponent', () => {
     });
 
     it('should keep the review open while a new quiz from Practice Again is still loading', () => {
-        const pendingStart = new Subject<PracticeSessionDTO>();
-        vi.spyOn(practiceQuizService, 'getCurrentSession').mockReturnValue(of(null));
-        vi.spyOn(practiceQuizService, 'getPastSessions').mockReturnValue(of([mockSummary]));
-        vi.spyOn(practiceQuizService, 'getSessionReview').mockReturnValue(of(mockReview));
-        vi.spyOn(practiceQuizService, 'startSession').mockReturnValue(pendingStart);
+        const pendingStart = new Subject<PracticeSession>();
+        vi.spyOn(practiceQuizApi, 'getLatestUnfinishedSession').mockReturnValue(of(null));
+        vi.spyOn(practiceQuizApi, 'getPracticeSessions').mockReturnValue(of([mockSummary]));
+        vi.spyOn(practiceQuizApi, 'getPracticeSessionForReview').mockReturnValue(of(mockReview));
+        vi.spyOn(practiceQuizApi, 'startPracticeQuiz').mockReturnValue(pendingStart);
         fixture.detectChanges();
         component.openReview(42);
         component.startNewQuiz();
@@ -566,10 +568,10 @@ describe('PracticeQuizComponent', () => {
     });
 
     it('should cancel pending requests of the previous course when the route switches to another course', () => {
-        const pendingStart = new Subject<PracticeSessionDTO>();
-        vi.spyOn(practiceQuizService, 'getCurrentSession').mockReturnValue(of(null));
-        vi.spyOn(practiceQuizService, 'getPastSessions').mockReturnValue(of([]));
-        vi.spyOn(practiceQuizService, 'startSession').mockReturnValue(pendingStart);
+        const pendingStart = new Subject<PracticeSession>();
+        vi.spyOn(practiceQuizApi, 'getLatestUnfinishedSession').mockReturnValue(of(null));
+        vi.spyOn(practiceQuizApi, 'getPracticeSessions').mockReturnValue(of([]));
+        vi.spyOn(practiceQuizApi, 'startPracticeQuiz').mockReturnValue(pendingStart);
 
         component.ngOnInit();
         component.startNewQuiz();
@@ -587,9 +589,9 @@ describe('PracticeQuizComponent', () => {
     });
 
     it('should show the readable server error instead of its translation key when generation fails', () => {
-        vi.spyOn(practiceQuizService, 'getCurrentSession').mockReturnValue(of(null));
-        vi.spyOn(practiceQuizService, 'getPastSessions').mockReturnValue(of([]));
-        vi.spyOn(practiceQuizService, 'startSession').mockReturnValue(
+        vi.spyOn(practiceQuizApi, 'getLatestUnfinishedSession').mockReturnValue(of(null));
+        vi.spyOn(practiceQuizApi, 'getPracticeSessions').mockReturnValue(of([]));
+        vi.spyOn(practiceQuizApi, 'startPracticeQuiz').mockReturnValue(
             throwError(() => ({ error: { title: 'Quiz question pool service is not available', message: 'error.poolNotAvailable' } })),
         );
 
@@ -602,20 +604,20 @@ describe('PracticeQuizComponent', () => {
     });
 
     it('should fall back to a default message when an error has no title', () => {
-        vi.spyOn(practiceQuizService, 'getCurrentSession').mockReturnValue(throwError(() => ({})));
-        vi.spyOn(practiceQuizService, 'getPastSessions').mockReturnValue(throwError(() => ({ error: { message: 'error.http.500' } })));
+        vi.spyOn(practiceQuizApi, 'getLatestUnfinishedSession').mockReturnValue(throwError(() => ({})));
+        vi.spyOn(practiceQuizApi, 'getPracticeSessions').mockReturnValue(throwError(() => ({ error: { message: 'error.http.500' } })));
 
         component.ngOnInit();
         expect(component.pastSessions()).toBeUndefined();
 
         component.setupQuizSession(mockSession);
-        vi.spyOn(practiceQuizService, 'submitSession').mockReturnValue(throwError(() => ({})));
+        vi.spyOn(practiceQuizApi, 'submitPracticeQuiz').mockReturnValue(throwError(() => ({})));
         component.submitQuiz();
         expect(component.isSubmitting()).toBe(false);
         expect(component.state()).toBe('QUIZ');
         expect(component.errorMessage()).toBe('Failed to submit quiz.');
 
-        vi.spyOn(practiceQuizService, 'getSessionReview').mockReturnValue(throwError(() => ({})));
+        vi.spyOn(practiceQuizApi, 'getPracticeSessionForReview').mockReturnValue(throwError(() => ({})));
         component.openReview(42);
         expect(component.isLoading()).toBe(false);
         expect(component.state()).toBe('QUIZ');
@@ -634,5 +636,26 @@ describe('PracticeQuizComponent', () => {
                 .answerOptions?.map((option) => option.id)
                 .sort(),
         ).toEqual([201, 202]);
+    });
+
+    it.each([
+        { action: 'resume', method: 'GET', path: '/resume', act: () => component.resumeSession(42) },
+        { action: 'review', method: 'GET', path: '', act: () => component.openReview(42) },
+        { action: 'submit', method: 'POST', path: '/submit', act: () => component.submitQuiz() },
+    ])('should $action the session of the course on screen', ({ method, path, act }) => {
+        // The course and the session both have a numeric id, so swapped ids would compile.
+        TestBed.resetTestingModule();
+        TestBed.configureTestingModule({
+            imports: [PracticeQuizComponent],
+            providers: [provideHttpClient(), provideHttpClientTesting(), { provide: TranslateService, useClass: MockTranslateService }, { provide: ActivatedRoute, useValue: {} }],
+        });
+        component = TestBed.createComponent(PracticeQuizComponent).componentInstance;
+        component.activeCourseId.set(7);
+        component.setupQuizSession(mockSession);
+
+        act();
+
+        const { request } = TestBed.inject(HttpTestingController).expectOne({ method, url: `/api/atlas/courses/7/smart-quizzes/sessions/42${path}` });
+        expect(request.body).toEqual(method === 'POST' ? { answers: [{ type: 'multiple-choice', quizQuestion: { id: 101 }, selectedOptions: [] }] } : null);
     });
 });

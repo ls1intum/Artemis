@@ -44,7 +44,8 @@ import {
     plagiarismPost,
 } from 'test/helpers/sample/communication-sample-data';
 import { ITEMS_PER_PAGE } from 'app/foundation/constants/pagination.constants';
-import { ChannelDTO, ChannelSubType } from 'app/communication/shared/entities/conversation/channel.model';
+import { ChannelDTO } from 'app/communication/shared/entities/conversation/channel.model';
+import { ChannelSubType } from 'app/openapi/model/channel-sub-type';
 import { Conversation, ConversationDTO, ConversationType } from 'app/communication/shared/entities/conversation/conversation.model';
 import { HttpHeaders, HttpResponse, provideHttpClient } from '@angular/common/http';
 import { ConversationService } from 'app/communication/conversations/service/conversation.service';
@@ -1372,16 +1373,16 @@ describe('CommunicationService', () => {
         const channelDTO = new ChannelDTO();
         channelDTO.subTypeReferenceId = 1;
 
-        channelDTO.subType = ChannelSubType.EXERCISE;
+        channelDTO.subType = ChannelSubType.Exercise;
         const exerciseRouterLink = communicationService.getLinkForChannelSubType(channelDTO);
 
-        channelDTO.subType = ChannelSubType.LECTURE;
+        channelDTO.subType = ChannelSubType.Lecture;
         const lectureRouterLink = communicationService.getLinkForChannelSubType(channelDTO);
 
-        channelDTO.subType = ChannelSubType.EXAM;
+        channelDTO.subType = ChannelSubType.Exam;
         const examRouterLink = communicationService.getLinkForChannelSubType(channelDTO);
 
-        channelDTO.subType = ChannelSubType.GENERAL;
+        channelDTO.subType = ChannelSubType.General;
         const generalRouterLink = communicationService.getLinkForChannelSubType(channelDTO);
 
         expect(exerciseRouterLink).toBe(`/courses/${communicationCourse.id}/exercises/1`);
@@ -1393,7 +1394,7 @@ describe('CommunicationService', () => {
     it('should link a general channel without a subtype reference to the Iris page', () => {
         communicationService.setCourse(course);
         const channelDTO = new ChannelDTO();
-        channelDTO.subType = ChannelSubType.GENERAL;
+        channelDTO.subType = ChannelSubType.General;
 
         expect(communicationService.getLinkForChannelSubType(channelDTO)).toBe(`/courses/${communicationCourse.id}/iris`);
         expect(communicationService.getLinkForGeneral()).toBe(`/courses/${communicationCourse.id}/iris`);

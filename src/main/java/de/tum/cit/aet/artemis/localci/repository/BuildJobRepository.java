@@ -55,9 +55,9 @@ public interface BuildJobRepository extends ArtemisJpaRepository<BuildJob, Long>
     /** The job itself has no eager associations. Project only the fields displayed for its optional result. */
     record FinishedJobRow(BuildJob job, Long resultId, ZonedDateTime completionDate, Boolean successful, Double score, Boolean rated, AssessmentType assessmentType,
             Integer testCaseCount, Integer passedTestCaseCount, Integer codeIssueCount, Long submissionId, Boolean submitted, SubmissionType submissionType,
-            Boolean exampleSubmission, ZonedDateTime submissionDate, String commitHash, Boolean buildFailed, Long participationId, Boolean testRun, String participationType,
-            InitializationState state, Long exerciseId, AssessmentType exerciseAssessmentType, ZonedDateTime dueDate, ZonedDateTime assessmentDueDate, Double maxPoints,
-            Long courseId, Integer accuracyOfScores) {
+            ZonedDateTime submissionDate, String commitHash, Boolean buildFailed, Long participationId, Boolean testRun, String participationType, InitializationState state,
+            Long exerciseId, AssessmentType exerciseAssessmentType, ZonedDateTime dueDate, ZonedDateTime assessmentDueDate, Double maxPoints, Long courseId,
+            Integer accuracyOfScores) {
     }
 
     /**
@@ -68,7 +68,7 @@ public interface BuildJobRepository extends ArtemisJpaRepository<BuildJob, Long>
      */
     @Query("""
             SELECT job, r.id, r.completionDate, r.successful, r.score, r.rated, r.assessmentType, r.testCaseCount, r.passedTestCaseCount, r.codeIssueCount,
-                s.id, s.submitted, s.type, s.exampleSubmission, s.submissionDate, s.commitHash, s.buildFailed,
+                s.id, s.submitted, s.type, s.submissionDate, s.commitHash, s.buildFailed,
                 p.id, p.testRun, CASE TYPE(p) WHEN TemplateProgrammingExerciseParticipation THEN 'template'
                     WHEN SolutionProgrammingExerciseParticipation THEN 'solution' ELSE 'programming' END, p.initializationState,
                 e.id, e.assessmentType, e.dueDate, e.assessmentDueDate, e.maxPoints, c.id, c.accuracyOfScores

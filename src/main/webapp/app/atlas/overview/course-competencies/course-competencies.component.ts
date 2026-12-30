@@ -17,7 +17,7 @@ import { CompetencyCardComponent } from 'app/atlas/overview/competency-card/comp
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
-import { ScienceEventType } from 'app/foundation/science/science.model';
+import { ScienceEventType } from 'app/openapi/model/science-event-type';
 import { ScienceService } from 'app/foundation/science/science.service';
 
 @Component({
@@ -52,7 +52,7 @@ export class CourseCompetenciesComponent implements OnInit, OnDestroy {
         const courseIdParams$ = this.activatedRoute.parent?.parent?.params;
         if (courseIdParams$) {
             this.parentParamSubscription = courseIdParams$.subscribe((params) => {
-                this.scienceService.logEvent(ScienceEventType.COMPETENCY__OPEN_OVERVIEW, Number(params.courseId), Number(params.courseId));
+                this.scienceService.logEvent(ScienceEventType.CompetencyOpenOverview, Number(params.courseId), Number(params.courseId));
             });
         }
 

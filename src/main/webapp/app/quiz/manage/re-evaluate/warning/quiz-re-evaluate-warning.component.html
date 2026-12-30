@@ -73,7 +73,9 @@
                     </ul>
                 </li>
             }
-            @if (!(questionElementInvalid() || questionElementDeleted() || questionCorrectness() || questionInvalid() || questionDeleted() || scoringChanged())) {
+            @if (!changesKnown()) {
+                <li class="pt-1" data-testid="changes-loading"><fa-icon [icon]="faSpinner" animation="spin" />&nbsp;<span jhiTranslate="loading"></span></li>
+            } @else if (!(questionElementInvalid() || questionElementDeleted() || questionCorrectness() || questionInvalid() || questionDeleted() || scoringChanged())) {
                 <li class="pt-1">
                     <span jhiTranslate="artemisApp.quizExercise.re-evaluate.warning.no_changes"></span>
                 </li>
@@ -105,7 +107,7 @@
                 </button>
             }
             @if (!successful() && !failed()) {
-                <button [disabled]="busy()" type="submit" (click)="confirmChange()" tumAetUiButton size="small" severity="primary">
+                <button [disabled]="busy() || !changesKnown()" type="submit" (click)="confirmChange()" tumAetUiButton size="small" severity="primary">
                     <fa-icon [icon]="faCheckCircle" />&nbsp;<span jhiTranslate="artemisApp.quizExercise.re-evaluate.warning.confirm"></span>
                 </button>
             }

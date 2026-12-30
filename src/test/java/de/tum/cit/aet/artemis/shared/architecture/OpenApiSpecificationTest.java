@@ -41,11 +41,11 @@ class OpenApiSpecificationTest {
     }
 
     /**
-     * Only the three standardized competency reads, the competencies and prerequisites of a course, the learning paths, and the course competencies use the generated client, so
-     * {@code springdoc.paths-to-match} in {@code gradle/openapi.gradle} keeps every other Atlas operation out of the application specification.
+     * Every Atlas endpoint is part of the application specification. The endpoints of the agent and the orchestrator exist only with a language model, so they disappear if
+     * {@code gradle/openapi.gradle} no longer enables it.
      */
     @Test
-    void applicationSpecificationExposesExactlyTheMigratedAtlasOperations() {
+    void applicationSpecificationExposesExactlyTheAtlasOperations() {
         assertThat(operationsWithPrefix("/api/atlas/")).containsExactlyInAnyOrder("get /api/atlas/standardized-competencies/{competencyId}",
                 "get /api/atlas/standardized-competencies/for-tree-view", "get /api/atlas/standardized-competencies/sources", "get /api/atlas/courses/{courseId}/prerequisites",
                 "put /api/atlas/courses/{courseId}/prerequisites", "post /api/atlas/courses/{courseId}/prerequisites", "get /api/atlas/courses/{courseId}/competencies",
@@ -74,7 +74,22 @@ class OpenApiSpecificationTest {
                 "post /api/atlas/courses/{courseId}/course-competencies/relations", "delete /api/atlas/courses/{courseId}/course-competencies/relations/{relationId}",
                 "patch /api/atlas/courses/{courseId}/course-competencies/relations/{relationId}",
                 "post /api/atlas/courses/{courseId}/course-competencies/generate-from-description", "get /api/atlas/exercises/{exerciseId}/contributions",
-                "get /api/atlas/lecture-units/{lectureUnitId}/contributions");
+                "get /api/atlas/lecture-units/{lectureUnitId}/contributions", "get /api/atlas/courses/{courseId}/smart-quizzes/ready",
+                "post /api/atlas/courses/{courseId}/smart-quizzes/start", "post /api/atlas/courses/{courseId}/smart-quizzes/sessions/{sessionId}/submit",
+                "get /api/atlas/courses/{courseId}/smart-quizzes/sessions", "get /api/atlas/courses/{courseId}/smart-quizzes/sessions/{sessionId}",
+                "get /api/atlas/courses/{courseId}/smart-quizzes/sessions/{sessionId}/resume", "get /api/atlas/courses/{courseId}/smart-quizzes/current",
+                "get /api/atlas/learner-profile", "put /api/atlas/learner-profile", "get /api/atlas/course-learner-profiles",
+                "put /api/atlas/course-learner-profiles/{courseLearnerProfileId}", "put /api/atlas/science", "get /api/atlas/science/consents",
+                "get /api/atlas/science/courses/{courseId}/consent", "put /api/atlas/science/courses/{courseId}/consent", "delete /api/atlas/science/courses/{courseId}/data",
+                "get /api/atlas/admin/science/courses", "put /api/atlas/admin/science/courses/{courseId}", "delete /api/atlas/admin/science/courses/{courseId}",
+                "get /api/atlas/admin/science/selectable-courses", "post /api/atlas/admin/science/exports", "get /api/atlas/admin/science/export-audits",
+                "post /api/atlas/admin/standardized-competencies", "put /api/atlas/admin/standardized-competencies/{competencyId}",
+                "delete /api/atlas/admin/standardized-competencies/{competencyId}", "post /api/atlas/admin/standardized-competencies/knowledge-areas",
+                "put /api/atlas/admin/standardized-competencies/knowledge-areas/{knowledgeAreaId}",
+                "delete /api/atlas/admin/standardized-competencies/knowledge-areas/{knowledgeAreaId}", "put /api/atlas/admin/standardized-competencies/import",
+                "get /api/atlas/admin/standardized-competencies/export", "get /api/atlas/orchestrator/defaults", "post /api/atlas/orchestrator/exercises/{exerciseId}/run",
+                "post /api/atlas/orchestrator/lecture-units/{lectureUnitId}/run", "post /api/atlas/agent/courses/{courseId}/chat",
+                "get /api/atlas/agent/courses/{courseId}/chat/history");
     }
 
     /**
@@ -125,6 +140,34 @@ class OpenApiSpecificationTest {
                 "put /api/fileupload/file-upload-submissions/{submissionId}/assessment-after-complaint",
                 "put /api/fileupload/file-upload-submissions/{submissionId}/cancel-assessment",
                 "delete /api/fileupload/participations/{participationId}/file-upload-submissions/{submissionId}/results/{resultId}");
+    }
+
+    /**
+     * The whole {@code communication.web} package is scanned, but {@code gradle/openapi.gradle} matches only the paths of the course FAQs, the channels and
+     * the group chats.
+     */
+    @Test
+    void applicationSpecificationExposesExactlyTheOperationsOfFaqsChannelsAndGroupChats() {
+        assertThat(operationsWithPrefix("/api/communication/")).containsExactlyInAnyOrder("post /api/communication/courses/{courseId}/faqs",
+                "get /api/communication/courses/{courseId}/faqs", "get /api/communication/courses/{courseId}/faqs/for-management",
+                "get /api/communication/courses/{courseId}/faqs/for-import", "post /api/communication/courses/{courseId}/faqs/import",
+                "get /api/communication/courses/{courseId}/faqs/{faqId}", "put /api/communication/courses/{courseId}/faqs/{faqId}",
+                "delete /api/communication/courses/{courseId}/faqs/{faqId}", "get /api/communication/courses/{courseId}/faqs/{faqId}/for-management",
+                "get /api/communication/courses/{courseId}/faq-state/{faqState}", "get /api/communication/courses/{courseId}/faq-categories",
+                "get /api/communication/courses/{courseId}/faq-categories/for-management", "get /api/communication/courses/{courseId}/faq-categories/{faqState}",
+                "get /api/communication/courses/{courseId}/channels/overview", "get /api/communication/courses/{courseId}/channels/overview/for-staff",
+                "get /api/communication/courses/{courseId}/channels/overview/for-instructor", "get /api/communication/courses/{courseId}/channels/public-overview",
+                "get /api/communication/courses/{courseId}/exercises/{exerciseId}/channel", "get /api/communication/courses/{courseId}/lectures/{lectureId}/channel",
+                "post /api/communication/courses/{courseId}/channels", "put /api/communication/courses/{courseId}/channels/{channelId}",
+                "delete /api/communication/courses/{courseId}/channels/{channelId}", "post /api/communication/courses/{courseId}/channels/{channelId}/archive",
+                "post /api/communication/courses/{courseId}/channels/{channelId}/unarchive",
+                "post /api/communication/courses/{courseId}/channels/{channelId}/grant-channel-moderator",
+                "post /api/communication/courses/{courseId}/channels/{channelId}/revoke-channel-moderator",
+                "post /api/communication/courses/{courseId}/channels/{channelId}/register", "post /api/communication/courses/{courseId}/channels/{channelId}/deregister",
+                "post /api/communication/courses/{courseId}/channels/{channelId}/toggle-privacy", "post /api/communication/courses/{courseId}/channels/mark-as-read",
+                "post /api/communication/courses/{courseId}/exercises/{exerciseId}/feedback-channel", "post /api/communication/courses/{courseId}/group-chats",
+                "put /api/communication/courses/{courseId}/group-chats/{groupChatId}", "post /api/communication/courses/{courseId}/group-chats/{groupChatId}/register",
+                "post /api/communication/courses/{courseId}/group-chats/{groupChatId}/deregister");
     }
 
     /**

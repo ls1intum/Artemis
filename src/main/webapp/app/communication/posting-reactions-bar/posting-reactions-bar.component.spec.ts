@@ -857,7 +857,7 @@ describe('PostingReactionsBarComponent', () => {
         const conversations = TestBed.inject(CourseConversationsService);
         const directSpy = vi.fn().mockReturnValue(of(new HttpResponse({ body: destination })));
         conversations.createDirectConversation = directSpy;
-        const groupSpy = vi.fn().mockReturnValue(of(new HttpResponse({ body: destination })));
+        const groupSpy = vi.fn().mockReturnValue(of(destination));
         conversations.createGroupConversation = groupSpy;
         createForwardedMessagesSpy.mockReturnValue(of([]));
         fixture.componentRef.setInput('course', { id: 1 });

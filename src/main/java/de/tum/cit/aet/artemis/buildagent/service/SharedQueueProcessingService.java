@@ -617,6 +617,8 @@ public class SharedQueueProcessingService {
 
             // Add the build job back to the queue
             if (buildJob != null) {
+                // Release the slot first, because the data store can fail below
+                localProcessingJobs.decrementAndGet();
                 boolean removed = distributedDataAccessService.removeProcessingAttempt(buildJob);
                 if (!removed) {
                     log.debug("Rejected attempt for job {} was already removed or replaced.", buildJob.id());
@@ -632,7 +634,6 @@ public class SharedQueueProcessingService {
                     log.info("Adding build job {} back to the queue with retry count {}", buildJob, buildJob.retryCount());
                     distributedDataAccessService.getDistributedBuildJobQueue().add(buildJob);
                 }
-                localProcessingJobs.decrementAndGet();
             }
 
             buildAgentInformationService.updateLocalBuildAgentInformation(isPaused::get);
@@ -778,10 +779,7 @@ public class SharedQueueProcessingService {
                 buildLogsMap.removeBuildLogs(buildJob.id());
 
                 ResultQueueItem resultQueueItem = new ResultQueueItem(buildResult, finishedJob, buildLogs, null);
-                enqueueBuildResult(resultQueueItem);
-                // This is the single point where localProcessingJobs is decremented for successful jobs.
-                // Other code (e.g., stale job cleanup) must NOT decrement the counter directly.
-                removeProcessingJob(buildJob);
+                publishResultAndReleaseSlot(resultQueueItem, buildJob);
 
                 buildAgentInformationService.updateLocalBuildAgentInformationWithRecentJob(finishedJob, isPaused::get, false, consecutiveBuildJobFailures.get());
 
@@ -846,10 +844,7 @@ public class SharedQueueProcessingService {
                         buildLogs, false);
 
                 ResultQueueItem resultQueueItem = new ResultQueueItem(failedResult, finishedBuildJob, buildLogs, ResultQueueExceptionNormalizer.normalize(ex));
-                enqueueBuildResult(resultQueueItem);
-                // This is the single point where localProcessingJobs is decremented for failed/cancelled jobs.
-                // Other code (e.g., stale job cleanup) must NOT decrement the counter directly.
-                removeProcessingJob(buildJob);
+                publishResultAndReleaseSlot(resultQueueItem, buildJob);
 
                 buildAgentInformationService.updateLocalBuildAgentInformationWithRecentJob(finishedBuildJob, isPaused::get, false, consecutiveBuildJobFailures.get());
 
@@ -960,7 +955,10 @@ public class SharedQueueProcessingService {
     }
 
     /**
-     * Removes a processing job from the distributed map and decrements the local job counter.
+     * Publishes the result of a finished build job, removes the job from the distributed map and decrements the local job counter.
+     * <p>
+     * The counter is decremented even if the data store fails. Otherwise the slot would stay occupied until the agent restarts,
+     * and an agent with a single slot would never build again. The core retries a job whose result was lost.
      * <p>
      * <b>Counter Management Contract:</b> This method is the single point of responsibility for
      * decrementing {@code localProcessingJobs} when a build job completes (successfully, with error,
@@ -978,11 +976,17 @@ public class SharedQueueProcessingService {
      * The distributed map removal is idempotent - if the job was already removed by another code path,
      * the remove operation simply returns null.
      *
-     * @param buildJob the build job to remove
+     * @param resultQueueItem the build result to enqueue
+     * @param buildJob        the build job to remove
      */
-    private void removeProcessingJob(BuildJobQueueItem buildJob) {
-        distributedDataAccessService.removeProcessingAttempt(buildJob);
-        localProcessingJobs.decrementAndGet();
+    private void publishResultAndReleaseSlot(ResultQueueItem resultQueueItem, BuildJobQueueItem buildJob) {
+        try {
+            enqueueBuildResult(resultQueueItem);
+            distributedDataAccessService.removeProcessingAttempt(buildJob);
+        }
+        finally {
+            localProcessingJobs.decrementAndGet();
+        }
     }
 
     /**

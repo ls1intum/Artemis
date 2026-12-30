@@ -54,7 +54,7 @@ describe('AgentChatService', () => {
     describe('sendMessage', () => {
         const courseId = 123;
         const message = 'Test message';
-        const expectedUrl = `api/atlas/agent/courses/${courseId}/chat`;
+        const expectedUrl = `/api/atlas/agent/courses/${courseId}/chat`;
         const expectedRequestBody = {
             message,
         };
@@ -125,7 +125,7 @@ describe('AgentChatService', () => {
             const message = 'Test message';
 
             it('should handle timeout after 30 seconds', () => {
-                const expectedUrl = `api/atlas/agent/courses/${courseId}/chat`;
+                const expectedUrl = `/api/atlas/agent/courses/${courseId}/chat`;
                 let result: any;
 
                 vi.useFakeTimers();
@@ -160,7 +160,7 @@ describe('AgentChatService', () => {
 
             it('should make POST request to correct URL', () => {
                 accountService.userIdentity.set({ id: 42, login: 'testuser' } as User);
-                const expectedUrl = `api/atlas/agent/courses/${courseId}/chat`;
+                const expectedUrl = `/api/atlas/agent/courses/${courseId}/chat`;
 
                 service.sendMessage(message, courseId).subscribe();
 
@@ -178,7 +178,7 @@ describe('AgentChatService', () => {
 
                 service.sendMessage(message, courseId).subscribe();
 
-                const req = httpMock.expectOne(`api/atlas/agent/courses/${courseId}/chat`);
+                const req = httpMock.expectOne(`/api/atlas/agent/courses/${courseId}/chat`);
 
                 expect(req.request.body).toEqual({
                     message: 'Test message',
@@ -207,7 +207,7 @@ describe('AgentChatService', () => {
                     },
                 });
 
-                const req = httpMock.expectOne(`api/atlas/agent/courses/${courseId}/chat`);
+                const req = httpMock.expectOne(`/api/atlas/agent/courses/${courseId}/chat`);
                 req.error(new ProgressEvent('error'));
 
                 expect(result).toBeDefined();
@@ -226,7 +226,7 @@ describe('AgentChatService', () => {
                     },
                 });
 
-                const req = httpMock.expectOne(`api/atlas/agent/courses/${courseId}/chat`);
+                const req = httpMock.expectOne(`/api/atlas/agent/courses/${courseId}/chat`);
                 req.error(new ProgressEvent('error'));
 
                 const afterTime = new Date().toISOString();
@@ -246,7 +246,7 @@ describe('AgentChatService', () => {
                     },
                 });
 
-                const req = httpMock.expectOne(`api/atlas/agent/courses/${courseId}/chat`);
+                const req = httpMock.expectOne(`/api/atlas/agent/courses/${courseId}/chat`);
                 req.flush({ error: 'Invalid request' }, { status: 400, statusText: 'Bad Request' });
 
                 expect(result.message).toBe('Bad request error');
@@ -262,7 +262,7 @@ describe('AgentChatService', () => {
                     },
                 });
 
-                const req = httpMock.expectOne(`api/atlas/agent/courses/${courseId}/chat`);
+                const req = httpMock.expectOne(`/api/atlas/agent/courses/${courseId}/chat`);
                 req.flush({ error: 'Forbidden' }, { status: 403, statusText: 'Forbidden' });
 
                 expect(result.message).toBe('Access denied');
@@ -278,7 +278,7 @@ describe('AgentChatService', () => {
                     },
                 });
 
-                const req = httpMock.expectOne(`api/atlas/agent/courses/${courseId}/chat`);
+                const req = httpMock.expectOne(`/api/atlas/agent/courses/${courseId}/chat`);
                 req.flush({ error: 'Not found' }, { status: 404, statusText: 'Not Found' });
 
                 expect(result.message).toBe('Resource not found');
@@ -294,7 +294,7 @@ describe('AgentChatService', () => {
                     },
                 });
 
-                const req = httpMock.expectOne(`api/atlas/agent/courses/${courseId}/chat`);
+                const req = httpMock.expectOne(`/api/atlas/agent/courses/${courseId}/chat`);
                 req.flush({ error: 'Service unavailable' }, { status: 503, statusText: 'Service Unavailable' });
 
                 expect(result.message).toBe('Service unavailable');
@@ -317,7 +317,7 @@ describe('AgentChatService', () => {
                     result = response;
                 });
 
-                const req = httpMock.expectOne(`api/atlas/agent/courses/${courseId}/chat`);
+                const req = httpMock.expectOne(`/api/atlas/agent/courses/${courseId}/chat`);
                 req.flush(mockResponse);
 
                 expect(result).toEqual(mockResponse);
@@ -333,7 +333,7 @@ describe('AgentChatService', () => {
 
                 service.sendMessage(message, courseId).subscribe();
 
-                const req = httpMock.expectOne(`api/atlas/agent/courses/${courseId}/chat`);
+                const req = httpMock.expectOne(`/api/atlas/agent/courses/${courseId}/chat`);
                 req.error(new ProgressEvent('Error'));
 
                 expect(mockTranslateService.instant).toHaveBeenCalledOnce();
@@ -349,7 +349,7 @@ describe('AgentChatService', () => {
                     result = response;
                 });
 
-                const req = httpMock.expectOne('api/atlas/agent/courses/123/chat');
+                const req = httpMock.expectOne('/api/atlas/agent/courses/123/chat');
                 req.error(new ProgressEvent('Error'));
 
                 expect(result.message).toBe(translatedError);
@@ -359,7 +359,7 @@ describe('AgentChatService', () => {
 
     describe('getConversationHistory', () => {
         const courseId = 123;
-        const expectedUrl = `api/atlas/agent/courses/${courseId}/chat/history`;
+        const expectedUrl = `/api/atlas/agent/courses/${courseId}/chat/history`;
 
         it('should fetch conversation history successfully', () => {
             const mockHistory = [
@@ -430,7 +430,7 @@ describe('AgentChatService', () => {
 
         it('should make GET request to correct URL with different courseId', () => {
             const differentCourseId = 456;
-            const differentUrl = `api/atlas/agent/courses/${differentCourseId}/chat/history`;
+            const differentUrl = `/api/atlas/agent/courses/${differentCourseId}/chat/history`;
 
             service.getConversationHistory(differentCourseId).subscribe();
 
