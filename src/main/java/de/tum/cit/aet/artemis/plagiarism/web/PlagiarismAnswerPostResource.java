@@ -27,6 +27,9 @@ import de.tum.cit.aet.artemis.plagiarism.config.PlagiarismEnabled;
 import de.tum.cit.aet.artemis.plagiarism.dto.PlagiarismAnswerPostCreateRequestDTO;
 import de.tum.cit.aet.artemis.plagiarism.dto.PlagiarismAnswerPostUpdateRequestDTO;
 import de.tum.cit.aet.artemis.plagiarism.service.PlagiarismAnswerPostService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 
 /**
  * REST controller for managing AnswerPost.
@@ -55,6 +58,12 @@ public class PlagiarismAnswerPostResource {
      *         cycle-free DTO, or with status 400 (Bad Request) if the checks on user, course or
      *         associated post validity fail
      */
+    @Operation(summary = "Answer the post of a plagiarism case")
+    @ApiResponse(responseCode = "201", description = "The created answer")
+    @ApiResponse(responseCode = "400", description = "The request names no post, the post does not belong to a plagiarism case, or a mention does not match a user.", content = @Content)
+    @ApiResponse(responseCode = "403", description = "The caller is not a member of the course, or is a tutor or editor who may not read the plagiarism case.", content = @Content)
+    @ApiResponse(responseCode = "404", description = "The course or the post does not exist, or a student may not read the plagiarism case.", content = @Content)
+    @ApiResponse(responseCode = "409", description = "The plagiarism case belongs to another course.", content = @Content)
     @PostMapping("courses/{courseId}/answer-posts")
     @EnforceAtLeastStudent
     public ResponseEntity<AnswerPostResponseDTO> createAnswerPost(@PathVariable Long courseId, @Valid @RequestBody PlagiarismAnswerPostCreateRequestDTO request)
@@ -76,6 +85,12 @@ public class PlagiarismAnswerPostResource {
      *         DTO, or with status 400 (Bad Request) if the checks on user, course or associated post
      *         validity fail
      */
+    @Operation(summary = "Edit an answer or mark it as resolving", description = "Only the author may change the text. The author of the post and instructors may mark an answer as resolving.")
+    @ApiResponse(responseCode = "200", description = "The updated answer")
+    @ApiResponse(responseCode = "400", description = "The post does not belong to a plagiarism case, or a mention does not match a user.", content = @Content)
+    @ApiResponse(responseCode = "403", description = "The caller may not change this answer.", content = @Content)
+    @ApiResponse(responseCode = "404", description = "The course or the answer does not exist, or a student may not read the plagiarism case.", content = @Content)
+    @ApiResponse(responseCode = "409", description = "The plagiarism case belongs to another course.", content = @Content)
     @PutMapping("courses/{courseId}/answer-posts/{answerPostId}")
     @EnforceAtLeastStudent
     public ResponseEntity<AnswerPostResponseDTO> updateAnswerPost(@PathVariable Long courseId, @PathVariable Long answerPostId,
@@ -95,6 +110,12 @@ public class PlagiarismAnswerPostResource {
      * @return ResponseEntity with status 200 (OK),
      *         or 400 (Bad Request) if the checks on user or course validity fail
      */
+    @Operation(summary = "Delete an answer")
+    @ApiResponse(responseCode = "200", description = "The response has no body.", content = @Content)
+    @ApiResponse(responseCode = "400", description = "The post does not belong to a plagiarism case.", content = @Content)
+    @ApiResponse(responseCode = "403", description = "The caller did not write this answer.", content = @Content)
+    @ApiResponse(responseCode = "404", description = "The course or the answer does not exist, or a student may not read the plagiarism case.", content = @Content)
+    @ApiResponse(responseCode = "409", description = "The plagiarism case belongs to another course.", content = @Content)
     @DeleteMapping("courses/{courseId}/answer-posts/{answerPostId}")
     @EnforceAtLeastStudent
     public ResponseEntity<Void> deleteAnswerPost(@PathVariable Long courseId, @PathVariable Long answerPostId) {

@@ -8,6 +8,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 
 import de.tum.cit.aet.artemis.account.dto.UserNameRefDTO;
 import de.tum.cit.aet.artemis.communication.domain.Reaction;
+import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
  * Cycle-free projection of {@link Reaction} for use in REST and websocket responses.
@@ -26,7 +27,8 @@ import de.tum.cit.aet.artemis.communication.domain.Reaction;
  * @param creationDate when the reaction was created
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
-public record ReactionResponseDTO(Long id, @Nullable UserNameRefDTO user, String emojiId, @Nullable ZonedDateTime creationDate) {
+public record ReactionResponseDTO(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) Long id, @Nullable UserNameRefDTO user,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String emojiId, @Nullable ZonedDateTime creationDate) {
 
     /**
      * Build a {@link ReactionResponseDTO} from a {@link Reaction} entity.

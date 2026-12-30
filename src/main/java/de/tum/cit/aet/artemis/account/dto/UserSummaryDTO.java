@@ -6,6 +6,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
 import de.tum.cit.aet.artemis.account.domain.User;
+import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
  * Lightweight, cycle-free projection of {@link User} intended for embedding inside REST response DTOs.
@@ -28,7 +29,8 @@ import de.tum.cit.aet.artemis.account.domain.User;
  * @param bot      whether the user is the Iris bot account; serialized as {@code "bot"} to match the wire shape of {@code User.isBot()}
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
-public record UserSummaryDTO(Long id, @Nullable String name, @Nullable String imageUrl, @JsonProperty("bot") boolean bot) {
+public record UserSummaryDTO(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) Long id, @Nullable String name, @Nullable String imageUrl,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @JsonProperty("bot") boolean bot) {
 
     /**
      * Build a {@link UserSummaryDTO} from a {@link User} entity. Returns {@code null} if the

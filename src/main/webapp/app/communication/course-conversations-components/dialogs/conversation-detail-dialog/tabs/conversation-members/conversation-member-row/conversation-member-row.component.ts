@@ -22,7 +22,7 @@ import { TranslateService } from '@ngx-translate/core';
 import { GenericConfirmationDialogComponent } from 'app/communication/course-conversations-components/generic-confirmation-dialog/generic-confirmation-dialog.component';
 import { onError } from 'app/foundation/util/global.utils';
 import { AlertService } from 'app/foundation/service/alert.service';
-import { HttpErrorResponse, HttpResponse } from '@angular/common/http';
+import { HttpErrorResponse } from '@angular/common/http';
 import { getAsGroupChatDTO, isGroupChatDTO } from 'app/communication/shared/entities/conversation/group-chat.model';
 import { filter } from 'rxjs/operators';
 import { ProfilePictureComponent } from 'app/shared-ui/profile-picture/profile-picture.component';
@@ -30,6 +30,7 @@ import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { ChannelService } from 'app/communication/conversations/service/channel.service';
+import { ChannelApi } from 'app/openapi/api/channel-api';
 import { GroupChatService } from 'app/communication/conversations/service/group-chat.service';
 import { canGrantChannelModeratorRole, canRemoveUsersFromConversation, canRevokeChannelModeratorRole } from 'app/communication/conversations/conversation-permissions.utils';
 import { addPublicFilePrefix } from 'app/app.constants';
@@ -58,6 +59,7 @@ export class ConversationMemberRowComponent implements OnInit, OnDestroy {
     private accountService = inject(AccountService);
     private dialogService = inject(TumAetUiDialogService);
     private translateService = inject(TranslateService);
+    private channelApi = inject(ChannelApi);
     private channelService = inject(ChannelService);
     private groupChatService = inject(GroupChatService);
     private alertService = inject(AlertService);
@@ -171,8 +173,8 @@ export class ConversationMemberRowComponent implements OnInit, OnDestroy {
                 throw new Error('Required parameters are missing');
             }
             return grant
-                ? this.channelService.grantChannelModeratorRole(courseId, channelId, [memberLogin])
-                : this.channelService.revokeChannelModeratorRole(courseId, channelId, [memberLogin]);
+                ? this.channelApi.grantChannelModeratorRole(courseId, channelId, [memberLogin])
+                : this.channelApi.revokeChannelModeratorRole(courseId, channelId, [memberLogin]);
         };
         this.openConfirmationDialog(translationKeys, translationParams, confirmedCallback);
     }
@@ -244,7 +246,7 @@ export class ConversationMemberRowComponent implements OnInit, OnDestroy {
     private openConfirmationDialog(
         translationKeys: { titleKey: string; questionKey: string; descriptionKey: string; confirmButtonKey: string },
         translationParams: { [key: string]: string },
-        confirmedCallback: () => Observable<HttpResponse<void>>,
+        confirmedCallback: () => Observable<void>,
     ) {
         const ref = this.dialogService.open(
             GenericConfirmationDialogComponent,

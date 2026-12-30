@@ -3,7 +3,8 @@ import { Component, signal } from '@angular/core';
 import { TranslateService } from '@ngx-translate/core';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 import { OrchestrationResultDialogComponent } from 'app/atlas/shared/orchestration-result-dialog/orchestration-result-dialog.component';
-import { AppliedActionDTO, AppliedActionType } from 'app/atlas/shared/dto/competency-orchestration-dto';
+import { AppliedAction } from 'app/openapi/model/applied-action';
+import { AppliedActionType } from 'app/openapi/model/applied-action-type';
 
 @Component({
     standalone: true,
@@ -14,7 +15,7 @@ import { AppliedActionDTO, AppliedActionType } from 'app/atlas/shared/dto/compet
 class HostComponent {
     visible = signal(true);
     msg = signal('');
-    actions = signal<AppliedActionDTO[]>([]);
+    actions = signal<AppliedAction[]>([]);
 }
 
 describe('OrchestrationResultDialogComponent', () => {
