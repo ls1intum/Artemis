@@ -277,6 +277,15 @@ public interface BuildJobRepository extends ArtemisJpaRepository<BuildJob, Long>
     Optional<BuildJob> findFirstByParticipationIdAndBuildSubmissionDateAfterOrderByBuildSubmissionDateAscIdAsc(long participationId, ZonedDateTime submittedAfter);
 
     /**
+     * Finds the latest three jobs of a participation, newest first.
+     *
+     * @param participationId the id of the participation
+     * @param buildStatuses   the statuses to leave out
+     * @return up to three jobs
+     */
+    List<BuildJob> findTop3ByParticipationIdAndBuildStatusNotInOrderByBuildSubmissionDateDescIdDesc(long participationId, Collection<BuildStatus> buildStatuses);
+
+    /**
      * Finds the jobs of a build group, one per container of a multi-container build.
      *
      * @param buildGroupId the id of the build group
