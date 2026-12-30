@@ -38,13 +38,12 @@ import de.tum.cit.aet.artemis.programming.dto.ProgrammingSubmissionIdAndSubmissi
 @Repository
 public interface ProgrammingSubmissionRepository extends ArtemisJpaRepository<ProgrammingSubmission, Long> {
 
-    record BuildStatus(Long id, Boolean submitted, SubmissionType type, Boolean exampleSubmission, ZonedDateTime submissionDate, String commitHash, boolean buildFailed,
-            boolean pending) {
+    record BuildStatus(Long id, Boolean submitted, SubmissionType type, ZonedDateTime submissionDate, String commitHash, boolean buildFailed, boolean pending) {
     }
 
     // Decide whether the latest submission is pending, never return an older unfinished build.
     @Query("""
-            SELECT s.id, COALESCE(s.submitted, FALSE), s.type, s.exampleSubmission, s.submissionDate, s.commitHash, s.buildFailed,
+            SELECT s.id, COALESCE(s.submitted, FALSE), s.type, s.submissionDate, s.commitHash, s.buildFailed,
                 (r.id IS NULL OR (r.assessmentType IS NOT NULL AND r.assessmentType = AUTOMATIC AND r.completionDate IS NULL))
             FROM ProgrammingSubmission s
                 JOIN s.participation p
@@ -160,8 +159,7 @@ public interface ProgrammingSubmissionRepository extends ArtemisJpaRepository<Pr
     @Query("""
             SELECT new de.tum.cit.aet.artemis.programming.dto.BuildResultSubmissionDTO(
                 submission.id, submission.buildFailed, submission.commitHash, submission.type, submission.submissionDate,
-                submission.submitted, submission.exampleSubmission,
-                latestResult.id, latestResult.assessmentType, latestResult.completionDate, latestResult.correctionRound)
+                submission.submitted, latestResult.id, latestResult.assessmentType, latestResult.completionDate, latestResult.correctionRound)
             FROM ProgrammingSubmission submission
                 LEFT JOIN submission.results latestResult
                     ON latestResult.id = (SELECT MAX(otherResult.id)

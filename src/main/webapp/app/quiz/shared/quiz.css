@@ -151,3 +151,37 @@
         font-size: var(--text-xs);
     }
 }
+
+/* The save status in the bottom bar of the pages that edit a quiz. */
+.save-status {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    box-sizing: border-box;
+    height: var(--title-bar-content-height);
+    padding: 0 0.7rem;
+    border-radius: var(--radius-lg);
+    border: 1px solid;
+    font-size: var(--text-sm);
+    font-weight: 500;
+    white-space: nowrap;
+}
+
+.save-status--saved {
+    border-color: var(--success);
+    color: var(--success);
+    background: color-mix(in srgb, var(--success) 6%, transparent);
+}
+
+.save-status--pending {
+    border-color: var(--border-color);
+    color: var(--text-body-secondary);
+    background: transparent;
+}
+
+.save-status--warning {
+    border-color: var(--warning);
+    color: var(--warning-text);
+    background: color-mix(in srgb, var(--warning) 6%, transparent);
+    cursor: pointer;
+}

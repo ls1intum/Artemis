@@ -846,7 +846,12 @@ public interface ResultRepository extends ArtemisJpaRepository<Result, Long> {
                 LEFT JOIN Rating rating ON rating.result = r
             WHERE r.completionDate IS NOT NULL
                 AND r.exerciseId = :exerciseId
-                AND (r.exampleResult IS NULL OR r.exampleResult = FALSE)
+                AND r.submission.id NOT IN (
+                    SELECT s.id
+                    FROM Submission s
+                    WHERE TYPE(s.participation) = ExampleParticipation
+                        AND s.participation.exercise.id = :exerciseId
+                )
             GROUP BY r.assessor.id
             """)
     List<TutorLeaderboardAssessmentsDTO> findTutorLeaderboardAssessmentByExerciseId(@Param("exerciseId") long exerciseId);
@@ -873,7 +878,12 @@ public interface ResultRepository extends ArtemisJpaRepository<Result, Long> {
                 LEFT JOIN Rating rating ON rating.result = r
             WHERE r.completionDate IS NOT NULL
                 AND r.exerciseId IN :exerciseIds
-                AND (r.exampleResult IS NULL OR r.exampleResult = FALSE)
+                AND r.submission.id NOT IN (
+                    SELECT s.id
+                    FROM Submission s
+                    WHERE TYPE(s.participation) = ExampleParticipation
+                        AND s.participation.exercise.id IN :exerciseIds
+                )
             GROUP BY r.assessor.id
             """)
     List<TutorLeaderboardAssessmentsDTO> findTutorLeaderboardAssessmentByExerciseIds(@Param("exerciseIds") Collection<Long> exerciseIds);
@@ -928,7 +938,7 @@ public interface ResultRepository extends ArtemisJpaRepository<Result, Long> {
 
     private void prepareForSubmission(Result result, Exercise exercise) {
         // Exam results, manual programming results and example submissions are always rated.
-        if (exercise.isExamExercise() || exercise instanceof ProgrammingExercise || Boolean.TRUE.equals(result.isExampleResult())) {
+        if (exercise.isExamExercise() || exercise instanceof ProgrammingExercise || result.getSubmission().isExampleSubmission()) {
             result.setRated(true);
         }
         else {

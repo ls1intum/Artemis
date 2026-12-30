@@ -38,6 +38,10 @@ import de.tum.cit.aet.artemis.core.service.feature.FeatureToggle;
 import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;
 import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
 import de.tum.cit.aet.artemis.course.dto.CourseForRoleAssignmentDTO;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 
 /**
  * Admin REST controller for managing science data collection and exports.
@@ -53,6 +57,8 @@ public class AdminScienceResource {
 
     private static final int MAX_SEARCH_TERM_LENGTH = 100;
 
+    private static final String FORBIDDEN = "The caller has no administrator access, or the Science feature toggle is disabled.";
+
     private final ScienceCourseService scienceCourseService;
 
     public AdminScienceResource(ScienceCourseService scienceCourseService) {
@@ -65,6 +71,9 @@ public class AdminScienceResource {
      * @return the ResponseEntity with status 200 (OK) and the enabled-course history
      */
     @GetMapping("courses")
+    @Operation(summary = "List the courses that collect or collected science data")
+    @ApiResponse(responseCode = "200", description = "The courses, the last changed first")
+    @ApiResponse(responseCode = "403", description = FORBIDDEN, content = @Content)
     public ResponseEntity<List<ScienceEnabledCourseDTO>> getScienceEnabledCourseHistory() {
         return ResponseEntity.ok(scienceCourseService.getEnabledCourseHistory());
     }
@@ -78,6 +87,10 @@ public class AdminScienceResource {
      * @return the ResponseEntity with status 200 (OK) and the matching courses, best match first
      */
     @GetMapping("selectable-courses")
+    @Operation(summary = "Search the courses that can collect science data", description = "Finds courses by a part of their title or short name. A blank search term finds nothing.")
+    @ApiResponse(responseCode = "200", description = "The matching courses, best match first")
+    @ApiResponse(responseCode = "400", description = "searchTerm is longer than 100 characters, or size is not between 1 and 50.", content = @Content)
+    @ApiResponse(responseCode = "403", description = FORBIDDEN, content = @Content)
     public ResponseEntity<List<CourseForRoleAssignmentDTO>> searchSelectableCourses(@RequestParam(defaultValue = "") @Size(max = MAX_SEARCH_TERM_LENGTH) String searchTerm,
             @RequestParam(defaultValue = "10") @Min(1) @Max(50) int size) {
         return ResponseEntity.ok(scienceCourseService.searchSelectableCourses(searchTerm, size));
@@ -90,6 +103,10 @@ public class AdminScienceResource {
      * @return the ResponseEntity with status 200 (OK) and the enabled-course entry
      */
     @PutMapping("courses/{courseId}")
+    @Operation(summary = "Enable science data collection for a course")
+    @ApiResponse(responseCode = "200", description = "The enabled course")
+    @ApiResponse(responseCode = "403", description = FORBIDDEN, content = @Content)
+    @ApiResponse(responseCode = "404", description = "The course does not exist.", content = @Content)
     public ResponseEntity<ScienceEnabledCourseDTO> enableScienceForCourse(@PathVariable long courseId) {
         return ResponseEntity.ok(scienceCourseService.enableCourse(courseId));
     }
@@ -101,6 +118,10 @@ public class AdminScienceResource {
      * @return the ResponseEntity with status 200 (OK) and the updated enabled-course entry
      */
     @DeleteMapping("courses/{courseId}")
+    @Operation(summary = "Disable science data collection for a course", description = "Keeps the course in the list as inactive, and keeps the collected data.")
+    @ApiResponse(responseCode = "200", description = "The disabled course")
+    @ApiResponse(responseCode = "400", description = "The course never collected science data.", content = @Content)
+    @ApiResponse(responseCode = "403", description = FORBIDDEN, content = @Content)
     public ResponseEntity<ScienceEnabledCourseDTO> disableScienceForCourse(@PathVariable long courseId) {
         return ResponseEntity.ok(scienceCourseService.disableCourse(courseId));
     }
@@ -128,6 +149,12 @@ public class AdminScienceResource {
     // hold. It is adequate because a research export covers one course a handful of times per semester; an export sized
     // to exhaust that would need a different contract for every export in Artemis, not just this one.
     @PostMapping("exports")
+    @Operation(summary = "Export science events for research", description = """
+            Creates a CSV file with pseudonymized identities and records the export in the audit history. Leave out eventTypes \
+            to export every type.""")
+    @ApiResponse(responseCode = "200", description = "The CSV file; its name is in the Content-Disposition header.", content = @Content(mediaType = "text/csv", schema = @Schema(type = "string", format = "binary")))
+    @ApiResponse(responseCode = "400", description = "courseIds or eventTypes is empty, purpose is blank or longer than 1000 characters, or from is after to.", content = @Content)
+    @ApiResponse(responseCode = "403", description = FORBIDDEN, content = @Content)
     public ResponseEntity<Resource> createScienceResearchExport(@RequestBody @Valid ScienceResearchExportRequestDTO request) throws IOException {
         var export = scienceCourseService.createResearchExport(request);
         String filename = "science-research-export-" + ZonedDateTime.now().toInstant().toEpochMilli() + ".csv";

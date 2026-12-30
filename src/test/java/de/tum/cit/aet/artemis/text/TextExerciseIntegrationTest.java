@@ -895,7 +895,7 @@ class TextExerciseIntegrationTest extends AbstractSpringIntegrationIndependentTe
         textExercise.setProblemStatement("New problem statement");
 
         // add example submission to exercise
-        participationUtilService.addExampleSubmission(participationUtilService.generateExampleSubmission("Lorem Ipsum Foo Bar", textExercise, true));
+        participationUtilService.addExampleSubmission(participationUtilService.generateExampleSubmission("Lorem Ipsum Foo Bar", textExercise));
         textExercise.setCompetencyLinks(Set.of(new CompetencyExerciseLink(competency, textExercise, 1)));
 
         TextExerciseResponseDTO updatedTextExercise = request.putWithResponseBody("/api/text/text-exercises",
@@ -1267,7 +1267,7 @@ class TextExerciseIntegrationTest extends AbstractSpringIntegrationIndependentTe
         TextExercise textExercise = TextExerciseFactory.generateTextExercise(now.minusDays(1), now.minusHours(2), now.minusHours(1), course1);
         textExercise = textExerciseRepository.save(textExercise);
         // Create example submission
-        var exampleSubmission = participationUtilService.generateExampleSubmission("Lorem Ipsum", textExercise, true, true);
+        var exampleSubmission = participationUtilService.generateExampleSubmission("Lorem Ipsum", textExercise, true);
         exampleSubmission.setTitle("Missing argument");
         exampleSubmission = participationUtilService.addExampleSubmission(exampleSubmission);
 
@@ -1315,7 +1315,7 @@ class TextExerciseIntegrationTest extends AbstractSpringIntegrationIndependentTe
         textExercise = textExerciseRepository.save(textExercise);
 
         // Deliberately no addResultToSubmission: this is the unassessed case.
-        var exampleSubmission = participationUtilService.generateExampleSubmission("Lorem Ipsum", textExercise, true);
+        var exampleSubmission = participationUtilService.generateExampleSubmission("Lorem Ipsum", textExercise);
         participationUtilService.addExampleSubmission(exampleSubmission);
 
         TextExerciseResponseDTO newTextExerciseDto = request.postWithResponseBody("/api/text/text-exercises/import?sourceExerciseId=" + textExercise.getId(),
@@ -1601,7 +1601,7 @@ class TextExerciseIntegrationTest extends AbstractSpringIntegrationIndependentTe
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void getTextExerciseWithExampleSubmissions() throws Exception {
-        var exampleSubmission = participationUtilService.generateExampleSubmission("Lorem Ipsum", textExercise, true);
+        var exampleSubmission = participationUtilService.generateExampleSubmission("Lorem Ipsum", textExercise);
         exampleSubmission = participationUtilService.addExampleSubmission(exampleSubmission);
         participationUtilService.addResultToSubmission(exampleSubmission.getSubmission(), AssessmentType.MANUAL, textExercise.getId());
         final long exampleSubmissionId = exampleSubmission.getId();
@@ -2240,13 +2240,11 @@ class TextExerciseIntegrationTest extends AbstractSpringIntegrationIndependentTe
 
         // Create example submission
         Set<ExampleParticipation> exampleSubmissionSet = new HashSet<>();
-        var exampleSubmission = participationUtilService.generateExampleSubmission("text", textExercise, true);
+        var exampleSubmission = participationUtilService.generateExampleSubmission("text", textExercise);
         exampleSubmission = participationUtilService.addExampleSubmission(exampleSubmission);
         TextSubmission textSubmission = (TextSubmission) participationUtilService.addResultToSubmission(exampleSubmission.getSubmission(), AssessmentType.MANUAL,
                 textExercise.getId());
-        textSubmission.setExampleSubmission(true);
         Result result = textSubmission.getLatestResult();
-        result.setExampleResult(true);
         textSubmission.addResult(result);
         textSubmissionRepository.save(textSubmission);
         exampleSubmissionSet.add(exampleSubmission);
@@ -2379,7 +2377,7 @@ class TextExerciseIntegrationTest extends AbstractSpringIntegrationIndependentTe
         GradingInstruction gradingInstruction = GradingCriterionUtil.findAnyInstructionWhere(gradingCriteria, instruction -> instruction.getFeedback() != null).orElseThrow();
 
         // Create example submission
-        var exampleSubmission = participationUtilService.generateExampleSubmission("text", textExercise, true);
+        var exampleSubmission = participationUtilService.generateExampleSubmission("text", textExercise);
         exampleSubmission = participationUtilService.addExampleSubmission(exampleSubmission);
         participationUtilService.addResultToSubmission(exampleSubmission.getSubmission(), AssessmentType.MANUAL, textExercise.getId());
         var submission = textSubmissionRepository.findByIdWithEagerResultsAndFeedbackAndTextBlocksElseThrow(exampleSubmission.getSubmission().getId());
@@ -2388,7 +2386,6 @@ class TextExerciseIntegrationTest extends AbstractSpringIntegrationIndependentTe
         feedback.setGradingInstruction(gradingInstruction);
         var latestResult = submission.getLatestResult();
         assertThat(latestResult).isNotNull();
-        latestResult.setExampleResult(true);
         latestResult.setScore(20D);
         participationUtilService.addFeedbackToResult(feedback, latestResult);
 

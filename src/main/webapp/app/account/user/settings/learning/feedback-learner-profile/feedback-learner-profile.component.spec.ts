@@ -2,10 +2,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { WritableSignal } from '@angular/core';
 import { FeedbackLearnerProfileComponent } from './feedback-learner-profile.component';
-import { LearnerProfileApiService } from '../learner-profile-api.service';
+import { LearnerProfileApi } from 'app/openapi/api/learner-profile-api';
+import { LearnerProfile } from 'app/openapi/model/learner-profile';
+import { of, throwError } from 'rxjs';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 import { TranslateService } from '@ngx-translate/core';
-import { LearnerProfileDTO } from '../dto/learner-profile-dto.model';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { MockProvider } from 'ng-mocks';
@@ -16,14 +17,14 @@ import { MockAlertService } from 'test/helpers/mocks/service/mock-alert.service'
 describe('FeedbackLearnerProfileComponent', () => {
     let component: FeedbackLearnerProfileComponent;
     let fixture: ComponentFixture<FeedbackLearnerProfileComponent>;
-    let learnerProfileApiService: LearnerProfileApiService;
+    let learnerProfileApi: LearnerProfileApi;
     let alertService: AlertService;
 
-    const mockProfile = new LearnerProfileDTO({
+    const mockProfile: LearnerProfile = {
         id: 1,
         feedbackDetail: 1,
         feedbackFormality: 3,
-    });
+    };
 
     beforeEach(async () => {
         await TestBed.configureTestingModule({
@@ -31,7 +32,7 @@ describe('FeedbackLearnerProfileComponent', () => {
             providers: [
                 { provide: TranslateService, useClass: MockTranslateService },
                 { provide: AlertService, useClass: MockAlertService },
-                MockProvider(LearnerProfileApiService),
+                MockProvider(LearnerProfileApi),
                 provideHttpClient(),
                 provideHttpClientTesting(),
             ],
@@ -39,11 +40,11 @@ describe('FeedbackLearnerProfileComponent', () => {
 
         fixture = TestBed.createComponent(FeedbackLearnerProfileComponent);
         component = fixture.componentInstance;
-        learnerProfileApiService = TestBed.inject(LearnerProfileApiService);
+        learnerProfileApi = TestBed.inject(LearnerProfileApi);
         alertService = TestBed.inject(AlertService);
 
-        vi.spyOn(learnerProfileApiService, 'getLearnerProfileForCurrentUser').mockResolvedValue(mockProfile);
-        vi.spyOn(learnerProfileApiService, 'putUpdatedLearnerProfile').mockResolvedValue(mockProfile);
+        vi.spyOn(learnerProfileApi, 'getOrCreateLearnerProfile').mockReturnValue(of(mockProfile));
+        vi.spyOn(learnerProfileApi, 'updateLearnerProfile').mockReturnValue(of(mockProfile));
 
         fixture.detectChanges();
         await fixture.whenStable();
@@ -63,18 +64,18 @@ describe('FeedbackLearnerProfileComponent', () => {
     describe('Making put requests', () => {
         it('should update profile on successful request', async () => {
             // Arrange
-            const newProfile = new LearnerProfileDTO({
+            const newProfile: LearnerProfile = {
                 id: mockProfile.id,
                 feedbackDetail: 2,
                 feedbackFormality: 3,
-            });
+            };
 
             component.learnerProfile.set(mockProfile);
             component.disabled.set(false);
             component.feedbackDetail.set(newProfile.feedbackDetail);
             component.feedbackFormality.set(newProfile.feedbackFormality);
 
-            const putSpy = vi.spyOn(learnerProfileApiService, 'putUpdatedLearnerProfile').mockResolvedValue(newProfile);
+            const putSpy = vi.spyOn(learnerProfileApi, 'updateLearnerProfile').mockReturnValue(of(newProfile));
             const addAlertSpy = vi.spyOn(alertService, 'addAlert');
             const closeAllSpy = vi.spyOn(alertService, 'closeAll');
 
@@ -95,11 +96,11 @@ describe('FeedbackLearnerProfileComponent', () => {
 
         it('should error on bad request', async () => {
             // Arrange
-            const newProfile = new LearnerProfileDTO({
+            const newProfile: LearnerProfile = {
                 id: mockProfile.id,
                 feedbackDetail: 2,
-                feedbackFormality: 4,
-            });
+                feedbackFormality: 2,
+            };
 
             // Set initial state
             component.learnerProfile.set(mockProfile);
@@ -110,7 +111,7 @@ describe('FeedbackLearnerProfileComponent', () => {
             component.feedbackFormality.set(newProfile.feedbackFormality);
 
             // Mock the API call to fail
-            const putSpy = vi.spyOn(learnerProfileApiService, 'putUpdatedLearnerProfile').mockRejectedValue(new Error('Bad Request'));
+            const putSpy = vi.spyOn(learnerProfileApi, 'updateLearnerProfile').mockReturnValue(throwError(() => new Error('Bad Request')));
 
             // Act
             await component.onToggleChange();
@@ -132,7 +133,7 @@ describe('FeedbackLearnerProfileComponent', () => {
         await component.onToggleChange();
         await fixture.whenStable();
 
-        expect(learnerProfileApiService.putUpdatedLearnerProfile).not.toHaveBeenCalled();
+        expect(learnerProfileApi.updateLearnerProfile).not.toHaveBeenCalled();
     });
 
     describe('Error handling', () => {
@@ -152,7 +153,7 @@ describe('FeedbackLearnerProfileComponent', () => {
                 statusText: 'Internal Server Error',
             });
             const addAlertSpy = vi.spyOn(alertService, 'addAlert');
-            vi.spyOn(learnerProfileApiService, 'getLearnerProfileForCurrentUser').mockRejectedValue(httpError);
+            vi.spyOn(learnerProfileApi, 'getOrCreateLearnerProfile').mockReturnValue(throwError(() => httpError));
 
             // Act
             await component['initializeFeedbackLearnerProfileComponent']();
@@ -171,7 +172,7 @@ describe('FeedbackLearnerProfileComponent', () => {
             // Arrange
             const genericError = new Error('Network error');
             const addAlertSpy = vi.spyOn(alertService, 'addAlert');
-            vi.spyOn(learnerProfileApiService, 'getLearnerProfileForCurrentUser').mockRejectedValue(genericError);
+            vi.spyOn(learnerProfileApi, 'getOrCreateLearnerProfile').mockReturnValue(throwError(() => genericError));
 
             // Act
             await component['initializeFeedbackLearnerProfileComponent']();
@@ -196,7 +197,7 @@ describe('FeedbackLearnerProfileComponent', () => {
                 statusText: 'Internal Server Error',
             });
             const addAlertSpy = vi.spyOn(alertService, 'addAlert');
-            vi.spyOn(learnerProfileApiService, 'putUpdatedLearnerProfile').mockRejectedValue(httpError);
+            vi.spyOn(learnerProfileApi, 'updateLearnerProfile').mockReturnValue(throwError(() => httpError));
 
             // Act
             await component.onToggleChange();
@@ -214,14 +215,14 @@ describe('FeedbackLearnerProfileComponent', () => {
 
     it('should update all profile values when profile is loaded', async () => {
         // Arrange
-        const newProfile = new LearnerProfileDTO({
+        const newProfile: LearnerProfile = {
             id: 1,
             feedbackDetail: 1,
             feedbackFormality: 3,
-        });
+        };
 
         // Mock the API to return our new profile
-        vi.spyOn(learnerProfileApiService, 'getLearnerProfileForCurrentUser').mockResolvedValue(newProfile);
+        vi.spyOn(learnerProfileApi, 'getOrCreateLearnerProfile').mockReturnValue(of(newProfile));
 
         // Act
         await component['initializeFeedbackLearnerProfileComponent']();
@@ -232,40 +233,21 @@ describe('FeedbackLearnerProfileComponent', () => {
         expect(component.feedbackFormality()).toBe(newProfile.feedbackFormality);
     });
 
-    it('should handle profile with undefined values', async () => {
-        // Arrange
-        const profileWithUndefinedValues = new LearnerProfileDTO({
-            id: 1,
-            feedbackDetail: undefined,
-            feedbackFormality: undefined,
-        });
-
-        vi.spyOn(learnerProfileApiService, 'getLearnerProfileForCurrentUser').mockResolvedValue(profileWithUndefinedValues);
-
-        // Act
-        await component['initializeFeedbackLearnerProfileComponent']();
-        await fixture.whenStable();
-
-        // Assert - Should set default values since DTO constructor converts undefined to DEFAULT_VALUE
-        expect(component.feedbackDetail()).toBe(LearnerProfileDTO.DEFAULT_VALUE);
-        expect(component.feedbackFormality()).toBe(LearnerProfileDTO.DEFAULT_VALUE);
-    });
-
     describe('Profile validation', () => {
         it('should handle successful profile update with success alert', async () => {
             // Arrange
-            const newProfile = new LearnerProfileDTO({
+            const newProfile: LearnerProfile = {
                 id: mockProfile.id,
                 feedbackDetail: 1,
                 feedbackFormality: 3,
-            });
+            };
 
             component.learnerProfile.set(mockProfile);
             component.disabled.set(false);
             component.feedbackDetail.set(newProfile.feedbackDetail);
             component.feedbackFormality.set(newProfile.feedbackFormality);
 
-            const putSpy = vi.spyOn(learnerProfileApiService, 'putUpdatedLearnerProfile').mockResolvedValue(newProfile);
+            const putSpy = vi.spyOn(learnerProfileApi, 'updateLearnerProfile').mockReturnValue(of(newProfile));
             const addAlertSpy = vi.spyOn(alertService, 'addAlert');
             const closeAllSpy = vi.spyOn(alertService, 'closeAll');
 
@@ -288,12 +270,12 @@ describe('FeedbackLearnerProfileComponent', () => {
     describe('Profile initialization', () => {
         it('should initialize with profile values when profile exists', async () => {
             // Arrange
-            const profile = new LearnerProfileDTO({
+            const profile: LearnerProfile = {
                 id: 1,
                 feedbackDetail: 1,
                 feedbackFormality: 3,
-            });
-            vi.spyOn(learnerProfileApiService, 'getLearnerProfileForCurrentUser').mockResolvedValue(profile);
+            };
+            vi.spyOn(learnerProfileApi, 'getOrCreateLearnerProfile').mockReturnValue(of(profile));
 
             // Act
             await component['initializeFeedbackLearnerProfileComponent']();
@@ -317,7 +299,7 @@ describe('FeedbackLearnerProfileComponent', () => {
             await fixture.whenStable();
 
             // Assert
-            expect(learnerProfileApiService.putUpdatedLearnerProfile).not.toHaveBeenCalled();
+            expect(learnerProfileApi.updateLearnerProfile).not.toHaveBeenCalled();
         });
 
         it('should test onToggleChange with null profile', async () => {
@@ -330,7 +312,7 @@ describe('FeedbackLearnerProfileComponent', () => {
             await fixture.whenStable();
 
             // Assert
-            expect(learnerProfileApiService.putUpdatedLearnerProfile).not.toHaveBeenCalled();
+            expect(learnerProfileApi.updateLearnerProfile).not.toHaveBeenCalled();
         });
 
         it('should test component disabled state changes', () => {
@@ -345,7 +327,7 @@ describe('FeedbackLearnerProfileComponent', () => {
 
     describe('Dropdown selection', () => {
         it('should save when an option is chosen in the rendered control', async () => {
-            component.learnerProfile.set(new LearnerProfileDTO({ id: 1, feedbackDetail: 1, feedbackFormality: 3, hasSetupFeedbackPreferences: true }));
+            component.learnerProfile.set({ id: 1, feedbackDetail: 1, feedbackFormality: 3, hasSetupFeedbackPreferences: true });
             component.disabled.set(false);
             fixture.detectChanges();
             await fixture.whenStable();
@@ -362,7 +344,7 @@ describe('FeedbackLearnerProfileComponent', () => {
             fixture.detectChanges();
 
             expect(component.feedbackDetail()).toBe(3);
-            expect(learnerProfileApiService.putUpdatedLearnerProfile).toHaveBeenCalled();
+            expect(learnerProfileApi.updateLearnerProfile).toHaveBeenCalled();
         });
 
         /** The controls disallow an empty selection, so only a numeric value may reach the profile. */
@@ -374,14 +356,14 @@ describe('FeedbackLearnerProfileComponent', () => {
             selectionChange(component.feedbackDetail, 3);
 
             expect(component.feedbackDetail()).toBe(3);
-            expect(learnerProfileApiService.putUpdatedLearnerProfile).toHaveBeenCalled();
+            expect(learnerProfileApi.updateLearnerProfile).toHaveBeenCalled();
         });
 
         it('should apply the chosen feedback formality and save the profile', () => {
             selectionChange(component.feedbackFormality, 1);
 
             expect(component.feedbackFormality()).toBe(1);
-            expect(learnerProfileApiService.putUpdatedLearnerProfile).toHaveBeenCalled();
+            expect(learnerProfileApi.updateLearnerProfile).toHaveBeenCalled();
         });
 
         it('should ignore a cleared selection rather than writing it to the profile', () => {
@@ -390,7 +372,7 @@ describe('FeedbackLearnerProfileComponent', () => {
             selectionChange(component.feedbackDetail, undefined);
 
             expect(component.feedbackDetail()).toBe(before);
-            expect(learnerProfileApiService.putUpdatedLearnerProfile).not.toHaveBeenCalled();
+            expect(learnerProfileApi.updateLearnerProfile).not.toHaveBeenCalled();
         });
     });
 
@@ -404,7 +386,7 @@ describe('FeedbackLearnerProfileComponent', () => {
         });
 
         it('should reload the profile once onboarding completes', async () => {
-            const loadSpy = vi.spyOn(learnerProfileApiService, 'getLearnerProfileForCurrentUser');
+            const loadSpy = vi.spyOn(learnerProfileApi, 'getOrCreateLearnerProfile');
             loadSpy.mockClear();
 
             component.onOnboardingCompleted();

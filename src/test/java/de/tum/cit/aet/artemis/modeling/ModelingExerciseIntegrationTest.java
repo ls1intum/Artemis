@@ -494,7 +494,7 @@ class ModelingExerciseIntegrationTest extends AbstractSpringIntegrationLocalCILo
                 .status(TutorParticipationStatus.REVIEWED_INSTRUCTIONS).assessedExercise(classExercise);
 
         String validModel = TestResourceUtils.loadFileFromResources("test-data/model-submission/model.54727.json");
-        ExampleParticipation exampleSubmission = participationUtilService.generateExampleSubmission(validModel, classExercise, true);
+        ExampleParticipation exampleSubmission = participationUtilService.generateExampleSubmission(validModel, classExercise);
         exampleSubmission.addTutorParticipations(tutorParticipation);
         participationUtilService.addExampleSubmission(exampleSubmission);
         tutorParticipationRepository.save(tutorParticipation);
@@ -1221,10 +1221,9 @@ class ModelingExerciseIntegrationTest extends AbstractSpringIntegrationLocalCILo
         GradingCriterion criterion = addCriterionWithInstructions(2);
         GradingInstruction usedInstruction = criterion.getStructuredGradingInstructions().iterator().next();
         String validModel = TestResourceUtils.loadFileFromResources("test-data/model-submission/model.54727.json");
-        ExampleParticipation exampleSubmission = participationUtilService.addExampleSubmission(participationUtilService.generateExampleSubmission(validModel, classExercise, true));
+        ExampleParticipation exampleSubmission = participationUtilService.addExampleSubmission(participationUtilService.generateExampleSubmission(validModel, classExercise));
         participationUtilService.addResultToSubmission(exampleSubmission.getSubmission(), AssessmentType.MANUAL, classExercise.getId());
         Result exampleResult = participationUtilService.getResultsForExercise(classExercise).getFirst();
-        exampleResult.setExampleResult(true);
         Feedback feedbackOfInstruction = new Feedback().credits(1D);
         feedbackOfInstruction.setGradingInstruction(usedInstruction);
         participationUtilService.addFeedbackToResult(feedbackOfInstruction, exampleResult);
@@ -1517,7 +1516,7 @@ class ModelingExerciseIntegrationTest extends AbstractSpringIntegrationLocalCILo
         // The graph fetches example submissions through the nested exampleSubmissions.submission.results path rather
         // than listing them separately, so pin that they still reach the response.
         String validModel = TestResourceUtils.loadFileFromResources("test-data/model-submission/model.54727.json");
-        participationUtilService.addExampleSubmission(participationUtilService.generateExampleSubmission(validModel, classExercise, true));
+        participationUtilService.addExampleSubmission(participationUtilService.generateExampleSubmission(validModel, classExercise));
 
         var fetched = request.get("/api/modeling/modeling-exercises/" + classExercise.getId(), HttpStatus.OK, ModelingExerciseResponseDTO.class);
         assertThat(fetched.exampleSubmissions()).as("the nested graph path must still load example submissions").hasSize(1);
@@ -1682,7 +1681,7 @@ class ModelingExerciseIntegrationTest extends AbstractSpringIntegrationLocalCILo
         GradingInstruction gradingInstruction = GradingCriterionUtil.findAnyInstructionWhere(gradingCriteria, instruction -> instruction.getFeedback() != null).orElseThrow();
 
         // Create example submission
-        var exampleSubmission = participationUtilService.generateExampleSubmission("model", modelingExercise, true, true);
+        var exampleSubmission = participationUtilService.generateExampleSubmission("model", modelingExercise, true);
         exampleSubmission.setTitle("Missing association");
         exampleSubmission = participationUtilService.addExampleSubmission(exampleSubmission);
         participationUtilService.addResultToSubmission(exampleSubmission.getSubmission(), AssessmentType.MANUAL, modelingExercise.getId());

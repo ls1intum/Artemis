@@ -24,7 +24,6 @@ import { faEye } from '@fortawesome/free-solid-svg-icons/faEye';
 import { faFileSignature } from '@fortawesome/free-solid-svg-icons/faFileSignature';
 import { faLightbulb } from '@fortawesome/free-solid-svg-icons/faLightbulb';
 import { faPencilAlt } from '@fortawesome/free-solid-svg-icons/faPencilAlt';
-import { faRedo } from '@fortawesome/free-solid-svg-icons/faRedo';
 import { faRobot } from '@fortawesome/free-solid-svg-icons/faRobot';
 import { faSignal } from '@fortawesome/free-solid-svg-icons/faSignal';
 import { faTrash } from '@fortawesome/free-solid-svg-icons/faTrash';
@@ -273,10 +272,10 @@ export class ExamExerciseRowButtonsComponent {
             });
             if (this.isExamOver() && course.isAtLeastInstructor) {
                 items.push({
-                    id: 're-evaluate',
-                    labelKey: 'entity.action.re-evaluate',
-                    icon: faRedo,
-                    severity: 'secondary',
+                    id: 'edit',
+                    labelKey: 'entity.action.edit',
+                    icon: faPencilAlt,
+                    severity: 'warn',
                     kind: 'link',
                     link: [...groupSeg, 'quiz-exercises', ex.id!, 're-evaluate'],
                 });
