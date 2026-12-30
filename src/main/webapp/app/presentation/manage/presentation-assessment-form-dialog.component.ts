@@ -8,7 +8,7 @@ import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { faCheck } from '@fortawesome/free-solid-svg-icons/faCheck';
 import { faTrash } from '@fortawesome/free-solid-svg-icons/faTrash';
 import { TumAetUiAutoCompleteComponent, TumAetUiAutoCompleteSearchEvent } from '@tumaet/ui-angular/autocomplete';
-import { TumAetUiButtonComponent, TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
+import { TumAetUiButtonComponent } from '@tumaet/ui-angular/button';
 import { TumAetUiInputDirective } from '@tumaet/ui-angular/input';
 import { TumAetUiMessageComponent } from '@tumaet/ui-angular/message';
 import { TumAetUiRadioButtonComponent } from '@tumaet/ui-angular/radio-button';
@@ -56,7 +56,6 @@ const exerciseSelected: ValidatorFn = (control: AbstractControl): ValidationErro
         FaIconComponent,
         TumAetUiAutoCompleteComponent,
         TumAetUiButtonComponent,
-        TumAetUiButtonDirective,
         TumAetUiInputDirective,
         PointsInputComponent,
         TumAetUiMessageComponent,
