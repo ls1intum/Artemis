@@ -258,7 +258,7 @@
 
                 @if (layouts().length) {
                     <section class="flex flex-col gap-1">
-                        <h3 class="my-0 text-base" [jhiTranslate]="t + '.view.layouts'"></h3>
+                        <h3 class="my-0" [jhiTranslate]="t + '.view.layouts'"></h3>
                         <ul class="m-0 flex list-none flex-wrap gap-2 p-0">
                             @for (layout of layouts(); track layout.name) {
                                 <li>
@@ -357,7 +357,7 @@
                 @if (previewRooms().length) {
                     <section class="flex flex-col gap-2" data-testid="exam-room-import-preview">
                         <h3
-                            class="my-0 text-base"
+                            class="my-0"
                             [jhiTranslate]="t + '.importDialog.previewTitle'"
                             [translateValues]="{ count: previewCounts().count, new: previewCounts().new, replaced: previewCounts().replaced }"
                         ></h3>
