@@ -183,7 +183,7 @@ export class ExerciseApi {
 
     /**
      * Reset an exercise
-     * Deletes all participations with their submissions and results, and the plagiarism results. The exercise itself stays.
+     * Deletes all student participations with their submissions and results, all tutor participations and the plagiarism results. The exercise itself stays. A quiz of a course is also released again at once, and its due date and its batches are removed.
      * @param exerciseId
      * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
      */

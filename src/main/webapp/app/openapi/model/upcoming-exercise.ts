@@ -15,8 +15,8 @@ export interface UpcomingExercise {
     type: UpcomingExerciseTypeEnum;
     title?: string;
     releaseDate?: string;
-    dueDate?: string;
-    course?: UpcomingExerciseCourse;
+    dueDate: string;
+    course: UpcomingExerciseCourse;
 }
 
 export type UpcomingExerciseTypeEnum = 'programming' | 'modeling' | 'quiz' | 'text' | 'file-upload';

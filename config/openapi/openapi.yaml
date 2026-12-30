@@ -17017,8 +17017,10 @@ paths:
     delete:
       tags: [exercise]
       summary: Reset an exercise
-      description: Deletes all participations with their submissions and results,
-        and the plagiarism results. The exercise itself stays.
+      description: Deletes all student participations with their submissions and results,
+        all tutor participations and the plagiarism results. The exercise itself stays.
+        A quiz of a course is also released again at once, and its due date and its
+        batches are removed.
       operationId: Exercise_reset
       parameters:
       - name: exerciseId
@@ -26950,7 +26952,7 @@ components:
         releaseDate: {type: string, format: date-time}
         dueDate: {type: string, format: date-time}
         course: {$ref: '#/components/schemas/UpcomingExerciseCourse'}
-      required: [id, type]
+      required: [course, dueDate, id, type]
     ExamRoom:
       type: object
       properties:
