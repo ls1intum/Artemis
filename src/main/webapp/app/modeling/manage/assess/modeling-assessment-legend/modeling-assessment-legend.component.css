@@ -49,7 +49,7 @@
     height: 1.2rem;
     flex: 0 0 auto;
     border: 1px solid color-mix(in srgb, currentcolor 35%, transparent);
-    border-radius: var(--tumaet-ui-radius-sm);
+    border-radius: var(--radius);
 }
 
 .assessment-legend__info {

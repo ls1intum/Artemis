@@ -1,7 +1,7 @@
 @if (sidebarType() === 'inExam') {
     <div
         id="test-sidebar-card-medium"
-        class="cursor-pointer item-border rounded-sm w-full shrink-0 px-1 pt-2 pb-1 highlight-card bg-module hover-effect"
+        class="cursor-pointer item-border rounded w-full shrink-0 px-1 pt-2 pb-1 highlight-card bg-module hover-effect"
         [ngClass]="{ 'bg-selected': itemSelected() }"
         (click)="onExamCardClicked()"
         [attr.aria-current]="itemSelected() ? true : null"
@@ -15,10 +15,10 @@
         <jhi-sidebar-card-item [groupKey]="groupKey()" [sidebarType]="sidebarType()" [sidebarItem]="sidebarItem()" />
     </div>
 } @else {
-    <div class="item-border rounded-sm w-full shrink-0">
+    <div class="item-border rounded w-full shrink-0">
         <div
             id="test-sidebar-card-medium"
-            class="flex rounded-sm w-full shrink-0 border-s-5 highlight-card bg-module hover-effect"
+            class="flex rounded w-full shrink-0 border-s-5 highlight-card bg-module hover-effect"
             [ngClass]="{
                 'border-state-success': sidebarItem()?.difficulty === DifficultyLevel.EASY,
                 'border-state-warning': sidebarItem()?.difficulty === DifficultyLevel.MEDIUM,

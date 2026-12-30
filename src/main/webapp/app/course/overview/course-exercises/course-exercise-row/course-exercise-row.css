@@ -5,7 +5,7 @@
 :host > div {
     padding: 5px 0;
     background-color: var(--module-bg);
-    border-radius: 0.25rem;
+    border-radius: var(--radius);
 }
 
 :host > div .exercise-row-line {

@@ -15,7 +15,7 @@ jhi-modeling-markdown-explanation-editor {
     min-width: 0;
     min-height: 0;
     overflow: hidden;
-    border-radius: var(--apollon-radius-sm);
+    border-radius: var(--radius);
     background: color-mix(in srgb, var(--apollon-background) 82%, transparent);
 }
 
