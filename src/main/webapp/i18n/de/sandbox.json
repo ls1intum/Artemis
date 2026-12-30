@@ -478,7 +478,7 @@
                         "extension": "Verlängerung der Frist",
                         "extensionUnit": "Einheit der Verlängerung",
                         "runBefore": "Verborgene Testfälle laufen auch vor",
-                        "zone": "Die Zeitangaben gelten in der Zeitzone {{ zone }}.",
+                        "zone": "Zeitzone: {{ zone }}",
                         "hideOtherTests": "Alle Testfälle verbergen, die unten nicht aufgeführt sind",
                         "hiddenTests": "Verborgene Tests",
                         "publicTests": "Öffentliche Tests",

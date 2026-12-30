@@ -159,6 +159,9 @@
                         [disabled]="visibilityLocked()"
                         data-testid="sandbox-behavior-deadline"
                     />
+                    <span class="text-muted-color text-xs" data-testid="sandbox-behavior-deadline-zone">{{
+                        prefix + 'visibility.zone' | artemisTranslate: { zone: deadlineZone() }
+                    }}</span>
                 </div>
                 <ng-container [ngTemplateOutlet]="duration" [ngTemplateOutletContext]="{ field: 'extension', key: 'visibility.extension', locked: visibilityLocked() }" />
                 <div class="flex flex-col gap-2">
@@ -173,9 +176,11 @@
                         [disabled]="visibilityLocked()"
                         data-testid="sandbox-behavior-run-before"
                     />
+                    <span class="text-muted-color text-xs" data-testid="sandbox-behavior-run-before-zone">{{
+                        prefix + 'visibility.zone' | artemisTranslate: { zone: runBeforeZone() }
+                    }}</span>
                 </div>
             </div>
-            <p class="text-muted-color m-0 text-xs">{{ prefix + 'visibility.zone' | artemisTranslate: { zone: zone() } }}</p>
             <div class="flex items-center gap-3">
                 <tumaet-ui-toggle-switch
                     inputId="sandboxBehaviorOthersSwitch"

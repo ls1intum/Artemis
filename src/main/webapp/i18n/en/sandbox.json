@@ -478,7 +478,7 @@
                         "extension": "Extension of the deadline",
                         "extensionUnit": "Unit of the extension",
                         "runBefore": "Hidden test cases also run before",
-                        "zone": "The dates use the time zone {{ zone }}.",
+                        "zone": "Time zone: {{ zone }}",
                         "hideOtherTests": "Hide every test case that is not listed below",
                         "hiddenTests": "Hidden tests",
                         "publicTests": "Public tests",

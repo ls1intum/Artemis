@@ -324,8 +324,8 @@ export function withAssignment(policy: EditorPolicy, tests: readonly string[], e
 }
 
 /**
- * @returns the policy with the allowed resource accesses, the test behavior and the helper classes of an imported document. Its name, its assigned tests and the settings of the
- *          supervised code belong to the exercise, so they stay.
+ * @returns the policy with the allowed resource accesses, the test behavior and the helper classes of an imported document. Its name, its assigned tests
+ *          and the settings of the supervised code belong to the exercise, so they stay.
  */
 export function withImported(policy: EditorPolicy, imported: PolicyDocument): EditorPolicy {
     if (!policy.working) {

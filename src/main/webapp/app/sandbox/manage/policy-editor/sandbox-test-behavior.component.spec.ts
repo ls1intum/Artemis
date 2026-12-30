@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { TranslateService } from '@ngx-translate/core';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
@@ -116,6 +116,35 @@ describe('SandboxTestBehaviorComponent', () => {
         await toggle('sandbox-behavior-privileged');
         handlers.setLevel('HIGH');
         expect(latest).toBeUndefined();
+    });
+
+    it('keeps the unit chosen before the amount of an optional duration', () => {
+        create({ visibility: { deadline: '2026-12-24 23:59 Europe/Berlin', hideOtherTests: true } });
+
+        handlers.setUnit('extension', 'DAYS');
+        fixture.detectChanges();
+        expect(latest?.visibility?.extension).toBeUndefined();
+
+        type('sandbox-behavior-extension', '2');
+        expect(latest?.visibility?.extension).toBe('2 DAYS');
+    });
+
+    it('shows and keeps the time zone of each date', () => {
+        const instant = vi.spyOn(TestBed.inject(TranslateService), 'instant').mockImplementation((key, params) => `${key} ${params?.['zone'] ?? ''}`);
+        create({ visibility: { deadline: '2026-12-24 23:59 Europe/Berlin', runBefore: '2026-12-01 08:00 UTC', hideOtherTests: true } });
+
+        expect(element('sandbox-behavior-deadline-zone')?.textContent).toContain('Europe/Berlin');
+        expect(element('sandbox-behavior-run-before-zone')?.textContent).toContain('UTC');
+
+        type('sandbox-behavior-run-before', '2026-12-02T09:00');
+        expect(latest?.visibility?.runBefore).toBe('2026-12-02 09:00 UTC');
+
+        // A new date starts in the time zone of the deadline.
+        type('sandbox-behavior-run-before', '');
+        expect(element('sandbox-behavior-run-before-zone')?.textContent).toContain('Europe/Berlin');
+        type('sandbox-behavior-run-before', '2026-12-02T09:00');
+        expect(latest?.visibility?.runBefore).toBe('2026-12-02 09:00 Europe/Berlin');
+        instant.mockRestore();
     });
 
     it('hides tests until a deadline in the time zone of the policy', async () => {

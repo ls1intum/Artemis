@@ -1,5 +1,5 @@
 import { NgTemplateOutlet } from '@angular/common';
-import { Component, computed, inject, input, output } from '@angular/core';
+import { Component, computed, inject, input, output, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { faCircleInfo } from '@fortawesome/free-solid-svg-icons/faCircleInfo';
@@ -95,15 +95,20 @@ export class SandboxTestBehaviorComponent {
     protected readonly unmanaged = computed(() => this.output()?.managedBy === TestInputOutputManager.None);
     protected readonly custom = computed(() => this.output()?.managedBy === TestInputOutputManager.Custom);
 
+    /** The units chosen last, which a duration without an amount shows until the instructor enters one. */
+    private readonly chosenUnits = signal<Partial<Record<DurationField, TimeUnit>>>({});
+
     protected readonly durations = computed<Record<DurationField, { amount: string; unit: TimeUnit }>>(() => ({
-        limit: splitDuration(this.timeout()?.limit) ?? { amount: '', unit: 'SECONDS' },
-        gracePeriod: splitDuration(this.timeout()?.gracePeriod) ?? { amount: '', unit: 'SECONDS' },
-        extension: splitDuration(this.visibility()?.extension) ?? { amount: '', unit: 'HOURS' },
+        limit: splitDuration(this.timeout()?.limit) ?? { amount: '', unit: this.chosenUnits().limit ?? 'SECONDS' },
+        gracePeriod: splitDuration(this.timeout()?.gracePeriod) ?? { amount: '', unit: this.chosenUnits().gracePeriod ?? 'SECONDS' },
+        extension: splitDuration(this.visibility()?.extension) ?? { amount: '', unit: this.chosenUnits().extension ?? 'HOURS' },
     }));
 
     protected readonly deadline = computed(() => toInputDate(this.visibility()?.deadline));
     protected readonly runBefore = computed(() => toInputDate(this.visibility()?.runBefore));
-    protected readonly zone = computed(() => this.deadline().zone || browserZone());
+    protected readonly deadlineZone = computed(() => this.deadline().zone || browserZone());
+    /** A policy file can name another time zone than for the deadline, which stays when the date is edited. */
+    protected readonly runBeforeZone = computed(() => this.runBefore().zone || this.deadlineZone());
 
     protected readonly unitOptions = computed(() => this.optionsOf(TIME_UNITS, 'unit'));
     protected readonly managerOptions = computed(() => this.optionsOf(TestInputOutputManagerValues, 'manager'));
@@ -149,7 +154,8 @@ export class SandboxTestBehaviorComponent {
     }
 
     protected setUnit(field: DurationField, unit: unknown): void {
-        // A duration without an amount is not configured, so there is no unit to store either.
+        this.chosenUnits.set(cloneWith(this.chosenUnits(), { [field]: unit as TimeUnit }));
+        // A duration without an amount is not configured, so the policy has no unit to change yet.
         const amount = this.durations()[field].amount;
         if (amount !== '') {
             this.setDuration(field, joinDuration(Number(amount), unit as TimeUnit));
@@ -211,16 +217,15 @@ export class SandboxTestBehaviorComponent {
         this.update('visibility', cloneWith(this.visibility() ?? {}, changes));
     }
 
-    /** Applies a date in the time zone of the deadline; hiding needs a deadline, so a cleared one shows the stored one again. */
+    /** Applies a date in the time zone shown below it; hiding needs a deadline, so a cleared one shows the stored one again. */
     protected setDate(field: 'deadline' | 'runBefore', event: Event): void {
         const element = event.target as HTMLInputElement;
-        const stored = field === 'deadline' ? this.deadline() : this.runBefore();
         if (element.value) {
-            this.patchVisibility({ [field]: toPolicyDate(element.value, stored.zone || this.zone()) });
+            this.patchVisibility({ [field]: toPolicyDate(element.value, field === 'deadline' ? this.deadlineZone() : this.runBeforeZone()) });
         } else if (field === 'runBefore') {
             this.patchVisibility({ runBefore: undefined });
         } else {
-            element.value = stored.local;
+            element.value = this.deadline().local;
         }
     }
 
