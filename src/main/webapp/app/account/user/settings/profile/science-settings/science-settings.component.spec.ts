@@ -5,7 +5,9 @@ import { BehaviorSubject, Subject, of, throwError } from 'rxjs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { TumAetUiConfirmationService } from '@tumaet/ui-angular/confirm-dialog';
 import { ScienceSettingsComponent } from 'app/account/user/settings/profile/science-settings/science-settings.component';
-import { ScienceCourseConsentSettings, ScienceSettingsService } from 'app/account/user/settings/profile/science-settings/science-settings.service';
+import { ScienceSettingsService } from 'app/account/user/settings/profile/science-settings/science-settings.service';
+import { ScienceApi } from 'app/openapi/api/science-api';
+import { ScienceCourseConsentSettings } from 'app/openapi/model/science-course-consent-settings';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 import { FeatureToggleService } from 'app/foundation/feature-toggle/feature-toggle.service';
@@ -14,6 +16,7 @@ describe('ScienceSettingsComponent', () => {
     let fixture: ComponentFixture<ScienceSettingsComponent>;
     let component: ScienceSettingsComponent;
     let scienceSettingsService: ScienceSettingsService;
+    let scienceApi: ScienceApi;
     let alertService: AlertService;
 
     const activeConsent: ScienceCourseConsentSettings = {
@@ -44,6 +47,7 @@ describe('ScienceSettingsComponent', () => {
             imports: [ScienceSettingsComponent],
             providers: [
                 MockProvider(ScienceSettingsService),
+                MockProvider(ScienceApi),
                 MockProvider(AlertService),
                 MockProvider(FeatureToggleService),
                 { provide: TranslateService, useClass: MockTranslateService },
@@ -51,6 +55,7 @@ describe('ScienceSettingsComponent', () => {
         }).compileComponents();
 
         scienceSettingsService = TestBed.inject(ScienceSettingsService);
+        scienceApi = TestBed.inject(ScienceApi);
         alertService = TestBed.inject(AlertService);
         const featureToggleService = TestBed.inject(FeatureToggleService);
 
@@ -89,7 +94,7 @@ describe('ScienceSettingsComponent', () => {
         const firstLoad = new Subject<ScienceCourseConsentSettings[]>();
         const secondLoad = new Subject<ScienceCourseConsentSettings[]>();
         vi.spyOn(scienceSettingsService, 'getConsents').mockReturnValueOnce(firstLoad.asObservable()).mockReturnValueOnce(secondLoad.asObservable());
-        vi.spyOn(scienceSettingsService, 'deleteScienceDataForCourse').mockReturnValue(of(undefined));
+        vi.spyOn(scienceApi, 'deleteScienceDataForCurrentUser').mockReturnValue(of(undefined));
         fixture.detectChanges();
 
         // The deletion reloads while the first load is still running.
@@ -105,8 +110,8 @@ describe('ScienceSettingsComponent', () => {
 
     it('should block consent changes while data deletion is pending', () => {
         const pendingDelete = new Subject<void>();
-        vi.spyOn(scienceSettingsService, 'deleteScienceDataForCourse').mockReturnValue(pendingDelete.asObservable());
-        const save = vi.spyOn(scienceSettingsService, 'saveConsentForCourse');
+        vi.spyOn(scienceApi, 'deleteScienceDataForCurrentUser').mockReturnValue(pendingDelete.asObservable());
+        const save = vi.spyOn(scienceApi, 'saveConsentForCurrentUser');
         fixture.detectChanges();
 
         component.deleteData(activeConsent);
@@ -143,7 +148,7 @@ describe('ScienceSettingsComponent', () => {
 
     it('should ignore a deletion that answers after the page was destroyed', () => {
         const pendingDelete = new Subject<void>();
-        vi.spyOn(scienceSettingsService, 'deleteScienceDataForCourse').mockReturnValue(pendingDelete.asObservable());
+        vi.spyOn(scienceApi, 'deleteScienceDataForCurrentUser').mockReturnValue(pendingDelete.asObservable());
         const successSpy = vi.spyOn(alertService, 'success');
         fixture.detectChanges();
         component.deleteData(activeConsent);
@@ -195,27 +200,27 @@ describe('ScienceSettingsComponent', () => {
     });
 
     it('should store the state the switch moved to, not the inverse of a possibly stale row', () => {
-        vi.spyOn(scienceSettingsService, 'saveConsentForCourse').mockReturnValue(of(undefined));
+        vi.spyOn(scienceApi, 'saveConsentForCurrentUser').mockReturnValue(of(undefined));
         fixture.detectChanges();
 
         component.toggleConsent(activeConsent, false);
 
-        expect(scienceSettingsService.saveConsentForCourse).toHaveBeenCalledWith(activeConsent.courseId, false);
+        expect(scienceApi.saveConsentForCurrentUser).toHaveBeenCalledWith(activeConsent.courseId, { active: false });
         expect(component.consents()[0].active).toBe(false);
     });
 
     it('should treat an undecided course as an opt-in when toggled on', () => {
-        vi.spyOn(scienceSettingsService, 'saveConsentForCourse').mockReturnValue(of(undefined));
+        vi.spyOn(scienceApi, 'saveConsentForCurrentUser').mockReturnValue(of(undefined));
         fixture.detectChanges();
 
         component.toggleConsent(undecidedConsent, true);
 
-        expect(scienceSettingsService.saveConsentForCourse).toHaveBeenCalledWith(undecidedConsent.courseId, true);
+        expect(scienceApi.saveConsentForCurrentUser).toHaveBeenCalledWith(undecidedConsent.courseId, { active: true });
     });
 
     it('should lock all science actions while a decision is being stored', () => {
         const pendingSave = new Subject<void>();
-        vi.spyOn(scienceSettingsService, 'saveConsentForCourse').mockReturnValue(pendingSave);
+        vi.spyOn(scienceApi, 'saveConsentForCurrentUser').mockReturnValue(pendingSave);
         fixture.detectChanges();
 
         component.toggleConsent(undecidedConsent, true);
@@ -228,7 +233,7 @@ describe('ScienceSettingsComponent', () => {
         component.toggleConsent(undecidedConsent, false);
         component.toggleConsent(activeConsent, false);
         component.deleteData(activeConsent);
-        expect(scienceSettingsService.saveConsentForCourse).toHaveBeenCalledOnce();
+        expect(scienceApi.saveConsentForCurrentUser).toHaveBeenCalledOnce();
         expect(fixture.debugElement.injector.get(TumAetUiConfirmationService).request(undefined)).toBeUndefined();
 
         // The switch shows the decision the server confirmed, and is unlocked again.
@@ -244,7 +249,7 @@ describe('ScienceSettingsComponent', () => {
         // Not reverted from memory: a withdrawal stores the decision before recording it, so a failure can still have
         // changed the stored state, and putting the row back would show consent the server does not have.
         const alertSpy = vi.spyOn(alertService, 'error');
-        vi.spyOn(scienceSettingsService, 'saveConsentForCourse').mockReturnValue(throwError(() => new Error('nope')));
+        vi.spyOn(scienceApi, 'saveConsentForCurrentUser').mockReturnValue(throwError(() => new Error('nope')));
         fixture.detectChanges();
 
         component.toggleConsent(activeConsent, false);
@@ -259,7 +264,7 @@ describe('ScienceSettingsComponent', () => {
             .mockReturnValueOnce(of([activeConsent]))
             .mockReturnValueOnce(throwError(() => new Error('reload failed')))
             .mockReturnValueOnce(of([activeConsent]));
-        vi.spyOn(scienceSettingsService, 'saveConsentForCourse').mockReturnValue(throwError(() => new Error('save failed')));
+        vi.spyOn(scienceApi, 'saveConsentForCurrentUser').mockReturnValue(throwError(() => new Error('save failed')));
         fixture.detectChanges();
 
         component.toggleConsent(activeConsent, false);
@@ -280,23 +285,23 @@ describe('ScienceSettingsComponent', () => {
     });
 
     it('should not delete science data before the confirmation is accepted', () => {
-        vi.spyOn(scienceSettingsService, 'deleteScienceDataForCourse').mockReturnValue(of(undefined));
+        vi.spyOn(scienceApi, 'deleteScienceDataForCurrentUser').mockReturnValue(of(undefined));
         fixture.detectChanges();
 
         component.deleteData(activeConsent);
 
-        expect(scienceSettingsService.deleteScienceDataForCourse).not.toHaveBeenCalled();
+        expect(scienceApi.deleteScienceDataForCurrentUser).not.toHaveBeenCalled();
     });
 
     it('should delete science data and reload the consents once confirmed', () => {
         const successSpy = vi.spyOn(alertService, 'success');
-        vi.spyOn(scienceSettingsService, 'deleteScienceDataForCourse').mockReturnValue(of(undefined));
+        vi.spyOn(scienceApi, 'deleteScienceDataForCurrentUser').mockReturnValue(of(undefined));
         fixture.detectChanges();
 
         component.deleteData(activeConsent);
         fixture.debugElement.injector.get(TumAetUiConfirmationService).request(undefined)!.accept();
 
-        expect(scienceSettingsService.deleteScienceDataForCourse).toHaveBeenCalledWith(activeConsent.courseId);
+        expect(scienceApi.deleteScienceDataForCurrentUser).toHaveBeenCalledWith(activeConsent.courseId);
         expect(scienceSettingsService.getConsents).toHaveBeenCalledTimes(2);
         expect(successSpy).toHaveBeenCalledWith('artemisApp.userSettings.scienceSettingsPage.deleteDataSuccess', { courseTitle: activeConsent.courseTitle });
     });
@@ -304,7 +309,7 @@ describe('ScienceSettingsComponent', () => {
     it('should report a failed deletion with the error text', () => {
         const alertSpy = vi.spyOn(alertService, 'error');
         const successSpy = vi.spyOn(alertService, 'success');
-        vi.spyOn(scienceSettingsService, 'deleteScienceDataForCourse').mockReturnValue(throwError(() => new Error('denied')));
+        vi.spyOn(scienceApi, 'deleteScienceDataForCurrentUser').mockReturnValue(throwError(() => new Error('denied')));
         fixture.detectChanges();
 
         component.deleteData(activeConsent);

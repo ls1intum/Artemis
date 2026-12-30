@@ -2267,6 +2267,96 @@ paths:
         schema: {type: integer, format: int64}
       responses:
         '200': {description: OK}
+  /api/atlas/science:
+    put:
+      tags: [science]
+      summary: Log a science event
+      description: Stores the event only if the course collects science data and the
+        caller has agreed to it. An event without a type or a course, and an event
+        type that records a consent decision or a deletion, is ignored.
+      operationId: Science_science
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ScienceEvent'}
+        required: true
+      responses:
+        '200': {description: The event was stored or ignored. The response has no
+            body.}
+        '400': {description: The event type is unknown.}
+        '403': {description: The Science feature toggle is disabled.}
+  /api/atlas/science/courses/{courseId}/consent:
+    get:
+      tags: [science]
+      summary: Get your science consent for a course
+      operationId: Science_getConsentForCurrentUser
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: The consent. active is omitted while the caller has not decided.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ScienceCourseConsent'}
+        '403': {description: 'The caller is not at least a student in the course and
+            never decided for it, or the Science feature toggle is disabled.'}
+    put:
+      tags: [science]
+      summary: Store your science consent for a course
+      description: A stored consent can be withdrawn even after the course stopped
+        collecting data or the caller left it.
+      operationId: Science_saveConsentForCurrentUser
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ScienceConsentUpdate'}
+        required: true
+      responses:
+        '204': {description: The decision was stored. The response has no body.}
+        '400': {description: 'active is missing, or the course does not collect science
+            data.'}
+        '403': {description: 'The caller is not at least a student in the course,
+            or the Science feature toggle is disabled.'}
+        '404': {description: The course does not exist.}
+  /api/atlas/learner-profile:
+    get:
+      tags: [learner-profile]
+      summary: Get your learner profile
+      description: Creates the profile if the caller has none yet.
+      operationId: LearnerProfile_getOrCreateLearnerProfile
+      responses:
+        '200':
+          description: The learner profile
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/LearnerProfile'}
+    put:
+      tags: [learner-profile]
+      summary: Update your feedback preferences
+      description: Stores feedbackDetail and feedbackFormality and marks the preferences
+        as set up. id and hasSetupFeedbackPreferences are not read.
+      operationId: LearnerProfile_updateLearnerProfile
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/LearnerProfile'}
+        required: true
+      responses:
+        '200':
+          description: The updated learner profile
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/LearnerProfile'}
+        '400': {description: A preference is not between 1 and 3.}
+        '404': {description: The caller has no learner profile yet.}
   /api/atlas/courses/{courseId}/prerequisites:
     get:
       tags: [prerequisite]
@@ -2427,6 +2517,70 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/CourseCompetencyResponse'}
+  /api/atlas/course-learner-profiles/{courseLearnerProfileId}:
+    put:
+      tags: [course-learner-profile]
+      summary: Update one of your course learner profiles
+      description: Stores aimForGradeOrBonus, timeInvestment and repetitionIntensity.
+        courseId and courseTitle are not read.
+      operationId: CourseLearnerProfile_updateCourseLearnerProfile
+      parameters:
+      - name: courseLearnerProfileId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CourseLearnerProfile'}
+        required: true
+      responses:
+        '200':
+          description: The updated course learner profile
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CourseLearnerProfile'}
+        '400': {description: 'The id in the body differs from the path, the caller
+            has no such profile, or a value is not between 1 and 5.'}
+  /api/atlas/admin/science/courses/{courseId}:
+    put:
+      tags: [admin-science]
+      summary: Enable science data collection for a course
+      operationId: AdminScience_enableScienceForCourse
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: The enabled course
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ScienceEnabledCourse'}
+        '403': {description: 'The caller has no administrator access, or the Science
+            feature toggle is disabled.'}
+        '404': {description: The course does not exist.}
+    delete:
+      tags: [admin-science]
+      summary: Disable science data collection for a course
+      description: Keeps the course in the list as inactive, and keeps the collected
+        data.
+      operationId: AdminScience_disableScienceForCourse
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: The disabled course
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ScienceEnabledCourse'}
+        '400': {description: The course never collected science data.}
+        '403': {description: 'The caller has no administrator access, or the Science
+            feature toggle is disabled.'}
   /api/assessment/results/{resultId}/rating/{ratingValue}:
     put:
       tags: [rating]
@@ -5345,6 +5499,59 @@ paths:
           content:
             text/plain:
               schema: {type: string}
+  /api/atlas/courses/{courseId}/smart-quizzes/start:
+    post:
+      tags: [practice-quiz]
+      summary: Start a practice quiz
+      operationId: PracticeQuiz_startPracticeQuiz
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: The new session with its questions, without solutions
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PracticeSession'}
+        '400': {description: The course has no questions that are released for practice.}
+        '403': {description: 'The caller is not at least a student in the course,
+            practice is disabled for the course, or the SmartQuizzes feature toggle
+            is disabled.'}
+        '404': {description: The course does not exist.}
+  /api/atlas/courses/{courseId}/smart-quizzes/sessions/{sessionId}/submit:
+    post:
+      tags: [practice-quiz]
+      summary: Submit the answers of a practice quiz
+      description: Completes the session. A question without an answer scores 0 points.
+      operationId: PracticeQuiz_submitPracticeQuiz
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: sessionId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PracticeSubmission'}
+        required: true
+      responses:
+        '200':
+          description: The score and the questions with their solutions
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PracticeSessionReview'}
+        '400': {description: 'The session is already completed, or a selected option
+            has no id.'}
+        '403': {description: 'The caller is not at least a student in the course,
+            practice is disabled for the course, or the SmartQuizzes feature toggle
+            is disabled.'}
+        '404': {description: The caller has no such session in the course.}
   /api/atlas/courses/{courseId}/prerequisites/import:
     post:
       tags: [prerequisite]
@@ -5775,6 +5982,33 @@ paths:
               schema:
                 type: array
                 items: {$ref: '#/components/schemas/CourseCompetencyResponse'}
+  /api/atlas/admin/science/exports:
+    post:
+      tags: [admin-science]
+      summary: Export science events for research
+      description: Creates a CSV file with pseudonymized identities and records the
+        export in the audit history. Leave out eventTypes to export every type.
+      operationId: AdminScience_createScienceResearchExport
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ScienceResearchExportRequest'}
+        required: true
+      responses:
+        '503':
+          description: Service Unavailable
+          content:
+            application/json:
+              schema: {type: object}
+        '200':
+          description: The CSV file; its name is in the Content-Disposition header.
+          content:
+            text/csv:
+              schema: {type: string, format: binary}
+        '400': {description: 'courseIds or eventTypes is empty, purpose is blank or
+            longer than 1000 characters, or from is after to.'}
+        '403': {description: 'The caller has no administrator access, or the Science
+            feature toggle is disabled.'}
   /api/assessment/exercises/{exerciseId}/tutor-participations:
     post:
       tags: [tutor-participation]
@@ -10503,6 +10737,22 @@ paths:
               schema:
                 type: array
                 items: {$ref: '#/components/schemas/KnowledgeAreaResult'}
+  /api/atlas/science/consents:
+    get:
+      tags: [science]
+      summary: List your science consents
+      description: Lists the courses that collect or collected science data and that
+        the caller can access or has decided for.
+      operationId: Science_getConsentsForCurrentUser
+      responses:
+        '200':
+          description: The consents. active is omitted while the caller has not decided.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/ScienceCourseConsentSettings'}
+        '403': {description: The Science feature toggle is disabled.}
   /api/atlas/lecture-units/{lectureUnitId}/contributions:
     get:
       tags: [course-competency]
@@ -10737,6 +10987,116 @@ paths:
                 type: array
                 items: {$ref: '#/components/schemas/CompetencyContribution'}
         '403': {description: The caller lacks the required role in the course.}
+  /api/atlas/courses/{courseId}/smart-quizzes/sessions:
+    get:
+      tags: [practice-quiz]
+      summary: List your practice sessions in a course
+      operationId: PracticeQuiz_getPracticeSessions
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: The completed and unfinished sessions, latest first
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/PracticeSessionSummary'}
+        '403': {description: 'The caller is not at least a student in the course,
+            practice is disabled for the course, or the SmartQuizzes feature toggle
+            is disabled.'}
+  /api/atlas/courses/{courseId}/smart-quizzes/sessions/{sessionId}:
+    get:
+      tags: [practice-quiz]
+      summary: Get a completed practice session for review
+      operationId: PracticeQuiz_getPracticeSessionForReview
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: sessionId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: The score and the questions with their solutions
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PracticeSessionReview'}
+        '400': {description: The session is not completed yet.}
+        '403': {description: 'The caller is not at least a student in the course,
+            practice is disabled for the course, or the SmartQuizzes feature toggle
+            is disabled.'}
+        '404': {description: The caller has no such session in the course.}
+  /api/atlas/courses/{courseId}/smart-quizzes/sessions/{sessionId}/resume:
+    get:
+      tags: [practice-quiz]
+      summary: Get an unfinished practice session to resume it
+      operationId: PracticeQuiz_resumePracticeSession
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: sessionId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: The session with its questions, without solutions
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PracticeSession'}
+        '400': {description: The session is already completed.}
+        '403': {description: 'The caller is not at least a student in the course,
+            practice is disabled for the course, or the SmartQuizzes feature toggle
+            is disabled.'}
+        '404': {description: The caller has no such session in the course.}
+  /api/atlas/courses/{courseId}/smart-quizzes/ready:
+    get:
+      tags: [practice-quiz]
+      summary: Check whether a new practice quiz can start
+      operationId: PracticeQuiz_isPracticeReady
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: Whether the course has questions that are released for practice
+          content:
+            application/json:
+              schema: {type: boolean}
+        '403': {description: 'The caller is not at least a student in the course,
+            practice is disabled for the course, or the SmartQuizzes feature toggle
+            is disabled.'}
+  /api/atlas/courses/{courseId}/smart-quizzes/current:
+    get:
+      tags: [practice-quiz]
+      summary: Get your latest unfinished practice session
+      operationId: PracticeQuiz_getLatestUnfinishedSession
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: The session with its questions, without solutions
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PracticeSession'}
+        '204': {description: The caller has no unfinished session in the course.}
+        '403': {description: 'The caller is not at least a student in the course,
+            practice is disabled for the course, or the SmartQuizzes feature toggle
+            is disabled.'}
   /api/atlas/courses/{courseId}/prerequisites/{prerequisiteId}:
     get:
       tags: [prerequisite]
@@ -11088,6 +11448,23 @@ paths:
         schema: {type: integer, format: int64}
       responses:
         '200': {description: OK}
+  /api/atlas/course-learner-profiles:
+    get:
+      tags: [course-learner-profile]
+      summary: List your course learner profiles
+      description: Returns the profiles of the active courses in which the caller
+        is a student. Creates a missing profile for each active course with learning
+        paths that the caller can access, and returns it too.
+      operationId: CourseLearnerProfile_getCourseLearnerProfiles
+      responses:
+        '200':
+          description: The course learner profiles, in no particular order
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/CourseLearnerProfile'}
+                uniqueItems: true
   /api/atlas/course-competencies/{competencyId}/title:
     get:
       tags: [course-competency]
@@ -11163,6 +11540,49 @@ paths:
         '400': {description: 'The page, the page size or the sorted column is missing,
             or a query parameter is invalid.'}
         '403': {description: The caller lacks the student role.}
+  /api/atlas/admin/science/selectable-courses:
+    get:
+      tags: [admin-science]
+      summary: Search the courses that can collect science data
+      description: Finds courses by a part of their title or short name. A blank search
+        term finds nothing.
+      operationId: AdminScience_searchSelectableCourses
+      parameters:
+      - name: searchTerm
+        in: query
+        required: false
+        schema: {type: string, default: '', maxLength: 100, minLength: 0}
+      - name: size
+        in: query
+        required: false
+        schema: {type: integer, format: int32, default: 10, maximum: 50, minimum: 1}
+      responses:
+        '200':
+          description: The matching courses, best match first
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/CourseForRoleAssignment'}
+        '400': {description: 'searchTerm is longer than 100 characters, or size is
+            not between 1 and 50.'}
+        '403': {description: 'The caller has no administrator access, or the Science
+            feature toggle is disabled.'}
+  /api/atlas/admin/science/courses:
+    get:
+      tags: [admin-science]
+      summary: List the courses that collect or collected science data
+      operationId: AdminScience_getScienceEnabledCourseHistory
+      responses:
+        '200':
+          description: The courses, the last changed first
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/ScienceEnabledCourse'}
+        '403': {description: 'The caller has no administrator access, or the Science
+            feature toggle is disabled.'}
   /api/athena/text-exercises/{exerciseId}/submissions/{submissionId}/feedback-suggestions:
     get:
       tags: [athena]
@@ -12357,6 +12777,23 @@ paths:
         schema: {type: integer, format: int64}
       responses:
         '200': {description: OK}
+  /api/atlas/science/courses/{courseId}/data:
+    delete:
+      tags: [science]
+      summary: Delete your science data of a course
+      description: Deletes the logged interactions. The consent and its history are
+        kept.
+      operationId: Science_deleteScienceDataForCurrentUser
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200': {description: The data was deleted. The response has no body.}
+        '403': {description: 'The caller is not at least a student in the course and
+            never decided for it, or the Science feature toggle is disabled.'}
+        '404': {description: The course does not exist.}
   /api/lti/public/lti13/auth-login:
     post:
       tags: [lti]
@@ -15265,6 +15702,32 @@ components:
       properties:
         attended: {type: boolean}
       required: [attended]
+    ScienceEvent:
+      type: object
+      properties:
+        type: {$ref: '#/components/schemas/ScienceEventType'}
+        resourceId: {type: integer, format: int64}
+        courseId: {type: integer, format: int64}
+    ScienceEventType:
+      type: string
+      enum: [LECTURE__OPEN, LECTURE__OPEN_UNIT, EXERCISE__OPEN, COMPETENCY__OPEN,
+        COMPETENCY__OPEN_OVERVIEW, LEARNING_PATH__OPEN, LEARNING_PATH__OPEN_NAVIGATION,
+        LEARNING_PATH__NAV_NEXT, LEARNING_PATH__NAV_PREV, LEARNING_PATH__OPEN_GRAPH,
+        IRIS__ENTRYPOINT_IMPRESSION, IRIS__OPENED_SIDEBAR, SCIENCE__OPT_IN, SCIENCE__OPT_OUT,
+        SCIENCE__DATA_DELETED]
+    ScienceConsentUpdate:
+      type: object
+      properties:
+        active: {type: boolean}
+      required: [active]
+    LearnerProfile:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        feedbackDetail: {type: integer, format: int32, maximum: 3, minimum: 1}
+        feedbackFormality: {type: integer, format: int32, maximum: 3, minimum: 1}
+        hasSetupFeedbackPreferences: {type: boolean}
+      required: [feedbackDetail, feedbackFormality, id]
     CourseCompetencyRequest:
       type: object
       properties:
@@ -15406,6 +15869,28 @@ components:
         courseId: {type: integer, format: int64}
         courseTitle: {type: string}
         semester: {type: string}
+    CourseLearnerProfile:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        courseId: {type: integer, format: int64}
+        courseTitle: {type: string}
+        aimForGradeOrBonus: {type: integer, format: int32}
+        timeInvestment: {type: integer, format: int32}
+        repetitionIntensity: {type: integer, format: int32}
+      required: [aimForGradeOrBonus, courseId, id, repetitionIntensity, timeInvestment]
+    ScienceEnabledCourse:
+      type: object
+      properties:
+        courseId: {type: integer, format: int64}
+        courseTitle: {type: string}
+        courseShortName: {type: string}
+        active: {type: boolean}
+        createdDate: {type: string, format: date-time}
+        createdBy: {type: string}
+        lastModifiedDate: {type: string, format: date-time}
+        lastModifiedBy: {type: string}
+      required: [active, courseId]
     ExampleSubmissionRequest:
       type: object
       properties:
@@ -17615,6 +18100,68 @@ components:
         incompleteExercises:
           type: array
           items: {type: string}
+    PracticeAnswerOption:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        text: {type: string}
+        hint: {type: string}
+        isCorrect: {type: boolean}
+        explanation: {type: string}
+      required: [id]
+    PracticeQuestion:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        title: {type: string}
+        text: {type: string}
+        hint: {type: string}
+        explanation: {type: string}
+        points: {type: number, format: double}
+        type:
+          type: string
+          enum: [multiple-choice]
+        answerOptions:
+          type: array
+          items: {$ref: '#/components/schemas/PracticeAnswerOption'}
+        singleChoice: {type: boolean}
+      required: [id, type]
+    PracticeSession:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        courseId: {type: integer, format: int64}
+        startTime: {type: string, format: date-time}
+        questions:
+          type: array
+          items: {$ref: '#/components/schemas/PracticeQuestion'}
+      required: [courseId, id, startTime]
+    PracticeSubmission:
+      type: object
+      properties:
+        answers:
+          type: array
+          items: {$ref: '#/components/schemas/SubmittedAnswerFromLiveClient'}
+    PracticeQuestionReview:
+      type: object
+      properties:
+        question: {$ref: '#/components/schemas/PracticeQuestion'}
+        score: {type: number, format: double}
+        submittedAnswer: {type: string}
+      required: [question]
+    PracticeSessionReview:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        courseId: {type: integer, format: int64}
+        startTime: {type: string, format: date-time}
+        completedAt: {type: string, format: date-time}
+        score: {type: number, format: double}
+        maxPoints: {type: number, format: double}
+        questions:
+          type: array
+          items: {$ref: '#/components/schemas/PracticeQuestionReview'}
+      required: [courseId, id, startTime]
     CompetencyImportOptions:
       type: object
       properties:
@@ -17688,6 +18235,22 @@ components:
         title: {type: string}
         description: {type: string}
         taxonomy: {$ref: '#/components/schemas/CompetencyTaxonomy'}
+    ScienceResearchExportRequest:
+      type: object
+      properties:
+        courseIds:
+          type: array
+          items: {type: integer, format: int64}
+          minItems: 1
+          uniqueItems: true
+        from: {type: string, format: date-time}
+        to: {type: string, format: date-time}
+        eventTypes:
+          type: array
+          items: {$ref: '#/components/schemas/ScienceEventType'}
+          uniqueItems: true
+        purpose: {type: string, maxLength: 1000, minLength: 0}
+      required: [courseIds, purpose]
     ExampleSubmission:
       type: object
       properties:
@@ -21271,6 +21834,23 @@ components:
           type: array
           items: {$ref: '#/components/schemas/StandardizedCompetencyResult'}
       required: [id]
+    ScienceCourseConsent:
+      type: object
+      properties:
+        courseId: {type: integer, format: int64}
+        active: {type: boolean}
+        scienceEnabled: {type: boolean}
+      required: [courseId, scienceEnabled]
+    ScienceCourseConsentSettings:
+      type: object
+      properties:
+        courseId: {type: integer, format: int64}
+        courseTitle: {type: string}
+        courseShortName: {type: string}
+        active: {type: boolean}
+        scienceEnabled: {type: boolean}
+        hasDataToDelete: {type: boolean}
+      required: [courseId, hasDataToDelete, scienceEnabled]
     CompetencyContribution:
       type: object
       properties:
@@ -21360,6 +21940,17 @@ components:
         title: {type: string}
         masteryProgress: {type: number, format: double}
       required: [id, masteryProgress]
+    PracticeSessionSummary:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        courseId: {type: integer, format: int64}
+        startTime: {type: string, format: date-time}
+        completedAt: {type: string, format: date-time}
+        score: {type: number, format: double}
+        maxPoints: {type: number, format: double}
+        completed: {type: boolean}
+      required: [completed, courseId, id, startTime]
     SearchResultPageDTOLearningPathInformation:
       type: object
       properties:
@@ -21402,6 +21993,14 @@ components:
           items: {$ref: '#/components/schemas/CourseCompetencyResponse'}
         numberOfPages: {type: integer, format: int32}
       required: [numberOfPages]
+    CourseForRoleAssignment:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        title: {type: string}
+        shortName: {type: string}
+        semester: {type: string}
+      required: [id]
     TextFeedback:
       type: object
       properties:
