@@ -38,6 +38,7 @@ import { ProgrammingSubmissionService } from 'app/programming/shared/services/pr
 import { AccountService } from 'app/core/auth/account.service';
 import { Exercise, ExerciseType, getCourseFromExercise } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { TutorParticipation, TutorParticipationStatus } from 'app/exercise/shared/entities/participation/tutor-participation.model';
+import { tutorParticipationStatusByValue } from 'app/exercise/shared/util/enum-by-value.util';
 import { ExerciseService } from 'app/exercise/services/exercise.service';
 import { ExerciseApi } from 'app/openapi/api/exercise-api';
 import { DueDateStat } from 'app/assessment/shared/assessment-dashboard/due-date-stat.model';
@@ -77,7 +78,6 @@ import { HeaderExercisePageWithDetailsComponent } from 'app/exercise/exercise-he
 import { InfoPanelComponent } from 'app/assessment/shared/info-panel/info-panel.component';
 import { ResultComponent } from 'app/exercise/result/result.component';
 import { TutorParticipationApi } from 'app/openapi/api/tutor-participation-api';
-import type { TutorParticipationStatus as TutorParticipationStatusEnum } from 'app/openapi/model/tutor-participation-status';
 import { SubmissionExerciseType } from 'app/exercise/shared/entities/submission/submission-exercise-type.model';
 import { alertIfAssessmentNotPossibleYet, getAssessmentNotPossibleYetReason } from 'app/assessment/shared/util/assessment-availability.util';
 import { AssessmentQueueTeam } from 'app/exercise/team/team-api.mapper';
@@ -92,13 +92,6 @@ export interface ExampleSubmissionQueryParams {
     readOnly?: boolean;
     toComplete?: boolean;
 }
-
-const tutorParticipationStatusByApiStatus: Record<TutorParticipationStatusEnum, TutorParticipationStatus> = {
-    NOT_PARTICIPATED: TutorParticipationStatus.NOT_PARTICIPATED,
-    REVIEWED_INSTRUCTIONS: TutorParticipationStatus.REVIEWED_INSTRUCTIONS,
-    TRAINED: TutorParticipationStatus.TRAINED,
-    COMPLETED: TutorParticipationStatus.COMPLETED,
-};
 
 @Component({
     selector: 'jhi-exercise-assessment-dashboard',
@@ -889,7 +882,7 @@ export class ExerciseAssessmentDashboardComponent implements OnInit, OnDestroy {
             .pipe(finalize(() => this.isLoading.set(false)))
             .subscribe({
                 next: (dto) => {
-                    const status = tutorParticipationStatusByApiStatus[dto.status];
+                    const status = tutorParticipationStatusByValue[dto.status];
                     this.tutorParticipation.set({
                         id: dto.id,
                         status,
