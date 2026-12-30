@@ -3,7 +3,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { AccountService } from 'app/core/auth/account.service';
 import { of, throwError } from 'rxjs';
 import { User } from 'app/account/user/user.model';
-import { HttpErrorResponse, HttpResponse } from '@angular/common/http';
+import { HttpErrorResponse, HttpHeaders } from '@angular/common/http';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 import { TranslateService } from '@ngx-translate/core';
@@ -18,7 +18,10 @@ import { TumAetUiDialogComponent } from '@tumaet/ui-angular/dialog';
 import { ImageCropperModalComponent } from 'app/course/manage/image-cropper-modal/image-cropper-modal.component';
 import { AccountSettingsDialogComponent } from 'app/account/settings/account-settings-dialog.component';
 import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
-import { PendingEmailChangeDTO } from 'app/account/user/shared/dto/pending-email-change.dto';
+import { SKIP_HTTP_ERROR_ALERT } from 'app/core/interceptor/errorhandler.interceptor';
+import { AccountApi } from 'app/openapi/api/account-api';
+import { PendingEmailChange } from 'app/openapi/model/pending-email-change';
+import { User as SavedUser } from 'app/openapi/model/user';
 
 describe('AccountInformationComponent', () => {
     let fixture: ComponentFixture<AccountInformationComponent>;
@@ -30,11 +33,10 @@ describe('AccountInformationComponent', () => {
         setImageUrl: ReturnType<typeof vi.fn>;
         identity: ReturnType<typeof vi.fn>;
         getPendingEmailChange: ReturnType<typeof vi.fn>;
-        resendPendingEmailChange: ReturnType<typeof vi.fn>;
-        cancelPendingEmailChange: ReturnType<typeof vi.fn>;
     };
+    let accountApiMock: { resendPendingEmailChange: ReturnType<typeof vi.fn>; cancelPendingEmailChange: ReturnType<typeof vi.fn>; removeProfilePicture: ReturnType<typeof vi.fn> };
     let profileServiceMock: { getProfileInfo: ReturnType<typeof vi.fn>; isModuleFeatureActive: ReturnType<typeof vi.fn> };
-    let userSettingsServiceMock: { updateProfilePicture: ReturnType<typeof vi.fn>; removeProfilePicture: ReturnType<typeof vi.fn> };
+    let userSettingsServiceMock: { updateProfilePicture: ReturnType<typeof vi.fn> };
     let alertServiceMock: { addAlert: ReturnType<typeof vi.fn> };
 
     beforeEach(async () => {
@@ -43,13 +45,11 @@ describe('AccountInformationComponent', () => {
             setImageUrl: vi.fn(),
             identity: vi.fn().mockResolvedValue({ id: 99, internal: true }),
             getPendingEmailChange: vi.fn().mockReturnValue(of(undefined)),
-            resendPendingEmailChange: vi.fn(),
-            cancelPendingEmailChange: vi.fn(),
         };
+        accountApiMock = { resendPendingEmailChange: vi.fn(), cancelPendingEmailChange: vi.fn(), removeProfilePicture: vi.fn() };
         profileServiceMock = { getProfileInfo: vi.fn().mockReturnValue({ mailConfigured: true }), isModuleFeatureActive: vi.fn().mockReturnValue(false) };
         userSettingsServiceMock = {
             updateProfilePicture: vi.fn(),
-            removeProfilePicture: vi.fn(),
         };
         alertServiceMock = {
             addAlert: vi.fn(),
@@ -58,6 +58,7 @@ describe('AccountInformationComponent', () => {
         await TestBed.configureTestingModule({
             providers: [
                 { provide: AccountService, useValue: accountServiceMock },
+                { provide: AccountApi, useValue: accountApiMock },
                 { provide: UserSettingsService, useValue: userSettingsServiceMock },
                 { provide: AlertService, useValue: alertServiceMock },
                 { provide: ProfileService, useValue: profileServiceMock },
@@ -123,28 +124,24 @@ describe('AccountInformationComponent', () => {
     });
 
     it('should only remove the profile picture after deletion is confirmed', () => {
-        userSettingsServiceMock.removeProfilePicture.mockReturnValue(of(new HttpResponse({ status: 200 })));
+        accountApiMock.removeProfilePicture.mockReturnValue(of(undefined));
 
         comp.confirmDeleteUserImage();
 
-        expect(userSettingsServiceMock.removeProfilePicture).not.toHaveBeenCalled();
+        expect(accountApiMock.removeProfilePicture).not.toHaveBeenCalled();
 
         const confirmationRequest = confirmationService.request('deleteProfilePictureConfirmation');
         expect(confirmationRequest).toBeDefined();
         confirmationRequest!.accept();
 
-        expect(userSettingsServiceMock.removeProfilePicture).toHaveBeenCalled();
+        expect(accountApiMock.removeProfilePicture).toHaveBeenCalled();
         expect(accountServiceMock.setImageUrl).toHaveBeenCalledWith(undefined);
     });
 
     it('should update user image on successful upload via setUserImage flow', () => {
-        const userResponse = new HttpResponse<User>({
-            body: {
-                imageUrl: 'new-image-url',
-                internal: false,
-            },
-        });
-        userSettingsServiceMock.updateProfilePicture.mockReturnValue(of(userResponse));
+        const savedUser: SavedUser = { login: 'ada', imageUrl: 'new-image-url' };
+        userSettingsServiceMock.updateProfilePicture.mockReturnValue(of(savedUser));
+        comp.imageLoadFailed.set(true);
 
         const file = new File([''], 'test.jpg', { type: 'image/jpeg' });
         const event = { currentTarget: { files: [file], value: '' } } as unknown as Event;
@@ -155,6 +152,7 @@ describe('AccountInformationComponent', () => {
         expect(comp.imageToCrop()).toBeUndefined();
 
         expect(userSettingsServiceMock.updateProfilePicture).toHaveBeenCalled();
+        expect(comp.imageLoadFailed()).toBe(false);
         expect(accountServiceMock.setImageUrl).toHaveBeenCalledWith('new-image-url');
     });
 
@@ -171,15 +169,17 @@ describe('AccountInformationComponent', () => {
         comp.onImageCropped('data:image/jpeg;base64,dGVzdA==');
 
         expect(alertServiceMock.addAlert).toHaveBeenCalledWith(expect.objectContaining({ message: 'Upload failed' }));
+        expect(accountServiceMock.setImageUrl).not.toHaveBeenCalled();
     });
 
     it('should show error alert when profile picture removal fails', () => {
-        const errorResponse = new HttpErrorResponse({ error: { title: 'Removal failed' }, status: 400 });
-        userSettingsServiceMock.removeProfilePicture.mockReturnValue(throwError(() => errorResponse));
+        const errorResponse = new HttpErrorResponse({ headers: new HttpHeaders({ 'x-artemisapp-alert': 'Removal failed' }), status: 400 });
+        accountApiMock.removeProfilePicture.mockReturnValue(throwError(() => errorResponse));
 
         comp.confirmDeleteUserImage();
         confirmationService.request('deleteProfilePictureConfirmation')!.accept();
 
+        expect(accountServiceMock.setImageUrl).not.toHaveBeenCalled();
         expect(alertServiceMock.addAlert).toHaveBeenCalledWith(
             expect.objectContaining({
                 type: expect.anything(),
@@ -190,7 +190,7 @@ describe('AccountInformationComponent', () => {
     });
 
     describe('pending email change', () => {
-        const pending: PendingEmailChangeDTO = {
+        const pending: PendingEmailChange = {
             newEmail: 'new.email@mail.com',
             requestedAt: '2026-10-13T10:00:00Z',
             expiresAt: '2026-10-14T10:00:00Z',
@@ -254,20 +254,21 @@ describe('AccountInformationComponent', () => {
         it('resends the confirmation mails and shows the restarted request', async () => {
             const restarted = { ...pending, currentAddressConfirmed: false };
             accountServiceMock.getPendingEmailChange.mockReturnValue(of(pending));
-            accountServiceMock.resendPendingEmailChange.mockReturnValue(of(restarted));
+            accountApiMock.resendPendingEmailChange.mockReturnValue(of(restarted));
             await render();
 
             byTestId('resend-email-change-button').query(By.css('button')).nativeElement.click();
             fixture.detectChanges();
 
-            expect(accountServiceMock.resendPendingEmailChange).toHaveBeenCalledOnce();
+            expect(accountApiMock.resendPendingEmailChange).toHaveBeenCalledOnce();
+            expect(accountApiMock.resendPendingEmailChange.mock.calls[0][0].context.get(SKIP_HTTP_ERROR_ALERT)).toBe(true);
             expect(comp.pendingEmailChange()).toEqual(restarted);
             expect(byTestId('settings-resent-message')).not.toBeNull();
         });
 
         it('shows the message of a known error when resending too soon', async () => {
             accountServiceMock.getPendingEmailChange.mockReturnValue(of(pending));
-            accountServiceMock.resendPendingEmailChange.mockReturnValue(throwError(() => ({ status: 400, error: { errorKey: 'emailChangeRequestedTooRecently' } })));
+            accountApiMock.resendPendingEmailChange.mockReturnValue(throwError(() => ({ status: 400, error: { errorKey: 'emailChangeRequestedTooRecently' } })));
             await render();
 
             comp.resendConfirmationMails();
@@ -279,20 +280,20 @@ describe('AccountInformationComponent', () => {
 
         it('cancels the pending request', async () => {
             accountServiceMock.getPendingEmailChange.mockReturnValue(of(pending));
-            accountServiceMock.cancelPendingEmailChange.mockReturnValue(of(undefined));
+            accountApiMock.cancelPendingEmailChange.mockReturnValue(of(undefined));
             await render();
 
             byTestId('cancel-email-change-button').query(By.css('button')).nativeElement.click();
             fixture.detectChanges();
 
-            expect(accountServiceMock.cancelPendingEmailChange).toHaveBeenCalledOnce();
+            expect(accountApiMock.cancelPendingEmailChange).toHaveBeenCalledOnce();
             expect(byTestId('pending-email-change')).toBeNull();
             expect(byTestId('settings-cancelled-message')).not.toBeNull();
         });
 
         it('keeps the pending request and shows a generic message when cancelling fails', async () => {
             accountServiceMock.getPendingEmailChange.mockReturnValue(of(pending));
-            accountServiceMock.cancelPendingEmailChange.mockReturnValue(throwError(() => ({ status: 500 })));
+            accountApiMock.cancelPendingEmailChange.mockReturnValue(throwError(() => ({ status: 500 })));
             await render();
 
             comp.cancelEmailChange();

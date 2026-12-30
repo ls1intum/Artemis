@@ -8,7 +8,7 @@ import { IrisStatusService } from 'app/iris/overview/services/iris-status.servic
 import { UserService } from 'app/account/user/shared/user.service';
 import { AccountService } from 'app/core/auth/account.service';
 import { MockProvider } from 'ng-mocks';
-import { HttpErrorResponse, HttpResponse } from '@angular/common/http';
+import { HttpErrorResponse } from '@angular/common/http';
 import { IrisErrorMessageKey } from 'app/iris/shared/entities/iris-errors.model';
 import {
     mockClientMessage,
@@ -60,7 +60,7 @@ describe('IrisChatService', () => {
     };
     const userMock = {
         acceptExternalLLMUsage: vi.fn(),
-        updateLLMSelectionDecision: vi.fn().mockReturnValue(of(new HttpResponse<void>())),
+        updateLLMSelectionDecision: vi.fn().mockReturnValue(of(undefined)),
     };
 
     /** The message as the server sends it: with an ISO string as date. */
@@ -1680,7 +1680,7 @@ describe('IrisChatService', () => {
     describe('updateLLMUsageConsent', () => {
         beforeEach(() => {
             userMock.updateLLMSelectionDecision.mockReset();
-            userMock.updateLLMSelectionDecision.mockReturnValue(of(new HttpResponse<void>()));
+            userMock.updateLLMSelectionDecision.mockReturnValue(of(undefined));
             // Accepting consent runs closeAndStart(); give it a page context and stubbed session-loading deps
             // so start() resolves quietly instead of throwing "Page context not set".
             service['contextService'].setPageContext({ mode: ChatServiceMode.COURSE, entityId: courseId });
@@ -1691,7 +1691,7 @@ describe('IrisChatService', () => {
 
         it.each([LLMSelectionDecision.CLOUD_AI, LLMSelectionDecision.NO_AI])('reports saving state until %s succeeds or fails', (decision) => {
             for (const fails of [false, true]) {
-                const request = new Subject<HttpResponse<void>>();
+                const request = new Subject<void>();
                 userMock.updateLLMSelectionDecision.mockReturnValueOnce(request.asObservable());
                 expect(service.isSavingLLMUsageConsent()).toBe(false);
                 service.updateLLMUsageConsent(decision);
@@ -1699,7 +1699,7 @@ describe('IrisChatService', () => {
                 if (fails) {
                     request.error(new HttpErrorResponse({ status: 500 }));
                 } else {
-                    request.next(new HttpResponse<void>());
+                    request.next();
                     request.complete();
                 }
                 expect(service.isSavingLLMUsageConsent()).toBe(false);
@@ -1729,14 +1729,14 @@ describe('IrisChatService', () => {
         });
 
         it('should keep a message send error when a pending consent save succeeds', async () => {
-            const request = new Subject<HttpResponse<void>>();
+            const request = new Subject<void>();
             userMock.updateLLMSelectionDecision.mockReturnValueOnce(request);
             vi.spyOn(httpService, 'createMessage').mockReturnValue(throwError(() => new HttpErrorResponse({ status: 500 })));
             service.sessionId = id;
 
             service.updateLLMUsageConsent(LLMSelectionDecision.CLOUD_AI);
             await firstValueFrom(service.sendMessage('test message'));
-            request.next(new HttpResponse<void>());
+            request.next();
             request.complete();
 
             expect(service.error.getValue()).toBe(IrisErrorMessageKey.SEND_MESSAGE_FAILED);
@@ -1771,15 +1771,15 @@ describe('IrisChatService', () => {
         });
 
         it('should cancel an in-flight NO_AI request when a second NO_AI call starts, emitting only once', () => {
-            const inFlight = new Subject<HttpResponse<void>>();
-            userMock.updateLLMSelectionDecision.mockReturnValueOnce(inFlight.asObservable()).mockReturnValueOnce(of(new HttpResponse<void>()));
+            const inFlight = new Subject<void>();
+            userMock.updateLLMSelectionDecision.mockReturnValueOnce(inFlight.asObservable()).mockReturnValueOnce(of(undefined));
             let emissions = 0;
             service.llmOptedOut$.subscribe(() => emissions++);
 
             service.updateLLMUsageConsent(LLMSelectionDecision.NO_AI);
             service.updateLLMUsageConsent(LLMSelectionDecision.NO_AI);
             // The first request completes after the second was started; its subscription must have been cancelled.
-            inFlight.next(new HttpResponse<void>());
+            inFlight.next();
             inFlight.complete();
 
             expect(emissions).toBe(1);
@@ -1795,7 +1795,7 @@ describe('IrisChatService', () => {
             'should publish %s to the account cache while the request is still in flight',
             (decision) => {
                 accountService.userIdentity.set({ selectedLLMUsage: undefined } as User);
-                userMock.updateLLMSelectionDecision.mockReturnValue(new Subject<HttpResponse<void>>().asObservable());
+                userMock.updateLLMSelectionDecision.mockReturnValue(new Subject<void>().asObservable());
 
                 service.updateLLMUsageConsent(decision);
 
@@ -1838,7 +1838,7 @@ describe('IrisChatService', () => {
             accountService.userIdentity.set({ selectedLLMUsage: undefined, selectedLLMUsageTimestamp: undefined } as User);
             // The first request never settles (it is cancelled by the second call), so CLOUD_AI is never persisted.
             userMock.updateLLMSelectionDecision
-                .mockReturnValueOnce(new Subject<HttpResponse<void>>().asObservable())
+                .mockReturnValueOnce(new Subject<void>().asObservable())
                 .mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 500 })));
 
             service.updateLLMUsageConsent(LLMSelectionDecision.CLOUD_AI);
@@ -2127,7 +2127,7 @@ describe('IrisChatService', () => {
         it('should not restore the decision of a previous user after an authentication reset cancelled their consent request', () => {
             customAccountService.userIdentity.set({ id: 99, selectedLLMUsage: LLMSelectionDecision.NO_AI } as User);
             userMock.updateLLMSelectionDecision.mockReset();
-            userMock.updateLLMSelectionDecision.mockReturnValueOnce(new Subject<HttpResponse<void>>().asObservable());
+            userMock.updateLLMSelectionDecision.mockReturnValueOnce(new Subject<void>().asObservable());
 
             // First user picks a decision; the request never settles.
             scopedService.updateLLMUsageConsent(LLMSelectionDecision.CLOUD_AI);
