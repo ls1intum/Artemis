@@ -26,7 +26,6 @@ describe('ModelingSubmissionService wire contract', () => {
         submitted: true,
         submissionDate: '2026-12-01T10:00:00Z',
         type: 'MANUAL',
-        exampleSubmission: false,
         participation: {
             id: 7,
             type: 'student',
@@ -118,7 +117,6 @@ describe('ModelingSubmissionService wire contract', () => {
         submitted: true,
         submissionDate: '2026-12-01T10:00:00Z',
         type: 'MANUAL',
-        exampleSubmission: false,
         participation: {
             id: 7,
             type: 'student',

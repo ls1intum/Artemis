@@ -140,6 +140,7 @@ public class ModelingExerciseImportService extends ExerciseImportService {
             ExampleParticipation newExampleParticipation = new ExampleParticipation();
             newExampleParticipation.setExercise(newExercise);
             newExampleParticipation.setTitle(originalExampleParticipation.getTitle());
+            newExampleParticipation.setUsedForTutorial(originalExampleParticipation.isUsedForTutorial());
             newExampleParticipation.setAssessmentExplanation(originalExampleParticipation.getAssessmentExplanation());
             newExampleParticipation = exampleParticipationRepository.save(newExampleParticipation);
 
@@ -161,7 +162,6 @@ public class ModelingExerciseImportService extends ExerciseImportService {
         ModelingSubmission newSubmission = new ModelingSubmission();
         if (originalSubmission != null) {
             log.debug("Copying the Submission to new ExampleSubmission: {}", newSubmission);
-            newSubmission.setExampleSubmission(true);
             newSubmission.setSubmissionDate(originalSubmission.getSubmissionDate());
             newSubmission.setType(originalSubmission.getType());
             newSubmission.setParticipation(targetExample);

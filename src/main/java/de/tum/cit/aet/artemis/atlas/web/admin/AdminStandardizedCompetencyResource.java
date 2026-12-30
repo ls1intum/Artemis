@@ -37,6 +37,10 @@ import de.tum.cit.aet.artemis.core.service.feature.Feature;
 import de.tum.cit.aet.artemis.core.service.feature.FeatureToggle;
 import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;
 import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 
 /**
  * Admin REST controller for managing {@link StandardizedCompetency} entities.
@@ -51,6 +55,10 @@ import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
 public class AdminStandardizedCompetencyResource {
 
     private static final Logger log = LoggerFactory.getLogger(AdminStandardizedCompetencyResource.class);
+
+    private static final String FORBIDDEN = "The caller has no administrator access, or the StandardizedCompetencies feature toggle is disabled.";
+
+    private static final String INVALID_COMPETENCY = "The title or the knowledge area is missing, or a field is too long.";
 
     private final StandardizedCompetencyService standardizedCompetencyService;
 
@@ -72,6 +80,11 @@ public class AdminStandardizedCompetencyResource {
      * @throws URISyntaxException if the Location URI syntax is incorrect
      */
     @PostMapping("standardized-competencies")
+    @Operation(summary = "Create a standardized competency")
+    @ApiResponse(responseCode = "201", description = "The standardized competency was created.")
+    @ApiResponse(responseCode = "400", description = INVALID_COMPETENCY, content = @Content)
+    @ApiResponse(responseCode = "403", description = FORBIDDEN, content = @Content)
+    @ApiResponse(responseCode = "404", description = "The knowledge area or the source does not exist.", content = @Content)
     public ResponseEntity<StandardizedCompetencyResultDTO> createStandardizedCompetency(@RequestBody @Valid StandardizedCompetencyRequestDTO competency) throws URISyntaxException {
         log.debug("REST request to create standardized competency : {}", competency);
 
@@ -88,6 +101,11 @@ public class AdminStandardizedCompetencyResource {
      * @return the ResponseEntity with status 200 (OK) and with body the updated standardized competency
      */
     @PutMapping("standardized-competencies/{competencyId}")
+    @Operation(summary = "Update a standardized competency")
+    @ApiResponse(responseCode = "200", description = "The updated standardized competency")
+    @ApiResponse(responseCode = "400", description = INVALID_COMPETENCY, content = @Content)
+    @ApiResponse(responseCode = "403", description = FORBIDDEN, content = @Content)
+    @ApiResponse(responseCode = "404", description = "The standardized competency, the knowledge area or the source does not exist.", content = @Content)
     public ResponseEntity<StandardizedCompetencyResultDTO> updateStandardizedCompetency(@PathVariable long competencyId,
             @RequestBody @Valid StandardizedCompetencyRequestDTO competency) {
         log.debug("REST request to update standardized competency : {}", competency);
@@ -104,6 +122,10 @@ public class AdminStandardizedCompetencyResource {
      * @return the ResponseEntity with status 200 (OK)
      */
     @DeleteMapping("standardized-competencies/{competencyId}")
+    @Operation(summary = "Delete a standardized competency")
+    @ApiResponse(responseCode = "200", description = "The standardized competency was deleted. The response has no body.", content = @Content)
+    @ApiResponse(responseCode = "403", description = FORBIDDEN, content = @Content)
+    @ApiResponse(responseCode = "404", description = "The standardized competency does not exist.", content = @Content)
     public ResponseEntity<Void> deleteStandardizedCompetency(@PathVariable long competencyId) {
         log.debug("REST request to delete standardized competency : {}", competencyId);
 
@@ -120,6 +142,11 @@ public class AdminStandardizedCompetencyResource {
      * @throws URISyntaxException if the Location URI syntax is incorrect
      */
     @PostMapping("standardized-competencies/knowledge-areas")
+    @Operation(summary = "Create a knowledge area", description = "Without parentId, the knowledge area is at the top level.")
+    @ApiResponse(responseCode = "201", description = "The knowledge area was created.")
+    @ApiResponse(responseCode = "400", description = "The title or the short title is missing, or a field is too long.", content = @Content)
+    @ApiResponse(responseCode = "403", description = FORBIDDEN, content = @Content)
+    @ApiResponse(responseCode = "404", description = "The parent does not exist.", content = @Content)
     public ResponseEntity<KnowledgeAreaResultDTO> createKnowledgeArea(@RequestBody @Valid KnowledgeAreaRequestDTO knowledgeArea) throws URISyntaxException {
         log.debug("REST request to create knowledge area : {}", knowledgeArea);
 
@@ -137,6 +164,11 @@ public class AdminStandardizedCompetencyResource {
      * @return the ResponseEntity with status 200 (OK) and with body the updated knowledge area
      */
     @PutMapping("standardized-competencies/knowledge-areas/{knowledgeAreaId}")
+    @Operation(summary = "Update a knowledge area", description = "Without parentId, the knowledge area moves to the top level.")
+    @ApiResponse(responseCode = "200", description = "The updated knowledge area")
+    @ApiResponse(responseCode = "400", description = "The title or the short title is missing, a field is too long, or the parent is the knowledge area itself or one of its descendants.", content = @Content)
+    @ApiResponse(responseCode = "403", description = FORBIDDEN, content = @Content)
+    @ApiResponse(responseCode = "404", description = "The knowledge area or the parent does not exist.", content = @Content)
     public ResponseEntity<KnowledgeAreaResultDTO> updateKnowledgeArea(@PathVariable long knowledgeAreaId, @RequestBody @Valid KnowledgeAreaRequestDTO knowledgeArea) {
         log.debug("REST request to update knowledge area : {}", knowledgeArea);
 
@@ -152,6 +184,10 @@ public class AdminStandardizedCompetencyResource {
      * @return the ResponseEntity with status 200 (OK)
      */
     @DeleteMapping("standardized-competencies/knowledge-areas/{knowledgeAreaId}")
+    @Operation(summary = "Delete a knowledge area", description = "Also deletes its descendants and their competencies.")
+    @ApiResponse(responseCode = "200", description = "The knowledge area was deleted. The response has no body.", content = @Content)
+    @ApiResponse(responseCode = "403", description = FORBIDDEN, content = @Content)
+    @ApiResponse(responseCode = "404", description = "The knowledge area does not exist.", content = @Content)
     public ResponseEntity<Void> deleteKnowledgeArea(@PathVariable long knowledgeAreaId) {
         log.debug("REST request to delete knowledge area : {}", knowledgeAreaId);
 
@@ -167,6 +203,10 @@ public class AdminStandardizedCompetencyResource {
      * @return the ResponseEntity with status 200 (OK)
      */
     @PutMapping("standardized-competencies/import")
+    @Operation(summary = "Import a catalog of standardized competencies", description = "Adds the knowledge areas, competencies and sources of the catalog to the existing ones.")
+    @ApiResponse(responseCode = "200", description = "The catalog was imported. The response has no body.", content = @Content)
+    @ApiResponse(responseCode = "400", description = "A title or a short title is missing, a field is too long, or a competency refers to a source that is not in the catalog.", content = @Content)
+    @ApiResponse(responseCode = "403", description = FORBIDDEN, content = @Content)
     public ResponseEntity<Void> importStandardizedCompetencyCatalog(@RequestBody @Valid StandardizedCompetencyCatalogDTO standardizedCompetencyCatalogDTO) {
         log.debug("REST request to import standardized competency catalog");
 
@@ -181,6 +221,9 @@ public class AdminStandardizedCompetencyResource {
      * @return the ResponseEntity with status 200 (OK) and the body containing the standardized competency catalog
      */
     @GetMapping("standardized-competencies/export")
+    @Operation(summary = "Export the catalog of standardized competencies", description = "Returns the catalog in the format that the import accepts.")
+    @ApiResponse(responseCode = "200", description = "The catalog; its file name is in the Content-Disposition header.", content = @Content(mediaType = "application/json", schema = @Schema(implementation = StandardizedCompetencyCatalogDTO.class)))
+    @ApiResponse(responseCode = "403", description = FORBIDDEN, content = @Content)
     public ResponseEntity<String> exportStandardizedCompetencyCatalog() {
         log.debug("REST request to export standardized competency catalog");
 

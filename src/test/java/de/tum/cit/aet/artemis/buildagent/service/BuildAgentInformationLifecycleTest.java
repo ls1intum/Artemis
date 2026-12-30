@@ -11,6 +11,8 @@ import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
 import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
@@ -20,8 +22,10 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.ReentrantLock;
 
+import org.apache.commons.io.FileUtils;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -44,6 +48,8 @@ import de.tum.cit.aet.artemis.core.service.distributed.local.LocalDataProviderSe
 import de.tum.cit.aet.artemis.localci.service.DistributedDataAccessService;
 
 class BuildAgentInformationLifecycleTest {
+
+    private static final String KERNEL = System.getProperty("os.name") + " " + System.getProperty("os.version");
 
     private final BuildAgentConfiguration configuration = mock(BuildAgentConfiguration.class);
 
@@ -78,7 +84,7 @@ class BuildAgentInformationLifecycleTest {
     @EnumSource(value = BuildAgentStatus.class, names = { "ACTIVE", "IDLE", "PAUSED", "SELF_PAUSED" })
     void runnerRefreshPreservesPauseAndFailureCountersAndPublishesKubernetesVersion(BuildAgentStatus previousStatus) {
         var started = ZonedDateTime.parse("2026-01-01T10:00:00Z");
-        var details = new BuildAgentDetailsDTO(10, 3, 2, 1, 1, 7, started.plusHours(1), started, "old", 4, null, "Kubernetes", "old");
+        var details = new BuildAgentDetailsDTO(10, 3, 2, 1, 1, 7, started.plusHours(1), started, "old", 4, null, "Kubernetes", "old", null);
         agents.put("agent", new BuildAgentInformation(new BuildAgentDTO("agent", "address", "Agent"), 3, 0, List.of(), previousStatus, "public-key", details, 5));
         when(runner.status()).thenReturn(BuildRunnerStatus.available("v1"));
         service.updateBuildRunnerStatus();
@@ -93,11 +99,47 @@ class BuildAgentInformationLifecycleTest {
         assertThat(updated.buildAgentDetails().lastBuildDate()).isEqualTo(started.plusHours(1));
         assertThat(updated.buildAgentDetails().buildRunner()).isEqualTo("Kubernetes");
         assertThat(updated.buildAgentDetails().buildRunnerVersion()).isEqualTo("v1");
+        assertThat(updated.buildAgentDetails().operatingSystem()).contains(System.getProperty("os.version"));
         assertThat(service.getDockerVersion()).isNull();
         assertThat(service.getBuildRunnerVersion()).isEqualTo("v1");
         verify(configuration, never()).setDockerAvailable(anyBoolean());
         service.updateBuildRunnerStatus();
         assertThat(agents.get("agent")).isSameAs(updated);
+    }
+
+    @Test
+    void publishesTheOperatingSystemOfTheDockerHostAndKeepsItWhenItCannotBeDetermined() {
+        when(runner.type()).thenReturn(BuildRunnerType.DOCKER);
+        when(runner.status()).thenReturn(BuildRunnerStatus.available("29", "Ubuntu 24.04.4 LTS (Linux 6.8.0)"));
+        service.updateBuildRunnerStatus();
+        assertThat(agents.get("agent").buildAgentDetails().operatingSystem()).isEqualTo("Ubuntu 24.04.4 LTS (Linux 6.8.0)");
+
+        when(runner.status()).thenReturn(BuildRunnerStatus.available("29", "Ubuntu 26.04.1 LTS (Linux 7.0.0)"));
+        service.updateBuildRunnerStatus();
+        assertThat(agents.get("agent").buildAgentDetails().operatingSystem()).isEqualTo("Ubuntu 26.04.1 LTS (Linux 7.0.0)");
+
+        when(runner.status()).thenReturn(BuildRunnerStatus.available("30"));
+        service.updateBuildRunnerStatus();
+        assertThat(agents.get("agent").buildAgentDetails().operatingSystem()).isEqualTo("Ubuntu 26.04.1 LTS (Linux 7.0.0)");
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', quoteCharacter = '#', value = { "PRETTY_NAME=\"Ubuntu 26.04.1 LTS\" | Ubuntu 26.04.1 LTS", "PRETTY_NAME='Ubuntu 22.04 LTS' | Ubuntu 22.04 LTS",
+            "PRETTY_NAME=Alpine | Alpine", "PRETTY_NAME=\"The \\\"Best\\\" OS\" | The \"Best\" OS", "PRETTY_NAME=\"Bob's Linux\" | Bob's Linux" })
+    void readsTheDistributionName(String line, String expectedName, @TempDir Path directory) throws Exception {
+        Path osRelease = directory.resolve("os-release");
+        FileUtils.writeStringToFile(osRelease.toFile(), "NAME=Other\n" + line + "\nID=other\n", StandardCharsets.UTF_8);
+
+        assertThat(BuildAgentInformationService.readOperatingSystem(osRelease)).isEqualTo(expectedName + " (" + KERNEL + ")");
+    }
+
+    @Test
+    void fallsBackToTheKernelWithoutADistributionName(@TempDir Path directory) throws Exception {
+        Path withoutName = directory.resolve("without-name");
+        FileUtils.writeStringToFile(withoutName.toFile(), "PRETTY_NAME=\"\"\nID=custom\n", StandardCharsets.UTF_8);
+
+        assertThat(BuildAgentInformationService.readOperatingSystem(withoutName)).isEqualTo(KERNEL);
+        assertThat(BuildAgentInformationService.readOperatingSystem(directory.resolve("missing"))).isEqualTo(KERNEL);
     }
 
     @ParameterizedTest

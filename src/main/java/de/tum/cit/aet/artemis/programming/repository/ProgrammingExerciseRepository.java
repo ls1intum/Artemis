@@ -294,7 +294,7 @@ public interface ProgrammingExerciseRepository extends DynamicSpecificationRepos
     /** Only the latest submission and result fields shown in the exercise list. */
     record LatestSubmission(long participationId, Long id, SubmissionType type, Boolean submitted, ZonedDateTime date, String commitHash, boolean buildFailed, Long resultId,
             ZonedDateTime completionDate, Boolean successful, Double score, Boolean rated, AssessmentType assessmentType, Integer correctionRound, Boolean hasComplaint,
-            Boolean exampleResult, Integer testCaseCount, Integer passedTestCaseCount, Integer codeIssueCount) {
+            Integer testCaseCount, Integer passedTestCaseCount, Integer codeIssueCount) {
 
         /**
          * @return the same nested submission as the exercise response, without loading result entities
@@ -302,7 +302,7 @@ public interface ProgrammingExerciseRepository extends DynamicSpecificationRepos
         public ProgrammingSubmissionWithResultsDTO toDto() {
             var results = resultId == null ? null
                     : List.of(new ResultResponseDTO(resultId, completionDate, successful, score, Boolean.TRUE.equals(rated), null, null, null, assessmentType, correctionRound,
-                            hasComplaint, exampleResult, testCaseCount, passedTestCaseCount, codeIssueCount));
+                            hasComplaint, testCaseCount, passedTestCaseCount, codeIssueCount));
             return new ProgrammingSubmissionWithResultsDTO(id, ProgrammingSubmissionWithResultsDTO.SUBMISSION_EXERCISE_TYPE, type, Boolean.TRUE.equals(submitted), date, commitHash,
                     buildFailed, results);
         }
@@ -318,7 +318,7 @@ public interface ProgrammingExerciseRepository extends DynamicSpecificationRepos
     @Query("""
             SELECT s.participation.id, s.id, s.type, s.submitted, s.submissionDate, s.commitHash, s.buildFailed,
                 r.id, r.completionDate, r.successful, r.score, r.rated, r.assessmentType, r.correctionRound,
-                r.hasComplaint, r.exampleResult, r.testCaseCount, r.passedTestCaseCount, r.codeIssueCount
+                r.hasComplaint, r.testCaseCount, r.passedTestCaseCount, r.codeIssueCount
             FROM ProgrammingSubmission s
                 LEFT JOIN s.results r ON (r.assessmentType IS NULL OR r.assessmentType <> de.tum.cit.aet.artemis.assessment.domain.AssessmentType.AUTOMATIC OR r.completionDate IS NOT NULL)
                 LEFT JOIN s.results newer ON newer.id > r.id

@@ -2,16 +2,23 @@
     "artemisApp": {
         "sandbox": {
             "title": "Security",
-            "description": "Ares 2 sandboxes the student code while the tests run. Java exercises start with it activated; deactivating it switches off the sandbox and everything the security policy configures for the tests.",
-            "activateLabel": "Activate Security Framework",
-            "subtitle": "Programming Exercise Security Framework",
-            "frameworkVersion": "Framework version",
+            "page": {
+                "title": "Security Policies",
+                "back": "Back to exercise"
+            },
+            "summary": {
+                "policy": "{{ count }} policy protects the tests.",
+                "policies": "{{ count }} policies protect the tests.",
+                "manage": "Manage Security Policies"
+            },
+            "activate": "Activate Security",
+            "frameworkVersion": "Ares version",
             "frameworkVersionHelp": "The Ares release the tests run with, pinned in the build file of the tests repository. Newer releases support more policy settings and fix sandbox issues. A new exercise starts with the release its template pins, which can be older than the newest release offered here. Choose an older release only if the exercise must keep behaving exactly as it did with it.",
             "status": {
                 "loading": "Loading",
                 "inactive": "Inactive",
                 "generating": "Generating",
-                "configured": "Configured",
+                "configured": "Active",
                 "deleting": "Deleting",
                 "error": "Error",
                 "misconfigured": "Misconfigured",
@@ -21,7 +28,7 @@
                 "loading": "Reading the Security Framework state of the tests repository.",
                 "inactive": "All test classes run without the sandbox.",
                 "generating": "Saving the security policy to the tests repository.",
-                "configured": "The tests repository is set up for the sandbox. Artemis checked its files; the template and solution builds show whether Ares accepts the policy.",
+                "configured": "Ares runs the student code in a sandbox while the tests run. The template and solution builds show whether Ares accepts the policies.",
                 "deleting": "Removing the Security Framework from this exercise.",
                 "error": "The last Security Framework operation failed. Retry it to sync the security policy.",
                 "missingTestClasses": "These test classes are missing in the policy and are treated like student code: {{ classes }}. Adding them never removes an entry.",
@@ -29,7 +36,8 @@
                 "fixTestClassListFirst": "Adding the test classes writes to every policy file at once, so first fix the list of test classes in the files named here, then add them.",
                 "notRepairable": "Artemis cannot repair an invalid, too large or unreadable policy file automatically. Fix the file in the tests repository or deactivate the Security Framework.",
                 "repairable": "Artemis can repair a missing policy file automatically. Click Repair to restore it from the repository history, or to generate a default one if the history has none.",
-                "unsupported": "Artemis cannot manage the sandbox of this test setup automatically:"
+                "unsupported": "Artemis cannot manage the sandbox of this test setup automatically:",
+                "inactiveHint": "Activating restores the previous security policy or generates a default one."
             },
             "misconfigured": {
                 "MISSING": "Misconfigured: the policy file {{ path }} is missing, so the tests of {{ classes }} fail.",
@@ -55,16 +63,6 @@
                 "SOURCE_TOO_LARGE": "{{ location }}: The Java file is larger than 1 MiB, so Artemis cannot read which tests and policies it holds.",
                 "UNICODE_ESCAPE": "{{ location }}: The Java file writes code or a comment with a Unicode escape such as \\u0054 or with an invisible character that Java ignores in names, so Java reads it differently than it is written. Write the characters themselves and remove invisible ones.",
                 "NESTED_SUPERCLASS": "{{ location }}: The class extends a nested class of the test repository, so Artemis cannot tell which tests it inherits through it. Move the nested class to its own file."
-            },
-            "sync": {
-                "loading": "Loading the state of the tests repository…",
-                "inactive": "Activating restores the previous policy or generates a default one.",
-                "generating": "Saving the policy to the tests repository…",
-                "configured": "Policy saved in the tests repository · the template and solution builds show whether Ares accepts it.",
-                "deleting": "Removing the security policy from the tests repository…",
-                "error": "Sync failed · retry the operation.",
-                "misconfigured": "Ares fails the affected tests until the policy is repaired or deactivated.",
-                "unsupported": "Artemis leaves the sandbox of the tests repository as it is."
             },
             "addTestClasses": "Add missing test classes",
             "repair": "Repair",
@@ -104,7 +102,6 @@
             "unverifiedSuffix": "(compatibility not verified)",
             "versionIncompatible": "Version {{ version }} cannot be pinned, because it does not accept these parts of the policy: {{ details }}",
             "versionsUnchecked": "Which versions accept the policy can only be checked once the policy file exists and is readable.",
-            "versionLockedByPolicyDraft": "Save or discard the unsaved policy changes before you change the Ares version or switch the Security Framework off.",
             "lockedByPolicyDraft": "Save or discard the unsaved policy changes first.",
             "editor": {
                 "loading": "Loading…",
@@ -117,8 +114,15 @@
                     "other": "{{ count }} unsaved changes"
                 },
                 "section": {
-                    "title": "Manage Security Policies",
-                    "description": "Define security policies that determine which resources student code can access and which test cases they apply to.",
+                    "title": "Security policies",
+                    "testClasses": {
+                        "one": "{{ count }} test class",
+                        "other": "{{ count }} test classes"
+                    },
+                    "accesses": {
+                        "one": "{{ count }} access",
+                        "other": "{{ count }} accesses"
+                    },
                     "emptyTitle": "No Security Policy Yet",
                     "emptyDescription": "All test cases run under the restrictive default policy of Ares2. Add a security policy to define which resources student code can access in some of them.",
                     "addPolicy": "Add Security Policy"
@@ -149,8 +153,6 @@
                         "other": "{{ count }} renamed security policies"
                     },
                     "notEnforced": "Nothing is enforced until you save.",
-                    "nothing": "Everything is saved.",
-                    "editorsOnly": "Only editors and instructors of the course can change the security policies.",
                     "discard": "Discard",
                     "review": "Review and Save"
                 },
@@ -159,32 +161,13 @@
                     "unnamed": "Unnamed policy",
                     "new": "New · unsaved",
                     "newHelp": "This policy has not been saved yet. It takes effect once you save.",
-                    "changesHelp": {
-                        "one": "This policy has 1 unsaved change. It takes effect once you save.",
-                        "other": "This policy has {{ count }} unsaved changes. They take effect once you save."
-                    },
                     "readOnly": "Read-only",
-                    "delete": "Delete policy",
-                    "deleteLabel": "Delete {{ policy }}",
-                    "expand": "Expand {{ policy }}",
-                    "collapse": "Collapse {{ policy }}",
                     "name": "Name",
                     "nameHelp": "Determines the file name in the tests repository. Renaming the policy renames the file when you save.",
                     "namePlaceholder": "e.g. Stress Tests",
                     "supervised": "Supervised code",
                     "supervisedHelp": "Detected from the template repository. Ares2 supervises all code in this package. The policy version is the format version of the policy file.",
-                    "package": "Package",
                     "mainClass": "Main class",
-                    "none": "none",
-                    "policyVersion": "Policy version",
-                    "box": {
-                        "resources": "Allow Resource Access",
-                        "tests": "Assign Test Cases"
-                    },
-                    "boxChangesHelp": {
-                        "one": "1 unsaved change in this section. It takes effect once you save.",
-                        "other": "{{ count }} unsaved changes in this section. They take effect once you save."
-                    },
                     "readOnlyReason": {
                         "MISSING": "{{ path }} does not exist, so it cannot be edited here.",
                         "TOO_LARGE": "{{ path }} is too large to be edited here.",
@@ -193,16 +176,21 @@
                         "UNSUPPORTED_CONTENT": "{{ path }} uses fields or values the editor cannot show, so it cannot be edited here without changing them.",
                         "DUPLICATE_RESOURCE": "{{ path }} lists a resource more than once, e.g. a path or a package, so it cannot be edited here without merging those entries."
                     },
-                    "viewYaml": "View YAML"
+                    "tab": {
+                        "access": "Allowed Access",
+                        "tests": "Assigned Tests",
+                        "yaml": "YAML"
+                    },
+                    "rename": "Rename"
                 },
                 "resources": {
                     "tabsLabel": "Resource category",
                     "tab": {
-                        "files": "File System",
-                        "network": "Network System",
-                        "commands": "Command System",
-                        "threads": "Thread System",
-                        "packages": "Import System"
+                        "files": "Files",
+                        "network": "Network",
+                        "commands": "Commands",
+                        "threads": "Threads",
+                        "packages": "Imports"
                     },
                     "hint": {
                         "files": "Each path grants the listed actions on exactly this path and every path below it.",
@@ -228,7 +216,6 @@
                         "threadClass": "Of this class",
                         "package": "Student code may import",
                         "granted": "Granted",
-                        "source": "Source",
                         "actions": "Actions"
                     },
                     "noArguments": "none",
@@ -264,13 +251,11 @@
                         "packages": "Student code may use classes from this package."
                     },
                     "source": {
-                        "COMMITTED": "Saved",
                         "NEW": "Unsaved",
                         "CHANGED": "Changed",
                         "REMOVED": "Removed · unsaved"
                     },
                     "sourceHelp": {
-                        "COMMITTED": "Saved and enforced.",
                         "NEW": "Added since the last save. Enforced once you save.",
                         "CHANGED": "Edited since the last save. The saved version is enforced until you save.",
                         "REMOVED": "Deleted since the last save. Still enforced until you save."
@@ -281,7 +266,7 @@
                     "undoLabel": "Undo the removal of",
                     "delete": {
                         "title": "Delete {{ noun }}",
-                        "question": "Are you sure you want to delete this {{ noun }} from the {{ tab }}?",
+                        "question": "Are you sure you want to delete this {{ noun }}?",
                         "warning": {
                             "files": "Ares2 will no longer allow student code to access {{ target }}. Tests that rely on it will fail with a security violation.",
                             "network": "Ares2 will no longer allow student code to connect to {{ target }}. Tests that rely on it will fail with a security violation.",
@@ -553,7 +538,7 @@
                         }
                     },
                     "basedOn": "based on commit {{ commit }}",
-                    "explanation": "Ares2 reads your settings from policy files (YAML) in the tests repository, so you do not edit these files yourself. The comparison below shows exactly what saving changes in them; View YAML explains the field names.",
+                    "explanation": "Ares2 reads your settings from policy files (YAML) in the tests repository, so you do not edit these files yourself. The comparison below shows exactly what saving changes in them; the YAML tab of a policy explains the field names.",
                     "rendering": "Rendering the changed files…",
                     "newFile": "new file",
                     "renamedFrom": "renamed from {{ file }}",
@@ -585,15 +570,14 @@
                     "save": "Save Changes"
                 },
                 "yaml": {
-                    "readOnly": "read-only",
-                    "keysExplained": "This is the file Ares2 reads. Its sections hold the same settings as these boxes of the editor:",
-                    "keyResources": "Allow Resource Access",
-                    "keyClasses": "Assign Test Cases (declared test classes)",
+                    "keysExplained": "This is the file Ares2 reads. Its sections hold the same settings as these tabs:",
+                    "keyResources": "Allowed Access",
+                    "keyClasses": "Assigned Tests",
                     "viewLabel": "Version",
                     "committed": "Saved",
                     "unsaved": "With unsaved changes",
                     "notCommitted": "This policy has not been saved yet.",
-                    "renderFailed": "The policy with your unsaved changes cannot be rendered yet. Fix the problems listed below the policies, then open the YAML again.",
+                    "renderFailed": "The policy with your unsaved changes cannot be rendered yet. Fix the problems listed above the policies, then open the YAML again.",
                     "rendering": "Rendering the policy…",
                     "source": "YAML source"
                 }

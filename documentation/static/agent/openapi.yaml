@@ -481,16 +481,14 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/PostResponseDTO'}
-        '400':
-          description: The channel is not an announcement channel of the course, or
-            the course has no default announcement channel.
-          content:
-            application/json:
-              schema: {$ref: '#/components/schemas/PostResponseDTO'}
+        '400': {description: 'The text is blank, the headline is too long, a mention
+            does not match a user, the channel is not an announcement channel of the
+            course, the course has no default announcement channel, or communication
+            is disabled in the course.'}
+        '403': {description: 'The caller is not an instructor of the course, the announcement
+            channel is archived, or the token lacks the scope for this operation.'}
         '401': {description: 'The token is missing, unknown, expired or revoked, or
             its owner is an administrator.'}
-        '403': {description: 'The token lacks a scope this operation needs, or its
-            owner lacks the required role in the course.'}
         '404': {description: 'The course or object does not exist, or is not visible
             to the token''s owner.'}
   /api/atlas/courses/{courseId}/course-competencies/relations:
@@ -1386,7 +1384,6 @@ components:
         assessmentType: {$ref: '#/components/schemas/AssessmentType'}
         correctionRound: {type: integer, format: int32}
         hasComplaint: {type: boolean}
-        exampleResult: {type: boolean}
         assessor: {$ref: '#/components/schemas/UserNameDTO'}
         assessmentNote: {$ref: '#/components/schemas/AssessmentNoteDTO'}
         exerciseId: {type: integer, format: int64}
@@ -1418,7 +1415,6 @@ components:
         id: {type: integer, format: int64}
         submitted: {type: boolean}
         type: {$ref: '#/components/schemas/SubmissionType'}
-        exampleSubmission: {type: boolean}
         submissionDate: {type: string, format: date-time}
         commitHash: {type: string}
         buildFailed: {type: boolean}
@@ -1557,7 +1553,6 @@ components:
         submitted: {type: boolean}
         submissionDate: {type: string, format: date-time}
         type: {$ref: '#/components/schemas/SubmissionType'}
-        exampleSubmission: {type: boolean}
         participation: {$ref: '#/components/schemas/StudentParticipationDTO'}
         results:
           type: array
@@ -1914,7 +1909,6 @@ components:
         assessmentType: {$ref: '#/components/schemas/AssessmentType'}
         correctionRound: {type: integer, format: int32}
         hasComplaint: {type: boolean}
-        exampleResult: {type: boolean}
         testCaseCount: {type: integer, format: int32}
         passedTestCaseCount: {type: integer, format: int32}
         codeIssueCount: {type: integer, format: int32}
@@ -2404,6 +2398,7 @@ components:
       properties:
         id: {type: integer, format: int64}
         conversation: {$ref: '#/components/schemas/ConversationRefDTO'}
+      required: [id]
     AnswerPostResponseDTO:
       type: object
       properties:
@@ -2423,17 +2418,21 @@ components:
           uniqueItems: true
           maxItems: 10000
         verified: {type: boolean}
+      required: [hasForwardedMessages, id, isSaved, resolvesPost, verified]
     ConversationRefDTO:
       type: object
       properties:
         id: {type: integer, format: int64}
-        type: {type: string}
+        type:
+          type: string
+          enum: [channel, groupChat, oneToOneChat]
         name: {type: string}
         isPublic: {type: boolean}
         isAnnouncementChannel: {type: boolean}
         isArchived: {type: boolean}
         isCourseWide: {type: boolean}
         lastMessageDate: {type: string, format: date-time}
+      required: [id, type]
     DisplayPriority:
       type: string
       enum: [PINNED, ARCHIVED, NONE]
@@ -2441,6 +2440,7 @@ components:
       type: object
       properties:
         id: {type: integer, format: int64}
+      required: [id]
     PostResponseDTO:
       type: object
       properties:
@@ -2467,6 +2467,7 @@ components:
           type: array
           items: {$ref: '#/components/schemas/AnswerPostResponseDTO'}
           maxItems: 10000
+      required: [hasForwardedMessages, id, isSaved, resolved]
     ReactionResponseDTO:
       type: object
       properties:
@@ -2474,11 +2475,13 @@ components:
         user: {$ref: '#/components/schemas/UserNameRefDTO'}
         emojiId: {type: string}
         creationDate: {type: string, format: date-time}
+      required: [emojiId, id]
     UserNameRefDTO:
       type: object
       properties:
         id: {type: integer, format: int64}
         name: {type: string}
+      required: [id]
     UserRole:
       type: string
       enum: [INSTRUCTOR, TUTOR, USER]
@@ -2489,6 +2492,7 @@ components:
         name: {type: string}
         imageUrl: {type: string}
         bot: {type: boolean}
+      required: [bot, id]
     CompetencyRelationDTO:
       type: object
       properties:

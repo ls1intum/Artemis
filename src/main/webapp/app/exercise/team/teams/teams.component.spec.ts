@@ -6,8 +6,10 @@ import { By } from '@angular/platform-browser';
 import { TeamService } from 'app/exercise/team/team.service';
 import { FilterProp, TeamsComponent } from 'app/exercise/team/teams/teams.component';
 import { ExerciseService } from 'app/exercise/services/exercise.service';
+import { HttpResponse, provideHttpClient } from '@angular/common/http';
+import { Exercise } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { ActivatedRoute, Router, RouterLink, convertToParamMap, provideRouter } from '@angular/router';
-import { of } from 'rxjs';
+import { Subject, of } from 'rxjs';
 import { MockTeamService, mockTeams } from 'test/helpers/mocks/service/mock-team.service';
 import { MockExerciseService } from 'test/helpers/mocks/service/mock-exercise.service';
 import { ParticipationService } from 'app/exercise/participation/participation.service';
@@ -16,7 +18,6 @@ import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.
 import { AccountService } from 'app/core/auth/account.service';
 import { MockAccountService } from 'test/helpers/mocks/service/mock-account.service';
 import { MockRouter } from 'test/helpers/mocks/mock-router';
-import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { TranslateService } from '@ngx-translate/core';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
@@ -81,6 +82,18 @@ describe('TeamsComponent', () => {
         // Check that jhi-table-view host element is rendered (via NO_ERRORS_SCHEMA)
         const datatable = debugElement.query(By.css('jhi-table-view'));
         expect(datatable).not.toBeNull();
+    });
+
+    it('offers to create a team only once the exercise is loaded', async () => {
+        const exerciseResponse = new Subject<HttpResponse<Exercise>>();
+        vi.spyOn(TestBed.inject(ExerciseService), 'findForStaff').mockReturnValue(exerciseResponse);
+        fixture.detectChanges();
+        await fixture.whenStable();
+        expect(debugElement.query(By.css('jhi-team-update-button'))).toBeNull();
+
+        exerciseResponse.next(new HttpResponse({ body: { id: 1, title: 'Team exercise' } as Exercise }));
+        fixture.detectChanges();
+        expect(debugElement.query(By.css('jhi-team-update-button'))).not.toBeNull();
     });
 
     it('should include the owner (tutor) name and login in the searchable fields', () => {

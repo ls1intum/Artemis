@@ -48,7 +48,6 @@ import de.tum.cit.aet.artemis.text.domain.TextSubmission;
  * @param id                     the submission id
  * @param submitted              whether the student submitted
  * @param type                   how the submission was triggered
- * @param exampleSubmission      whether this is an example submission
  * @param submissionDate         when the submission was made
  * @param submissionExerciseType the polymorphic discriminator of {@link Submission}
  * @param participation          the participation the submission belongs to, without its exercise
@@ -60,9 +59,9 @@ import de.tum.cit.aet.artemis.text.domain.TextSubmission;
  * @param model                  the submitted model, for modeling submissions
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
-public record SubmissionResponseDTO(Long id, Boolean submitted, @Nullable SubmissionType type, Boolean exampleSubmission, @Nullable ZonedDateTime submissionDate,
-        String submissionExerciseType, @Nullable SubmissionParticipationDTO participation, @Nullable List<SubmissionResultDTO> results, @Nullable Boolean buildFailed,
-        @Nullable String commitHash, @Nullable String text, @Nullable Language language, @Nullable String model) {
+public record SubmissionResponseDTO(Long id, Boolean submitted, @Nullable SubmissionType type, @Nullable ZonedDateTime submissionDate, String submissionExerciseType,
+        @Nullable SubmissionParticipationDTO participation, @Nullable List<SubmissionResultDTO> results, @Nullable Boolean buildFailed, @Nullable String commitHash,
+        @Nullable String text, @Nullable Language language, @Nullable String model) {
 
     /**
      * Maps a submission without the sibling submissions of its participation. The results carry their stored feedback, if it is loaded, but not the automatic feedback of a
@@ -123,8 +122,8 @@ public record SubmissionResponseDTO(Long id, Boolean submitted, @Nullable Submis
             model = modelingSubmission.getModel();
         }
 
-        return new SubmissionResponseDTO(submission.getId(), submission.isSubmitted(), submission.getType(), submission.isExampleSubmission(), submission.getSubmissionDate(),
-                submission.getSubmissionExerciseType(), participation, results, buildFailed, commitHash, text, language, model);
+        return new SubmissionResponseDTO(submission.getId(), submission.isSubmitted(), submission.getType(), submission.getSubmissionDate(), submission.getSubmissionExerciseType(),
+                participation, results, buildFailed, commitHash, text, language, model);
     }
 
     @Nullable
@@ -202,7 +201,6 @@ public record SubmissionResponseDTO(Long id, Boolean submitted, @Nullable Submis
      * @param assessmentType      how the result was produced
      * @param correctionRound     the correction round the result belongs to
      * @param hasComplaint        whether a complaint exists for the result
-     * @param exampleResult       whether the result belongs to an example submission
      * @param testCaseCount       the number of programming test cases
      * @param passedTestCaseCount the number of passed programming test cases
      * @param codeIssueCount      the number of static code analysis issues
@@ -211,9 +209,8 @@ public record SubmissionResponseDTO(Long id, Boolean submitted, @Nullable Submis
      */
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
     public record SubmissionResultDTO(Long id, @Nullable ZonedDateTime completionDate, @Nullable Boolean successful, @Nullable Double score, @Nullable Boolean rated,
-            @Nullable AssessmentType assessmentType, @Nullable Integer correctionRound, @Nullable Boolean hasComplaint, @Nullable Boolean exampleResult,
-            @Nullable Integer testCaseCount, @Nullable Integer passedTestCaseCount, @Nullable Integer codeIssueCount, @Nullable UserNameDTO assessor,
-            @Nullable List<SubmissionFeedbackDTO> feedbacks) {
+            @Nullable AssessmentType assessmentType, @Nullable Integer correctionRound, @Nullable Boolean hasComplaint, @Nullable Integer testCaseCount,
+            @Nullable Integer passedTestCaseCount, @Nullable Integer codeIssueCount, @Nullable UserNameDTO assessor, @Nullable List<SubmissionFeedbackDTO> feedbacks) {
 
         static SubmissionResultDTO of(Result result) {
             return of(result, Hibernate.isInitialized(result.getFeedbacks()) ? FeedbackItemDTO.ofStored(result) : null);
@@ -223,8 +220,8 @@ public record SubmissionResponseDTO(Long id, Boolean submitted, @Nullable Submis
             UserNameDTO assessor = result.getAssessor() != null && Hibernate.isInitialized(result.getAssessor()) ? UserNameDTO.of(result.getAssessor()) : null;
             List<SubmissionFeedbackDTO> feedbacks = feedback == null ? null : feedback.stream().map(SubmissionFeedbackDTO::of).toList();
             return new SubmissionResultDTO(result.getId(), result.getCompletionDate(), result.isSuccessful(), result.getScore(), result.isRated(), result.getAssessmentType(),
-                    result.getCorrectionRound(), result.hasComplaint(), result.isExampleResult(), result.getTestCaseCount(), result.getPassedTestCaseCount(),
-                    result.getCodeIssueCount(), assessor, feedbacks);
+                    result.getCorrectionRound(), result.hasComplaint(), result.getTestCaseCount(), result.getPassedTestCaseCount(), result.getCodeIssueCount(), assessor,
+                    feedbacks);
         }
 
         /**

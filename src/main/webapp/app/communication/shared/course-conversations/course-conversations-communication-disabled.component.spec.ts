@@ -12,10 +12,10 @@ import { MockProvider } from 'ng-mocks';
 import { TumAetUiDialogService } from '@tumaet/ui-angular/dialog';
 import { PostService } from 'app/communication/service/post.service';
 import { AnswerPostService } from 'app/communication/service/answer-post.service';
-import { ReactionService } from 'app/communication/service/reaction.service';
 import { AccountService } from 'app/core/auth/account.service';
 import { ConversationService } from 'app/communication/conversations/service/conversation.service';
-import { ForwardedMessageService } from 'app/communication/service/forwarded-message.service';
+import { ConversationApi } from 'app/openapi/api/conversation-api';
+import { ForwardedMessageApi } from 'app/openapi/api/forwarded-message-api';
 import { SavedPostService } from 'app/communication/service/saved-post.service';
 import { provideHttpClient } from '@angular/common/http';
 import { MockAccountService } from 'test/helpers/mocks/service/mock-account.service';
@@ -35,7 +35,7 @@ describe('CourseConversationComponent with communication disabled', () => {
     let component: CourseConversationsComponent;
     let fixture: ComponentFixture<CourseConversationsComponent>;
     let courseConversationsService: CourseConversationsService;
-    let communicationService: CommunicationService;
+    let conversationApi: ConversationApi;
     let alertService: AlertService;
     let eventManager: EventManager;
     const courseWithDisabledCommunication = {
@@ -71,9 +71,9 @@ describe('CourseConversationComponent with communication disabled', () => {
                 { provide: CommunicationService, useClass: MockCommunicationService },
                 MockProvider(PostService),
                 MockProvider(AnswerPostService),
-                MockProvider(ReactionService),
                 MockProvider(ConversationService),
-                MockProvider(ForwardedMessageService),
+                MockProvider(ConversationApi),
+                MockProvider(ForwardedMessageApi),
                 MockProvider(SavedPostService),
                 MockProvider(AlertService),
                 { provide: AccountService, useClass: MockAccountService },
@@ -91,7 +91,7 @@ describe('CourseConversationComponent with communication disabled', () => {
         fixture = TestBed.createComponent(CourseConversationsComponent);
         component = fixture.componentInstance;
         courseConversationsService = TestBed.inject(CourseConversationsService);
-        communicationService = fixture.debugElement.injector.get(CommunicationService);
+        conversationApi = TestBed.inject(ConversationApi);
         eventManager = TestBed.inject(EventManager);
         alertService = TestBed.inject(AlertService);
         vi.spyOn(courseConversationsService, 'isServiceSetup$', 'get').mockReturnValue(of(false));
@@ -104,7 +104,7 @@ describe('CourseConversationComponent with communication disabled', () => {
     });
 
     it.each([true, false])('should call service method to enable communication', async (withMessaging: boolean) => {
-        const serviceSpy = vi.spyOn(communicationService, 'enable').mockReturnValue(of(undefined));
+        const serviceSpy = vi.spyOn(conversationApi, 'enableCommunication').mockReturnValue(of(undefined));
         const alertSpy = vi.spyOn(alertService, 'error');
         const eventManagerSpy = vi.spyOn(eventManager, 'broadcast').mockImplementation(() => {});
         fixture.detectChanges();
@@ -120,7 +120,7 @@ describe('CourseConversationComponent with communication disabled', () => {
     });
 
     it('should call alert service on error', async () => {
-        vi.spyOn(communicationService, 'enable').mockImplementation(() => {
+        vi.spyOn(conversationApi, 'enableCommunication').mockImplementation(() => {
             throw new Error('Test error');
         });
         const alertSpy = vi.spyOn(alertService, 'error');

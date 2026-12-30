@@ -5,9 +5,10 @@ import { Router } from '@angular/router';
 import { BehaviorSubject, Observable, Subject, of, switchMap, throwError } from 'rxjs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { MockProvider } from 'ng-mocks';
-import { ScienceCourseConsent, ScienceSettingsService } from 'app/account/user/settings/profile/science-settings/science-settings.service';
+import { ScienceSettingsService } from 'app/account/user/settings/profile/science-settings/science-settings.service';
 import { FeatureToggleService } from 'app/foundation/feature-toggle/feature-toggle.service';
-import { ScienceEventType } from 'app/foundation/science/science.model';
+import { ScienceCourseConsent } from 'app/openapi/model/science-course-consent';
+import { ScienceEventType } from 'app/openapi/model/science-event-type';
 import { ScienceService } from 'app/foundation/science/science.service';
 import { MockHttpService } from 'test/helpers/mocks/service/mock-http.service';
 
@@ -41,15 +42,11 @@ describe('ScienceService', () => {
     it('should log a course-scoped event for the loaded course with active consent', () => {
         scienceService.loadConsent(1);
 
-        scienceService.logEvent(ScienceEventType.LECTURE__OPEN);
+        scienceService.logEvent(ScienceEventType.LectureOpen);
 
         expect(getConsentForCourse).toHaveBeenCalledWith(1);
         expect(putStub).toHaveBeenCalledOnce();
-        expect(putStub).toHaveBeenCalledWith(
-            'api/atlas/science',
-            expect.objectContaining({ type: ScienceEventType.LECTURE__OPEN, courseId: 1 }),
-            expect.objectContaining({ observe: 'response' }),
-        );
+        expect(putStub).toHaveBeenCalledWith('/api/atlas/science', expect.objectContaining({ type: ScienceEventType.LectureOpen, courseId: 1 }), expect.anything());
         // A failed log must never raise the global error alert over what the student is doing.
         const options = putStub.mock.calls[0][2] as { context: HttpContext };
         expect(options.context.get(SKIP_HTTP_ERROR_ALERT)).toBe(true);
@@ -59,21 +56,21 @@ describe('ScienceService', () => {
         router.url = '/courses/2/lectures';
         scienceService.loadConsent(1);
 
-        scienceService.logEvent(ScienceEventType.LECTURE__OPEN, 5, 1);
+        scienceService.logEvent(ScienceEventType.LectureOpen, 5, 1);
 
-        expect(putStub).toHaveBeenCalledWith('api/atlas/science', expect.objectContaining({ courseId: 1, resourceId: 5 }), expect.objectContaining({ observe: 'response' }));
+        expect(putStub).toHaveBeenCalledWith('/api/atlas/science', expect.objectContaining({ courseId: 1, resourceId: 5 }), expect.anything());
     });
 
     it('should drop an event for a course other than the loaded one', () => {
         scienceService.loadConsent(1);
 
-        scienceService.logEvent(ScienceEventType.LECTURE__OPEN, 5, 2);
+        scienceService.logEvent(ScienceEventType.LectureOpen, 5, 2);
 
         expect(putStub).not.toHaveBeenCalled();
     });
 
     it('should drop an event before any consent was loaded', () => {
-        scienceService.logEvent(ScienceEventType.LECTURE__OPEN);
+        scienceService.logEvent(ScienceEventType.LectureOpen);
 
         expect(putStub).not.toHaveBeenCalled();
     });
@@ -82,7 +79,7 @@ describe('ScienceService', () => {
         scienceService.loadConsent(1);
         router.url = '/course-management/1/exercises';
 
-        scienceService.logEvent(ScienceEventType.LECTURE__OPEN);
+        scienceService.logEvent(ScienceEventType.LectureOpen);
 
         expect(putStub).not.toHaveBeenCalled();
     });
@@ -96,7 +93,7 @@ describe('ScienceService', () => {
             getConsentForCourse.mockReturnValueOnce(of(consent));
             scienceService.loadConsent(1);
 
-            scienceService.logEvent(ScienceEventType.LECTURE__OPEN);
+            scienceService.logEvent(ScienceEventType.LectureOpen);
         }
 
         expect(putStub).not.toHaveBeenCalled();
@@ -107,7 +104,7 @@ describe('ScienceService', () => {
         router.url = '/courses/2/exercises';
 
         scienceService.loadConsent(2);
-        scienceService.logEvent(ScienceEventType.LECTURE__OPEN);
+        scienceService.logEvent(ScienceEventType.LectureOpen);
 
         expect(scienceService.courseConsent()).toEqual({ courseId: 2, scienceEnabled: true });
         expect(putStub).not.toHaveBeenCalled();
@@ -139,16 +136,12 @@ describe('ScienceService', () => {
         getConsentForCourse.mockReturnValueOnce(consentResponse);
         scienceService.loadConsent(1);
 
-        scienceService.logEvent(ScienceEventType.EXERCISE__OPEN, 5, 1);
+        scienceService.logEvent(ScienceEventType.ExerciseOpen, 5, 1);
         expect(putStub).not.toHaveBeenCalled();
 
         consentResponse.next(consented(1));
         expect(putStub).toHaveBeenCalledOnce();
-        expect(putStub).toHaveBeenCalledWith(
-            'api/atlas/science',
-            expect.objectContaining({ type: ScienceEventType.EXERCISE__OPEN, resourceId: 5, courseId: 1 }),
-            expect.objectContaining({ observe: 'response' }),
-        );
+        expect(putStub).toHaveBeenCalledWith('/api/atlas/science', expect.objectContaining({ type: ScienceEventType.ExerciseOpen, resourceId: 5, courseId: 1 }), expect.anything());
 
         // Sent once: a later answer does not replay it.
         scienceService.setConsent(consented(1));
@@ -160,7 +153,7 @@ describe('ScienceService', () => {
             const consentResponse = new Subject<void>();
             getConsentForCourse.mockReturnValueOnce(consentResponse.pipe(switchMap(() => answer)));
             scienceService.loadConsent(1);
-            scienceService.logEvent(ScienceEventType.EXERCISE__OPEN, 5, 1);
+            scienceService.logEvent(ScienceEventType.ExerciseOpen, 5, 1);
 
             consentResponse.next();
         }
@@ -173,9 +166,9 @@ describe('ScienceService', () => {
         const courseTwoResponse = new Subject<ScienceCourseConsent>();
         getConsentForCourse.mockReturnValueOnce(courseOneResponse).mockReturnValueOnce(courseTwoResponse);
         scienceService.loadConsent(1);
-        scienceService.logEvent(ScienceEventType.EXERCISE__OPEN, 5, 1);
+        scienceService.logEvent(ScienceEventType.ExerciseOpen, 5, 1);
         // An event for another course than the one loading is not held back.
-        scienceService.logEvent(ScienceEventType.EXERCISE__OPEN, 6, 2);
+        scienceService.logEvent(ScienceEventType.ExerciseOpen, 6, 2);
 
         scienceService.loadConsent(2);
         courseTwoResponse.next(consented(2));
@@ -187,7 +180,7 @@ describe('ScienceService', () => {
         getConsentForCourse.mockReturnValueOnce(throwError(() => new Error('boom')));
 
         scienceService.loadConsent(1);
-        scienceService.logEvent(ScienceEventType.LECTURE__OPEN);
+        scienceService.logEvent(ScienceEventType.LectureOpen);
 
         expect(scienceService.courseConsent()).toBeUndefined();
         expect(putStub).not.toHaveBeenCalled();
@@ -197,7 +190,7 @@ describe('ScienceService', () => {
         scienceService.loadConsent(2);
 
         scienceService.setConsent(consented(2));
-        scienceService.logEvent(ScienceEventType.LECTURE__OPEN, undefined, 2);
+        scienceService.logEvent(ScienceEventType.LectureOpen, undefined, 2);
 
         expect(scienceService.courseConsent()).toEqual(consented(2));
         expect(putStub).toHaveBeenCalledOnce();
@@ -216,7 +209,7 @@ describe('ScienceService', () => {
         featureActive.next(false);
         scienceService.loadConsent(1);
 
-        scienceService.logEvent(ScienceEventType.LECTURE__OPEN);
+        scienceService.logEvent(ScienceEventType.LectureOpen);
 
         expect(getConsentForCourse).not.toHaveBeenCalled();
         expect(putStub).not.toHaveBeenCalled();
@@ -227,7 +220,7 @@ describe('ScienceService', () => {
         scienceService.loadConsent(1);
 
         featureActive.next(true);
-        scienceService.logEvent(ScienceEventType.LECTURE__OPEN);
+        scienceService.logEvent(ScienceEventType.LectureOpen);
 
         expect(getConsentForCourse).toHaveBeenCalledOnce();
         expect(putStub).toHaveBeenCalledOnce();
@@ -237,7 +230,7 @@ describe('ScienceService', () => {
         scienceService.loadConsent(1);
 
         featureActive.next(false);
-        scienceService.logEvent(ScienceEventType.LECTURE__OPEN);
+        scienceService.logEvent(ScienceEventType.LectureOpen);
 
         expect(scienceService.courseConsent()).toBeUndefined();
         expect(putStub).not.toHaveBeenCalled();

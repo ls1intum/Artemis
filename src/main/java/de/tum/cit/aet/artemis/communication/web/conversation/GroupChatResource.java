@@ -41,6 +41,9 @@ import de.tum.cit.aet.artemis.course.repository.CourseRepository;
 import de.tum.cit.aet.artemis.notification.domain.course_notifications.AddedToChannelNotification;
 import de.tum.cit.aet.artemis.notification.domain.course_notifications.RemovedFromChannelNotification;
 import de.tum.cit.aet.artemis.notification.service.CourseNotificationService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 
 @Profile(PROFILE_CORE)
 @Lazy
@@ -50,6 +53,16 @@ import de.tum.cit.aet.artemis.notification.service.CourseNotificationService;
 public class GroupChatResource extends ConversationManagementResource {
 
     private static final Logger log = LoggerFactory.getLogger(GroupChatResource.class);
+
+    private static final String NO_ACCESS = "The caller is not a member of the course, or messaging is disabled in the course.";
+
+    private static final String NOT_A_MEMBER = "The caller is not a member of the group chat, or messaging is disabled in the course.";
+
+    private static final String COURSE_NOT_FOUND = "The course does not exist.";
+
+    private static final String GROUP_CHAT_NOT_FOUND = "The group chat does not exist.";
+
+    private static final String NOT_FOUND = "The course or the group chat does not exist.";
 
     private final UserRepository userRepository;
 
@@ -79,12 +92,17 @@ public class GroupChatResource extends ConversationManagementResource {
     }
 
     /**
-     * POST courses/:courseId/group-chats/: Starts a new group chat in a course
+     * POST courses/:courseId/group-chats/: Starts a group chat in a course, or returns the existing one with the same members
      *
      * @param courseId             the id of the course
      * @param groupChatCreationDTO the request body identifying the group chat members by login
-     * @return ResponseEntity with status 201 (Created) and with body containing the created group chat
+     * @return ResponseEntity with status 201 (Created) and with body containing the new or existing group chat
      */
+    @Operation(summary = "Start a group chat", description = "Adds the caller to the given members. The server ignores logins of users outside the course. If the course already has a group chat with exactly these members, the server returns that one.")
+    @ApiResponse(responseCode = "201", description = "The new group chat, or the existing one with the same members")
+    @ApiResponse(responseCode = "400", description = "The chat would have fewer than 2 or more than 10 members, or the request is not valid JSON.", content = @Content)
+    @ApiResponse(responseCode = "403", description = NO_ACCESS, content = @Content)
+    @ApiResponse(responseCode = "404", description = COURSE_NOT_FOUND, content = @Content)
     @PostMapping("{courseId}/group-chats")
     @EnforceAtLeastStudent
     public ResponseEntity<GroupChatDTO> startGroupChat(@PathVariable Long courseId, @RequestBody GroupChatCreationDTO groupChatCreationDTO) throws URISyntaxException {
@@ -125,6 +143,11 @@ public class GroupChatResource extends ConversationManagementResource {
      * @param groupChatDTO dto containing the properties of the group chat to be updated
      * @return ResponseEntity with status 200 (Ok) and with body containing the updated group chat
      */
+    @Operation(summary = "Rename a group chat", description = "The server reads only the type and the name.")
+    @ApiResponse(responseCode = "200", description = "The updated group chat")
+    @ApiResponse(responseCode = "400", description = "The request has no type, the name is invalid, or the group chat belongs to another course.", content = @Content)
+    @ApiResponse(responseCode = "403", description = "The caller is not a member of the group chat, messaging is disabled in the course, or the course does not exist.", content = @Content)
+    @ApiResponse(responseCode = "404", description = GROUP_CHAT_NOT_FOUND, content = @Content)
     @PutMapping("{courseId}/group-chats/{groupChatId}")
     @EnforceAtLeastStudent
     public ResponseEntity<GroupChatDTO> updateGroupChat(@PathVariable Long courseId, @PathVariable Long groupChatId, @RequestBody GroupChatDTO groupChatDTO) {
@@ -149,6 +172,11 @@ public class GroupChatResource extends ConversationManagementResource {
      * @param userLogins  the logins of the course users to be registered to a group chat
      * @return ResponseEntity with status 200 (Ok)
      */
+    @Operation(summary = "Add users to a group chat", description = "The body lists the logins. The server ignores logins of users outside the course.")
+    @ApiResponse(responseCode = "200", description = "The users are members. The response has no body.", content = @Content)
+    @ApiResponse(responseCode = "400", description = "The logins are empty, the chat would have more than 10 members, or it belongs to another course.", content = @Content)
+    @ApiResponse(responseCode = "403", description = NOT_A_MEMBER, content = @Content)
+    @ApiResponse(responseCode = "404", description = NOT_FOUND, content = @Content)
     @PostMapping("{courseId}/group-chats/{groupChatId}/register")
     @EnforceAtLeastStudent
     public ResponseEntity<Void> registerUsersToGroupChat(@PathVariable Long courseId, @PathVariable Long groupChatId, @RequestBody List<String> userLogins) {
@@ -181,6 +209,11 @@ public class GroupChatResource extends ConversationManagementResource {
      * @param userLogins  the logins of the course users to be deregistered from a group chat
      * @return ResponseEntity with status 200 (Ok)
      */
+    @Operation(summary = "Remove users from a group chat", description = "The body lists the logins. Every member may remove members.")
+    @ApiResponse(responseCode = "200", description = "The users are no longer members. The response has no body.", content = @Content)
+    @ApiResponse(responseCode = "400", description = "The logins are empty or more than 10, or the group chat belongs to another course.", content = @Content)
+    @ApiResponse(responseCode = "403", description = NOT_A_MEMBER, content = @Content)
+    @ApiResponse(responseCode = "404", description = NOT_FOUND, content = @Content)
     @PostMapping("{courseId}/group-chats/{groupChatId}/deregister")
     @EnforceAtLeastStudent
     public ResponseEntity<Void> deregisterUsersFromGroupChat(@PathVariable Long courseId, @PathVariable Long groupChatId, @RequestBody List<String> userLogins) {

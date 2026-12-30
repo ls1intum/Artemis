@@ -7,10 +7,13 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonInclude;
 
 import de.tum.cit.aet.artemis.atlas.domain.profile.CourseLearnerProfile;
+import io.swagger.v3.oas.annotations.media.Schema;
 
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
 @JsonIgnoreProperties(ignoreUnknown = true)
-public record CourseLearnerProfileDTO(long id, long courseId, String courseTitle, int aimForGradeOrBonus, int timeInvestment, int repetitionIntensity) {
+public record CourseLearnerProfileDTO(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) long id, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) long courseId,
+        String courseTitle, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int aimForGradeOrBonus, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int timeInvestment,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int repetitionIntensity) {
 
     /**
      * Creates CourseLearnerProfileDTO from given CourseLearnerProfile.

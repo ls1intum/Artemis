@@ -100,7 +100,6 @@ class SandboxResourceIntegrationTest extends AbstractSandboxIntegrationTest {
         RepositoryExportTestUtil.writeFilesAndPush(testsRepository,
                 Map.of("build.gradle", "ext {\n    aresVersion = '%s'\n}\n".formatted(ARES_VERSION), "SecurityPolicy.yaml", POLICY, SORTING_TEST_PATH, TEST_CLASS),
                 "Set up the tests repository");
-        dockerClientTestService.mockInspectImage(dockerClient);
     }
 
     @AfterEach

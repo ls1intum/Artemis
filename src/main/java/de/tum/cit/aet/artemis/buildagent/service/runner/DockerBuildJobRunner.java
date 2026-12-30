@@ -83,10 +83,26 @@ public class DockerBuildJobRunner implements BuildJobRunner {
             return BuildRunnerStatus.unavailable("Docker is unavailable");
         }
         try {
-            return BuildRunnerStatus.available(buildAgentConfiguration.getDockerClient().versionCmd().exec().getVersion());
+            return BuildRunnerStatus.available(buildAgentConfiguration.getDockerClient().versionCmd().exec().getVersion(), hostOperatingSystem());
         }
         catch (Exception e) {
             return BuildRunnerStatus.unavailable(e.getMessage());
+        }
+    }
+
+    /**
+     * Asks the Docker daemon for the operating system of its host. Unlike the file system of the agent, this is also correct when the agent itself runs in a container.
+     */
+    @Nullable
+    private String hostOperatingSystem() {
+        try {
+            var info = buildAgentConfiguration.getDockerClient().infoCmd().exec();
+            return info.getOperatingSystem() == null ? null : info.getOperatingSystem() + " (Linux " + info.getKernelVersion() + ")";
+        }
+        catch (Exception e) {
+            // The operating system is only informational and must not make the runner unavailable.
+            log.debug("Could not determine the operating system of the Docker host: {}", e.getMessage());
+            return null;
         }
     }
 

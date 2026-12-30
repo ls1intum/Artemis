@@ -187,6 +187,7 @@ public class TextExerciseImportService extends ExerciseImportService {
             ExampleParticipation newExampleParticipation = new ExampleParticipation();
             newExampleParticipation.setExercise(newExercise);
             newExampleParticipation.setTitle(originalExampleParticipation.getTitle());
+            newExampleParticipation.setUsedForTutorial(originalExampleParticipation.isUsedForTutorial());
             newExampleParticipation.setAssessmentExplanation(originalExampleParticipation.getAssessmentExplanation());
             newExampleParticipation = exampleParticipationRepository.save(newExampleParticipation);
 
@@ -208,7 +209,6 @@ public class TextExerciseImportService extends ExerciseImportService {
         TextSubmission newSubmission = new TextSubmission();
         if (originalSubmission != null) {
             log.debug("Copying the Submission to new ExampleSubmission: {}", newSubmission);
-            newSubmission.setExampleSubmission(true);
             newSubmission.setSubmissionDate(originalSubmission.getSubmissionDate());
             newSubmission.setLanguage(((TextSubmission) originalSubmission).getLanguage());
             newSubmission.setType(originalSubmission.getType());

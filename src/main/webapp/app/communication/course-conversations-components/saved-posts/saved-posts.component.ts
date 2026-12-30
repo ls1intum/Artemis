@@ -1,5 +1,6 @@
 import { Component, OnDestroy, effect, inject, input, output, signal, untracked } from '@angular/core';
-import { Posting, SavedPostStatus } from 'app/communication/shared/entities/posting.model';
+import { Posting } from 'app/communication/shared/entities/posting.model';
+import { SavedPostStatus } from 'app/openapi/model/saved-post-status';
 import { SavedPostService } from 'app/communication/service/saved-post.service';
 import { faBookmark } from '@fortawesome/free-solid-svg-icons/faBookmark';
 import { faChevronLeft } from '@fortawesome/free-solid-svg-icons/faChevronLeft';
@@ -45,16 +46,12 @@ export class SavedPostsComponent implements OnDestroy {
             const savedPostStatus = this.savedPostStatus();
             const courseId = this.courseId();
             untracked(() => {
-                this.isShowDeleteNotice.set(savedPostStatus !== SavedPostStatus.IN_PROGRESS);
+                this.isShowDeleteNotice.set(savedPostStatus !== SavedPostStatus.InProgress);
 
                 this.fetchSubscription?.unsubscribe();
                 this.fetchSubscription = this.savedPostService.fetchSavedPosts(courseId, savedPostStatus).subscribe({
-                    next: (response) => {
-                        if (!response.body) {
-                            this.posts.set([]);
-                        } else {
-                            this.posts.set(response.body.map(this.savedPostService.convertPostingToCorrespondingType));
-                        }
+                    next: (posts) => {
+                        this.posts.set(posts);
                     },
                     error: () => {
                         this.posts.set([]);

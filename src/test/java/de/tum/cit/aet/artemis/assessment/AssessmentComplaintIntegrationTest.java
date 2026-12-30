@@ -712,7 +712,7 @@ class AssessmentComplaintIntegrationTest extends AbstractSpringIntegrationIndepe
     @Test
     @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
     void emptyAssessmentComplaintOfExampleIsEmpty() throws Exception {
-        var example = participationUtilService.addExampleSubmission(participationUtilService.generateExampleSubmission("{}", modelingExercise, true));
+        var example = participationUtilService.addExampleSubmission(participationUtilService.generateExampleSubmission("{}", modelingExercise));
         Submission exampleSubmission = participationUtilService.addResultToSubmission(example.getSubmission(), null, modelingExercise.getId());
         Long submissionId = exampleSubmission.getId();
         Long resultId = exampleSubmission.getLatestResult().getId();

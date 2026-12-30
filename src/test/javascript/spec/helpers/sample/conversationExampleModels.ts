@@ -1,5 +1,8 @@
 import dayjs from 'dayjs/esm';
-import { ChannelDTO, ChannelSubType } from 'app/communication/shared/entities/conversation/channel.model';
+import { ChannelDTO } from 'app/communication/shared/entities/conversation/channel.model';
+import { ChannelSubType } from 'app/openapi/model/channel-sub-type';
+import { Conversation } from 'app/openapi/model/conversation';
+import { ConversationDTO } from 'app/communication/shared/entities/conversation/conversation.model';
 import { ConversationUserDTO } from 'app/communication/shared/entities/conversation/conversation-user-dto.model';
 import { GroupChatDTO } from 'app/communication/shared/entities/conversation/group-chat.model';
 import { OneToOneChatDTO } from 'app/communication/shared/entities/conversation/one-to-one-chat.model';
@@ -28,7 +31,7 @@ export const generateExampleChannelDTO = ({
     unreadMessagesCount = 0,
     tutorialGroupTitle = undefined,
     tutorialGroupId = undefined,
-    subType = ChannelSubType.GENERAL,
+    subType = ChannelSubType.General,
     subTypeReferenceId = undefined,
 }: ChannelDTO) => {
     const exampleChannelDTO = new ChannelDTO();
@@ -133,3 +136,6 @@ export const generateOneToOneChatDTO = ({
     exampleOneToOneChatDTO.unreadMessagesCount = unreadMessagesCount;
     return exampleOneToOneChatDTO;
 };
+
+/** The JSON that the server sends for this conversation. Dates are strings, and values that are not set are missing. */
+export const asSentByServer = (conversation: ConversationDTO): Conversation => JSON.parse(JSON.stringify(conversation));

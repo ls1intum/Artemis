@@ -41,11 +41,11 @@ class OpenApiSpecificationTest {
     }
 
     /**
-     * Only the three standardized competency reads, the competencies and prerequisites of a course, the learning paths, and the course competencies use the generated client, so
-     * {@code springdoc.paths-to-match} in {@code gradle/openapi.gradle} keeps every other Atlas operation out of the application specification.
+     * Every Atlas endpoint is part of the application specification. The endpoints of the agent and the orchestrator exist only with a language model, so they disappear if
+     * {@code gradle/openapi.gradle} no longer enables it.
      */
     @Test
-    void applicationSpecificationExposesExactlyTheMigratedAtlasOperations() {
+    void applicationSpecificationExposesExactlyTheAtlasOperations() {
         assertThat(operationsWithPrefix("/api/atlas/")).containsExactlyInAnyOrder("get /api/atlas/standardized-competencies/{competencyId}",
                 "get /api/atlas/standardized-competencies/for-tree-view", "get /api/atlas/standardized-competencies/sources", "get /api/atlas/courses/{courseId}/prerequisites",
                 "put /api/atlas/courses/{courseId}/prerequisites", "post /api/atlas/courses/{courseId}/prerequisites", "get /api/atlas/courses/{courseId}/competencies",
@@ -74,15 +74,29 @@ class OpenApiSpecificationTest {
                 "post /api/atlas/courses/{courseId}/course-competencies/relations", "delete /api/atlas/courses/{courseId}/course-competencies/relations/{relationId}",
                 "patch /api/atlas/courses/{courseId}/course-competencies/relations/{relationId}",
                 "post /api/atlas/courses/{courseId}/course-competencies/generate-from-description", "get /api/atlas/exercises/{exerciseId}/contributions",
-                "get /api/atlas/lecture-units/{lectureUnitId}/contributions");
+                "get /api/atlas/lecture-units/{lectureUnitId}/contributions", "get /api/atlas/courses/{courseId}/smart-quizzes/ready",
+                "post /api/atlas/courses/{courseId}/smart-quizzes/start", "post /api/atlas/courses/{courseId}/smart-quizzes/sessions/{sessionId}/submit",
+                "get /api/atlas/courses/{courseId}/smart-quizzes/sessions", "get /api/atlas/courses/{courseId}/smart-quizzes/sessions/{sessionId}",
+                "get /api/atlas/courses/{courseId}/smart-quizzes/sessions/{sessionId}/resume", "get /api/atlas/courses/{courseId}/smart-quizzes/current",
+                "get /api/atlas/learner-profile", "put /api/atlas/learner-profile", "get /api/atlas/course-learner-profiles",
+                "put /api/atlas/course-learner-profiles/{courseLearnerProfileId}", "put /api/atlas/science", "get /api/atlas/science/consents",
+                "get /api/atlas/science/courses/{courseId}/consent", "put /api/atlas/science/courses/{courseId}/consent", "delete /api/atlas/science/courses/{courseId}/data",
+                "get /api/atlas/admin/science/courses", "put /api/atlas/admin/science/courses/{courseId}", "delete /api/atlas/admin/science/courses/{courseId}",
+                "get /api/atlas/admin/science/selectable-courses", "post /api/atlas/admin/science/exports", "get /api/atlas/admin/science/export-audits",
+                "post /api/atlas/admin/standardized-competencies", "put /api/atlas/admin/standardized-competencies/{competencyId}",
+                "delete /api/atlas/admin/standardized-competencies/{competencyId}", "post /api/atlas/admin/standardized-competencies/knowledge-areas",
+                "put /api/atlas/admin/standardized-competencies/knowledge-areas/{knowledgeAreaId}",
+                "delete /api/atlas/admin/standardized-competencies/knowledge-areas/{knowledgeAreaId}", "put /api/atlas/admin/standardized-competencies/import",
+                "get /api/atlas/admin/standardized-competencies/export", "get /api/atlas/orchestrator/defaults", "post /api/atlas/orchestrator/exercises/{exerciseId}/run",
+                "post /api/atlas/orchestrator/lecture-units/{lectureUnitId}/run", "post /api/atlas/agent/courses/{courseId}/chat",
+                "get /api/atlas/agent/courses/{courseId}/chat/history");
     }
 
     /**
-     * The plagiarism posts and answer posts share the scanned {@code plagiarism.web} package but stay on the handwritten communication client until the
-     * Communication migration, so {@code gradle/openapi.gradle} keeps their paths out of the application specification.
+     * The whole {@code plagiarism.web} package is scanned, without a path exclusion.
      */
     @Test
-    void applicationSpecificationExposesExactlyThePlagiarismCaseAndComparisonOperations() {
+    void applicationSpecificationExposesExactlyThePlagiarismOperations() {
         assertThat(operationsWithPrefix("/api/plagiarism/")).containsExactlyInAnyOrder("put /api/plagiarism/courses/{courseId}/plagiarism-comparisons/{comparisonId}/status",
                 "get /api/plagiarism/courses/{courseId}/plagiarism-comparisons/{comparisonId}/for-split-view",
                 "delete /api/plagiarism/exercises/{exerciseId}/plagiarism-results/{plagiarismResultId}/plagiarism-comparisons",
@@ -92,18 +106,20 @@ class OpenApiSpecificationTest {
                 "get /api/plagiarism/courses/{courseId}/exercises/{exerciseId}/plagiarism-cases-count",
                 "put /api/plagiarism/courses/{courseId}/plagiarism-cases/{plagiarismCaseId}/verdict",
                 "get /api/plagiarism/courses/{courseId}/exercises/{exerciseId}/plagiarism-case", "get /api/plagiarism/courses/{courseId}/plagiarism-cases",
-                "get /api/plagiarism/courses/{courseId}/plagiarism-cases/{plagiarismCaseId}/for-student");
+                "get /api/plagiarism/courses/{courseId}/plagiarism-cases/{plagiarismCaseId}/for-student", "get /api/plagiarism/courses/{courseId}/posts",
+                "post /api/plagiarism/courses/{courseId}/posts", "put /api/plagiarism/courses/{courseId}/posts/{postId}",
+                "delete /api/plagiarism/courses/{courseId}/posts/{postId}", "post /api/plagiarism/courses/{courseId}/answer-posts",
+                "put /api/plagiarism/courses/{courseId}/answer-posts/{answerPostId}", "delete /api/plagiarism/courses/{courseId}/answer-posts/{answerPostId}");
     }
 
+    /**
+     * The posts of a plagiarism case and the messages share one filter record. The posts read only the plagiarism case, which they need, and the messages ignore it.
+     */
     @Test
-    void applicationSpecificationExcludesThePlagiarismPostsAndAnswerPosts() {
-        List<String> postPaths = new ArrayList<>();
-        specification.path("paths").properties().forEach(path -> {
-            if (path.getKey().startsWith("/api/plagiarism/") && (path.getKey().contains("/posts") || path.getKey().contains("/answer-posts"))) {
-                postPaths.add(path.getKey());
-            }
-        });
-        assertThat(postPaths).isEmpty();
+    void onlyThePlagiarismPostsAreFilteredByPlagiarismCase() {
+        assertThat(queryParameters("/api/plagiarism/courses/{courseId}/posts")).containsExactly("plagiarismCaseId required=true");
+        assertThat(queryParameters("/api/communication/courses/{courseId}/messages")).contains("conversationIds required=true")
+                .noneMatch(parameter -> parameter.startsWith("plagiarismCaseId"));
     }
 
     /**
@@ -125,6 +141,53 @@ class OpenApiSpecificationTest {
                 "put /api/fileupload/file-upload-submissions/{submissionId}/assessment-after-complaint",
                 "put /api/fileupload/file-upload-submissions/{submissionId}/cancel-assessment",
                 "delete /api/fileupload/participations/{participationId}/file-upload-submissions/{submissionId}/results/{resultId}");
+    }
+
+    /**
+     * The whole {@code communication.web} package is scanned. The legacy alias of the one-to-one chats is excluded, and the {@code /.well-known} resources
+     * for the mobile operating systems are not matched, because they are not below {@code /api}.
+     */
+    @Test
+    void applicationSpecificationExposesExactlyTheCommunicationOperations() {
+        assertThat(operationsWithPrefix("/api/communication/")).containsExactlyInAnyOrder("post /api/communication/courses/{courseId}/faqs",
+                "get /api/communication/courses/{courseId}/faqs", "get /api/communication/courses/{courseId}/faqs/for-management",
+                "get /api/communication/courses/{courseId}/faqs/for-import", "post /api/communication/courses/{courseId}/faqs/import",
+                "get /api/communication/courses/{courseId}/faqs/{faqId}", "put /api/communication/courses/{courseId}/faqs/{faqId}",
+                "delete /api/communication/courses/{courseId}/faqs/{faqId}", "get /api/communication/courses/{courseId}/faqs/{faqId}/for-management",
+                "get /api/communication/courses/{courseId}/faq-state/{faqState}", "get /api/communication/courses/{courseId}/faq-categories",
+                "get /api/communication/courses/{courseId}/faq-categories/for-management", "get /api/communication/courses/{courseId}/faq-categories/{faqState}",
+                "get /api/communication/courses/{courseId}/channels/overview", "get /api/communication/courses/{courseId}/channels/overview/for-staff",
+                "get /api/communication/courses/{courseId}/channels/overview/for-instructor", "get /api/communication/courses/{courseId}/channels/public-overview",
+                "get /api/communication/courses/{courseId}/exercises/{exerciseId}/channel", "get /api/communication/courses/{courseId}/lectures/{lectureId}/channel",
+                "post /api/communication/courses/{courseId}/channels", "put /api/communication/courses/{courseId}/channels/{channelId}",
+                "delete /api/communication/courses/{courseId}/channels/{channelId}", "post /api/communication/courses/{courseId}/channels/{channelId}/archive",
+                "post /api/communication/courses/{courseId}/channels/{channelId}/unarchive",
+                "post /api/communication/courses/{courseId}/channels/{channelId}/grant-channel-moderator",
+                "post /api/communication/courses/{courseId}/channels/{channelId}/revoke-channel-moderator",
+                "post /api/communication/courses/{courseId}/channels/{channelId}/register", "post /api/communication/courses/{courseId}/channels/{channelId}/deregister",
+                "post /api/communication/courses/{courseId}/channels/{channelId}/toggle-privacy", "post /api/communication/courses/{courseId}/channels/mark-as-read",
+                "post /api/communication/courses/{courseId}/exercises/{exerciseId}/feedback-channel", "post /api/communication/courses/{courseId}/group-chats",
+                "put /api/communication/courses/{courseId}/group-chats/{groupChatId}", "post /api/communication/courses/{courseId}/group-chats/{groupChatId}/register",
+                "post /api/communication/courses/{courseId}/group-chats/{groupChatId}/deregister", "post /api/communication/courses/{courseId}/one-to-one-chats",
+                "get /api/communication/courses/{courseId}/conversations", "post /api/communication/courses/{courseId}/conversations/{conversationId}/favorite",
+                "post /api/communication/courses/{courseId}/conversations/{conversationId}/hidden",
+                "post /api/communication/courses/{courseId}/conversations/{conversationId}/muted",
+                "patch /api/communication/courses/{courseId}/conversations/{conversationId}/mark-as-read",
+                "patch /api/communication/courses/{courseId}/conversations/{conversationId}/messages/{messageId}/mark-as-unread",
+                "get /api/communication/courses/{courseId}/conversations/{conversationId}/members/search",
+                "get /api/communication/courses/{courseId}/conversations/{conversationId}/members/mentions", "get /api/communication/courses/{courseId}/unread-messages",
+                "get /api/communication/courses/{courseId}/code-of-conduct/agreement", "patch /api/communication/courses/{courseId}/code-of-conduct/agreement",
+                "get /api/communication/courses/{courseId}/code-of-conduct/responsible-users", "put /api/communication/courses/{courseId}/enable",
+                "get /api/communication/courses/{courseId}/messages", "post /api/communication/courses/{courseId}/messages",
+                "put /api/communication/courses/{courseId}/messages/{messageId}", "delete /api/communication/courses/{courseId}/messages/{messageId}",
+                "put /api/communication/courses/{courseId}/messages/{messageId}/display-priority", "get /api/communication/courses/{courseId}/messages-source-posts",
+                "post /api/communication/courses/{courseId}/announcements", "post /api/communication/courses/{courseId}/answer-messages",
+                "put /api/communication/courses/{courseId}/answer-messages/{answerMessageId}", "delete /api/communication/courses/{courseId}/answer-messages/{answerMessageId}",
+                "patch /api/communication/courses/{courseId}/answer-messages/{answerMessageId}/verify", "get /api/communication/courses/{courseId}/answer-messages-source-posts",
+                "post /api/communication/courses/{courseId}/postings/reactions", "delete /api/communication/courses/{courseId}/postings/reactions/{reactionId}",
+                "get /api/communication/saved-posts", "post /api/communication/saved-posts/{postId}", "put /api/communication/saved-posts/{postId}",
+                "delete /api/communication/saved-posts/{postId}", "get /api/communication/forwarded-messages", "post /api/communication/forwarded-messages",
+                "get /api/communication/link-preview");
     }
 
     /**
@@ -202,6 +265,16 @@ class OpenApiSpecificationTest {
             return schema;
         }
         return specification.path("components").path("schemas").path(reference.substring(reference.lastIndexOf('/') + 1));
+    }
+
+    private static List<String> queryParameters(String path) {
+        List<String> parameters = new ArrayList<>();
+        specification.path("paths").path(path).path("get").path("parameters").forEach(parameter -> {
+            if ("query".equals(parameter.path("in").asString())) {
+                parameters.add(parameter.path("name").asString() + " required=" + parameter.path("required").asBoolean(false));
+            }
+        });
+        return parameters;
     }
 
     private static List<String> operationsWithPrefix(String prefix) {
