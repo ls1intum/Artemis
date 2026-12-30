@@ -907,11 +907,10 @@ public class ParticipationUtilService {
      * @return the example submission with its result
      */
     public ExampleParticipation addAssessedExampleSubmission(Exercise exercise, String content, double credits) {
-        var example = addExampleSubmission(generateExampleSubmission(content, exercise, true));
+        var example = addExampleSubmission(generateExampleSubmission(content, exercise));
         addResultToSubmission(example.getSubmission(), AssessmentType.MANUAL, exercise.getId());
         var submission = submissionRepository.findWithEagerResultAndFeedbackAndAssessmentNoteById(example.getSubmission().getId()).orElseThrow();
         var result = submission.getLatestResult();
-        result.setExampleResult(true);
         result.setScore(credits, exercise.getMaxPoints(), exercise.getCourseViaExerciseGroupOrCourseMember());
         addFeedbackToResult(new Feedback().credits(credits), result);
         example.setSubmission(submission);
@@ -935,25 +934,23 @@ public class ParticipationUtilService {
     /**
      * Generates an ExampleParticipation for a given model or Text and the corresponding Modeling- or TextExercise. The submission is not saved.
      *
-     * @param modelOrText             The uml model or text for the ExampleParticipation
-     * @param exercise                The Exercise for which the ExampleParticipation is created
-     * @param flagAsExampleSubmission True, if the submission is an ExampleParticipation
+     * @param modelOrText The uml model or text for the ExampleParticipation
+     * @param exercise    The Exercise for which the ExampleParticipation is created
      * @return The generated ExampleParticipation
      */
-    public ExampleParticipation generateExampleSubmission(String modelOrText, Exercise exercise, boolean flagAsExampleSubmission) {
-        return generateExampleSubmission(modelOrText, exercise, flagAsExampleSubmission, false);
+    public ExampleParticipation generateExampleSubmission(String modelOrText, Exercise exercise) {
+        return generateExampleSubmission(modelOrText, exercise, false);
     }
 
     /**
      * Generates an ExampleParticipation for a given model or Text and the corresponding Modeling- or TextExercise. The submission is not saved.
      *
-     * @param modelOrText             The uml model for the ExampleParticipation
-     * @param exercise                The Exercise for which the ExampleParticipation is created
-     * @param flagAsExampleSubmission True, if the submission is an ExampleParticipation
-     * @param usedForTutorial         True, if the ExampleParticipation is used for a tutorial
+     * @param modelOrText     The uml model for the ExampleParticipation
+     * @param exercise        The Exercise for which the ExampleParticipation is created
+     * @param usedForTutorial True, if the ExampleParticipation is used for a tutorial
      * @return The generated ExampleParticipation
      */
-    public ExampleParticipation generateExampleSubmission(String modelOrText, Exercise exercise, boolean flagAsExampleSubmission, boolean usedForTutorial) {
+    public ExampleParticipation generateExampleSubmission(String modelOrText, Exercise exercise, boolean usedForTutorial) {
         Submission submission;
         if (exercise instanceof ModelingExercise) {
             submission = ParticipationFactory.generateModelingSubmission(modelOrText, false);
@@ -961,7 +958,6 @@ public class ParticipationUtilService {
         else {
             submission = ParticipationFactory.generateTextSubmission(modelOrText, Language.ENGLISH, false);
         }
-        submission.setExampleSubmission(flagAsExampleSubmission);
         return ParticipationFactory.generateExampleSubmission(submission, exercise, usedForTutorial);
     }
 

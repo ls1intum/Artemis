@@ -209,8 +209,8 @@ public class ResultService {
 
         resultRepository.save(result);
         final Result savedResult = resultRepository.findWithSubmissionAndFeedbackAndTeamStudentsByIdElseThrow(result.getId());
-        // The result of an example belongs to no student, so nobody has to be told about it (isExampleResult can also be null).
-        if (Boolean.FALSE.equals(savedResult.isExampleResult()) || savedResult.isExampleResult() == null) {
+        // The result of an example belongs to no student, so nobody has to be told about it.
+        if (!savedResult.getSubmission().isExampleSubmission()) {
             if (savedResult.getSubmission().getParticipation() instanceof ProgrammingExerciseStudentParticipation && ltiApi.isPresent()) {
                 ltiApi.get().onNewResult((StudentParticipation) savedResult.getSubmission().getParticipation());
             }

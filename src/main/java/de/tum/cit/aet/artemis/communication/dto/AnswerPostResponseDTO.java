@@ -12,13 +12,14 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import de.tum.cit.aet.artemis.account.dto.UserSummaryDTO;
 import de.tum.cit.aet.artemis.communication.domain.AnswerPost;
 import de.tum.cit.aet.artemis.communication.domain.UserRole;
+import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
  * Cycle-free projection of {@link AnswerPost} for REST and websocket responses.
  * <p>
  * The {@link #post} field carries only a {@link AnswerParentPostRefDTO} — the parent post's id
  * plus a cycle-free {@link ConversationRefDTO}. That is enough for the web client to route the
- * answer to the correct conversation (its {@code AnswerPostService.getResourceEndpoint} reads
+ * answer to the correct conversation (its {@code AnswerPostService} reads
  * {@code answerPost.post.conversation} to disambiguate communication vs plagiarism answer-post
  * endpoints) while still cutting the {@code Post ↔ AnswerPost} JSON cycle that triggers Jackson's
  * cyclic-reference race during integration test deserialization. {@link AnswerParentPostRefDTO}
@@ -43,9 +44,11 @@ import de.tum.cit.aet.artemis.communication.domain.UserRole;
  *                                 review notification ({@code IrisResponseNeedsReviewNotification}), not the thread, so they are kept off the per-answer wire shape.
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
-public record AnswerPostResponseDTO(Long id, @Nullable UserSummaryDTO author, @Nullable UserRole authorRole, @Nullable ZonedDateTime creationDate,
-        @Nullable ZonedDateTime updatedDate, @Nullable String content, boolean resolvesPost, @JsonProperty("isSaved") boolean isSaved, boolean hasForwardedMessages,
-        @Nullable AnswerParentPostRefDTO post, Set<ReactionResponseDTO> reactions, boolean verified) {
+public record AnswerPostResponseDTO(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) Long id, @Nullable UserSummaryDTO author, @Nullable UserRole authorRole,
+        @Nullable ZonedDateTime creationDate, @Nullable ZonedDateTime updatedDate, @Nullable String content,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean resolvesPost, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @JsonProperty("isSaved") boolean isSaved,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean hasForwardedMessages, @Nullable AnswerParentPostRefDTO post, Set<ReactionResponseDTO> reactions,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean verified) {
 
     /**
      * Build an {@link AnswerPostResponseDTO} from an {@link AnswerPost} entity.

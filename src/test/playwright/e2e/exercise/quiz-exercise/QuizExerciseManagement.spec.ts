@@ -124,7 +124,7 @@ test.describe('Quiz Exercise Management', { tag: '@fast' }, () => {
             // The toolbar holds the navigation, editing and more actions, so it is looked up by its own test id
             const toolbar = page.getByTestId('exercise-actions-toolbar');
             const controls = [
-                editing.getByRole('link', { name: 'Überarbeiten', exact: true }),
+                editing.getByRole('link', { name: 'Bearbeiten', exact: true }),
                 editing.getByTestId('quiz-evaluate-button').getByRole('button'),
                 editing.getByTestId('create-variant-ai-button').getByRole('button'),
             ];
@@ -135,12 +135,12 @@ test.describe('Quiz Exercise Management', { tag: '@fast' }, () => {
                     await expect.poll(async () => (await measure(navigation, { name })).width, { message: `${name} remains a compact button` }).toBeLessThanOrEqual(240);
                 }
                 for (const [index, control] of controls.entries()) {
-                    const name = ['Re-evaluate', 'Evaluate quiz', 'Create Variant'][index];
+                    const name = ['Edit', 'Evaluate quiz', 'Create Variant'][index];
                     await expectInside(control, toolbar, ['top', 'right', 'bottom', 'left'], { name: `${name} stays inside the quiz toolbar` });
                     await expect.poll(async () => (await measure(control, { name })).width, { message: `${name} retains a usable width` }).toBeGreaterThanOrEqual(32);
                     await expect.poll(async () => (await measure(control, { name })).height, { message: `${name} uses at most two text lines` }).toBeLessThanOrEqual(64);
                 }
-                await expectNoOverlap(controls, { name: 'Re-evaluate, Evaluate quiz and Create Variant' });
+                await expectNoOverlap(controls, { name: 'Edit, Evaluate quiz and Create Variant' });
             };
             await forEachViewport(page, checkActions);
             await test.step('390px phone with the management sidebar', async () => {

@@ -10,10 +10,12 @@ import jakarta.validation.constraints.Min;
 import com.fasterxml.jackson.annotation.JsonInclude;
 
 import de.tum.cit.aet.artemis.atlas.domain.profile.LearnerProfile;
+import io.swagger.v3.oas.annotations.media.Schema;
 
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
-public record LearnerProfileDTO(long id, @Min(MIN_PROFILE_VALUE) @Max(MAX_PROFILE_VALUE) int feedbackDetail, @Min(MIN_PROFILE_VALUE) @Max(MAX_PROFILE_VALUE) int feedbackFormality,
-        boolean hasSetupFeedbackPreferences) {
+public record LearnerProfileDTO(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) long id,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Min(MIN_PROFILE_VALUE) @Max(MAX_PROFILE_VALUE) int feedbackDetail,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Min(MIN_PROFILE_VALUE) @Max(MAX_PROFILE_VALUE) int feedbackFormality, boolean hasSetupFeedbackPreferences) {
 
     /**
      * Creates LearnerProfileDTO from given LearnerProfile.

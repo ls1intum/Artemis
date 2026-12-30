@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Component } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { Posting } from 'app/communication/shared/entities/posting.model';
-import { DisplayPriority } from 'app/communication/communication.util';
+import { DisplayPriority } from 'app/openapi/model/display-priority';
 import { PostingDirective } from 'app/communication/directive/posting.directive';
 import { PostingReactionsBarComponent } from 'app/communication/posting-reactions-bar/posting-reactions-bar.component';
 import { CommunicationService } from 'app/communication/service/communication.service';
@@ -23,8 +23,8 @@ import { OneToOneChatService } from 'app/communication/conversations/service/one
 import { EmojiEvent } from '@ctrl/ngx-emoji-mart/ngx-emoji';
 
 class MockOneToOneChatService {
-    createWithId = vi.fn().mockReturnValue(of({ body: { id: 1 } }));
-    create = vi.fn().mockReturnValue(of({ body: { id: 1 } }));
+    createWithId = vi.fn().mockReturnValue(of({ id: 1 }));
+    create = vi.fn().mockReturnValue(of({ id: 1 }));
 }
 
 class MockPosting implements Posting {
@@ -44,7 +44,7 @@ class MockReactionsBar {
     togglePin = vi.fn();
     deletePosting = vi.fn();
     forwardMessage = vi.fn();
-    checkIfPinned = vi.fn().mockReturnValue(DisplayPriority.NONE);
+    checkIfPinned = vi.fn().mockReturnValue(DisplayPriority.None);
     selectReaction = vi.fn();
 }
 
@@ -149,7 +149,7 @@ describe('PostingDirective', () => {
     it('should return display priority from reactionsBar', () => {
         const priority = component.checkIfPinned();
         expect(mockReactionsBar.checkIfPinned).toHaveBeenCalled();
-        expect(priority).toBe(DisplayPriority.NONE);
+        expect(priority).toBe(DisplayPriority.None);
     });
 
     it('should call selectReaction on reactionsBar and hide reaction selector', () => {

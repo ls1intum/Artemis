@@ -19,14 +19,15 @@ import de.tum.cit.aet.artemis.communication.domain.Post;
 public record PostBroadcastDTO(PostResponseDTO post, CommunicationCrudAction action) {
 
     /**
-     * Build a {@link PostBroadcastDTO} from a {@link Post} entity and a {@link CommunicationCrudAction}.
+     * Build a {@link PostBroadcastDTO} from a {@link Post} entity and a {@link CommunicationCrudAction}. One message reaches several users, so it never contains
+     * bookmarks: every client keeps the ones of its own user.
      *
      * @param post    the post entity to project
      * @param action  which CRUD action this broadcast describes
-     * @param details the author roles and the bookmarks to send with the post
+     * @param details the details of the post, of which only the author roles are sent
      * @return the broadcast-shaped payload
      */
     public static PostBroadcastDTO from(Post post, CommunicationCrudAction action, PostingDetailsDTO details) {
-        return new PostBroadcastDTO(PostResponseDTO.from(post, details), action);
+        return new PostBroadcastDTO(PostResponseDTO.from(post, PostingDetailsDTO.withoutBookmarks(details.authorRoles())), action);
     }
 }

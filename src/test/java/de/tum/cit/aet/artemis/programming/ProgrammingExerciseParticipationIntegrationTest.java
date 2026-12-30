@@ -1267,11 +1267,10 @@ class ProgrammingExerciseParticipationIntegrationTest extends AbstractProgrammin
 
         Map<String, Object> body = getJsonMap(participationsBaseUrl + participation.getId() + "/latest-result-with-feedbacks?withSubmission=" + withSubmission);
 
-        assertThat(body).containsOnlyKeys("id", "exerciseId", "completionDate", "successful", "score", "rated", "hasComplaint", "exampleResult", "submission", "feedbacks",
-                "assessmentType", "correctionRound", "testCaseCount", "passedTestCaseCount", "codeIssueCount");
+        assertThat(body).containsOnlyKeys("id", "exerciseId", "completionDate", "successful", "score", "rated", "hasComplaint", "submission", "feedbacks", "assessmentType",
+                "correctionRound", "testCaseCount", "passedTestCaseCount", "codeIssueCount");
         assertThat(body.get("id")).isEqualTo(result.getId().intValue());
         assertThat(body.get("hasComplaint")).isEqualTo(true);
-        assertThat(body.get("exampleResult")).isEqualTo(true);
         assertThat(body.get("correctionRound")).isEqualTo(1);
         // exerciseId is a non-nullable column with a plain getter, so it was on the entity wire for every result
         assertThat(body.get("exerciseId")).isEqualTo(programmingExercise.getId().intValue());
@@ -1323,13 +1322,12 @@ class ProgrammingExerciseParticipationIntegrationTest extends AbstractProgrammin
      */
     private void assertScorpioSubmissionKeySets(Map<String, Object> body, StudentParticipation participation) {
         Map<String, Object> submissionJson = mapOf(body, "submission");
-        assertThat(submissionJson).containsOnlyKeys("id", "submissionExerciseType", "submissionDate", "commitHash", "type", "submitted", "exampleSubmission", "buildFailed",
-                "empty", "durationInMinutes", "participation");
+        assertThat(submissionJson).containsOnlyKeys("id", "submissionExerciseType", "submissionDate", "commitHash", "type", "submitted", "buildFailed", "empty",
+                "durationInMinutes", "participation");
         assertThat(submissionJson.get("submissionExerciseType")).isEqualTo("programming");
         assertThat(submissionJson.get("commitHash")).isEqualTo("1234567890abcdef");
         assertThat(submissionJson.get("type")).isEqualTo(SubmissionType.MANUAL.name());
         assertThat(submissionJson.get("submitted")).isEqualTo(true);
-        assertThat(submissionJson.get("exampleSubmission")).isEqualTo(true);
         assertThat(submissionJson.get("buildFailed")).isEqualTo(true);
         // A programming submission is never empty; the constant was on the entity wire and stays on this one.
         assertThat(submissionJson.get("empty")).isEqualTo(false);
@@ -1465,7 +1463,6 @@ class ProgrammingExerciseParticipationIntegrationTest extends AbstractProgrammin
 
         var result = addStudentParticipationWithResult(AssessmentType.AUTOMATIC, ZonedDateTime.now().minusDays(1));
         result.setHasComplaint(true);
-        result.setExampleResult(true);
         // Synthetic for an automatic result, but the key-set assertion needs every component non-empty so no key can
         // hide behind NON_EMPTY.
         result.setCorrectionRound(1);
@@ -1485,7 +1482,6 @@ class ProgrammingExerciseParticipationIntegrationTest extends AbstractProgrammin
         submission.setSubmissionDate(participation.getInitializationDate().plusMinutes(5));
         submission.setCommitHash("1234567890abcdef");
         submission.setType(SubmissionType.MANUAL);
-        submission.setExampleSubmission(true);
         submission.setBuildFailed(true);
         submissionRepository.save(submission);
 

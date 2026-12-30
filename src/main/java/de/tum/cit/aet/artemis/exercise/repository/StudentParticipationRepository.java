@@ -1082,7 +1082,7 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
     @Query("""
             SELECT new de.tum.cit.aet.artemis.exercise.repository.StudentParticipationRepository$VisibleResult(r.submission.id,
                 new de.tum.cit.aet.artemis.exercise.dto.DetailedResultDTO(r.id, r.completionDate, r.successful, r.score, COALESCE(r.rated, FALSE),
-                    null, r.assessmentType, r.correctionRound, r.hasComplaint, r.exampleResult, r.testCaseCount, r.passedTestCaseCount, r.codeIssueCount, r.exerciseId))
+                    null, r.assessmentType, r.correctionRound, r.hasComplaint, r.testCaseCount, r.passedTestCaseCount, r.codeIssueCount, r.exerciseId))
             FROM Result r
             WHERE r.submission.id IN :submissionIds AND (
                 :allResults = TRUE OR (:completed = TRUE AND r.completionDate IS NOT NULL)

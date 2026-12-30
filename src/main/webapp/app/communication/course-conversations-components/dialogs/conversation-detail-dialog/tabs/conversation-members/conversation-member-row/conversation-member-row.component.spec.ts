@@ -8,6 +8,8 @@ import { Subject } from 'rxjs';
 import { AccountService } from 'app/core/auth/account.service';
 import { GroupChatService } from 'app/communication/conversations/service/group-chat.service';
 import { ChannelService } from 'app/communication/conversations/service/channel.service';
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TranslateService } from '@ngx-translate/core';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { ConversationDTO } from 'app/communication/shared/entities/conversation/conversation.model';
@@ -17,7 +19,6 @@ import { ConversationUserDTO } from 'app/communication/shared/entities/conversat
 import { User } from 'app/account/user/user.model';
 import { GenericConfirmationDialogComponent } from 'app/communication/course-conversations-components/generic-confirmation-dialog/generic-confirmation-dialog.component';
 import { ChannelDTO, isChannelDTO } from 'app/communication/shared/entities/conversation/channel.model';
-import { HttpResponse } from '@angular/common/http';
 import { of } from 'rxjs';
 import { isGroupChatDTO } from 'app/communication/shared/entities/conversation/group-chat.model';
 import { ProfilePictureComponent } from 'app/shared-ui/profile-picture/profile-picture.component';
@@ -52,7 +53,7 @@ examples.forEach((activeConversation) => {
     describe('ConversationMemberRowComponent with ' + activeConversation.type, () => {
         let component: ConversationMemberRowComponent;
         let fixture: ComponentFixture<ConversationMemberRowComponent>;
-        const course = { id: 1 } as Course;
+        const course = { id: 4 } as Course;
         let conversationMember: ConversationUserDTO;
         let conversationCreator: ConversationUserDTO;
         let loggedInUser: User;
@@ -76,6 +77,8 @@ examples.forEach((activeConversation) => {
                     MockProvider(TumAetUiDialogService),
                     MockProvider(TranslateService),
                     MockProvider(ChannelService),
+                    provideHttpClient(),
+                    provideHttpClientTesting(),
                     MockProvider(GroupChatService),
                     MockProvider(AlertService),
                 ],
@@ -251,14 +254,11 @@ examples.forEach((activeConversation) => {
             await fixture.whenStable();
             vi.advanceTimersByTime(0);
             if (isChannelDTO(activeConversation)) {
-                const channelService = TestBed.inject(ChannelService);
                 const changesPerformedSpy = vi.spyOn(component.changePerformed, 'emit');
-                const grantChannelModeratorRoleSpy = vi
-                    .spyOn(channelService, 'grantChannelModeratorRole')
-                    .mockReturnValue(of(new HttpResponse({ status: 200 }) as HttpResponse<void>));
                 genericConfirmationDialogTest(component.openGrantChannelModeratorRoleDialog.bind(component));
-                expect(grantChannelModeratorRoleSpy).toHaveBeenCalledOnce();
-                expect(grantChannelModeratorRoleSpy).toHaveBeenCalledWith(course.id!, activeConversation.id!, [conversationMember.login]);
+                const request = TestBed.inject(HttpTestingController).expectOne({ method: 'POST', url: '/api/communication/courses/4/channels/1/grant-channel-moderator' });
+                expect(request.request.body).toEqual([conversationMember.login]);
+                request.flush(null);
                 expect(changesPerformedSpy).toHaveBeenCalledOnce();
             }
         });
@@ -268,14 +268,11 @@ examples.forEach((activeConversation) => {
             await fixture.whenStable();
             vi.advanceTimersByTime(0);
             if (isChannelDTO(activeConversation)) {
-                const channelService = TestBed.inject(ChannelService);
                 const changesPerformedSpy = vi.spyOn(component.changePerformed, 'emit');
-                const revokeChannelModeratorRoleSpy = vi
-                    .spyOn(channelService, 'revokeChannelModeratorRole')
-                    .mockReturnValue(of(new HttpResponse({ status: 200 }) as HttpResponse<void>));
                 genericConfirmationDialogTest(component.openRevokeChannelModeratorRoleDialog.bind(component));
-                expect(revokeChannelModeratorRoleSpy).toHaveBeenCalledOnce();
-                expect(revokeChannelModeratorRoleSpy).toHaveBeenCalledWith(course.id!, activeConversation.id!, [conversationMember.login]);
+                const request = TestBed.inject(HttpTestingController).expectOne({ method: 'POST', url: '/api/communication/courses/4/channels/1/revoke-channel-moderator' });
+                expect(request.request.body).toEqual([conversationMember.login]);
+                request.flush(null);
                 expect(changesPerformedSpy).toHaveBeenCalledOnce();
             }
         });
@@ -287,9 +284,7 @@ examples.forEach((activeConversation) => {
             if (isChannelDTO(activeConversation)) {
                 const channelService = TestBed.inject(ChannelService);
                 const changesPerformedSpy = vi.spyOn(component.changePerformed, 'emit');
-                const deregisterUsersFromChannelSpy = vi
-                    .spyOn(channelService, 'deregisterUsersFromChannel')
-                    .mockReturnValue(of(new HttpResponse({ status: 200 }) as HttpResponse<void>));
+                const deregisterUsersFromChannelSpy = vi.spyOn(channelService, 'deregisterUsersFromChannel').mockReturnValue(of(undefined));
                 genericConfirmationDialogTest(component.openRemoveFromChannelDialog.bind(component));
                 expect(deregisterUsersFromChannelSpy).toHaveBeenCalledOnce();
                 expect(deregisterUsersFromChannelSpy).toHaveBeenCalledWith(course.id!, activeConversation.id!, [conversationMember.login]);
@@ -304,9 +299,7 @@ examples.forEach((activeConversation) => {
             if (isGroupChatDTO(activeConversation)) {
                 const groupChatService = TestBed.inject(GroupChatService);
                 const changesPerformedSpy = vi.spyOn(component.changePerformed, 'emit');
-                const removeUsersFromGroupChatSpy = vi
-                    .spyOn(groupChatService, 'removeUsersFromGroupChat')
-                    .mockReturnValue(of(new HttpResponse({ status: 200 }) as HttpResponse<void>));
+                const removeUsersFromGroupChatSpy = vi.spyOn(groupChatService, 'removeUsersFromGroupChat').mockReturnValue(of(undefined));
                 genericConfirmationDialogTest(component.openRemoveFromGroupChatDialog.bind(component));
                 expect(removeUsersFromGroupChatSpy).toHaveBeenCalledOnce();
                 expect(removeUsersFromGroupChatSpy).toHaveBeenCalledWith(course.id!, activeConversation.id!, [conversationMember.login]);

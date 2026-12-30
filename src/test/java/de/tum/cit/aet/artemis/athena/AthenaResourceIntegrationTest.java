@@ -520,7 +520,7 @@ class AthenaResourceIntegrationTest extends AbstractAthenaTest {
         var foreignExercise = (TextExercise) foreignCourse.getExercises().iterator().next();
         var foreignSubmission = participationUtilService.addSubmission(foreignExercise,
                 ParticipationFactory.generateTextSubmission("foreign private submission", Language.ENGLISH, true), TEST_PREFIX + "student2");
-        var example = participationUtilService.addExampleSubmission(participationUtilService.generateExampleSubmission("example text", textExercise, true));
+        var example = participationUtilService.addExampleSubmission(participationUtilService.generateExampleSubmission("example text", textExercise));
         long feedbackCount = feedbackRepository.count();
         for (long id : List.of(foreignSubmission.getId(), example.getSubmission().getId())) {
             request.performMvcRequest(get("/api/athena/text-exercises/" + textExercise.getId() + "/submissions/" + id + "/feedback-suggestions")).andExpect(status().isConflict())

@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <!--
+        A submission belongs to an example if its participation has the discriminator EP. The two flags repeated this information.
+
+        All nodes must be stopped. A WAR that reads the flags needs the rollback of both changesets, which restores the columns with their values.
+    -->
+    <changeSet id="20261229183640-01-drop-example-submission-flag" author="krusche">
+        <dropColumn tableName="submission" columnName="example_submission"/>
+        <rollback>
+            <addColumn tableName="submission">
+                <column name="example_submission" type="boolean"/>
+            </addColumn>
+            <sql>
+                UPDATE submission SET example_submission = TRUE
+                WHERE participation_id IN (SELECT p.id FROM participation p WHERE p.discriminator = 'EP')
+            </sql>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="20261229183640-02-drop-example-result-flag" author="krusche">
+        <dropColumn tableName="result" columnName="example_result"/>
+        <rollback>
+            <addColumn tableName="result">
+                <column name="example_result" type="boolean"/>
+            </addColumn>
+            <sql>
+                UPDATE result SET example_result = TRUE
+                WHERE submission_id IN (SELECT s.id FROM submission s JOIN participation p ON p.id = s.participation_id WHERE p.discriminator = 'EP')
+            </sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

@@ -24,6 +24,9 @@ import de.tum.cit.aet.artemis.core.service.feature.Feature;
 import de.tum.cit.aet.artemis.core.service.feature.FeatureToggle;
 import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;
 import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 
 /**
  * REST controller for the autonomous competency management orchestrator.
@@ -58,6 +61,9 @@ public class CompetencyOrchestrationResource {
      * @return {@code 200 OK} with the {@link OrchestratorDefaultsDTO}
      */
     @GetMapping("defaults")
+    @Operation(summary = "Get the default limits of automatic runs", description = "A course uses them where its settings set no value of their own.")
+    @ApiResponse(responseCode = "200", description = "The default limits")
+    @ApiResponse(responseCode = "403", description = "The AtlasAgent feature toggle is disabled.", content = @Content)
     @EnforceAtLeastStudent
     @FeatureToggle(Feature.AtlasAgent)
     public ResponseEntity<OrchestratorDefaultsDTO> getDefaults() {
@@ -65,6 +71,15 @@ public class CompetencyOrchestrationResource {
     }
 
     @PostMapping("exercises/{exerciseId}/run")
+    @Operation(summary = "Adapt the competencies of a course to an exercise", description = "Also processes the changed exercises and lecture units that wait for the next automatic run.")
+    @ApiResponse(responseCode = "200", description = "The run finished, or there was nothing to do.")
+    @ApiResponse(responseCode = "207", description = "The run failed after it had changed competencies. appliedActions lists the changes.")
+    @ApiResponse(responseCode = "403", description = "The caller is not at least an instructor in the course of the exercise, or the AtlasAgent feature toggle is disabled.", content = @Content)
+    @ApiResponse(responseCode = "404", description = "The exercise does not exist.", content = @Content)
+    @ApiResponse(responseCode = "409", description = "Another run is in progress for the course.")
+    @ApiResponse(responseCode = "422", description = "The exercise is an exam exercise, or the run stopped before it was complete.")
+    @ApiResponse(responseCode = "500", description = "The run failed on the server.")
+    @ApiResponse(responseCode = "502", description = "The call to the language model failed.")
     @EnforceAtLeastInstructorInExercise
     @FeatureToggle(Feature.AtlasAgent)
     public ResponseEntity<CompetencyOrchestrationResultDTO> runForExercise(@PathVariable Long exerciseId) {
@@ -74,6 +89,14 @@ public class CompetencyOrchestrationResource {
     }
 
     @PostMapping("lecture-units/{lectureUnitId}/run")
+    @Operation(summary = "Adapt the competencies of a course to a lecture unit", description = "Also processes the changed exercises and lecture units that wait for the next automatic run.")
+    @ApiResponse(responseCode = "200", description = "The run finished, or there was nothing to do.")
+    @ApiResponse(responseCode = "207", description = "The run failed after it had changed competencies. appliedActions lists the changes.")
+    @ApiResponse(responseCode = "403", description = "The caller is not at least an instructor in the course of the lecture unit, or the AtlasAgent feature toggle is disabled.", content = @Content)
+    @ApiResponse(responseCode = "409", description = "Another run is in progress for the course.")
+    @ApiResponse(responseCode = "422", description = "The lecture unit does not exist or cannot be used, or the run stopped before it was complete.")
+    @ApiResponse(responseCode = "500", description = "The run failed on the server.")
+    @ApiResponse(responseCode = "502", description = "The call to the language model failed.")
     @EnforceAtLeastInstructorInLectureUnit
     @FeatureToggle(Feature.AtlasAgent)
     public ResponseEntity<CompetencyOrchestrationResultDTO> runForLectureUnit(@PathVariable Long lectureUnitId) {

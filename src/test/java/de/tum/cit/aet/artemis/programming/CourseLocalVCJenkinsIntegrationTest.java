@@ -2454,6 +2454,7 @@ class CourseLocalVCJenkinsIntegrationTest extends AbstractProgrammingIntegration
         lockedSubmissions = request.getList("/api/course/courses/" + course.getId() + "/locked-submissions", HttpStatus.OK, LockedCourseSubmissionDTO.class);
         assertThat(lockedSubmissions).as("Locked Submissions is not null").isNotNull();
         assertThat(lockedSubmissions).as("Locked Submissions length is 3").hasSize(3);
+        assertThat(lockedSubmissions).extracting(locked -> locked.participation().submissionCount()).as("each student handed in one submission").containsOnly(1);
     }
 
     @Test

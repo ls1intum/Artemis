@@ -51,7 +51,7 @@ export class LinkPreviewComponent implements OnInit {
                 const start = match.index;
                 const end = start + url.length;
 
-                if (url === urlToSearchFor || url.includes(urlToSearchFor)) {
+                if (urlToSearchFor !== undefined && url.includes(urlToSearchFor)) {
                     // wrap the URL in <>
                     modifiedContent = modifiedContent.substring(0, start) + `<${url}>` + modifiedContent.substring(end);
                 }

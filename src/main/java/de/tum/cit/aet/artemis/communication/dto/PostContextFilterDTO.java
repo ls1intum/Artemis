@@ -9,11 +9,18 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 
 import de.tum.cit.aet.artemis.communication.domain.PostSortCriterion;
 import de.tum.cit.aet.artemis.core.dto.SortingOrder;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.enums.Explode;
+import io.swagger.v3.oas.annotations.enums.ParameterIn;
+import io.swagger.v3.oas.annotations.media.ArraySchema;
+import io.swagger.v3.oas.annotations.media.Schema;
 
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
-public record PostContextFilterDTO(@NotBlank Long courseId, Long plagiarismCaseId, long[] conversationIds, long[] authorIds, String searchText, Boolean filterToCourseWide,
-        Boolean filterToUnresolved, Boolean filterToAnsweredOrReacted, PostSortCriterion postSortCriterion, SortingOrder sortingOrder, Boolean pinnedOnly,
-        Boolean filterToUnverifiedIris) {
+public record PostContextFilterDTO(@Parameter(in = ParameterIn.PATH, required = true) @NotBlank Long courseId, @Parameter(hidden = true) Long plagiarismCaseId,
+        @Parameter(description = "IDs of the conversations, separated by commas", required = true, array = @ArraySchema(schema = @Schema(implementation = Long.class)), explode = Explode.FALSE) long[] conversationIds,
+        @Parameter(description = "IDs of the authors, separated by commas", array = @ArraySchema(schema = @Schema(implementation = Long.class)), explode = Explode.FALSE) long[] authorIds,
+        String searchText, Boolean filterToCourseWide, Boolean filterToUnresolved, Boolean filterToAnsweredOrReacted, PostSortCriterion postSortCriterion,
+        SortingOrder sortingOrder, Boolean pinnedOnly, Boolean filterToUnverifiedIris) {
 
     // Overloaded constructor to set pinnedOnly and filterToUnverifiedIris to false by default if not provided.
     public PostContextFilterDTO(@NotBlank Long courseId, Long plagiarismCaseId, long[] conversationIds, long[] authorIds, String searchText, Boolean filterToCourseWide,

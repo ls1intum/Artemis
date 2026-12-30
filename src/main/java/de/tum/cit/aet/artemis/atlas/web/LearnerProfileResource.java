@@ -29,6 +29,9 @@ import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.core.security.annotations.EnforceAtLeastStudent;
 import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;
 import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 
 @Conditional(AtlasEnabled.class)
 @Lazy
@@ -71,6 +74,8 @@ public class LearnerProfileResource {
      */
     @GetMapping("learner-profile")
     @EnforceAtLeastStudent
+    @Operation(summary = "Get your learner profile", description = "Creates the profile if the caller has none yet.")
+    @ApiResponse(responseCode = "200", description = "The learner profile")
     public ResponseEntity<LearnerProfileDTO> getOrCreateLearnerProfile() {
         User user = userRepository.getUser();
         log.debug("REST request to get or create LearnerProfile of user {}", user.getLogin());
@@ -86,6 +91,12 @@ public class LearnerProfileResource {
      */
     @PutMapping(value = "learner-profile")
     @EnforceAtLeastStudent
+    @Operation(summary = "Update your feedback preferences", description = """
+            Stores feedbackDetail and feedbackFormality and marks the preferences as set up. id and \
+            hasSetupFeedbackPreferences are not read.""")
+    @ApiResponse(responseCode = "200", description = "The updated learner profile")
+    @ApiResponse(responseCode = "400", description = "A preference is not between 1 and 3.", content = @Content)
+    @ApiResponse(responseCode = "404", description = "The caller has no learner profile yet.", content = @Content)
     public ResponseEntity<LearnerProfileDTO> updateLearnerProfile(@Valid @RequestBody LearnerProfileDTO learnerProfileDTO) {
         User user = userRepository.getUser();
         log.debug("REST request to update LearnerProfile of user {}", user.getLogin());

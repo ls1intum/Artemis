@@ -23,6 +23,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
@@ -36,13 +37,18 @@ import de.tum.cit.aet.artemis.communication.domain.PostingType;
 import de.tum.cit.aet.artemis.communication.domain.SavedPost;
 import de.tum.cit.aet.artemis.communication.domain.conversation.Channel;
 import de.tum.cit.aet.artemis.communication.domain.conversation.Conversation;
+import de.tum.cit.aet.artemis.communication.dto.AnswerPostResponseDTO;
+import de.tum.cit.aet.artemis.communication.dto.PostBroadcastDTO;
 import de.tum.cit.aet.artemis.communication.repository.SavedPostRepository.SavedKey;
 import de.tum.cit.aet.artemis.communication.service.ConversationMessagingService;
 import de.tum.cit.aet.artemis.communication.service.PostingService;
+import de.tum.cit.aet.artemis.communication.service.WebsocketMessagingService;
 import de.tum.cit.aet.artemis.communication.test_repository.SavedPostTestRepository;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
+import de.tum.cit.aet.artemis.core.security.websocket.WebsocketDestination;
 import de.tum.cit.aet.artemis.core.service.AuthorizationCheckService;
 import de.tum.cit.aet.artemis.course.domain.Course;
+import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismCase;
 
 class PostingServiceUnitTest {
 
@@ -63,6 +69,9 @@ class PostingServiceUnitTest {
 
     @Mock
     private SavedPostTestRepository savedPostRepository;
+
+    @Mock
+    private WebsocketMessagingService websocketMessagingService;
 
     private User testUser;
 
@@ -271,6 +280,26 @@ class PostingServiceUnitTest {
 
         assertThat(details.savedPostIds()).isEmpty();
         assertThat(details.savedAnswerIds()).isEmpty();
+    }
+
+    @Test
+    void shouldNotSendTheBookmarksOfTheUserWhoCausedAnUpdateToEveryone() {
+        when(savedPostRepository.findSavedOnPage(testUser.getId(), Set.of(savedPost.getPostId()), Set.of(savedAnswer.getPostId(), savedAnswer2.getPostId())))
+                .thenReturn(Set.of(new SavedKey(savedPost.getPostId(), PostingType.POST), new SavedKey(savedAnswer.getPostId(), PostingType.ANSWER)));
+        PlagiarismCase plagiarismCase = new PlagiarismCase();
+        plagiarismCase.setId(5L);
+        testPost.setPlagiarismCase(plagiarismCase);
+        testPost.getAnswers().forEach(answer -> answer.setPost(testPost));
+
+        var details = postingService.broadcastPostUpdate(testPost, 1L, testUser.getId());
+
+        assertThat(details.savedPostIds()).as("the response to the user contains their bookmarks").containsExactly(savedPost.getPostId());
+        ArgumentCaptor<Object> message = ArgumentCaptor.forClass(Object.class);
+        verify(websocketMessagingService).sendMessage(any(WebsocketDestination.class), message.capture());
+        assertThat(message.getValue()).isInstanceOfSatisfying(PostBroadcastDTO.class, broadcast -> {
+            assertThat(broadcast.post().isSaved()).isFalse();
+            assertThat(broadcast.post().answers()).hasSize(2).noneMatch(AnswerPostResponseDTO::isSaved);
+        });
     }
 
     /**

@@ -518,7 +518,6 @@ class TextAssessmentIntegrationTest extends AbstractSpringIntegrationIndependent
     @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
     void testDeleteTextExampleAssessment_asTutor_forbidden() throws Exception {
         TextSubmission textSubmission = ParticipationFactory.generateTextSubmission("Some text", Language.ENGLISH, true);
-        textSubmission.setExampleSubmission(true);
         textSubmission = textExerciseUtilService.saveTextSubmissionWithResultAndAssessor(textExercise, textSubmission, TEST_PREFIX + "student1", TEST_PREFIX + "instructor1");
         final var exampleSubmission = ParticipationFactory.generateExampleSubmission(textSubmission, textExercise, true);
         participationUtilService.addExampleSubmission(exampleSubmission);
@@ -530,8 +529,8 @@ class TextAssessmentIntegrationTest extends AbstractSpringIntegrationIndependent
     @Test
     @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
     void openingAnExampleAsStudentWork_notFound() throws Exception {
-        var withoutAssessment = participationUtilService.addExampleSubmission(participationUtilService.generateExampleSubmission("Example text", textExercise, true));
-        var withAssessment = participationUtilService.addExampleSubmission(participationUtilService.generateExampleSubmission("Assessed example text", textExercise, true));
+        var withoutAssessment = participationUtilService.addExampleSubmission(participationUtilService.generateExampleSubmission("Example text", textExercise));
+        var withAssessment = participationUtilService.addExampleSubmission(participationUtilService.generateExampleSubmission("Assessed example text", textExercise));
         participationUtilService.addResultToSubmission(withAssessment.getSubmission(), AssessmentType.MANUAL, textExercise.getId());
         long resultId = exampleParticipationRepository.findByIdWithEagerResultAndFeedbackElseThrow(withAssessment.getId()).getSubmission().getLatestResult().getId();
 
@@ -552,7 +551,6 @@ class TextAssessmentIntegrationTest extends AbstractSpringIntegrationIndependent
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testDeleteTextExampleAssessment() throws Exception {
         TextSubmission textSubmission = ParticipationFactory.generateTextSubmission("Some text", Language.ENGLISH, true);
-        textSubmission.setExampleSubmission(true);
         textSubmission = textExerciseUtilService.saveTextSubmissionWithResultAndAssessor(textExercise, textSubmission, TEST_PREFIX + "student1", TEST_PREFIX + "instructor1");
         final var exampleSubmission = ParticipationFactory.generateExampleSubmission(textSubmission, textExercise, true);
         participationUtilService.addExampleSubmission(exampleSubmission);
@@ -566,7 +564,6 @@ class TextAssessmentIntegrationTest extends AbstractSpringIntegrationIndependent
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testDeleteTextExampleAssessment_wrongExerciseId() throws Exception {
         TextSubmission textSubmission = ParticipationFactory.generateTextSubmission("Some text", Language.ENGLISH, true);
-        textSubmission.setExampleSubmission(true);
         textSubmission = textExerciseUtilService.saveTextSubmissionWithResultAndAssessor(textExercise, textSubmission, TEST_PREFIX + "student1", TEST_PREFIX + "instructor1");
         final var exampleSubmission = ParticipationFactory.generateExampleSubmission(textSubmission, textExercise, true);
         participationUtilService.addExampleSubmission(exampleSubmission);
@@ -1352,8 +1349,7 @@ class TextAssessmentIntegrationTest extends AbstractSpringIntegrationIndependent
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void instructorTrainingReadRemainsMaskedAndManagementReadReturnsFullBundle() throws Exception {
-        var example = participationUtilService
-                .addExampleSubmission(participationUtilService.generateExampleSubmission("First sentence. Second sentence.", textExercise, true, true));
+        var example = participationUtilService.addExampleSubmission(participationUtilService.generateExampleSubmission("First sentence. Second sentence.", textExercise, true));
         participationUtilService.addResultToSubmission(example.getSubmission(), AssessmentType.MANUAL, textExercise.getId());
         String url = "/api/text/exercises/" + textExercise.getId() + "/submissions/" + example.getSubmission().getId() + "/example-result";
         var training = request.get(url, HttpStatus.OK, TextExampleResultDTO.class);
@@ -1396,7 +1392,7 @@ class TextAssessmentIntegrationTest extends AbstractSpringIntegrationIndependent
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void bothExampleResultAudiencesPreserveNullWithoutCreatingAnAssessment() throws Exception {
-        var example = participationUtilService.addExampleSubmission(participationUtilService.generateExampleSubmission("Unassessed example.", textExercise, true, true));
+        var example = participationUtilService.addExampleSubmission(participationUtilService.generateExampleSubmission("Unassessed example.", textExercise, true));
         long count = resultRepository.count();
         String url = "/api/text/exercises/" + textExercise.getId() + "/submissions/" + example.getSubmission().getId() + "/example-result";
         assertThat(request.getNullable(url, HttpStatus.OK, TextExampleResultDTO.class)).isNull();
@@ -1404,9 +1400,8 @@ class TextAssessmentIntegrationTest extends AbstractSpringIntegrationIndependent
         assertThat(resultRepository.count()).isEqualTo(count);
     }
 
-    private void getExampleResultForTutor(HttpStatus expectedStatus, boolean isExample) throws Exception {
+    private void getExampleResultForTutor(HttpStatus expectedStatus) throws Exception {
         TextSubmission textSubmission = ParticipationFactory.generateTextSubmission("Some text", Language.ENGLISH, true);
-        textSubmission.setExampleSubmission(isExample);
         textSubmission = textExerciseUtilService.saveTextSubmissionWithResultAndAssessor(textExercise, textSubmission, TEST_PREFIX + "student1", TEST_PREFIX + "instructor1");
         final var exampleSubmission = ParticipationFactory.generateExampleSubmission(textSubmission, textExercise, true);
         participationUtilService.addExampleSubmission(exampleSubmission);
@@ -1424,7 +1419,6 @@ class TextAssessmentIntegrationTest extends AbstractSpringIntegrationIndependent
     @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
     void getExampleResultForTutor_unknownExerciseId() throws Exception {
         TextSubmission textSubmission = ParticipationFactory.generateTextSubmission("Some text", Language.ENGLISH, true);
-        textSubmission.setExampleSubmission(true);
         textSubmission = textExerciseUtilService.saveTextSubmissionWithResultAndAssessor(textExercise, textSubmission, TEST_PREFIX + "student1", TEST_PREFIX + "instructor1");
         final var exampleSubmission = ParticipationFactory.generateExampleSubmission(textSubmission, textExercise, true);
         participationUtilService.addExampleSubmission(exampleSubmission);
@@ -1437,20 +1431,14 @@ class TextAssessmentIntegrationTest extends AbstractSpringIntegrationIndependent
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void getExampleResultForTutorAsStudent() throws Exception {
-        getExampleResultForTutor(HttpStatus.FORBIDDEN, true);
+        getExampleResultForTutor(HttpStatus.FORBIDDEN);
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
     void getExampleResultForTutorAsTutor() throws Exception {
         // TODO: somehow this test fails in IntelliJ but passes when executed on the command line?!?
-        getExampleResultForTutor(HttpStatus.OK, true);
-    }
-
-    @Test
-    @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
-    void getExampleResultForNonExampleSubmissionAsTutor() throws Exception {
-        getExampleResultForTutor(HttpStatus.OK, false);
+        getExampleResultForTutor(HttpStatus.OK);
     }
 
     private void cancelAssessment(HttpStatus expectedStatus) throws Exception {
