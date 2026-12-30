@@ -19,7 +19,6 @@ import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation
  * @param id                  the submission id
  * @param submitted           whether the team submitted
  * @param type                how the submission was triggered
- * @param exampleSubmission   whether this is an example submission
  * @param submissionDate      when the submission was made
  * @param participationId     the participation the submission belongs to
  * @param initializationState the state the participation is in
@@ -31,9 +30,9 @@ import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation
  * @param language            the language of the text, for text submissions
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
-public record AssessmentQueueSubmissionDTO(Long id, Boolean submitted, @Nullable SubmissionType type, Boolean exampleSubmission, @Nullable ZonedDateTime submissionDate,
-        Long participationId, @Nullable InitializationState initializationState, @Nullable ZonedDateTime initializationDate, @Nullable ZonedDateTime individualDueDate,
-        @Nullable String participantName, @Nullable Boolean buildFailed, @Nullable String commitHash, @Nullable Language language) {
+public record AssessmentQueueSubmissionDTO(Long id, Boolean submitted, @Nullable SubmissionType type, @Nullable ZonedDateTime submissionDate, Long participationId,
+        @Nullable InitializationState initializationState, @Nullable ZonedDateTime initializationDate, @Nullable ZonedDateTime individualDueDate, @Nullable String participantName,
+        @Nullable Boolean buildFailed, @Nullable String commitHash, @Nullable Language language) {
 
     /**
      * Builds the submission as the submission list endpoints report it.
@@ -46,7 +45,7 @@ public record AssessmentQueueSubmissionDTO(Long id, Boolean submitted, @Nullable
         String participationType = exerciseType == ExerciseType.PROGRAMMING ? "programming" : StudentParticipation.TYPE;
         var participation = new SubmissionResponseDTO.SubmissionParticipationDTO(participationId, participationType, false, initializationState, initializationDate,
                 individualDueDate, participantName, null);
-        return new SubmissionResponseDTO(id, submitted, type, exampleSubmission, submissionDate, exerciseType.getValue(), participation,
+        return new SubmissionResponseDTO(id, submitted, type, submissionDate, exerciseType.getValue(), participation,
                 results.stream().map(AssessmentQueueResultDTO::toResponse).toList(), buildFailed, commitHash, null, language, null);
     }
 }

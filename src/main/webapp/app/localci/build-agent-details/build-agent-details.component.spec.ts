@@ -809,4 +809,37 @@ describe('BuildAgentDetailsComponent shared finished-build toolbar', () => {
         expect(filter).toHaveBeenCalledOnce();
         expect(component.filterModalVisible()).toBe(true);
     });
+
+    it.each([
+        ['Ubuntu 26.04.1 LTS (Linux 7.0.0-56-generic)', 'Ubuntu 26.04.1 LTS (Linux 7.0.0-56-generic)'],
+        [undefined, '-'],
+    ])('shows the operating system %s in the properties', (operatingSystem, expected) => {
+        TestBed.configureTestingModule({
+            providers: [
+                { provide: TranslateService, useClass: MockTranslateService },
+                { provide: ActivatedRoute, useValue: new MockActivatedRoute() },
+                { provide: Router, useClass: MockRouter },
+                MockProvider(WebsocketService),
+                MockProvider(BuildAgentsService),
+                MockProvider(BuildOverviewService),
+                MockProvider(AlertService),
+            ],
+        });
+        vi.spyOn(BuildAgentDetailsComponent.prototype, 'ngOnInit').mockImplementation(() => {});
+        const fixture = TestBed.createComponent(BuildAgentDetailsComponent);
+        fixture.componentInstance.buildAgent.set({
+            buildAgent: { name: 'agent1', memberAddress: 'localhost:8080', displayName: 'Agent 1' },
+            maxNumberOfConcurrentBuildJobs: 5,
+            status: BuildAgentStatus.IDLE,
+            buildAgentDetails: { operatingSystem, buildRunner: 'Docker', buildRunnerVersion: '29.10.2', averageBuildDuration: 2 },
+        });
+        fixture.detectChanges();
+
+        const properties = fixture.nativeElement.querySelector('[data-testid="build-agent-properties"]') as HTMLElement;
+        const valueOf = (key: string) => properties.querySelector(`dt[jhiTranslate="artemisApp.buildAgents.${key}"]`)?.nextElementSibling?.textContent?.trim();
+        expect(valueOf('operatingSystem')).toBe(expected);
+        expect(valueOf('buildRunner')).toBe('Docker 29.10.2');
+        expect(valueOf('maxConcurrentBuilds')).toBe('5');
+        expect(valueOf('averageBuildDuration')).toBe('2 s');
+    });
 });

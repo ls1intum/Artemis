@@ -32,8 +32,8 @@ import de.tum.cit.aet.artemis.exercise.service.SubmissionMapper;
 // this would also simplify the logic in result.component.ts and and result.service.ts and make the experience more consistent among different clients (webapp, ios, android)
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
 public record ResultResponseDTO(Long id, ZonedDateTime completionDate, Boolean successful, Double score, Boolean rated, SubmissionDTO submission, ParticipationDTO participation,
-        List<FeedbackDTO> feedbacks, AssessmentType assessmentType, Integer correctionRound, Boolean hasComplaint, Boolean exampleResult, Integer testCaseCount,
-        Integer passedTestCaseCount, Integer codeIssueCount) implements Serializable {
+        List<FeedbackDTO> feedbacks, AssessmentType assessmentType, Integer correctionRound, Boolean hasComplaint, Integer testCaseCount, Integer passedTestCaseCount,
+        Integer codeIssueCount) implements Serializable {
 
     // An empty description distinguishes a title from a legacy comment in live results.
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
@@ -115,7 +115,7 @@ public record ResultResponseDTO(Long id, ZonedDateTime completionDate, Boolean s
     private static ResultResponseDTO fromResult(Result result, SubmissionDTO submission, ParticipationDTO participation, @Nullable List<FeedbackItemDTO> feedback) {
         List<FeedbackDTO> feedbackDTOs = feedback == null ? null : feedback.stream().map(FeedbackDTO::of).toList();
         return new ResultResponseDTO(result.getId(), result.getCompletionDate(), result.isSuccessful(), result.getScore(), result.isRated(), submission, participation,
-                feedbackDTOs, result.getAssessmentType(), result.getCorrectionRound(), result.hasComplaint(), result.isExampleResult(), result.getTestCaseCount(),
-                result.getPassedTestCaseCount(), result.getCodeIssueCount());
+                feedbackDTOs, result.getAssessmentType(), result.getCorrectionRound(), result.hasComplaint(), result.getTestCaseCount(), result.getPassedTestCaseCount(),
+                result.getCodeIssueCount());
     }
 }

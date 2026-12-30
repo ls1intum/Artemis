@@ -16,11 +16,8 @@ const FILE: PolicyFile = {
 };
 
 type Handlers = {
-    onNameChange(name: string): void;
     onDocumentChange(document: EditorPolicy['working']): void;
     onAssignmentChange(change: { tests: string[]; extraClasses: string[] }): void;
-    setBoxCollapsed(box: string, collapsed: boolean): void;
-    changesHelpKeys(): { policy: string; resources: string; tests: string };
 };
 
 describe('SandboxPolicyPanelComponent', () => {
@@ -41,11 +38,12 @@ describe('SandboxPolicyPanelComponent', () => {
         fixture.detectChanges();
     }
 
-    function expandAll(): void {
-        comp.collapsed.set(false);
-        for (const box of ['resources', 'tests']) {
-            handlers.setBoxCollapsed(box, false);
-        }
+    function element(testId: string): HTMLElement | null {
+        return (fixture.nativeElement as HTMLElement).querySelector(`[data-testid="${testId}"]`);
+    }
+
+    function click(testId: string): void {
+        element(testId)!.click();
         fixture.detectChanges();
     }
 
@@ -53,53 +51,78 @@ describe('SandboxPolicyPanelComponent', () => {
         TestBed.configureTestingModule({ providers: [{ provide: TranslateService, useClass: MockTranslateService }] });
     });
 
-    it('renders the boxes of an editable policy and emits its changes', () => {
+    it('shows an editable policy and emits its changes', () => {
         create(editorPolicyOf(FILE));
-        expandAll();
 
-        const element: HTMLElement = fixture.nativeElement;
-        expect(element.querySelector('[data-testid="sandbox-policy-file"]')?.textContent).toContain('SecurityPolicy.yaml');
-        for (const id of ['sandbox-policy-resources', 'sandbox-policy-tests', 'sandbox-policy-supervised', 'sandbox-policy-name']) {
-            expect(element.querySelector(`[data-testid="${id}"]`)).not.toBeNull();
-        }
-        expect(comp.idPrefix()).toMatch(/^sandboxPolicy\d+$/);
-        expect(TestBed.createComponent(SandboxPolicyPanelComponent).componentInstance.idPrefix()).not.toBe(comp.idPrefix());
+        expect(element('sandbox-policy-file')?.textContent).toContain('SecurityPolicy.yaml');
+        expect(element('sandbox-policy-supervised')?.textContent).toContain('de.example');
 
-        handlers.onNameChange('Stress');
         handlers.onDocumentChange(withRows(comp.policy().working!, 'packages', [{ packageName: 'org.apache.commons' }]));
         handlers.onAssignmentChange({ tests: ['de.example.SortingTest', 'de.example.StressTest'], extraClasses: [] });
 
-        expect(changes[0].name).toBe('Stress');
-        expect(changes[1].working?.packages).toEqual([{ packageName: 'org.apache.commons' }]);
-        expect(changes[2].tests).toEqual(['de.example.SortingTest', 'de.example.StressTest']);
-        expect(changes[2].working?.testClasses).toEqual(['de.example.SortingTest', 'de.example.StressTest']);
+        expect(changes[0].working?.packages).toEqual([{ packageName: 'org.apache.commons' }]);
+        expect(changes[1].tests).toEqual(['de.example.SortingTest', 'de.example.StressTest']);
+        expect(changes[1].working?.testClasses).toEqual(['de.example.SortingTest', 'de.example.StressTest']);
         // The panel never changes the policy it shows; the editor does once it receives the change.
-        expect(comp.policy().name).toBe('Security Policy');
+        expect(comp.policy().working?.packages).toBeUndefined();
     });
 
-    it('opens and closes each box on its own', () => {
+    it('shows the content of the chosen tab only', () => {
         create(editorPolicyOf(FILE));
-        comp.collapsed.set(false);
-        handlers.setBoxCollapsed('tests', false);
+        const shown = () => ['jhi-sandbox-resource-access', 'jhi-sandbox-test-cases', 'jhi-sandbox-policy-yaml'].map((tag) => !!fixture.nativeElement.querySelector(tag));
+        expect(shown()).toEqual([true, false, false]);
 
-        expect(comp.boxCollapsed()).toEqual({ resources: true, tests: false });
+        click('sandbox-policy-tab-tests');
+        expect(shown()).toEqual([false, true, false]);
 
-        handlers.setBoxCollapsed('tests', true);
-        expect(comp.boxCollapsed()).toEqual({ resources: true, tests: true });
+        let requested = 0;
+        comp.unsavedYamlRequested.subscribe(() => requested++);
+        click('sandbox-policy-tab-yaml');
+        expect(shown()).toEqual([false, false, true]);
+        expect(requested).toBe(1);
     });
 
-    it('names the file a renamed policy is saved to and counts its changes in the singular or plural', () => {
+    it('renames the policy once the new name is applied', async () => {
+        create(editorPolicyOf(FILE));
+        const type = (name: string) => {
+            const input = element('sandbox-policy-name') as HTMLInputElement;
+            input.value = name;
+            input.dispatchEvent(new Event('input'));
+            fixture.detectChanges();
+        };
+
+        click('sandbox-policy-rename');
+        // ngModel writes the current name to the input asynchronously.
+        await fixture.whenStable();
+        type(' ');
+        expect((element('sandbox-policy-name-apply') as HTMLButtonElement).disabled).toBe(true);
+        type('Stress ');
+        expect(changes).toEqual([]);
+        click('sandbox-policy-name-apply');
+
+        expect(changes.map((changed) => changed.name)).toEqual(['Stress']);
+        expect(element('sandbox-policy-name')).toBeNull();
+    });
+
+    it('stops renaming when another policy is chosen', () => {
+        create(editorPolicyOf(FILE));
+        click('sandbox-policy-rename');
+
+        fixture.componentRef.setInput('policy', editorPolicyOf({ ...FILE, policyPath: 'test/StressPolicy.yaml' }));
+        fixture.detectChanges();
+
+        expect(comp.renaming()).toBe(false);
+    });
+
+    it('names the file a renamed policy is saved to and counts the changes of each tab', () => {
         const policy = editorPolicyOf(FILE);
         const renamed = { ...policy, name: 'Stress', working: withRows(policy.working!, 'packages', [{ packageName: 'org.apache.commons' }]) };
         create(renamed, 'test/Stress.yaml');
 
         expect(comp.fileName()).toBe('Stress.yaml');
-        expect(handlers.changesHelpKeys()).toEqual({
-            policy: 'artemisApp.sandbox.editor.policy.changesHelp.other',
-            resources: 'artemisApp.sandbox.editor.policy.boxChangesHelp.one',
-            tests: 'artemisApp.sandbox.editor.policy.boxChangesHelp.other',
-        });
-        expect(fixture.nativeElement.querySelector('[data-testid="sandbox-policy-changes"]')).not.toBeNull();
+        expect(comp.tabs().map((tab) => tab.changes)).toEqual([1, 0, 0]);
+        expect(element('sandbox-policy-tab-access')?.querySelector('[data-testid="sandbox-policy-tab-changes"]')).not.toBeNull();
+        expect(element('sandbox-policy-tab-tests')?.querySelector('[data-testid="sandbox-policy-tab-changes"]')).toBeNull();
     });
 
     it('falls back to the committed file name while the name of the policy gives no path', () => {
@@ -128,46 +151,21 @@ describe('SandboxPolicyPanelComponent', () => {
         expect(deletions).toBe(1);
     });
 
-    it('offers the YAML of a policy only once the policy is expanded', () => {
+    it('associates the label of the name with its control', () => {
         create(editorPolicyOf(FILE));
-        const viewYaml = () => fixture.nativeElement.querySelector('[data-testid="sandbox-policy-view-yaml"]');
-        expect(viewYaml()).toBeNull();
+        click('sandbox-policy-rename');
 
-        comp.collapsed.set(false);
-        fixture.detectChanges();
-        let opened = 0;
-        comp.viewYaml.subscribe(() => opened++);
-        viewYaml().click();
-        expect(opened).toBe(1);
+        const label = (fixture.nativeElement as HTMLElement).querySelector<HTMLLabelElement>('label[for]');
+        expect(label?.control).toBe(element('sandbox-policy-name'));
     });
 
-    it('associates every label with its control', () => {
-        create(editorPolicyOf(FILE));
-        expandAll();
-
-        const element: HTMLElement = fixture.nativeElement;
-        const labels = Array.from(element.querySelectorAll<HTMLLabelElement>('label[for]'));
-        expect(labels.length).toBeGreaterThan(0);
-        // Each label points to a control a click and a screen reader can reach, not only to an element with that id.
-        for (const label of labels) {
-            expect(label.textContent?.trim()).not.toBe('');
-            expect(label.control).not.toBeNull();
-            expect(label.control?.id).toBe(label.htmlFor);
-        }
-        const name = element.querySelector('[data-testid="sandbox-policy-name"]');
-        expect(labels.find((label) => label.htmlFor === `${comp.idPrefix()}Name`)?.control).toBe(name);
-    });
-
-    it('shows a policy it cannot edit as read-only with the reason', () => {
+    it('shows only the file of a policy it cannot edit', () => {
         create(editorPolicyOf({ ...FILE, document: undefined, readOnlyReason: PolicyReadOnlyReason.YamlError, errorLine: 3 }));
-        comp.collapsed.set(false);
-        fixture.detectChanges();
 
-        const element: HTMLElement = fixture.nativeElement;
         expect(comp.readOnly()).toBe(true);
-        expect(element.querySelector('[data-testid="sandbox-policy-read-only"]')).not.toBeNull();
-        expect(element.querySelector('[data-testid="sandbox-policy-read-only-reason"]')).not.toBeNull();
-        expect(element.querySelector('[data-testid="sandbox-policy-resources"]')).toBeNull();
-        expect(element.querySelector('[data-testid="sandbox-policy-name"]')).toBeNull();
+        expect(element('sandbox-policy-read-only')).not.toBeNull();
+        expect(element('sandbox-yaml-view')).not.toBeNull();
+        expect(element('sandbox-policy-tab-access')).toBeNull();
+        expect(element('sandbox-policy-rename')).toBeNull();
     });
 });

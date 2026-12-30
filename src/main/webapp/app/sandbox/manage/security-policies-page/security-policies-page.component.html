@@ -1,0 +1,16 @@
+@if (exercise(); as exercise) {
+    <div class="flex flex-col gap-4">
+        <div class="flex flex-wrap items-center gap-x-4 gap-y-1">
+            <a routerLink=".." class="inline-flex items-center gap-2" data-testid="security-policies-back">
+                <fa-icon [icon]="faChevronLeft" />
+                <span jhiTranslate="artemisApp.sandbox.page.back"></span>
+            </a>
+            <!-- The title bar of a course shows the title of the page, the one of an exam shows the exam. -->
+            @if (exercise.exerciseGroup) {
+                <h1 class="m-0" jhiTranslate="artemisApp.sandbox.page.title"></h1>
+            }
+            <span class="font-semibold" data-testid="security-policies-exercise">{{ exercise.title }}</span>
+        </div>
+        <jhi-sandbox-configuration-card [programmingExercise]="exercise" />
+    </div>
+}

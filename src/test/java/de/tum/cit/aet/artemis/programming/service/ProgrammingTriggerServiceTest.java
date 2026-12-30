@@ -360,7 +360,7 @@ class ProgrammingTriggerServiceTest {
     private static ParticipationBuildTriggerDTO triggerData(long participationId, boolean needsResume) {
         return new ParticipationBuildTriggerDTO(participationId, "https://artemis.example.com/git/ABC/abc-student.git", needsResume ? null : "plan-" + participationId, "main",
                 needsResume ? InitializationState.INACTIVE : InitializationState.INITIALIZED, null, false, 1L, "ge12abc", null, participationId * 10, SubmissionType.MANUAL, null,
-                "abc123", true, false, false);
+                "abc123", true, false);
     }
 
     @Test

@@ -12728,7 +12728,6 @@ components:
         assessmentType: {$ref: '#/components/schemas/AssessmentType'}
         correctionRound: {type: integer, format: int32}
         hasComplaint: {type: boolean}
-        exampleResult: {type: boolean}
         assessor: {$ref: '#/components/schemas/UserName'}
         assessmentNote: {$ref: '#/components/schemas/AssessmentNote'}
         exerciseId: {type: integer, format: int64}
@@ -12759,7 +12758,6 @@ components:
         id: {type: integer, format: int64}
         submitted: {type: boolean}
         type: {$ref: '#/components/schemas/SubmissionType'}
-        exampleSubmission: {type: boolean}
         submissionDate: {type: string, format: date-time}
         commitHash: {type: string}
         buildFailed: {type: boolean}
@@ -12893,7 +12891,6 @@ components:
         submitted: {type: boolean}
         submissionDate: {type: string, format: date-time}
         type: {$ref: '#/components/schemas/SubmissionType'}
-        exampleSubmission: {type: boolean}
         participation: {$ref: '#/components/schemas/StudentParticipation'}
         results:
           type: array
@@ -13243,14 +13240,18 @@ components:
     QuizExerciseReEvaluate:
       type: object
       properties:
-        title: {type: string, minLength: 1}
+        title: {type: string, pattern: '[\s\S]*\S[\s\S]*'}
         includedInOverallScore: {$ref: '#/components/schemas/IncludedInOverallScore'}
         randomizeQuestionOrder: {type: boolean}
         quizQuestions:
           type: array
           items: {$ref: '#/components/schemas/QuizQuestionReEvaluate'}
+          maxItems: 2147483647
           minItems: 1
-      required: [includedInOverallScore, quizQuestions, randomizeQuestionOrder, title]
+        categories:
+          type: array
+          items: {type: string, maxLength: 255, minLength: 0}
+          uniqueItems: true
     QuizQuestionReEvaluate:
       discriminator:
         propertyName: type
@@ -14307,7 +14308,6 @@ components:
         submitted: {type: boolean}
         submissionDate: {type: string, format: date-time}
         type: {$ref: '#/components/schemas/SubmissionType'}
-        exampleSubmission: {type: boolean}
         participation: {$ref: '#/components/schemas/ModelingParticipation'}
         results:
           type: array
@@ -14931,7 +14931,6 @@ components:
         assessmentType: {$ref: '#/components/schemas/AssessmentType'}
         correctionRound: {type: integer, format: int32}
         hasComplaint: {type: boolean}
-        exampleResult: {type: boolean}
         assessmentNote: {$ref: '#/components/schemas/FileUploadAssessmentNote'}
         assessor: {$ref: '#/components/schemas/FileUploadUser'}
         feedbacks:
@@ -14945,7 +14944,6 @@ components:
         id: {type: integer, format: int64}
         submitted: {type: boolean}
         type: {$ref: '#/components/schemas/SubmissionType'}
-        exampleSubmission: {type: boolean}
         submissionDate: {type: string, format: date-time}
         durationInMinutes: {type: integer, format: int64}
         submissionExerciseType: {type: string}
