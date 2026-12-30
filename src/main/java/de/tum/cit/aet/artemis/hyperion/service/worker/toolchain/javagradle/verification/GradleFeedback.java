@@ -26,6 +26,8 @@ final class GradleFeedback {
 
     private final Map<RepositoryRole, Check> checks = new EnumMap<>(RepositoryRole.class);
 
+    private boolean stopped;
+
     private record Check(Map<String, String> tests, Map<String, String> assignment, BuildSummary result) {
     }
 
@@ -54,7 +56,7 @@ final class GradleFeedback {
     }
 
     boolean activeFor(String session) {
-        return sessionId.equals(session);
+        return !stopped && sessionId.equals(session);
     }
 
     void invalidate() {
@@ -87,7 +89,8 @@ final class GradleFeedback {
         String command = COMMAND + (role == RepositoryRole.SOLUTION ? "solution" : "template") + " " + change;
         BuildSummary result = build.apply(command);
         if (result.exitCode() == 3) {
-            throw VerificationInfrastructureException.sessionLost("The feedback JVM stopped or exceeded its deadline");
+            // Only the feedback process stopped. Subsequent checks can still use Gradle in this sandbox.
+            stopped = true;
         }
         return result;
     }

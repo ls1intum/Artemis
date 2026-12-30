@@ -23,6 +23,13 @@ class GradleFeedbackTest {
     private static final BuildSummary FAIL = new BuildSummary(1, 1, 1, false, List.of("boundary"), List.of("boundary"), List.of(), "");
 
     @Test
+    void stoppedWorkerLeavesTheSessionAvailableForOrdinaryBuilds() {
+        var stopped = new BuildSummary(0, 0, 3, false, List.of(), List.of(), List.of(), "worker stopped");
+        assertThat(feedback.execute(RepositoryRole.SOLUTION, "all", _ -> stopped)).isSameAs(stopped);
+        assertThat(feedback.activeFor("job")).isFalse();
+    }
+
+    @Test
     void reuseResultsOnlyForTheUnchangedSide() {
         var original = sources("correct", "starter", "test", "policy");
         checkBoth(original);

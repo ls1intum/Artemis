@@ -36,8 +36,8 @@ class ContractWitnessProbeTest {
         var min = postage("min", "assertThrows(IllegalArgumentException.class, () -> ParcelPostage.postageCents(Integer.MIN_VALUE));");
         var differentType = postage("different", "assertThrows(ArithmeticException.class, () -> ParcelPostage.postageCents(0));");
         var history = postage("history", "ParcelPostage.postageCents(1); assertEquals(400, ParcelPostage.postageCents(501));");
-        assertThat(ContractWitnessProbe.novelProposals(tests, List.of(same, differentInput, sameInput, differentExpected, zero, min, differentType, history)))
-                .containsExactly(differentInput, differentExpected, differentType, history);
+        assertThat(ContractWitnessProbe.novelProposals(tests, List.of(same, differentInput, sameInput, differentExpected, zero, min, differentType, history))).containsExactly(same,
+                differentInput, differentExpected, zero, differentType, history);
     }
 
     @Test

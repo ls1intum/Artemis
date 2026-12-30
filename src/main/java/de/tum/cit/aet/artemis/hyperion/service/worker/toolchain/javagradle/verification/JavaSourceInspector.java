@@ -109,7 +109,7 @@ final class JavaSourceInspector {
     }
 
     /** Only compare tests made entirely of direct integer checks. Setup, loops and calls that depend on earlier results stay independent. */
-    static List<String> integerAssertions(String source) {
+    static List<String> integerAssertions(String source, boolean firstOnly) {
         // A disabled method or enclosing class is not evidence that an assertion executed. Keep proposals when in doubt.
         if (hasAnnotation(maskCommentsAndLiterals(source), "Disabled")) {
             return List.of();
@@ -126,7 +126,13 @@ final class JavaSourceInspector {
                 offset = assertion.end();
             }
             if (offset == statements.length()) {
-                assertions.addAll(checks);
+                // Later calls may observe mutations made by the first call.
+                if (firstOnly && !checks.isEmpty()) {
+                    assertions.add(checks.getFirst());
+                }
+                else {
+                    assertions.addAll(checks);
+                }
             }
         }
         return assertions;

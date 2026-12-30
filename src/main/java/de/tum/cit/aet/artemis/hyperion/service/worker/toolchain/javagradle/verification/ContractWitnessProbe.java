@@ -87,12 +87,12 @@ public final class ContractWitnessProbe {
         Set<String> seen = new LinkedHashSet<>();
         tests.forEach((path, source) -> {
             if (JavaSourceInspector.isJavaSource(path)) {
-                seen.addAll(JavaSourceInspector.integerAssertions(source));
+                seen.addAll(JavaSourceInspector.integerAssertions(source, true));
             }
         });
         List<ContractWitness> novel = new ArrayList<>();
         for (ContractWitness witness : proposed) {
-            List<String> assertions = JavaSourceInspector.integerAssertions(buildProbeSource("", List.of(witness)));
+            List<String> assertions = JavaSourceInspector.integerAssertions(buildProbeSource("", List.of(witness)), false);
             if (assertions.size() != 1 || seen.add(assertions.getFirst())) {
                 novel.add(witness);
             }

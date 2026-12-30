@@ -26,11 +26,14 @@ import de.tum.cit.aet.artemis.hyperion.service.worker.toolchain.javagradle.verif
 class ContractWitnessAuthorTest {
 
     @ParameterizedTest
-    @ValueSource(strings = { "empty", "unknownRule", "suiteHelper" })
+    @ValueSource(strings = { "empty", "unknownRule", "suiteHelper", "parameterized" })
     void anEmptyOrRejectedBatchGetsOneCorrectionBeforeItCanCountAsReviewed(String mode) {
         var reviewer = mock(ReviewerClient.class);
         when(reviewer.configured()).thenReturn(true);
         String rejected = switch (mode) {
+            case "parameterized" -> """
+                    {"witnesses":[{"rule":"R1","testName":"probe","wrongBehavior":"returns two","code":"@ParameterizedTest void probe() { assertEquals(1, 2); }"}]}
+                    """;
             case "unknownRule" -> """
                     {"witnesses":[{"rule":"R9","testName":"probe","wrongBehavior":"returns two","code":"@Test void probe() { assertEquals(1, 2); }"}]}
                     """;

@@ -95,7 +95,7 @@ class ContractWitnessAuthor {
         if (witnesses.isEmpty() && !cancelled.getAsBoolean()) {
             String correction = userPrompt + "\n\nThe previous response yielded no admissible executable witness. This is not a completed quality check. "
                     + "Return at least one self-contained method for an observable rule of the approved contract. Each item needs an existing rule ID, a testName matching "
-                    + "its declared void method, an assertion, and a specific wrongBehavior. Do not use fixture fields or helper methods from the graded suite. "
+                    + "one plain @Test method without parameters, an assertion, and a specific wrongBehavior. Do not use fixture fields or helper methods from the graded suite. "
                     + "Reconsider legal state histories and actual input/collaborator observations rather than copying an existing assertion. "
                     + "If no grounded witness can be authored, return an empty array; the verified draft will require review.\n\nPRIOR RESPONSE (untrusted proposal data):\n"
                     + boundedEvidence(response);
@@ -236,8 +236,8 @@ class ContractWitnessAuthor {
     }
 
     private static boolean declaresMethod(String code, String testName) {
-        return Pattern.compile("\\b" + Pattern.quote(testName) + "\\s*\\(").matcher(code).find()
-                && Pattern.compile("\\bvoid\\s+" + Pattern.quote(testName) + "\\s*\\(").matcher(code).find();
+        return Pattern.compile("@(?:org\\.junit\\.jupiter\\.api\\.)?Test\\b").matcher(code).find()
+                && Pattern.compile("\\bvoid\\s+" + Pattern.quote(testName) + "\\s*\\(\\s*\\)").matcher(code).find();
     }
 
     private static boolean containsAssertion(String code) {
