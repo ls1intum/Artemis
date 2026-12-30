@@ -120,7 +120,7 @@ public class AccountResource {
      */
     @PutMapping("basic-information")
     @EnforceAtLeastStudent
-    @Operation(summary = "Save the basic information of the own account", description = "Saves the first name, the last name and the language at once and ignores every other value except the email address. A new email address of an account that Artemis manages is only requested: it is applied once the links sent to the current and to the new address are confirmed. With SAML2 sign-in only the language is saved.")
+    @Operation(summary = "Save the basic information of the own account", description = "Replaces the first name, the last name and the language together, so a value that is left out is removed. If Artemis manages the account, a new email address is only requested: a link goes to the new address and, if the account has one, to the current address, and the address changes once every link is confirmed. If such an account has an address, a request without one fails with status 400 and saves nothing. If the account is managed outside Artemis, a new address is saved at once, and a request without one keeps the current address. With SAML2 sign-in only the language is replaced and the email address is ignored. All other values are always ignored.")
     @ApiResponse(responseCode = "200", description = "The values are saved. The body contains the email change that waits for confirmation, if there is one.")
     @ApiResponse(responseCode = "400", description = "A value is invalid, the email address belongs to another account, or the email address cannot be changed now.", content = @Content)
     @ApiResponse(responseCode = "401", description = "The email address cannot be changed until the user signs in again.", content = @Content)
@@ -165,7 +165,7 @@ public class AccountResource {
      */
     @PostMapping("pending-email-change/resend")
     @EnforceAtLeastStudent
-    @Operation(summary = "Send the confirmation links of the email change again", description = "Sends new links to the current and to the new address. The earlier links and confirmations no longer count, and the time to confirm starts again.")
+    @Operation(summary = "Send the confirmation links of the email change again", description = "Sends a new link to the new address and, if the account has one, to the current address. The earlier links and confirmations no longer count, and the time to confirm starts again.")
     @ApiResponse(responseCode = "200", description = "The email change with its new dates.")
     @ApiResponse(responseCode = "400", description = "No email change waits for confirmation, or the links cannot be sent now.", content = @Content)
     @ApiResponse(responseCode = "401", description = "The links cannot be sent until the user signs in again.", content = @Content)
