@@ -51,7 +51,6 @@ describe('EntityTitleService', () => {
     });
 
     it.each([
-        { type: EntityType.EXERCISE, ids: [1], url: 'exercise/exercises/1' },
         { type: EntityType.COURSE, ids: [1], url: 'course/courses/1' },
         { type: EntityType.ORGANIZATION, ids: [1], url: 'core/organizations/1' },
     ])('fires a request to fetch the title after 3 seconds', ({ type, ids, url }: { type: EntityType; ids: number[]; url: string }) => {
@@ -103,6 +102,21 @@ describe('EntityTitleService', () => {
         expect(request.request.responseType).toBe('text');
         request.flush('Exam title');
         expect(titles).toEqual(['Exam title']);
+        http.verify();
+    });
+
+    it('fetches an exercise title as plain text through the generated API', () => {
+        vi.useFakeTimers();
+        const titles: string[] = [];
+        service.getTitle(EntityType.EXERCISE, [17]).subscribe((title) => titles.push(title));
+        vi.advanceTimersByTime(3000);
+
+        const http = TestBed.inject(HttpTestingController);
+        const request = http.expectOne('/api/exercise/exercises/17/title');
+        expect(request.request.method).toBe('GET');
+        expect(request.request.responseType).toBe('text');
+        request.flush('Exercise title');
+        expect(titles).toEqual(['Exercise title']);
         http.verify();
     });
 

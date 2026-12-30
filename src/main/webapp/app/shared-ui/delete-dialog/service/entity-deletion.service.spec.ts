@@ -5,7 +5,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { TranslateService } from '@ngx-translate/core';
 import { TumAetUiDialogService } from '@tumaet/ui-angular/dialog';
 import { MockProvider } from 'ng-mocks';
-import { BehaviorSubject, Observable, Subject, throwError } from 'rxjs';
+import { BehaviorSubject, NEVER, Observable, Subject, throwError } from 'rxjs';
 import { SKIP_HTTP_ERROR_ALERT } from 'app/core/interceptor/errorhandler.interceptor';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DELETION_STATUS_POLL_INTERVAL_MS, EntityDeletionService } from 'app/shared-ui/delete-dialog/service/entity-deletion.service';
@@ -99,12 +99,13 @@ describe('EntityDeletionService', () => {
     });
 
     it.each([
-        [exerciseTarget, '/topic/exercises/7/deletion-progress', 'api/exercise/exercises/7/deletion-progress'],
-        [examTarget, '/topic/courses/1/exams/3/deletion-progress', 'api/exam/courses/1/exams/3/deletion-progress'],
-        [groupTarget, '/topic/courses/1/exams/3/deletion-progress', 'api/exam/courses/1/exams/3/deletion-progress'],
+        [exerciseTarget, '/topic/exercises/7/deletion-progress', '/api/exercise/exercises/7/deletion-progress'],
+        [examTarget, '/topic/courses/1/exams/3/deletion-progress', '/api/exam/courses/1/exams/3/deletion-progress'],
+        [groupTarget, '/topic/courses/1/exams/3/deletion-progress', '/api/exam/courses/1/exams/3/deletion-progress'],
     ])('derives the topic and the status endpoint of %j', (target, topic, statusUrl) => {
         expect(service.topic(target)).toBe(topic);
-        expect(service.statusUrl(target)).toBe(statusUrl);
+        service.resume(target, NEVER).subscribe();
+        httpMock.expectOne({ method: 'GET', url: statusUrl }).flush(null, { status: 204, statusText: 'No Content' });
     });
 
     it('subscribes to the topic before it sends the request', () => {
@@ -136,13 +137,13 @@ describe('EntityDeletionService', () => {
         expect(options.closeOnEscape).toBe(false);
         expect(options.dismissableMask).toBe(false);
         expect(options.ariaLabel).toBeDefined();
-        httpMock.expectOne('api/exercise/exercises/7/deletion-progress').flush(null, { status: 204, statusText: 'No Content' });
+        httpMock.expectOne('/api/exercise/exercises/7/deletion-progress').flush(null, { status: 204, statusText: 'No Content' });
     });
 
     it('feeds the dialog with the progress that arrives over the websocket', () => {
         service.delete(exerciseTarget, http.delete('api/text/text-exercises/7')).subscribe();
         httpMock.expectOne('api/text/text-exercises/7').flush(null, { status: 202, statusText: 'Accepted' });
-        httpMock.expectOne('api/exercise/exercises/7/deletion-progress').flush(null, { status: 204, statusText: 'No Content' });
+        httpMock.expectOne('/api/exercise/exercises/7/deletion-progress').flush(null, { status: 204, statusText: 'No Content' });
         const data = dialogOpen.mock.calls[0][1].data;
         expect(data.progress()).toBeUndefined();
 
@@ -157,7 +158,7 @@ describe('EntityDeletionService', () => {
         let completed = false;
         service.delete(exerciseTarget, http.delete('api/text/text-exercises/7')).subscribe({ next: (value) => results.push(value), complete: () => (completed = true) });
         httpMock.expectOne('api/text/text-exercises/7').flush(null, { status: 202, statusText: 'Accepted' });
-        httpMock.expectOne('api/exercise/exercises/7/deletion-progress').flush(null, { status: 204, statusText: 'No Content' });
+        httpMock.expectOne('/api/exercise/exercises/7/deletion-progress').flush(null, { status: 204, statusText: 'No Content' });
 
         topic$.next(progress(EntityDeletionStatus.IN_PROGRESS));
         expect(results).toHaveLength(0);
@@ -174,7 +175,7 @@ describe('EntityDeletionService', () => {
         const results: EntityDeletionProgress[] = [];
         service.delete(exerciseTarget, http.delete('api/text/text-exercises/7')).subscribe((value) => results.push(value));
         httpMock.expectOne('api/text/text-exercises/7').flush(null, { status: 202, statusText: 'Accepted' });
-        httpMock.expectOne('api/exercise/exercises/7/deletion-progress').flush(null, { status: 204, statusText: 'No Content' });
+        httpMock.expectOne('/api/exercise/exercises/7/deletion-progress').flush(null, { status: 204, statusText: 'No Content' });
 
         topic$.next(progress(EntityDeletionStatus.FAILED, { errorMessage: 'boom' }));
 
@@ -188,7 +189,7 @@ describe('EntityDeletionService', () => {
         service.delete(exerciseTarget, http.delete('api/text/text-exercises/7')).subscribe((value) => results.push(value));
         httpMock.expectOne('api/text/text-exercises/7').flush(null, { status: 202, statusText: 'Accepted' });
 
-        httpMock.expectOne('api/exercise/exercises/7/deletion-progress').flush(progress(EntityDeletionStatus.COMPLETED, { weightedProgressPercent: 100 }));
+        httpMock.expectOne('/api/exercise/exercises/7/deletion-progress').flush(progress(EntityDeletionStatus.COMPLETED, { weightedProgressPercent: 100 }));
 
         expect(results).toHaveLength(1);
         expect(results[0].status).toBe(EntityDeletionStatus.COMPLETED);
@@ -199,7 +200,7 @@ describe('EntityDeletionService', () => {
         service.delete(exerciseTarget, http.delete('api/text/text-exercises/7')).subscribe((value) => results.push(value));
         httpMock.expectOne('api/text/text-exercises/7').flush(null, { status: 202, statusText: 'Accepted' });
 
-        httpMock.expectOne('api/exercise/exercises/7/deletion-progress').flush(null, { status: 404, statusText: 'Not Found' });
+        httpMock.expectOne('/api/exercise/exercises/7/deletion-progress').flush(null, { status: 404, statusText: 'Not Found' });
 
         expect(results).toHaveLength(1);
         expect(results[0].status).toBe(EntityDeletionStatus.COMPLETED);
@@ -209,10 +210,10 @@ describe('EntityDeletionService', () => {
 
     it('treats a 404 of the status endpoint as completed for an exam', () => {
         const results: EntityDeletionProgress[] = [];
-        service.delete(examTarget, http.delete('api/exam/courses/1/exams/3')).subscribe((value) => results.push(value));
-        httpMock.expectOne('api/exam/courses/1/exams/3').flush(null, { status: 202, statusText: 'Accepted' });
+        service.delete(examTarget, http.delete('/api/exam/courses/1/exams/3')).subscribe((value) => results.push(value));
+        httpMock.expectOne('/api/exam/courses/1/exams/3').flush(null, { status: 202, statusText: 'Accepted' });
 
-        httpMock.expectOne('api/exam/courses/1/exams/3/deletion-progress').flush(null, { status: 404, statusText: 'Not Found' });
+        httpMock.expectOne('/api/exam/courses/1/exams/3/deletion-progress').flush(null, { status: 404, statusText: 'Not Found' });
 
         expect(results).toHaveLength(1);
         expect(results[0].status).toBe(EntityDeletionStatus.COMPLETED);
@@ -220,10 +221,10 @@ describe('EntityDeletionService', () => {
 
     it('does not treat a 404 of the status endpoint as completed for an exercise group, whose exam stays', () => {
         const results: EntityDeletionProgress[] = [];
-        service.delete(groupTarget, http.delete('api/exam/courses/1/exams/3/exercise-groups/9')).subscribe((value) => results.push(value));
-        httpMock.expectOne('api/exam/courses/1/exams/3/exercise-groups/9').flush(null, { status: 202, statusText: 'Accepted' });
+        service.delete(groupTarget, http.delete('/api/exam/courses/1/exams/3/exercise-groups/9')).subscribe((value) => results.push(value));
+        httpMock.expectOne('/api/exam/courses/1/exams/3/exercise-groups/9').flush(null, { status: 202, statusText: 'Accepted' });
 
-        httpMock.expectOne('api/exam/courses/1/exams/3/deletion-progress').flush(null, { status: 404, statusText: 'Not Found' });
+        httpMock.expectOne('/api/exam/courses/1/exams/3/deletion-progress').flush(null, { status: 404, statusText: 'Not Found' });
 
         expect(results).toHaveLength(0);
         expect(topic$.observed).toBe(true);
@@ -231,10 +232,10 @@ describe('EntityDeletionService', () => {
 
     it('ends the run of an exercise group with an unknown outcome when the status endpoint answers 403, instead of polling forever', () => {
         const results: EntityDeletionProgress[] = [];
-        service.delete(groupTarget, http.delete('api/exam/courses/1/exams/3/exercise-groups/9')).subscribe((value) => results.push(value));
-        httpMock.expectOne('api/exam/courses/1/exams/3/exercise-groups/9').flush(null, { status: 202, statusText: 'Accepted' });
+        service.delete(groupTarget, http.delete('/api/exam/courses/1/exams/3/exercise-groups/9')).subscribe((value) => results.push(value));
+        httpMock.expectOne('/api/exam/courses/1/exams/3/exercise-groups/9').flush(null, { status: 202, statusText: 'Accepted' });
 
-        httpMock.expectOne('api/exam/courses/1/exams/3/deletion-progress').flush(null, { status: 403, statusText: 'Forbidden' });
+        httpMock.expectOne('/api/exam/courses/1/exams/3/deletion-progress').flush(null, { status: 403, statusText: 'Forbidden' });
 
         // The instructor may have lost access while the group still exists: nothing is announced, the caller refreshes its data.
         expect(results).toHaveLength(1);
@@ -243,18 +244,18 @@ describe('EntityDeletionService', () => {
         expect(alertService.error).not.toHaveBeenCalled();
         expect(topic$.observed).toBe(false);
         vi.advanceTimersByTime(DELETION_STATUS_POLL_INTERVAL_MS * 3);
-        httpMock.expectNone('api/exam/courses/1/exams/3/deletion-progress');
+        httpMock.expectNone('/api/exam/courses/1/exams/3/deletion-progress');
     });
 
     it('does not let failing status reads raise an error alert', () => {
         service.delete(exerciseTarget, http.delete('api/text/text-exercises/7')).subscribe();
         httpMock.expectOne('api/text/text-exercises/7').flush(null, { status: 202, statusText: 'Accepted' });
-        const statusRequest = httpMock.expectOne('api/exercise/exercises/7/deletion-progress');
+        const statusRequest = httpMock.expectOne('/api/exercise/exercises/7/deletion-progress');
         expect(statusRequest.request.context.get(SKIP_HTTP_ERROR_ALERT)).toBe(true);
         statusRequest.flush(null, { status: 404, statusText: 'Not Found' });
 
         service.resume(exerciseTarget, destroyRef).subscribe();
-        const resumeRequest = httpMock.expectOne('api/exercise/exercises/7/deletion-progress');
+        const resumeRequest = httpMock.expectOne('/api/exercise/exercises/7/deletion-progress');
         expect(resumeRequest.request.context.get(SKIP_HTTP_ERROR_ALERT)).toBe(true);
         resumeRequest.flush(null, { status: 404, statusText: 'Not Found' });
     });
@@ -262,7 +263,7 @@ describe('EntityDeletionService', () => {
     it('never moves the progress bar backwards when messages arrive out of order', () => {
         service.delete(exerciseTarget, http.delete('api/text/text-exercises/7')).subscribe();
         httpMock.expectOne('api/text/text-exercises/7').flush(null, { status: 202, statusText: 'Accepted' });
-        httpMock.expectOne('api/exercise/exercises/7/deletion-progress').flush(null, { status: 204, statusText: 'No Content' });
+        httpMock.expectOne('/api/exercise/exercises/7/deletion-progress').flush(null, { status: 204, statusText: 'No Content' });
         const data = dialogOpen.mock.calls[0][1].data;
 
         topic$.next(progress(EntityDeletionStatus.IN_PROGRESS, { weightedProgressPercent: 60 }));
@@ -275,7 +276,7 @@ describe('EntityDeletionService', () => {
         const results: EntityDeletionProgress[] = [];
         service.delete(exerciseTarget, http.delete('api/text/text-exercises/7')).subscribe((value) => results.push(value));
         httpMock.expectOne('api/text/text-exercises/7').flush(null, { status: 202, statusText: 'Accepted' });
-        httpMock.expectOne('api/exercise/exercises/7/deletion-progress').flush(null, { status: 204, statusText: 'No Content' });
+        httpMock.expectOne('/api/exercise/exercises/7/deletion-progress').flush(null, { status: 204, statusText: 'No Content' });
         const data = dialogOpen.mock.calls[0][1].data;
 
         topic$.next(progress(EntityDeletionStatus.COMPLETED, { weightedProgressPercent: 100 }));
@@ -290,7 +291,7 @@ describe('EntityDeletionService', () => {
         const results: EntityDeletionProgress[] = [];
         service.delete(exerciseTarget, http.delete('api/text/text-exercises/7')).subscribe((value) => results.push(value));
         httpMock.expectOne('api/text/text-exercises/7').flush(null, { status: 202, statusText: 'Accepted' });
-        httpMock.expectOne('api/exercise/exercises/7/deletion-progress').flush(null, { status: 204, statusText: 'No Content' });
+        httpMock.expectOne('/api/exercise/exercises/7/deletion-progress').flush(null, { status: 204, statusText: 'No Content' });
 
         topic$.next(progress(EntityDeletionStatus.IN_PROGRESS, { totalSteps, stepsCompleted: totalSteps - 1, weightedProgressPercent: 90 }));
         topic$.next(progress(EntityDeletionStatus.COMPLETED, { totalSteps, stepsCompleted: totalSteps, weightedProgressPercent: 100 }));
@@ -301,9 +302,9 @@ describe('EntityDeletionService', () => {
 
     it('ignores messages about other entities that share the topic', () => {
         const results: EntityDeletionProgress[] = [];
-        service.delete(examTarget, http.delete('api/exam/courses/1/exams/3')).subscribe((value) => results.push(value));
-        httpMock.expectOne('api/exam/courses/1/exams/3').flush(null, { status: 202, statusText: 'Accepted' });
-        httpMock.expectOne('api/exam/courses/1/exams/3/deletion-progress').flush(null, { status: 204, statusText: 'No Content' });
+        service.delete(examTarget, http.delete('/api/exam/courses/1/exams/3')).subscribe((value) => results.push(value));
+        httpMock.expectOne('/api/exam/courses/1/exams/3').flush(null, { status: 202, statusText: 'Accepted' });
+        httpMock.expectOne('/api/exam/courses/1/exams/3/deletion-progress').flush(null, { status: 204, statusText: 'No Content' });
 
         topic$.next(progress(EntityDeletionStatus.COMPLETED, { entityType: EntityDeletionType.EXERCISE_GROUP, entityId: 9 }));
         expect(results).toHaveLength(0);
@@ -315,7 +316,7 @@ describe('EntityDeletionService', () => {
     it('converts the start time of the progress to a date', () => {
         service.delete(exerciseTarget, http.delete('api/text/text-exercises/7')).subscribe();
         httpMock.expectOne('api/text/text-exercises/7').flush(null, { status: 202, statusText: 'Accepted' });
-        httpMock.expectOne('api/exercise/exercises/7/deletion-progress').flush(null, { status: 204, statusText: 'No Content' });
+        httpMock.expectOne('/api/exercise/exercises/7/deletion-progress').flush(null, { status: 204, statusText: 'No Content' });
 
         topic$.next(progress(EntityDeletionStatus.IN_PROGRESS, { startedAt: '2026-11-07T10:00:00Z' as any }));
 
@@ -351,7 +352,7 @@ describe('EntityDeletionService', () => {
         const results: EntityDeletionProgress[] = [];
         service.delete(exerciseTarget, http.delete('api/text/text-exercises/7'), { silent: true }).subscribe((value) => results.push(value));
         httpMock.expectOne('api/text/text-exercises/7').flush(null, { status: 202, statusText: 'Accepted' });
-        httpMock.expectOne('api/exercise/exercises/7/deletion-progress').flush(null, { status: 204, statusText: 'No Content' });
+        httpMock.expectOne('/api/exercise/exercises/7/deletion-progress').flush(null, { status: 204, statusText: 'No Content' });
 
         topic$.next(progress(EntityDeletionStatus.COMPLETED));
 
@@ -364,7 +365,7 @@ describe('EntityDeletionService', () => {
         const results: EntityDeletionProgress[] = [];
         service.delete(exerciseTarget, http.delete('api/text/text-exercises/7'), { silent: true }).subscribe((value) => results.push(value));
         httpMock.expectOne('api/text/text-exercises/7').flush(null, { status: 202, statusText: 'Accepted' });
-        httpMock.expectOne('api/exercise/exercises/7/deletion-progress').flush(null, { status: 204, statusText: 'No Content' });
+        httpMock.expectOne('/api/exercise/exercises/7/deletion-progress').flush(null, { status: 204, statusText: 'No Content' });
 
         topic$.next(progress(EntityDeletionStatus.FAILED, { errorMessage: 'boom' }));
 
@@ -377,7 +378,7 @@ describe('EntityDeletionService', () => {
         const startDeletion = (results: EntityDeletionProgress[]) => {
             service.delete(exerciseTarget, http.delete('api/text/text-exercises/7')).subscribe((value) => results.push(value));
             httpMock.expectOne('api/text/text-exercises/7').flush(null, { status: 202, statusText: 'Accepted' });
-            httpMock.expectOne('api/exercise/exercises/7/deletion-progress').flush(null, { status: 204, statusText: 'No Content' });
+            httpMock.expectOne('/api/exercise/exercises/7/deletion-progress').flush(null, { status: 204, statusText: 'No Content' });
         };
 
         it('polls the status endpoint while the deletion runs and ends it when the message was lost', () => {
@@ -385,11 +386,11 @@ describe('EntityDeletionService', () => {
             startDeletion(results);
 
             vi.advanceTimersByTime(DELETION_STATUS_POLL_INTERVAL_MS);
-            httpMock.expectOne('api/exercise/exercises/7/deletion-progress').flush(progress(EntityDeletionStatus.IN_PROGRESS));
+            httpMock.expectOne('/api/exercise/exercises/7/deletion-progress').flush(progress(EntityDeletionStatus.IN_PROGRESS));
             expect(results).toHaveLength(0);
 
             vi.advanceTimersByTime(DELETION_STATUS_POLL_INTERVAL_MS);
-            httpMock.expectOne('api/exercise/exercises/7/deletion-progress').flush(progress(EntityDeletionStatus.COMPLETED, { weightedProgressPercent: 100 }));
+            httpMock.expectOne('/api/exercise/exercises/7/deletion-progress').flush(progress(EntityDeletionStatus.COMPLETED, { weightedProgressPercent: 100 }));
 
             expect(results).toHaveLength(1);
             expect(results[0].status).toBe(EntityDeletionStatus.COMPLETED);
@@ -400,7 +401,7 @@ describe('EntityDeletionService', () => {
             startDeletion(results);
 
             vi.advanceTimersByTime(DELETION_STATUS_POLL_INTERVAL_MS);
-            httpMock.expectOne('api/exercise/exercises/7/deletion-progress').flush(null, { status: 404, statusText: 'Not Found' });
+            httpMock.expectOne('/api/exercise/exercises/7/deletion-progress').flush(null, { status: 404, statusText: 'Not Found' });
 
             expect(results).toHaveLength(1);
             expect(results[0].status).toBe(EntityDeletionStatus.COMPLETED);
@@ -412,17 +413,17 @@ describe('EntityDeletionService', () => {
 
             vi.advanceTimersByTime(3 * DELETION_STATUS_POLL_INTERVAL_MS);
 
-            httpMock.expectNone('api/exercise/exercises/7/deletion-progress');
+            httpMock.expectNone('/api/exercise/exercises/7/deletion-progress');
         });
 
         it('keeps polling after a failed status read', () => {
             startDeletion([]);
 
             vi.advanceTimersByTime(DELETION_STATUS_POLL_INTERVAL_MS);
-            httpMock.expectOne('api/exercise/exercises/7/deletion-progress').flush(null, { status: 500, statusText: 'Server Error' });
+            httpMock.expectOne('/api/exercise/exercises/7/deletion-progress').flush(null, { status: 500, statusText: 'Server Error' });
             vi.advanceTimersByTime(DELETION_STATUS_POLL_INTERVAL_MS);
 
-            httpMock.expectOne('api/exercise/exercises/7/deletion-progress').flush(null, { status: 204, statusText: 'No Content' });
+            httpMock.expectOne('/api/exercise/exercises/7/deletion-progress').flush(null, { status: 204, statusText: 'No Content' });
             expect(alertService.error).not.toHaveBeenCalled();
         });
 
@@ -431,10 +432,10 @@ describe('EntityDeletionService', () => {
             startDeletion(results);
 
             connection$.next(new ConnectionState(false, true));
-            httpMock.expectNone('api/exercise/exercises/7/deletion-progress');
+            httpMock.expectNone('/api/exercise/exercises/7/deletion-progress');
             connection$.next(new ConnectionState(true, true));
 
-            httpMock.expectOne('api/exercise/exercises/7/deletion-progress').flush(progress(EntityDeletionStatus.COMPLETED));
+            httpMock.expectOne('/api/exercise/exercises/7/deletion-progress').flush(progress(EntityDeletionStatus.COMPLETED));
             expect(results).toHaveLength(1);
         });
 
@@ -444,26 +445,26 @@ describe('EntityDeletionService', () => {
 
             vi.advanceTimersByTime(DELETION_STATUS_POLL_INTERVAL_MS);
             httpMock
-                .expectOne('api/exercise/exercises/7/deletion-progress')
+                .expectOne('/api/exercise/exercises/7/deletion-progress')
                 .flush(progress(EntityDeletionStatus.IN_PROGRESS, { updatedAt: new Date(Date.now() - 60 * 60 * 1000).toISOString() as any }));
             expect(results).toHaveLength(0);
 
             vi.advanceTimersByTime(DELETION_STATUS_POLL_INTERVAL_MS);
-            httpMock.expectOne('api/exercise/exercises/7/deletion-progress').flush(progress(EntityDeletionStatus.FAILED, { errorMessage: 'interrupted' }));
+            httpMock.expectOne('/api/exercise/exercises/7/deletion-progress').flush(progress(EntityDeletionStatus.FAILED, { errorMessage: 'interrupted' }));
             expect(results).toHaveLength(1);
             expect(results[0].status).toBe(EntityDeletionStatus.FAILED);
         });
 
         it('treats a 404 of the polled status of an exam as completed, because the exam is gone', () => {
             const results: EntityDeletionProgress[] = [];
-            service.delete(examTarget, http.delete('api/exam/courses/1/exams/3')).subscribe((value) => results.push(value));
-            httpMock.expectOne('api/exam/courses/1/exams/3').flush(null, { status: 202, statusText: 'Accepted' });
+            service.delete(examTarget, http.delete('/api/exam/courses/1/exams/3')).subscribe((value) => results.push(value));
+            httpMock.expectOne('/api/exam/courses/1/exams/3').flush(null, { status: 202, statusText: 'Accepted' });
             httpMock
-                .expectOne('api/exam/courses/1/exams/3/deletion-progress')
+                .expectOne('/api/exam/courses/1/exams/3/deletion-progress')
                 .flush(progress(EntityDeletionStatus.IN_PROGRESS, { entityType: EntityDeletionType.EXAM, entityId: 3 }));
 
             vi.advanceTimersByTime(DELETION_STATUS_POLL_INTERVAL_MS);
-            httpMock.expectOne('api/exam/courses/1/exams/3/deletion-progress').flush(null, { status: 404, statusText: 'Not Found' });
+            httpMock.expectOne('/api/exam/courses/1/exams/3/deletion-progress').flush(null, { status: 404, statusText: 'Not Found' });
 
             expect(results).toHaveLength(1);
             expect(results[0].status).toBe(EntityDeletionStatus.COMPLETED);
@@ -473,14 +474,14 @@ describe('EntityDeletionService', () => {
 
         it('does not take a 403 of the polled status of an exam for a deletion, the instructor may just have lost access', () => {
             const results: EntityDeletionProgress[] = [];
-            service.delete(examTarget, http.delete('api/exam/courses/1/exams/3')).subscribe((value) => results.push(value));
-            httpMock.expectOne('api/exam/courses/1/exams/3').flush(null, { status: 202, statusText: 'Accepted' });
+            service.delete(examTarget, http.delete('/api/exam/courses/1/exams/3')).subscribe((value) => results.push(value));
+            httpMock.expectOne('/api/exam/courses/1/exams/3').flush(null, { status: 202, statusText: 'Accepted' });
             httpMock
-                .expectOne('api/exam/courses/1/exams/3/deletion-progress')
+                .expectOne('/api/exam/courses/1/exams/3/deletion-progress')
                 .flush(progress(EntityDeletionStatus.IN_PROGRESS, { entityType: EntityDeletionType.EXAM, entityId: 3 }));
 
             vi.advanceTimersByTime(DELETION_STATUS_POLL_INTERVAL_MS);
-            httpMock.expectOne('api/exam/courses/1/exams/3/deletion-progress').flush(null, { status: 403, statusText: 'Forbidden' });
+            httpMock.expectOne('/api/exam/courses/1/exams/3/deletion-progress').flush(null, { status: 403, statusText: 'Forbidden' });
 
             expect(results).toHaveLength(1);
             expect(results[0].status).toBe(EntityDeletionStatus.UNKNOWN);
@@ -493,7 +494,7 @@ describe('EntityDeletionService', () => {
             service.delete(exerciseTarget, http.delete('api/text/text-exercises/7')).subscribe((value) => results.push(value));
             httpMock.expectOne('api/text/text-exercises/7').flush(null, { status: 202, statusText: 'Accepted' });
 
-            httpMock.expectOne('api/exercise/exercises/7/deletion-progress').flush(null, { status: 403, statusText: 'Forbidden' });
+            httpMock.expectOne('/api/exercise/exercises/7/deletion-progress').flush(null, { status: 403, statusText: 'Forbidden' });
 
             // A 403 is no proof that the exercise is gone: callers refresh their data instead of announcing a deletion.
             expect(results).toHaveLength(1);
@@ -511,17 +512,17 @@ describe('EntityDeletionService', () => {
 
             // The read is slow: three more polling intervals pass and the websocket reconnects before the response arrives.
             vi.advanceTimersByTime(DELETION_STATUS_POLL_INTERVAL_MS);
-            const slowRead = httpMock.expectOne('api/exercise/exercises/7/deletion-progress');
+            const slowRead = httpMock.expectOne('/api/exercise/exercises/7/deletion-progress');
             vi.advanceTimersByTime(3 * DELETION_STATUS_POLL_INTERVAL_MS);
             connection$.next(new ConnectionState(false, true));
             connection$.next(new ConnectionState(true, true));
-            httpMock.expectNone('api/exercise/exercises/7/deletion-progress');
+            httpMock.expectNone('/api/exercise/exercises/7/deletion-progress');
 
             slowRead.flush(progress(EntityDeletionStatus.IN_PROGRESS));
 
             // all the triggers that piled up are served by a single further read
-            const again = httpMock.expectOne('api/exercise/exercises/7/deletion-progress');
-            httpMock.expectNone('api/exercise/exercises/7/deletion-progress');
+            const again = httpMock.expectOne('/api/exercise/exercises/7/deletion-progress');
+            httpMock.expectNone('/api/exercise/exercises/7/deletion-progress');
             again.flush(progress(EntityDeletionStatus.COMPLETED));
             expect(results).toHaveLength(1);
         });
@@ -529,21 +530,21 @@ describe('EntityDeletionService', () => {
         it('cancels a pending status read when the deletion ends', () => {
             startDeletion([]);
             vi.advanceTimersByTime(DELETION_STATUS_POLL_INTERVAL_MS);
-            const pendingRead = httpMock.expectOne('api/exercise/exercises/7/deletion-progress');
+            const pendingRead = httpMock.expectOne('/api/exercise/exercises/7/deletion-progress');
 
             topic$.next(progress(EntityDeletionStatus.COMPLETED));
 
             expect(pendingRead.cancelled).toBe(true);
             vi.advanceTimersByTime(3 * DELETION_STATUS_POLL_INTERVAL_MS);
-            httpMock.expectNone('api/exercise/exercises/7/deletion-progress');
+            httpMock.expectNone('/api/exercise/exercises/7/deletion-progress');
         });
     });
 
     describe('exercise group whose exam status was taken over by another operation', () => {
         const startGroupDeletion = (results: EntityDeletionProgress[]) => {
-            service.delete(groupTarget, http.delete('api/exam/courses/1/exams/3/exercise-groups/9')).subscribe((value) => results.push(value));
-            httpMock.expectOne('api/exam/courses/1/exams/3/exercise-groups/9').flush(null, { status: 202, statusText: 'Accepted' });
-            httpMock.expectOne('api/exam/courses/1/exams/3/deletion-progress').flush(null, { status: 204, statusText: 'No Content' });
+            service.delete(groupTarget, http.delete('/api/exam/courses/1/exams/3/exercise-groups/9')).subscribe((value) => results.push(value));
+            httpMock.expectOne('/api/exam/courses/1/exams/3/exercise-groups/9').flush(null, { status: 202, statusText: 'Accepted' });
+            httpMock.expectOne('/api/exam/courses/1/exams/3/deletion-progress').flush(null, { status: 204, statusText: 'No Content' });
         };
 
         it.each([EntityDeletionStatus.IN_PROGRESS, EntityDeletionStatus.COMPLETED, EntityDeletionStatus.FAILED])(
@@ -554,7 +555,7 @@ describe('EntityDeletionService', () => {
                 topic$.next(progress(EntityDeletionStatus.IN_PROGRESS, { entityType: EntityDeletionType.EXERCISE_GROUP, entityId: 9 }));
 
                 vi.advanceTimersByTime(DELETION_STATUS_POLL_INTERVAL_MS);
-                httpMock.expectOne('api/exam/courses/1/exams/3/deletion-progress').flush(progress(otherStatus, { entityType: EntityDeletionType.EXERCISE_GROUP, entityId: 10 }));
+                httpMock.expectOne('/api/exam/courses/1/exams/3/deletion-progress').flush(progress(otherStatus, { entityType: EntityDeletionType.EXERCISE_GROUP, entityId: 10 }));
 
                 // The outcome is not known any more: the caller is told to refresh, and neither a success nor a failure is claimed.
                 expect(results).toHaveLength(1);
@@ -565,7 +566,7 @@ describe('EntityDeletionService', () => {
                 expect(dialogClose).toHaveBeenCalledOnce();
                 expect(topic$.observed).toBe(false);
                 vi.advanceTimersByTime(3 * DELETION_STATUS_POLL_INTERVAL_MS);
-                httpMock.expectNone('api/exam/courses/1/exams/3/deletion-progress');
+                httpMock.expectNone('/api/exam/courses/1/exams/3/deletion-progress');
             },
         );
 
@@ -575,7 +576,7 @@ describe('EntityDeletionService', () => {
 
             vi.advanceTimersByTime(DELETION_STATUS_POLL_INTERVAL_MS);
             httpMock
-                .expectOne('api/exam/courses/1/exams/3/deletion-progress')
+                .expectOne('/api/exam/courses/1/exams/3/deletion-progress')
                 .flush(progress(EntityDeletionStatus.IN_PROGRESS, { entityType: EntityDeletionType.EXAM, entityId: 3 }));
 
             expect(results).toHaveLength(1);
@@ -587,7 +588,7 @@ describe('EntityDeletionService', () => {
 
             vi.advanceTimersByTime(DELETION_STATUS_POLL_INTERVAL_MS);
             httpMock
-                .expectOne('api/exam/courses/1/exams/3/deletion-progress')
+                .expectOne('/api/exam/courses/1/exams/3/deletion-progress')
                 .flush(progress(EntityDeletionStatus.IN_PROGRESS, { entityType: EntityDeletionType.EXERCISE_GROUP, entityId: 9 }));
 
             expect(results).toHaveLength(0);
@@ -599,7 +600,7 @@ describe('EntityDeletionService', () => {
         const startWithDialog = (results: EntityDeletionProgress[]) => {
             service.delete(exerciseTarget, http.delete('api/text/text-exercises/7')).subscribe((value) => results.push(value));
             httpMock.expectOne('api/text/text-exercises/7').flush(null, { status: 202, statusText: 'Accepted' });
-            httpMock.expectOne('api/exercise/exercises/7/deletion-progress').flush(null, { status: 204, statusText: 'No Content' });
+            httpMock.expectOne('/api/exercise/exercises/7/deletion-progress').flush(null, { status: 204, statusText: 'No Content' });
             return dialogOpen.mock.calls[0][1].data;
         };
 
@@ -639,7 +640,7 @@ describe('EntityDeletionService', () => {
             service.resume(examTarget, destroyRef).subscribe((value) => results.push(value));
 
             httpMock
-                .expectOne('api/exam/courses/1/exams/3/deletion-progress')
+                .expectOne('/api/exam/courses/1/exams/3/deletion-progress')
                 .flush(progress(EntityDeletionStatus.IN_PROGRESS, { entityType: EntityDeletionType.EXAM, entityId: 3, currentStep: 'exercises' }));
 
             expect(dialogOpen).toHaveBeenCalledOnce();
@@ -655,7 +656,7 @@ describe('EntityDeletionService', () => {
             service.resume(examTarget, destroyRef).subscribe({ next: (value) => results.push(value), complete: () => (completed = true) });
 
             httpMock
-                .expectOne('api/exam/courses/1/exams/3/deletion-progress')
+                .expectOne('/api/exam/courses/1/exams/3/deletion-progress')
                 .flush(progress(EntityDeletionStatus.IN_PROGRESS, { entityType: EntityDeletionType.EXERCISE_GROUP, entityId: 9 }));
 
             expect(dialogOpen).not.toHaveBeenCalled();
@@ -664,14 +665,14 @@ describe('EntityDeletionService', () => {
             expect(results).toHaveLength(0);
             expect(topic$.observed).toBe(false);
             vi.advanceTimersByTime(3 * DELETION_STATUS_POLL_INTERVAL_MS);
-            httpMock.expectNone('api/exam/courses/1/exams/3/deletion-progress');
+            httpMock.expectNone('/api/exam/courses/1/exams/3/deletion-progress');
         });
 
         it('does not open a dialog for another exercise group of the exam than the one that is asked about', () => {
             service.resume(groupTarget, destroyRef).subscribe();
 
             httpMock
-                .expectOne('api/exam/courses/1/exams/3/deletion-progress')
+                .expectOne('/api/exam/courses/1/exams/3/deletion-progress')
                 .flush(progress(EntityDeletionStatus.IN_PROGRESS, { entityType: EntityDeletionType.EXERCISE_GROUP, entityId: 10 }));
 
             expect(dialogOpen).not.toHaveBeenCalled();
@@ -680,7 +681,7 @@ describe('EntityDeletionService', () => {
         it('trusts the status of the server and shows a running deletion however long ago it reported', () => {
             service.resume(examTarget, destroyRef).subscribe();
 
-            httpMock.expectOne('api/exam/courses/1/exams/3/deletion-progress').flush(
+            httpMock.expectOne('/api/exam/courses/1/exams/3/deletion-progress').flush(
                 progress(EntityDeletionStatus.IN_PROGRESS, {
                     entityType: EntityDeletionType.EXAM,
                     entityId: 3,
@@ -694,7 +695,7 @@ describe('EntityDeletionService', () => {
         it('cancels the status request and opens no dialog when the caller is destroyed first', () => {
             let completed = false;
             service.resume(examTarget, destroyRef).subscribe({ complete: () => (completed = true) });
-            const request = httpMock.expectOne('api/exam/courses/1/exams/3/deletion-progress');
+            const request = httpMock.expectOne('/api/exam/courses/1/exams/3/deletion-progress');
 
             destroyCallbacks.forEach((callback) => callback());
 
@@ -708,7 +709,7 @@ describe('EntityDeletionService', () => {
             const checkEnded$ = new Subject<void>();
             let completed = false;
             service.resume(exerciseTarget, checkEnded$).subscribe({ complete: () => (completed = true) });
-            const request = httpMock.expectOne('api/exercise/exercises/7/deletion-progress');
+            const request = httpMock.expectOne('/api/exercise/exercises/7/deletion-progress');
 
             checkEnded$.next();
 
@@ -732,7 +733,7 @@ describe('EntityDeletionService', () => {
             service.resume(exerciseTarget, destroyRef).subscribe({ next: (value) => second.push(value), complete: () => (completed = true) });
 
             // the finished run was not registered: resume asks the server instead of replaying the old outcome
-            httpMock.expectOne('api/exercise/exercises/7/deletion-progress').flush(null, { status: 204, statusText: 'No Content' });
+            httpMock.expectOne('/api/exercise/exercises/7/deletion-progress').flush(null, { status: 204, statusText: 'No Content' });
             expect(second).toHaveLength(0);
             expect(completed).toBe(true);
         });
@@ -742,18 +743,18 @@ describe('EntityDeletionService', () => {
             const second: EntityDeletionProgress[] = [];
             service.delete(exerciseTarget, http.delete('api/text/text-exercises/7')).subscribe((value) => first.push(value));
             httpMock.expectOne('api/text/text-exercises/7').flush(null, { status: 202, statusText: 'Accepted' });
-            httpMock.expectOne('api/exercise/exercises/7/deletion-progress').flush(null, { status: 204, statusText: 'No Content' });
+            httpMock.expectOne('/api/exercise/exercises/7/deletion-progress').flush(null, { status: 204, statusText: 'No Content' });
             dialogOpen.mock.calls[0][1].data.continueInBackground();
 
             service.resume(exerciseTarget, destroyRef).subscribe((value) => second.push(value));
 
             // no status request and no second websocket subscription: the existing run is reattached and shows its dialog again
-            httpMock.expectNone('api/exercise/exercises/7/deletion-progress');
+            httpMock.expectNone('/api/exercise/exercises/7/deletion-progress');
             expect(websocketSubscribe).toHaveBeenCalledOnce();
             expect(dialogOpen).toHaveBeenCalledTimes(2);
 
             vi.advanceTimersByTime(DELETION_STATUS_POLL_INTERVAL_MS);
-            httpMock.expectOne('api/exercise/exercises/7/deletion-progress').flush(progress(EntityDeletionStatus.COMPLETED, { weightedProgressPercent: 100 }));
+            httpMock.expectOne('/api/exercise/exercises/7/deletion-progress').flush(progress(EntityDeletionStatus.COMPLETED, { weightedProgressPercent: 100 }));
 
             expect(first).toHaveLength(1);
             expect(second).toHaveLength(1);
@@ -763,7 +764,7 @@ describe('EntityDeletionService', () => {
         it('does not open a second dialog while the dialog of the run is still shown', () => {
             service.delete(exerciseTarget, http.delete('api/text/text-exercises/7')).subscribe();
             httpMock.expectOne('api/text/text-exercises/7').flush(null, { status: 202, statusText: 'Accepted' });
-            httpMock.expectOne('api/exercise/exercises/7/deletion-progress').flush(null, { status: 204, statusText: 'No Content' });
+            httpMock.expectOne('/api/exercise/exercises/7/deletion-progress').flush(null, { status: 204, statusText: 'No Content' });
 
             service.resume(exerciseTarget, destroyRef).subscribe();
 
@@ -773,7 +774,7 @@ describe('EntityDeletionService', () => {
         it('shows a failure in the reopened dialog instead of an alert', () => {
             service.delete(exerciseTarget, http.delete('api/text/text-exercises/7')).subscribe();
             httpMock.expectOne('api/text/text-exercises/7').flush(null, { status: 202, statusText: 'Accepted' });
-            httpMock.expectOne('api/exercise/exercises/7/deletion-progress').flush(null, { status: 204, statusText: 'No Content' });
+            httpMock.expectOne('/api/exercise/exercises/7/deletion-progress').flush(null, { status: 204, statusText: 'No Content' });
             dialogOpen.mock.calls[0][1].data.continueInBackground();
             service.resume(exerciseTarget, destroyRef).subscribe();
 
@@ -785,23 +786,23 @@ describe('EntityDeletionService', () => {
         it('starts a new run once the earlier run for the entity ended', () => {
             service.delete(exerciseTarget, http.delete('api/text/text-exercises/7')).subscribe();
             httpMock.expectOne('api/text/text-exercises/7').flush(null, { status: 202, statusText: 'Accepted' });
-            httpMock.expectOne('api/exercise/exercises/7/deletion-progress').flush(null, { status: 204, statusText: 'No Content' });
+            httpMock.expectOne('/api/exercise/exercises/7/deletion-progress').flush(null, { status: 204, statusText: 'No Content' });
             topic$.next(progress(EntityDeletionStatus.FAILED, { errorMessage: 'boom' }));
 
             service.resume(exerciseTarget, destroyRef).subscribe();
 
-            httpMock.expectOne('api/exercise/exercises/7/deletion-progress').flush(null, { status: 204, statusText: 'No Content' });
+            httpMock.expectOne('/api/exercise/exercises/7/deletion-progress').flush(null, { status: 204, statusText: 'No Content' });
         });
 
         it('polls the status of a resumed deletion until it ended', () => {
             const results: EntityDeletionProgress[] = [];
             service.resume(examTarget, destroyRef).subscribe((value) => results.push(value));
             httpMock
-                .expectOne('api/exam/courses/1/exams/3/deletion-progress')
+                .expectOne('/api/exam/courses/1/exams/3/deletion-progress')
                 .flush(progress(EntityDeletionStatus.IN_PROGRESS, { entityType: EntityDeletionType.EXAM, entityId: 3 }));
 
             vi.advanceTimersByTime(DELETION_STATUS_POLL_INTERVAL_MS);
-            httpMock.expectOne('api/exam/courses/1/exams/3/deletion-progress').flush(null, { status: 404, statusText: 'Not Found' });
+            httpMock.expectOne('/api/exam/courses/1/exams/3/deletion-progress').flush(null, { status: 404, statusText: 'Not Found' });
 
             expect(results).toHaveLength(1);
             expect(results[0].status).toBe(EntityDeletionStatus.COMPLETED);
@@ -812,7 +813,7 @@ describe('EntityDeletionService', () => {
             const results: EntityDeletionProgress[] = [];
             service.resume(examTarget, destroyRef).subscribe({ next: (value) => results.push(value), complete: () => (completed = true) });
 
-            httpMock.expectOne('api/exam/courses/1/exams/3/deletion-progress').flush(null, { status: 204, statusText: 'No Content' });
+            httpMock.expectOne('/api/exam/courses/1/exams/3/deletion-progress').flush(null, { status: 204, statusText: 'No Content' });
 
             expect(dialogOpen).not.toHaveBeenCalled();
             expect(results).toHaveLength(0);
@@ -824,7 +825,7 @@ describe('EntityDeletionService', () => {
             let completed = false;
             service.resume(examTarget, destroyRef).subscribe({ complete: () => (completed = true) });
 
-            httpMock.expectOne('api/exam/courses/1/exams/3/deletion-progress').flush(progress(EntityDeletionStatus.FAILED, { entityType: EntityDeletionType.EXAM, entityId: 3 }));
+            httpMock.expectOne('/api/exam/courses/1/exams/3/deletion-progress').flush(progress(EntityDeletionStatus.FAILED, { entityType: EntityDeletionType.EXAM, entityId: 3 }));
 
             expect(dialogOpen).not.toHaveBeenCalled();
             expect(completed).toBe(true);
@@ -834,7 +835,7 @@ describe('EntityDeletionService', () => {
             let completed = false;
             service.resume(exerciseTarget, destroyRef).subscribe({ complete: () => (completed = true) });
 
-            httpMock.expectOne('api/exercise/exercises/7/deletion-progress').flush(null, { status: 500, statusText: 'Server Error' });
+            httpMock.expectOne('/api/exercise/exercises/7/deletion-progress').flush(null, { status: 500, statusText: 'Server Error' });
 
             expect(dialogOpen).not.toHaveBeenCalled();
             expect(completed).toBe(true);
@@ -842,7 +843,7 @@ describe('EntityDeletionService', () => {
     });
 
     describe('resumeInExam', () => {
-        const statusUrl = 'api/exam/courses/1/exams/3/deletion-progress';
+        const statusUrl = '/api/exam/courses/1/exams/3/deletion-progress';
         const titleOf = vi.fn((entityType: EntityDeletionType, entityId: number) => (entityType === EntityDeletionType.EXAM ? 'Final' : `Group ${entityId}`));
 
         beforeEach(() => titleOf.mockClear());

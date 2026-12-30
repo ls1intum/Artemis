@@ -4,6 +4,7 @@ import { captureException } from 'app/core/error-reporting/capture-exception';
 import { Exercise } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { EMPTY, Observable, ReplaySubject, Subject, Subscription, map } from 'rxjs';
 import { ExamApi } from 'app/openapi/api/exam-api';
+import { ExerciseApi } from 'app/openapi/api/exercise-api';
 import { LectureApi } from 'app/openapi/api/lecture-api';
 import { TutorialGroupApi } from 'app/openapi/api/tutorial-group-api';
 import { AccountService } from 'app/core/auth/account.service';
@@ -30,6 +31,7 @@ export class EntityTitleService implements OnDestroy {
     private readonly tutorialGroupApi = inject(TutorialGroupApi);
     private readonly lectureApi = inject(LectureApi);
     private readonly examApi = inject(ExamApi);
+    private readonly exerciseApi = inject(ExerciseApi);
     private readonly accountService = inject(AccountService);
 
     private readonly titleSubjects = new Map<string, { subject: Subject<string>; revision: number; timeout?: ReturnType<typeof setTimeout> }>();
@@ -164,6 +166,8 @@ export class EntityTitleService implements OnDestroy {
                 return this.lectureApi.getLectureTitle(id);
             case EntityType.EXAM:
                 return this.examApi.getExamTitle(id);
+            case EntityType.EXERCISE:
+                return this.exerciseApi.getExerciseTitle(id);
             default:
                 return this.http.get(`${resourceUrl}/${id}/title`, { observe: 'response', responseType: 'text' }).pipe(map((response: HttpResponse<string>) => response.body));
         }
@@ -177,9 +181,6 @@ export class EntityTitleService implements OnDestroy {
         switch (type) {
             case EntityType.COURSE:
                 resourceUrl += 'course/courses';
-                break;
-            case EntityType.EXERCISE:
-                resourceUrl += 'exercise/exercises';
                 break;
             case EntityType.COMPETENCY:
                 resourceUrl += 'atlas/competencies';
