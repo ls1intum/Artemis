@@ -109,6 +109,9 @@ public final class Constants {
     // Keep in sync with MAX_RUBRIC_CRITERIA in presentation-rubric.util.ts.
     public static final int MAX_RUBRIC_CRITERIA = 20;
 
+    // Hides the presentations tab and the results from students until instructors can control when results are released.
+    public static final boolean PRESENTATION_STUDENT_VIEW_ENABLED = false;
+
     public static final String FILE_ENDING_REGEX = "^[a-zA-Z0-9]{1,5}";
 
     public static final Pattern FILE_ENDING_PATTERN = Pattern.compile(FILE_ENDING_REGEX);

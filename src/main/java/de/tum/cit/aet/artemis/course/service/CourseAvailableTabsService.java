@@ -1,5 +1,6 @@
 package de.tum.cit.aet.artemis.course.service;
 
+import static de.tum.cit.aet.artemis.core.config.Constants.PRESENTATION_STUDENT_VIEW_ENABLED;
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 
 import java.time.ZonedDateTime;
@@ -107,7 +108,8 @@ public class CourseAvailableTabsService {
         boolean faq = content.acceptedFaqs();
         boolean smartQuizzes = content.studentPracticeEnabled() && courseCompetencyApi.isPresent() && moduleFeatureService.isHyperionEnabled()
                 && featureToggleService.isFeatureEnabled(Feature.SmartQuizzes);
-        boolean presentations = content.presentationAssessmentsEnabled() && featureToggleService.isFeatureEnabled(Feature.PresentationAssessments);
+        boolean presentations = PRESENTATION_STUDENT_VIEW_ENABLED && content.presentationAssessmentsEnabled()
+                && featureToggleService.isFeatureEnabled(Feature.PresentationAssessments);
 
         boolean exams = examRepositoryApi.isPresent() && content.visibleExams();
 

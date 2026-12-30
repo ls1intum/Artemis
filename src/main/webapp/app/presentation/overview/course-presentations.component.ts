@@ -68,7 +68,7 @@ export class CoursePresentationsComponent {
         return {
             id: presentation.instanceId!,
             title: presentation.presentationAssessment?.title ?? '',
-            subtitleLeft: presentation.presentationDate ? dayjs(presentation.presentationDate).format('MMM DD, YYYY HH:mm') : undefined,
+            subtitleLeft: presentation.presentationDate ? dayjs(presentation.presentationDate).format('MMM DD, YYYY') : undefined,
             subtitleRight: presentationResultText(presentation, (key) => this.translateService.instant(key)),
             size: 'M',
         };

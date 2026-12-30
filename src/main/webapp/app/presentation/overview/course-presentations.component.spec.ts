@@ -52,7 +52,7 @@ describe('CoursePresentationsComponent', () => {
 
         expect(getPresentationsForStudent).toHaveBeenCalledExactlyOnceWith(5);
         const [card] = fixture.componentInstance.sidebarData()!.ungroupedData!;
-        expect(card).toMatchObject({ id: 3, title: 'Requirements Pitch', subtitleLeft: dayjs(presentation.presentationDate).format('MMM DD, YYYY HH:mm'), size: 'M' });
+        expect(card).toMatchObject({ id: 3, title: 'Requirements Pitch', subtitleLeft: dayjs(presentation.presentationDate).format('MMM DD, YYYY'), size: 'M' });
         expect(card.subtitleRight).toContain('72.5 / 100');
         expect(placeholderText(fixture)).toContain('artemisApp.presentationAssessment.studentView.selectPresentation');
     });
