@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.http.HttpStatus.OK;
 
 import java.time.ZonedDateTime;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 
@@ -18,6 +19,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.security.test.context.support.WithMockUser;
+
+import tools.jackson.databind.JsonNode;
 
 import de.tum.cit.aet.artemis.exercise.domain.ExerciseType;
 import de.tum.cit.aet.artemis.exercise.domain.ExerciseVersion;
@@ -194,5 +197,26 @@ class QuizExerciseVersionIntegrationTest extends AbstractQuizExerciseIntegration
         var snapshot = exerciseVersionUtilService.verifyExerciseVersionCreated(quiz.getId(), TEST_PREFIX + "instructor1", ExerciseType.QUIZ).getExerciseSnapshot();
         assertThat(snapshot.title()).isEqualTo(quiz.getTitle());
         assertThat(snapshot.categories()).isEqualTo(quiz.getCategories());
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testGetExerciseSnapshot_returnsEveryQuestionWithItsSolution() throws Exception {
+        QuizExercise quizExercise = quizExerciseUtilService.createEnrolledQuiz(TEST_PREFIX, ZonedDateTime.now().plusHours(5), null, QuizMode.SYNCHRONIZED);
+        quizExerciseTestRepository.save(quizExercise);
+        exerciseVersionService.createExerciseVersion(quizExercise);
+        ExerciseVersion version = exerciseVersionUtilService.verifyExerciseVersionCreated(quizExercise.getId(), TEST_PREFIX + "instructor1", ExerciseType.QUIZ);
+
+        // Reads plain JSON: the records would also accept an answer whose keys differ from the ones that the specification names.
+        JsonNode snapshot = request.get("/api/exercise/exercises/" + quizExercise.getId() + "/versions/" + version.getId(), OK, JsonNode.class);
+
+        List<JsonNode> questions = new ArrayList<>();
+        snapshot.at("/quizData/quizQuestions").forEach(questions::add);
+        assertThat(questions).hasSize(3);
+        assertThat(questions).anySatisfy(question -> assertThat(question.at("/multipleChoiceQuestionWithSolutionDTO/answerOptions/0/isCorrect").isBoolean()).isTrue());
+        assertThat(questions)
+                .anySatisfy(question -> assertThat(question.path("dragAndDropQuestionWithSolutionDTO").propertyNames()).contains("dropLocations", "dragItems", "correctMappings"));
+        assertThat(questions)
+                .anySatisfy(question -> assertThat(question.path("shortAnswerQuestionWithMappingDTO").propertyNames()).contains("spots", "solutions", "correctMappings"));
     }
 }
