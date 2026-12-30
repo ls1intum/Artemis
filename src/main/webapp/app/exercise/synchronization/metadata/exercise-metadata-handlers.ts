@@ -1,9 +1,8 @@
 import dayjs from 'dayjs/esm';
 
 import { CompetencyExerciseLink } from 'app/atlas/shared/entities/competency.model';
-import { Exercise, ExerciseType, PlagiarismDetectionConfig } from 'app/exercise/shared/entities/exercise/exercise.model';
+import { Exercise, ExerciseType } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { ExerciseCategory } from 'app/exercise/shared/entities/exercise/exercise-category.model';
-import { TeamAssignmentConfig } from 'app/exercise/shared/entities/team/team-assignment-config.model';
 import { GradingCriterion } from 'app/exercise/structured-grading-criterion/grading-criterion.model';
 import { AuxiliaryRepository } from 'app/programming/shared/entities/programming-exercise-auxiliary-repository-model';
 import { ProgrammingExercise } from 'app/programming/shared/entities/programming-exercise.model';
@@ -21,18 +20,19 @@ import { toAuxiliaryRepositories, toBuildConfig } from 'app/exercise/synchroniza
 
 /**
  * Defines how a specific exercise field is read, compared, and applied.
+ * `V` is the value of the exercise, `I` the incoming value of the snapshot.
  */
-export interface ExerciseMetadataFieldHandler<T extends Exercise, V = unknown> {
+export interface ExerciseMetadataFieldHandler<T extends Exercise, V = unknown, I = V> {
     key: string;
     labelKey: string;
     // Method syntax (not `prop: (…) => V`) is intentional: it makes the members bivariant, so a concrete
     // `…FieldHandler<Exercise, string | undefined>` remains assignable to the erased `…FieldHandler<Exercise, unknown>`
-    // element type of the handler arrays. Each value round-trips through its own handler (getters ↔ applyValue),
-    // so the variance is safe by construction. Without this, strictFunctionTypes rejects `applyValue`'s `V` parameter.
+    // element type of the handler arrays. Each value round-trips through its own handler (getIncomingValue ↔ applyValue),
+    // so the variance is safe by construction. Without this, strictFunctionTypes rejects `applyValue`'s `I` parameter.
     getCurrentValue(exercise: T): V;
     getBaselineValue(exercise: T): V;
-    getIncomingValue(snapshot: ExerciseSnapshot): V;
-    applyValue(exercise: T, value: V): void;
+    getIncomingValue(snapshot: ExerciseSnapshot): I;
+    applyValue(exercise: T, value: I): void;
 }
 
 type ExerciseResolver = () => Exercise;
@@ -85,13 +85,13 @@ const applyAuxiliaryRepositories = (exercise: ProgrammingExercise, value: unknow
 /**
  * Creates a handler for a field that the snapshot types differently from the exercise, so the incoming value has its own reader.
  */
-const convertingHandler = <V>(
+const convertingHandler = <V, I>(
     key: keyof ExerciseSnapshot,
     labelKey: string,
     getter: (exercise: Exercise) => V,
-    getIncomingValue: (snapshot: ExerciseSnapshot) => V,
-    setter: (exercise: Exercise, value: V) => void,
-): ExerciseMetadataFieldHandler<Exercise, V> => {
+    getIncomingValue: (snapshot: ExerciseSnapshot) => I,
+    setter: (exercise: Exercise, value: I) => void,
+): ExerciseMetadataFieldHandler<Exercise, V, I> => {
     return {
         key,
         labelKey,
@@ -259,7 +259,7 @@ export const createBaseHandlers = (resolveExercise?: ExerciseResolver): Exercise
             getIncomingValue: (snapshot) => normalizeCategories(snapshot.categories),
             applyValue: (exercise, value) => applyCategories(exercise, value),
         },
-        convertingHandler<TeamAssignmentConfig | undefined>(
+        convertingHandler(
             'teamAssignmentConfig',
             'artemisApp.exercise.teamAssignmentConfig.teamSize',
             (exercise) => exercise.teamAssignmentConfig,
@@ -286,7 +286,7 @@ export const createBaseHandlers = (resolveExercise?: ExerciseResolver): Exercise
             getIncomingValue: (snapshot) => toGradingCriteria(snapshot.gradingCriteria),
             applyValue: (exercise, value) => applyGradingCriteria(exercise, value),
         },
-        convertingHandler<PlagiarismDetectionConfig | undefined>(
+        convertingHandler(
             'plagiarismDetectionConfig',
             'artemisApp.plagiarism.plagiarismDetection',
             (exercise) => exercise.plagiarismDetectionConfig,

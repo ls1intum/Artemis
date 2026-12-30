@@ -8,8 +8,9 @@ import { parseJson } from 'app/foundation/util/json.util';
 import { CompetencyExerciseLinkSnapshot } from 'app/openapi/model/competency-exercise-link-snapshot';
 import { GradingCriterion as GradingCriterionResponse } from 'app/openapi/model/grading-criterion';
 import { GradingInstruction as GradingInstructionResponse } from 'app/openapi/model/grading-instruction';
+import { TeamAssignmentConfigSnapshot } from 'app/openapi/model/team-assignment-config-snapshot';
 
-export const toTeamAssignmentConfig = (snapshot?: Pick<TeamAssignmentConfig, 'id' | 'minTeamSize' | 'maxTeamSize'>): TeamAssignmentConfig | undefined => {
+export const toTeamAssignmentConfig = (snapshot?: TeamAssignmentConfigSnapshot): TeamAssignmentConfig | undefined => {
     if (!snapshot) {
         return undefined;
     }

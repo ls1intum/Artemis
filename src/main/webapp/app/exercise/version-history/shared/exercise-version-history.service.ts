@@ -4,7 +4,6 @@ import { ParseLinks } from 'app/admin/system-notification-management/parse-links
 import { ExerciseVersionApi } from 'app/openapi/api/exercise-version-api';
 import { ExerciseVersionMetadata as ExerciseVersionMetadataResponse } from 'app/openapi/model/exercise-version-metadata';
 import { convertDateStringFromServer } from 'app/foundation/util/date.utils';
-import dayjs from 'dayjs/esm';
 import { Observable, map } from 'rxjs';
 import { ExerciseVersionMetadata, ExerciseVersionPage } from 'app/exercise/version-history/shared/exercise-version-history.model';
 
@@ -45,7 +44,7 @@ export class ExerciseVersionHistoryService {
         return {
             id: item.id,
             author: item.author,
-            createdDate: item.createdDate ? (convertDateStringFromServer(item.createdDate) ?? dayjs(item.createdDate)) : undefined,
+            createdDate: convertDateStringFromServer(item.createdDate),
         };
     }
 
