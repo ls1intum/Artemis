@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { type Mock, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { Subject, asyncScheduler, of } from 'rxjs';
 import { observeOn } from 'rxjs/operators';
@@ -6,6 +6,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { ActivatedRoute, ActivatedRouteSnapshot, Router } from '@angular/router';
 import { TranslateService } from '@ngx-translate/core';
 import { QuizExerciseService } from 'app/quiz/manage/service/quiz-exercise.service';
+import { QuizExerciseEvaluationApi } from 'app/openapi/api/quiz-exercise-evaluation-api';
 import { QuizExercise } from 'app/quiz/shared/entities/quiz-exercise.model';
 import { MockTranslateService } from 'src/test/javascript/spec/helpers/mocks/service/mock-translate.service';
 import { Course } from 'app/course/shared/entities/course.model';
@@ -26,6 +27,7 @@ import { ReEvaluateDragAndDropQuestionComponent } from 'app/quiz/manage/re-evalu
 import { ReEvaluateMultipleChoiceQuestionComponent } from 'app/quiz/manage/re-evaluate/multiple-choice-question/re-evaluate-multiple-choice-question.component';
 import { AccountService } from 'app/core/auth/account.service';
 import { MockAccountService } from 'src/test/javascript/spec/helpers/mocks/service/mock-account.service';
+import { ExerciseCategory } from 'app/exercise/shared/entities/exercise/exercise-category.model';
 import { MAX_QUIZ_QUESTION_EXPLANATION_LENGTH_THRESHOLD } from 'app/foundation/constants/input.constants';
 
 describe('QuizExercise Re-evaluate Component', () => {
@@ -377,10 +379,104 @@ describe('QuizExercise Re-evaluate Component', () => {
         expect(comp.pendingChanges()).toBe(true);
         comp.save();
         await Promise.resolve();
-        expect(open).toHaveBeenCalledWith(expect.anything(), comp.quizExercise(), new Map([['diagram.png', file]]));
+        expect(open).toHaveBeenCalledWith(expect.anything(), comp.quizExercise(), new Map([['diagram.png', file]]), false);
         close.next(confirmed);
         expect(comp.pendingChanges()).toBe(!confirmed);
         expect(comp.savedEntity.title).toBe(confirmed ? 'Changed title' : 'Fresh quiz');
         expect(comp.quizIsValid()).toBe(comp.isValidQuiz());
+    });
+
+    it.each([false, true])('leaves the page when the dialog is dismissed only if the changes were saved=%s', async (saved) => {
+        comp.ngOnInit();
+        vi.advanceTimersByTime(0);
+        const close = new Subject<undefined>();
+        const dialog = Object.assign(new TumAetUiDialogRef(vi.fn(), vi.fn()), { onClose: close, componentInstance: { successful: () => saved } });
+        vi.spyOn(comp.popupService, 'open').mockResolvedValue(dialog);
+        const back = vi.spyOn(comp, 'back').mockImplementation(() => {});
+        comp.quizState.patch('title', `Title changed, saved=${saved}`);
+        expect(comp.pendingChanges()).toBe(true);
+
+        comp.save();
+        await Promise.resolve();
+        close.next(undefined);
+        vi.advanceTimersByTime(0);
+
+        expect(comp.pendingChanges()).toBe(!saved);
+        expect(back).toHaveBeenCalledTimes(saved ? 1 : 0);
+    });
+
+    describe('Category changes', () => {
+        const initWithCategories = () => {
+            const quiz = new QuizExercise(course, undefined);
+            quiz.id = 456;
+            quiz.title = 'Quiz with categories';
+            quiz.duration = 60;
+            quiz.quizQuestions = [createValidMCQuestion().question];
+            quiz.categories = [new ExerciseCategory('easy', '#00ff00'), new ExerciseCategory('week 1', '#0000ff')];
+            quizServiceFindStub.mockReturnValue(of(quiz).pipe(observeOn(asyncScheduler)));
+            comp.ngOnInit();
+            vi.advanceTimersByTime(0);
+        };
+
+        const spyOnSave = () => vi.spyOn(TestBed.inject(QuizExerciseEvaluationApi), 'reEvaluateQuizExercise') as unknown as Mock;
+
+        it('saves only changed categories without a confirmation', () => {
+            initWithCategories();
+            const save = spyOnSave().mockReturnValue(of(undefined));
+            const open = vi.spyOn(comp.popupService, 'open');
+            const newCategories = [new ExerciseCategory('hard', '#ff0000')];
+
+            comp.updateCategories(newCategories);
+            expect(comp.onlyCategoriesChanged()).toBe(true);
+            comp.save();
+
+            expect(save).toHaveBeenCalledExactlyOnceWith(456, { categories: [JSON.stringify(newCategories[0])] });
+            expect(open).not.toHaveBeenCalled();
+            expect(comp.pendingChanges()).toBe(false);
+            expect(comp.isSaving()).toBe(false);
+        });
+
+        it('does not count categories in another order as a change', () => {
+            initWithCategories();
+            comp.updateCategories([...comp.quizExercise().categories!].reverse());
+
+            expect(comp.categoriesChanged()).toBe(false);
+            expect(comp.onlyCategoriesChanged()).toBe(false);
+            expect(comp.pendingChanges()).toBe(false);
+        });
+
+        it('warns before leaving with unsaved categories until they are saved', () => {
+            initWithCategories();
+            spyOnSave().mockReturnValue(of(undefined));
+            const reload = () => {
+                const event = new Event('beforeunload', { cancelable: true });
+                window.dispatchEvent(event);
+                return event;
+            };
+            expect(comp.canDeactivate()).toBe(true);
+
+            comp.updateCategories([new ExerciseCategory('hard', '#ff0000')]);
+            expect(comp.canDeactivate()).toBe(false);
+            expect(reload().defaultPrevented).toBe(true);
+
+            comp.save();
+            expect(comp.canDeactivate()).toBe(true);
+            expect(reload().defaultPrevented).toBe(false);
+        });
+
+        it('sends changed categories with a re-evaluation when other parts changed as well', async () => {
+            initWithCategories();
+            const save = spyOnSave();
+            const open = vi.spyOn(comp.popupService, 'open').mockResolvedValue(undefined);
+
+            comp.updateCategories([new ExerciseCategory('hard', '#ff0000')]);
+            comp.quizState.patch('title', 'Changed title');
+            expect(comp.onlyCategoriesChanged()).toBe(false);
+            comp.save();
+            await Promise.resolve();
+
+            expect(save).not.toHaveBeenCalled();
+            expect(open).toHaveBeenCalledWith(expect.anything(), comp.quizExercise(), new Map(), true);
+        });
     });
 });

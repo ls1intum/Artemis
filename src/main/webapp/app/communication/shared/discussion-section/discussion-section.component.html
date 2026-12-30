@@ -103,7 +103,7 @@
                                                     role="button"
                                                     tabindex="0"
                                                     [attr.aria-label]="
-                                                        (currentSortDirection() === SortDirection.ASCENDING
+                                                        (currentSortDirection() === SortingOrder.Ascending
                                                             ? 'artemisApp.communication.overview.sortAscending'
                                                             : 'artemisApp.communication.overview.sortDescending'
                                                         ) | artemisTranslate
@@ -113,9 +113,9 @@
                                                     (keyup.space)="$event.target === $event.currentTarget ? keyboardAction106.click() : undefined"
                                                 >
                                                     <fa-icon
-                                                        [icon]="currentSortDirection() === SortDirection.ASCENDING ? faLongArrowAltUp : faLongArrowAltDown"
+                                                        [icon]="currentSortDirection() === SortingOrder.Ascending ? faLongArrowAltUp : faLongArrowAltDown"
                                                         [tumAetUiTooltip]="
-                                                            currentSortDirection() === SortDirection.ASCENDING
+                                                            currentSortDirection() === SortingOrder.Ascending
                                                                 ? ('artemisApp.communication.overview.sortAscending' | artemisTranslate)
                                                                 : ('artemisApp.communication.overview.sortDescending' | artemisTranslate)
                                                         "

@@ -1,5 +1,6 @@
 package de.tum.cit.aet.artemis.communication;
 
+import static org.hamcrest.Matchers.hasEntry;
 import static org.hamcrest.Matchers.hasSize;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 
@@ -15,13 +16,16 @@ import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers;
 
 import de.tum.cit.aet.artemis.account.domain.User;
+import de.tum.cit.aet.artemis.communication.domain.AnswerPost;
 import de.tum.cit.aet.artemis.communication.domain.Post;
 import de.tum.cit.aet.artemis.communication.domain.PostingType;
 import de.tum.cit.aet.artemis.communication.domain.SavedPost;
 import de.tum.cit.aet.artemis.communication.domain.SavedPostStatus;
 import de.tum.cit.aet.artemis.communication.domain.conversation.Conversation;
+import de.tum.cit.aet.artemis.communication.repository.AnswerPostRepository;
 import de.tum.cit.aet.artemis.communication.test_repository.SavedPostTestRepository;
 import de.tum.cit.aet.artemis.communication.util.ConversationFactory;
+import de.tum.cit.aet.artemis.communication.util.ConversationUtilService;
 
 class SavedPostResourceIntegrationTest extends AbstractConversationTest {
 
@@ -29,6 +33,12 @@ class SavedPostResourceIntegrationTest extends AbstractConversationTest {
 
     @Autowired
     private SavedPostTestRepository savedPostRepository;
+
+    @Autowired
+    private AnswerPostRepository answerPostRepository;
+
+    @Autowired
+    private ConversationUtilService conversationUtilService;
 
     private User testUser;
 
@@ -56,6 +66,27 @@ class SavedPostResourceIntegrationTest extends AbstractConversationTest {
         request.performMvcRequest(MockMvcRequestBuilders
                 .get("/api/communication/saved-posts?courseId=" + exampleCourseId + "&status=" + SavedPostStatus.IN_PROGRESS.toString().toLowerCase(Locale.ROOT)))
                 .andExpect(MockMvcResultMatchers.status().isOk()).andExpect(jsonPath("$", hasSize(1))).andExpect(jsonPath("$[0].id").value(testPost.getId()));
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void shouldNameTheMessageOfASavedAnswerAndSendAMissingTitleAsNull() throws Exception {
+        Conversation groupChatWithoutName = conversationUtilService.createGroupChat(exampleCourse, testUser);
+        Post message = ConversationFactory.createBasicPost(2, testUser);
+        message.setConversation(groupChatWithoutName);
+        message = conversationMessageRepository.save(message);
+        AnswerPost answer = new AnswerPost();
+        answer.setPost(message);
+        answer.setAuthor(testUser);
+        answer.setContent("answer");
+        answer = answerPostRepository.save(answer);
+        savedPostRepository.save(ConversationFactory.generateSavedPost(testUser, answer, PostingType.ANSWER, SavedPostStatus.ARCHIVED));
+
+        request.performMvcRequest(MockMvcRequestBuilders.get("/api/communication/saved-posts?courseId=" + exampleCourseId + "&status=archived"))
+                .andExpect(MockMvcResultMatchers.status().isOk()).andExpect(jsonPath("$", hasSize(1))).andExpect(jsonPath("$[0].id").value(answer.getId()))
+                .andExpect(jsonPath("$[0].postingType").value("ANSWER")).andExpect(jsonPath("$[0].referencePostId").value(message.getId()))
+                .andExpect(jsonPath("$[0].isSaved").value(true)).andExpect(jsonPath("$[0].conversation", hasEntry("title", null)))
+                .andExpect(jsonPath("$[0].conversation.type").value("DIRECT"));
     }
 
     @Test

@@ -397,8 +397,8 @@ public class ProgrammingExerciseParticipationResource {
             }
         }
 
-        return ResponseEntity.ok(new SubmissionDTO(build.id(), build.submitted(), build.type(), build.exampleSubmission(), build.submissionDate(), build.commitHash(),
-                build.buildFailed(), null, "programming", isSubmissionProcessing, buildStartDate, estimatedCompletionDate));
+        return ResponseEntity.ok(new SubmissionDTO(build.id(), build.submitted(), build.type(), build.submissionDate(), build.commitHash(), build.buildFailed(), null,
+                "programming", isSubmissionProcessing, buildStartDate, estimatedCompletionDate));
     }
 
     /**
@@ -529,7 +529,7 @@ public class ProgrammingExerciseParticipationResource {
             Integer total = filter ? Integer.valueOf((int) Math.min(tests.total(), SIZE_OF_UNSIGNED_TINYINT)) : row.testCaseCount();
             Integer passed = filter ? Integer.valueOf((int) Math.min(tests.passed(), SIZE_OF_UNSIGNED_TINYINT)) : row.passedTestCaseCount();
             var badge = new ResultResponseDTO(row.resultId(), row.completionDate(), row.successful(), row.score(), row.rated(), null, null, null, row.assessmentType(), null, null,
-                    null, total, passed, row.codeIssueCount());
+                    total, passed, row.codeIssueCount());
             submissions.add(new ProgrammingSubmissionWithResultsDTO(row.submissionId(), ProgrammingSubmissionWithResultsDTO.SUBMISSION_EXERCISE_TYPE, row.submissionType(),
                     row.submitted(), row.submissionDate(), row.commitHash(), row.buildFailed(), List.of(badge)));
         }

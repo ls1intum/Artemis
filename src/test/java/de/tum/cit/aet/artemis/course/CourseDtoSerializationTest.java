@@ -281,7 +281,7 @@ class CourseDtoSerializationTest {
         submission.setText("Private sensitive student text that must not leak");
         submission.setParticipation(participation);
 
-        LockedCourseSubmissionDTO dto = LockedCourseSubmissionDTO.of(submission);
+        LockedCourseSubmissionDTO dto = LockedCourseSubmissionDTO.of(submission, Map.of(participation.getId(), 2));
         JsonNode json = objectMapper.valueToTree(dto);
 
         assertThat(json.has("id")).isTrue();
@@ -289,6 +289,7 @@ class CourseDtoSerializationTest {
         assertThat(json.has("participation")).isTrue();
         assertThat(json.has("text")).isFalse();
         assertThat(json.get("participation").has("exercise")).isTrue();
+        assertThat(json.get("participation").get("submissionCount").asInt()).isEqualTo(2);
         assertThat(json.get("participation").get("exercise").has("course")).isFalse();
     }
 

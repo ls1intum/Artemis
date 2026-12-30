@@ -10,11 +10,12 @@ import { faLock } from '@fortawesome/free-solid-svg-icons/faLock';
 import { faSquareCheck } from '@fortawesome/free-solid-svg-icons/faSquareCheck';
 import { TranslateService } from '@ngx-translate/core';
 import { ConversationService } from 'app/communication/conversations/service/conversation.service';
-import { ChannelSubType, getAsChannelDTO } from 'app/communication/shared/entities/conversation/channel.model';
+import { getAsChannelDTO } from 'app/communication/shared/entities/conversation/channel.model';
+import { ChannelSubType } from 'app/openapi/model/channel-sub-type';
 import { ConversationDTO, ConversationType } from 'app/communication/shared/entities/conversation/conversation.model';
 import { isGroupChatDTO } from 'app/communication/shared/entities/conversation/group-chat.model';
 import { isOneToOneChatDTO } from 'app/communication/shared/entities/conversation/one-to-one-chat.model';
-import { SavedPostStatus } from 'app/communication/shared/entities/posting.model';
+import { SavedPostStatus } from 'app/openapi/model/saved-post-status';
 import { Course } from 'app/course/shared/entities/course.model';
 import { CourseExerciseGroup, buildGroupsFromExercises } from 'app/exercise/shared/entities/exercise/course-exercise-group.model';
 import { Exam } from 'app/exam/shared/entities/exam.model';
@@ -247,11 +248,11 @@ export class CourseOverviewService {
 
     getCorrespondingChannelSubType(channelSubType: ChannelSubType | undefined): ChannelGroupCategory {
         const channelSubTypeMap: { [key in ChannelSubType]: ChannelGroupCategory } = {
-            [ChannelSubType.EXERCISE]: 'exerciseChannels',
-            [ChannelSubType.GENERAL]: 'generalChannels',
-            [ChannelSubType.LECTURE]: 'lectureChannels',
-            [ChannelSubType.EXAM]: 'examChannels',
-            [ChannelSubType.FEEDBACK_DISCUSSION]: 'feedbackDiscussion',
+            [ChannelSubType.Exercise]: 'exerciseChannels',
+            [ChannelSubType.General]: 'generalChannels',
+            [ChannelSubType.Lecture]: 'lectureChannels',
+            [ChannelSubType.Exam]: 'examChannels',
+            [ChannelSubType.FeedbackDiscussion]: 'feedbackDiscussion',
         };
         return channelSubType ? channelSubTypeMap[channelSubType] : 'generalChannels';
     }
@@ -358,21 +359,21 @@ export class CourseOverviewService {
             entityData: [
                 {
                     title: this.translate.instant('artemisApp.courseOverview.sidebar.progress'),
-                    id: SavedPostStatus.IN_PROGRESS.toString().toLowerCase(),
+                    id: SavedPostStatus.InProgress.toLowerCase(),
                     type: ConversationType.CHANNEL,
                     icon: faBarsProgress,
                     size: 'S',
                 },
                 {
                     title: this.translate.instant('artemisApp.courseOverview.sidebar.completed'),
-                    id: SavedPostStatus.COMPLETED.toString().toLowerCase(),
+                    id: SavedPostStatus.Completed.toLowerCase(),
                     type: ConversationType.CHANNEL,
                     icon: faSquareCheck,
                     size: 'S',
                 },
                 {
                     title: this.translate.instant('artemisApp.courseOverview.sidebar.archived'),
-                    id: SavedPostStatus.ARCHIVED.toString().toLowerCase(),
+                    id: SavedPostStatus.Archived.toLowerCase(),
                     type: ConversationType.CHANNEL,
                     icon: faBoxArchive,
                     size: 'S',

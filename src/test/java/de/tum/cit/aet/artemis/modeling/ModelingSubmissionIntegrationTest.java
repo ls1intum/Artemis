@@ -1894,7 +1894,7 @@ class ModelingSubmissionIntegrationTest extends AbstractSpringIntegrationLocalCI
     @ValueSource(booleans = { false, true })
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void byIdReadsRejectExample(boolean staffView) throws Exception {
-        var example = participationUtilService.addExampleSubmission(participationUtilService.generateExampleSubmission(validModel, classExercise, true));
+        var example = participationUtilService.addExampleSubmission(participationUtilService.generateExampleSubmission(validModel, classExercise));
         var submissionId = example.getSubmission().getId();
         request.get("/api/modeling/modeling-submissions/" + submissionId + (staffView ? "/for-assessment" : ""), HttpStatus.NOT_FOUND, ModelingSubmissionResponseDTO.class);
         var storedExample = exampleParticipationRepository.findByIdWithEagerResultAndFeedbackElseThrow(example.getId());

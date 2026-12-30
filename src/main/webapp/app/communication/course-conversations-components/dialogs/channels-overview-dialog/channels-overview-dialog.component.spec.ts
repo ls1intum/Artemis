@@ -4,7 +4,8 @@ import { MockAccountService } from 'test/helpers/mocks/service/mock-account.serv
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { initializeDialog } from 'test/helpers/dialog-test-helpers';
 import { Course } from 'app/course/shared/entities/course.model';
-import { ChannelDTO, ChannelSubType } from 'app/communication/shared/entities/conversation/channel.model';
+import { ChannelDTO } from 'app/communication/shared/entities/conversation/channel.model';
+import { ChannelSubType } from 'app/openapi/model/channel-sub-type';
 import { EMPTY, Subject, of } from 'rxjs';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { MockComponent, MockPipe, MockProvider } from 'ng-mocks';
@@ -13,7 +14,6 @@ import { generateExampleChannelDTO } from 'test/helpers/sample/conversationExamp
 import { ChannelService } from 'app/communication/conversations/service/channel.service';
 import { ConversationService } from 'app/communication/conversations/service/conversation.service';
 import { AlertService } from 'app/foundation/service/alert.service';
-import { HttpResponse } from '@angular/common/http';
 import { By } from '@angular/platform-browser';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
@@ -27,9 +27,9 @@ import { TumAetUiDialogConfig, TumAetUiDialogRef } from '@tumaet/ui-angular/dial
 
 const examples: ChannelDTO[] = [
     generateExampleChannelDTO({} as ChannelDTO),
-    generateExampleChannelDTO({ subType: ChannelSubType.EXERCISE } as ChannelDTO),
-    generateExampleChannelDTO({ subType: ChannelSubType.LECTURE } as ChannelDTO),
-    generateExampleChannelDTO({ subType: ChannelSubType.EXAM } as ChannelDTO),
+    generateExampleChannelDTO({ subType: ChannelSubType.Exercise } as ChannelDTO),
+    generateExampleChannelDTO({ subType: ChannelSubType.Lecture } as ChannelDTO),
+    generateExampleChannelDTO({ subType: ChannelSubType.Exam } as ChannelDTO),
 ];
 
 examples.forEach((exampleChannel) => {
@@ -37,7 +37,7 @@ examples.forEach((exampleChannel) => {
         let component: ChannelsOverviewDialogComponent;
         let fixture: ComponentFixture<ChannelsOverviewDialogComponent>;
         const course = { id: 1, isAtLeastInstructor: true } as Course;
-        const allowChannelCreation = exampleChannel.subType === ChannelSubType.GENERAL;
+        const allowChannelCreation = exampleChannel.subType === ChannelSubType.General;
         const createChannelFn = allowChannelCreation ? vi.fn() : undefined;
         const canCreateChannel = vi.fn();
         let channelItems: ChannelItemComponent[];
@@ -57,8 +57,8 @@ examples.forEach((exampleChannel) => {
                 declarations: [LoadingIndicatorContainerStubComponent],
                 providers: [
                     MockProvider(ChannelService, {
-                        getChannelsOfCourseForStaff: vi.fn(() => of(new HttpResponse({ body: [] }))),
-                        getChannelsOfCourseForInstructor: vi.fn(() => of(new HttpResponse({ body: [] }))),
+                        getChannelsOfCourseForStaff: vi.fn(() => of([])),
+                        getChannelsOfCourseForInstructor: vi.fn(() => of([])),
                     }),
                     { provide: AccountService, useClass: MockAccountService },
                     MockProvider(ConversationService),
@@ -74,9 +74,9 @@ examples.forEach((exampleChannel) => {
             const account = TestBed.inject(AccountService);
             vi.spyOn(account, 'isAtLeastInstructorInCourse').mockReturnValue(role === 'instructor');
             vi.spyOn(account, 'isAtLeastTutorInCourse').mockReturnValue(role !== 'student');
-            const student = vi.spyOn(channelService, 'getChannelsOfCourse').mockReturnValue(of(new HttpResponse({ body: [] })));
-            const staff = vi.spyOn(channelService, 'getChannelsOfCourseForStaff').mockReturnValue(of(new HttpResponse({ body: [] })));
-            const instructor = vi.spyOn(channelService, 'getChannelsOfCourseForInstructor').mockReturnValue(of(new HttpResponse({ body: [] })));
+            const student = vi.spyOn(channelService, 'getChannelsOfCourse').mockReturnValue(of([]));
+            const staff = vi.spyOn(channelService, 'getChannelsOfCourseForStaff').mockReturnValue(of([]));
+            const instructor = vi.spyOn(channelService, 'getChannelsOfCourseForInstructor').mockReturnValue(of([]));
             vi.clearAllMocks();
             component.course.set(course);
             component.loadChannelsOfCourse();
@@ -105,17 +105,10 @@ examples.forEach((exampleChannel) => {
             channelOne = generateExampleChannelDTO({ id: 1, name: 'one', subType: exampleChannel.subType } as ChannelDTO);
             channelTwo = generateExampleChannelDTO({ id: 2, name: 'two', subType: exampleChannel.subType } as ChannelDTO);
             channelService = TestBed.inject(ChannelService);
-            getChannelsOfCourseSpy = vi.spyOn(channelService, 'getChannelsOfCourseForInstructor').mockReturnValue(
-                of(
-                    new HttpResponse({
-                        body: [channelOne, channelTwo, ...examples],
-                        status: 200,
-                    }),
-                ),
-            );
+            getChannelsOfCourseSpy = vi.spyOn(channelService, 'getChannelsOfCourseForInstructor').mockReturnValue(of([channelOne, channelTwo, ...examples]));
 
-            registerUsersToChannelSpy = vi.spyOn(channelService, 'registerUsersToChannel').mockReturnValue(of(new HttpResponse({ status: 200 }) as HttpResponse<void>));
-            deregisterUsersFromChannelSpy = vi.spyOn(channelService, 'deregisterUsersFromChannel').mockReturnValue(of(new HttpResponse({ status: 200 }) as HttpResponse<void>));
+            registerUsersToChannelSpy = vi.spyOn(channelService, 'registerUsersToChannel').mockReturnValue(of(undefined));
+            deregisterUsersFromChannelSpy = vi.spyOn(channelService, 'deregisterUsersFromChannel').mockReturnValue(of(undefined));
             closeSpy = vi.spyOn(component.dialogRef!, 'close');
             createChannelFnSpy = createChannelFn?.mockReturnValue(EMPTY);
 

@@ -32,7 +32,6 @@ import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation
 import de.tum.cit.aet.artemis.quiz.domain.QuizExercise;
 import de.tum.cit.aet.artemis.quiz.domain.QuizMode;
 import de.tum.cit.aet.artemis.quiz.domain.QuizSubmission;
-import de.tum.cit.aet.artemis.quiz.dto.exercise.QuizExerciseReEvaluateDTO;
 import de.tum.cit.aet.artemis.quiz.dto.participation.StudentQuizParticipationDTO;
 import de.tum.cit.aet.artemis.quiz.dto.submission.QuizSubmissionBeforeEvaluationDTO;
 import de.tum.cit.aet.artemis.quiz.util.QuizExerciseFactory;
@@ -126,7 +125,7 @@ class LtiQuizIntegrationTest extends AbstractLtiIntegrationTest {
         verifyNoInteractions(lti13Service);
         assertThat(participation.getId()).isNotNull();
         long participationId = participation.getId();
-        quizExercise = quizExerciseService.reEvaluate(QuizExerciseReEvaluateDTO.of(quizExercise), quizExercise, List.of());
+        quizExercise = quizExerciseService.reEvaluate(QuizExerciseFactory.generateReEvaluationWithSameScoring(quizExercise), quizExercise, List.of());
 
         List<Result> reEvaluatedResults = resultRepository.findByExerciseIdOrderByCompletionDateAsc(quizExercise.getId());
         assertThat(reEvaluatedResults).hasSize(2).allSatisfy(result -> assertThat(result.getScore()).isEqualTo(11.1));
@@ -134,7 +133,7 @@ class LtiQuizIntegrationTest extends AbstractLtiIntegrationTest {
                 .untilAsserted(() -> verify(lti13Service, times(1)).onNewResult(argThat(actualParticipation -> actualParticipation.getId().equals(participationId))));
 
         clearInvocations(lti13Service);
-        quizExerciseService.reEvaluate(QuizExerciseReEvaluateDTO.of(quizExercise), quizExercise, List.of());
+        quizExerciseService.reEvaluate(QuizExerciseFactory.generateReEvaluationWithSameScoring(quizExercise), quizExercise, List.of());
         verifyNoInteractions(lti13Service);
     }
 

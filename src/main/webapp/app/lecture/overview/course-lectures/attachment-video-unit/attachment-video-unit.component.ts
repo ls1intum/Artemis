@@ -51,7 +51,7 @@ import { addPublicFilePrefix } from 'app/app.constants';
 import { SafeResourceUrlPipe } from 'app/foundation/pipes/safe-resource-url.pipe';
 import { FileService } from 'app/foundation/service/file.service';
 import { ScienceService } from 'app/foundation/science/science.service';
-import { ScienceEventType } from 'app/foundation/science/science.model';
+import { ScienceEventType } from 'app/openapi/model/science-event-type';
 import { TranscriptSegment } from 'app/lecture/shared/models/transcript-segment.model';
 import { Subscription } from 'rxjs';
 import { map } from 'rxjs/operators';
@@ -654,7 +654,7 @@ export class AttachmentVideoUnitComponent extends LectureUnitDirective<Attachmen
         const loadGeneration = ++this.loadGeneration;
 
         if (!isCollapsed) {
-            this.scienceService.logEvent(ScienceEventType.LECTURE__OPEN_UNIT, this.lectureUnit().id);
+            this.scienceService.logEvent(ScienceEventType.LectureOpenUnit, this.lectureUnit().id);
 
             // reset stale state
             this.transcriptSegments.set([]);
@@ -1109,7 +1109,7 @@ export class AttachmentVideoUnitComponent extends LectureUnitDirective<Attachmen
 
     /** Downloads student version if available, otherwise instructor version. */
     handleDownload() {
-        this.scienceService.logEvent(ScienceEventType.LECTURE__OPEN_UNIT, this.lectureUnit().id);
+        this.scienceService.logEvent(ScienceEventType.LectureOpenUnit, this.lectureUnit().id);
 
         const link = this.getAttachmentLink();
         const attachment = this.lectureUnit().attachment;
@@ -1141,7 +1141,7 @@ export class AttachmentVideoUnitComponent extends LectureUnitDirective<Attachmen
     }
 
     handleOriginalVersion() {
-        this.scienceService.logEvent(ScienceEventType.LECTURE__OPEN_UNIT, this.lectureUnit().id);
+        this.scienceService.logEvent(ScienceEventType.LectureOpenUnit, this.lectureUnit().id);
 
         const link = addPublicFilePrefix(this.lectureUnit().attachment!.link);
 

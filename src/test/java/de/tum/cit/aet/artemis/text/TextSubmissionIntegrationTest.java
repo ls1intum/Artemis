@@ -1144,7 +1144,7 @@ class TextSubmissionIntegrationTest extends AbstractSpringIntegrationIndependent
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void readingTextSubmissionOfExample_rejected() throws Exception {
-        var example = participationUtilService.addExampleSubmission(participationUtilService.generateExampleSubmission("Example text", finishedTextExercise, true));
+        var example = participationUtilService.addExampleSubmission(participationUtilService.generateExampleSubmission("Example text", finishedTextExercise));
         var submissionId = example.getSubmission().getId();
         request.get("/api/text/text-submissions/" + submissionId, HttpStatus.FORBIDDEN, TextSubmissionResponseDTO.class);
         request.get("/api/text/text-submissions/" + submissionId + "/for-staff", HttpStatus.NOT_FOUND, TextSubmissionResponseDTO.class);

@@ -4,6 +4,8 @@ import org.jspecify.annotations.Nullable;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 
+import io.swagger.v3.oas.annotations.media.Schema;
+
 /**
  * A single action executed by the Atlas orchestrator during a run. The orchestrator appends one
  * entry per successful tool call so the REST response (and ultimately the UI) can show the
@@ -18,9 +20,11 @@ import com.fasterxml.jackson.annotation.JsonInclude;
  * carries exactly one of them depending on whether an exercise or a lecture unit was (un)linked.
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
-public record AppliedActionDTO(ActionType type, Long competencyId, String competencyTitle, @Nullable Long exerciseId, @Nullable Long lectureUnitId, @Nullable Double weight,
-        String detail, String justification) {
+public record AppliedActionDTO(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) ActionType type, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Long competencyId,
+        String competencyTitle, @Nullable Long exerciseId, @Nullable Long lectureUnitId, @Nullable Double weight,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String detail, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String justification) {
 
+    @Schema(name = "AppliedActionType")
     public enum ActionType {
         CREATE, EDIT, ASSIGN, UNASSIGN, DELETE
     }
