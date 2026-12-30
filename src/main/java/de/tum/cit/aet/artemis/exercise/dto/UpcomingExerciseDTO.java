@@ -24,8 +24,8 @@ import io.swagger.v3.oas.annotations.media.Schema;
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
 public record UpcomingExerciseDTO(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) long id, @Schema(requiredMode = Schema.RequiredMode.REQUIRED, allowableValues = {
-        "programming", "modeling", "quiz", "text", "file-upload" }) String type, @Nullable String title, @Nullable ZonedDateTime releaseDate, @Nullable ZonedDateTime dueDate,
-        @Nullable UpcomingExerciseCourseDTO course){
+        "programming", "modeling", "quiz", "text", "file-upload" }) String type, @Nullable String title, @Nullable ZonedDateTime releaseDate,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) ZonedDateTime dueDate, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) UpcomingExerciseCourseDTO course){
 
     /**
      * The course of an upcoming exercise, reduced to what the table links to and renders.

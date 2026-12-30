@@ -506,7 +506,7 @@ public class ExerciseResource {
      * @param exerciseId exercise to delete
      * @return the ResponseEntity with status 200 (OK)
      */
-    @Operation(summary = "Reset an exercise", description = "Deletes all participations with their submissions and results, and the plagiarism results. The exercise itself stays.")
+    @Operation(summary = "Reset an exercise", description = "Deletes all student participations with their submissions and results, all tutor participations and the plagiarism results. The exercise itself stays. A quiz of a course is also released again at once, and its due date and its batches are removed.")
     @ApiResponse(responseCode = "200", description = "The response has no body.", content = @Content)
     @ApiResponse(responseCode = "403", description = "The caller is not an instructor in the course of the exercise.", content = @Content)
     @ApiResponse(responseCode = "404", description = "The exercise does not exist.", content = @Content)
