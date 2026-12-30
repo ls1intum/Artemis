@@ -50,6 +50,7 @@ const OTHER_ROOM: ExamRoom = {
     numberOfSeats: 1,
     // The server finds the default layout without regard to case
     layoutStrategies: [{ name: 'Default', type: 'FIXED_SELECTION', capacity: 1 }],
+    numberOfExams: 0,
 };
 
 const OVERVIEW: ExamRoomOverview = { newestUniqueExamRooms: [AUDIMAX, SMALL_ROOM, OTHER_ROOM], numberOfOutdatedAndUnusedVersions: 3 };
@@ -315,7 +316,7 @@ describe('ExamRoomsComponent', () => {
             expect(component.isChecking()).toBe(true);
 
             component.openImportDialog();
-            pendingPreview.next({ rooms: [{ fileName: 'a.json', room: OTHER_ROOM }], errors: [] });
+            pendingPreview.next({ rooms: [{ fileName: 'a.json', room: OTHER_ROOM, replacesExistingRoom: false }], errors: [] });
 
             expect(component.selectedFiles()).toEqual([]);
             expect(component.importPreview()).toBeUndefined();
