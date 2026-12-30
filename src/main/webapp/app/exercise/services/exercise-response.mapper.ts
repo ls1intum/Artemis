@@ -122,7 +122,7 @@ export function exerciseFromUpcomingExercise(dto: UpcomingExercise): Exercise {
     exercise.title = dto.title;
     exercise.releaseDate = convertDateStringFromServer(dto.releaseDate);
     exercise.dueDate = convertDateStringFromServer(dto.dueDate);
-    exercise.course = dto.course && hydrate(withoutDefaults(new Course()), dto.course);
+    exercise.course = hydrate(withoutDefaults(new Course()), dto.course);
     return exercise;
 }
 
