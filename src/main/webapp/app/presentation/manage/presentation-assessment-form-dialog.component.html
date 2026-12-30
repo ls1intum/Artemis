@@ -225,6 +225,7 @@
                 deleteConfirmationText="artemisApp.presentationAssessment.delete.typeNameToConfirm"
                 [dialogError]="dialogError()"
                 [disabled]="isSaving()"
+                [class.pointer-events-none]="isSaving()"
                 (delete)="requestDelete()"
             >
                 <fa-icon [icon]="faTrash" />
