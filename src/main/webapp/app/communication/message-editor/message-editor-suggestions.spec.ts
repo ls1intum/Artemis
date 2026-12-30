@@ -4,7 +4,7 @@ import { of, throwError } from 'rxjs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { CourseManagementService } from 'app/course/manage/services/course-management.service';
 import { ConversationService } from 'app/communication/conversations/service/conversation.service';
-import { ChannelService } from 'app/communication/conversations/service/channel.service';
+import { ChannelApi } from 'app/openapi/api/channel-api';
 import { ExerciseService } from 'app/exercise/services/exercise.service';
 import { LectureService } from 'app/lecture/manage/services/lecture.service';
 import { ConversationType } from 'app/communication/shared/entities/conversation/conversation.model';
@@ -16,7 +16,7 @@ describe('Message editor suggestions', () => {
     const emojis = { search: vi.fn() };
     const members = { searchMembersForUserMentions: vi.fn() };
     const conversations = { searchMembersForUserMentions: vi.fn() };
-    const channels = { getPublicChannelsOfCourse: vi.fn() };
+    const channels = { getCoursePublicChannelsOverview: vi.fn() };
     const exercises = { getTitlesForAccessibleCourse: vi.fn() };
     const lectures = { findAllByCourseIdForOverview: vi.fn() };
     let suggestions: MessageEditorSuggestions;
@@ -38,7 +38,7 @@ describe('Message editor suggestions', () => {
                 }),
             ),
         );
-        channels.getPublicChannelsOfCourse.mockReturnValue(of(new HttpResponse({ body: [{ id: 2, name: 'general' }] })));
+        channels.getCoursePublicChannelsOverview.mockReturnValue(of([{ id: 2, name: 'general' }]));
         exercises.getTitlesForAccessibleCourse.mockReturnValue(of([{ id: 3, title: 'Exercise', type: 'programming' }]));
         lectures.findAllByCourseIdForOverview.mockReturnValue(of([{ id: 4, title: 'Lecture' }]));
         TestBed.configureTestingModule({
@@ -47,7 +47,7 @@ describe('Message editor suggestions', () => {
                 { provide: EmojiSearch, useValue: emojis },
                 { provide: CourseManagementService, useValue: members },
                 { provide: ConversationService, useValue: conversations },
-                { provide: ChannelService, useValue: channels },
+                { provide: ChannelApi, useValue: channels },
                 { provide: ExerciseService, useValue: exercises },
                 { provide: LectureService, useValue: lectures },
             ],
@@ -62,7 +62,7 @@ describe('Message editor suggestions', () => {
         ]);
         expect(emojis.search).toHaveBeenCalledExactlyOnceWith('jo', undefined, 30);
         expect(members.searchMembersForUserMentions).not.toHaveBeenCalled();
-        expect(channels.getPublicChannelsOfCourse).not.toHaveBeenCalled();
+        expect(channels.getCoursePublicChannelsOverview).not.toHaveBeenCalled();
         expect(exercises.getTitlesForAccessibleCourse).not.toHaveBeenCalled();
         expect(lectures.findAllByCourseIdForOverview).not.toHaveBeenCalled();
     });
@@ -79,7 +79,7 @@ describe('Message editor suggestions', () => {
     it.each(['', ' joy', 'jo y', 'jo!', 'jo.', 'jo:', '(jo', '/path'])('does not search for invalid or empty shortcode term "%s"', async (query) => {
         await expect(suggestions.search(':', query, 1)).resolves.toEqual([]);
         expect(emojis.search).not.toHaveBeenCalled();
-        expect(channels.getPublicChannelsOfCourse).not.toHaveBeenCalled();
+        expect(channels.getCoursePublicChannelsOverview).not.toHaveBeenCalled();
     });
 
     it.each(Object.keys(EMOTICON_TO_EMOJI))('does not compete with the existing emoticon %s', async (emoticon) => {
@@ -105,14 +105,14 @@ describe('Message editor suggestions', () => {
             '[lecture]Lecture(/courses/1/lectures/4)[/lecture]',
         ]);
         await suggestions.search('#', 'lecture', 1);
-        expect(channels.getPublicChannelsOfCourse).toHaveBeenCalledTimes(1);
+        expect(channels.getCoursePublicChannelsOverview).toHaveBeenCalledTimes(1);
         expect(lectures.findAllByCourseIdForOverview).toHaveBeenCalledTimes(1);
     });
 
     it('scopes caches to each course and filters results', async () => {
         expect((await suggestions.search('#', 'lect', 1)).map((item) => item.kind)).toEqual(['lecture']);
         await suggestions.search('#', '', 2);
-        expect(channels.getPublicChannelsOfCourse).toHaveBeenCalledTimes(2);
+        expect(channels.getCoursePublicChannelsOverview).toHaveBeenCalledTimes(2);
     });
 
     it('retains numeric message references as explicit suggestions', async () => {
@@ -149,7 +149,7 @@ describe('Message editor suggestions', () => {
     });
 
     it('retries failed content requests rather than caching the failure', async () => {
-        channels.getPublicChannelsOfCourse.mockReturnValueOnce(throwError(() => new Error('offline')));
+        channels.getCoursePublicChannelsOverview.mockReturnValueOnce(throwError(() => new Error('offline')));
         await expect(suggestions.search('#', '', 1)).rejects.toThrow('offline');
         expect((await suggestions.search('#', '', 1)).length).toBe(3);
     });

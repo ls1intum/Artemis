@@ -8,7 +8,8 @@ import { ContextInformation, PageType, PostContextFilter, RouteComponents } from
 import { Course } from 'app/course/shared/entities/course.model';
 import { Params } from '@angular/router';
 import { communicationCourse, communicationCoursePosts, communicationTags, communicationUser1 } from '../../sample/communication-sample-data';
-import { ChannelDTO, ChannelSubType, getAsChannelDTO } from 'app/communication/shared/entities/conversation/channel.model';
+import { ChannelDTO, getAsChannelDTO } from 'app/communication/shared/entities/conversation/channel.model';
+import { ChannelSubType } from 'app/openapi/model/channel-sub-type';
 import { ConversationDTO } from 'app/communication/shared/entities/conversation/conversation.model';
 import { Faq } from 'app/communication/shared/entities/faq.model';
 
@@ -123,11 +124,11 @@ export class MockCommunicationService {
         }
 
         switch (channel?.subType) {
-            case ChannelSubType.EXERCISE:
+            case ChannelSubType.Exercise:
                 return this.getLinkForExercise(referenceId);
-            case ChannelSubType.LECTURE:
+            case ChannelSubType.Lecture:
                 return this.getLinkForLecture(referenceId);
-            case ChannelSubType.EXAM:
+            case ChannelSubType.Exam:
                 return this.getLinkForExam(referenceId);
             default:
                 return undefined;

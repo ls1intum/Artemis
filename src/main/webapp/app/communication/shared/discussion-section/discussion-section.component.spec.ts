@@ -114,22 +114,8 @@ describe('DiscussionSectionComponent', () => {
         component = fixture.componentInstance;
         communicationService = fixture.debugElement.injector.get(CommunicationService);
         channelService = TestBed.inject(ChannelService);
-        getChannelOfLectureSpy = vi.spyOn(channelService, 'getChannelOfLecture').mockReturnValue(
-            of(
-                new HttpResponse({
-                    body: communicationLectureChannelDTO,
-                    status: 200,
-                }),
-            ),
-        );
-        getChannelOfExerciseSpy = vi.spyOn(channelService, 'getChannelOfExercise').mockReturnValue(
-            of(
-                new HttpResponse({
-                    body: communicationExerciseChannelDTO,
-                    status: 200,
-                }),
-            ),
-        );
+        getChannelOfLectureSpy = vi.spyOn(channelService, 'getChannelOfLecture').mockReturnValue(of(communicationLectureChannelDTO));
+        getChannelOfExerciseSpy = vi.spyOn(channelService, 'getChannelOfExercise').mockReturnValue(of(communicationExerciseChannelDTO));
         communicationServiceGetFilteredPostsSpy = vi.spyOn(communicationService, 'getFilteredPosts');
 
         courseStorageService = TestBed.inject(CourseStorageService);
@@ -308,14 +294,7 @@ describe('DiscussionSectionComponent', () => {
         component.course.set({ id: 1, courseInformationSharingConfiguration: CourseInformationSharingConfiguration.COMMUNICATION_ONLY } as Course);
         fixture.componentRef.setInput('lecture', { id: 2 } as Lecture);
         fixture.changeDetectorRef.detectChanges();
-        getChannelOfLectureSpy = vi.spyOn(channelService, 'getChannelOfLecture').mockReturnValue(
-            of(
-                new HttpResponse({
-                    body: undefined as any,
-                    status: 200,
-                }),
-            ),
-        );
+        getChannelOfLectureSpy = vi.spyOn(channelService, 'getChannelOfLecture').mockReturnValue(of(null));
 
         component.setChannel(1);
 

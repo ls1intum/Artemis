@@ -91,9 +91,9 @@ examples.forEach((activeConversation) => {
             const groupChatService = TestBed.inject(GroupChatService);
             const conversationService = TestBed.inject(ConversationService);
             updateChannelSpy = vi.spyOn(channelService, 'update');
-            updateChannelSpy.mockReturnValue(of(new HttpResponse({ body: exampleUpdatedChannel })));
+            updateChannelSpy.mockReturnValue(of(exampleUpdatedChannel));
             updateGroupChatSpy = vi.spyOn(groupChatService, 'update');
-            updateGroupChatSpy.mockReturnValue(of(new HttpResponse({ body: exampleUpdatedGroupChat })));
+            updateGroupChatSpy.mockReturnValue(of(exampleUpdatedGroupChat));
             updateIsMutedSpy = vi.spyOn(conversationService, 'updateIsMuted');
             updateIsMutedSpy.mockReturnValue(of(new HttpResponse({ body: undefined })));
         });

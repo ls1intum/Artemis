@@ -1,39 +1,31 @@
-import { OneToOneChatDTO } from 'app/communication/shared/entities/conversation/one-to-one-chat.model';
-import { GroupChatDTO } from 'app/communication/shared/entities/conversation/group-chat.model';
-import { Observable, map } from 'rxjs';
-import { HttpClient, HttpResponse } from '@angular/common/http';
 import { Service, inject } from '@angular/core';
+import { Observable } from 'rxjs';
+import { map } from 'rxjs/operators';
+import { toGroupChatDTO } from 'app/communication/conversations/service/conversation-dto-mapper';
+import { ConversationType } from 'app/communication/shared/entities/conversation/conversation.model';
+import { GroupChatDTO } from 'app/communication/shared/entities/conversation/group-chat.model';
 import { AccountService } from 'app/core/auth/account.service';
-import { ConversationService } from 'app/communication/conversations/service/conversation.service';
+import { GroupChatApi } from 'app/openapi/api/group-chat-api';
 
+/**
+ * Creates, renames and leaves group chats through the generated client. Calls that need no conversion use {@link GroupChatApi} directly.
+ */
 @Service()
 export class GroupChatService {
-    private http = inject(HttpClient);
-    private conversationService = inject(ConversationService);
-    private accountService = inject(AccountService);
+    private readonly groupChatApi = inject(GroupChatApi);
+    private readonly accountService = inject(AccountService);
 
-    public resourceUrl = 'api/communication/courses/';
-
-    create(courseId: number, loginsOfChatPartners: string[]): Observable<HttpResponse<GroupChatDTO>> {
-        return this.http
-            .post<OneToOneChatDTO>(`${this.resourceUrl}${courseId}/group-chats`, { memberLogins: loginsOfChatPartners }, { observe: 'response' })
-            .pipe(map(this.conversationService.convertDateFromServer));
+    create(courseId: number, loginsOfChatPartners: string[]): Observable<GroupChatDTO> {
+        return this.groupChatApi.startGroupChat(courseId, { memberLogins: loginsOfChatPartners }).pipe(map(toGroupChatDTO));
     }
 
-    update(courseId: number, groupChatId: number, groupChatDTO: GroupChatDTO): Observable<HttpResponse<GroupChatDTO>> {
-        return this.http
-            .put<GroupChatDTO>(`${this.resourceUrl}${courseId}/group-chats/${groupChatId}`, groupChatDTO, { observe: 'response' })
-            .pipe(map(this.conversationService.convertDateFromServer));
+    update(courseId: number, groupChatId: number, groupChatDTO: GroupChatDTO): Observable<GroupChatDTO> {
+        return this.groupChatApi.updateGroupChat(courseId, groupChatId, { type: ConversationType.GROUP_CHAT, name: groupChatDTO.name }).pipe(map(toGroupChatDTO));
     }
 
-    removeUsersFromGroupChat(courseId: number, groupChatId: number, logins?: string[]): Observable<HttpResponse<void>> {
-        // if no explicit login is give we assume self deregistration
-        const userLogins = logins ? logins : [this.accountService.userIdentity()?.login];
-        return this.http.post<void>(`${this.resourceUrl}${courseId}/group-chats/${groupChatId}/deregister`, userLogins, { observe: 'response' });
-    }
-
-    addUsersToGroupChat(courseId: number, groupChatId: number, logins: string[]): Observable<HttpResponse<void>> {
-        // you can not add yourself to a group chat, therefore logins must contain at least one user
-        return this.http.post<void>(`${this.resourceUrl}${courseId}/group-chats/${groupChatId}/register`, logins, { observe: 'response' });
+    removeUsersFromGroupChat(courseId: number, groupChatId: number, logins?: string[]): Observable<void> {
+        // if no explicit login is given we assume self deregistration
+        const login = this.accountService.userIdentity()?.login;
+        return this.groupChatApi.deregisterUsersFromGroupChat(courseId, groupChatId, logins ?? (login ? [login] : []));
     }
 }

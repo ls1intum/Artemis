@@ -45,6 +45,7 @@ api/iris-struggle-intervention-resources.ts
 api/hyperion-faq-resources.ts
 api/iris-tutor-suggestion-session-resources.ts
 api/iris-global-search-resources.ts
+api/group-chat-resources.ts
 api/complaint-response-resources.ts
 api/push-notification-resources.ts
 api/quiz-assessment-resources.ts

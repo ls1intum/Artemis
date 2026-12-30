@@ -12,7 +12,8 @@ import { ConversationDTO } from 'app/communication/shared/entities/conversation/
 import { of } from 'rxjs';
 import { HttpResponse } from '@angular/common/http';
 import { generateExampleChannelDTO, generateExampleGroupChatDTO, generateOneToOneChatDTO } from 'test/helpers/sample/conversationExampleModels';
-import { ChannelDTO, ChannelSubType } from 'app/communication/shared/entities/conversation/channel.model';
+import { ChannelDTO } from 'app/communication/shared/entities/conversation/channel.model';
+import { ChannelSubType } from 'app/openapi/model/channel-sub-type';
 import { CourseLectureDetailsComponent } from 'app/lecture/overview/course-lectures/details/course-lecture-details.component';
 import { CourseExerciseDetailsComponent } from 'app/course/overview/exercise-details/course-exercise-details.component';
 import { ExamDetailComponent } from 'app/exam/manage/exams/detail/exam-detail.component';
@@ -32,9 +33,9 @@ const examples: (() => ConversationDTO)[] = [
     () => generateOneToOneChatDTO({}),
     () => generateExampleGroupChatDTO({}),
     () => generateExampleChannelDTO({} as ChannelDTO),
-    () => generateExampleChannelDTO({ subType: ChannelSubType.EXERCISE, subTypeReferenceId: 1 } as ChannelDTO),
-    () => generateExampleChannelDTO({ subType: ChannelSubType.LECTURE, subTypeReferenceId: 1 } as ChannelDTO),
-    () => generateExampleChannelDTO({ subType: ChannelSubType.EXAM, subTypeReferenceId: 1 } as ChannelDTO),
+    () => generateExampleChannelDTO({ subType: ChannelSubType.Exercise, subTypeReferenceId: 1 } as ChannelDTO),
+    () => generateExampleChannelDTO({ subType: ChannelSubType.Lecture, subTypeReferenceId: 1 } as ChannelDTO),
+    () => generateExampleChannelDTO({ subType: ChannelSubType.Exam, subTypeReferenceId: 1 } as ChannelDTO),
 ];
 
 examples.forEach((conversation) => {

@@ -3,7 +3,7 @@ import { firstValueFrom } from 'rxjs';
 import { EmojiSearch } from '@ctrl/ngx-emoji-mart';
 import { EMOTICON_TO_EMOJI } from 'app/editor/monaco-editor/model/emoticon-emoji.util';
 import { CourseManagementService } from 'app/course/manage/services/course-management.service';
-import { ChannelService } from 'app/communication/conversations/service/channel.service';
+import { ChannelApi } from 'app/openapi/api/channel-api';
 import { ConversationService } from 'app/communication/conversations/service/conversation.service';
 import { ExerciseService } from 'app/exercise/services/exercise.service';
 import { LectureService } from 'app/lecture/manage/services/lecture.service';
@@ -25,7 +25,7 @@ export interface MessageSuggestion {
 export class MessageEditorSuggestions {
     private readonly emojis = inject(EmojiSearch);
     private readonly members = inject(CourseManagementService);
-    private readonly channels = inject(ChannelService);
+    private readonly channels = inject(ChannelApi);
     private readonly conversations = inject(ConversationService);
     private readonly exercises = inject(ExerciseService);
     private readonly lectures = inject(LectureService);
@@ -75,12 +75,12 @@ export class MessageEditorSuggestions {
         let load = this.content.get(courseId);
         if (!load) {
             load = Promise.all([
-                firstValueFrom(this.channels.getPublicChannelsOfCourse(courseId)),
+                firstValueFrom(this.channels.getCoursePublicChannelsOverview(courseId)),
                 firstValueFrom(this.exercises.getTitlesForAccessibleCourse(courseId)),
                 firstValueFrom(this.lectures.findAllByCourseIdForOverview(courseId)),
             ])
                 .then(([channels, exercises, lectures]) => [
-                    ...(channels.body ?? []).map((channel): MessageSuggestion => ({
+                    ...channels.map((channel): MessageSuggestion => ({
                         label: `#${channel.name}`,
                         kind: 'channel',
                         markdown: `[channel]${sanitizeStringForMarkdownEditor(channel.name)}(${channel.id})[/channel]`,

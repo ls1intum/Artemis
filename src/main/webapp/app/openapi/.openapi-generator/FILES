@@ -33,6 +33,8 @@ api/bonus-api.ts
 api/bonus-resources.ts
 api/calendar-api.ts
 api/calendar-resources.ts
+api/channel-api.ts
+api/channel-resources.ts
 api/competency-api.ts
 api/competency-orchestration-api.ts
 api/competency-orchestration-resources.ts
@@ -82,6 +84,7 @@ api/grade-step-api.ts
 api/grade-step-resources.ts
 api/grading-scale-api.ts
 api/grading-scale-resources.ts
+api/group-chat-api.ts
 api/hyperion-assessment-criteria-generation-api.ts
 api/hyperion-authoring-run-api.ts
 api/hyperion-authoring-run-resources.ts
@@ -275,7 +278,7 @@ model/calendar-subscription-filter-option.ts
 model/cancel-struggle-job-request.ts
 model/channel-deleted-course-notification.ts
 model/channel-deleted-payload.ts
-model/channel-sub-type-reference-dates.ts
+model/channel-id-and-name.ts
 model/channel-sub-type.ts
 model/channel.ts
 model/checklist-action-request.ts
@@ -550,6 +553,7 @@ model/faq-state.ts
 model/faq.ts
 model/feedback-affected-student.ts
 model/feedback-analysis-response.ts
+model/feedback-channel-request.ts
 model/feedback-detail.ts
 model/feedback-severity.ts
 model/feedback-type.ts
@@ -602,6 +606,8 @@ model/grading-scale-id.ts
 model/grading-scale-update-grade-step.ts
 model/grading-scale-update.ts
 model/grading-scale.ts
+model/group-chat-creation.ts
+model/group-chat.ts
 model/health-status.ts
 model/hidden-page-info.ts
 model/hyperion-course-settings.ts

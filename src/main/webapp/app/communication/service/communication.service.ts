@@ -20,7 +20,8 @@ import { PostService } from 'app/communication/service/post.service';
 import { ReactionService } from 'app/communication/service/reaction.service';
 import { SavedPostService } from 'app/communication/service/saved-post.service';
 import { AnswerPost } from 'app/communication/shared/entities/answer-post.model';
-import { ChannelDTO, ChannelSubType, getAsChannelDTO } from 'app/communication/shared/entities/conversation/channel.model';
+import { ChannelDTO, getAsChannelDTO } from 'app/communication/shared/entities/conversation/channel.model';
+import { ChannelSubType } from 'app/openapi/model/channel-sub-type';
 import { Conversation, ConversationDTO } from 'app/communication/shared/entities/conversation/conversation.model';
 import { getAsGroupChatDTO } from 'app/communication/shared/entities/conversation/group-chat.model';
 import { getAsOneToOneChatDTO } from 'app/communication/shared/entities/conversation/one-to-one-chat.model';
@@ -683,18 +684,18 @@ export class CommunicationService implements OnDestroy {
     getLinkForChannelSubType(channel?: ChannelDTO): string | undefined {
         const referenceId = channel?.subTypeReferenceId?.toString();
         if (!referenceId) {
-            if (channel?.subType === ChannelSubType.GENERAL) {
+            if (channel?.subType === ChannelSubType.General) {
                 return this.getLinkForGeneral();
             }
             return undefined;
         }
 
         switch (channel?.subType) {
-            case ChannelSubType.EXERCISE:
+            case ChannelSubType.Exercise:
                 return this.getLinkForExercise(referenceId);
-            case ChannelSubType.LECTURE:
+            case ChannelSubType.Lecture:
                 return this.getLinkForLecture(referenceId);
-            case ChannelSubType.EXAM:
+            case ChannelSubType.Exam:
                 return this.getLinkForExam(referenceId);
             default:
                 return undefined;

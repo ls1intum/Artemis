@@ -11,7 +11,8 @@ import { ConversationParticipant } from 'app/communication/shared/entities/conve
 import { Conversation, ConversationType } from 'app/communication/shared/entities/conversation/conversation.model';
 import { AttachmentVideoUnit } from 'app/lecture/shared/entities/lecture-unit/attachmentVideoUnit.model';
 import { Slide } from 'app/lecture/shared/entities/lecture-unit/slide.model';
-import { Channel, ChannelDTO, ChannelSubType } from 'app/communication/shared/entities/conversation/channel.model';
+import { Channel, ChannelDTO } from 'app/communication/shared/entities/conversation/channel.model';
+import { ChannelSubType } from 'app/openapi/model/channel-sub-type';
 import { Exam } from 'app/exam/shared/entities/exam.model';
 import { PlagiarismCase } from 'app/plagiarism/shared/entities/PlagiarismCase';
 import { LectureUnitType } from 'app/lecture/shared/entities/lecture-unit/lectureUnit.model';
@@ -310,7 +311,7 @@ export const plagiarismPost = {
 export const communicationGeneralChannelDTO = {
     id: 17,
     type: ConversationType.CHANNEL,
-    subType: ChannelSubType.GENERAL,
+    subType: ChannelSubType.General,
     isCourseWide: true,
     name: 'general-channel',
 } as ChannelDTO;
@@ -318,7 +319,7 @@ export const communicationGeneralChannelDTO = {
 export const communicationExerciseChannelDTO = {
     id: 14,
     type: ConversationType.CHANNEL,
-    subType: ChannelSubType.EXERCISE,
+    subType: ChannelSubType.Exercise,
     isCourseWide: true,
     subTypeReferenceId: communicationExercise.id,
 
@@ -328,7 +329,7 @@ export const communicationExerciseChannelDTO = {
 export const communicationLectureChannelDTO = {
     id: 15,
     type: ConversationType.CHANNEL,
-    subType: ChannelSubType.LECTURE,
+    subType: ChannelSubType.Lecture,
     isCourseWide: true,
     subTypeReferenceId: communicationLecture.id,
     name: 'lecture-channel',
@@ -337,7 +338,7 @@ export const communicationLectureChannelDTO = {
 export const communicationExamChannelDTO = {
     id: 20,
     type: ConversationType.CHANNEL,
-    subType: ChannelSubType.EXAM,
+    subType: ChannelSubType.Exam,
     isCourseWide: true,
     subTypeReferenceId: communicationExam.id,
     name: 'exam-channel',
