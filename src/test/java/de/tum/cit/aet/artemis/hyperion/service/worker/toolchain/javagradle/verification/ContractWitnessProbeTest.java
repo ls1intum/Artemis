@@ -40,6 +40,16 @@ class ContractWitnessProbeTest {
                 .containsExactly(differentInput, differentExpected, differentType, history);
     }
 
+    @Test
+    void aDisabledAssertionDoesNotReplaceAnExecutableProposal() {
+        var proposal = postage("active", "assertEquals(400, ParcelPostage.postageCents(501));");
+        String source = "class PostageTest { @Test void edge() { assertEquals(400, ParcelPostage.postageCents(501)); } }";
+        assertThat(ContractWitnessProbe.novelProposals(Map.of("PostageTest.java", source), List.of(proposal))).isEmpty();
+        for (String disabled : List.of("@Disabled " + source, source.replace("@Test", "@Test @org.junit.jupiter.api.Disabled"))) {
+            assertThat(ContractWitnessProbe.novelProposals(Map.of("PostageTest.java", disabled), List.of(proposal))).containsExactly(proposal);
+        }
+    }
+
     private static ContractWitness postage(String name, String body) {
         return new ContractWitness("R1", name, "@Test void " + name + "() { " + body + " }", "wrong rate");
     }

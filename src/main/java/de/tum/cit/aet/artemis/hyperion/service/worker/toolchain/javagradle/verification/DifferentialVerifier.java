@@ -918,7 +918,7 @@ public class DifferentialVerifier {
             @Nullable GradleFeedback warm, boolean structural, int size) {
         String directory = GenerationWorkspace.directoryFor(role);
         if (warm == null || !seeded.testNames().isEmpty()) {
-            seedPristineVerifyScript(sandbox, sessionId, exercise, seeded);
+            seedPristineVerifyScript(sandbox, sessionId, sandboxBuildCommandService.verifyScriptContent(exercise), seeded);
         }
         if (warm != null) {
             String lane = seeded.testNames().isEmpty() ? "" : structural ? " trusted-structural" : " behavior-isolated";
@@ -941,16 +941,8 @@ public class DifferentialVerifier {
      * probe the exercise instead of the environment.
      */
     private String seedReadinessProbe(InteractiveSandbox sandbox, String sessionId, GenerationInput exercise) {
-        seedPristineVerifyScript(sandbox, sessionId, sandboxBuildCommandService.readinessVerifyScriptContent(exercise));
+        seedPristineVerifyScript(sandbox, sessionId, sandboxBuildCommandService.readinessVerifyScriptContent(exercise), SeededStructuralTests.EMPTY);
         return sandboxBuildCommandService.pristineSolutionBuildCommand();
-    }
-
-    private void seedPristineVerifyScript(InteractiveSandbox sandbox, String sessionId, GenerationInput exercise, SeededStructuralTests seededStructuralTests) {
-        seedPristineVerifyScript(sandbox, sessionId, sandboxBuildCommandService.verifyScriptContent(exercise), seededStructuralTests);
-    }
-
-    private void seedPristineVerifyScript(InteractiveSandbox sandbox, String sessionId, String script) {
-        seedPristineVerifyScript(sandbox, sessionId, script, SeededStructuralTests.EMPTY);
     }
 
     private void seedPristineVerifyScript(InteractiveSandbox sandbox, String sessionId, String script, SeededStructuralTests seededStructuralTests) {

@@ -110,6 +110,10 @@ final class JavaSourceInspector {
 
     /** Only compare tests made entirely of direct integer checks. Setup, loops and calls that depend on earlier results stay independent. */
     static List<String> integerAssertions(String source) {
+        // A disabled method or enclosing class is not evidence that an assertion executed. Keep proposals when in doubt.
+        if (hasAnnotation(maskCommentsAndLiterals(source), "Disabled")) {
+            return List.of();
+        }
         String code = stripJavaComments(source);
         List<String> assertions = new ArrayList<>();
         for (JUnitTestBody body : junitTestBodies(source).orElse(List.of())) {
