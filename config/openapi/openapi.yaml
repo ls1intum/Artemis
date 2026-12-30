@@ -12210,6 +12210,69 @@ paths:
             the exercise, the exercise belongs to an exam, or it is not visible to
             students yet.'}
         '404': {description: The exercise does not exist.}
+  /api/exercise/exercises/{exerciseId}/versions:
+    get:
+      tags: [exercise-version]
+      summary: List the versions of an exercise
+      description: Lists the newest version first.
+      operationId: ExerciseVersion_getExerciseVersions
+      parameters:
+      - name: exerciseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: page
+        in: query
+        description: Zero-based page index (0..N)
+        schema: {type: integer, default: 0, minimum: 0}
+      - name: size
+        in: query
+        description: The size of the page to be returned
+        schema: {type: integer, default: 20, minimum: 1}
+      responses:
+        '200':
+          description: One page of versions with their authors
+          headers:
+            X-Total-Count:
+              description: The total number of elements over all pages
+              style: simple
+              schema: {type: integer, format: int64}
+            Link:
+              description: The links to the other pages
+              style: simple
+              schema: {type: string}
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/ExerciseVersionMetadata'}
+        '403': {description: 'The caller is not at least a tutor in the course of
+            the exercise, or the exercise does not exist.'}
+  /api/exercise/exercises/{exerciseId}/versions/{versionId}:
+    get:
+      tags: [exercise-version]
+      summary: Get the exercise as it was in a version
+      operationId: ExerciseVersion_getExerciseSnapshot
+      parameters:
+      - name: exerciseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: versionId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: The stored copy of the exercise. Only the data of its own type
+            is present.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ExerciseSnapshot'}
+        '400': {description: The version belongs to another exercise.}
+        '403': {description: 'The caller is not at least a tutor in the course of
+            the exercise, or the exercise does not exist.'}
+        '404': {description: The version does not exist.}
   /api/exercise/exercises/{exerciseId}/title:
     get:
       tags: [exercise]
@@ -18390,6 +18453,19 @@ components:
         invalid: {type: boolean}
         dragItem: {$ref: '#/components/schemas/DragItem'}
         dropLocation: {$ref: '#/components/schemas/DropLocation'}
+    DragAndDropQuestionWithSolution:
+      type: object
+      properties:
+        backgroundFilePath: {type: string}
+        dropLocations:
+          type: array
+          items: {$ref: '#/components/schemas/DropLocation'}
+        dragItems:
+          type: array
+          items: {$ref: '#/components/schemas/DragItem'}
+        correctMappings:
+          type: array
+          items: {$ref: '#/components/schemas/DragAndDropMapping'}
     DragAndDropQuizQuestionWithSolution:
       required: [type]
       type: object
@@ -18443,6 +18519,13 @@ components:
       properties:
         id: {type: integer, format: int64}
         exam: {$ref: '#/components/schemas/ExamWithIdAndCourse'}
+    MultipleChoiceQuestionWithSolution:
+      type: object
+      properties:
+        answerOptions:
+          type: array
+          items: {$ref: '#/components/schemas/AnswerOptionWithSolution'}
+        singleChoice: {type: boolean}
     MultipleChoiceQuizQuestionWithSolution:
       required: [type]
       type: object
@@ -18539,6 +18622,20 @@ components:
         invalid: {type: boolean}
         solution: {$ref: '#/components/schemas/ShortAnswerSolution'}
         spot: {$ref: '#/components/schemas/ShortAnswerSpot'}
+    ShortAnswerQuestionWithMapping:
+      type: object
+      properties:
+        spots:
+          type: array
+          items: {$ref: '#/components/schemas/ShortAnswerSpot'}
+        solutions:
+          type: array
+          items: {$ref: '#/components/schemas/ShortAnswerSolution'}
+        similarityValue: {type: integer, format: int32}
+        matchLetterCase: {type: boolean}
+        correctMappings:
+          type: array
+          items: {$ref: '#/components/schemas/ShortAnswerMapping'}
     ShortAnswerQuizQuestionWithSolution:
       required: [type]
       type: object
@@ -26521,6 +26618,243 @@ components:
         submissions:
           type: array
           items: {$ref: '#/components/schemas/ProgrammingSubmissionWithResults'}
+    ExerciseVersionMetadata:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        author: {$ref: '#/components/schemas/UserPublicInfo'}
+        createdDate: {type: string, format: date-time}
+      required: [id]
+    AuxiliaryRepositorySnapshot:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        name: {type: string}
+        checkoutDirectory: {type: string}
+        description: {type: string}
+        repositoryUri: {type: string}
+        commitId: {type: string}
+      required: [id]
+    BuildConfigAdvancedSettings:
+      type: object
+      properties:
+        buildTimeWindow: {$ref: '#/components/schemas/BuildTimeWindow'}
+    BuildTimeWindow:
+      type: object
+      properties:
+        start: {type: string, format: date-time}
+        end: {type: string, format: date-time}
+    CategoryState:
+      type: string
+      enum: [INACTIVE, FEEDBACK, GRADED]
+    CompetencyExerciseLinkSnapshot:
+      type: object
+      properties:
+        competencyId: {$ref: '#/components/schemas/CompetencyIdSnapshot'}
+        weight: {type: number, format: double}
+      required: [weight]
+    CompetencyIdSnapshot:
+      type: object
+      properties:
+        competencyId: {type: integer, format: int64}
+    ExerciseSnapshot:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        title: {type: string}
+        shortName: {type: string}
+        channelName: {type: string}
+        maxPoints: {type: number, format: double}
+        bonusPoints: {type: number, format: double}
+        assessmentType: {$ref: '#/components/schemas/AssessmentType'}
+        releaseDate: {type: string, format: date-time}
+        startDate: {type: string, format: date-time}
+        dueDate: {type: string, format: date-time}
+        assessmentDueDate: {type: string, format: date-time}
+        exampleSolutionPublicationDate: {type: string, format: date-time}
+        difficulty: {$ref: '#/components/schemas/DifficultyLevel'}
+        mode: {$ref: '#/components/schemas/ExerciseMode'}
+        competencyLinks:
+          type: array
+          items: {$ref: '#/components/schemas/CompetencyExerciseLinkSnapshot'}
+          uniqueItems: true
+        allowComplaintsForAutomaticAssessments: {type: boolean}
+        includedInOverallScore: {$ref: '#/components/schemas/IncludedInOverallScore'}
+        problemStatement: {type: string}
+        gradingInstructions: {type: string}
+        categories:
+          type: array
+          items: {type: string}
+          uniqueItems: true
+        teamAssignmentConfig: {$ref: '#/components/schemas/TeamAssignmentConfigSnapshot'}
+        presentationScoreEnabled: {type: boolean}
+        secondCorrectionEnabled: {type: boolean}
+        gradingCriteria:
+          type: array
+          items: {$ref: '#/components/schemas/GradingCriterion'}
+        plagiarismDetectionConfig: {$ref: '#/components/schemas/PlagiarismDetectionConfigSnapshot'}
+        programmingData: {$ref: '#/components/schemas/ProgrammingExerciseSnapshot'}
+        textData: {$ref: '#/components/schemas/TextExerciseSnapshot'}
+        modelingData: {$ref: '#/components/schemas/ModelingExerciseSnapshot'}
+        quizData: {$ref: '#/components/schemas/QuizExerciseSnapshot'}
+        fileUploadData: {$ref: '#/components/schemas/FileUploadExerciseSnapshot'}
+        variantGroupId: {type: integer, format: int64}
+      required: [id]
+    FileUploadExerciseSnapshot:
+      type: object
+      properties:
+        exampleSolution: {type: string}
+        filePattern: {type: string}
+    ModelingExerciseSnapshot:
+      type: object
+      properties:
+        diagramType: {$ref: '#/components/schemas/DiagramType'}
+        exampleSolutionModel: {type: string}
+        exampleSolutionExplanation: {type: string}
+    OnlineIdeExperienceLevel:
+      type: string
+      enum: [BEGINNER, ADVANCED, EXPERT]
+    ParticipationSnapshot:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        repositoryUri: {type: string}
+        buildPlanId: {type: string}
+        commitId: {type: string}
+      required: [id]
+    PlagiarismDetectionConfigSnapshot:
+      type: object
+      properties:
+        continuousPlagiarismControlEnabled: {type: boolean}
+        continuousPlagiarismControlPostDueDateChecksEnabled: {type: boolean}
+        continuousPlagiarismControlPlagiarismCaseStudentResponsePeriod: {type: integer,
+          format: int32}
+        similarityThreshold: {type: integer, format: int32}
+        minimumScore: {type: integer, format: int32}
+        minimumSize: {type: integer, format: int32}
+      required: [continuousPlagiarismControlEnabled, continuousPlagiarismControlPlagiarismCaseStudentResponsePeriod,
+        continuousPlagiarismControlPostDueDateChecksEnabled, minimumScore, minimumSize,
+        similarityThreshold]
+    ProgrammingExerciseBuildConfigSnapshot:
+      type: object
+      properties:
+        sequentialTestRuns: {type: boolean}
+        branch: {type: string}
+        buildPlanConfiguration: {type: string}
+        buildScript: {type: string}
+        checkoutSolutionRepository: {type: boolean}
+        testCheckoutPath: {type: string}
+        assignmentCheckoutPath: {type: string}
+        solutionCheckoutPath: {type: string}
+        timeoutSeconds: {type: integer, format: int32}
+        dockerFlags: {type: string}
+        theiaImage: {type: string}
+        onlineIdeExperienceLevel: {$ref: '#/components/schemas/OnlineIdeExperienceLevel'}
+        allowBranching: {type: boolean}
+        branchRegex: {type: string}
+        advancedSettings: {$ref: '#/components/schemas/BuildConfigAdvancedSettings'}
+      required: [allowBranching, checkoutSolutionRepository, timeoutSeconds]
+    ProgrammingExerciseSnapshot:
+      type: object
+      properties:
+        testRepositoryUri: {type: string}
+        auxiliaryRepositories:
+          type: array
+          items: {$ref: '#/components/schemas/AuxiliaryRepositorySnapshot'}
+        allowOnlineEditor: {type: boolean}
+        allowOfflineIde: {type: boolean}
+        allowOnlineIde: {type: boolean}
+        staticCodeAnalysisEnabled: {type: boolean}
+        maxStaticCodeAnalysisPenalty: {type: integer, format: int32}
+        programmingLanguage: {$ref: '#/components/schemas/ProgrammingLanguage'}
+        packageName: {type: string}
+        showTestNamesToStudents: {type: boolean}
+        buildAndTestStudentSubmissionsAfterDueDate: {type: string, format: date-time}
+        projectKey: {type: string}
+        templateParticipation: {$ref: '#/components/schemas/ParticipationSnapshot'}
+        solutionParticipation: {$ref: '#/components/schemas/ParticipationSnapshot'}
+        testCases:
+          type: array
+          items: {$ref: '#/components/schemas/ProgrammingExerciseTestCaseSnapshot'}
+          uniqueItems: true
+        tasks:
+          type: array
+          items: {$ref: '#/components/schemas/ProgrammingExerciseTaskSnapshot'}
+          uniqueItems: true
+        staticCodeAnalysisCategories:
+          type: array
+          items: {$ref: '#/components/schemas/StaticCodeAnalysisCategorySnapshot'}
+          uniqueItems: true
+        submissionPolicy: {$ref: '#/components/schemas/SubmissionPolicySnapshot'}
+        projectType: {$ref: '#/components/schemas/ProjectType'}
+        releaseTestsWithExampleSolution: {type: boolean}
+        buildConfig: {$ref: '#/components/schemas/ProgrammingExerciseBuildConfigSnapshot'}
+        testsCommitId: {type: string}
+    ProgrammingExerciseTaskSnapshot:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        taskName: {type: string}
+        testCases:
+          type: array
+          items: {$ref: '#/components/schemas/ProgrammingExerciseTestCaseSnapshot'}
+          uniqueItems: true
+      required: [id]
+    ProgrammingExerciseTestCaseSnapshot:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        testName: {type: string}
+        active: {type: boolean}
+        type: {$ref: '#/components/schemas/ProgrammingExerciseTestCaseType'}
+        weight: {type: number, format: double}
+        bonusMultiplier: {type: number, format: double}
+        bonusPoints: {type: number, format: double}
+        visibility: {$ref: '#/components/schemas/Visibility'}
+    QuizExerciseSnapshot:
+      type: object
+      properties:
+        randomizeQuestionOrder: {type: boolean}
+        quizMode: {$ref: '#/components/schemas/QuizMode'}
+        duration: {type: integer, format: int32}
+        quizQuestions:
+          type: array
+          items: {$ref: '#/components/schemas/QuizQuestionSnapshot'}
+    QuizQuestionSnapshot:
+      type: object
+      properties:
+        shortAnswerQuestionWithMappingDTO: {$ref: '#/components/schemas/ShortAnswerQuestionWithMapping'}
+        multipleChoiceQuestionWithSolutionDTO: {$ref: '#/components/schemas/MultipleChoiceQuestionWithSolution'}
+        dragAndDropQuestionWithSolutionDTO: {$ref: '#/components/schemas/DragAndDropQuestionWithSolution'}
+    StaticCodeAnalysisCategorySnapshot:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        name: {type: string}
+        penalty: {type: number, format: double}
+        maxPenalty: {type: number, format: double}
+        state: {$ref: '#/components/schemas/CategoryState'}
+      required: [id]
+    SubmissionPolicySnapshot:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        submissionLimit: {type: integer, format: int32}
+        active: {type: boolean}
+        exceedingPenalty: {type: number, format: double}
+        type: {type: string}
+      required: [active, id, submissionLimit]
+    TeamAssignmentConfigSnapshot:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        minTeamSize: {type: integer, format: int32}
+        maxTeamSize: {type: integer, format: int32}
+      required: [id, maxTeamSize, minTeamSize]
+    TextExerciseSnapshot:
+      type: object
+      properties:
+        exampleSolution: {type: string}
     FeedbackTestCase:
       type: object
       properties:
@@ -26720,15 +27054,6 @@ components:
         teamStudentNames:
           type: array
           items: {type: string}
-    BuildConfigAdvancedSettings:
-      type: object
-      properties:
-        buildTimeWindow: {$ref: '#/components/schemas/BuildTimeWindow'}
-    BuildTimeWindow:
-      type: object
-      properties:
-        start: {type: string, format: date-time}
-        end: {type: string, format: date-time}
     ExerciseDetails:
       type: object
       properties:
@@ -26751,9 +27076,6 @@ components:
             type: array
             items: {$ref: '#/components/schemas/DetailedParticipation'}
         required: [studentAssignedTeamIdComputed]
-    OnlineIdeExperienceLevel:
-      type: string
-      enum: [BEGINNER, ADVANCED, EXPERT]
     SubmissionPolicy:
       type: object
       properties:
