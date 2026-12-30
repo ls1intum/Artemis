@@ -19,6 +19,7 @@ import {
     summarizeChanges,
     testClassOf,
     withAssignment,
+    withImported,
     withRestoredEntry,
     withRows,
 } from 'app/sandbox/manage/policy-editor/sandbox-policy-editor.util';
@@ -238,5 +239,43 @@ describe('sandbox-policy-editor.util', () => {
         expect(loaded.policies![1]).toEqual({ policyPath: '', document: undefined });
         expect(loaded.newPolicyTemplate).toEqual(expect.objectContaining({ policyPath: '', supervisedPackage: 'de.example' }));
         expect(loaded.lastCommit).toEqual({ hash: 'abc' });
+    });
+
+    it('takes over the accesses and helpers of an imported policy and keeps what belongs to the exercise', () => {
+        const policy = editorPolicyOf({
+            policyPath: 'SecurityPolicy.yaml',
+            document: {
+                policyPath: 'SecurityPolicy.yaml',
+                languageConfiguration: 'JAVA_USING_GRADLE_ARCHUNIT_AND_ASPECTJ',
+                supervisedPackage: 'de.example',
+                testClasses: ['de.example.SortingTest', 'de.example.OldHelper'],
+                packages: [{ packageName: 'java.text' }],
+            },
+            assignedTests: ['de.example.SortingTest'],
+        });
+
+        const imported = withImported(policy, {
+            policyPath: '',
+            languageConfiguration: 'JAVA_USING_MAVEN_ARCHUNIT_AND_ASPECTJ',
+            supervisedPackage: 'de.other',
+            testClasses: ['de.example.SortingTest', 'de.example.Helper', 'de.example.MathTest#adds'],
+            packages: [{ packageName: 'java.util' }],
+        });
+
+        expect(imported.working).toEqual({
+            policyPath: 'SecurityPolicy.yaml',
+            languageConfiguration: 'JAVA_USING_GRADLE_ARCHUNIT_AND_ASPECTJ',
+            supervisedPackage: 'de.example',
+            testClasses: ['de.example.SortingTest', 'de.example.Helper'],
+            files: [],
+            network: [],
+            commands: [],
+            threads: [],
+            packages: [{ packageName: 'java.util' }],
+        });
+        expect(imported.tests).toEqual(['de.example.SortingTest']);
+        expect(imported.extraClasses).toEqual(['de.example.Helper']);
+        // One package was replaced by another, and one helper by another.
+        expect(summarizeChanges(imported)).toMatchObject({ restrictions: 2, testClasses: 2, testCases: 0 });
     });
 });

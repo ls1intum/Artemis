@@ -245,4 +245,23 @@ describe('SandboxTestCasesComponent', () => {
         handlers.undoTest('de.a.MathTest#add');
         expect(changes).toEqual([{ tests: ['de.a.SortingTest', 'de.b.StressTest#run', 'de.a.MathTest#add'], extraClasses: [] }]);
     });
+
+    it('declares the classes chosen in the dialog and keeps the assigned tests', () => {
+        let requested = 0;
+        comp.structureRequested.subscribe(() => requested++);
+
+        fixture.nativeElement.querySelector('[data-testid="sandbox-test-classes-declare"]').click();
+        fixture.detectChanges();
+        expect(comp.declareOpen()).toBe(true);
+        expect(requested).toBeGreaterThan(0);
+
+        const declare = comp as unknown as { onDeclared(extraClasses: string[]): void };
+        declare.onDeclared(['de.a.Helper']);
+        expect(changes.at(-1)).toEqual({ tests: ['de.a.SortingTest', 'de.b.StressTest#run'], extraClasses: ['de.a.Helper'] });
+
+        const count = changes.length;
+        fixture.componentRef.setInput('disabled', true);
+        declare.onDeclared([]);
+        expect(changes).toHaveLength(count);
+    });
 });

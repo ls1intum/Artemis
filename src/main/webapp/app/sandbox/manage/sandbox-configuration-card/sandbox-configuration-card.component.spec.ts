@@ -624,15 +624,25 @@ describe('SandboxConfigurationCardComponent', () => {
         expect(comp.state().frameworkVersion).toBe('3.3.0');
     });
 
-    it('locks the version selector of an inactive exercise, whose version can only change while active, and shows the version the repository pins', () => {
+    it('activates an inactive exercise with the version chosen before and changes nothing until then', () => {
         initEdit(inactiveConfig());
-        expect(comp.isVersionSelectDisabled()).toBe(true);
+        expect(comp.isVersionSelectDisabled()).toBe(false);
+        expect(comp.selectedVersion()).toBe('3.4.1');
 
         comp.onFrameworkVersionChanged('3.3.0');
 
-        expect(comp.state().frameworkVersion).toBe('3.4.1');
+        expect(comp.selectedVersion()).toBe('3.3.0');
+        expect(comp.activationVersion()).toBe('3.3.0');
         expect(comp.status()).toBe(SandboxCardStatus.INACTIVE);
         expect(api.updateFrameworkVersion).not.toHaveBeenCalled();
+        expect(api.activate).not.toHaveBeenCalled();
+    });
+
+    it('offers an inactive exercise only versions it can be activated with', () => {
+        initEdit({ ...inactiveConfig(), frameworkVersion: '1.0.0' });
+
+        expect(comp.frameworkVersions().map((option) => option.version)).not.toContain('1.0.0');
+        expect(comp.selectedVersion()).toBe(comp.activationVersion());
     });
 
     it('on ERROR keeps the sandbox off after a failed activation', () => {
@@ -2002,10 +2012,10 @@ describe('SandboxConfigurationCardComponent rendering', () => {
         fixture.detectChanges();
     }
 
-    it('shows only the activation of an inactive sandbox, which activates once it is confirmed', () => {
+    it('shows the version and the activation of an inactive sandbox, which activates once it is confirmed', () => {
         const element = renderEdit(inactiveConfig());
         api.activate.mockReturnValue(of(configuredConfig()));
-        expect(query(element, 'sandbox-framework-version-select')).toBeNull();
+        expect(query(element, 'sandbox-framework-version-select')).not.toBeNull();
 
         click('sandbox-activate');
         expect(query(document.body, 'sandbox-activate-details')).not.toBeNull();

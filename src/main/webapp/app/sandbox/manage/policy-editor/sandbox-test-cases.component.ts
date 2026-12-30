@@ -13,6 +13,7 @@ import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pip
 import { SandboxTestStructure } from 'app/openapi/model/sandbox-test-structure';
 import { SandboxAddTestCasesDialogComponent } from 'app/sandbox/manage/policy-editor/sandbox-add-test-cases-dialog.component';
 import { SandboxConfirmDialogComponent, SandboxTranslatable } from 'app/sandbox/manage/policy-editor/sandbox-confirm-dialog.component';
+import { SandboxDeclareClassesDialogComponent } from 'app/sandbox/manage/policy-editor/sandbox-declare-classes-dialog.component';
 import { SandboxHelpComponent } from 'app/sandbox/manage/policy-editor/sandbox-help.component';
 import { EditorPolicy, TEST_CASE_SEPARATOR, classesOfTests, countKey, testClassOf, withRestoredEntry } from 'app/sandbox/manage/policy-editor/sandbox-policy-editor.util';
 
@@ -69,6 +70,7 @@ const PREFIX = 'artemisApp.sandbox.editor.tests';
         ArtemisTranslatePipe,
         SandboxAddTestCasesDialogComponent,
         SandboxConfirmDialogComponent,
+        SandboxDeclareClassesDialogComponent,
         SandboxHelpComponent,
     ],
 })
@@ -91,6 +93,7 @@ export class SandboxTestCasesComponent {
     readonly structureRequested = output<void>();
 
     readonly assignOpen = signal(false);
+    readonly declareOpen = signal(false);
     readonly confirmOpen = signal(false);
     /** The entry or class the confirmation removes. */
     readonly removing = signal<{ kind: 'test' | 'class'; value: string } | undefined>(undefined);
@@ -121,7 +124,8 @@ export class SandboxTestCasesComponent {
     });
 
     /** The test classes the policy assigns now, wholly or in part; a class whose assignments are all removed is shown for Undo but not counted. */
-    readonly assignedClassCount = computed(() => classesOfTests(this.policy().tests).length);
+    protected readonly assignedClasses = computed(() => classesOfTests(this.policy().tests));
+    readonly assignedClassCount = computed(() => this.assignedClasses().length);
 
     readonly declaredClasses = computed<DeclaredClass[]>(() => {
         const policy = this.policy();
@@ -203,11 +207,11 @@ export class SandboxTestCasesComponent {
 
     constructor() {
         // Removing or restoring a test case of a class assigned case by case needs to know which of them are class-bound, so the structure is loaded then.
-        // The open Add Test Cases dialog needs it, too, also when a reload brought the policies of a newer commit while it was open.
+        // The open dialogs need it, too, also when a reload brought the policies of a newer commit while one was open.
         effect(() => {
             const policy = this.policy();
-            const assigning = this.assignOpen();
-            if (assigning || [...policy.tests, ...policy.baseTests].some((entry) => entry.includes(TEST_CASE_SEPARATOR))) {
+            const dialogOpen = this.assignOpen() || this.declareOpen();
+            if (dialogOpen || [...policy.tests, ...policy.baseTests].some((entry) => entry.includes(TEST_CASE_SEPARATOR))) {
                 untracked(() => this.structureRequested.emit());
             }
         });
@@ -235,6 +239,18 @@ export class SandboxTestCasesComponent {
             return;
         }
         this.assignmentChange.emit({ tests, extraClasses: this.policy().extraClasses });
+    }
+
+    protected openDeclare(): void {
+        this.structureRequested.emit();
+        this.declareOpen.set(true);
+    }
+
+    protected onDeclared(extraClasses: string[]): void {
+        // Like after the assignment, a dialog opened before the editor locked must not change the policy.
+        if (!this.disabled()) {
+            this.assignmentChange.emit({ tests: this.policy().tests, extraClasses });
+        }
     }
 
     protected askRemove(kind: 'test' | 'class', value: string): void {

@@ -53,6 +53,7 @@ import de.tum.cit.aet.artemis.sandbox.domain.SandboxStatus;
 import de.tum.cit.aet.artemis.sandbox.dto.SandboxConfigurationDTO;
 import de.tum.cit.aet.artemis.sandbox.dto.SandboxPoliciesDTO;
 import de.tum.cit.aet.artemis.sandbox.dto.SandboxPolicyChangeDTO;
+import de.tum.cit.aet.artemis.sandbox.dto.SandboxPolicyImportDTO;
 import de.tum.cit.aet.artemis.sandbox.dto.SandboxPolicyPreviewDTO;
 import de.tum.cit.aet.artemis.sandbox.dto.SandboxPolicySaveResultDTO;
 import de.tum.cit.aet.artemis.sandbox.dto.SandboxTestStructureDTO;
@@ -129,6 +130,19 @@ public class SandboxPolicyService {
             RevCommit commit = commitHash == null || commitHash.equals(head.name()) ? head : requireCommit(repository, commitHash);
             return PolicyAssignments.testStructure(TestRepositoryCommitFiles.javaSources(repository, commit.getTree()));
         });
+    }
+
+    /**
+     * Reads a policy file that an instructor imports into the policy editor. Nothing is saved: the save checks the policy like any other change.
+     *
+     * @param exercise the programming exercise
+     * @param file     the policy file
+     * @return the document the editor edits, or why it cannot edit the file; without a path, because the editor decides where the policy is saved
+     */
+    public SandboxPoliciesDTO.PolicyDTO readPolicyFile(ProgrammingExercise exercise, SandboxPolicyImportDTO file) {
+        validateJavaExercise(exercise);
+        PolicyDocuments.Parsed parsed = PolicyDocuments.parse("", file.content(), null);
+        return new SandboxPoliciesDTO.PolicyDTO("", null, parsed.document(), parsed.reason(), parsed.errorLine(), List.of());
     }
 
     /**

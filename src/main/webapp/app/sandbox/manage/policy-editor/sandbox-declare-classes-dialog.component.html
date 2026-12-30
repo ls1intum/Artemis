@@ -1,0 +1,80 @@
+@let prefix = 'artemisApp.sandbox.editor.declare.';
+@let shared = 'artemisApp.sandbox.editor.assign.';
+<tumaet-ui-dialog [header]="prefix + 'title' | artemisTranslate" [(visible)]="visible" size="medium" data-testid="sandbox-declare-classes-dialog">
+    <div class="flex flex-col gap-3">
+        <p class="text-muted-color m-0 text-sm">{{ prefix + 'description' | artemisTranslate: { file: policyFile() } }}</p>
+        <tumaet-ui-search-field [(value)]="search" [placeholder]="prefix + 'search'" data-testid="sandbox-declare-classes-search" />
+        <fieldset
+            class="m-0 flex max-h-88 flex-col gap-1 overflow-y-auto rounded-md border border-(--tumaet-ui-border-color) p-2"
+            [attr.aria-label]="prefix + 'inRepository' | artemisTranslate"
+        >
+            <div class="p-2 text-xs font-semibold text-muted-color" aria-hidden="true" [jhiTranslate]="prefix + 'inRepository'"></div>
+            @if (structureFailed()) {
+                <div class="flex flex-wrap items-center gap-2 p-2" data-testid="sandbox-declare-classes-structure-failed">
+                    <span class="min-w-0 flex-1 text-sm" [jhiTranslate]="prefix + 'structureFailed'"></span>
+                    <button
+                        type="button"
+                        tumAetUiButton
+                        severity="secondary"
+                        variant="outlined"
+                        size="small"
+                        (click)="structureRequested.emit()"
+                        data-testid="sandbox-declare-classes-structure-retry"
+                        jhiTranslate="artemisApp.sandbox.editor.retry"
+                    ></button>
+                </div>
+            } @else if (structure() === undefined) {
+                <div class="flex flex-wrap items-center gap-2 p-2">
+                    <tumaet-ui-progress-spinner />
+                    <span jhiTranslate="artemisApp.sandbox.editor.loading"></span>
+                </div>
+            } @else {
+                @for (group of packages(); track group.packageName) {
+                    <div class="p-2 font-mono text-sm font-semibold">{{ group.packageName }}</div>
+                    @for (option of group.classes; track option.qualifiedName) {
+                        <div
+                            class="flex min-h-8 flex-wrap items-center gap-2 rounded-sm py-1 ps-8 pe-2 text-sm hover:bg-(--tumaet-ui-hover-background)"
+                            data-testid="sandbox-declare-classes-row"
+                        >
+                            <tumaet-ui-checkbox
+                                [checked]="option.assigned || selection().has(option.qualifiedName)"
+                                [disabled]="option.assigned"
+                                [ariaLabel]="option.qualifiedName"
+                                (changed)="toggle(option.qualifiedName)"
+                            />
+                            <span class="font-mono" [class.text-muted-color]="option.assigned">{{ option.simpleName }}</span>
+                            <span class="text-muted-color ms-auto text-xs">
+                                @if (option.assigned) {
+                                    {{ 'artemisApp.sandbox.editor.tests.fromTests' | artemisTranslate }}
+                                } @else if (option.helper) {
+                                    {{ prefix + 'helper' | artemisTranslate }}
+                                }
+                            </span>
+                        </div>
+                    }
+                } @empty {
+                    <p class="text-muted-color m-0 p-2 text-sm">{{ prefix + 'empty' | artemisTranslate: { query: search() } }}</p>
+                }
+            }
+        </fieldset>
+    </div>
+    <ng-template #footer>
+        <span class="text-muted-color me-auto self-center text-sm" data-testid="sandbox-declare-classes-summary">
+            @if (changes().added || changes().removed) {
+                {{ changes().added ? '+' + changes().added : '' }}{{ changes().added && changes().removed ? ' · ' : '' }}{{ changes().removed ? '−' + changes().removed : '' }}
+            } @else {
+                {{ shared + 'noChanges' | artemisTranslate }}
+            }
+        </span>
+        <button type="button" tumAetUiButton severity="secondary" variant="outlined" (click)="visible.set(false)" jhiTranslate="entity.action.cancel"></button>
+        <button
+            type="button"
+            tumAetUiButton
+            [disabled]="locked() || structureFailed() || !structure() || (!changes().added && !changes().removed)"
+            (click)="apply()"
+            data-testid="sandbox-declare-classes-apply"
+        >
+            {{ shared + 'apply' | artemisTranslate }}
+        </button>
+    </ng-template>
+</tumaet-ui-dialog>

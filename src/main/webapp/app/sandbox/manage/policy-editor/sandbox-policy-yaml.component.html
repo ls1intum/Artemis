@@ -9,26 +9,76 @@
             </ul>
         </span>
     </tumaet-ui-message>
-    <fieldset class="inline-flex" [attr.aria-label]="prefix + 'viewLabel' | artemisTranslate" data-testid="sandbox-yaml-view">
-        @for (option of viewOptions(); track option.value) {
+    <div class="flex flex-wrap items-center justify-between gap-3">
+        <fieldset class="inline-flex" [attr.aria-label]="prefix + 'viewLabel' | artemisTranslate" data-testid="sandbox-yaml-view">
+            @for (option of viewOptions(); track option.value) {
+                <button
+                    type="button"
+                    tumAetUiButton
+                    [severity]="view() === option.value ? 'primary' : 'secondary'"
+                    [variant]="view() === option.value ? 'solid' : 'outlined'"
+                    [disabled]="option.disabled"
+                    [attr.aria-pressed]="view() === option.value"
+                    (click)="view.set(option.value)"
+                    [attr.data-testid]="'sandbox-yaml-view-' + option.value"
+                >
+                    @if (option.value === 'committed' && commitHash()) {
+                        {{ option.labelKey | artemisTranslate }} · {{ commitHash() }}
+                    } @else {
+                        {{ option.labelKey | artemisTranslate }}
+                    }
+                </button>
+            }
+        </fieldset>
+        <span class="inline-flex flex-wrap items-center gap-2">
+            @if (policy().working) {
+                <input
+                    #fileInput
+                    type="file"
+                    class="hidden"
+                    accept=".yaml,.yml"
+                    [attr.aria-label]="prefix + 'import' | artemisTranslate"
+                    (change)="onFileSelected($event)"
+                    data-testid="sandbox-yaml-import-file"
+                />
+                <button
+                    type="button"
+                    tumAetUiButton
+                    severity="secondary"
+                    variant="outlined"
+                    [disabled]="disabled() || importing()"
+                    [tumAetUiTooltip]="prefix + 'importHelp' | artemisTranslate"
+                    (click)="fileInput.click()"
+                    data-testid="sandbox-yaml-import"
+                >
+                    <fa-icon [icon]="faUpload" />
+                    <span [jhiTranslate]="prefix + 'import'"></span>
+                </button>
+            }
             <button
                 type="button"
                 tumAetUiButton
-                [severity]="view() === option.value ? 'primary' : 'secondary'"
-                [variant]="view() === option.value ? 'solid' : 'outlined'"
-                [disabled]="option.disabled"
-                [attr.aria-pressed]="view() === option.value"
-                (click)="view.set(option.value)"
-                [attr.data-testid]="'sandbox-yaml-view-' + option.value"
+                severity="secondary"
+                variant="outlined"
+                [disabled]="shownContent() === undefined"
+                (click)="exportShown()"
+                data-testid="sandbox-yaml-export"
             >
-                @if (option.value === 'committed' && commitHash()) {
-                    {{ option.labelKey | artemisTranslate }} · {{ commitHash() }}
-                } @else {
-                    {{ option.labelKey | artemisTranslate }}
-                }
+                <fa-icon [icon]="faDownload" />
+                <span [jhiTranslate]="prefix + 'export'"></span>
             </button>
-        }
-    </fieldset>
+        </span>
+    </div>
+    @if (importNotice(); as notice) {
+        <tumaet-ui-message
+            [severity]="notice.failed ? 'error' : 'success'"
+            [icon]="notice.failed ? faCircleXmark : faCircleCheck"
+            [attr.role]="notice.failed ? 'alert' : 'status'"
+            data-testid="sandbox-yaml-import-notice"
+        >
+            {{ prefix + notice.key | artemisTranslate: notice.params }}
+        </tumaet-ui-message>
+    }
     @if (shownContent() === undefined) {
         @if (view() === 'committed') {
             <p class="text-muted-color m-0" [jhiTranslate]="prefix + 'notCommitted'"></p>

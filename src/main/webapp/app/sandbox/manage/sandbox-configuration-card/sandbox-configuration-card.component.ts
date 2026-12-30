@@ -65,7 +65,7 @@ const UPGRADE_CONFIRMATION_KEY = 'sandboxUpgradeConfirmation';
  * - The exercise-tests repository is the source of truth. The card reads its configuration, and every change (activate, deactivate, another Ares version,
  *   adding missing test classes) is committed by the server right away.
  * - A single {@link SandboxCardStatus} drives every visual (tag, text, buttons), so the card never shows two contradictory states.
- * - While the sandbox is off, only a message and the button that activates it are shown.
+ * - While the sandbox is off, only a message, the Ares version to activate with and the button that activates it are shown.
  */
 @Component({
     selector: 'jhi-sandbox-configuration-card',
@@ -173,7 +173,8 @@ export class SandboxConfigurationCardComponent {
             }
             return { version, label: [version, ...suffixes].join(' '), incompatible: verdict === 'INCOMPATIBLE' };
         });
-        if (current && !selectable.includes(current)) {
+        // An inactive sandbox runs with no version, so only versions it can be activated with are offered.
+        if (current && !selectable.includes(current) && this.status() !== SandboxCardStatus.INACTIVE) {
             options.push({ version: current, label: `${current} ${this.translateService.instant('artemisApp.sandbox.noLongerSupportedSuffix')}` });
         }
         return options;
@@ -210,8 +211,10 @@ export class SandboxConfigurationCardComponent {
     private readonly failedActivation = signal(false);
     /** The version picked in the select while the activation confirmation for it is open, so the select shows it until the instructor decides. */
     private readonly pendingVersion = signal<string | undefined>(undefined);
-    /** The version the select shows: the one awaiting confirmation, otherwise the one the card state pins. */
-    readonly selectedVersion = computed(() => this.pendingVersion() ?? this.state().frameworkVersion);
+    /** The version chosen for the next activation while the sandbox is inactive. */
+    private readonly chosenVersion = signal<string | undefined>(undefined);
+    /** The version the select shows: the one awaiting confirmation, the one an activation pins while the sandbox is inactive, otherwise the pinned one. */
+    readonly selectedVersion = computed(() => this.pendingVersion() ?? (this.isInactive() ? this.activationVersion() : this.state().frameworkVersion));
     /** What to check before the exercise moves to the version awaiting confirmation, or else to the version an activation pins. */
     protected readonly pendingUpgradeNotes = computed(() => this.upgradeNotesFor(this.pendingVersion() ?? this.activationVersion()));
 
@@ -240,9 +243,8 @@ export class SandboxConfigurationCardComponent {
     readonly isMisconfigured = computed(() => this.status() === SandboxCardStatus.MISCONFIGURED);
     /**
      * The version select is locked while a change is in flight, while the versions are unknown, in ERROR (Retry re-runs the failed change with its own
-     * version, so a version picked now would not be what happens), while the sandbox is inactive (only an active sandbox pins a version), and while a
-     * policy file has a problem that no version resolves, because picking a version activates with it, which the server rejects for the same file. It is
-     * also locked while the policy editor has unsaved changes: they are based on the policies of the pinned version, so after a change of the version the
+     * version, so a version picked now would not be what happens), and while a policy file has a problem that no version resolves, because picking a version
+     * activates with it, which the server rejects for the same file. It is also locked while the policy editor has unsaved changes: they are based on the policies of the pinned version, so after a change of the version the
      * server would refuse to save them. After a failed activation, it stays open: picking a version activates with that version instead, and pins it only if
      * the activation succeeds.
      */
@@ -251,16 +253,19 @@ export class SandboxConfigurationCardComponent {
             this.isBusy() ||
             this.versions() === undefined ||
             (this.status() === SandboxCardStatus.ERROR && !this.failedActivation()) ||
-            this.status() === SandboxCardStatus.INACTIVE ||
             this.frameworkVersions().length === 0 ||
             this.hasVersionIndependentProblem() ||
             this.hasUnsavedPolicyChanges(),
     );
     /**
-     * The version an activation or Repair pins. The pinned version is kept while it accepts the policy files and, once the versions are known, is
+     * The version an activation or Repair pins: the one chosen while the sandbox is inactive, if any. Otherwise the pinned version is kept while it accepts the policy files and, once the versions are known, is
      * selectable; while they are unknown, the server validates the rest. Otherwise the default version is used. Undefined if no version can be activated.
      */
     readonly activationVersion = computed(() => {
+        const chosen = this.chosenVersion();
+        if (chosen && this.canActivateWith(chosen)) {
+            return chosen;
+        }
         const current = this.state().frameworkVersion;
         if (current && (this.versions() === undefined ? !this.isIncompatibleVersion(current) : this.canActivateWith(current))) {
             return current;
@@ -360,6 +365,7 @@ export class SandboxConfigurationCardComponent {
         this.failedAfterCommit = false;
         this.outcomeUnknown = false;
         this.buildsPending = false;
+        this.chosenVersion.set(undefined);
         this.state.set({ status: SandboxCardStatus.CONFIGURED });
         this.repositoryActive.set(true);
         // The policies of the previous exercise, with their unsaved changes, are not shown for this one.
@@ -517,7 +523,10 @@ export class SandboxConfigurationCardComponent {
         this.confirmDeactivation();
     }
 
-    /** An active exercise pins the new version right away; a misconfigured one is repaired with it; after a failed activation, it is activated with it. */
+    /**
+     * An active exercise pins the new version right away; a misconfigured one is repaired with it; after a failed activation, it is activated with it. An
+     * inactive one only remembers it for the next activation.
+     */
     onFrameworkVersionChanged(version: unknown): void {
         const newVersion = String(version);
         const exerciseId = this.programmingExercise().id;
@@ -526,7 +535,9 @@ export class SandboxConfigurationCardComponent {
         if (exerciseId === undefined || !this.selectableVersions().includes(newVersion) || this.isIncompatibleVersion(newVersion) || this.hasUnsavedPolicyChanges()) {
             return;
         }
-        if (this.isMisconfigured()) {
+        if (this.isInactive()) {
+            this.chosenVersion.set(newVersion);
+        } else if (this.isMisconfigured()) {
             // Repairing activates with the chosen version, which checks the policy against that version: a policy that only the pinned version refuses
             // becomes usable, and Repair may be disabled exactly then, so a version picked here must not stay a local, unsaved choice.
             this.confirmUpgrade(newVersion, () => this.runActivation(exerciseId, newVersion));
@@ -888,6 +899,7 @@ export class SandboxConfigurationCardComponent {
     private settle(configuration: SandboxConfiguration): void {
         // The server has committed this state to the tests repository; the returned configuration is the source of truth.
         this.configuration.set(configuration);
+        this.chosenVersion.set(undefined);
         const state = toCardState(configuration);
         this.state.set(state);
         this.repositoryActive.set(state.status === SandboxCardStatus.CONFIGURED);

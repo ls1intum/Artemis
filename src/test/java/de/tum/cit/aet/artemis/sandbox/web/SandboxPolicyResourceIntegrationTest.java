@@ -23,6 +23,7 @@ import de.tum.cit.aet.artemis.sandbox.domain.SandboxStatus;
 import de.tum.cit.aet.artemis.sandbox.dto.SandboxPoliciesDTO;
 import de.tum.cit.aet.artemis.sandbox.dto.SandboxPolicyChangeDTO;
 import de.tum.cit.aet.artemis.sandbox.dto.SandboxPolicyDocumentDTO;
+import de.tum.cit.aet.artemis.sandbox.dto.SandboxPolicyImportDTO;
 import de.tum.cit.aet.artemis.sandbox.dto.SandboxPolicyPreviewDTO;
 import de.tum.cit.aet.artemis.sandbox.dto.SandboxPolicySaveResultDTO;
 import de.tum.cit.aet.artemis.sandbox.dto.SandboxTestStructureDTO;
@@ -149,6 +150,26 @@ class SandboxPolicyResourceIntegrationTest extends AbstractSandboxIntegrationTes
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "editor1", roles = "USER")
+    void anImportedPolicyIsReadWithoutSavingIt() throws Exception {
+        String headBefore = pushedHead();
+
+        SandboxPoliciesDTO.PolicyDTO read = request.postWithResponseBody(basePath + "/policies/read",
+                new SandboxPolicyImportDTO(POLICY.replace("regardingPackageImports: [ ]", "regardingPackageImports:\n      - importTheFollowingPackage: \"java.util\"")),
+                SandboxPoliciesDTO.PolicyDTO.class, HttpStatus.OK);
+        assertThat(read.readOnlyReason()).isNull();
+        assertThat(read.document().packages()).containsExactly(new SandboxPolicyDocumentDTO.PackagePermissionDTO("java.util"));
+
+        SandboxPoliciesDTO.PolicyDTO broken = request.postWithResponseBody(basePath + "/policies/read", new SandboxPolicyImportDTO("a: 1\nb: ["),
+                SandboxPoliciesDTO.PolicyDTO.class, HttpStatus.OK);
+        assertThat(broken.document()).isNull();
+        assertThat(broken.readOnlyReason()).isEqualTo(PolicyReadOnlyReason.YAML_ERROR);
+        assertThat(broken.errorLine()).isEqualTo(2);
+
+        assertThat(pushedHead()).isEqualTo(headBefore);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "editor1", roles = "USER")
     void aCommitTheTestsRepositoryDoesNotHaveIsAConflict() throws Exception {
         request.get(basePath + "/test-structure?commit=" + "0".repeat(40), HttpStatus.CONFLICT, SandboxTestStructureDTO.class);
     }
@@ -167,6 +188,7 @@ class SandboxPolicyResourceIntegrationTest extends AbstractSandboxIntegrationTes
         request.get(basePath + "/policies", HttpStatus.BAD_REQUEST, SandboxPoliciesDTO.class);
         request.get(basePath + "/test-structure", HttpStatus.BAD_REQUEST, SandboxTestStructureDTO.class);
         request.postWithResponseBody(basePath + "/policies/preview", change, SandboxPolicyPreviewDTO.class, HttpStatus.BAD_REQUEST);
+        request.postWithResponseBody(basePath + "/policies/read", new SandboxPolicyImportDTO(POLICY), SandboxPoliciesDTO.PolicyDTO.class, HttpStatus.BAD_REQUEST);
         request.putAndExpectError(basePath + "/policies", change, HttpStatus.BAD_REQUEST, "onlyJavaSupported");
         assertThat(pushedHead()).isEqualTo(headBefore);
     }
@@ -180,6 +202,7 @@ class SandboxPolicyResourceIntegrationTest extends AbstractSandboxIntegrationTes
         request.get(basePath + "/policies", HttpStatus.FORBIDDEN, SandboxPoliciesDTO.class);
         request.get(basePath + "/test-structure", HttpStatus.FORBIDDEN, SandboxTestStructureDTO.class);
         request.postWithResponseBody(basePath + "/policies/preview", change, SandboxPolicyPreviewDTO.class, HttpStatus.FORBIDDEN);
+        request.postWithResponseBody(basePath + "/policies/read", new SandboxPolicyImportDTO(POLICY), SandboxPoliciesDTO.PolicyDTO.class, HttpStatus.FORBIDDEN);
         request.putWithResponseBody(basePath + "/policies", change, SandboxPolicySaveResultDTO.class, HttpStatus.FORBIDDEN);
 
         assertThat(pushedHead()).isEqualTo(headBefore);
@@ -193,6 +216,7 @@ class SandboxPolicyResourceIntegrationTest extends AbstractSandboxIntegrationTes
         request.get(basePath + "/policies", HttpStatus.FORBIDDEN, SandboxPoliciesDTO.class);
         request.get(basePath + "/test-structure", HttpStatus.FORBIDDEN, SandboxTestStructureDTO.class);
         request.postWithResponseBody(basePath + "/policies/preview", change, SandboxPolicyPreviewDTO.class, HttpStatus.FORBIDDEN);
+        request.postWithResponseBody(basePath + "/policies/read", new SandboxPolicyImportDTO(POLICY), SandboxPoliciesDTO.PolicyDTO.class, HttpStatus.FORBIDDEN);
         request.putWithResponseBody(basePath + "/policies", change, SandboxPolicySaveResultDTO.class, HttpStatus.FORBIDDEN);
     }
 
@@ -206,6 +230,7 @@ class SandboxPolicyResourceIntegrationTest extends AbstractSandboxIntegrationTes
         request.get(basePath + "/policies", HttpStatus.FORBIDDEN, SandboxPoliciesDTO.class);
         request.get(basePath + "/test-structure", HttpStatus.FORBIDDEN, SandboxTestStructureDTO.class);
         request.postWithResponseBody(basePath + "/policies/preview", change, SandboxPolicyPreviewDTO.class, HttpStatus.FORBIDDEN);
+        request.postWithResponseBody(basePath + "/policies/read", new SandboxPolicyImportDTO(POLICY), SandboxPoliciesDTO.PolicyDTO.class, HttpStatus.FORBIDDEN);
         request.putWithResponseBody(basePath + "/policies", change, SandboxPolicySaveResultDTO.class, HttpStatus.FORBIDDEN);
 
         assertThat(pushedHead()).isEqualTo(headBefore);

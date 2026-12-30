@@ -22,10 +22,9 @@
                 <button type="button" tumAetUiButton severity="secondary" variant="outlined" (click)="renaming.set(false)" jhiTranslate="entity.action.cancel"></button>
             </form>
         } @else {
-            <div class="flex min-w-0 flex-col gap-1">
+            <div class="flex min-w-0 flex-1 flex-col gap-1">
                 <span class="inline-flex flex-wrap items-center gap-2">
                     <h2 class="m-0 text-lg font-semibold wrap-anywhere">{{ policy().name || (prefix + 'unnamed' | artemisTranslate) }}</h2>
-                    <span class="text-muted-color font-mono" data-testid="sandbox-policy-file">{{ fileName() }}</span>
                     @if (summary().isNew) {
                         <tumaet-ui-tag severity="warn" size="sm" [tumAetUiTooltip]="prefix + 'newHelp' | artemisTranslate" tabindex="0" data-testid="sandbox-policy-new">
                             <span [jhiTranslate]="prefix + 'new'"></span>
@@ -35,8 +34,9 @@
                         <tumaet-ui-tag severity="secondary" size="sm" [value]="prefix + 'readOnly' | artemisTranslate" data-testid="sandbox-policy-read-only" />
                     }
                 </span>
+                <span class="text-muted-color font-mono text-sm wrap-anywhere" data-testid="sandbox-policy-file">{{ fileName() }}</span>
                 @if (working(); as document) {
-                    <span class="text-muted-color inline-flex flex-wrap items-center gap-x-1" data-testid="sandbox-policy-supervised">
+                    <span class="text-muted-color text-sm inline-flex flex-wrap items-center gap-x-1" data-testid="sandbox-policy-supervised">
                         <span [jhiTranslate]="prefix + 'supervised'"></span>
                         <span class="font-mono">{{ document.supervisedPackage ?? '–' }}</span>
                         @if (document.mainClass) {
@@ -128,10 +128,14 @@
 
 <ng-template #yaml>
     <jhi-sandbox-policy-yaml
+        [exerciseId]="exerciseId()"
         [policy]="policy()"
+        [fileName]="fileName()"
+        [disabled]="disabled()"
         [commitHash]="commitHash()"
         [unsavedContent]="unsavedYaml()"
         [unsavedFailed]="unsavedYamlFailed()"
         (unsavedRequested)="unsavedYamlRequested.emit()"
+        (imported)="onImported($event)"
     />
 </ng-template>

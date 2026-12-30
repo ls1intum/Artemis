@@ -65,7 +65,8 @@ which opens the page in a new tab. Neither is shown for the DejaGnu (black-box) 
 Ares.
 
 The card at the top of the page shows the state of the sandbox, the **Ares version** and the button **Deactivate**, or
-only the button **Activate Security** while the sandbox is inactive. The policies follow below the card.
+the button **Activate Security** with the version it pins while the sandbox is inactive. The policies follow below the
+card.
 
 Editors and instructors of the course can open the page and change the sandbox; tutors and students cannot. Activating,
 deactivating and choosing another version are committed to the tests repository right away. Changes of the policies are
@@ -252,8 +253,9 @@ not to. Choose an older version only if an exercise must keep behaving exactly a
 running course. The selector shows the versions as plain numbers, such as `2.2.2 (latest)`.
 
 The version can be changed while the sandbox is **Active** or **Misconfigured**, and the change is again one
-commit followed by new template and solution builds. While the sandbox is **Inactive**, the page shows no selector:
-activating it pins a version it can use, after which you can change it. If a policy file has an invalid path or is
+commit followed by new template and solution builds. While the sandbox is **Inactive**, the selector next to
+**Activate Security** only chooses the version the activation pins; nothing is committed before you activate it. If a
+policy file has an invalid path or is
 too large, no version can repair it, so the selector is locked as well; fix the file in the tests repository or
 deactivate the sandbox. For a **Misconfigured** exercise, selecting a version runs the
 activation with that version, so it also repairs the policy as described in [Activate the Sandbox](#activate-the-sandbox).
@@ -315,10 +317,14 @@ Choose a policy in the list to see its name, its file, the supervised code it ap
   test code. **Add Test Cases** opens the test classes of the repository: a fully selected class is assigned as a
   whole, so test cases added to it later use the policy too; otherwise only the selected test cases are. Test cases
   of another policy are locked. Test methods that share a name, and test methods a class inherits, always use the
-  policy of their class, so you select them together.
-- **YAML** shows the file of the policy read-only, as saved and with your unsaved changes. The keys are the names the
+  policy of their class, so you select them together. **Declare Test Classes** declares helper classes of your tests
+  that contain no test cases, so that Ares does not treat them as student code.
+- **YAML** shows the file of the policy, as saved and with your unsaved changes. The keys are the names the
   [Ares 2 policy reference](https://ls1intum.github.io/Ares2/instructor/policy-reference) uses, so you can relate the
-  editor to it. To change the file, use the other tabs or edit it in the repository.
+  editor to it. **Export YAML** downloads the file with your unsaved changes. **Import YAML** takes the allowed
+  accesses and the helper classes from a policy file on your computer; the name, the assigned test cases, the build tool
+  and the supervised code of the policy stay as they are. The import is an unsaved change like any other, so you
+  can review it before you save.
 
 The name of a policy determines its file name, for example `StressTests.yaml` for **Stress Tests**.
 **Rename** changes both.

@@ -203,8 +203,9 @@
         <div class="@container" [attr.inert]="isSaving() ? '' : null">
             <div class="grid items-start gap-4 @3xl:grid-cols-[17rem_minmax(0,1fr)]">
                 <div class="flex flex-col gap-3 rounded-md border border-(--tumaet-ui-border-color) p-3">
+                    <h2 id="sandboxPoliciesHeader" class="m-0 px-2 text-sm font-semibold" [jhiTranslate]="prefix + 'section.title'"></h2>
                     @if (policies().length) {
-                        <ul class="m-0 flex list-none flex-col gap-1 p-0" [attr.aria-label]="prefix + 'section.title' | artemisTranslate" data-testid="sandbox-policies-list">
+                        <ul class="m-0 flex list-none flex-col gap-1 p-0" aria-labelledby="sandboxPoliciesHeader" data-testid="sandbox-policies-list">
                             @for (entry of policyEntries(); track entry.id) {
                                 <li>
                                     <button
@@ -214,8 +215,9 @@
                                         (click)="selectedPolicyId.set(entry.id)"
                                         data-testid="sandbox-policies-entry"
                                     >
-                                        <span class="flex w-full flex-wrap items-center gap-2">
-                                            <span class="min-w-0 font-semibold wrap-anywhere">{{ entry.name || (prefix + 'policy.unnamed' | artemisTranslate) }}</span>
+                                        <!-- One line for the name and one for the counts; a longer name is cut off, and the panel shows it in full. -->
+                                        <span class="flex w-full items-center gap-2">
+                                            <span class="min-w-0 flex-1 truncate font-semibold">{{ entry.name || (prefix + 'policy.unnamed' | artemisTranslate) }}</span>
                                             @if (entry.unsaved) {
                                                 <tumaet-ui-tag
                                                     severity="warn"
@@ -228,7 +230,7 @@
                                                 <tumaet-ui-tag severity="secondary" size="sm" [value]="prefix + 'policy.readOnly' | artemisTranslate" />
                                             }
                                         </span>
-                                        <span class="text-muted-color">
+                                        <span class="text-muted-color w-full truncate text-xs">
                                             {{ countKey(prefix + 'section.testClasses', entry.testClasses) | artemisTranslate: { count: entry.testClasses } }}
                                             @if (!entry.readOnly) {
                                                 · {{ countKey(prefix + 'section.accesses', entry.accesses) | artemisTranslate: { count: entry.accesses } }}
@@ -239,7 +241,15 @@
                             }
                         </ul>
                     }
-                    <button type="button" tumAetUiButton variant="outlined" [disabled]="editingDisabled()" (click)="addPolicy()" data-testid="sandbox-policies-add">
+                    <button
+                        type="button"
+                        class="self-start"
+                        tumAetUiButton
+                        variant="outlined"
+                        [disabled]="editingDisabled()"
+                        (click)="addPolicy()"
+                        data-testid="sandbox-policies-add"
+                    >
                         <fa-icon [icon]="faPlus" />
                         <span [jhiTranslate]="prefix + 'section.addPolicy'"></span>
                     </button>
@@ -247,6 +257,7 @@
 
                 @if (selectedPolicy(); as policy) {
                     <jhi-sandbox-policy-panel
+                        [exerciseId]="exerciseId()"
                         [policy]="policy"
                         [summary]="summaries().get(policy.id) ?? noChanges"
                         [policyPath]="paths().get(policy.id) ?? ''"

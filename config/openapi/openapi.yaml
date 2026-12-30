@@ -3066,6 +3066,26 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/Result'}
+  /api/sandbox/programming-exercises/{exerciseId}/policies/read:
+    post:
+      tags: [sandbox-policy]
+      operationId: SandboxPolicy_readPolicyFile
+      parameters:
+      - name: exerciseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/SandboxPolicyImport'}
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SandboxPolicy'}
   /api/sandbox/programming-exercises/{exerciseId}/policies/preview:
     post:
       tags: [sandbox-policy]
@@ -13012,6 +13032,10 @@ components:
         assignedTests:
           type: array
           items: {type: string}
+    SandboxPolicyImport:
+      type: object
+      properties:
+        content: {type: string}
     SandboxPolicyDocument:
       type: object
       properties:

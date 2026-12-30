@@ -50,7 +50,7 @@ export interface LoadedPolicies extends SandboxPolicies {
 }
 
 /** @returns the document with every field of its rows set; a field the server left out is empty or false */
-function toPolicyDocument(document: SandboxPolicyDocument): PolicyDocument {
+export function toPolicyDocument(document: SandboxPolicyDocument): PolicyDocument {
     return cloneWith(document, {
         policyPath: document.policyPath ?? '',
         files: document.files?.map((file) => ({

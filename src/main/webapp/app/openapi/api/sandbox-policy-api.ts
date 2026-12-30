@@ -20,6 +20,8 @@ import { SandboxTestStructure } from '../model/sandbox-test-structure';
 import { SandboxPolicyPreview } from '../model/sandbox-policy-preview';
 import { SandboxPolicyChange } from '../model/sandbox-policy-change';
 import { SandboxPolicySaveResult } from '../model/sandbox-policy-save-result';
+import { SandboxPolicyImport } from '../model/sandbox-policy-import';
+import { SandboxPolicy } from '../model/sandbox-policy';
 import { appendQueryParam } from './query-params';
 
 @Service()
@@ -64,6 +66,18 @@ export class SandboxPolicyApi {
     previewPolicies(exerciseId: number, sandboxPolicyChange: SandboxPolicyChange, options?: import('./request-options').RequestOptions): Observable<SandboxPolicyPreview> {
         const url = `${this.basePath}/api/sandbox/programming-exercises/${exerciseId}/policies/preview`;
         return this.http.post<SandboxPolicyPreview>(url, sandboxPolicyChange, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
+    }
+
+    /**
+     *
+     *
+     * @param exerciseId
+     * @param sandboxPolicyImport
+     * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
+     */
+    readPolicyFile(exerciseId: number, sandboxPolicyImport: SandboxPolicyImport, options?: import('./request-options').RequestOptions): Observable<SandboxPolicy> {
+        const url = `${this.basePath}/api/sandbox/programming-exercises/${exerciseId}/policies/read`;
+        return this.http.post<SandboxPolicy>(url, sandboxPolicyImport, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 
     /**
