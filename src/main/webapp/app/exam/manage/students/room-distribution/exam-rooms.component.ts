@@ -1,240 +1,434 @@
-import { Component, OnInit, Signal, WritableSignal, computed, inject, model, signal } from '@angular/core';
-import { ExamRoomOverviewNumberOfAvailable, ExamRoomWithCapacity } from 'app/exam/manage/students/room-distribution/exam-rooms.model';
-import type { ExamRoom } from 'app/openapi/model/exam-room';
-import type { ExamRoomDeletionSummary } from 'app/openapi/model/exam-room-deletion-summary';
-import type { ExamRoomOverview } from 'app/openapi/model/exam-room-overview';
-import type { ExamRoomUploadInformation } from 'app/openapi/model/exam-room-upload-information';
-import { AdminExamRoomManagementApi } from 'app/openapi/api/admin-exam-room-management-api';
-import { ExamRoomManagementApi } from 'app/openapi/api/exam-room-management-api';
-import { TranslateDirective } from 'app/foundation/language/translate.directive';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { HttpResponse } from '@angular/common/http';
+import { ActivatedRoute } from '@angular/router';
+import { Observable, Subscription } from 'rxjs';
+import { faDownload } from '@fortawesome/free-solid-svg-icons/faDownload';
+import { faEllipsisVertical } from '@fortawesome/free-solid-svg-icons/faEllipsisVertical';
+import { faEye } from '@fortawesome/free-solid-svg-icons/faEye';
+import { faFileImport } from '@fortawesome/free-solid-svg-icons/faFileImport';
+import { faTrash } from '@fortawesome/free-solid-svg-icons/faTrash';
+import { faXmark } from '@fortawesome/free-solid-svg-icons/faXmark';
+import { FaIconComponent } from '@fortawesome/angular-fontawesome';
+import { TumAetUiAccordionComponent, TumAetUiAccordionPanelComponent } from '@tumaet/ui-angular/accordion';
+import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
+import { TumAetUiConfirmDialogComponent, TumAetUiConfirmationService } from '@tumaet/ui-angular/confirm-dialog';
+import { TumAetUiDialogComponent } from '@tumaet/ui-angular/dialog';
+import { TumAetUiMenuComponent, TumAetUiMenuItemDirective, TumAetUiMenuSeparatorComponent, TumAetUiMenuTriggerDirective } from '@tumaet/ui-angular/menu';
+import { TumAetUiMessageComponent } from '@tumaet/ui-angular/message';
+import { TumAetUiTableDirective, TumAetUiTableSortEvent, TumAetUiTableSortableColumnComponent } from '@tumaet/ui-angular/table-directive';
+import { TumAetUiTableEmptyLayoutActionsDirective, TumAetUiTableLayoutComponent } from '@tumaet/ui-angular/table-layout';
+import { TumAetUiTagComponent } from '@tumaet/ui-angular/tag';
+import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
+import { AccountService } from 'app/core/auth/account.service';
+import { AlertService } from 'app/foundation/service/alert.service';
 import { SortService } from 'app/foundation/service/sort.service';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
-import { MAX_FILE_SIZE } from 'app/foundation/constants/input.constants';
+import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { TranslateService } from '@ngx-translate/core';
-import { HttpErrorResponse } from '@angular/common/http';
-import { AlertService } from 'app/foundation/service/alert.service';
-import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
-import { TumAetUiCardComponent } from '@tumaet/ui-angular/card';
-import { TumAetUiEmptyStateComponent } from '@tumaet/ui-angular/empty-state';
-import { TumAetUiTableDirective, TumAetUiTableSortEvent, TumAetUiTableSortableColumnComponent } from '@tumaet/ui-angular/table-directive';
-import { TumAetUiTableLayoutComponent } from '@tumaet/ui-angular/table-layout';
-import { HelpIconComponent } from 'app/shared-ui/components/help-icon/help-icon.component';
-import { cloneWith } from 'app/foundation/util/deep-clone.util';
-import { ActivatedRoute } from '@angular/router';
-import { AccountService } from 'app/core/auth/account.service';
+import { downloadFile } from 'app/foundation/util/download.util';
+import { AdminExamRoomManagementApi } from 'app/openapi/api/admin-exam-room-management-api';
+import { ExamRoomManagementApi } from 'app/openapi/api/exam-room-management-api';
+import { ExamRoom } from 'app/openapi/model/exam-room';
+import { ExamRoomDetails } from 'app/openapi/model/exam-room-details';
+import { ExamRoomImportPreview } from 'app/openapi/model/exam-room-import-preview';
+import { ExamRoomOverview } from 'app/openapi/model/exam-room-overview';
+import { SEAT_SIZE_PX, SeatKind, buildSeatPlan } from 'app/exam/manage/students/room-distribution/exam-room-seat-plan.util';
+
+/** The name of the layout that the room distribution uses unless an exam names another one. */
+const DEFAULT_LAYOUT_NAME = 'default';
+const TRANSLATION_PREFIX = 'artemisApp.examRooms.management';
+/** The server rejects a request with more files (Tomcat's default for server.tomcat.max-part-count). A ZIP file counts as one file. */
+const MAX_FILES_PER_IMPORT = 50;
+
+interface ExamRoomTableRow {
+    room: ExamRoom;
+    roomNumber: string;
+    name: string;
+    shortName: string;
+    building: string;
+    /** Undefined when the room has no default layout, so students cannot be distributed to it. */
+    defaultCapacity?: number;
+    maxCapacity: number;
+    numberOfExams: number;
+}
+
+type SortField = 'roomNumber' | 'name' | 'shortName' | 'building' | 'defaultCapacity' | 'maxCapacity';
 
 /**
- * Component for managing exam rooms.
- * Allows uploading room data via ZIP files and viewing/deleting exam room configurations.
+ * Lists the exam rooms with their capacities and shows the seating plan of each room.
+ * Administrators also import rooms from JSON or ZIP files, export them in the same format and delete them.
+ * Instructors reach the page from an exam, whose course and exam ids arrive as query parameters, and can only view the rooms.
  */
 @Component({
     selector: 'jhi-exam-rooms',
     templateUrl: './exam-rooms.component.html',
+    styleUrl: './exam-rooms.component.css',
+    changeDetection: ChangeDetectionStrategy.OnPush,
+    providers: [TumAetUiConfirmationService],
     imports: [
-        TranslateDirective,
         ArtemisTranslatePipe,
-        HelpIconComponent,
+        FaIconComponent,
+        TumAetUiAccordionComponent,
+        TumAetUiAccordionPanelComponent,
         TumAetUiButtonDirective,
-        TumAetUiCardComponent,
-        TumAetUiEmptyStateComponent,
+        TumAetUiConfirmDialogComponent,
+        TumAetUiDialogComponent,
+        TumAetUiMenuComponent,
+        TumAetUiMenuItemDirective,
+        TumAetUiMenuSeparatorComponent,
+        TumAetUiMenuTriggerDirective,
+        TumAetUiMessageComponent,
         TumAetUiTableDirective,
+        TumAetUiTableEmptyLayoutActionsDirective,
         TumAetUiTableLayoutComponent,
         TumAetUiTableSortableColumnComponent,
+        TumAetUiTagComponent,
+        TumAetUiTooltipDirective,
+        TranslateDirective,
     ],
 })
-export class ExamRoomsComponent implements OnInit {
-    private readonly examRoomManagementApi = inject(ExamRoomManagementApi);
-    private readonly adminExamRoomManagementApi = inject(AdminExamRoomManagementApi);
-    private readonly sortService = inject(SortService);
+export class ExamRoomsComponent {
+    private readonly examRoomApi = inject(ExamRoomManagementApi);
+    private readonly adminExamRoomApi = inject(AdminExamRoomManagementApi);
+    private readonly confirmationService = inject(TumAetUiConfirmationService);
     private readonly translateService = inject(TranslateService);
-    private readonly alertService = inject(AlertService);
     private readonly route = inject(ActivatedRoute);
     private readonly accountService = inject(AccountService);
+    private readonly alertService = inject(AlertService);
+    private readonly sortService = inject(SortService);
 
-    private readonly baseTranslationPath = 'artemisApp.examRooms.management';
+    protected readonly faDownload = faDownload;
+    protected readonly faEllipsisVertical = faEllipsisVertical;
+    protected readonly faEye = faEye;
+    protected readonly faFileImport = faFileImport;
+    protected readonly faTrash = faTrash;
+    protected readonly faXmark = faXmark;
+    protected readonly seatSize = SEAT_SIZE_PX;
+    protected readonly t = TRANSLATION_PREFIX;
+    protected readonly legendKinds: SeatKind[] = ['usable', 'defect', 'noTable', 'wheelchair'];
+    protected readonly listedKinds: Exclude<SeatKind, 'usable'>[] = ['defect', 'noTable', 'wheelchair'];
 
-    private selectedFile: WritableSignal<File | undefined> = signal(undefined);
-    private actionStatus: WritableSignal<'uploading' | 'uploadSuccess' | 'deleting' | 'deletionSuccess' | undefined> = signal(undefined);
-    private actionInformation: WritableSignal<ExamRoomUploadInformation | ExamRoomDeletionSummary | undefined> = signal(undefined);
-    private overview: WritableSignal<ExamRoomOverview | undefined> = signal(undefined);
+    /** Only administrators import, export and delete rooms; instructors view them in the context of an exam. */
+    readonly isAdmin = this.accountService.isAdmin();
+    private readonly courseId = toId(this.route.snapshot.queryParamMap.get('courseId'));
+    private readonly examId = toId(this.route.snapshot.queryParamMap.get('examId'));
 
-    /** Only administrators upload room data and clean up the rooms; instructors view the overview in the context of an exam. */
-    readonly isAdmin: boolean = this.accountService.isAdmin();
+    readonly overview = signal<ExamRoomOverview | undefined>(undefined);
+    readonly isLoading = signal(true);
+    readonly loadFailed = signal(false);
+    readonly isBusy = signal(false);
 
-    readonly hasSelectedFile: Signal<boolean> = computed(() => !!this.selectedFile());
-    readonly selectedFileName: Signal<string | undefined> = computed(() => this.selectedFile()?.name?.trim());
-    readonly canUpload: Signal<boolean> = computed(() => this.hasSelectedFile() && !this.isUploading());
-    readonly isUploading: Signal<boolean> = computed(() => this.actionStatus() === 'uploading');
-    readonly hasUploadInformation: Signal<boolean> = computed(() => this.actionStatus() === 'uploadSuccess' && !!this.uploadInformation());
-    readonly isDeleting: Signal<boolean> = computed(() => this.actionStatus() === 'deleting');
-    readonly hasDeletionInformation: Signal<boolean> = computed(() => this.actionStatus() === 'deletionSuccess' && !!this.deletionInformation());
-    readonly uploadInformation: Signal<ExamRoomUploadInformation | undefined> = computed(() => this.actionInformation() as ExamRoomUploadInformation);
-    readonly deletionInformation: Signal<ExamRoomDeletionSummary | undefined> = computed(() => this.actionInformation() as ExamRoomDeletionSummary);
-    readonly hasOverview: Signal<boolean> = computed(() => !!this.overview());
-    private readonly numberOfUniqueExamRooms: Signal<number> = computed(() => this.overview()?.newestUniqueExamRooms?.length ?? 0);
-    private readonly numberOfUniqueExamSeats: Signal<number> = computed(
-        () =>
-            this.overview()
-                ?.newestUniqueExamRooms?.map((examRoomDTO) => examRoomDTO.numberOfSeats)
-                .reduce((acc, val) => acc + val, 0) ?? 0,
-    );
-    readonly numberOfAvailable: Signal<ExamRoomOverviewNumberOfAvailable | undefined> = computed(() => {
-        if (!this.hasOverview()) {
-            return undefined;
-        }
+    readonly sortField = signal<SortField>('roomNumber');
+    readonly sortOrder = signal(1);
 
+    readonly tableRows = computed<ExamRoomTableRow[]>(() => {
+        const rows = (this.overview()?.newestUniqueExamRooms ?? []).map(toTableRow);
+        return this.sortService.sortByProperty(rows, this.sortField(), this.sortOrder() === 1);
+    });
+
+    readonly summary = computed(() => {
+        const rows = this.tableRows();
         return {
-            examRooms: this.numberOfUniqueExamRooms(),
-            examSeats: this.numberOfUniqueExamSeats(),
+            rooms: rows.length,
+            defaultCapacity: rows.reduce((sum, row) => sum + (row.defaultCapacity ?? 0), 0),
+            maxCapacity: rows.reduce((sum, row) => sum + row.maxCapacity, 0),
         };
     });
-    readonly hasExamRoomData: Signal<boolean> = computed(() => !!this.numberOfUniqueExamRooms());
-    readonly examRoomData: Signal<ExamRoomWithCapacity[] | undefined> = computed(() => this.calculateExamRoomData());
 
-    // Sort state of the exam room table
-    readonly sortAttribute = model<string>('name');
-    readonly ascending = model(true);
+    readonly numberOfOldVersions = computed(() => this.overview()?.numberOfOutdatedAndUnusedVersions ?? 0);
 
-    ngOnInit() {
-        this.loadExamRoomOverview();
+    // The seating plan dialog
+    readonly viewVisible = signal(false);
+    readonly viewedRoom = signal<ExamRoomTableRow | undefined>(undefined);
+    readonly roomDetails = signal<ExamRoomDetails | undefined>(undefined);
+    readonly roomDetailsFailed = signal(false);
+    readonly seatPlan = computed(() => {
+        const details = this.roomDetails();
+        return details ? buildSeatPlan(details) : undefined;
+    });
+    readonly layouts = computed(() => {
+        const layouts = (this.roomDetails()?.layoutStrategies ?? []).map((layout) => ({
+            name: layout.name,
+            capacity: layout.capacity ?? 0,
+            isDefault: isDefaultLayout(layout.name),
+        }));
+        return this.sortService.sortByProperty(layouts, 'name', true);
+    });
+
+    /** The running request for a seating plan, which opening another room makes obsolete. */
+    private detailsSubscription?: Subscription;
+
+    // The import dialog
+    readonly importVisible = signal(false);
+    protected readonly maxFilesPerImport = MAX_FILES_PER_IMPORT;
+    readonly selectedFiles = signal<File[]>([]);
+    readonly hasTooManyFiles = computed(() => this.selectedFiles().length > MAX_FILES_PER_IMPORT);
+    readonly importPreview = signal<ExamRoomImportPreview | undefined>(undefined);
+    readonly isChecking = signal(false);
+    readonly checkFailed = signal(false);
+    readonly isSaving = signal(false);
+    /** The running check, which a newer selection or closing the dialog makes obsolete. */
+    private checkSubscription?: Subscription;
+    // The server leaves out empty lists, so a preview without problems has no "errors" and one without rooms has no "rooms".
+    readonly previewRooms = computed(() => this.importPreview()?.rooms ?? []);
+    readonly previewErrors = computed(() => this.importPreview()?.errors ?? []);
+    readonly previewCounts = computed(() => {
+        const rooms = this.previewRooms();
+        const replaced = rooms.filter((room) => room.replacesExistingRoom).length;
+        return { count: rooms.length, new: rooms.length - replaced, replaced };
+    });
+    readonly canSave = computed(() => {
+        return this.previewRooms().length > 0 && this.previewErrors().length === 0 && !this.isSaving() && !this.isChecking();
+    });
+
+    constructor() {
+        this.loadOverview();
     }
 
-    /**
-     * Makes a REST request to fetch a new exam room overview and displays it
-     */
-    loadExamRoomOverview(): void {
-        const { courseId, examId } = this.route.snapshot.queryParams;
-        const overview$ =
-            courseId && examId ? this.examRoomManagementApi.getExamRoomOverview(Number(courseId), Number(examId)) : this.adminExamRoomManagementApi.getExamRoomOverview();
+    /** Loads the newest version of every room. Instructors need the exam context to see them. */
+    loadOverview(): void {
+        const overview$ = this.isAdmin
+            ? this.adminExamRoomApi.getAdminExamRoomOverview()
+            : this.withExamContext((courseId, examId) => this.examRoomApi.getExamRoomOverview(courseId, examId));
+        if (!overview$) {
+            this.isLoading.set(false);
+            this.loadFailed.set(true);
+            return;
+        }
+        this.isLoading.set(true);
         overview$.subscribe({
-            next: (examRoomOverview: ExamRoomOverview) => {
-                this.overview.set(examRoomOverview);
-                this.sortRows();
+            next: (overview) => {
+                this.overview.set(overview);
+                this.loadFailed.set(false);
+                this.isLoading.set(false);
             },
-            error: (errorResponse: HttpErrorResponse) => {
-                this.showErrorNotification('examRoomOverview.loadError', {}, errorResponse.message);
-                this.overview.set(undefined);
-            },
-        });
-    }
-
-    /**
-     * Event handler for a file selection that accepts only zip files
-     *
-     * @param event A file selection event
-     */
-    onFileSelectedAcceptZip(event: Event): void {
-        const { files } = event.target as HTMLInputElement;
-        if (!files || files.length <= 0) {
-            this.showErrorNotification('invalidFile');
-            this.selectedFile.set(undefined);
-            return;
-        }
-
-        const file: File = files[0];
-        if (!file.name.toLowerCase().endsWith('.zip')) {
-            this.showErrorNotification('noZipFile');
-            this.selectedFile.set(undefined);
-            return;
-        }
-
-        if (file.size > MAX_FILE_SIZE) {
-            this.showErrorNotification('fileSizeTooBig', { MAX_FILE_SIZE: MAX_FILE_SIZE / 1024 ** 2 });
-            this.selectedFile.set(undefined);
-            return;
-        }
-
-        this.selectedFile.set(file);
-
-        // fix for Chrome and Safari to allow a re-selection of the same file after upload
-        (event.target as HTMLInputElement).value = '';
-    }
-
-    /**
-     * Uploads the {@link selectedFile} if one is present.
-     * Afterward, it refreshes the exam room overview to immediately see any changes.
-     */
-    upload(): void {
-        const file = this.selectedFile();
-        if (!file) return;
-
-        this.actionStatus.set('uploading');
-
-        this.adminExamRoomManagementApi.uploadRoomZip(file).subscribe({
-            next: (uploadInformation: ExamRoomUploadInformation) => {
-                this.actionStatus.set('uploadSuccess');
-                this.selectedFile.set(undefined);
-                this.actionInformation.set(uploadInformation);
-                this.loadExamRoomOverview();
-            },
-            error: (errorResponse: HttpErrorResponse) => {
-                this.showErrorNotification('uploadError', {}, errorResponse.message);
-                this.actionStatus.set(undefined);
+            error: () => {
+                this.loadFailed.set(true);
+                this.isLoading.set(false);
             },
         });
     }
 
-    /**
-     * REST request to delete all outdated and unused exam rooms.
-     * An exam room is outdated if there exists a newer entry of the same (number, name) combination.
-     * An exam room is unused if it isn't connected to any exam.
-     */
-    deleteOutdatedAndUnusedExamRooms(): void {
-        this.actionStatus.set('deleting');
+    protected onSort(event: TumAetUiTableSortEvent): void {
+        this.sortField.set(event.field as SortField);
+        this.sortOrder.set(event.order);
+    }
 
-        this.adminExamRoomManagementApi.deleteAllOutdatedAndUnusedExamRooms().subscribe({
-            next: (deletionSummary: ExamRoomDeletionSummary) => {
-                this.actionInformation.set(deletionSummary);
-                this.actionStatus.set('deletionSuccess');
-                this.loadExamRoomOverview();
+    /** Opens the seating plan of a room and loads its seats. */
+    openRoom(row: ExamRoomTableRow): void {
+        this.detailsSubscription?.unsubscribe();
+        this.viewedRoom.set(row);
+        this.roomDetails.set(undefined);
+        this.roomDetailsFailed.set(false);
+        this.viewVisible.set(true);
+        const details$ = this.isAdmin
+            ? this.adminExamRoomApi.getAdminExamRoomDetails(row.roomNumber)
+            : this.withExamContext((courseId, examId) => this.examRoomApi.getExamRoomDetails(row.roomNumber, courseId, examId));
+        this.detailsSubscription = details$?.subscribe({
+            next: (details) => this.roomDetails.set(details),
+            error: () => this.roomDetailsFailed.set(true),
+        });
+    }
+
+    openImportDialog(): void {
+        this.resetImport();
+        this.importVisible.set(true);
+    }
+
+    /**
+     * Adds the chosen files to the files already selected in this dialog and checks all of them again.
+     * The file name is the room number, so a file with the name of a selected file is the same room and takes its place instead of being added twice.
+     */
+    onFilesSelected(event: Event): void {
+        const input = event.target as HTMLInputElement;
+        const files = Array.from(input.files ?? []);
+        // Clear the input so that selecting the same files again, e.g. after fixing them, triggers another check.
+        input.value = '';
+        if (!files.length) {
+            return;
+        }
+        const newNames = new Set(files.map((file) => fileKey(file)));
+        this.selectedFiles.set([...this.selectedFiles().filter((file) => !newNames.has(fileKey(file))), ...files]);
+        this.checkSelectedFiles();
+    }
+
+    /** Removes a file from the selection and checks the remaining files again. */
+    removeFile(file: File): void {
+        this.selectedFiles.set(this.selectedFiles().filter((selected) => selected !== file));
+        if (this.selectedFiles().length) {
+            this.checkSelectedFiles();
+        } else {
+            this.checkSubscription?.unsubscribe();
+            this.importPreview.set(undefined);
+            this.checkFailed.set(false);
+        }
+    }
+
+    /** Checks the selected files on the server, which reports the rooms it would save and every problem it found, without saving anything. */
+    private checkSelectedFiles(): void {
+        const files = this.selectedFiles();
+        this.checkSubscription?.unsubscribe();
+        this.importPreview.set(undefined);
+        this.checkFailed.set(false);
+        if (this.hasTooManyFiles()) {
+            this.isChecking.set(false);
+            return;
+        }
+        this.isChecking.set(true);
+        this.checkSubscription = this.adminExamRoomApi.previewExamRoomUpload(files).subscribe({
+            next: (preview) => {
+                this.importPreview.set(preview);
+                this.isChecking.set(false);
             },
-            error: (errorResponse: HttpErrorResponse) => {
-                this.showErrorNotification('deletionError', {}, errorResponse.message);
-                this.actionStatus.set(undefined);
+            error: () => {
+                this.checkFailed.set(true);
+                this.isChecking.set(false);
             },
         });
     }
 
-    protected onSortChange(event: TumAetUiTableSortEvent): void {
-        this.sortAttribute.set(event.field);
-        this.ascending.set(event.order === 1);
-        this.sortRows();
+    saveImport(): void {
+        if (!this.canSave()) {
+            return;
+        }
+        this.isSaving.set(true);
+        this.adminExamRoomApi.uploadExamRooms(this.selectedFiles()).subscribe({
+            next: (information) => {
+                this.isSaving.set(false);
+                this.importVisible.set(false);
+                this.resetImport();
+                this.alertService.success(`${TRANSLATION_PREFIX}.importDialog.saved`, {
+                    files: information.uploadedFileName,
+                    rooms: information.numberOfUploadedRooms ?? 0,
+                    replaced: information.numberOfReplacedRooms ?? 0,
+                });
+                this.loadOverview();
+            },
+            // The global error handler shows the reason, e.g. a file that changed since it was checked.
+            error: () => this.isSaving.set(false),
+        });
     }
 
-    /**
-     * Redirection to {@link SortService} for sorting the table of exam rooms
-     */
-    sortRows(): void {
-        if (!this.hasExamRoomData()) return;
-        this.sortService.sortByProperty(this.examRoomData()!, this.sortAttribute(), this.ascending());
+    protected resetImport(): void {
+        this.checkSubscription?.unsubscribe();
+        this.selectedFiles.set([]);
+        this.importPreview.set(undefined);
+        this.isChecking.set(false);
+        this.checkFailed.set(false);
     }
 
-    private showErrorNotification(
-        translationKey: string,
-        interpolationValues?: Record<string, unknown>,
-        trailingText?: string,
-        translatePath: string = this.baseTranslationPath,
-    ): void {
-        const errorMessage = this.translateService.instant(`${translatePath}.${translationKey}`, interpolationValues);
-        this.alertService.error(trailingText ? `${errorMessage}: "${trailingText}"` : errorMessage);
+    exportRoom(row: ExamRoomTableRow): void {
+        this.download(this.adminExamRoomApi.exportExamRoom(row.roomNumber), `${row.roomNumber}.json`);
     }
 
-    private getMaxCapacityOfExamRoom(examRoom: ExamRoom): number {
-        return examRoom.layoutStrategies?.map((layoutStrategy) => layoutStrategy.capacity).reduce((max, curr) => Math.max(max, curr), 0) ?? 0;
+    exportAllRooms(): void {
+        this.download(this.adminExamRoomApi.exportAllExamRooms(), 'exam-rooms.zip');
     }
 
-    private getDefaultCapacityOfExamRoom(examRoom: ExamRoom): number {
-        return (
-            examRoom.layoutStrategies
-                ?.filter((layoutStrategy) => layoutStrategy.name.toLowerCase() === 'default')
-                .map((layoutStrategy) => layoutStrategy.capacity)
-                .at(0) ?? 0
-        );
+    private download(response$: Observable<HttpResponse<Blob>>, fallbackFileName: string): void {
+        this.isBusy.set(true);
+        response$.subscribe({
+            next: (response) => {
+                this.isBusy.set(false);
+                if (!response.body) {
+                    this.alertService.error(`${TRANSLATION_PREFIX}.exportError`);
+                    return;
+                }
+                const fileName = response.headers.get('filename') ?? fallbackFileName;
+                downloadFile(response.body, fileName);
+                this.alertService.success(`${TRANSLATION_PREFIX}.exported`, { fileName });
+            },
+            error: () => this.isBusy.set(false),
+        });
     }
 
-    private calculateExamRoomData() {
-        return this.overview()?.newestUniqueExamRooms?.map((examRoomDTO) =>
-            cloneWith(examRoomDTO, { defaultCapacity: this.getDefaultCapacityOfExamRoom(examRoomDTO), maxCapacity: this.getMaxCapacityOfExamRoom(examRoomDTO) }),
-        );
+    confirmDeleteRoom(row: ExamRoomTableRow): void {
+        if (row.numberOfExams > 0) {
+            return;
+        }
+        this.confirmationService.confirm({
+            key: 'examRooms',
+            header: this.translateService.instant(`${TRANSLATION_PREFIX}.deleteRoom.title`),
+            message: this.translateService.instant(`${TRANSLATION_PREFIX}.deleteRoom.message`, { name: row.name, roomNumber: row.roomNumber }),
+            acceptLabel: this.translateService.instant('entity.action.delete'),
+            rejectLabel: this.translateService.instant('entity.action.cancel'),
+            acceptSeverity: 'danger',
+            accept: () => this.deleteRoom(row),
+        });
     }
+
+    private deleteRoom(row: ExamRoomTableRow): void {
+        this.isBusy.set(true);
+        this.adminExamRoomApi.deleteExamRoom(row.roomNumber).subscribe({
+            next: () => {
+                this.isBusy.set(false);
+                this.alertService.success(`${TRANSLATION_PREFIX}.deleteRoom.deleted`, { name: row.name });
+                this.loadOverview();
+            },
+            error: () => this.isBusy.set(false),
+        });
+    }
+
+    confirmDeleteOldVersions(): void {
+        const count = this.numberOfOldVersions();
+        if (!count) {
+            return;
+        }
+        this.confirmationService.confirm({
+            key: 'examRooms',
+            header: this.translateService.instant(`${TRANSLATION_PREFIX}.deleteOldVersionsDialog.title`),
+            message: this.translateService.instant(`${TRANSLATION_PREFIX}.deleteOldVersionsDialog.message`, { count }),
+            acceptLabel: this.translateService.instant('entity.action.delete'),
+            rejectLabel: this.translateService.instant('entity.action.cancel'),
+            acceptSeverity: 'danger',
+            accept: () => this.deleteOldVersions(),
+        });
+    }
+
+    private deleteOldVersions(): void {
+        this.isBusy.set(true);
+        this.adminExamRoomApi.deleteAllOutdatedAndUnusedExamRooms().subscribe({
+            next: (summary) => {
+                this.isBusy.set(false);
+                this.alertService.success(`${TRANSLATION_PREFIX}.deleteOldVersionsDialog.deleted`, { count: summary.numberOfDeletedExamRooms ?? 0 });
+                this.loadOverview();
+            },
+            error: () => this.isBusy.set(false),
+        });
+    }
+
+    private withExamContext<T>(request: (courseId: number, examId: number) => Observable<T>): Observable<T> | undefined {
+        return this.courseId !== undefined && this.examId !== undefined ? request(this.courseId, this.examId) : undefined;
+    }
+}
+
+/** The server finds the default layout by its name without regard to case, so the client does too. */
+function isDefaultLayout(name: string): boolean {
+    return name.toLowerCase() === DEFAULT_LAYOUT_NAME;
+}
+
+/** Room numbers are compared without case on the server, so file names are too. */
+function fileKey(file: File): string {
+    return file.name.toLowerCase();
+}
+
+function toId(value: string | null): number | undefined {
+    const id = Number(value);
+    return value && Number.isInteger(id) && id > 0 ? id : undefined;
+}
+
+function toTableRow(room: ExamRoom): ExamRoomTableRow {
+    // The server leaves out the empty list of a room without layouts.
+    const layouts = room.layoutStrategies ?? [];
+    const capacities = layouts.map((layout) => layout.capacity ?? 0);
+    return {
+        room,
+        roomNumber: room.roomNumber,
+        name: room.name,
+        shortName: room.alternativeName ?? '',
+        building: room.building,
+        defaultCapacity: layouts.find((layout) => isDefaultLayout(layout.name))?.capacity,
+        maxCapacity: capacities.length ? Math.max(...capacities) : 0,
+        numberOfExams: room.numberOfExams ?? 0,
+    };
 }

@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 
 import java.util.Arrays;
+import java.util.List;
 import java.util.Set;
 
 import org.junit.jupiter.api.AfterEach;
@@ -12,11 +13,17 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.multipart.MultipartFile;
 
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
+import de.tum.cit.aet.artemis.course.domain.Course;
+import de.tum.cit.aet.artemis.exam.domain.Exam;
+import de.tum.cit.aet.artemis.exam.domain.room.ExamRoom;
+import de.tum.cit.aet.artemis.exam.domain.room.ExamRoomExamAssignment;
 import de.tum.cit.aet.artemis.exam.domain.room.LayoutStrategyType;
 import de.tum.cit.aet.artemis.exam.dto.room.ExamRoomDTO;
 import de.tum.cit.aet.artemis.exam.dto.room.ExamRoomLayoutStrategyDTO;
+import de.tum.cit.aet.artemis.exam.repository.ExamRoomExamAssignmentRepository;
 import de.tum.cit.aet.artemis.exam.test_repository.ExamRoomTestRepository;
 import de.tum.cit.aet.artemis.exam.util.ExamRoomZipFiles;
+import de.tum.cit.aet.artemis.exam.util.ExamUtilService;
 import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentTest;
 
 class ExamRoomServiceTest extends AbstractSpringIntegrationIndependentTest {
@@ -27,13 +34,33 @@ class ExamRoomServiceTest extends AbstractSpringIntegrationIndependentTest {
     @Autowired
     private ExamRoomTestRepository examRoomRepository;
 
+    @Autowired
+    private ExamRoomExamAssignmentRepository examRoomExamAssignmentRepository;
+
+    @Autowired
+    private ExamUtilService examUtilService;
+
     @AfterEach
     void tearDown() {
+        examRoomExamAssignmentRepository.deleteAll();
         examRoomRepository.deleteAll();
     }
 
+    /**
+     * Assigns the newest version of a room to a new exam, as distributing students to it does.
+     */
+    private ExamRoomExamAssignment useNewestVersionInExam(String roomNumber) {
+        Course course = courseUtilService.addEmptyCourse();
+        Exam exam = examUtilService.addExam(course);
+        ExamRoom room = examRoomRepository.findAllNewestExamRoomVersions().stream().filter(examRoom -> examRoom.getRoomNumber().equals(roomNumber)).findFirst().orElseThrow();
+        ExamRoomExamAssignment assignment = new ExamRoomExamAssignment();
+        assignment.setExam(exam);
+        assignment.setExamRoom(room);
+        return examRoomExamAssignmentRepository.save(assignment);
+    }
+
     private void testParseAndStoreZipFileAndValidateUploadOverview(MultipartFile zipFile, int expectedNumberOfRooms, int expectedNumberOfSeats, String... expectedRoomNames) {
-        var uploadInformation = examRoomService.parseAndStoreExamRoomDataFromZipFile(zipFile);
+        var uploadInformation = examRoomService.importExamRoomFiles(List.of(zipFile));
 
         // first verify the returned upload information is correct
         assertThat(uploadInformation.uploadedFileName()).isEqualTo(zipFile.getOriginalFilename());
@@ -50,8 +77,7 @@ class ExamRoomServiceTest extends AbstractSpringIntegrationIndependentTest {
 
     @Test
     void testParseAndStoreZipFileSingleExamRoomRepeated() {
-        assertThatExceptionOfType(BadRequestAlertException.class)
-                .isThrownBy(() -> examRoomService.parseAndStoreExamRoomDataFromZipFile(ExamRoomZipFiles.zipFileSingleExamRoomRepeated));
+        assertThatExceptionOfType(BadRequestAlertException.class).isThrownBy(() -> examRoomService.importExamRoomFiles(List.of(ExamRoomZipFiles.zipFileSingleExamRoomRepeated)));
     }
 
     @Test
@@ -73,12 +99,12 @@ class ExamRoomServiceTest extends AbstractSpringIntegrationIndependentTest {
     @Test
     void testParseAndStoreZipFileIllegalExamRooms() {
         // Illegal exam rooms should throw an exception
-        assertThatExceptionOfType(BadRequestAlertException.class).isThrownBy(() -> examRoomService.parseAndStoreExamRoomDataFromZipFile(ExamRoomZipFiles.zipFileIllegalExamRooms));
+        assertThatExceptionOfType(BadRequestAlertException.class).isThrownBy(() -> examRoomService.importExamRoomFiles(List.of(ExamRoomZipFiles.zipFileIllegalExamRooms)));
     }
 
     @Test
     void testParseAndStoreZipFileRoomsRepository() {
-        var uploadInformation = examRoomService.parseAndStoreExamRoomDataFromZipFile(ExamRoomZipFiles.zipFileRealisticScenario);
+        var uploadInformation = examRoomService.importExamRoomFiles(List.of(ExamRoomZipFiles.zipFileRealisticScenario));
 
         assertThat(uploadInformation.uploadedFileName()).isEqualTo(ExamRoomZipFiles.zipFileRealisticScenario.getOriginalFilename());
         assertThat(uploadInformation.numberOfUploadedRooms()).isEqualTo(59);
@@ -96,7 +122,7 @@ class ExamRoomServiceTest extends AbstractSpringIntegrationIndependentTest {
 
     @Test
     void testGetExamRoomOverview_insertSingleVersionOfRoom() {
-        examRoomService.parseAndStoreExamRoomDataFromZipFile(ExamRoomZipFiles.zipFileSingleExamRoom);
+        examRoomService.importExamRoomFiles(List.of(ExamRoomZipFiles.zipFileSingleExamRoom));
         var overview = examRoomService.getExamRoomOverview();
 
         assertThat(overview).isNotNull();
@@ -122,7 +148,7 @@ class ExamRoomServiceTest extends AbstractSpringIntegrationIndependentTest {
     @Test
     void testGetExamRoomOverview_insertMultipleVersionsOfRoom() {
         for (int i = 0; i < 3; i++) {
-            examRoomService.parseAndStoreExamRoomDataFromZipFile(ExamRoomZipFiles.zipFileSingleExamRoom);
+            examRoomService.importExamRoomFiles(List.of(ExamRoomZipFiles.zipFileSingleExamRoom));
         }
 
         var overview = examRoomService.getExamRoomOverview();
@@ -140,7 +166,7 @@ class ExamRoomServiceTest extends AbstractSpringIntegrationIndependentTest {
 
     @Test
     void testDeleteAllOutdatedAndUnusedExamRooms_noDuplicates() {
-        examRoomService.parseAndStoreExamRoomDataFromZipFile(ExamRoomZipFiles.zipFileSingleExamRoom);
+        examRoomService.importExamRoomFiles(List.of(ExamRoomZipFiles.zipFileSingleExamRoom));
 
         var deletionSummary = examRoomService.deleteAllOutdatedAndUnusedExamRooms();
         assertThat(deletionSummary).isNotNull();
@@ -148,25 +174,43 @@ class ExamRoomServiceTest extends AbstractSpringIntegrationIndependentTest {
     }
 
     @Test
-    void testDeleteAllOutdatedAndUnusedExamRooms_duplicates() {
-        for (int i = 0; i < 2; i++) {
-            examRoomService.parseAndStoreExamRoomDataFromZipFile(ExamRoomZipFiles.zipFileSingleExamRoom);
+    void testImportKeepsOldVersionsUntilTheyAreDeleted() {
+        for (int i = 0; i < 5; i++) {
+            examRoomService.importExamRoomFiles(List.of(ExamRoomZipFiles.zipFileFourExamRooms));
         }
 
-        var deletionSummary = examRoomService.deleteAllOutdatedAndUnusedExamRooms();
-        assertThat(deletionSummary).isNotNull();
-        assertThat(deletionSummary.numberOfDeletedExamRooms()).isOne();
+        // Each import adds a newer version of the rooms; the older ones stay until they are deleted
+        assertThat(examRoomRepository.count()).isEqualTo(20);
+        assertThat(examRoomService.getExamRoomOverview().newestUniqueExamRooms()).hasSize(4);
+        assertThat(examRoomService.getExamRoomOverview().numberOfOutdatedAndUnusedVersions()).isEqualTo(16);
+        assertThat(examRoomService.deleteAllOutdatedAndUnusedExamRooms().numberOfDeletedExamRooms()).isEqualTo(16);
+        assertThat(examRoomRepository.count()).isEqualTo(4);
     }
 
     @Test
-    void testDeleteAllOutdatedAndUnusedExamRooms_manyDuplicates() {
-        for (int i = 0; i < 5; i++) {
-            examRoomService.parseAndStoreExamRoomDataFromZipFile(ExamRoomZipFiles.zipFileFourExamRooms);
-        }
+    void testImportKeepsVersionsUsedByAnExam() {
+        examRoomService.importExamRoomFiles(List.of(ExamRoomZipFiles.zipFileSingleExamRoom));
+        useNewestVersionInExam("5602.EG.001");
 
-        // 16 outdated rooms
+        var uploadInformation = examRoomService.importExamRoomFiles(List.of(ExamRoomZipFiles.zipFileSingleExamRoom));
+
+        assertThat(uploadInformation.numberOfReplacedRooms()).isOne();
+        assertThat(examRoomRepository.count()).isEqualTo(2);
+        // The older version is outdated, but the exam still uses it
+        assertThat(examRoomService.deleteAllOutdatedAndUnusedExamRooms().numberOfDeletedExamRooms()).isZero();
+        assertThat(examRoomService.getExamRoomOverview().numberOfOutdatedAndUnusedVersions()).isZero();
+    }
+
+    @Test
+    void testDeleteAllOutdatedAndUnusedExamRooms_versionNoLongerUsed() {
+        examRoomService.importExamRoomFiles(List.of(ExamRoomZipFiles.zipFileSingleExamRoom));
+        ExamRoomExamAssignment assignment = useNewestVersionInExam("5602.EG.001");
+        examRoomService.importExamRoomFiles(List.of(ExamRoomZipFiles.zipFileSingleExamRoom));
+        examRoomExamAssignmentRepository.delete(assignment);
+
+        assertThat(examRoomService.getExamRoomOverview().numberOfOutdatedAndUnusedVersions()).isOne();
         var deletionSummary = examRoomService.deleteAllOutdatedAndUnusedExamRooms();
-        assertThat(deletionSummary).isNotNull();
-        assertThat(deletionSummary.numberOfDeletedExamRooms()).isEqualTo(16);
+        assertThat(deletionSummary.numberOfDeletedExamRooms()).isOne();
+        assertThat(examRoomRepository.count()).isOne();
     }
 }

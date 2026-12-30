@@ -15,6 +15,7 @@
 import { HttpClient } from '@angular/common/http';
 import { inject, Service } from '@angular/core';
 import { Observable } from 'rxjs';
+import { ExamRoomDetails } from '../model/exam-room-details';
 import { ExamRoomOverview } from '../model/exam-room-overview';
 import { appendQueryParam } from './query-params';
 
@@ -22,6 +23,25 @@ import { appendQueryParam } from './query-params';
 export class ExamRoomManagementApi {
     private readonly http = inject(HttpClient);
     private readonly basePath = '';
+
+    /**
+     *
+     *
+     * @param roomNumber
+     * @param courseId
+     * @param examId
+     * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
+     */
+    getExamRoomDetails(roomNumber: string, courseId: number, examId: number, options?: import('./request-options').RequestOptions): Observable<ExamRoomDetails> {
+        const roomNumberPath = encodeURIComponent(String(roomNumber));
+        const queryParams = new URLSearchParams();
+        appendQueryParam(queryParams, 'courseId', courseId);
+        appendQueryParam(queryParams, 'examId', examId);
+        const queryString = queryParams.toString();
+        const query = queryString ? '?' + queryString : '';
+        const url = `${this.basePath}/api/exam/rooms/room/${roomNumberPath}${query}`;
+        return this.http.get<ExamRoomDetails>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
+    }
 
     /**
      *

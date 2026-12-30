@@ -1,0 +1,150 @@
+---
+id: exam-rooms
+title: Exam Rooms
+sidebar_label: Exam Rooms
+last_reviewed: 2026-12-13
+---
+
+import Callout from "../../src/components/Callout/Callout";
+import {CalloutVariant} from "../../src/components/Callout/Callout.types";
+
+Artemis distributes the students of an on-site exam across lecture halls and assigns each student a seat. It needs
+the seating plan of each hall for this: where the seats are, which of them are usable, and in which patterns students
+may sit. Administrators maintain these exam rooms in **Exam Room Management**, which they open from **Exam Rooms**
+in the administration sidebar.
+
+Instructors see the same list from the exam they are preparing, in **Distribute students** → **Exam Room Management**,
+and can open the seating plan of each room. They cannot change rooms. How instructors use the rooms is described in
+[Prepare and Test an Exam](/instructor/exams/prepare-and-test).
+
+## Manage the rooms
+
+The table lists the newest version of every room with its **Default Capacity**, the number of students the `default`
+layout seats, and its **Maximum Capacity**, the number of students its largest layout seats. A room without a
+`default` layout shows **missing**: students cannot be distributed to it until it gets one.
+
+**Import** adds rooms from files. Select one JSON file for one room, several JSON files, or ZIP files that contain
+JSON files in any folder. Artemis checks every file before it saves anything and lists the rooms it would save, each
+marked **New** or **Replaces existing**. **Replaces existing** means that Artemis already has the room, not that another
+selected file contains it. **Add Files** adds more files to the selection, and a file with the name of a selected file
+takes its place. The cross next to a file removes it. If any file has a problem, the dialog names the file and the
+problem, and **Save** stays disabled until you add a fixed file or remove the file. An import either saves all its
+rooms or none.
+
+One import takes at most 50 files, and a ZIP file counts as one file.
+Unpacked, a room file in a ZIP file may have at most 10 MB, and all ZIP files of one import together at most 100 MB.
+
+**Export All** downloads every room as a ZIP file of JSON files, and **Export Exam Room** in the actions of a row
+downloads one room. Exported files have exactly the format described below and can be imported again, for example to
+correct a room in a text editor or to move rooms to another Artemis instance.
+
+### Replacing a room
+
+The file name is the room number, so importing a file whose room number already exists replaces that room.
+Upper and lower case make no difference: `hs1.json` replaces the room `HS1`.
+Artemis keeps a room that an exam already uses, so that the seat assignments of that exam stay valid: the exam keeps
+the old version and every new exam uses the new one. The table shows only the newest version of each room.
+
+Old versions stay stored until you delete them. **Delete Old Versions** deletes every old version that no exam uses;
+the newest version of every room, and every version that an exam uses, is always kept. The button is disabled when
+there is nothing to delete.
+
+### Deleting a room
+
+**Delete Exam Room** deletes a room with all its versions. A room that an exam uses cannot be deleted; its action
+shows how many exams use it.
+
+## File format
+
+Each room is one JSON file named after its room number, for example `5602.EG.001.json`. Artemis rejects a file
+with a property it does not know, so that a misspelled property is reported instead of silently ignored. It also rejects
+a file that contains the same property twice or a value of the wrong type, such as `"2"` instead of `2`. The numbers
+and names of a room and the names of its layouts may have at most 255 characters.
+
+```json
+{
+  "number": "00.02.001",
+  "name": "Friedrich L. Bauer Hörsaal",
+  "shortname": "HS1",
+  "building": "5602",
+  "rows": [
+    {
+      "label": "1",
+      "seats": [
+        { "label": "1", "flag": "", "position": { "x": 0, "y": 0 } },
+        { "label": "2", "flag": "D", "position": { "x": 1, "y": 0 } },
+        { "label": "3", "position": { "x": 2, "y": 0 } }
+      ]
+    },
+    {
+      "label": "2",
+      "seats": [
+        { "label": "1", "flag": "W", "position": { "x": 0, "y": 1.5 } },
+        { "label": "2", "flag": "T", "position": { "x": 1, "y": 1.5 } }
+      ]
+    }
+  ],
+  "layouts": {
+    "default": { "auto_layout": { "first_row": 1, "xspace": 1, "yspace": 1 } },
+    "every seat": {
+      "useable_seats": [
+        { "row_index": 0, "seat_index": 0 },
+        { "row_index": 0, "seat_index": 2, "aisle_adjacent": true }
+      ]
+    }
+  }
+}
+```
+
+### Room
+
+| Property    | Required | Meaning                                                                                       |
+|-------------|----------|-----------------------------------------------------------------------------------------------|
+| `name`      | yes      | The name of the room.                                                                         |
+| `building`  | yes      | The building the room is in.                                                                  |
+| `rows`      | yes      | The rows of seats.                                                                            |
+| `number`    | no       | Another number of the room, for example the number on the door. Defaults to the room number.  |
+| `shortname` | no       | A short or alternative name, for example `HS1`. Defaults to the name.                         |
+| `layouts`   | no       | The layouts by name. Students can only be distributed to a room with a layout named `default`. |
+
+### Rows and seats
+
+A row has a `seats` list and an optional `label`. A seat has a `position` and an optional `label` and `flag`.
+Artemis names each seat `<row label>, <seat label>`, for example `1, 2`, or only `<seat label>` in a row without a
+label, and shows that name to students.
+
+`position` holds the coordinates `x` and `y`, both required and not negative. Seats with the same `y` form a row, and
+a greater `y` is further from the front; a greater `x` is further to the right as seen from the front. The unit is one
+seat width, which the distances of the layouts use as well.
+
+`flag` states the condition of the seat; it is case-insensitive and also accepts the long names. Automatic layouts
+only use usable seats.
+
+| Flag              | Condition        |
+|-------------------|------------------|
+| absent, `""`      | usable           |
+| `D`, `DEFECT`     | defective        |
+| `T`, `NO_TABLE`   | no table         |
+| `W`, `WHEELCHAIR` | wheelchair space |
+
+### Layouts
+
+A layout says which seats students may use. Each layout has at most one of the following two properties.
+
+`auto_layout` picks the seats from the usable seats, row by row from the front and from left to right, keeping a
+minimum distance between students. All three properties are required.
+
+| Property    | Meaning                                                                                       |
+|-------------|-----------------------------------------------------------------------------------------------|
+| `first_row` | The first row students sit in, counted from 1 at the front.                                   |
+| `xspace`    | The distance to the next student in the same row must be greater than this.                  |
+| `yspace`    | The distance to the nearest student in another row must be greater than this.                |
+
+`useable_seats` lists the seats explicitly, whatever their flag. `row_index` counts the rows from the front and `seat_index` the seats of
+that row from the left, both starting at 0 and counting every seat whatever its flag. Both are required and must name
+an existing seat, and no seat may be listed twice. An empty list, or a layout without either property, selects no seats. `aisle_adjacent` is optional and marks a seat next to an aisle.
+
+<Callout variant={CalloutVariant.info}>
+  The capacity of a layout is the number of seats it picks. Artemis computes it during the import, so the files do
+  not contain it.
+</Callout>

@@ -25,7 +25,7 @@ test.describe('Exam room distribution', { tag: '@slow' }, () => {
         // Only an administrator uploads rooms.
         await login(admin);
         const upload = await page.request.post('api/exam/rooms/admin/upload', {
-            multipart: { file: { name: 'single-room.zip', mimeType: 'application/zip', buffer: fs.readFileSync(roomZip) } },
+            multipart: { files: { name: 'single-room.zip', mimeType: 'application/zip', buffer: fs.readFileSync(roomZip) } },
         });
         expect(upload.status()).toBe(200);
         expect((await upload.json()).uploadedRoomNames).toEqual(['Friedrich L. Bauer Hörsaal']);
@@ -162,21 +162,24 @@ test.describe('Exam room distribution', { tag: '@slow' }, () => {
     });
 
     test('The room management page uploads room data and lists the rooms with their capacity', async ({ page, login }) => {
-        await login(admin, '/exams/rooms');
-        // The room of the set-up is listed already; uploading the file again replaces it and reports what the file holds.
-        await page.locator('#roomDataFileSelect').setInputFiles(roomZip);
-        const uploaded = page.waitForResponse((response) => response.url().includes('rooms/admin/upload') && response.request().method() === 'POST');
-        await page.locator('#roomDataUpload').click();
+        await login(admin, '/admin/exam-rooms');
+        // The room of the set-up is listed already; importing the file again replaces it. The dialog checks the file before it can be saved.
+        await page.getByTestId('exam-rooms-import').click();
+        await page.getByTestId('exam-room-file-input').setInputFiles(roomZip);
+        const previewRow = page.getByTestId('exam-room-import-preview').locator('tbody tr', { hasText: roomNumber });
+        await expect(previewRow).toContainText('Replaces existing');
+        const seats = Number((await previewRow.locator('td').nth(3).innerText()).trim());
+        expect(seats, 'the file holds seats').toBeGreaterThan(0);
+        const uploaded = page.waitForResponse((response) => response.url().endsWith('rooms/admin/upload') && response.request().method() === 'POST');
+        await page.getByTestId('exam-room-import-save').click();
         expect((await uploaded).status()).toBe(200);
-        const summary = page.locator('li', { hasText: 'Uploaded Rooms:' });
-        await expect(summary).toContainText(/Uploaded Rooms:\s*1$/);
-        await expect(page.locator('li', { hasText: 'Uploaded Seats:' })).not.toContainText(/:\s*0\s*$/);
+        await expect(page.getByTestId('exam-room-import-save')).toBeHidden();
 
-        // The overview lists the room with its number, name, building and capacities.
-        const row = page.locator('tbody tr', { hasText: roomNumber });
+        // The overview lists the room with its number, name, short name, building and capacities.
+        const row = page.getByTestId(`exam-room-row-${roomNumber}`);
         await expect(row).toHaveCount(1);
         await expect(row).toContainText('Friedrich L. Bauer Hörsaal');
-        const capacities = (await row.locator('td').allInnerTexts()).slice(3).map((text) => Number(text.trim()));
+        const capacities = (await row.locator('td').allInnerTexts()).slice(4, 6).map((text) => Number(text.trim()));
         expect(capacities[0], 'the default capacity is a number above zero').toBeGreaterThan(0);
         expect(capacities[1], 'the maximum capacity is not below the default capacity').toBeGreaterThanOrEqual(capacities[0]);
     });
@@ -195,7 +198,7 @@ test.describe('Exam room distribution', { tag: '@slow' }, () => {
         // Uploading the same room again makes that version outdated.
         await login(admin);
         const upload = await page.request.post('api/exam/rooms/admin/upload', {
-            multipart: { file: { name: 'single-room.zip', mimeType: 'application/zip', buffer: fs.readFileSync(roomZip) } },
+            multipart: { files: { name: 'single-room.zip', mimeType: 'application/zip', buffer: fs.readFileSync(roomZip) } },
         });
         expect(upload.status()).toBe(200);
         // The seats are read in the context of an exam of the course, which is another one than the exam that is deleted below.
@@ -203,26 +206,30 @@ test.describe('Exam room distribution', { tag: '@slow' }, () => {
         const roomsOfProbeExam = `api/exam/courses/${course.id}/exams/${probeExam.id}/rooms`;
         expect((await page.request.get(`${roomsOfProbeExam}/${version1.id}/seats`)).status(), 'the outdated version still exists').toBe(200);
 
-        // Only an administrator may clean up. The outdated version is used by the exam, so it stays; a second run finds nothing more.
-        await login(admin, '/exams/rooms');
-        const deletedRooms = async () => {
-            const cleaned = page.waitForResponse((response) => response.url().includes('outdated-and-unused') && response.request().method() === 'DELETE');
-            await page.locator('#roomDataDeleteOutdatedAndUnused').click();
-            const response = await cleaned;
-            expect(response.status()).toBe(200);
-            return ((await readResponseJson(response)) as { numberOfDeletedExamRooms: number }).numberOfDeletedExamRooms;
-        };
-        await deletedRooms();
-        await expect(page.locator('li', { hasText: 'Deleted Rooms:' })).toBeVisible();
-        expect(await deletedRooms(), 'nothing else is outdated and unused').toBe(0);
+        // Only an administrator may clean up. Versions that earlier tests left behind go first; the outdated version is used by the exam, so it stays.
+        await login(admin);
+        expect((await page.request.delete('api/exam/rooms/admin/outdated-and-unused')).status()).toBe(200);
+        await page.goto('/admin/exam-rooms');
+        const row = page.getByTestId(`exam-room-row-${roomNumber}`);
+        const deleteOldVersions = page.getByTestId('exam-rooms-delete-old-versions');
+        // The button is disabled until the rooms are loaded, so wait for the row before checking that there is nothing to delete.
+        await expect(row).toBeVisible();
+        await expect(deleteOldVersions, 'nothing else is outdated and unused').toBeDisabled();
         expect((await page.request.get(`${roomsOfProbeExam}/${version1.id}/seats`)).status(), 'the outdated version is kept while the exam uses it').toBe(200);
 
         // Without the exam nothing uses the outdated version any more, and the cleanup deletes exactly that one. The current version stays.
         await examAPIRequests.deleteExam(exam);
-        expect(await deletedRooms(), 'only the outdated version is deleted').toBe(1);
+        await page.reload();
+        const cleaned = page.waitForResponse((response) => response.url().includes('outdated-and-unused') && response.request().method() === 'DELETE');
+        await deleteOldVersions.click();
+        await page.getByRole('alertdialog').getByRole('button', { name: 'Delete', exact: true }).click();
+        const response = await cleaned;
+        expect(response.status()).toBe(200);
+        const { numberOfDeletedExamRooms } = (await readResponseJson(response)) as { numberOfDeletedExamRooms: number };
+        expect(numberOfDeletedExamRooms, 'only the outdated version is deleted').toBe(1);
         expect((await page.request.get(`${roomsOfProbeExam}/${version1.id}/seats`)).ok(), 'the outdated version is gone').toBe(false);
         await page.reload();
-        await expect(page.locator('tbody tr', { hasText: roomNumber }), 'the current version of the room is listed').toHaveCount(1);
+        await expect(row, 'the current version of the room is listed').toHaveCount(1);
         cleanup.deleteExam(probeExam);
     });
 

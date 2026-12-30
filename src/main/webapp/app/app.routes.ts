@@ -286,6 +286,7 @@ const routes: Routes = [
         data: {
             authorities: IS_AT_LEAST_INSTRUCTOR,
             pageTitle: 'artemisApp.examRooms.management.title',
+            usesModuleBackground: true,
         },
         canActivate: [UserRouteAccessService],
     },

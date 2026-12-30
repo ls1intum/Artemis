@@ -8,6 +8,7 @@ import { faBug } from '@fortawesome/free-solid-svg-icons/faBug';
 import { faChartLine } from '@fortawesome/free-solid-svg-icons/faChartLine';
 import { faClipboardList } from '@fortawesome/free-solid-svg-icons/faClipboardList';
 import { faCubes } from '@fortawesome/free-solid-svg-icons/faCubes';
+import { faDoorOpen } from '@fortawesome/free-solid-svg-icons/faDoorOpen';
 import { faDownload } from '@fortawesome/free-solid-svg-icons/faDownload';
 import { faEye } from '@fortawesome/free-solid-svg-icons/faEye';
 import { faFlag } from '@fortawesome/free-solid-svg-icons/faFlag';
@@ -156,6 +157,15 @@ export class AdminSidebarComponent {
             translation: 'global.menu.admin.sidebar.courseRequests',
             testId: 'admin-course-requests',
         });
+        if (this.examEnabled()) {
+            contentItems.push({
+                routerLink: '/admin/exam-rooms',
+                icon: faDoorOpen,
+                title: 'Exam Rooms',
+                translation: 'global.menu.admin.sidebar.examRooms',
+                testId: 'admin-exam-rooms',
+            });
+        }
         contentItems.push({
             routerLink: '/admin/upcoming-exams-and-exercises',
             icon: faBookOpen,

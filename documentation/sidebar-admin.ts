@@ -63,6 +63,7 @@ const sidebars: SidebarsConfig = {
         'client-error-reports',
         'error-analysis',
         'cleanup-service',
+        'exam-rooms',
         'extensions-setup',
         'global-search-weaviate',
         'system-notifications',

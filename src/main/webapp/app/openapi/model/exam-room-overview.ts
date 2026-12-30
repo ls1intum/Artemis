@@ -12,4 +12,5 @@ import type { ExamRoom } from './exam-room';
 
 export interface ExamRoomOverview {
     newestUniqueExamRooms?: Array<ExamRoom>;
+    numberOfOutdatedAndUnusedVersions: number;
 }

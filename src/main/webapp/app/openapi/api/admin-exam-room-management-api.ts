@@ -12,13 +12,15 @@
  * AdminExamRoomManagementApi - API service
  * @generated from OpenAPI specification
  */
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpResponse } from '@angular/common/http';
 import { inject, Service } from '@angular/core';
 import { Observable } from 'rxjs';
 import { ExamRoomDeletionSummary } from '../model/exam-room-deletion-summary';
+import { ExamRoomDetails } from '../model/exam-room-details';
 import { ExamRoomOverview } from '../model/exam-room-overview';
+import { ExamRoomImportPreview } from '../model/exam-room-import-preview';
 import { ExamRoomUploadInformation } from '../model/exam-room-upload-information';
-import { appendFile } from './multipart';
+import { appendFiles } from './multipart';
 
 @Service()
 export class AdminExamRoomManagementApi {
@@ -38,9 +40,55 @@ export class AdminExamRoomManagementApi {
     /**
      *
      *
+     * @param roomNumber
      * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
      */
-    getExamRoomOverview(options?: import('./request-options').RequestOptions): Observable<ExamRoomOverview> {
+    deleteExamRoom(roomNumber: string, options?: import('./request-options').RequestOptions): Observable<ExamRoomDeletionSummary> {
+        const roomNumberPath = encodeURIComponent(String(roomNumber));
+        const url = `${this.basePath}/api/exam/rooms/admin/room/${roomNumberPath}`;
+        return this.http.delete<ExamRoomDeletionSummary>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
+    }
+
+    /**
+     *
+     *
+     * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
+     */
+    exportAllExamRooms(options?: import('./request-options').RequestOptions): Observable<HttpResponse<Blob>> {
+        const url = `${this.basePath}/api/exam/rooms/admin/export`;
+        return this.http.get(url, { ...(options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) }), responseType: 'blob', observe: 'response' });
+    }
+
+    /**
+     *
+     *
+     * @param roomNumber
+     * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
+     */
+    exportExamRoom(roomNumber: string, options?: import('./request-options').RequestOptions): Observable<HttpResponse<Blob>> {
+        const roomNumberPath = encodeURIComponent(String(roomNumber));
+        const url = `${this.basePath}/api/exam/rooms/admin/room/${roomNumberPath}/file`;
+        return this.http.get(url, { ...(options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) }), responseType: 'blob', observe: 'response' });
+    }
+
+    /**
+     *
+     *
+     * @param roomNumber
+     * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
+     */
+    getAdminExamRoomDetails(roomNumber: string, options?: import('./request-options').RequestOptions): Observable<ExamRoomDetails> {
+        const roomNumberPath = encodeURIComponent(String(roomNumber));
+        const url = `${this.basePath}/api/exam/rooms/admin/room/${roomNumberPath}`;
+        return this.http.get<ExamRoomDetails>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
+    }
+
+    /**
+     *
+     *
+     * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
+     */
+    getAdminExamRoomOverview(options?: import('./request-options').RequestOptions): Observable<ExamRoomOverview> {
         const url = `${this.basePath}/api/exam/rooms/admin/overview`;
         return this.http.get<ExamRoomOverview>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
@@ -48,13 +96,26 @@ export class AdminExamRoomManagementApi {
     /**
      *
      *
-     * @param file
+     * @param files
      * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
      */
-    uploadRoomZip(file: File, options?: import('./request-options').RequestOptions): Observable<ExamRoomUploadInformation> {
+    previewExamRoomUpload(files: Array<File>, options?: import('./request-options').RequestOptions): Observable<ExamRoomImportPreview> {
+        const url = `${this.basePath}/api/exam/rooms/admin/upload/preview`;
+        const formData = new FormData();
+        appendFiles(formData, 'files', files);
+        return this.http.post<ExamRoomImportPreview>(url, formData, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
+    }
+
+    /**
+     *
+     *
+     * @param files
+     * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
+     */
+    uploadExamRooms(files: Array<File>, options?: import('./request-options').RequestOptions): Observable<ExamRoomUploadInformation> {
         const url = `${this.basePath}/api/exam/rooms/admin/upload`;
         const formData = new FormData();
-        appendFile(formData, 'file', file);
+        appendFiles(formData, 'files', files);
         return this.http.post<ExamRoomUploadInformation>(url, formData, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 

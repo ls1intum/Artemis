@@ -23,39 +23,92 @@
             "management": {
                 "openButtonTitle": "Exam Room Management",
                 "title": "Exam Room Management",
-                "introText": "Upload a ZIP file containing exam room and seat data following the predefined format. The upload creates or updates exam rooms automatically. A detailed description of the required file structure will be added to the documentation soon.",
-                "uploadRoomData": "Upload Exam Room Data",
-                "invalidFile": "Something is wrong with the file you selected",
-                "fileSizeTooBig": "File size cannot exceed {{ MAX_FILE_SIZE }} MB",
-                "noZipFile": "Only .zip files are accepted",
-                "deleteExamRoomsSafe": "Delete outdated and unused exam room versions",
-                "deleteExamRoomsSafeTooltip": "Remove outdated exam room versions",
-                "uploadError": "An error occurred while processing the rooms",
-                "deleting": "Deleting...",
-                "deletionError": "An error occurred while deleting the rooms",
-                "uploadSummary": {
-                    "title": "Upload Summary",
-                    "file": "Filename:",
-                    "roomsUploaded": "Uploaded Rooms:",
-                    "seatsUploaded": "Uploaded Seats:"
-                },
-                "deletionSummary": {
-                    "title": "Deletion Summary",
-                    "roomsDeleted": "Deleted Rooms:"
-                },
-                "examRoomOverview": {
-                    "loadError": "Error while trying to obtain the exam room overview",
-                    "missing": "Overview currently unavailable",
-                    "title": "Exam Room Overview",
-                    "totalExamRooms": "Total exam rooms:",
-                    "totalSeats": "Total seats:",
-                    "examRoomsTitle": "All available exam rooms",
+                "summary": "{{ rooms }} rooms · Default capacity {{ defaultCapacity }} · Maximum capacity {{ maxCapacity }}",
+                "loadError": "The exam rooms could not be loaded.",
+                "toolbarLabel": "Exam room actions",
+                "tableLabel": "All available exam rooms",
+                "import": "Import",
+                "importTooltip": "Import exam rooms from JSON or ZIP files",
+                "exportAll": "Export All",
+                "exportAllTooltip": "Download all exam rooms as a ZIP file of JSON files that can be imported again",
+                "deleteOldVersions": "Delete Old Versions",
+                "deleteOldVersionsTooltip": "Deletes older room versions that no exam uses",
+                "noOldVersions": "There are no old versions.",
+                "columns": {
                     "roomNumber": "Room Number",
-                    "roomName": "Room Name",
+                    "name": "Room Name",
+                    "shortName": "Short Name",
                     "building": "Building",
                     "defaultCapacity": "Default Capacity",
                     "maxCapacity": "Maximum Capacity",
-                    "empty": "No exam rooms available"
+                    "seats": "Seats",
+                    "status": "Status",
+                    "actions": "Actions"
+                },
+                "missingDefaultLayout": "missing",
+                "missingDefaultLayoutTooltip": "This room has no layout named \"default\", so students cannot be distributed to it.",
+                "actions": {
+                    "label": "Actions for {{ name }}",
+                    "view": "View Exam Room",
+                    "export": "Export Exam Room",
+                    "delete": "Delete Exam Room",
+                    "deleteBlocked": "Locked: used by {{ count }} exam(s)"
+                },
+                "empty": {
+                    "title": "No Exam Rooms Yet",
+                    "admin": "Import one room as a JSON file or several rooms as a ZIP file. You can then distribute the students of an exam across them.",
+                    "instructor": "As soon as an administrator adds exam rooms, they appear here and you can distribute students across them.",
+                    "importButton": "Import Exam Rooms"
+                },
+                "view": {
+                    "meta": "{{ roomNumber }} · Building {{ building }} · {{ seats }} seats in {{ rows }} rows",
+                    "legend": "Legend",
+                    "front": "Front",
+                    "usable": "Usable ({{ count }})",
+                    "defect": "Defective ({{ count }})",
+                    "noTable": "No table ({{ count }})",
+                    "wheelchair": "Wheelchair space ({{ count }})",
+                    "mapLabel": "Seating plan of {{ name }}: {{ rows }} rows, {{ seats }} seats, {{ defect }} of them defective.",
+                    "defectList": "Defective seats ({{ count }})",
+                    "noTableList": "Seats without a table ({{ count }})",
+                    "wheelchairList": "Wheelchair spaces ({{ count }})",
+                    "none": "None",
+                    "row": "Row {{ row }}:",
+                    "layouts": "Layouts",
+                    "layoutCapacity": "{{ name }}: {{ capacity }} seats",
+                    "loadError": "The seating plan could not be loaded.",
+                    "close": "Close"
+                },
+                "importDialog": {
+                    "title": "Import Exam Rooms",
+                    "description": "Import one room as a JSON file or several rooms as a ZIP file. The file name is the room number. A room whose room number already exists is replaced; exams that use the old room keep it. Files you add join the files already selected; a file with the same name takes the place of the selected one.",
+                    "formatLink": "File format",
+                    "selectFiles": "Select Files",
+                    "addFiles": "Add Files",
+                    "removeFile": "Remove {{ file }}",
+                    "noFileSelected": "No file selected",
+                    "checking": "Checking files…",
+                    "tooManyFiles": "You selected {{ count }} files, but at most {{ max }} can be imported at once. Remove some files or pack them into one ZIP file.",
+                    "checkError": "The files could not be checked.",
+                    "previewTitle": "{{ count }} room(s) to save: {{ new }} new, {{ replaced }} replacing an existing room",
+                    "errorsTitle": "{{ count }} problem(s) found. Fix the files and select them again; nothing is saved until all files are valid.",
+                    "new": "New",
+                    "replaces": "Replaces existing",
+                    "save": "Save",
+                    "saving": "Saving…",
+                    "saved": "{{ files }}: {{ rooms }} exam room(s) saved, {{ replaced }} of them replacing an existing room."
+                },
+                "exportError": "The exam rooms could not be exported.",
+                "exported": "Exported {{ fileName }}.",
+                "deleteRoom": {
+                    "title": "Delete Exam Room?",
+                    "message": "\"{{ name }}\" ({{ roomNumber }}) will be deleted with all its versions and layouts. This cannot be undone.",
+                    "deleted": "Deleted exam room \"{{ name }}\"."
+                },
+                "deleteOldVersionsDialog": {
+                    "title": "Delete Old Versions?",
+                    "message": "{{ count }} older room version(s) that no exam uses will be deleted. The newest version of each room is kept. This cannot be undone.",
+                    "deleted": "Deleted {{ count }} old version(s)."
                 }
             }
         }
