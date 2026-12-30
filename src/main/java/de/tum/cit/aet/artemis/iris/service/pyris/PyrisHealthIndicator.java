@@ -15,15 +15,14 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
-import org.springframework.web.util.UriComponentsBuilder;
 
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
 
 import de.tum.cit.aet.artemis.core.service.connectors.ConnectorHealth;
 import de.tum.cit.aet.artemis.core.service.connectors.HealthDetails;
-import de.tum.cit.aet.artemis.core.util.JsonObjectMapper;
 import de.tum.cit.aet.artemis.iris.config.IrisEnabled;
+import de.tum.cit.aet.artemis.iris.service.pyris.client.PyrisHttpClient;
 import de.tum.cit.aet.artemis.iris.service.pyris.dto.PyrisHealthStatusDTO;
 
 @Component
@@ -42,26 +41,15 @@ public class PyrisHealthIndicator implements HealthIndicator {
     @Value("${artemis.iris.health-ttl:30000}")
     private int CACHE_TTL;
 
-    private final RestClient restClient;
+    private final PyrisHttpClient client;
 
-    private final JsonMapper objectMapper = JsonObjectMapper.get();
+    private final JsonMapper objectMapper;
 
     private static final String IRIS_URL_KEY = "url";
 
-    @Value("${artemis.iris.url}")
-    private URI irisUrl;
+    private final URI irisUrl;
 
-    /**
-     * Header on the outgoing health request announcing this Artemis installation's base URL to
-     * Pyris. Pyris's pull-based ingestion worker discovers its upstreams from these authenticated
-     * announcements instead of from static configuration: any Artemis that health-checks it is a
-     * queue to claim from, and an installation that stops announcing expires out of the registry.
-     * An older Pyris simply ignores the header.
-     */
-    public static final String ARTEMIS_BASE_URL_HEADER = "X-Artemis-Base-Url";
-
-    @Value("${server.url}")
-    private String artemisBaseUrl;
+    private final String artemisBaseUrl;
 
     private long lastUpdated = 0;
 
@@ -69,8 +57,12 @@ public class PyrisHealthIndicator implements HealthIndicator {
 
     private final PyrisRestartWatchService restartWatchService;
 
-    public PyrisHealthIndicator(@Qualifier("shortTimeoutPyrisRestClient") RestClient restClient, PyrisRestartWatchService restartWatchService) {
-        this.restClient = restClient;
+    public PyrisHealthIndicator(@Qualifier("shortTimeoutPyrisRestClient") RestClient restClient, PyrisRestartWatchService restartWatchService, JsonMapper objectMapper,
+            @Value("${artemis.iris.url}") URI irisUrl, @Value("${server.url}") String artemisBaseUrl) {
+        this.objectMapper = objectMapper;
+        this.irisUrl = irisUrl;
+        this.artemisBaseUrl = artemisBaseUrl;
+        this.client = PyrisConnectorService.httpClient(restClient, irisUrl.toString());
         this.restartWatchService = restartWatchService;
     }
 
@@ -104,8 +96,8 @@ public class PyrisHealthIndicator implements HealthIndicator {
         additionalInfo.put(HealthDetails.PRODUCT, "Pyris");
 
         try {
-            URI healthUri = UriComponentsBuilder.fromUri(irisUrl).path("/api/v1/health/").build(true).toUri();
-            ResponseEntity<String> response = restClient.get().uri(healthUri).header(ARTEMIS_BASE_URL_HEADER, artemisBaseUrl).retrieve().toEntity(String.class);
+            // The health header also announces this installation to the ingestion worker.
+            ResponseEntity<String> response = client.health(artemisBaseUrl);
             String json = response.getBody();
 
             if (json == null || json.isBlank() || "null".equalsIgnoreCase(json.trim())) {

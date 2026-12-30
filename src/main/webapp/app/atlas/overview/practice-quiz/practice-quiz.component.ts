@@ -17,15 +17,12 @@ import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pip
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { deepClone } from 'app/foundation/util/deep-clone.util';
 import { parseJson } from 'app/foundation/util/json.util';
-import { PracticeQuizService } from 'app/atlas/overview/practice-quiz/practice-quiz.service';
+import { PracticeQuizApi } from 'app/openapi/api/practice-quiz-api';
+import { MultipleChoiceSubmittedAnswerFromLiveClient } from 'app/openapi/model/multiple-choice-submitted-answer-from-live-client';
+import { PracticeSession } from 'app/openapi/model/practice-session';
+import { PracticeSessionReview } from 'app/openapi/model/practice-session-review';
+import { PracticeSessionSummary } from 'app/openapi/model/practice-session-summary';
 import { ArtemisQuizService } from 'app/quiz/shared/service/quiz.service';
-import {
-    PracticeSessionDTO,
-    PracticeSessionReviewDTO,
-    PracticeSessionSummaryDTO,
-    PracticeSubmissionDTO,
-    SubmittedAnswerFromLiveClientDTO,
-} from 'app/atlas/overview/practice-quiz/practice-quiz.model';
 import { MultipleChoiceQuestionComponent } from 'app/quiz/shared/questions/multiple-choice-question/multiple-choice-question.component';
 import { MultipleChoiceQuestion } from 'app/quiz/shared/entities/multiple-choice-question.model';
 import { AnswerOption } from 'app/quiz/shared/entities/answer-option.model';
@@ -35,6 +32,40 @@ import { ScoringType } from 'app/quiz/shared/entities/quiz-question.model';
 import { MultipleChoiceSubmittedAnswer } from 'app/quiz/shared/entities/multiple-choice-submitted-answer.model';
 import { QuizSubmission } from 'app/quiz/shared/entities/quiz-submission.model';
 import { Result } from 'app/exercise/shared/entities/result/result.model';
+
+/** Finds the options the student chose. The server sends the stored answer as JSON text; one that cannot be read counts as no choice. */
+function readSelectedOptions(question: MultipleChoiceQuestion, storedAnswer: string | undefined): AnswerOption[] {
+    if (!storedAnswer) {
+        return [];
+    }
+    let selectedOptionIds: number[];
+    try {
+        const parsed = parseJson<{ selectedOptions?: { id: number }[] }>(storedAnswer);
+        selectedOptionIds = Array.isArray(parsed?.selectedOptions) ? parsed.selectedOptions.map((option) => option.id) : [];
+    } catch {
+        return [];
+    }
+    return (question.answerOptions ?? []).filter((option) => option.id !== undefined && selectedOptionIds.includes(option.id));
+}
+
+function toSubmittedAnswer(question: MultipleChoiceQuestion, selectedOptions: AnswerOption[], score: number): MultipleChoiceSubmittedAnswer {
+    const submittedAnswer = new MultipleChoiceSubmittedAnswer();
+    submittedAnswer.quizQuestion = question;
+    submittedAnswer.selectedOptions = selectedOptions;
+    submittedAnswer.scoreInPoints = score;
+    return submittedAnswer;
+}
+
+/** The question components show their review from a quiz result, so the practice session is wrapped in one. */
+function toSubmittedResult(review: PracticeSessionReview, submittedAnswers: MultipleChoiceSubmittedAnswer[]): Result {
+    const submission = new QuizSubmission();
+    submission.submittedAnswers = submittedAnswers;
+    const result = new Result();
+    result.id = review.id;
+    result.score = review.score;
+    result.submission = submission;
+    return result;
+}
 
 @Component({
     selector: 'jhi-practice-quiz',
@@ -55,7 +86,7 @@ import { Result } from 'app/exercise/shared/entities/result/result.model';
 export class PracticeQuizComponent implements OnInit, OnDestroy {
     // 1. All inject() calls strictly before any other class members
     private readonly route = inject(ActivatedRoute);
-    private readonly practiceQuizService = inject(PracticeQuizService);
+    private readonly practiceQuizApi = inject(PracticeQuizApi);
     private readonly alertService = inject(AlertService);
     private readonly quizService = inject(ArtemisQuizService);
 
@@ -67,9 +98,9 @@ export class PracticeQuizComponent implements OnInit, OnDestroy {
     readonly isSubmitting = signal<boolean>(false);
     readonly errorMessage = signal<string | null>(null);
 
-    readonly currentSession = signal<PracticeSessionDTO | null>(null);
-    readonly reviewSession = signal<PracticeSessionReviewDTO | null>(null);
-    readonly pastSessions = signal<PracticeSessionSummaryDTO[] | undefined>(undefined);
+    readonly currentSession = signal<PracticeSession | null>(null);
+    readonly reviewSession = signal<PracticeSessionReview | null>(null);
+    readonly pastSessions = signal<PracticeSessionSummary[] | undefined>(undefined);
     readonly practiceReady = signal<boolean | undefined>(undefined);
     readonly checkingReadiness = signal(false);
 
@@ -161,7 +192,7 @@ export class PracticeQuizComponent implements OnInit, OnDestroy {
 
         // Check for an active session in progress first
         this.courseRequests.add(
-            this.guardPracticeAccess(this.practiceQuizService.getCurrentSession(cId)).subscribe({
+            this.guardPracticeAccess(this.practiceQuizApi.getLatestUnfinishedSession(cId)).subscribe({
                 next: (session) => this.showSessionOrOverview(cId, session),
                 error: () => {
                     this.loadOverviewDetails(cId);
@@ -176,8 +207,8 @@ export class PracticeQuizComponent implements OnInit, OnDestroy {
         this.isLoading.set(true);
         this.practiceReady.set(undefined);
         const overview = forkJoin({
-            sessions: this.overviewResult(this.practiceQuizService.getPastSessions(cId)),
-            ready: this.overviewResult(this.practiceQuizService.isPracticeReady(cId)),
+            sessions: this.overviewResult(this.practiceQuizApi.getPracticeSessions(cId)),
+            ready: this.overviewResult(this.practiceQuizApi.isPracticeReady(cId)),
         });
         this.courseRequests.add(
             this.guardPracticeAccess(overview).subscribe(({ sessions, ready }) => {
@@ -194,7 +225,7 @@ export class PracticeQuizComponent implements OnInit, OnDestroy {
             return;
         }
         this.checkingReadiness.set(true);
-        const readiness = this.overviewResult(this.practiceQuizService.isPracticeReady(courseId));
+        const readiness = this.overviewResult(this.practiceQuizApi.isPracticeReady(courseId));
         this.courseRequests.add(
             this.guardPracticeAccess(readiness)
                 .pipe(finalize(() => this.checkingReadiness.set(false)))
@@ -215,7 +246,7 @@ export class PracticeQuizComponent implements OnInit, OnDestroy {
         this.errorMessage.set(null);
 
         this.courseRequests.add(
-            this.guardPracticeAccess(this.practiceQuizService.startSession(cId)).subscribe({
+            this.guardPracticeAccess(this.practiceQuizApi.startPracticeQuiz(cId)).subscribe({
                 next: (session) => this.showSessionOrOverview(cId, session),
                 error: (err) => {
                     this.isLoading.set(false);
@@ -246,7 +277,7 @@ export class PracticeQuizComponent implements OnInit, OnDestroy {
         this.errorMessage.set(null);
 
         this.courseRequests.add(
-            this.guardPracticeAccess(this.practiceQuizService.resumeSession(cId, sessionId)).subscribe({
+            this.guardPracticeAccess(this.practiceQuizApi.resumePracticeSession(cId, sessionId)).subscribe({
                 next: (session) => this.showSessionOrOverview(cId, session),
                 error: (err) => {
                     this.isLoading.set(false);
@@ -258,7 +289,7 @@ export class PracticeQuizComponent implements OnInit, OnDestroy {
         );
     }
 
-    private showSessionOrOverview(courseId: number, session: PracticeSessionDTO | null): void {
+    private showSessionOrOverview(courseId: number, session: PracticeSession | null): void {
         if (session?.questions?.length) {
             this.setupQuizSession(session);
             this.isLoading.set(false);
@@ -269,7 +300,7 @@ export class PracticeQuizComponent implements OnInit, OnDestroy {
         }
     }
 
-    setupQuizSession(session: PracticeSessionDTO): void {
+    setupQuizSession(session: PracticeSession): void {
         this.currentSession.set(session);
         const questions = (session.questions ?? []).map((q) => toQuizQuestion(q)).filter((q): q is MultipleChoiceQuestion => q instanceof MultipleChoiceQuestion);
         for (const q of questions) {
@@ -332,19 +363,17 @@ export class PracticeQuizComponent implements OnInit, OnDestroy {
         this.isSubmitting.set(true);
         this.errorMessage.set(null);
 
-        const answers: SubmittedAnswerFromLiveClientDTO[] = this.activeQuestions().map((q) => {
+        const answers: MultipleChoiceSubmittedAnswerFromLiveClient[] = this.activeQuestions().map((q) => {
             const selected = this.selectedAnswerOptions()[q.id!] ?? [];
             return {
                 type: 'multiple-choice',
-                quizQuestion: { id: q.id! },
-                selectedOptions: selected.map((opt) => ({ id: opt.id! })),
+                quizQuestion: { id: q.id },
+                selectedOptions: selected.map((opt) => ({ id: opt.id })),
             };
         });
 
-        const submission: PracticeSubmissionDTO = { answers };
-
         this.courseRequests.add(
-            this.guardPracticeAccess(this.practiceQuizService.submitSession(cId, session.id, submission)).subscribe({
+            this.guardPracticeAccess(this.practiceQuizApi.submitPracticeQuiz(cId, session.id, { answers })).subscribe({
                 next: (review) => {
                     this.setupReview(review);
                     this.currentSession.set(null);
@@ -374,7 +403,7 @@ export class PracticeQuizComponent implements OnInit, OnDestroy {
         this.errorMessage.set(null);
 
         this.courseRequests.add(
-            this.guardPracticeAccess(this.practiceQuizService.getSessionReview(cId, sessionId)).subscribe({
+            this.guardPracticeAccess(this.practiceQuizApi.getPracticeSessionForReview(cId, sessionId)).subscribe({
                 next: (review) => {
                     this.setupReview(review);
                     this.isLoading.set(false);
@@ -388,7 +417,7 @@ export class PracticeQuizComponent implements OnInit, OnDestroy {
         );
     }
 
-    setupReview(review: PracticeSessionReviewDTO): void {
+    setupReview(review: PracticeSessionReview): void {
         this.reviewSession.set(review);
 
         const questions: MultipleChoiceQuestion[] = [];
@@ -397,45 +426,23 @@ export class PracticeQuizComponent implements OnInit, OnDestroy {
         const submittedAnswers: MultipleChoiceSubmittedAnswer[] = [];
 
         for (const item of review.questions ?? []) {
-            const q = toQuizQuestion(item.question);
-            if (!(q instanceof MultipleChoiceQuestion)) {
+            const question = toQuizQuestion(item.question);
+            if (!(question instanceof MultipleChoiceQuestion)) {
                 continue;
             }
-            const mcQuestion = q;
-            mcQuestion.scoringType = ScoringType.ALL_OR_NOTHING;
-            questions.push(mcQuestion);
-            if (mcQuestion.id !== undefined) {
-                scores[mcQuestion.id] = item.score ?? 0;
-
-                let selectedOptionIds: number[] = [];
-                if (item.submittedAnswer) {
-                    try {
-                        const parsed = parseJson<{ selectedOptions?: { id: number }[] }>(item.submittedAnswer);
-                        selectedOptionIds = Array.isArray(parsed?.selectedOptions) ? parsed.selectedOptions.map((o) => o.id) : [];
-                    } catch {
-                        selectedOptionIds = [];
-                    }
-                }
-
-                const chosen = (mcQuestion.answerOptions ?? []).filter((opt) => opt.id !== undefined && selectedOptionIds.includes(opt.id));
-                selections[mcQuestion.id] = chosen;
-
-                const submittedAnswer = new MultipleChoiceSubmittedAnswer();
-                submittedAnswer.quizQuestion = mcQuestion;
-                submittedAnswer.selectedOptions = chosen;
-                submittedAnswer.scoreInPoints = item.score ?? 0;
-                submittedAnswers.push(submittedAnswer);
+            question.scoringType = ScoringType.ALL_OR_NOTHING;
+            questions.push(question);
+            if (question.id === undefined) {
+                continue;
             }
+            const score = item.score ?? 0;
+            const selectedOptions = readSelectedOptions(question, item.submittedAnswer);
+            scores[question.id] = score;
+            selections[question.id] = selectedOptions;
+            submittedAnswers.push(toSubmittedAnswer(question, selectedOptions, score));
         }
 
-        const submission = new QuizSubmission();
-        submission.submittedAnswers = submittedAnswers;
-        const result = new Result();
-        result.id = review.id;
-        result.score = review.score;
-        result.submission = submission;
-
-        this.reviewSubmittedResult.set(result);
+        this.reviewSubmittedResult.set(toSubmittedResult(review, submittedAnswers));
         this.reviewQuestions.set(questions);
         this.reviewSelectedAnswerOptions.set(selections);
         this.questionScores.set(scores);

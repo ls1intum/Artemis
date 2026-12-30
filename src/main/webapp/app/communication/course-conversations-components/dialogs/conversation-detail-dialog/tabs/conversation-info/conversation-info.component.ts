@@ -3,9 +3,9 @@ import { ConversationDTO } from 'app/communication/shared/entities/conversation/
 import { ChannelDTO, getAsChannelDTO, isChannelDTO } from 'app/communication/shared/entities/conversation/channel.model';
 import { getUserLabel } from 'app/communication/course-conversations-components/other/conversation.util';
 import { Course } from 'app/course/shared/entities/course.model';
-import { Subject, debounceTime, distinctUntilChanged, filter, map, takeUntil } from 'rxjs';
+import { Subject, debounceTime, distinctUntilChanged, filter, takeUntil } from 'rxjs';
 import { onError } from 'app/foundation/util/global.utils';
-import { HttpErrorResponse, HttpResponse } from '@angular/common/http';
+import { HttpErrorResponse } from '@angular/common/http';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { channelRegex } from 'app/communication/course-conversations-components/dialogs/channels-create-dialog/channel-form/channel-form.component';
 import { GroupChatDTO, getAsGroupChatDTO, isGroupChatDTO } from 'app/communication/shared/entities/conversation/group-chat.model';
@@ -16,7 +16,7 @@ import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pip
 import { canChangeChannelProperties, canChangeGroupChatProperties } from 'app/communication/conversations/conversation-permissions.utils';
 import { ChannelService } from 'app/communication/conversations/service/channel.service';
 import { GroupChatService } from 'app/communication/conversations/service/group-chat.service';
-import { ConversationService } from 'app/communication/conversations/service/conversation.service';
+import { ConversationApi } from 'app/openapi/api/conversation-api';
 import { FormsModule } from '@angular/forms';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { faCalendarPlus } from '@fortawesome/free-solid-svg-icons/faCalendarPlus';
@@ -48,7 +48,7 @@ export class ConversationInfoComponent implements OnInit, OnDestroy {
     private channelService = inject(ChannelService);
     private groupChatService = inject(GroupChatService);
     private alertService = inject(AlertService);
-    private conversationService = inject(ConversationService);
+    private conversationApi = inject(ConversationApi);
     private courseNotificationSettingService = inject(CourseNotificationSettingService);
     private translateService = inject(TranslateService);
 
@@ -213,15 +213,10 @@ export class ConversationInfoComponent implements OnInit, OnDestroy {
 
         this.groupChatService
             .update(courseId, groupChat.id!, updateDTO)
-            .pipe(
-                map((res: HttpResponse<GroupChatDTO>) => res.body),
-                takeUntil(this.ngUnsubscribe),
-            )
+            .pipe(takeUntil(this.ngUnsubscribe))
             .subscribe({
-                next: (updatedGroupChat: GroupChatDTO | null) => {
-                    if (updatedGroupChat) {
-                        groupChat[propertyName] = updatedGroupChat[propertyName];
-                    }
+                next: (updatedGroupChat) => {
+                    groupChat[propertyName] = updatedGroupChat[propertyName];
                     this.markSaved();
                     this.onChangePerformed();
                 },
@@ -241,15 +236,10 @@ export class ConversationInfoComponent implements OnInit, OnDestroy {
         updateDTO[propertyName] = updateValue;
         this.channelService
             .update(courseId, channel.id!, updateDTO)
-            .pipe(
-                map((res: HttpResponse<ChannelDTO>) => res.body),
-                takeUntil(this.ngUnsubscribe),
-            )
+            .pipe(takeUntil(this.ngUnsubscribe))
             .subscribe({
-                next: (updatedChannel: ChannelDTO | null) => {
-                    if (updatedChannel) {
-                        channel[propertyName] = updatedChannel[propertyName];
-                    }
+                next: (updatedChannel) => {
+                    channel[propertyName] = updatedChannel[propertyName];
                     this.markSaved();
                     this.onChangePerformed();
                 },
@@ -282,7 +272,7 @@ export class ConversationInfoComponent implements OnInit, OnDestroy {
 
             if (!courseId || !conversationId) return;
 
-            this.conversationService.updateIsMuted(courseId, conversationId, isMuted).subscribe({
+            this.conversationApi.updateIsMuted(courseId, conversationId, isMuted).subscribe({
                 next: () => {
                     const conversation = this.activeConversation();
                     if (conversation) {

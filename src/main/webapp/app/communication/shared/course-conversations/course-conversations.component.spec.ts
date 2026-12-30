@@ -7,10 +7,11 @@ import { CourseConversationsComponent } from 'app/communication/shared/course-co
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { Conversation, ConversationDTO, ConversationType } from 'app/communication/shared/entities/conversation/conversation.model';
 import { OneToOneChatDTO } from 'app/communication/shared/entities/conversation/one-to-one-chat.model';
-import { generateExampleChannelDTO, generateExampleGroupChatDTO, generateOneToOneChatDTO } from 'test/helpers/sample/conversationExampleModels';
+import { asSentByServer, generateExampleChannelDTO, generateExampleGroupChatDTO, generateOneToOneChatDTO } from 'test/helpers/sample/conversationExampleModels';
 import { MockComponent, MockDirective, MockInstance, MockPipe, MockProvider } from 'ng-mocks';
 import { CourseConversationsService } from 'app/communication/service/course-conversations.service';
-import { CommunicationCrudAction, SortDirection } from 'app/communication/communication.util';
+import { CommunicationCrudAction } from 'app/communication/communication.util';
+import { SortingOrder } from 'app/openapi/model/sorting-order';
 import { LoadingIndicatorContainerStubComponent } from 'test/helpers/stubs/shared/loading-indicator-container-stub.component';
 import { LoadingIndicatorContainerComponent } from 'app/shared-ui/loading-indicator-container/loading-indicator-container.component';
 import { ConversationHeaderComponent } from 'app/communication/course-conversations-components/layout/conversation-header/conversation-header.component';
@@ -42,7 +43,9 @@ import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service
 import { CourseSidebarService } from 'app/course/overview/services/course-sidebar.service';
 import { ChannelsCreateDialogComponent } from 'app/communication/course-conversations-components/dialogs/channels-create-dialog/channels-create-dialog.component';
 import { ChannelDTO } from 'app/communication/shared/entities/conversation/channel.model';
-import { Posting, PostingType, SavedPostStatus } from 'app/communication/shared/entities/posting.model';
+import { Posting } from 'app/communication/shared/entities/posting.model';
+import { SavedPostStatus } from 'app/openapi/model/saved-post-status';
+import { PostingType } from 'app/openapi/model/posting-type';
 import { ElementRef, computed, signal } from '@angular/core';
 import {
     ChannelAction,
@@ -52,7 +55,7 @@ import { ConversationGlobalSearchComponent } from 'app/communication/shared/conv
 import { AlertService } from 'app/foundation/service/alert.service';
 import { FaqService } from 'app/communication/faq/faq.service';
 import { provideTranslateService } from '@ngx-translate/core';
-import { HttpErrorResponse, HttpResponse, provideHttpClient } from '@angular/common/http';
+import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { ConversationService } from 'app/communication/conversations/service/conversation.service';
 import { GroupChatService } from 'app/communication/conversations/service/group-chat.service';
@@ -167,7 +170,7 @@ examples.forEach((activeConversation) => {
                     MockProvider(ProfileService),
                     MockProvider(AlertService),
                     MockProvider(FaqService, {
-                        findAllByCourseIdAndState: () => of(new HttpResponse({ body: [] })),
+                        findAllByCourseIdAndState: () => of([]),
                     }),
                     provideHttpClient(),
                     provideHttpClientTesting(),
@@ -649,7 +652,7 @@ examples.forEach((activeConversation) => {
         it('should show the newest messages of the course first when no search is active', () => {
             fixture.detectChanges();
             component.initializeCourseWideSearchConfig();
-            expect(component.courseWideSearchConfig.sortingOrder).toBe(SortDirection.DESCENDING);
+            expect(component.courseWideSearchConfig.sortingOrder).toBe(SortingOrder.Descending);
         });
 
         it('should toggle isNavbarCollapsed when toggleCollapseState is called', () => {
@@ -999,13 +1002,13 @@ examples.forEach((activeConversation) => {
         describe('query parameter handling', () => {
             it('should handle SavedPostStatus in conversationId', () => {
                 const queryParams = {
-                    conversationId: SavedPostStatus.ARCHIVED.toString().toLowerCase(),
+                    conversationId: SavedPostStatus.Archived.toLowerCase(),
                 };
                 activatedRoute.queryParams = of(queryParams);
 
                 component.subscribeToQueryParameter();
 
-                expect(component['selectedSavedPostStatus']()).toBe(SavedPostStatus.ARCHIVED);
+                expect(component['selectedSavedPostStatus']()).toBe(SavedPostStatus.Archived);
                 expect(setActiveConversationSpy).not.toHaveBeenCalled();
             });
 
@@ -1066,7 +1069,7 @@ examples.forEach((activeConversation) => {
 
             it('should handle multiple query parameters together', () => {
                 const queryParams = {
-                    conversationId: SavedPostStatus.ARCHIVED.toString().toLowerCase(),
+                    conversationId: SavedPostStatus.Archived.toLowerCase(),
                     focusPostId: '456',
                     openThreadOnFocus: 'true',
                     messageId: '789',
@@ -1075,7 +1078,7 @@ examples.forEach((activeConversation) => {
 
                 component.subscribeToQueryParameter();
 
-                expect(component['selectedSavedPostStatus']()).toBe(SavedPostStatus.ARCHIVED);
+                expect(component['selectedSavedPostStatus']()).toBe(SavedPostStatus.Archived);
                 expect(component['focusPostId']()).toBe(456);
                 expect(component['openThreadOnFocus']()).toBe('true');
                 expect(component['postInThread']()).toEqual({ id: 789, conversation: { id: undefined } });
@@ -1086,7 +1089,7 @@ examples.forEach((activeConversation) => {
             it('should handle answer post navigation correctly', () => {
                 const answerPost: Posting = {
                     referencePostId: 123,
-                    postingType: PostingType.ANSWER,
+                    postingType: PostingType.Answer,
                     conversation: {
                         id: 456,
                     },
@@ -1102,7 +1105,7 @@ examples.forEach((activeConversation) => {
             it('should handle question post navigation correctly', () => {
                 const questionPost: Posting = {
                     referencePostId: 123,
-                    postingType: PostingType.POST,
+                    postingType: PostingType.Post,
                     conversation: {
                         id: 456,
                     },
@@ -1117,7 +1120,7 @@ examples.forEach((activeConversation) => {
 
             it('should not process navigation when referencePostId is undefined', () => {
                 const invalidPost: Posting = {
-                    postingType: PostingType.POST,
+                    postingType: PostingType.Post,
                     conversation: {
                         id: 456,
                     },
@@ -1131,7 +1134,7 @@ examples.forEach((activeConversation) => {
             it('should not process navigation when conversation id is undefined', () => {
                 const invalidPost: Posting = {
                     referencePostId: 123,
-                    postingType: PostingType.POST,
+                    postingType: PostingType.Post,
                     conversation: {},
                 };
 
@@ -1161,9 +1164,9 @@ examples.forEach((activeConversation) => {
 
             it('should handle valid string conversationId as SavedPostStatus', () => {
                 fixture.detectChanges();
-                const validStatus = SavedPostStatus.ARCHIVED.toString().toLowerCase();
+                const validStatus = SavedPostStatus.Archived.toLowerCase();
                 component.onConversationSelected(validStatus);
-                expect(component.selectedSavedPostStatus()).toBe(SavedPostStatus.ARCHIVED);
+                expect(component.selectedSavedPostStatus()).toBe(SavedPostStatus.Archived);
                 expect(component.postInThread()).toBeUndefined();
                 expect(setActiveConversationSpy).toHaveBeenCalledWith(undefined);
                 expect(component.activeConversation()).toBeUndefined();
@@ -1235,7 +1238,7 @@ examples.forEach((activeConversation) => {
             it('should set openThreadOnFocus = true if postingType is ANSWER', () => {
                 const post = {
                     id: 1,
-                    postingType: PostingType.ANSWER,
+                    postingType: PostingType.Answer,
                     post: { id: 2 } as Post,
                 } as Posting;
 
@@ -1246,7 +1249,7 @@ examples.forEach((activeConversation) => {
             it('should set openThreadOnFocus = false if postingType is POST (question post)', () => {
                 const post = {
                     id: 1,
-                    postingType: PostingType.POST,
+                    postingType: PostingType.Post,
                     conversation: { id: 1 } as Conversation,
                 } as Posting;
 
@@ -1280,7 +1283,7 @@ examples.forEach((activeConversation) => {
                 const post = {
                     id: 10,
                     referencePostId: 888,
-                    postingType: PostingType.ANSWER,
+                    postingType: PostingType.Answer,
                     conversation: {
                         id: 444,
                     },
@@ -1480,8 +1483,7 @@ describe('CourseConversationsComponent membership updates with the conversation 
         const membership = new Subject<ConversationWebsocketDTO>();
         const conversationService = TestBed.inject(ConversationService);
         vi.spyOn(TestBed.inject(WebsocketService), 'subscribe').mockReturnValue(membership);
-        vi.spyOn(conversationService, 'convertServerDates').mockImplementation((conversation) => conversation);
-        const get = vi.spyOn(conversationService, 'getConversationsOfUser').mockReturnValue(of(new HttpResponse({ body: [emptyChat] })));
+        const get = vi.spyOn(conversationService, 'getConversationsOfUser').mockReturnValue(of([emptyChat]));
         const overview = TestBed.inject(CourseOverviewService);
         vi.spyOn(overview, 'mapConversationsToSidebarCardElements').mockImplementation((conversations) =>
             conversations.map((conversation) => ({ id: conversation.id!, title: 'chat', size: 'S', conversation })),
@@ -1499,7 +1501,7 @@ describe('CourseConversationsComponent membership updates with the conversation 
         expect(component.sidebarConversations()).toEqual([]);
         get.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 503 }))).mockClear();
 
-        membership.next({ action: CommunicationCrudAction.CREATE, conversation: { ...emptyChat, lastMessageDate: dayjs('2026-01-01T12:00:00Z') } });
+        membership.next({ action: CommunicationCrudAction.CREATE, conversation: asSentByServer({ ...emptyChat, lastMessageDate: dayjs('2026-01-01T12:00:00Z') }) });
 
         expect(component.sidebarConversations().map((card) => card.id)).toEqual([2]);
         expect(get).not.toHaveBeenCalled();

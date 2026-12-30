@@ -25,7 +25,7 @@ import { CustomBreakpointNames } from 'app/foundation/breakpoints/breakpoints.se
 import { BehaviorSubject } from 'rxjs';
 import { ScienceService } from 'app/foundation/science/science.service';
 import { MockScienceService } from 'test/helpers/mocks/service/mock-science-service';
-import { ScienceEventType } from 'app/foundation/science/science.model';
+import { ScienceEventType } from 'app/openapi/model/science-event-type';
 
 describe('CourseSidebarComponent', () => {
     let component: CourseSidebarComponent;
@@ -299,7 +299,7 @@ describe('CourseSidebarComponent', () => {
 
         component.onSidebarItemClick(mockSidebarItems[0]);
 
-        expect(logEventSpy).toHaveBeenCalledWith(ScienceEventType.IRIS__OPENED_SIDEBAR, course1.id, course1.id);
+        expect(logEventSpy).toHaveBeenCalledWith(ScienceEventType.IrisOpenedSidebar, course1.id, course1.id);
     });
 
     it('should work without a ScienceService, as in course management', () => {

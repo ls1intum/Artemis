@@ -10,13 +10,14 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import de.tum.cit.aet.artemis.communication.domain.Post;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismCase;
+import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
  * DTO for creating a PlagiarismPost with only the necessary fields.
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
-public record PlagiarismPostCreationDTO(@NotBlank(message = "The post must have contents.") String content, @NotBlank(message = "The post must have a title.") String title,
-        @NotNull Boolean visibleForStudents, @NotNull Boolean hasForwardedMessages,
+public record PlagiarismPostCreationDTO(@Schema(maxLength = 5000) @NotBlank(message = "The post must have contents.") String content,
+        @Schema(maxLength = 200) @NotBlank(message = "The post must have a title.") String title, @NotNull Boolean visibleForStudents, @NotNull Boolean hasForwardedMessages,
         @NotNull(message = "The post must be associated with a plagiarism case.") Long plagiarismCaseId) {
 
     public static final String PLAGIARISM_POST_ENTITY_NAME = "PlagiarismPost";

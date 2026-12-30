@@ -37,6 +37,7 @@ describe('convertTutorialGroupEntityDates', () => {
                     },
                 },
                 channel: {
+                    type: 'channel',
                     creator: {
                         name: 'Original creator',
                     },

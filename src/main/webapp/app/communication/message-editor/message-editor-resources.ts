@@ -3,7 +3,7 @@ import { firstValueFrom } from 'rxjs';
 import { LectureService } from 'app/lecture/manage/services/lecture.service';
 import { FileService } from 'app/foundation/service/file.service';
 import { FaqService } from 'app/communication/faq/faq.service';
-import { FaqState } from 'app/communication/shared/entities/faq.model';
+import { FaqState } from 'app/openapi/model/faq-state';
 import { AttachmentVideoUnit } from 'app/lecture/shared/entities/lecture-unit/attachmentVideoUnit.model';
 import { LectureUnitType } from 'app/lecture/shared/entities/lecture-unit/lectureUnit.model';
 import { sanitizeStringForMarkdownEditor } from 'app/foundation/util/markdown.util';
@@ -34,8 +34,8 @@ export class MessageEditorResources {
     }
 
     private async loadFaqs(courseId: number): Promise<MessageSuggestion[]> {
-        const response = await firstValueFrom(this.faqs.findAllByCourseIdAndState(courseId, FaqState.ACCEPTED));
-        return (response.body ?? [])
+        const faqs = await firstValueFrom(this.faqs.findAllByCourseIdAndState(courseId, FaqState.Accepted));
+        return faqs
             .filter((faq) => faq.id && faq.questionTitle)
             .map((faq) => ({
                 label: faq.questionTitle!,
