@@ -285,10 +285,10 @@ class LocalVCLocalCIIntegrationTest extends AbstractProgrammingIntegrationLocalC
 
         @BeforeEach
         void setup() {
-            queuedJobs.clear();
+            // A callback already scheduled before listener removal can still take the job under inspection.
+            sharedQueueProcessingService.setPauseState(true);
             sharedQueueProcessingService.removeListenerAndCancelScheduledFuture();
-            // Reset pause state to ensure clean state for each test
-            sharedQueueProcessingService.setPauseState(false);
+            queuedJobs.clear();
         }
 
         @AfterEach
