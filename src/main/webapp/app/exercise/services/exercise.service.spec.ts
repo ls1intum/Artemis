@@ -28,6 +28,7 @@ import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service
 import { EntityTitleService } from 'app/core/navbar/entity-title.service';
 import { ExerciseDeletionSummary } from 'app/openapi/model/exercise-deletion-summary';
 import { EntitySummaryCategory } from 'app/shared-ui/delete-dialog/delete-dialog.model';
+import { ExerciseResponse } from 'app/openapi/model/exercise-response';
 import { ExerciseTitle } from 'app/openapi/model/exercise-title';
 
 describe('Exercise Service', () => {
@@ -121,7 +122,6 @@ describe('Exercise Service', () => {
         ['findForExamAssessment', 'for-exam-assessment'],
         ['findForExamManagement', 'for-exam-management'],
         ['getForTutors', 'for-assessment-dashboard'],
-        ['getExerciseForExampleSolution', 'example-solution'],
     ] as const)('should use the explicit %s route and preserve conversion', (method, suffix) => {
         let received: Exercise | undefined;
         service[method](42).subscribe((response) => (received = response));
@@ -136,6 +136,28 @@ describe('Exercise Service', () => {
         expect(dayjs.isDayjs(received?.releaseDate)).toBe(true);
         expect(received?.gradingInstructions).toBe('grading');
         expect(received?.categories).toEqual([new ExerciseCategory('staff', '#123456')]);
+    });
+
+    it('should load the example solution with its publication date', () => {
+        const answer: ExerciseResponse = {
+            id: 42,
+            type: 'text',
+            exerciseType: 'text',
+            title: 'Essay',
+            teamMode: false,
+            visibleToStudents: true,
+            allowComplaintsForAutomaticAssessments: false,
+            secondCorrectionEnabled: false,
+            dueDate: '2026-01-01T10:00:00.000Z',
+            exampleSolutionPublicationDate: '2026-01-02T10:00:00.000Z',
+            exampleSolution: 'A good essay',
+        };
+        let received: Exercise | undefined;
+        service.getExerciseForExampleSolution(42).subscribe((response) => (received = response));
+        httpMock.expectOne({ method: 'GET', url: '/api/exercise/exercises/42/example-solution' }).flush(answer);
+        expect((received as TextExercise).exampleSolution).toBe('A good essay');
+        expect(received?.dueDate?.toISOString()).toBe('2026-01-01T10:00:00.000Z');
+        expect(received?.exampleSolutionPublicationDate?.toISOString()).toBe('2026-01-02T10:00:00.000Z');
     });
 
     it.each([false, true])('should select accessible course titles from known course membership: staff=%s', (staff) => {
@@ -698,7 +720,9 @@ describe('Exercise Service', () => {
     it('loads upcoming exercises with converted dates for the administrator overview', () => {
         let received: Exercise[] | undefined;
         service.getUpcomingExercises().subscribe((exercises) => (received = exercises));
-        httpMock.expectOne({ method: 'GET', url: '/api/exercise/admin/exercises/upcoming' }).flush([{ id: 7, type: ExerciseType.TEXT, dueDate: '2026-01-01T10:00:00Z' }]);
+        httpMock
+            .expectOne({ method: 'GET', url: '/api/exercise/admin/exercises/upcoming' })
+            .flush([{ id: 7, type: ExerciseType.TEXT, dueDate: '2026-01-01T10:00:00Z', course: { id: 3 } }]);
         expect(received?.[0].id).toBe(7);
         expect(received?.[0].dueDate?.toISOString()).toBe('2026-01-01T10:00:00.000Z');
     });
