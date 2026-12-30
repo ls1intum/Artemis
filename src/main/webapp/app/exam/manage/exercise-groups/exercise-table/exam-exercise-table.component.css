@@ -59,7 +59,7 @@ td.col-actions {
     padding: 0.4rem 0.75rem;
     background-color: var(--body-bg);
     border: 1px solid var(--border-color);
-    border-radius: var(--tumaet-ui-radius-md);
+    border-radius: var(--radius-lg);
 }
 
 /* Gap where the dragged row sits. */

@@ -16,7 +16,6 @@ export interface FileUploadSubmission {
     id?: number;
     submitted?: boolean;
     type?: SubmissionType;
-    exampleSubmission?: boolean;
     submissionDate?: string;
     durationInMinutes?: number;
     submissionExerciseType: string;

@@ -23,6 +23,7 @@ import { TranslateDirective } from 'app/foundation/language/translate.directive'
 import { DeleteButtonDirective } from 'app/shared-ui/delete-dialog/directive/delete-button.directive';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { ChannelService } from 'app/communication/conversations/service/channel.service';
+import { ChannelApi } from 'app/openapi/api/channel-api';
 import { GroupChatService } from 'app/communication/conversations/service/group-chat.service';
 import {
     canChangeChannelArchivalState,
@@ -40,6 +41,7 @@ import { cloneWith } from 'app/foundation/util/deep-clone.util';
 export class ConversationSettingsComponent implements OnInit, OnDestroy {
     private dialogService = inject(TumAetUiDialogService);
     private translateService = inject(TranslateService);
+    private channelApi = inject(ChannelApi);
     private channelService = inject(ChannelService);
     private groupChatService = inject(GroupChatService);
     private alertService = inject(AlertService);
@@ -132,7 +134,7 @@ export class ConversationSettingsComponent implements OnInit, OnDestroy {
         const modalRef = this.createModal(channel, keys);
 
         this.openModal(modalRef, () => {
-            this.channelService.archive(this.course().id!, channel.id!).subscribe({
+            this.channelApi.archiveChannel(this.course().id!, channel.id!).subscribe({
                 next: () => {
                     this.channelArchivalChange.emit();
                 },
@@ -151,8 +153,8 @@ export class ConversationSettingsComponent implements OnInit, OnDestroy {
         const modalRef = this.createModal(channel, keys);
 
         this.openModal(modalRef, () => {
-            this.channelService
-                .unarchive(this.course().id!, channel.id!)
+            this.channelApi
+                .unArchiveChannel(this.course().id!, channel.id!)
                 .pipe(takeUntil(this.ngUnsubscribe))
                 .subscribe({
                     next: () => {
@@ -192,8 +194,8 @@ export class ConversationSettingsComponent implements OnInit, OnDestroy {
         if (!channel) {
             return;
         }
-        this.channelService
-            .delete(this.course().id!, channel.id!)
+        this.channelApi
+            .deleteChannel(this.course().id!, channel.id!)
             .pipe(takeUntil(this.ngUnsubscribe))
             .subscribe({
                 next: () => {
@@ -231,12 +233,9 @@ export class ConversationSettingsComponent implements OnInit, OnDestroy {
                 .toggleChannelPrivacy(this.course().id!, channel.id!)
                 .pipe(takeUntil(this.ngUnsubscribe))
                 .subscribe({
-                    next: (res) => {
-                        const updatedChannel = res.body;
-                        if (updatedChannel) {
-                            this.conversationAsChannel.set(updatedChannel);
-                            this.channelPrivacyChange.emit();
-                        }
+                    next: (updatedChannel) => {
+                        this.conversationAsChannel.set(updatedChannel);
+                        this.channelPrivacyChange.emit();
                     },
                     error: (errorResponse: HttpErrorResponse) => onError(this.alertService, errorResponse),
                 });

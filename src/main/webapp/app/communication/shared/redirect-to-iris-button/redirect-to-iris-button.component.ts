@@ -1,6 +1,7 @@
 import { Component, OnDestroy, OnInit, inject, input, signal } from '@angular/core';
 import { faCircleNotch } from '@fortawesome/free-solid-svg-icons/faCircleNotch';
-import { ChannelDTO, ChannelSubType, getAsChannelDTO } from 'app/communication/shared/entities/conversation/channel.model';
+import { ChannelDTO, getAsChannelDTO } from 'app/communication/shared/entities/conversation/channel.model';
+import { ChannelSubType } from 'app/openapi/model/channel-sub-type';
 import { IrisCourseSettingsWithRateLimitDTO } from 'app/iris/shared/entities/settings/iris-course-settings.model';
 import { Observable, Subscription, catchError, distinctUntilKeyChanged, filter, of } from 'rxjs';
 import { Course } from 'app/course/shared/entities/course.model';
@@ -109,9 +110,9 @@ export class RedirectToIrisButtonComponent implements OnInit, OnDestroy {
             return this.setIrisStatus();
         }
         switch (channelDTO.subType) {
-            case ChannelSubType.GENERAL:
-            case ChannelSubType.LECTURE:
-            case ChannelSubType.EXERCISE: {
+            case ChannelSubType.General:
+            case ChannelSubType.Lecture:
+            case ChannelSubType.Exercise: {
                 const course = this.course();
                 if (course?.id) {
                     this.updateIrisStatus<IrisCourseSettingsWithRateLimitDTO>(

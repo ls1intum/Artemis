@@ -20,7 +20,6 @@ import io.swagger.v3.oas.annotations.media.Schema;
  * @param id                     the ID of the submission
  * @param submitted              whether the submission has been submitted (true) or is a draft (false)
  * @param type                   the type of the submission (e.g. MANUAL, TIMEOUT)
- * @param exampleSubmission      whether this is an example submission used for tutor training
  * @param submissionDate         the date and time when the submission was submitted or saved
  * @param durationInMinutes      the duration in minutes spent on the submission
  * @param submissionExerciseType the type of the exercise (should be file-upload)
@@ -29,9 +28,9 @@ import io.swagger.v3.oas.annotations.media.Schema;
  * @param results                the list of results/assessments for this submission
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
-public record FileUploadSubmissionDTO(Long id, @Nullable Boolean submitted, @Nullable SubmissionType type, @Nullable Boolean exampleSubmission,
-        @Nullable ZonedDateTime submissionDate, @Nullable Long durationInMinutes, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String submissionExerciseType,
-        @Nullable String filePath, @Nullable FileUploadParticipationDTO participation, @Nullable List<FileUploadResultDTO> results) {
+public record FileUploadSubmissionDTO(Long id, @Nullable Boolean submitted, @Nullable SubmissionType type, @Nullable ZonedDateTime submissionDate, @Nullable Long durationInMinutes,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String submissionExerciseType, @Nullable String filePath, @Nullable FileUploadParticipationDTO participation,
+        @Nullable List<FileUploadResultDTO> results) {
 
     /**
      * Factory method to map a {@link FileUploadSubmission} to a DTO after a successful submission.
@@ -126,7 +125,7 @@ public record FileUploadSubmissionDTO(Long id, @Nullable Boolean submitted, @Nul
             resultDTOs = submission.getResults().stream().filter(Objects::nonNull).map(FileUploadResultDTO::ofNested).toList();
         }
 
-        return new FileUploadSubmissionDTO(submission.getId(), submission.isSubmitted(), submission.getType(), submission.isExampleSubmission(), submission.getSubmissionDate(),
-                submission.getDurationInMinutes(), submission.getSubmissionExerciseType(), submission.getFilePath(), participationDTO, resultDTOs);
+        return new FileUploadSubmissionDTO(submission.getId(), submission.isSubmitted(), submission.getType(), submission.getSubmissionDate(), submission.getDurationInMinutes(),
+                submission.getSubmissionExerciseType(), submission.getFilePath(), participationDTO, resultDTOs);
     }
 }

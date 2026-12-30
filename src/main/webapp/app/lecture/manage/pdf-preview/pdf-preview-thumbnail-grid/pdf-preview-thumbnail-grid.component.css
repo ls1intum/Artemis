@@ -72,7 +72,7 @@
     z-index: 5;
     background-color: color-mix(in srgb, var(--shadow-color) 50%, transparent);
     color: var(--text-on-dark);
-    border-radius: 3px;
+    border-radius: var(--radius);
     padding: 2px 5px;
     cursor: grab;
     opacity: 0;

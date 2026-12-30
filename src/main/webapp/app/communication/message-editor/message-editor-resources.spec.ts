@@ -1,11 +1,10 @@
 import { TestBed } from '@angular/core/testing';
-import { HttpResponse } from '@angular/common/http';
 import { of, throwError } from 'rxjs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { LectureService } from 'app/lecture/manage/services/lecture.service';
 import { FileService } from 'app/foundation/service/file.service';
 import { FaqService } from 'app/communication/faq/faq.service';
-import { FaqState } from 'app/communication/shared/entities/faq.model';
+import { FaqState } from 'app/openapi/model/faq-state';
 import { MessageEditorResources } from './message-editor-resources';
 
 describe('Formatted message resources', () => {
@@ -36,7 +35,7 @@ describe('Formatted message resources', () => {
                 },
             ]),
         );
-        faqs.findAllByCourseIdAndState.mockReturnValue(of(new HttpResponse({ body: [{ id: 9, questionTitle: 'How to submit?' }] })));
+        faqs.findAllByCourseIdAndState.mockReturnValue(of([{ id: 9, questionTitle: 'How to submit?' }]));
         files.addAttachmentVersionToUrl.mockReturnValue('/attachments/lecture/student.pdf?version=3');
         files.createStudentLink.mockReturnValue('/attachments/lecture/student.pdf');
         TestBed.configureTestingModule({
@@ -52,7 +51,7 @@ describe('Formatted message resources', () => {
 
     it('loads only published FAQs and retains their existing reference format', async () => {
         expect(await resources.search('faq', 'submit', 1)).toEqual([{ label: 'How to submit?', kind: 'faq', markdown: '[faq]How to submit?(/courses/1/faq?faqId=9)[/faq]' }]);
-        expect(faqs.findAllByCourseIdAndState).toHaveBeenCalledWith(1, FaqState.ACCEPTED);
+        expect(faqs.findAllByCourseIdAndState).toHaveBeenCalledWith(1, FaqState.Accepted);
         await resources.search('faq', '', 1);
         expect(faqs.findAllByCourseIdAndState).toHaveBeenCalledTimes(1);
     });

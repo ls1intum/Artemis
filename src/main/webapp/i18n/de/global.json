@@ -520,7 +520,6 @@
             "submitSuccessfulAlert": "Deine Abgabe war erfolgreich! Du kannst deine Abgabe nun ändern oder auf Feedback warten.",
             "submitDueDateMissedAlert": "Deine Abgabe war erfolgreich! Du kannst deine Abgabe nun ändern oder auf Feedback warten. Da du die Einreichungsfrist verpasst hast, wird deine Abgabe nicht gewertet.",
             "retry": "Erneut versuchen",
-            "re-evaluate": "Überarbeiten",
             "close": "Schließen",
             "dismiss": "Ausblenden",
             "done": "Fertig",
@@ -648,6 +647,7 @@
         "archive": "Kursarchiv",
         "faq": "FAQ",
         "plagiarismCases": "Plagiatsfälle",
+        "presentations": "Präsentationen",
         "settings": "Einstellungen",
         "calendar": "Kalender"
     },

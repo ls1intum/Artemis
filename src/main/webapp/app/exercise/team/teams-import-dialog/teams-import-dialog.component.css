@@ -44,7 +44,7 @@
     flex-grow: 1;
     overflow-x: hidden;
     padding: 0.3rem 1rem;
-    border-radius: 0.15rem !important;
+    border-radius: var(--radius) !important;
     background-color: var(--tumaet-ui-content-background);
 }
 
@@ -81,7 +81,7 @@
 .source-teams-legend-box {
     background: var(--tumaet-ui-highlight-background);
     padding: 12px 15px 0;
-    border-radius: 0.2rem;
+    border-radius: var(--radius);
     border: 1px solid var(--tumaet-ui-border-color);
 }
 
@@ -102,7 +102,7 @@
     padding: 0 0.5rem;
     font-size: var(--text-xs);
     border: 1px solid var(--tumaet-ui-border-color);
-    border-radius: 0.15rem;
+    border-radius: var(--radius);
 }
 
 .source-teams-legend .team-list-item--teams .team-name {

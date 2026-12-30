@@ -96,7 +96,7 @@ class ParticipationSubmissionIntegrationTest extends AbstractSpringIntegrationIn
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void deleteSubmissionOfExample_notFound() throws Exception {
-        var example = participationUtilService.addExampleSubmission(participationUtilService.generateExampleSubmission("Example text", textExercise, true));
+        var example = participationUtilService.addExampleSubmission(participationUtilService.generateExampleSubmission("Example text", textExercise));
         Submission submission = participationUtilService.addResultToSubmission(example.getSubmission(), null, textExercise.getId());
         Long submissionId = submission.getId();
         Long resultId = submission.getLatestResult().getId();

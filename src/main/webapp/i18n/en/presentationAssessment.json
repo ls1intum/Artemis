@@ -211,7 +211,12 @@
                 }
             },
             "noPresenters": "No presenters yet",
-            "noPresentersDescription": "Search for a student above to add the first presenter."
+            "noPresentersDescription": "Search for a student above to add the first presenter.",
+            "studentView": {
+                "selectPresentation": "Select a presentation on the left.",
+                "noPresentations": "You have not been assigned a presentation in this course yet.",
+                "loadFailed": "Your presentations could not be loaded."
+            }
         }
     }
 }

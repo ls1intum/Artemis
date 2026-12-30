@@ -65,7 +65,7 @@
     min-width: 1.1rem;
     height: 1.1rem;
     padding: 0 0.3rem;
-    border-radius: 999px;
+    border-radius: 9999px;
     background: var(--danger);
     color: var(--module-bg);
     font-size: var(--text-xs);
@@ -87,7 +87,7 @@
     max-width: 18rem;
     padding: 0.625rem 0.375rem 0.625rem 0.875rem;
     border: 1px solid var(--border-color);
-    border-radius: 1.125rem;
+    border-radius: var(--radius-lg);
     background: var(--module-bg);
     color: var(--body-color);
 }

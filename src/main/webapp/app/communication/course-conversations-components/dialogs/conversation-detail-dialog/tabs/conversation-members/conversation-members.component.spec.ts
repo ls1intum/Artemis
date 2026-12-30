@@ -10,7 +10,8 @@ import { Course } from 'app/course/shared/entities/course.model';
 import { ConversationUserDTO } from 'app/communication/shared/entities/conversation/conversation-user-dto.model';
 import { TumAetUiDialogRef, TumAetUiDialogService } from '@tumaet/ui-angular/dialog';
 import { Subject } from 'rxjs';
-import { ConversationMemberSearchFilter, ConversationService } from 'app/communication/conversations/service/conversation.service';
+import { ConversationApi } from 'app/openapi/api/conversation-api';
+import { ConversationMemberSearchFilters } from 'app/openapi/model/conversation-member-search-filters';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { ChannelDTO } from 'app/communication/shared/entities/conversation/channel.model';
 import {
@@ -43,7 +44,7 @@ examples.forEach((activeConversation) => {
             TestBed.configureTestingModule({
                 imports: [ConversationMembersComponent, FormsModule, ReactiveFormsModule, FaIconComponent, MockPipe(ArtemisTranslatePipe), MockDirective(TranslateDirective)],
                 providers: [
-                    MockProvider(ConversationService),
+                    MockProvider(ConversationApi),
                     MockProvider(AlertService),
                     MockProvider(TumAetUiDialogService),
                     provideHttpClient(),
@@ -55,8 +56,8 @@ examples.forEach((activeConversation) => {
         });
 
         beforeEach(() => {
-            const conversationService = TestBed.inject(ConversationService);
-            searchMembersOfConversationSpy = vi.spyOn(conversationService, 'searchMembersOfConversation');
+            const conversationApi = TestBed.inject(ConversationApi);
+            searchMembersOfConversationSpy = vi.spyOn(conversationApi, 'searchMembersOfConversation');
 
             let headers = new HttpHeaders();
             headers = headers.append('X-Total-Count', '2');
@@ -118,10 +119,10 @@ examples.forEach((activeConversation) => {
             vi.advanceTimersByTime(301);
             searchMembersOfConversationSpy.mockClear();
 
-            component.onFilterChange(ConversationMemberSearchFilter.INSTRUCTOR);
+            component.onFilterChange(ConversationMemberSearchFilters.Instructor);
             vi.advanceTimersByTime(301);
-            expect(component.selectedFilter).toEqual(ConversationMemberSearchFilter.INSTRUCTOR);
-            expectSearchPerformed('', ConversationMemberSearchFilter.INSTRUCTOR);
+            expect(component.selectedFilter).toEqual(ConversationMemberSearchFilters.Instructor);
+            expectSearchPerformed('', ConversationMemberSearchFilters.Instructor);
         });
 
         it('should perform search on transition to page 2', () => {
@@ -131,7 +132,7 @@ examples.forEach((activeConversation) => {
 
             component.transition();
             vi.advanceTimersByTime(301);
-            expectSearchPerformed('', ConversationMemberSearchFilter.ALL);
+            expectSearchPerformed('');
         });
 
         it('onPageChange converts the 0-indexed paginator page to a 1-indexed page and reloads', () => {
@@ -183,9 +184,12 @@ examples.forEach((activeConversation) => {
             );
         });
 
-        function expectSearchPerformed(expectedSearchTerm: string, expectedFilter: ConversationMemberSearchFilter = ConversationMemberSearchFilter.ALL) {
+        function expectSearchPerformed(expectedSearchTerm: string, expectedFilter?: ConversationMemberSearchFilters) {
             expect(searchMembersOfConversationSpy).toHaveBeenCalledOnce();
-            expect(searchMembersOfConversationSpy).toHaveBeenCalledWith(course.id!, activeConversation.id!, expectedSearchTerm, 0, 10, expectedFilter);
+            expect(searchMembersOfConversationSpy).toHaveBeenCalledWith(course.id!, activeConversation.id!, expectedSearchTerm, expectedFilter, 0, 10, [
+                'firstName,asc',
+                'lastName,asc',
+            ]);
             expect(component.members()).toHaveLength(2);
             expect(component.totalItems()).toBe(2);
         }

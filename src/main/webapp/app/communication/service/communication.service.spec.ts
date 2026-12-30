@@ -14,18 +14,18 @@ import { PostService } from 'app/communication/service/post.service';
 import { AnswerPostService } from 'app/communication/service/answer-post.service';
 import { AccountService } from 'app/core/auth/account.service';
 import { AnswerPost } from 'app/communication/shared/entities/answer-post.model';
-import { ReactionService } from 'app/communication/service/reaction.service';
-import { MockReactionService } from 'test/helpers/mocks/service/mock-reaction.service';
 import { Reaction } from 'app/communication/shared/entities/reaction.model';
-import { CommunicationCrudAction, DisplayPriority, PageType, PostContextFilter, UserRole } from 'app/communication/communication.util';
+import { CommunicationCrudAction, PageType, PostContextFilter } from 'app/communication/communication.util';
+import { DisplayPriority } from 'app/openapi/model/display-priority';
+import { UserRole } from 'app/openapi/model/user-role';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 import { TranslateService } from '@ngx-translate/core';
 import { Router } from '@angular/router';
 import { MockRouter } from 'test/helpers/mocks/mock-router';
 import { MockProvider } from 'ng-mocks';
 import { WebsocketService } from 'app/foundation/service/websocket.service';
-import { PostBroadcastDTO } from 'app/communication/shared/entities/post-broadcast-dto.model';
-import { Subject, of, throwError } from 'rxjs';
+import { PostBroadcastDTO, PostUpdate } from 'app/communication/shared/entities/post-broadcast-dto.model';
+import { EMPTY, Subject, of, throwError } from 'rxjs';
 import { MockWebsocketService } from 'test/helpers/mocks/service/mock-websocket.service';
 import {
     communicationCourse,
@@ -35,7 +35,6 @@ import {
     communicationLectureChannelDTO,
     communicationPostExerciseUser1,
     communicationPostInChannel,
-    communicationReactionUser2,
     communicationResolvingAnswerPostUser1,
     communicationUser1,
     communicationUser2,
@@ -44,15 +43,20 @@ import {
     plagiarismPost,
 } from 'test/helpers/sample/communication-sample-data';
 import { ITEMS_PER_PAGE } from 'app/foundation/constants/pagination.constants';
-import { ChannelDTO, ChannelSubType } from 'app/communication/shared/entities/conversation/channel.model';
+import { ChannelDTO } from 'app/communication/shared/entities/conversation/channel.model';
+import { ChannelSubType } from 'app/openapi/model/channel-sub-type';
 import { Conversation, ConversationDTO, ConversationType } from 'app/communication/shared/entities/conversation/conversation.model';
 import { HttpHeaders, HttpResponse, provideHttpClient } from '@angular/common/http';
-import { ConversationService } from 'app/communication/conversations/service/conversation.service';
+import { ConversationApi } from 'app/openapi/api/conversation-api';
 import { SavedPostService } from 'app/communication/service/saved-post.service';
-import { Posting, PostingType, SavedPostStatus } from 'app/communication/shared/entities/posting.model';
-import { ForwardedMessageService } from 'app/communication/service/forwarded-message.service';
-import { MockForwardedMessageService } from 'test/helpers/mocks/service/mock-forwarded-message.service';
-import { ForwardedMessage } from 'app/communication/shared/entities/forwarded-message.model';
+import { Posting } from 'app/communication/shared/entities/posting.model';
+import { PostingType } from 'app/openapi/model/posting-type';
+import { SavedPostStatus } from 'app/openapi/model/saved-post-status';
+import { ConversationRefTypeEnum, ConversationRefTypeEnumValues } from 'app/openapi/model/conversation-ref';
+import { PostResponse } from 'app/openapi/model/post-response';
+import { ForwardedMessageApi } from 'app/openapi/api/forwarded-message-api';
+import { ForwardedMessage } from 'app/openapi/model/forwarded-message';
+import { ForwardedMessagesGroup } from 'app/openapi/model/forwarded-messages-group';
 import { CourseConversationsService } from 'app/communication/service/course-conversations.service';
 import { MockCourseConversationsService } from 'test/helpers/mocks/service/mock-course-conversations.service';
 
@@ -63,14 +67,12 @@ describe('CommunicationService', () => {
     let communicationServiceCreateWebsocketSubscriptionSpy: ReturnType<typeof vi.spyOn>;
     let websocketServiceSubscribeSpy: ReturnType<typeof vi.spyOn>;
     let websocketService: WebsocketService;
-    let reactionService: ReactionService;
     let postService: PostService;
-    let forwardedMessageService: ForwardedMessageService;
+    let forwardedMessageApi: ForwardedMessageApi;
     let answerPostService: AnswerPostService;
-    let conversationService: ConversationService;
+    let conversationApi: ConversationApi;
     let post: Post;
     let answerPost: AnswerPost;
-    let reaction: Reaction;
     let course: Course;
     let savedPostService: SavedPostService;
     let setIsSavedAndStatusOfPostSpy: ReturnType<typeof vi.spyOn>;
@@ -78,7 +80,6 @@ describe('CommunicationService', () => {
     let targetConversation: Conversation;
     let newContent: string;
     let forwardedMessageCreateSpy: ReturnType<typeof vi.spyOn>;
-    let httpMock: HttpTestingController;
 
     beforeEach(() => {
         vi.useFakeTimers();
@@ -87,12 +88,10 @@ describe('CommunicationService', () => {
                 provideHttpClient(),
                 provideHttpClientTesting(),
                 MockProvider(SessionStorageService),
-                MockProvider(ConversationService),
+                MockProvider(ConversationApi),
                 { provide: CommunicationService, useClass: CommunicationService },
                 { provide: CourseConversationsService, useClass: MockCourseConversationsService },
-                { provide: ReactionService, useClass: MockReactionService },
                 { provide: PostService, useClass: MockPostService },
-                { provide: ForwardedMessageService, useClass: MockForwardedMessageService },
                 { provide: AnswerPostService, useClass: MockAnswerPostService },
                 { provide: AccountService, useClass: MockAccountService },
                 { provide: TranslateService, useClass: MockTranslateService },
@@ -102,35 +101,28 @@ describe('CommunicationService', () => {
         });
         communicationService = TestBed.inject(CommunicationService);
         websocketService = TestBed.inject(WebsocketService);
-        reactionService = TestBed.inject(ReactionService);
         postService = TestBed.inject(PostService);
-        forwardedMessageService = TestBed.inject(ForwardedMessageService);
+        forwardedMessageApi = TestBed.inject(ForwardedMessageApi);
         answerPostService = TestBed.inject(AnswerPostService);
-        conversationService = TestBed.inject(ConversationService);
+        conversationApi = TestBed.inject(ConversationApi);
         savedPostService = TestBed.inject(SavedPostService);
         communicationServiceGetFilteredPostsSpy = vi.spyOn(communicationService, 'getFilteredPosts');
         communicationServiceCreateWebsocketSubscriptionSpy = vi.spyOn(communicationService, 'createWebsocketSubscription');
         communicationServiceUserStub = vi.spyOn(communicationService, 'getUser');
         // @ts-ignore method is private
         setIsSavedAndStatusOfPostSpy = vi.spyOn(communicationService, 'setIsSavedAndStatusOfPost');
-        httpMock = TestBed.inject(HttpTestingController);
 
         post = communicationPostExerciseUser1;
-        post.displayPriority = DisplayPriority.PINNED;
+        post.displayPriority = DisplayPriority.Pinned;
         answerPost = communicationResolvingAnswerPostUser1;
-        reaction = communicationReactionUser2;
         course = communicationCourse;
         originalPosts = [{ id: 111 }, { id: 222 }] as Posting[];
         targetConversation = { id: 999, type: ConversationType.CHANNEL } as Conversation;
         newContent = 'Forwarded content';
 
-        forwardedMessageCreateSpy = vi.spyOn(forwardedMessageService, 'createForwardedMessage').mockImplementation((fm: ForwardedMessage) =>
-            of(
-                new HttpResponse({
-                    body: { ...fm, id: Math.floor(Math.random() * 10000) } as ForwardedMessage,
-                }),
-            ),
-        );
+        forwardedMessageCreateSpy = vi
+            .spyOn(forwardedMessageApi, 'createForwardedMessage')
+            .mockImplementation((forwardedMessage: ForwardedMessage) => of({ ...forwardedMessage, id: 1000 + forwardedMessage.sourceId }));
     });
 
     it('switches the notification topic when another user signs in', () => {
@@ -169,23 +161,30 @@ describe('CommunicationService', () => {
     });
 
     describe('unread websocket ownership', () => {
-        it.each([ConversationType.CHANNEL, ConversationType.GROUP_CHAT, ConversationType.ONE_TO_ONE])(
-            'leaves %s personal-topic counting to the course conversation service',
-            async (type) => {
-                await Promise.resolve();
-                const socket = TestBed.inject(WebsocketService);
-                if (!(socket instanceof MockWebsocketService)) {
-                    throw new Error('Expected the shared websocket test service');
-                }
-                const handleUnread = vi.spyOn(TestBed.inject(CourseConversationsService), 'handleNewMessage');
-                communicationService.setCourse(course);
-                socket.emit<PostBroadcastDTO>('/topic/user/99/notifications/conversations', {
-                    action: CommunicationCrudAction.CREATE,
-                    post: { id: 900, author: { id: 1, internal: true }, creationDate: dayjs(), conversation: { id: 77, type } },
-                });
-                expect(handleUnread).not.toHaveBeenCalled();
-            },
-        );
+        const broadcastPost = (id: number, authorId: number, type: ConversationRefTypeEnum): PostResponse => ({
+            id,
+            author: { id: authorId, bot: false },
+            creationDate: '2026-12-29T10:00:00Z',
+            conversation: { id: 77, type },
+            resolved: false,
+            isSaved: false,
+            hasForwardedMessages: false,
+        });
+
+        it.each(ConversationRefTypeEnumValues)('leaves %s personal-topic counting to the course conversation service', async (type) => {
+            await Promise.resolve();
+            const socket = TestBed.inject(WebsocketService);
+            if (!(socket instanceof MockWebsocketService)) {
+                throw new Error('Expected the shared websocket test service');
+            }
+            const handleUnread = vi.spyOn(TestBed.inject(CourseConversationsService), 'handleNewMessage');
+            communicationService.setCourse(course);
+            socket.emit<PostBroadcastDTO>('/topic/user/99/notifications/conversations', {
+                action: CommunicationCrudAction.CREATE,
+                post: broadcastPost(900, 1, type),
+            });
+            expect(handleUnread).not.toHaveBeenCalled();
+        });
 
         it('counts one course-wide post once even when the visible-message stream uses the same topic', async () => {
             await Promise.resolve();
@@ -197,10 +196,9 @@ describe('CommunicationService', () => {
             communicationService.setCourse(course);
             const topic = `/topic/communication/courses/${course.id}`;
             communicationService.createWebsocketSubscription(topic);
-            const created = dayjs();
             socket.emit<PostBroadcastDTO>(topic, {
                 action: CommunicationCrudAction.CREATE,
-                post: { id: 900, author: { id: 1, internal: true }, creationDate: created, conversation: { id: 77, type: ConversationType.CHANNEL } },
+                post: broadcastPost(900, 1, ConversationRefTypeEnum.Channel),
             });
             expect(handleUnread).toHaveBeenCalledExactlyOnceWith(77);
         });
@@ -210,20 +208,62 @@ describe('CommunicationService', () => {
             const socket = TestBed.inject(WebsocketService);
             if (!(socket instanceof MockWebsocketService)) throw new Error('Expected the shared websocket test service');
             const handleUnread = vi.spyOn(TestBed.inject(CourseConversationsService), 'handleNewMessage');
-            const directPatch = vi.spyOn(conversationService, 'markAsRead');
+            const directPatch = vi.spyOn(conversationApi, 'markAsRead');
             communicationService['currentConversation'] = { id: 77 };
             communicationService['currentPostContextFilter'] = { conversationIds: [77] };
             communicationService.setCourse(course);
             const topic = `/topic/communication/courses/${course.id}`;
             communicationService.createWebsocketSubscription(topic);
-            const created = dayjs();
             socket.emit<PostBroadcastDTO>(topic, {
                 action: CommunicationCrudAction.CREATE,
-                post: { id: 901, author: { id: 1, internal: true }, creationDate: created, conversation: { id: 77 } },
+                post: broadcastPost(901, 1, ConversationRefTypeEnum.Channel),
             });
             expect(handleUnread).toHaveBeenCalledExactlyOnceWith(77);
             vi.runOnlyPendingTimers();
             expect(directPatch).not.toHaveBeenCalled();
+        });
+
+        it('caches an updated message from the personal topic in the form of the message list', async () => {
+            await Promise.resolve();
+            const socket = TestBed.inject(WebsocketService);
+            if (!(socket instanceof MockWebsocketService)) {
+                throw new Error('Expected the shared websocket test service');
+            }
+            vi.spyOn(postService, 'getPosts').mockReturnValue(of(new HttpResponse<Post[]>({ body: [{ id: 900, content: 'before' }] })));
+            communicationService.getFilteredPosts({ conversationIds: [77] });
+            const message = broadcastPost(900, 1, ConversationRefTypeEnum.GroupChat);
+            socket.emit<PostBroadcastDTO>('/topic/user/99/notifications/conversations', {
+                action: CommunicationCrudAction.UPDATE,
+                post: {
+                    ...message,
+                    content: 'after',
+                    updatedDate: '2026-12-29T10:01:00Z',
+                    reactions: [{ id: 41, emojiId: 'smile', creationDate: '2026-12-29T10:02:00Z', user: { id: 3 } }],
+                    answers: [
+                        {
+                            id: 901,
+                            author: { id: 2, bot: false },
+                            creationDate: '2026-12-29T10:03:00Z',
+                            resolvesPost: false,
+                            isSaved: false,
+                            hasForwardedMessages: false,
+                            verified: false,
+                            post: { id: 900, conversation: message.conversation },
+                        },
+                    ],
+                },
+            });
+
+            let cached: Post[] = [];
+            communicationService.posts.subscribe((posts) => (cached = posts)).unsubscribe();
+            expect(cached).toHaveLength(1);
+            expect(cached[0].content).toBe('after');
+            expect(cached[0].creationDate?.toISOString()).toBe('2026-12-29T10:00:00.000Z');
+            expect(cached[0].updatedDate?.toISOString()).toBe('2026-12-29T10:01:00.000Z');
+            expect(cached[0].reactions?.[0].creationDate?.toISOString()).toBe('2026-12-29T10:02:00.000Z');
+            const answer = cached[0].answers?.[0];
+            expect(answer?.creationDate?.toISOString()).toBe('2026-12-29T10:03:00.000Z');
+            expect(answer?.post).toMatchObject({ id: 900, author: { id: 1 }, conversation: { id: 77, type: ConversationType.GROUP_CHAT } });
         });
 
         it('does not count own posts or edits received on the course-wide topic', async () => {
@@ -237,11 +277,11 @@ describe('CommunicationService', () => {
             const topic = `/topic/communication/courses/${course.id}`;
             socket.emit<PostBroadcastDTO>(topic, {
                 action: CommunicationCrudAction.CREATE,
-                post: { id: 900, author: { id: 99, internal: true }, conversation: { id: 77, type: ConversationType.CHANNEL } },
+                post: broadcastPost(900, 99, ConversationRefTypeEnum.Channel),
             });
             socket.emit<PostBroadcastDTO>(topic, {
                 action: CommunicationCrudAction.UPDATE,
-                post: { id: 900, author: { id: 1, internal: true }, conversation: { id: 77, type: ConversationType.CHANNEL } },
+                post: broadcastPost(900, 1, ConversationRefTypeEnum.Channel),
             });
             expect(handleUnread).not.toHaveBeenCalled();
         });
@@ -446,6 +486,25 @@ describe('CommunicationService', () => {
         const original = { id: 702, content: 'original', conversation, creationDate: dayjs() } as Post;
         const updated = { ...original, content: 'edited live' };
 
+        it('keeps the bookmarks of this user when a message is updated for everyone', () => {
+            const subscription = communicationService.posts.subscribe();
+            vi.spyOn(communicationService, 'createSubscriptionFromPostContextFilter').mockImplementation(() => {});
+            const bookmarked = { ...original, isSaved: true, answers: [{ id: 720, isSaved: true } as AnswerPost, { id: 721, isSaved: false } as AnswerPost] };
+            vi.spyOn(postService, 'getPosts').mockReturnValue(of(new HttpResponse({ body: [bookmarked] })));
+            communicationService.getFilteredPosts({ courseId: course.id, conversationIds: [conversation.id!], page: 0 }, true, conversation);
+
+            communicationService['handleNewOrUpdatedMessage']({
+                action: CommunicationCrudAction.UPDATE,
+                post: { ...updated, isSaved: false, answers: [{ id: 720, isSaved: false } as AnswerPost, { id: 721, isSaved: true } as AnswerPost] },
+            });
+
+            const [shown] = communicationService['cachedPosts'];
+            expect(shown.content).toBe('edited live');
+            expect(shown.isSaved).toBe(true);
+            expect(shown.answers!.map((answer) => answer.isSaved)).toEqual([true, false]);
+            subscription.unsubscribe();
+        });
+
         it.each([
             { name: 'creation', snapshot: [], events: [{ action: CommunicationCrudAction.CREATE, post: original }], expected: [[702, 'original']], total: 1 },
             { name: 'update', snapshot: [original], events: [{ action: CommunicationCrudAction.UPDATE, post: updated }], expected: [[702, 'edited live']], total: 1 },
@@ -514,7 +573,7 @@ describe('CommunicationService', () => {
             const nextConversation = { id: 801, type: ConversationType.CHANNEL };
             const nextPost: Post = { ...original, id: 803, conversation: nextConversation };
             const sentPost: Post = { ...original, id: 703 };
-            const created = new Subject<HttpResponse<Post>>();
+            const created = new Subject<Post>();
             const pending = new Subject<HttpResponse<Post[]>>();
             vi.spyOn(postService, 'create').mockReturnValue(created);
             vi.spyOn(postService, 'getPosts')
@@ -529,7 +588,7 @@ describe('CommunicationService', () => {
             const totals = vi.fn();
             const subscription = communicationService.totalNumberOfPosts.subscribe(totals);
 
-            created.next(new HttpResponse({ body: sentPost }));
+            created.next(sentPost);
             created.complete();
             const postsAfterSend = communicationService['cachedPosts'].map((post) => post.id);
             pending.next(new HttpResponse({ body: [nextPost], headers: new HttpHeaders({ 'X-Total-Count': '50' }) }));
@@ -553,7 +612,7 @@ describe('CommunicationService', () => {
             vi.spyOn(communicationService, 'createSubscriptionFromPostContextFilter').mockImplementation(() => {});
             const sentPost: Post = { ...original, id: 703, author: communicationUser1 };
             const matchingPost: Post = { ...original, id: 803, content: 'different', author: { ...communicationUser1, id: communicationUser1.id! + 1000 } };
-            const created = new Subject<HttpResponse<Post>>();
+            const created = new Subject<Post>();
             const pending = new Subject<HttpResponse<Post[]>>();
             vi.spyOn(postService, 'create').mockReturnValue(created);
             vi.spyOn(postService, 'getPosts')
@@ -571,7 +630,7 @@ describe('CommunicationService', () => {
             const totals = vi.fn();
             const subscription = communicationService.totalNumberOfPosts.subscribe(totals);
 
-            created.next(new HttpResponse({ body: sentPost }));
+            created.next(sentPost);
             created.complete();
             const postsAfterSend = communicationService['cachedPosts'].map((post) => post.id);
             pending.next(new HttpResponse({ body: [matchingPost], headers: new HttpHeaders({ 'X-Total-Count': '50' }) }));
@@ -591,7 +650,7 @@ describe('CommunicationService', () => {
             communicationService.setCourse(course);
             vi.spyOn(communicationService, 'createSubscriptionFromPostContextFilter').mockImplementation(() => {});
             vi.spyOn(postService, 'getPosts').mockReturnValue(of(new HttpResponse({ body: [], headers: new HttpHeaders({ 'X-Total-Count': '0' }) })));
-            vi.spyOn(postService, 'create').mockReturnValue(of(new HttpResponse({ body: original })));
+            vi.spyOn(postService, 'create').mockReturnValue(of(original));
             communicationService.getFilteredPosts({ courseId: course.id, conversationIds }, true, conversation);
             const totals = vi.fn();
             const subscription = communicationService.totalNumberOfPosts.subscribe(totals);
@@ -617,17 +676,17 @@ describe('CommunicationService', () => {
             const totals = vi.fn();
             const totalSubscription = communicationService.totalNumberOfPosts.subscribe(totals);
             if (creating) {
-                vi.spyOn(postService, 'create').mockReturnValue(of(new HttpResponse({ body: original })));
+                vi.spyOn(postService, 'create').mockReturnValue(of(original));
                 if (mutation === 'forwarding') {
                     communicationService.createForwardedMessages([{ id: 900 }], { id: conversation.id, type: conversation.type }, false, 'forwarded').subscribe();
                 } else {
                     communicationService.createPost(original).subscribe();
                 }
             } else if (mutation === 'update') {
-                vi.spyOn(postService, 'update').mockReturnValue(of(new HttpResponse({ body: updated })));
+                vi.spyOn(postService, 'update').mockReturnValue(of(updated));
                 communicationService.updatePost(updated).subscribe();
             } else {
-                vi.spyOn(postService, 'delete').mockReturnValue(of(new HttpResponse<void>()));
+                vi.spyOn(postService, 'delete').mockReturnValue(of(undefined));
                 communicationService.deletePost(original);
             }
 
@@ -869,7 +928,7 @@ describe('CommunicationService', () => {
                 .spyOn(postService, 'getPosts')
                 .mockReturnValueOnce(of(new HttpResponse({ body: [oldPost], headers: new HttpHeaders({ 'X-Total-Count': '100' }) })))
                 .mockReturnValueOnce(pending);
-            vi.spyOn(postService, 'delete').mockReturnValue(of(new HttpResponse<void>()));
+            vi.spyOn(postService, 'delete').mockReturnValue(of(undefined));
             const filter = { courseId: course.id, conversationIds: [conversation.id!] };
             const totals = vi.fn();
             const subscription = communicationService.totalNumberOfPosts.subscribe(totals);
@@ -980,7 +1039,7 @@ describe('CommunicationService', () => {
             vi.spyOn(communicationService, 'createSubscriptionFromPostContextFilter').mockImplementation(() => {});
             vi.spyOn(postService, 'getPosts').mockReturnValue(of(new HttpResponse({ body: [], headers: new HttpHeaders({ 'X-Total-Count': '100' }) })));
             communicationService.getFilteredPosts({ courseId: course.id, conversationIds: [conversation.id!], page: 0 }, true, conversation);
-            const createdResponse = new Subject<HttpResponse<Post>>();
+            const createdResponse = new Subject<Post>();
             vi.spyOn(postService, 'create').mockReturnValue(createdResponse);
             const totals = vi.fn();
             const totalSubscription = communicationService.totalNumberOfPosts.subscribe(totals);
@@ -990,7 +1049,7 @@ describe('CommunicationService', () => {
                 : communicationService.createPost(original).subscribe();
             const receive = () => communicationService['handleNewOrUpdatedMessage']({ action: CommunicationCrudAction.CREATE, post: original });
             if (webSocketFirst) receive();
-            createdResponse.next(new HttpResponse({ body: original }));
+            createdResponse.next(original);
             createdResponse.complete();
             if (!webSocketFirst) receive();
             receive();
@@ -1005,14 +1064,14 @@ describe('CommunicationService', () => {
             vi.spyOn(communicationService, 'createSubscriptionFromPostContextFilter').mockImplementation(() => {});
             vi.spyOn(postService, 'getPosts').mockReturnValue(of(new HttpResponse({ body: [original], headers: new HttpHeaders({ 'X-Total-Count': '100' }) })));
             communicationService.getFilteredPosts({ courseId: course.id, conversationIds: [conversation.id!], page: 0 }, true, conversation);
-            const deletedResponse = new Subject<HttpResponse<void>>();
+            const deletedResponse = new Subject<void>();
             vi.spyOn(postService, 'delete').mockReturnValue(deletedResponse);
             const totals = vi.fn();
             const subscription = communicationService.totalNumberOfPosts.subscribe(totals);
             communicationService.deletePost(original);
             const receive = () => communicationService['handleNewOrUpdatedMessage']({ action: CommunicationCrudAction.DELETE, post: original });
             if (webSocketFirst) receive();
-            deletedResponse.next(new HttpResponse<void>());
+            deletedResponse.next();
             deletedResponse.complete();
             if (!webSocketFirst) receive();
             receive();
@@ -1097,8 +1156,8 @@ describe('CommunicationService', () => {
                 pinnedPostsResult = pinned;
             });
 
-            const pinnedPostDTO: PostBroadcastDTO = {
-                post: { id: 42, displayPriority: DisplayPriority.PINNED, authorRole: UserRole.USER, conversation: { id: 22 } as Conversation } as Post,
+            const pinnedPostDTO: PostUpdate = {
+                post: { id: 42, displayPriority: DisplayPriority.Pinned, authorRole: UserRole.User, conversation: { id: 22 } as Conversation } as Post,
                 action: CommunicationCrudAction.UPDATE,
             };
 
@@ -1111,13 +1170,13 @@ describe('CommunicationService', () => {
 
             expect(pinnedPostsResult).toHaveLength(1);
             expect(pinnedPostsResult[0].id).toBe(42);
-            expect(pinnedPostsResult[0].displayPriority).toBe(DisplayPriority.PINNED);
+            expect(pinnedPostsResult[0].displayPriority).toBe(DisplayPriority.Pinned);
 
             pinnedPostsSubscription.unsubscribe();
         });
 
         it('should unpin a post and remove it from pinnedPosts$ when receiving a WebSocket update', () => {
-            const pinnedPost = { id: 42, displayPriority: DisplayPriority.PINNED } as Post;
+            const pinnedPost = { id: 42, displayPriority: DisplayPriority.Pinned } as Post;
             communicationService['pinnedPosts$'].next([pinnedPost]);
 
             let pinnedPostsResult: Post[] = [];
@@ -1125,8 +1184,8 @@ describe('CommunicationService', () => {
                 pinnedPostsResult = pinned;
             });
 
-            const unpinnedPostDTO: PostBroadcastDTO = {
-                post: { id: 42, displayPriority: DisplayPriority.NONE, conversation: { id: 22 } as Conversation } as Post,
+            const unpinnedPostDTO: PostUpdate = {
+                post: { id: 42, displayPriority: DisplayPriority.None, conversation: { id: 22 } as Conversation } as Post,
                 action: CommunicationCrudAction.UPDATE,
             };
 
@@ -1141,7 +1200,7 @@ describe('CommunicationService', () => {
         });
 
         it('should fetch pinned posts from server and update pinnedPosts$', () => {
-            const pinnedPostsMock: Post[] = [{ id: 100, displayPriority: DisplayPriority.PINNED } as Post, { id: 101, displayPriority: DisplayPriority.PINNED } as Post];
+            const pinnedPostsMock: Post[] = [{ id: 100, displayPriority: DisplayPriority.Pinned } as Post, { id: 101, displayPriority: DisplayPriority.Pinned } as Post];
             const getPostsSpy = vi.spyOn(postService, 'getPosts').mockReturnValue(of(new HttpResponse({ body: pinnedPostsMock })));
 
             let pinnedPostsResult: Post[] = [];
@@ -1164,7 +1223,7 @@ describe('CommunicationService', () => {
         it('should ignore posts with invalid postContext when receiving WebSocket update', () => {
             // Creating invalid postContext by not providing conversationId
             const post: Post = { id: 100 } as Post;
-            const postDTO: PostBroadcastDTO = { post, action: CommunicationCrudAction.CREATE } as PostBroadcastDTO;
+            const postDTO: PostUpdate = { post, action: CommunicationCrudAction.CREATE };
 
             communicationService['handleNewOrUpdatedMessage'](postDTO);
             vi.advanceTimersByTime(0);
@@ -1177,8 +1236,8 @@ describe('CommunicationService', () => {
 
         it('should archive a post', () => {
             const postServiceSpy = vi.spyOn(postService, 'updatePostDisplayPriority');
-            const updatedPostSub = communicationService.updatePostDisplayPriority(post.id!, DisplayPriority.ARCHIVED).subscribe((updatedPost) => {
-                expect(updatedPost).toEqual({ id: post.id, displayPriority: DisplayPriority.ARCHIVED });
+            const updatedPostSub = communicationService.updatePostDisplayPriority(post.id!, DisplayPriority.Archived).subscribe((updatedPost) => {
+                expect(updatedPost).toEqual({ id: post.id, displayPriority: DisplayPriority.Archived });
             });
             expect(postServiceSpy).toHaveBeenCalledOnce();
             vi.advanceTimersByTime(0);
@@ -1260,40 +1319,26 @@ describe('CommunicationService', () => {
         });
     });
 
-    describe('Invoke reaction service methods', () => {
-        it('should create a reaction', () => {
-            const reactionServiceSpy = vi.spyOn(reactionService, 'create');
-            const createdPostSub = communicationService.createPost(post).subscribe();
-            reaction = { ...reaction, post };
+    describe('Reactions', () => {
+        it.each([
+            ['message', PostingType.Post, { post: { id: 42 } }],
+            ['answer', PostingType.Answer, { answerPost: { id: 42 } }],
+        ])('sends a new reaction to the %s with its id and type and converts the response', (_name, postingType, posting) => {
+            communicationService.setCourse({ id: 11 });
+            let created: Reaction | undefined;
+            communicationService.createReaction({ emojiId: 'smile', ...posting }).subscribe((createdReaction) => (created = createdReaction));
 
-            const createdReactionSub = communicationService.createReaction(reaction).subscribe((createdReaction) => {
-                expect(createdReaction).toEqual(reaction);
-            });
-            const cachedPostsSub = communicationService.posts.subscribe((posts) => expect(posts).toEqual([{ ...post, reactions: [reaction] }]));
-
-            expect(reactionServiceSpy).toHaveBeenCalledOnce();
-            vi.advanceTimersByTime(0);
-            expect(communicationServiceGetFilteredPostsSpy).not.toHaveBeenCalled();
-            createdReactionSub.unsubscribe();
-            createdPostSub.unsubscribe();
-            cachedPostsSub.unsubscribe();
+            const req = TestBed.inject(HttpTestingController).expectOne({ method: 'POST', url: '/api/communication/courses/11/postings/reactions' });
+            expect(req.request.body).toEqual({ emojiId: 'smile', relatedPostId: 42, postingType });
+            req.flush({ id: 9, emojiId: 'smile', relatedPostId: 42, postingType, creationDate: '2026-12-29T10:00:00Z', user: { id: 2, bot: false } });
+            expect(created).toMatchObject({ id: 9, emojiId: 'smile', user: { id: 2 } });
+            expect(created?.creationDate?.toISOString()).toBe('2026-12-29T10:00:00.000Z');
         });
 
-        it('should delete a reaction', () => {
-            const reactionServiceSpy = vi.spyOn(reactionService, 'delete');
-            post = { ...post, reactions: [reaction] };
-            reaction.post = post;
-            const createdPostSub = communicationService.createPost(post).subscribe();
-
-            communicationService.deleteReaction(reaction).subscribe(() => {
-                expect(communicationServiceGetFilteredPostsSpy).not.toHaveBeenCalled();
-            });
-            const cachedPostsSub = communicationService.posts.subscribe((posts) => expect(posts).toEqual([{ ...post, reactions: [] }]));
-
-            vi.advanceTimersByTime(0);
-            expect(reactionServiceSpy).toHaveBeenCalledOnce();
-            createdPostSub.unsubscribe();
-            cachedPostsSub.unsubscribe();
+        it('deletes a reaction by its own id in the course', () => {
+            communicationService.setCourse({ id: 11 });
+            communicationService.deleteReaction({ id: 21, emojiId: 'smile' }).subscribe();
+            TestBed.inject(HttpTestingController).expectOne({ method: 'DELETE', url: '/api/communication/courses/11/postings/reactions/21' }).flush(null);
         });
     });
 
@@ -1353,16 +1398,16 @@ describe('CommunicationService', () => {
         const channelDTO = new ChannelDTO();
         channelDTO.subTypeReferenceId = 1;
 
-        channelDTO.subType = ChannelSubType.EXERCISE;
+        channelDTO.subType = ChannelSubType.Exercise;
         const exerciseRouterLink = communicationService.getLinkForChannelSubType(channelDTO);
 
-        channelDTO.subType = ChannelSubType.LECTURE;
+        channelDTO.subType = ChannelSubType.Lecture;
         const lectureRouterLink = communicationService.getLinkForChannelSubType(channelDTO);
 
-        channelDTO.subType = ChannelSubType.EXAM;
+        channelDTO.subType = ChannelSubType.Exam;
         const examRouterLink = communicationService.getLinkForChannelSubType(channelDTO);
 
-        channelDTO.subType = ChannelSubType.GENERAL;
+        channelDTO.subType = ChannelSubType.General;
         const generalRouterLink = communicationService.getLinkForChannelSubType(channelDTO);
 
         expect(exerciseRouterLink).toBe(`/courses/${communicationCourse.id}/exercises/1`);
@@ -1374,7 +1419,7 @@ describe('CommunicationService', () => {
     it('should link a general channel without a subtype reference to the Iris page', () => {
         communicationService.setCourse(course);
         const channelDTO = new ChannelDTO();
-        channelDTO.subType = ChannelSubType.GENERAL;
+        channelDTO.subType = ChannelSubType.General;
 
         expect(communicationService.getLinkForChannelSubType(channelDTO)).toBe(`/courses/${communicationCourse.id}/iris`);
         expect(communicationService.getLinkForGeneral()).toBe(`/courses/${communicationCourse.id}/iris`);
@@ -1448,7 +1493,7 @@ describe('CommunicationService', () => {
         });
 
         it('should create websocket subscription when posts with lecture context are initially retrieved from DB', () => {
-            websocketServiceSubscribeSpy.mockReturnValue(of({ post: communicationPostInChannel, action: CommunicationCrudAction.CREATE } as PostBroadcastDTO));
+            websocketServiceSubscribeSpy.mockReturnValue(of({ post: communicationPostInChannel, action: CommunicationCrudAction.CREATE }));
             // setup subscription
             communicationService.getFilteredPosts({ conversationIds: [communicationPostInChannel.conversation!.id!] });
             communicationServiceGetFilteredPostsSpy.mockReset();
@@ -1460,7 +1505,7 @@ describe('CommunicationService', () => {
         });
 
         it('should create websocket subscription when posts with exercise context are initially retrieved from DB', () => {
-            websocketServiceSubscribeSpy.mockReturnValue(of({ post: communicationPostInChannel, action: CommunicationCrudAction.DELETE } as PostBroadcastDTO));
+            websocketServiceSubscribeSpy.mockReturnValue(of({ post: communicationPostInChannel, action: CommunicationCrudAction.DELETE }));
             communicationService.setPageType(PageType.OVERVIEW);
             // setup subscription
             communicationService.getFilteredPosts({ conversationIds: [communicationPostInChannel.conversation!.id!], page: 0, pageSize: ITEMS_PER_PAGE });
@@ -1473,7 +1518,7 @@ describe('CommunicationService', () => {
         });
 
         it('should create websocket subscription when posts with course-wide context are initially retrieved from DB', () => {
-            websocketServiceSubscribeSpy.mockReturnValue(of({ post: communicationPostInChannel, action: CommunicationCrudAction.UPDATE } as PostBroadcastDTO));
+            websocketServiceSubscribeSpy.mockReturnValue(of({ post: communicationPostInChannel, action: CommunicationCrudAction.UPDATE }));
             // setup subscription
             communicationService.getFilteredPosts({ conversationIds: [communicationPostInChannel.conversation!.id!] });
             communicationServiceGetFilteredPostsSpy.mockReset();
@@ -1486,7 +1531,7 @@ describe('CommunicationService', () => {
         });
 
         it('should not create new subscription if already exists', () => {
-            websocketServiceSubscribeSpy.mockReturnValue(of({ post: communicationPostInChannel, action: CommunicationCrudAction.DELETE } as PostBroadcastDTO));
+            websocketServiceSubscribeSpy.mockReturnValue(of({ post: communicationPostInChannel, action: CommunicationCrudAction.DELETE }));
             // setup subscription for the first time
             communicationService.getFilteredPosts({ conversationIds: [communicationPostInChannel.conversation!.id!] });
             communicationServiceGetFilteredPostsSpy.mockReset();
@@ -1498,7 +1543,7 @@ describe('CommunicationService', () => {
         });
 
         it('subscribes to broadcast topic for course-wide channels', () => {
-            websocketServiceSubscribeSpy.mockReturnValue(of({ post: communicationPostInChannel, action: CommunicationCrudAction.CREATE } as PostBroadcastDTO));
+            websocketServiceSubscribeSpy.mockReturnValue(of({ post: communicationPostInChannel, action: CommunicationCrudAction.CREATE }));
             communicationService.setPageType(PageType.OVERVIEW);
             // setup subscription
             communicationService.getFilteredPosts({ conversationIds: [1], page: 0, pageSize: ITEMS_PER_PAGE }, true, {
@@ -1518,7 +1563,7 @@ describe('CommunicationService', () => {
         });
 
         it('subscribes to user specific topic for non-course-wide channels', () => {
-            websocketServiceSubscribeSpy.mockReturnValue(of({ post: communicationPostInChannel, action: CommunicationCrudAction.CREATE } as PostBroadcastDTO));
+            websocketServiceSubscribeSpy.mockReturnValue(of({ post: communicationPostInChannel, action: CommunicationCrudAction.CREATE }));
             communicationService.setPageType(PageType.OVERVIEW);
             // setup subscription
             communicationService.getFilteredPosts({ conversationIds: [1], page: 0, pageSize: ITEMS_PER_PAGE }, true, {
@@ -1557,7 +1602,7 @@ describe('CommunicationService', () => {
 
                 // Emulate receiving a message
                 const getPostsSpy = vi.spyOn(postService, 'getPosts');
-                const markAsReadSpy = vi.spyOn(conversationService, 'markAsRead');
+                const markAsReadSpy = vi.spyOn(conversationApi, 'markAsRead');
                 mockReceiveObservable.next(mockPostDTO);
 
                 expect(markAsReadSpy).not.toHaveBeenCalled();
@@ -1587,7 +1632,7 @@ describe('CommunicationService', () => {
 
                 // Emulate receiving a message
                 const getPostsSpy = vi.spyOn(postService, 'getPosts');
-                const markAsReadSpy = vi.spyOn(conversationService, 'markAsRead');
+                const markAsReadSpy = vi.spyOn(conversationApi, 'markAsRead');
                 mockReceiveObservable.next(mockPostDTO);
 
                 expect(markAsReadSpy).not.toHaveBeenCalled();
@@ -1646,7 +1691,7 @@ describe('CommunicationService', () => {
             // set currentPostContextFilter with search text
             communicationService.getFilteredPosts({ conversationIds: [mockPostDTO.post.conversation?.id], searchText: 'Search text' } as PostContextFilter);
 
-            vi.spyOn(conversationService, 'markAsRead').mockReturnValue(of());
+            vi.spyOn(conversationApi, 'markAsRead').mockReturnValue(of());
             // Emulate receiving a message matching the search text
             mockReceiveObservable.next(mockPostDTO);
             // Emulate receiving a message not matching the search text
@@ -1667,30 +1712,31 @@ describe('CommunicationService', () => {
         });
     });
 
-    it('should call ForwardedMessageService.getForwardedMessages with correct parameters when type is valid', () => {
-        communicationService.setCourse(course);
-        const forwardedMessageServiceSpy = vi.spyOn(forwardedMessageService, 'getForwardedMessages');
-        const postIds = [1, 2, 3];
+    it.each([
+        [PostingType.Post, 'POST'],
+        [PostingType.Answer, 'ANSWER'],
+    ])('should request what the messages or answers forward with type %s', (type, parameter) => {
+        const groups: ForwardedMessagesGroup[] = [{ id: 3, messages: [{ id: 5, sourceId: 4, sourceType: PostingType.Post, destinationPostId: 3 }] }];
+        let result: ForwardedMessagesGroup[] | undefined;
 
-        communicationService.getForwardedMessagesByIds(postIds, PostingType.POST);
-        expect(forwardedMessageServiceSpy).toHaveBeenCalledWith(postIds, PostingType.POST);
-        forwardedMessageServiceSpy.mockClear();
+        communicationService.getForwardedMessagesByIds([3, 2], type)?.subscribe((res) => (result = res));
 
-        communicationService.getForwardedMessagesByIds(postIds, PostingType.ANSWER);
-        expect(forwardedMessageServiceSpy).toHaveBeenCalledWith(postIds, PostingType.ANSWER);
-        vi.advanceTimersByTime(0);
+        TestBed.inject(HttpTestingController)
+            .expectOne({ method: 'GET', url: `/api/communication/forwarded-messages?postingIds=3%2C2&type=${parameter}` })
+            .flush(groups);
+        expect(result).toEqual(groups);
     });
 
-    it('should not call ForwardedMessageService.getForwardedMessages if IDs array is empty or undefined', () => {
-        const forwardedMessageServiceSpy = vi.spyOn(forwardedMessageService, 'getForwardedMessages');
+    it('should not request forwarded messages if IDs array is empty or undefined', () => {
+        const forwardedMessageServiceSpy = vi.spyOn(forwardedMessageApi, 'getForwardedMessages');
 
-        communicationService.getForwardedMessagesByIds([], PostingType.POST);
+        communicationService.getForwardedMessagesByIds([], PostingType.Post);
         expect(forwardedMessageServiceSpy).not.toHaveBeenCalled();
 
-        communicationService.getForwardedMessagesByIds([], PostingType.ANSWER);
+        communicationService.getForwardedMessagesByIds([], PostingType.Answer);
         expect(forwardedMessageServiceSpy).not.toHaveBeenCalled();
 
-        communicationService.getForwardedMessagesByIds(undefined as any, PostingType.POST);
+        communicationService.getForwardedMessagesByIds(undefined as any, PostingType.Post);
         expect(forwardedMessageServiceSpy).not.toHaveBeenCalled();
         vi.advanceTimersByTime(0);
     });
@@ -1769,17 +1815,51 @@ describe('CommunicationService', () => {
         });
 
         const createdPost: Post = { id: 100, content: newContent, conversation: targetConversation } as Post;
-        vi.spyOn(postService, 'create').mockReturnValue(of(new HttpResponse({ body: createdPost })));
+        vi.spyOn(postService, 'create').mockReturnValue(of(createdPost));
 
         let result: ForwardedMessage[] | undefined;
         communicationService.createForwardedMessages(originalPosts, targetConversation, isAnswer, newContent).subscribe((res) => (result = res));
         vi.advanceTimersByTime(0);
 
         expect(postService.create).toHaveBeenCalledWith(expect.any(Number), expect.objectContaining({ content: newContent }));
-        expect(forwardedMessageService.createForwardedMessage).toHaveBeenCalledTimes(originalPosts.length);
+        expect(forwardedMessageApi.createForwardedMessage).toHaveBeenCalledTimes(originalPosts.length);
         expect(result?.length).toBe(originalPosts.length);
-        expect(result?.every((fm) => fm.destinationPost?.id === createdPost.id)).toBe(true);
+        expect(result?.every((fm) => fm.destinationPostId === createdPost.id)).toBe(true);
         expect(communicationService['cachedPosts']).toContainEqual(expect.objectContaining({ id: createdPost.id, hasForwardedMessages: true }));
+    });
+
+    describe('requests for forwarded messages', () => {
+        const forwardedMessagesUrl = '/api/communication/forwarded-messages';
+        let httpMock: HttpTestingController;
+
+        beforeEach(() => {
+            forwardedMessageCreateSpy.mockRestore();
+            httpMock = TestBed.inject(HttpTestingController);
+            communicationService.setCourse(course);
+            vi.spyOn(postService, 'create').mockReturnValue(of({ id: 31, content: newContent }));
+        });
+
+        it.each([
+            { isAnswer: false, sourceType: 'POST' },
+            { isAnswer: true, sourceType: 'ANSWER' },
+        ])('names the source as $sourceType and the created message as its destination', ({ isAnswer, sourceType }) => {
+            let result: ForwardedMessage[] | undefined;
+            communicationService.createForwardedMessages([{ id: 21 }], targetConversation, isAnswer, newContent).subscribe((res) => (result = res));
+
+            const req = httpMock.expectOne({ method: 'POST', url: forwardedMessagesUrl });
+            expect(req.request.body).toEqual({ sourceId: 21, sourceType, destinationPostId: 31 });
+            req.flush({ id: 41, sourceId: 21, sourceType, destinationPostId: 31 });
+            expect(result?.map((forwardedMessage) => forwardedMessage.id)).toEqual([41]);
+        });
+
+        it('hands a refused request to the caller', () => {
+            const onError = vi.fn();
+            communicationService.createForwardedMessages([{ id: 21 }], targetConversation, false, newContent).subscribe({ error: onError });
+            httpMock.expectOne(forwardedMessagesUrl).flush({ title: 'Forbidden' }, { status: 403, statusText: 'Forbidden' });
+
+            expect(onError).toHaveBeenCalledOnce();
+            expect(onError.mock.calls[0][0].status).toBe(403);
+        });
     });
 
     it('should throw an error if course ID is not set before forwarding', () => {
@@ -1797,16 +1877,10 @@ describe('CommunicationService', () => {
         expect(forwardedMessageCreateSpy).not.toHaveBeenCalled();
     });
 
-    it('should fail if any forwardedMessageService.createForwardedMessage fails', () => {
+    it('should fail if the creation of any forwarded message fails', () => {
         communicationService.setCourse(communicationCourse);
         forwardedMessageCreateSpy
-            .mockReturnValueOnce(
-                of(
-                    new HttpResponse({
-                        body: { id: 5678, sourcePostId: 111 } as unknown as ForwardedMessage,
-                    }),
-                ),
-            )
+            .mockReturnValueOnce(of({ id: 5678, sourceId: 111, sourceType: PostingType.Post }))
             .mockReturnValueOnce(throwError(() => new Error('Some forwardedMessage creation error')));
 
         let errorThrown: Error | undefined;
@@ -1855,20 +1929,17 @@ describe('CommunicationService', () => {
         const originalAnswerPosts: Posting[] = [{ id: 10, content: 'originalAnswer1' } as Posting, { id: 11, content: 'originalAnswer2' } as Posting];
 
         const createdPost: Post = { id: 200, content: 'Forwarded answer container', hasForwardedMessages: true } as Post;
-        vi.spyOn(postService, 'create').mockReturnValue(of(new HttpResponse({ body: createdPost })));
-
-        const createFwSpy = vi.spyOn(forwardedMessageService, 'createForwardedMessage').mockReturnValue(of(new HttpResponse({ body: { id: 1234 } as ForwardedMessage })));
+        vi.spyOn(postService, 'create').mockReturnValue(of(createdPost));
 
         let result: ForwardedMessage[] = [];
         communicationService.createForwardedMessages(originalAnswerPosts, targetConversation, true, 'some content').subscribe((res) => (result = res));
         vi.advanceTimersByTime(0);
 
         expect(postService.create).toHaveBeenCalled();
-        expect(createFwSpy).toHaveBeenCalledTimes(originalAnswerPosts.length);
-
-        createFwSpy.mock.calls.forEach(([argForwardedMessage]) => {
-            expect(argForwardedMessage.sourceType).toBe(PostingType.ANSWER.toString());
-        });
+        expect(forwardedMessageCreateSpy.mock.calls).toEqual([
+            [{ sourceId: 10, sourceType: 'ANSWER', destinationPostId: 200 }],
+            [{ sourceId: 11, sourceType: 'ANSWER', destinationPostId: 200 }],
+        ]);
 
         expect(result).toHaveLength(originalAnswerPosts.length);
     });
@@ -1895,7 +1966,7 @@ describe('CommunicationService', () => {
         });
 
         it('should change the saved post status and update cached posts', () => {
-            const status = SavedPostStatus.ARCHIVED;
+            const status = SavedPostStatus.Archived;
             const savedPostServiceSpy = vi.spyOn(savedPostService, 'changeSavedPostStatus');
 
             communicationService.createPost(post).subscribe();
@@ -1932,8 +2003,8 @@ describe('CommunicationService', () => {
         });
 
         it('should remove pinned post from pinnedPosts$ when WebSocket DELETE action is received', () => {
-            const pinnedPost = { id: 123, displayPriority: DisplayPriority.PINNED, conversation: { id: 22 } } as Post;
-            const mockDeleteDTO: PostBroadcastDTO = {
+            const pinnedPost = { id: 123, displayPriority: DisplayPriority.Pinned, conversation: { id: 22 } } as Post;
+            const mockDeleteDTO: PostUpdate = {
                 action: CommunicationCrudAction.DELETE,
                 post: { ...pinnedPost },
             };
@@ -1953,7 +2024,7 @@ describe('CommunicationService', () => {
         });
 
         it('should remove a post from pinnedPosts$ if the given post ID exists in the pinned list', () => {
-            const pinnedPost = { id: 999, displayPriority: DisplayPriority.PINNED } as Post;
+            const pinnedPost = { id: 999, displayPriority: DisplayPriority.Pinned } as Post;
             communicationService['pinnedPosts$'].next([pinnedPost]);
 
             let pinnedPostsResult: Post[] = [];
@@ -1968,7 +2039,7 @@ describe('CommunicationService', () => {
         });
 
         it('should not modify pinnedPosts$ if the given post ID is not in the pinned list', () => {
-            const pinnedPost = { id: 999, displayPriority: DisplayPriority.PINNED } as Post;
+            const pinnedPost = { id: 999, displayPriority: DisplayPriority.Pinned } as Post;
             communicationService['pinnedPosts$'].next([pinnedPost]);
 
             let pinnedPostsResult: Post[] = [];
@@ -1987,9 +2058,9 @@ describe('CommunicationService', () => {
         it('should update a pinned post when receiving a WebSocket update', () => {
             const pinnedPost = {
                 id: 42,
-                displayPriority: DisplayPriority.PINNED,
+                displayPriority: DisplayPriority.Pinned,
                 content: 'Old Content',
-                authorRole: UserRole.USER,
+                authorRole: UserRole.User,
                 tags: [],
                 conversation: { id: 22 },
             } as Post;
@@ -1999,12 +2070,12 @@ describe('CommunicationService', () => {
 
             const updatedPost = {
                 id: 42,
-                displayPriority: DisplayPriority.PINNED,
+                displayPriority: DisplayPriority.Pinned,
                 content: 'Updated Content',
                 tags: ['newTag'],
                 conversation: { id: 22 },
             } as Post;
-            const updateDTO: PostBroadcastDTO = {
+            const updateDTO: PostUpdate = {
                 post: updatedPost,
                 action: CommunicationCrudAction.UPDATE,
             };
@@ -2047,7 +2118,7 @@ describe('CommunicationService', () => {
             answers: [{ id: 100, content: 'Updated Answer 1', post: { id: 456 } } as AnswerPost, { id: 101, content: 'Updated Answer 2', post: { id: 456 } } as AnswerPost],
         } as Post;
 
-        const updateDTO: PostBroadcastDTO = {
+        const updateDTO: PostUpdate = {
             action: CommunicationCrudAction.UPDATE,
             post: updatedPost,
         };
@@ -2068,13 +2139,12 @@ describe('CommunicationService', () => {
         });
     });
 
-    it('should make PUT request to enable communication with messaging', () => {
-        communicationService.enable(1, true).subscribe((resp) => expect(resp).toEqual(of()));
-        httpMock.expectOne({ method: 'PUT', url: `api/communication/courses/1/enable?withMessaging=true` });
-    });
+    it('marks a message as unread with the course, conversation and message id', () => {
+        const markAsUnread = vi.spyOn(conversationApi, 'markMessageAsUnread').mockReturnValue(EMPTY);
+        communicationService.setCourse({ id: 5 });
 
-    it('should make PUT request to enable communication without messaging', () => {
-        communicationService.enable(1, false).subscribe((resp) => expect(resp).toEqual(of()));
-        httpMock.expectOne({ method: 'PUT', url: `api/communication/courses/1/enable?withMessaging=false` });
+        communicationService.markMessageAsUnread({ id: 7, conversation: { id: 42 } });
+
+        expect(markAsUnread).toHaveBeenCalledExactlyOnceWith(5, 42, 7);
     });
 });

@@ -1129,7 +1129,7 @@ public class ProgrammingExerciseGradingService {
 
             createFeedbackForNotExecutedTests(result, relevantTestCases);
             boolean hasDuplicateTestCases = createFeedbacksForDuplicateTests(result, exercise);
-            createSubmissionPolicyFeedback(result, submissionPolicy);
+            replaceSubmissionPolicyFeedback(result, submissionPolicy);
 
             final Set<ProgrammingExerciseTestCase> successfulTestCases = relevantTestCases.stream().filter(testCase -> testCase.isSuccessful(result)).collect(Collectors.toSet());
 
@@ -1183,7 +1183,15 @@ public class ProgrammingExerciseGradingService {
         return testCasePointsService.calculateTestCasePoints(exercise, result);
     }
 
-    private void createSubmissionPolicyFeedback(Result result, @Nullable SubmissionPolicy submissionPolicy) {
+    /**
+     * Replaces the feedback of the submission penalty. A re-evaluation grades a result that already carries it, and the score of an assessed result is the sum of its
+     * feedback, so adding it once more would deduct the penalty again.
+     *
+     * @param result           the result to update
+     * @param submissionPolicy the current submission policy of the exercise, or null for none
+     */
+    private void replaceSubmissionPolicyFeedback(Result result, @Nullable SubmissionPolicy submissionPolicy) {
+        result.getFeedbacks().removeIf(feedback -> feedback.getText() != null && feedback.getText().startsWith(Feedback.SUBMISSION_POLICY_FEEDBACK_IDENTIFIER));
         if (submissionPolicy instanceof SubmissionPenaltyPolicy penaltyPolicy) {
             submissionPolicyService.createFeedbackForPenaltyPolicy(result, penaltyPolicy);
         }

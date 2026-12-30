@@ -26,6 +26,7 @@ import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { RouterLink } from '@angular/router';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { ConversationService } from 'app/communication/conversations/service/conversation.service';
+import { ConversationApi } from 'app/openapi/api/conversation-api';
 import {
     ConversationDetailDialogComponent,
     ConversationDetailTabs,
@@ -42,6 +43,7 @@ import { cloneWith } from 'app/foundation/util/deep-clone.util';
 })
 export class ConversationOptionsComponent implements OnInit, OnDestroy {
     conversationService = inject(ConversationService);
+    private conversationApi = inject(ConversationApi);
     private communicationService = inject(CommunicationService);
     private alertService = inject(AlertService);
     private dialogService = inject(TumAetUiDialogService);
@@ -94,7 +96,7 @@ export class ConversationOptionsComponent implements OnInit, OnDestroy {
         }
 
         if (!conversation.isHidden && conversation.isFavorite) {
-            this.conversationService.updateIsFavorite(this.course.id, conversation.id, false).subscribe({
+            this.conversationApi.updateIsFavorite(this.course.id, conversation.id, false).subscribe({
                 next: () => {
                     conversation.isFavorite = false;
                 },
@@ -112,7 +114,7 @@ export class ConversationOptionsComponent implements OnInit, OnDestroy {
         }
 
         if (conversation.isHidden && !conversation.isFavorite) {
-            this.conversationService.updateIsHidden(this.course.id, conversation.id, false).subscribe({
+            this.conversationApi.updateIsHidden(this.course.id, conversation.id, false).subscribe({
                 next: () => {
                     conversation.isHidden = false;
                 },
@@ -154,7 +156,7 @@ export class ConversationOptionsComponent implements OnInit, OnDestroy {
             const conversation = this.conversation();
             if (!this.course.id || !conversation.id) return;
 
-            this.conversationService.updateIsFavorite(this.course.id, conversation.id, isFavorite).subscribe({
+            this.conversationApi.updateIsFavorite(this.course.id, conversation.id, isFavorite).subscribe({
                 next: () => {
                     conversation.isFavorite = isFavorite;
                     this.onUpdateSidebar.emit();
@@ -169,7 +171,7 @@ export class ConversationOptionsComponent implements OnInit, OnDestroy {
             const conversation = this.conversation();
             if (!this.course.id || !conversation.id) return;
 
-            this.conversationService.updateIsHidden(this.course.id, conversation.id, isHidden).subscribe({
+            this.conversationApi.updateIsHidden(this.course.id, conversation.id, isHidden).subscribe({
                 next: () => {
                     conversation.isHidden = isHidden;
                     this.onUpdateSidebar.emit();
@@ -184,7 +186,7 @@ export class ConversationOptionsComponent implements OnInit, OnDestroy {
             const conversation = this.conversation();
             if (!this.course.id || !conversation.id) return;
 
-            this.conversationService.updateIsMuted(this.course.id, conversation.id, isMuted).subscribe({
+            this.conversationApi.updateIsMuted(this.course.id, conversation.id, isMuted).subscribe({
                 next: () => {
                     conversation.isMuted = isMuted;
                     this.onUpdateSidebar.emit();

@@ -8,7 +8,7 @@
     background: var(--raised-bg);
     color: var(--text-body-secondary);
     border: none;
-    border-radius: 1rem;
+    border-radius: 9999px;
     align-items: center;
     height: 1.2rem;
     display: inline-flex;
@@ -58,7 +58,7 @@
     min-height: 0;
     padding-block: 0;
     padding-inline: 0.5rem;
-    border-radius: 1rem;
+    border-radius: 9999px;
     font-size: var(--text-sm);
     line-height: 1;
 }
@@ -71,7 +71,7 @@
 .search-result-in-answers-info {
     color: var(--body-color);
     background: var(--primary-bg);
-    border-radius: 1rem;
+    border-radius: 9999px;
     align-items: center;
     height: 1.2rem;
     display: inline-flex;
