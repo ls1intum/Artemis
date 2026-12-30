@@ -10,13 +10,12 @@ import { MockWebsocketService } from 'test/helpers/mocks/service/mock-websocket.
 import { getElement } from 'test/helpers/utils/general-test.utils';
 import { Reaction } from 'app/communication/shared/entities/reaction.model';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
-import { ReactionService } from 'app/communication/service/reaction.service';
-import { MockReactionService } from 'test/helpers/mocks/service/mock-reaction.service';
 import { AccountService } from 'app/core/auth/account.service';
 import { MockAccountService } from 'test/helpers/mocks/service/mock-account.service';
 import { EmojiData } from '@ctrl/ngx-emoji-mart/ngx-emoji';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
-import { DisplayPriority, UserRole } from 'app/communication/communication.util';
+import { DisplayPriority } from 'app/openapi/model/display-priority';
+import { UserRole } from 'app/openapi/model/user-role';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 import { TranslateService } from '@ngx-translate/core';
 import { Router } from '@angular/router';
@@ -92,7 +91,6 @@ describe('PostingReactionsBarComponent', () => {
                 MockProvider(SessionStorageService),
                 MockProvider(CourseSidebarService),
                 { provide: CommunicationService, useClass: CommunicationService },
-                { provide: ReactionService, useClass: MockReactionService },
                 { provide: AccountService, useClass: MockAccountService },
                 { provide: TranslateService, useClass: MockTranslateService },
                 { provide: Router, useClass: MockRouter },
@@ -123,7 +121,7 @@ describe('PostingReactionsBarComponent', () => {
         post = new Post();
         post.id = 1;
         post.author = communicationUser1;
-        post.displayPriority = DisplayPriority.NONE;
+        post.displayPriority = DisplayPriority.None;
         fixture.componentRef.setInput('sortedAnswerPosts', sortedAnswerArray);
         fixture.componentRef.setInput('posting', post);
         reactionToDelete = new Reaction();
@@ -256,7 +254,7 @@ describe('PostingReactionsBarComponent', () => {
             hasChannelModerationRights: true,
         } as ChannelDTO;
         vi.spyOn(communicationService, 'getCurrentConversation').mockReturnValue(channelConversation);
-        fixture.componentRef.setInput('posting', { ...communicationResolvingAnswerPostUser1, post: { ...communicationPostInChannel }, authorRole: UserRole.USER } as AnswerPost);
+        fixture.componentRef.setInput('posting', { ...communicationResolvingAnswerPostUser1, post: { ...communicationPostInChannel }, authorRole: UserRole.User } as AnswerPost);
         fixture.componentRef.setInput('isEmojiCount', false);
         component.ngOnInit();
         fixture.changeDetectorRef.detectChanges();
@@ -304,7 +302,7 @@ describe('PostingReactionsBarComponent', () => {
             hasChannelModerationRights: true,
         } as ChannelDTO;
         vi.spyOn(communicationService, 'getCurrentConversation').mockReturnValue(channelConversation);
-        fixture.componentRef.setInput('posting', { ...communicationPostInChannel, authorRole: UserRole.USER });
+        fixture.componentRef.setInput('posting', { ...communicationPostInChannel, authorRole: UserRole.User });
         component.ngOnInit();
         fixture.changeDetectorRef.detectChanges();
         expect(getEditButton()).toBeNull();
@@ -341,7 +339,7 @@ describe('PostingReactionsBarComponent', () => {
             hasChannelModerationRights: true,
         } as ChannelDTO;
         vi.spyOn(communicationService, 'getCurrentConversation').mockReturnValue(channelConversation);
-        fixture.componentRef.setInput('posting', { ...communicationPostInChannel, authorRole: UserRole.USER });
+        fixture.componentRef.setInput('posting', { ...communicationPostInChannel, authorRole: UserRole.User });
 
         component.ngOnInit();
         fixture.changeDetectorRef.detectChanges();
@@ -554,8 +552,8 @@ describe('PostingReactionsBarComponent', () => {
         fixture.changeDetectorRef.detectChanges();
         const pinEmoji = getElement(debugElement, '.pin');
         pinEmoji.click();
-        (component.posting() as Post)!.displayPriority = DisplayPriority.PINNED;
-        expect(communicationServiceUpdateDisplayPriorityMock).toHaveBeenCalledWith(component.posting()!.id!, DisplayPriority.PINNED);
+        (component.posting() as Post)!.displayPriority = DisplayPriority.Pinned;
+        expect(communicationServiceUpdateDisplayPriorityMock).toHaveBeenCalledWith(component.posting()!.id!, DisplayPriority.Pinned);
         // Trigger the effect by re-setting the posting input
         const updatedPost = { ...component.posting()! } as Post;
         fixture.componentRef.setInput('posting', updatedPost);
@@ -567,7 +565,7 @@ describe('PostingReactionsBarComponent', () => {
     it('should show non-clickable pin emoji with correct tooltip for student when post is pinned', () => {
         communicationCourse.isAtLeastTutor = false;
         communicationService.setCourse(communicationCourse);
-        post.displayPriority = DisplayPriority.PINNED;
+        post.displayPriority = DisplayPriority.Pinned;
         fixture.componentRef.setInput('posting', post);
         component.ngOnInit();
         fixture.changeDetectorRef.detectChanges();
@@ -700,7 +698,7 @@ describe('PostingReactionsBarComponent', () => {
         const searchResultInConversation = (conversationId: number | undefined) => {
             const searchResult = new Post();
             searchResult.id = 99;
-            searchResult.displayPriority = DisplayPriority.NONE;
+            searchResult.displayPriority = DisplayPriority.None;
             searchResult.conversation = conversationId === undefined ? undefined : ({ id: conversationId, type: ConversationType.CHANNEL } as Conversation);
             return searchResult;
         };
@@ -778,15 +776,15 @@ describe('PostingReactionsBarComponent', () => {
 
         fixture.componentRef.setInput('posting', post);
         component.ngOnInit();
-        expect(component.displayPriority()).toBe(DisplayPriority.NONE);
+        expect(component.displayPriority()).toBe(DisplayPriority.None);
 
         component.togglePin();
-        expect(communicationServiceUpdateDisplayPriorityMock).toHaveBeenCalledWith(post.id!, DisplayPriority.PINNED);
-        expect(component.displayPriority()).toBe(DisplayPriority.PINNED);
+        expect(communicationServiceUpdateDisplayPriorityMock).toHaveBeenCalledWith(post.id!, DisplayPriority.Pinned);
+        expect(component.displayPriority()).toBe(DisplayPriority.Pinned);
 
         component.togglePin();
-        expect(communicationServiceUpdateDisplayPriorityMock).toHaveBeenCalledWith(post.id!, DisplayPriority.NONE);
-        expect(component.displayPriority()).toBe(DisplayPriority.NONE);
+        expect(communicationServiceUpdateDisplayPriorityMock).toHaveBeenCalledWith(post.id!, DisplayPriority.None);
+        expect(component.displayPriority()).toBe(DisplayPriority.None);
     });
 
     it('should display forward button and invoke forwardMessage function when clicked', () => {

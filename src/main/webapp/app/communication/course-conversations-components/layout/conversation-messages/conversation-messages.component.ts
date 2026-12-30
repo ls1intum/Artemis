@@ -26,7 +26,9 @@ import { Conversation, ConversationDTO } from 'app/communication/shared/entities
 import { Observable, Subject, catchError, forkJoin, map, of, takeUntil } from 'rxjs';
 import { Post } from 'app/communication/shared/entities/post.model';
 import { Course } from 'app/course/shared/entities/course.model';
-import { PageType, PostContextFilter, PostSortCriterion, SortDirection, USER_SCROLL_EVENTS, getUnreadPostsByLastReadDate } from 'app/communication/communication.util';
+import { PageType, PostContextFilter, USER_SCROLL_EVENTS, getUnreadPostsByLastReadDate } from 'app/communication/communication.util';
+import { PostSortCriterion } from 'app/openapi/model/post-sort-criterion';
+import { SortingOrder } from 'app/openapi/model/sorting-order';
 import { CommunicationService } from 'app/communication/service/communication.service';
 import { Channel, getAsChannelDTO, isChannelDTO } from 'app/communication/shared/entities/conversation/channel.model';
 import { GroupChat, isGroupChatDTO } from 'app/communication/shared/entities/conversation/group-chat.model';
@@ -44,7 +46,8 @@ import { PostCreateEditModalComponent } from 'app/communication/posting-create-e
 import { MessageInlineInputComponent } from 'app/communication/message/message-inline-input/message-inline-input.component';
 import { ForwardedMessageDTO, ForwardedMessagesGroupDTO } from 'app/communication/shared/entities/forwarded-message.model';
 import { AnswerPost } from 'app/communication/shared/entities/answer-post.model';
-import { Posting, PostingType } from 'app/communication/shared/entities/posting.model';
+import { Posting } from 'app/communication/shared/entities/posting.model';
+import { PostingType } from 'app/openapi/model/posting-type';
 import { canCreateNewMessageInConversation } from 'app/communication/conversations/conversation-permissions.utils';
 import { AccountService } from 'app/core/auth/account.service';
 import { SessionStorageService } from 'app/foundation/service/session-storage.service';
@@ -482,8 +485,8 @@ export class ConversationMessagesComponent implements OnInit, AfterViewInit, OnD
             courseId: this.course()?.id,
             conversationIds: activeConversationId ? [activeConversationId] : undefined,
             searchText: this.searchText ? this.searchText.trim() : undefined,
-            postSortCriterion: PostSortCriterion.CREATION_DATE,
-            sortingOrder: SortDirection.DESCENDING,
+            postSortCriterion: PostSortCriterion.CreationDate,
+            sortingOrder: SortingOrder.Descending,
             pagingEnabled: true,
             page: this.page - 1,
             pageSize: 50,
@@ -595,7 +598,7 @@ export class ConversationMessagesComponent implements OnInit, AfterViewInit, OnD
     }
 
     private fetchForwardedMessages = (postIds: number[], preparationId: number) => {
-        const forwardedRequest = this.communicationService.getForwardedMessagesByIds(postIds, PostingType.POST);
+        const forwardedRequest = this.communicationService.getForwardedMessagesByIds(postIds, PostingType.Post);
         if (!forwardedRequest) {
             this.groupPosts(preparationId);
             return;

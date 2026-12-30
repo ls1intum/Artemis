@@ -4,14 +4,14 @@ import { lastValueFrom, of } from 'rxjs';
 import { HttpClient, HttpResponse } from '@angular/common/http';
 import { ForwardedMessageService } from 'app/communication/service/forwarded-message.service';
 import { ForwardedMessage } from 'app/communication/shared/entities/forwarded-message.model';
-import { PostingType } from 'app/communication/shared/entities/posting.model';
+import { PostingType } from 'app/openapi/model/posting-type';
 
 describe('ForwardedMessageService', () => {
     let service: ForwardedMessageService;
     let httpClientMock: Partial<HttpClient>;
 
     const apiUrl = 'api/communication/forwarded-messages';
-    const sampleForwardedMessage = new ForwardedMessage(1, 2, PostingType.POST, { id: 3 } as any, undefined, '');
+    const sampleForwardedMessage = new ForwardedMessage(1, 2, PostingType.Post, { id: 3 } as any, undefined, '');
 
     beforeEach(() => {
         httpClientMock = {
@@ -48,7 +48,7 @@ describe('ForwardedMessageService', () => {
             const expectedDto = {
                 id: 1,
                 sourceId: 2,
-                sourceType: PostingType.POST,
+                sourceType: PostingType.Post,
                 destinationPostId: 3,
                 destinationAnswerPostId: undefined,
                 content: '',
@@ -71,7 +71,7 @@ describe('ForwardedMessageService', () => {
 
             (httpClientMock.get as ReturnType<typeof vi.fn>).mockReturnValue(of(response));
 
-            service.getForwardedMessages(ids, PostingType.POST).subscribe((res) => {
+            service.getForwardedMessages(ids, PostingType.Post).subscribe((res) => {
                 expect(res.body).toEqual(expectedResponse);
             });
 
@@ -99,7 +99,7 @@ describe('ForwardedMessageService', () => {
 
             (httpClientMock.get as ReturnType<typeof vi.fn>).mockReturnValue(of(response));
 
-            service.getForwardedMessages(ids, PostingType.ANSWER).subscribe((res) => {
+            service.getForwardedMessages(ids, PostingType.Answer).subscribe((res) => {
                 expect(res.body).toEqual(expectedResponse);
             });
 
@@ -119,7 +119,7 @@ describe('ForwardedMessageService', () => {
         it('should throw an error if IDs are empty', async () => {
             const ids: number[] = [];
 
-            await expect(lastValueFrom(service.getForwardedMessages(ids, PostingType.POST))).rejects.toThrow('IDs cannot be empty');
+            await expect(lastValueFrom(service.getForwardedMessages(ids, PostingType.Post))).rejects.toThrow('IDs cannot be empty');
             expect(httpClientMock.get).not.toHaveBeenCalled();
         });
     });

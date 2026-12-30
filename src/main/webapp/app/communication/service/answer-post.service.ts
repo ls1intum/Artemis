@@ -1,101 +1,93 @@
 import { Service, inject } from '@angular/core';
-import { HttpClient, HttpContext, HttpParams, HttpResponse } from '@angular/common/http';
+import { HttpClient, HttpContext } from '@angular/common/http';
 import { Observable } from 'rxjs';
-import { SKIP_HTTP_ERROR_ALERT } from 'app/core/interceptor/errorhandler.interceptor';
-import { AnswerPost } from 'app/communication/shared/entities/answer-post.model';
-import { PostingService } from 'app/communication/service/posting.service';
 import { map } from 'rxjs/operators';
+import { SKIP_HTTP_ERROR_ALERT } from 'app/core/interceptor/errorhandler.interceptor';
+import { toAnswerPost, toApprovedAnswerPost } from 'app/communication/service/posting-dto-mapper';
+import { AnswerPost } from 'app/communication/shared/entities/answer-post.model';
+import { convertDateFromClient } from 'app/foundation/util/date.utils';
+import { AnswerMessageApi } from 'app/openapi/api/answer-message-api';
+import { AnswerPostResponse } from 'app/openapi/model/answer-post-response';
 
-type EntityResponseType = HttpResponse<AnswerPost>;
-
+/**
+ * Sends an answer to the communication module if its post belongs to a conversation, and to the plagiarism module otherwise. Both answer in the same form.
+ */
 @Service()
-export class AnswerPostService extends PostingService<AnswerPost> {
-    protected http = inject(HttpClient);
-
-    constructor() {
-        super();
-    }
+export class AnswerPostService {
+    private readonly http = inject(HttpClient);
+    private readonly answerMessageApi = inject(AnswerMessageApi);
 
     /**
      * creates an answerPost
      * @param {number} courseId
      * @param {AnswerPost} answerPost
-     * @return {Observable<EntityResponseType>}
+     * @return {Observable<AnswerPost>}
      */
-    create(courseId: number, answerPost: AnswerPost): Observable<EntityResponseType> {
-        const answerPostDTO = {
-            content: answerPost.content,
-            post: answerPost.post ? { id: answerPost.post.id } : undefined,
-            creationDate: answerPost.creationDate,
-            updatedDate: answerPost.updatedDate,
-        };
-        const copy = this.convertPostingDateFromClient(answerPostDTO);
-        return this.http.post<AnswerPost>(`${this.getResourceEndpoint(courseId, answerPost)}`, copy, { observe: 'response' }).pipe(map(this.convertPostingResponseDateFromServer));
+    create(courseId: number, answerPost: AnswerPost): Observable<AnswerPost> {
+        const { content, post } = answerPost;
+        const created = post?.conversation
+            ? this.answerMessageApi.createAnswerMessage(courseId, { content, post: { id: post.id! } })
+            : this.http.post<AnswerPostResponse>(this.plagiarismAnswerPostsUrl(courseId), {
+                  content,
+                  post: post ? { id: post.id } : undefined,
+                  creationDate: convertDateFromClient(answerPost.creationDate),
+                  updatedDate: convertDateFromClient(answerPost.updatedDate),
+              });
+        return created.pipe(map(toAnswerPost));
     }
 
     /**
      * updates an answerPost
      * @param {number} courseId
      * @param {AnswerPost} answerPost
-     * @return {Observable<EntityResponseType>}
+     * @return {Observable<AnswerPost>}
      */
-    update(courseId: number, answerPost: AnswerPost): Observable<EntityResponseType> {
-        const updatedAnswer = {
-            id: answerPost.id,
-            content: answerPost.content,
-            resolvesPost: answerPost.resolvesPost,
-            creationDate: answerPost.creationDate,
-            updatedDate: answerPost.updatedDate,
-        };
-        const copy = this.convertPostingDateFromClient(updatedAnswer);
-        return this.http
-            .put<AnswerPost>(`${this.getResourceEndpoint(courseId, answerPost)}/${answerPost.id}`, copy, { observe: 'response' })
-            .pipe(map(this.convertPostingResponseDateFromServer));
+    update(courseId: number, answerPost: AnswerPost): Observable<AnswerPost> {
+        const { content, resolvesPost } = answerPost;
+        const updated = answerPost.post?.conversation
+            ? this.answerMessageApi.updateAnswerMessage(courseId, answerPost.id!, { id: answerPost.id!, content, resolvesPost })
+            : this.http.put<AnswerPostResponse>(`${this.plagiarismAnswerPostsUrl(courseId)}/${answerPost.id}`, {
+                  id: answerPost.id,
+                  content,
+                  resolvesPost,
+                  creationDate: convertDateFromClient(answerPost.creationDate),
+                  updatedDate: convertDateFromClient(answerPost.updatedDate),
+              });
+        return updated.pipe(map(toAnswerPost));
     }
 
     /**
      * deletes an answerPost
      * @param {number} courseId
      * @param {AnswerPost} answerPost
-     * @return {Observable<HttpResponse<void>>}
      */
-    delete(courseId: number, answerPost: AnswerPost): Observable<HttpResponse<void>> {
-        return this.http.delete<void>(`${this.getResourceEndpoint(courseId, answerPost)}/${answerPost.id}`, { observe: 'response' });
+    delete(courseId: number, answerPost: AnswerPost): Observable<void> {
+        return answerPost.post?.conversation
+            ? this.answerMessageApi.deleteAnswerMessage(courseId, answerPost.id!)
+            : this.http.delete<void>(`${this.plagiarismAnswerPostsUrl(courseId)}/${answerPost.id}`);
     }
 
     /**
      * gets source answer posts(original (forwarded) answer posts in posts) of posts
      * @param {number} courseId
-     * @param {number[]} postIds
+     * @param {number[]} answerPostIds
      * @return {Observable<AnswerPost[]>}
      */
     getSourceAnswerPostsByIds(courseId: number, answerPostIds: number[]): Observable<AnswerPost[]> {
-        const params = new HttpParams().set('answerPostIds', answerPostIds.join(','));
         // The chat renders an unavailable-source placeholder if a source is deleted or cannot be loaded.
-        return this.http
-            .get<AnswerPost[]>(`api/communication/courses/${courseId}/answer-messages-source-posts`, {
-                params,
-                observe: 'response',
-                context: new HttpContext().set(SKIP_HTTP_ERROR_ALERT, true),
-            })
-            .pipe(map((response) => response.body!));
+        return this.answerMessageApi
+            .getSourceAnswerPostsByIds(courseId, answerPostIds, { context: new HttpContext().set(SKIP_HTTP_ERROR_ALERT, true) })
+            .pipe(map((answerPosts) => answerPosts.map(toAnswerPost)));
     }
 
     /**
      * Approves an Iris-generated answer post (optionally with edited content). Tutor role required server-side.
      */
-    verify(courseId: number, answerPostId: number, content?: string): Observable<EntityResponseType> {
-        const body = content && content.trim().length > 0 ? { content } : {};
-        return this.http
-            .patch<AnswerPost>(`api/communication/courses/${courseId}/answer-messages/${answerPostId}/verify`, body, { observe: 'response' })
-            .pipe(map(this.convertPostingResponseDateFromServer));
+    verify(courseId: number, answerPostId: number, content?: string): Observable<AnswerPost> {
+        return this.answerMessageApi.verifyAnswerMessage(courseId, answerPostId, content?.trim() ? { content } : {}).pipe(map(toApprovedAnswerPost));
     }
 
-    private getResourceEndpoint(courseId: number, param: AnswerPost): string {
-        if (param.post?.conversation) {
-            return `api/communication/courses/${courseId}/answer-messages`;
-        } else {
-            return `api/plagiarism/courses/${courseId}/answer-posts`;
-        }
+    private plagiarismAnswerPostsUrl(courseId: number): string {
+        return `api/plagiarism/courses/${courseId}/answer-posts`;
     }
 }

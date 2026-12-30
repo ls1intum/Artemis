@@ -3,7 +3,8 @@ import { Service, inject } from '@angular/core';
 import { AnswerPost } from 'app/communication/shared/entities/answer-post.model';
 import { ConversationType } from 'app/communication/shared/entities/conversation/conversation.model';
 import { Post } from 'app/communication/shared/entities/post.model';
-import { Posting, PostingType, SavedPostStatus } from 'app/communication/shared/entities/posting.model';
+import { Posting, SavedPostStatus } from 'app/communication/shared/entities/posting.model';
+import { PostingType } from 'app/openapi/model/posting-type';
 import { convertDateFromServer } from 'app/foundation/util/date.utils';
 import { Observable } from 'rxjs';
 import { map } from 'rxjs/operators';
@@ -65,7 +66,7 @@ export class SavedPostService {
      * @return the converted post or answer post
      */
     public convertPostingToCorrespondingType(post: Posting) {
-        return hydrate(post.postingType === PostingType.POST ? new Post() : new AnswerPost(), post);
+        return hydrate(post.postingType === PostingType.Post ? new Post() : new AnswerPost(), post);
     }
 
     /**
@@ -92,6 +93,6 @@ export class SavedPostService {
      * @return {PostingType}
      */
     private getPostingType(post: Posting): PostingType {
-        return post instanceof Post ? PostingType.POST : PostingType.ANSWER;
+        return post instanceof Post ? PostingType.Post : PostingType.Answer;
     }
 }

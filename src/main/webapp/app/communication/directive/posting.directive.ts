@@ -1,7 +1,7 @@
 import { Posting } from 'app/communication/shared/entities/posting.model';
 import { Directive, OnDestroy, OnInit, inject, input, model, signal } from '@angular/core';
 import { CommunicationService } from 'app/communication/service/communication.service';
-import { DisplayPriority } from 'app/communication/communication.util';
+import { DisplayPriority } from 'app/openapi/model/display-priority';
 import { PostingReactionsBarComponent } from 'app/communication/posting-reactions-bar/posting-reactions-bar.component';
 import { EmojiEvent } from '@ctrl/ngx-emoji-mart/ngx-emoji';
 import { faBookmark } from '@fortawesome/free-solid-svg-icons/faBookmark';

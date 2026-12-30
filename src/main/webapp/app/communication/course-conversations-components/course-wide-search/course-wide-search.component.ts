@@ -16,7 +16,9 @@ import { getAsChannelDTO } from 'app/communication/shared/entities/conversation/
 import { Post } from 'app/communication/shared/entities/post.model';
 import { CommunicationService } from 'app/communication/service/communication.service';
 import { CourseConversationsService } from 'app/communication/service/course-conversations.service';
-import { PostContextFilter, PostSortCriterion, SortDirection } from 'app/communication/communication.util';
+import { PostContextFilter } from 'app/communication/communication.util';
+import { PostSortCriterion } from 'app/openapi/model/post-sort-criterion';
+import { SortingOrder } from 'app/openapi/model/sorting-order';
 import { ConversationDTO } from 'app/communication/shared/entities/conversation/conversation.model';
 import { CourseSidebarService } from 'app/course/overview/services/course-sidebar.service';
 import { NgClass } from '@angular/common';
@@ -78,10 +80,10 @@ export class CourseWideSearchComponent implements OnInit, AfterViewInit, OnDestr
     readonly faCircleNotch = faCircleNotch;
     readonly faChevronLeft = faChevronLeft;
 
-    readonly SortDirection = SortDirection;
+    readonly SortingOrder = SortingOrder;
     readonly onNavigateToPost = output<Posting>();
     // The list shows the oldest message of a page at the top and starts at its end, so the newest page is requested first.
-    readonly sortingOrder = signal(SortDirection.DESCENDING);
+    readonly sortingOrder = signal<SortingOrder>(SortingOrder.Descending);
 
     private ngUnsubscribe = new Subject<void>();
     readonly isFetchingPosts = signal(true);
@@ -293,7 +295,7 @@ export class CourseWideSearchComponent implements OnInit, AfterViewInit, OnDestr
             searchText: searchConfig.searchTerm ? searchConfig.searchTerm.trim() : undefined,
             authorIds: searchConfig.selectedAuthors?.map((author) => author.id!),
             conversationIds: conversationIds,
-            postSortCriterion: PostSortCriterion.CREATION_DATE,
+            postSortCriterion: PostSortCriterion.CreationDate,
             filterToCourseWide: searchConfig.filterToCourseWide,
             filterToUnresolved: searchConfig.filterToUnresolved,
             filterToAnsweredOrReacted: searchConfig.filterToAnsweredOrReacted,
@@ -354,7 +356,7 @@ export class CourseWideSearchComponent implements OnInit, AfterViewInit, OnDestr
     }
 
     onChangeSortDir(): void {
-        this.sortingOrder.update((order) => (order === SortDirection.DESCENDING ? SortDirection.ASCENDING : SortDirection.DESCENDING));
+        this.sortingOrder.update((order) => (order === SortingOrder.Descending ? SortingOrder.Ascending : SortingOrder.Descending));
         this.onSelectContext();
     }
 
@@ -382,5 +384,5 @@ export class CourseWideSearchConfig {
     filterToUnresolved = false;
     filterToAnsweredOrReacted = false;
     filterToUnverifiedIris = false;
-    sortingOrder = SortDirection.DESCENDING;
+    sortingOrder: SortingOrder = SortingOrder.Descending;
 }

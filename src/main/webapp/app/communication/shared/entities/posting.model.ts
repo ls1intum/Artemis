@@ -1,8 +1,9 @@
 import { BaseEntity } from 'app/foundation/model/base-entity';
 import { User } from 'app/account/user/user.model';
 import dayjs from 'dayjs/esm';
+import { PostingType } from 'app/openapi/model/posting-type';
 import { Reaction } from 'app/communication/shared/entities/reaction.model';
-import { UserRole } from 'app/communication/communication.util';
+import { UserRole } from 'app/openapi/model/user-role';
 import { Conversation } from 'app/communication/shared/entities/conversation/conversation.model';
 
 // NOTE: this should be the same as on the server side to avoid issues.
@@ -15,12 +16,6 @@ export enum SavedPostStatus {
 export function toSavedPostStatus(value: string): SavedPostStatus | undefined {
     const upper = value.toUpperCase();
     return Object.values(SavedPostStatus).find((status) => status === upper);
-}
-
-// NOTE: this should be the same as on the server side to avoid issues.
-export enum PostingType {
-    POST = 'POST',
-    ANSWER = 'ANSWER',
 }
 
 export abstract class Posting implements BaseEntity {

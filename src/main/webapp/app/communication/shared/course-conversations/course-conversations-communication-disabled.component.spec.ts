@@ -12,7 +12,6 @@ import { MockProvider } from 'ng-mocks';
 import { TumAetUiDialogService } from '@tumaet/ui-angular/dialog';
 import { PostService } from 'app/communication/service/post.service';
 import { AnswerPostService } from 'app/communication/service/answer-post.service';
-import { ReactionService } from 'app/communication/service/reaction.service';
 import { AccountService } from 'app/core/auth/account.service';
 import { ConversationService } from 'app/communication/conversations/service/conversation.service';
 import { ConversationApi } from 'app/openapi/api/conversation-api';
@@ -72,7 +71,6 @@ describe('CourseConversationComponent with communication disabled', () => {
                 { provide: CommunicationService, useClass: MockCommunicationService },
                 MockProvider(PostService),
                 MockProvider(AnswerPostService),
-                MockProvider(ReactionService),
                 MockProvider(ConversationService),
                 MockProvider(ConversationApi),
                 MockProvider(ForwardedMessageService),

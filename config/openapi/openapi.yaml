@@ -2267,6 +2267,86 @@ paths:
         schema: {type: integer, format: int64}
       responses:
         '200': {description: OK}
+  /api/communication/courses/{courseId}/messages/{messageId}:
+    put:
+      tags: [conversation-message]
+      summary: Edit a message
+      operationId: ConversationMessage_updateMessage
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: messageId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/UpdatePosting'}
+        required: true
+      responses:
+        '200':
+          description: The updated message
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PostResponse'}
+        '400': {description: 'The IDs in the path and the body differ, the message
+            belongs to another course, the channel is archived, a mention does not
+            match a user, or communication is disabled in the course.'}
+        '403': {description: The caller neither wrote the message nor moderates the
+            channel.}
+        '404': {description: The message does not exist.}
+    delete:
+      tags: [conversation-message]
+      summary: Delete a message
+      description: Also deletes its answers and reactions.
+      operationId: ConversationMessage_deleteMessage
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: messageId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200': {description: The response has no body.}
+        '400': {description: 'The message belongs to another course, the channel is
+            archived, or communication is disabled in the course.'}
+        '403': {description: The caller neither wrote the message nor moderates the
+            channel.}
+        '404': {description: The message does not exist.}
+  /api/communication/courses/{courseId}/messages/{messageId}/display-priority:
+    put:
+      tags: [conversation-message]
+      summary: Pin or archive a message
+      operationId: ConversationMessage_updateDisplayPriority
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: messageId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: displayPriority
+        in: query
+        required: true
+        schema: {$ref: '#/components/schemas/DisplayPriority'}
+      responses:
+        '200':
+          description: The updated message
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PostResponse'}
+        '400': {description: 'The priority is unknown, the message belongs to another
+            course, or communication is disabled in the course.'}
+        '403': {description: The caller may not pin or archive messages in this conversation.}
+        '404': {description: The course or the message does not exist.}
   /api/communication/courses/{courseId}/group-chats/{groupChatId}:
     put:
       tags: [group-chat]
@@ -2450,6 +2530,58 @@ paths:
         '403': {description: 'The caller lacks the required rights, communication
             is disabled in the course, or the course does not exist.'}
         '404': {description: The channel does not exist.}
+  /api/communication/courses/{courseId}/answer-messages/{answerMessageId}:
+    put:
+      tags: [answer-message]
+      summary: Edit an answer or mark it as resolving
+      description: The author of the message and tutors may mark an answer as resolving.
+      operationId: AnswerMessage_updateAnswerMessage
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: answerMessageId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/UpdatePosting'}
+        required: true
+      responses:
+        '200':
+          description: The updated answer
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AnswerPostResponse'}
+        '400': {description: 'The IDs in the path and the body differ, the answer
+            belongs to another course, the text is too long, a mention does not match
+            a user, or communication is disabled in the course.'}
+        '403': {description: 'The caller may not change this answer, or the channel
+            is archived.'}
+        '404': {description: The answer does not exist.}
+    delete:
+      tags: [answer-message]
+      summary: Delete an answer
+      operationId: AnswerMessage_deleteAnswerMessage
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: answerMessageId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200': {description: The response has no body.}
+        '400': {description: 'The answer belongs to another course, or communication
+            is disabled in the course.'}
+        '403': {description: 'The caller may not delete this answer, or the channel
+            is archived.'}
+        '404': {description: The course or the answer does not exist.}
   /api/atlas/science:
     put:
       tags: [science]
@@ -5774,6 +5906,34 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ExamImportResult'}
+  /api/communication/courses/{courseId}/postings/reactions:
+    post:
+      tags: [reaction]
+      summary: React to a message or an answer
+      operationId: Reaction_createReaction
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Reaction'}
+        required: true
+      responses:
+        '201':
+          description: The created reaction
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Reaction'}
+        '400': {description: 'The request has an ID, no emoji or no posting ID, the
+            posting ID fits both a message and an answer in the course and postingType
+            is missing, the posting belongs to another course, or communication is
+            disabled in the course.'}
+        '403': {description: The caller may not access the conversation.}
+        '404': {description: The course or the posting does not exist.}
+        '409': {description: The caller already added this reaction.}
   /api/communication/courses/{courseId}/one-to-one-chats:
     post:
       tags: [one-to-one-chat]
@@ -5803,6 +5963,117 @@ paths:
             chats, or messaging is disabled in the course.'}
         '404': {description: 'The course does not exist, or the user ID does not belong
             to a member of the course.'}
+  /api/communication/courses/{courseId}/messages:
+    get:
+      tags: [conversation-message]
+      summary: List messages of one or more conversations
+      description: Loading one conversation without a search text also marks it as
+        read for the caller.
+      operationId: ConversationMessage_getMessages
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: conversationIds
+        in: query
+        description: IDs of the conversations, separated by commas
+        required: true
+        explode: false
+        schema:
+          type: array
+          items: {type: integer, format: int64}
+      - name: authorIds
+        in: query
+        description: IDs of the authors, separated by commas
+        required: false
+        explode: false
+        schema:
+          type: array
+          items: {type: integer, format: int64}
+      - name: searchText
+        in: query
+        required: false
+        schema: {type: string}
+      - name: filterToCourseWide
+        in: query
+        required: false
+        schema: {type: boolean}
+      - name: filterToUnresolved
+        in: query
+        required: false
+        schema: {type: boolean}
+      - name: filterToAnsweredOrReacted
+        in: query
+        required: false
+        schema: {type: boolean}
+      - name: postSortCriterion
+        in: query
+        required: false
+        schema: {$ref: '#/components/schemas/PostSortCriterion'}
+      - name: sortingOrder
+        in: query
+        required: false
+        schema: {$ref: '#/components/schemas/SortingOrder'}
+      - name: pinnedOnly
+        in: query
+        required: false
+        schema: {type: boolean}
+      - name: filterToUnverifiedIris
+        in: query
+        required: false
+        schema: {type: boolean}
+      - name: page
+        in: query
+        description: Zero-based page index (0..N)
+        schema: {type: integer, default: 0, minimum: 0}
+      - name: size
+        in: query
+        description: The size of the page to be returned
+        schema: {type: integer, default: 20, minimum: 1}
+      responses:
+        '200':
+          description: One page of messages with their answers and reactions
+          headers:
+            X-Total-Count:
+              description: The total number of elements over all pages
+              style: simple
+              schema: {type: integer, format: int64}
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/PostResponse'}
+        '400': {description: 'The request names no conversation, or a filter has an
+            unknown value.'}
+        '403': {description: 'The caller may not read one of the conversations, or
+            is not a tutor and filters for unverified Iris answers.'}
+        '404': {description: The course does not exist.}
+    post:
+      tags: [conversation-message]
+      summary: Write a message
+      operationId: ConversationMessage_createMessage
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CreatePost'}
+        required: true
+      responses:
+        '201':
+          description: The created message
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PostResponse'}
+        '400': {description: 'The request names no conversation, the conversation
+            belongs to another course, a mention does not match a user, or communication
+            is disabled in the course.'}
+        '403': {description: The caller may not write in the conversation.}
+        '404': {description: The conversation does not exist.}
   /api/communication/courses/{courseId}/group-chats:
     post:
       tags: [group-chat]
@@ -6326,6 +6597,64 @@ paths:
         '403': {description: 'The caller is not a member of the course, or communication
             is disabled in the course.'}
         '404': {description: The course does not exist.}
+  /api/communication/courses/{courseId}/answer-messages:
+    post:
+      tags: [answer-message]
+      summary: Answer a message
+      operationId: AnswerMessage_createAnswerMessage
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CreateAnswerPost'}
+        required: true
+      responses:
+        '201':
+          description: The created answer
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AnswerPostResponse'}
+        '400': {description: 'The message belongs to another course, the text is too
+            long, a mention does not match a user, or communication is disabled in
+            the course.'}
+        '403': {description: 'The caller may not access the conversation, or the channel
+            is archived.'}
+        '404': {description: The message does not exist.}
+  /api/communication/courses/{courseId}/announcements:
+    post:
+      tags: [conversation-message]
+      summary: Post an announcement to a course
+      description: Posts a message to the course's announcement channel (the default
+        one unless channelId is given). Students are notified immediately and the
+        post is visible at once, so confirm the text with the instructor before calling
+        this. Requires at least the instructor role in the course.
+      operationId: ConversationMessage_createAnnouncement
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CreateAnnouncement'}
+        required: true
+      responses:
+        '201':
+          description: The announcement was posted.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PostResponse'}
+        '400': {description: 'The text is blank, the headline is too long, a mention
+            does not match a user, the channel is not an announcement channel of the
+            course, the course has no default announcement channel, or communication
+            is disabled in the course.'}
+        '403': {description: 'The caller is not an instructor of the course, the announcement
+            channel is archived, or the token lacks the scope for this operation.'}
   /api/calendar/subscription-token/rotate:
     post:
       tags: [calendar]
@@ -7511,6 +7840,38 @@ paths:
         '200': {description: The response has no body.}
         '403': {description: 'The caller is not a member of the course, communication
             is disabled in the course, or the course does not exist.'}
+  /api/communication/courses/{courseId}/answer-messages/{answerMessageId}/verify:
+    patch:
+      tags: [answer-message]
+      summary: Approve an answer of Iris
+      description: Makes the answer visible to students. If the body has a text, it
+        replaces the text of the answer.
+      operationId: AnswerMessage_verifyAnswerMessage
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: answerMessageId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/VerifyAnswerMessage'}
+      responses:
+        '200':
+          description: The approved answer
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AnswerMessage'}
+        '400': {description: 'The answer belongs to another course, is not from Iris
+            or is already approved, the text is too long, a mention does not match
+            a user, or communication is disabled in the course.'}
+        '403': {description: The caller is not a tutor of the course or may not access
+            the conversation.}
+        '404': {description: The course or the answer does not exist.}
   /api/atlas/learning-paths/{learningPathId}/start:
     patch:
       tags: [learning-path]
@@ -11722,6 +12083,38 @@ paths:
               schema: {type: boolean}
         '403': {description: 'The caller is not a member of the course, communication
             is disabled in the course, or the course does not exist.'}
+  /api/communication/courses/{courseId}/messages-source-posts:
+    get:
+      tags: [conversation-message]
+      summary: Get the original messages of forwarded messages
+      description: If the caller sees a message only because someone forwarded it,
+        the response leaves out its conversation, answers and reactions.
+      operationId: ConversationMessage_getSourcePostsByIds
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: postIds
+        in: query
+        description: IDs of the messages, separated by commas
+        required: true
+        explode: false
+        schema:
+          type: array
+          items: {type: integer, format: int64}
+      responses:
+        '200':
+          description: The messages that exist
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/PostResponse'}
+        '400': {description: 'An ID is missing or not positive, or a message belongs
+            to another course.'}
+        '403': {description: The caller may not read one of the messages.}
+        '404': {description: None of the messages exists.}
   /api/communication/courses/{courseId}/lectures/{lectureId}/channel:
     get:
       tags: [channel]
@@ -12200,6 +12593,39 @@ paths:
                 items: {$ref: '#/components/schemas/Channel'}
         '403': {description: 'The caller lacks the required role in the course, communication
             is disabled in the course, or the course does not exist.'}
+  /api/communication/courses/{courseId}/answer-messages-source-posts:
+    get:
+      tags: [answer-message]
+      summary: Get the original answers of forwarded messages
+      description: If the caller sees an answer only because someone forwarded it,
+        the response leaves out its message and reactions.
+      operationId: AnswerMessage_getSourceAnswerPostsByIds
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: answerPostIds
+        in: query
+        description: IDs of the answers, separated by commas
+        required: true
+        explode: false
+        schema:
+          type: array
+          items: {type: integer, format: int64}
+      responses:
+        '200':
+          description: The answers that exist
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/AnswerPostResponse'}
+        '400': {description: 'An ID is missing or not positive, or an answer belongs
+            to another course.'}
+        '403': {description: The caller may not read one of the answers.}
+        '404': {description: 'None of the answers exists, or Iris wrote them and no
+            tutor has approved them yet.'}
   /api/calendar/subscription-token:
     get:
       tags: [calendar]
@@ -14415,6 +14841,27 @@ paths:
         schema: {type: integer, format: int64}
       responses:
         '200': {description: OK}
+  /api/communication/courses/{courseId}/postings/reactions/{reactionId}:
+    delete:
+      tags: [reaction]
+      summary: Remove a reaction
+      operationId: Reaction_deleteReaction
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: reactionId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200': {description: The response has no body.}
+        '400': {description: 'The reaction belongs to another course, or communication
+            is disabled in the course.'}
+        '403': {description: The caller did not add the reaction or may not access
+            the conversation.}
+        '404': {description: The course or the reaction does not exist.}
   /api/atlas/science/courses/{courseId}/data:
     delete:
       tags: [science]
@@ -17340,6 +17787,112 @@ components:
       properties:
         attended: {type: boolean}
       required: [attended]
+    UpdatePosting:
+      type: object
+      properties:
+        id: {type: integer, format: int64, description: Same ID as in the path}
+        content: {type: string, maxLength: 5000, minLength: 0}
+        title: {type: string, maxLength: 200}
+        resolvesPost: {type: boolean, description: Applies to answers only. Missing
+            means false.}
+      required: [id]
+    AnswerParentPostRef:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        conversation: {$ref: '#/components/schemas/ConversationRef'}
+      required: [id]
+    AnswerPostResponse:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        author: {$ref: '#/components/schemas/UserSummary'}
+        authorRole: {$ref: '#/components/schemas/UserRole'}
+        creationDate: {type: string, format: date-time}
+        updatedDate: {type: string, format: date-time}
+        content: {type: string}
+        resolvesPost: {type: boolean}
+        isSaved: {type: boolean}
+        hasForwardedMessages: {type: boolean}
+        post: {$ref: '#/components/schemas/AnswerParentPostRef'}
+        reactions:
+          type: array
+          items: {$ref: '#/components/schemas/ReactionResponse'}
+          uniqueItems: true
+        verified: {type: boolean}
+      required: [hasForwardedMessages, id, isSaved, resolvesPost, verified]
+    ConversationRef:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        type:
+          type: string
+          enum: [channel, groupChat, oneToOneChat]
+        name: {type: string}
+        isPublic: {type: boolean}
+        isAnnouncementChannel: {type: boolean}
+        isArchived: {type: boolean}
+        isCourseWide: {type: boolean}
+        lastMessageDate: {type: string, format: date-time}
+      required: [id, type]
+    DisplayPriority:
+      type: string
+      enum: [PINNED, ARCHIVED, NONE]
+    PlagiarismCaseRef:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+      required: [id]
+    PostResponse:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        author: {$ref: '#/components/schemas/UserSummary'}
+        authorRole: {$ref: '#/components/schemas/UserRole'}
+        creationDate: {type: string, format: date-time}
+        updatedDate: {type: string, format: date-time}
+        content: {type: string}
+        title: {type: string}
+        visibleForStudents: {type: boolean}
+        displayPriority: {$ref: '#/components/schemas/DisplayPriority'}
+        conversation: {$ref: '#/components/schemas/ConversationRef'}
+        plagiarismCase: {$ref: '#/components/schemas/PlagiarismCaseRef'}
+        resolved: {type: boolean}
+        isSaved: {type: boolean}
+        hasForwardedMessages: {type: boolean}
+        reactions:
+          type: array
+          items: {$ref: '#/components/schemas/ReactionResponse'}
+          uniqueItems: true
+        answers:
+          type: array
+          items: {$ref: '#/components/schemas/AnswerPostResponse'}
+      required: [hasForwardedMessages, id, isSaved, resolved]
+    ReactionResponse:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        user: {$ref: '#/components/schemas/UserNameRef'}
+        emojiId: {type: string}
+        creationDate: {type: string, format: date-time}
+      required: [emojiId, id]
+    UserNameRef:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        name: {type: string}
+      required: [id]
+    UserRole:
+      type: string
+      enum: [INSTRUCTOR, TUTOR, USER]
+    UserSummary:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        name: {type: string}
+        imageUrl: {type: string}
+        bot: {type: boolean}
+      required: [bot, id]
     ConversationUser:
       type: object
       properties:
@@ -19943,6 +20496,31 @@ components:
         incompleteExercises:
           type: array
           items: {type: string}
+    Author:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        name: {type: string}
+        imageUrl: {type: string}
+        bot: {type: boolean}
+      required: [bot, id]
+    PostingType:
+      type: string
+      enum: [POST, ANSWER]
+    Reaction:
+      type: object
+      properties:
+        id: {type: integer, format: int64, description: Set only in responses. The
+            server refuses a new reaction with an ID.}
+        user: {$ref: '#/components/schemas/Author'}
+        creationDate: {type: string, format: date-time}
+        emojiId: {type: string, minLength: 1}
+        relatedPostId: {type: integer, format: int64, description: ID of the message
+            or answer, exclusiveMinimum: 0}
+        postingType: {$ref: '#/components/schemas/PostingType', description: Whether
+            relatedPostId belongs to a message or an answer. Required if a message
+            and an answer in the course both have this ID. Always set in responses.}
+      required: [emojiId, relatedPostId]
     OneToOneChatCreation:
       type: object
       properties:
@@ -19978,6 +20556,19 @@ components:
           items: {$ref: '#/components/schemas/ConversationUser'}
           uniqueItems: true
       required: [type]
+    CreatePostConversation:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+      required: [id]
+    CreatePost:
+      type: object
+      properties:
+        content: {type: string, maxLength: 5000}
+        title: {type: string, maxLength: 200}
+        hasForwardedMessages: {type: boolean}
+        conversation: {$ref: '#/components/schemas/CreatePostConversation'}
+      required: [conversation]
     GroupChatCreation:
       type: object
       properties:
@@ -20022,6 +20613,27 @@ components:
           items: {type: string}
         testCaseName: {type: string}
       required: [channel]
+    CreateAnswerPost:
+      type: object
+      properties:
+        content: {type: string, maxLength: 5000, minLength: 0}
+        post: {$ref: '#/components/schemas/ParentPost'}
+      required: [post]
+    ParentPost:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+      required: [id]
+    CreateAnnouncement:
+      type: object
+      properties:
+        content: {type: string, description: 'The text of the announcement, in Markdown.',
+          minLength: 1}
+        title: {type: string, description: An optional headline., maxLength: 200,
+          minLength: 0}
+        channelId: {type: integer, format: int64, description: The announcement channel
+            to post to. The course's default announcement channel if omitted.}
+      required: [content]
     AppliedAction:
       type: object
       properties:
@@ -20512,6 +21124,37 @@ components:
       properties:
         id: {type: integer, format: int64}
         participation: {$ref: '#/components/schemas/ParticipationWithExercise'}
+    VerifyAnswerMessage:
+      type: object
+      properties:
+        content: {type: string, maxLength: 5000, minLength: 0}
+    AnswerMessage:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        author: {$ref: '#/components/schemas/Author'}
+        creationDate: {type: string, format: date-time}
+        updatedDate: {type: string, format: date-time}
+        content: {type: string}
+        isSaved: {type: boolean}
+        reactions:
+          type: array
+          items: {$ref: '#/components/schemas/Reaction'}
+        resolvesPost: {type: boolean}
+        confidenceScore: {type: number, format: double}
+        verified: {type: boolean}
+        verifiedBy: {$ref: '#/components/schemas/VerifiedBy'}
+        verifiedAt: {type: string, format: date-time}
+        post: {$ref: '#/components/schemas/ParentPost'}
+      required: [id, isSaved, verified]
+    VerifiedBy:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        login: {type: string}
+        firstName: {type: string}
+        lastName: {type: string}
+      required: [id]
     UpdateCourseCompetencyRelation:
       type: object
       properties:
@@ -23768,6 +24411,9 @@ components:
         visibleDate: {type: string, format: date-time}
         startDate: {type: string, format: date-time}
         endDate: {type: string, format: date-time}
+    PostSortCriterion:
+      type: string
+      enum: [CREATION_DATE]
     FaqImportCandidate:
       type: object
       properties:

@@ -1,5 +1,6 @@
 import { PlagiarismCaseDTO } from 'app/plagiarism/shared/entities/PlagiarismCase';
-import { DisplayPriority, UserRole } from 'app/communication/communication.util';
+import { DisplayPriority } from 'app/openapi/model/display-priority';
+import { UserRole } from 'app/openapi/model/user-role';
 import { Post } from 'app/communication/shared/entities/post.model';
 import dayjs from 'dayjs/esm';
 import { User } from 'app/account/user/user.model';

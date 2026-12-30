@@ -16,6 +16,8 @@ api/admin-standardized-competency-api.ts
 api/admin-standardized-competency-resources.ts
 api/admin-system-notification-api.ts
 api/admin-system-notification-resources.ts
+api/answer-message-api.ts
+api/answer-message-resources.ts
 api/apollon-conversion-api.ts
 api/apollon-diagram-api.ts
 api/apollon-diagram-resources.ts
@@ -45,6 +47,8 @@ api/complaint-response-api.ts
 api/conversation-api.ts
 api/conversation-mention-api.ts
 api/conversation-mention-resources.ts
+api/conversation-message-api.ts
+api/conversation-message-resources.ts
 api/conversation-resources.ts
 api/course-competency-api.ts
 api/course-competency-resources.ts
@@ -187,6 +191,7 @@ api/quiz-training-api.ts
 api/quiz-training-resources.ts
 api/rating-api.ts
 api/rating-resources.ts
+api/reaction-api.ts
 api/request-options.ts
 api/result-api.ts
 api/result-resources.ts
@@ -234,11 +239,14 @@ model/active-generation.ts
 model/added-to-channel-course-notification.ts
 model/added-to-channel-payload.ts
 model/answer-counter.ts
+model/answer-message.ts
 model/answer-option-create.ts
 model/answer-option-from-editor.ts
 model/answer-option-re-evaluate.ts
 model/answer-option-with-solution.ts
 model/answer-option-without-solution.ts
+model/answer-parent-post-ref.ts
+model/answer-post-response.ts
 model/apollon-diagram-update.ts
 model/apollon-diagram.ts
 model/apollon-model.ts
@@ -268,6 +276,7 @@ model/attachment-video-unit-lecture-reference.ts
 model/attachment-video-unit.ts
 model/attachment.ts
 model/attendance-checker-app-exam-information.ts
+model/author.ts
 model/authoring-run-page.ts
 model/authoring-run.ts
 model/bloom-radar.ts
@@ -337,6 +346,7 @@ model/consistency-check-response.ts
 model/consistency-issue-category.ts
 model/consistency-issue.ts
 model/conversation-member-search-filters.ts
+model/conversation-ref.ts
 model/conversation-user.ts
 model/conversation.ts
 model/costs.ts
@@ -379,10 +389,14 @@ model/course-score-row.ts
 model/course-score-summary.ts
 model/course-with-id.ts
 model/course.ts
+model/create-announcement.ts
+model/create-answer-post.ts
 model/create-exercise-variant-group.ts
 model/create-faq.ts
 model/create-or-update-tutorial-group-request.ts
 model/create-or-update-tutorial-group-session-request.ts
+model/create-post-conversation.ts
+model/create-post.ts
 model/create-test-run.ts
 model/deep-linking-target.ts
 model/deep-linking-type.ts
@@ -393,6 +407,7 @@ model/difficulty-assessment.ts
 model/difficulty-delta.ts
 model/difficulty-level.ts
 model/direction.ts
+model/display-priority.ts
 model/domain-object.ts
 model/drag-and-drop-mapping-create.ts
 model/drag-and-drop-mapping-from-editor.ts
@@ -798,6 +813,7 @@ model/online-resource.ts
 model/online-unit.ts
 model/orchestrator-defaults.ts
 model/own-student-exam.ts
+model/parent-post.ts
 model/participant.ts
 model/participation-exercise.ts
 model/participation-for-export.ts
@@ -813,6 +829,7 @@ model/plagiarism-case-exercise.ts
 model/plagiarism-case-info.ts
 model/plagiarism-case-overview.ts
 model/plagiarism-case-post-summary.ts
+model/plagiarism-case-ref.ts
 model/plagiarism-case-score.ts
 model/plagiarism-case-user.ts
 model/plagiarism-case-verdict-course-notification.ts
@@ -835,6 +852,9 @@ model/plagiarism-verdict.ts
 model/point-counter.ts
 model/policy-file-problem.ts
 model/policy-read-only-reason.ts
+model/post-response.ts
+model/post-sort-criterion.ts
+model/posting-type.ts
 model/practice-answer-option.ts
 model/practice-question-review.ts
 model/practice-question.ts
@@ -961,6 +981,8 @@ model/quiz-submission-for-result.ts
 model/quiz-submission-from-live-client.ts
 model/quiz-submission-from-student.ts
 model/rating-list-item.ts
+model/reaction-response.ts
+model/reaction.ts
 model/registered-to-tutorial-group-course-notification.ts
 model/registered-to-tutorial-group-payload.ts
 model/relation-graph-preview.ts
@@ -1187,6 +1209,7 @@ model/update-faq.ts
 model/update-file-upload-exercise.ts
 model/update-global-notification-setting.ts
 model/update-modeling-exercise.ts
+model/update-posting.ts
 model/update-quiz-exercise.ts
 model/update-text-exercise.ts
 model/user-course-notification-seen-request.ts
@@ -1196,8 +1219,11 @@ model/user-course-notification-status-update-request.ts
 model/user-for-detail.ts
 model/user-for-registration.ts
 model/user-name-and-login.ts
+model/user-name-ref.ts
 model/user-name.ts
 model/user-public-info.ts
+model/user-role.ts
+model/user-summary.ts
 model/user-with-id-and-login.ts
 model/variant-generation-request.ts
 model/variant-job-detail.ts
@@ -1206,6 +1232,8 @@ model/variant-job-start.ts
 model/variant-job.ts
 model/variant-narrative-style.ts
 model/variant-placement.ts
+model/verified-by.ts
+model/verify-answer-message.ts
 model/video-source-type.ts
 model/visibility.ts
 model/worker-execution.ts

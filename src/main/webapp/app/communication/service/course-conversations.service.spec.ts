@@ -32,7 +32,6 @@ import { Channel } from 'app/openapi/model/channel';
 import { CommunicationCrudAction } from 'app/communication/communication.util';
 import dayjs from 'dayjs/esm';
 import { PostBroadcastDTO } from 'app/communication/shared/entities/post-broadcast-dto.model';
-import { Post } from 'app/communication/shared/entities/post.model';
 
 describe('CourseConversationsService', () => {
     let courseConversationsService: CourseConversationsService;
@@ -1993,13 +1992,9 @@ describe('CourseConversationsService', () => {
 
     it('should handle new message', () => {
         vi.useFakeTimers();
-        const postDTO: PostBroadcastDTO = {
-            post: { author: { id: 456 }, content: 'Content', conversation: { id: 1 } } as Post,
-            action: CommunicationCrudAction.CREATE,
-        };
         courseConversationsService.setUpConversationService(course).subscribe();
         vi.spyOn(conversationService, 'getConversationsOfUser').mockReturnValue(of([{ ...groupChat, unreadMessagesCount: 1 }]));
-        courseConversationsService.handleNewMessage(postDTO.post.conversation?.id);
+        courseConversationsService.handleNewMessage(1);
         vi.advanceTimersByTime(1000);
         expect(courseConversationsService['conversationsOfUser'][0].unreadMessagesCount).toBe(1);
     });

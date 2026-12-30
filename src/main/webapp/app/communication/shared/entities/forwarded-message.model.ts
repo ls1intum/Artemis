@@ -1,7 +1,7 @@
 import { BaseEntity } from 'app/foundation/model/base-entity';
 import { Post } from 'app/communication/shared/entities/post.model';
 import { AnswerPost } from 'app/communication/shared/entities/answer-post.model';
-import { PostingType } from 'app/communication/shared/entities/posting.model';
+import { PostingType } from 'app/openapi/model/posting-type';
 
 export interface ForwardedMessageDTO {
     id?: number;

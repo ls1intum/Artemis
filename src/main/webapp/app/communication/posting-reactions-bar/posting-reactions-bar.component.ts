@@ -27,7 +27,7 @@ import { CdkConnectedOverlay, CdkOverlayOrigin } from '@angular/cdk/overlay';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { AsyncPipe, KeyValuePipe, NgClass } from '@angular/common';
 import { AccountService } from 'app/core/auth/account.service';
-import { DisplayPriority } from '../communication.util';
+import { DisplayPriority } from 'app/openapi/model/display-priority';
 import { Post } from 'app/communication/shared/entities/post.model';
 import { Conversation, ConversationDTO, ConversationType } from 'app/communication/shared/entities/conversation/conversation.model';
 import { ChannelDTO, getAsChannelDTO, isChannelDTO } from 'app/communication/shared/entities/conversation/channel.model';
@@ -306,10 +306,10 @@ export class PostingReactionsBarComponent<T extends Posting> implements OnInit {
      *
      */
     getPinTooltip(): string {
-        if (this.canPin() && this.displayPriority() === DisplayPriority.PINNED) {
+        if (this.canPin() && this.displayPriority() === DisplayPriority.Pinned) {
             return 'artemisApp.communication.removePinPostTooltip';
         }
-        if (this.canPin() && this.displayPriority() !== DisplayPriority.PINNED) {
+        if (this.canPin() && this.displayPriority() !== DisplayPriority.Pinned) {
             return 'artemisApp.communication.pinPostTooltip';
         }
         return 'artemisApp.communication.pinnedPostTooltip';
@@ -511,10 +511,10 @@ export class PostingReactionsBarComponent<T extends Posting> implements OnInit {
      */
     togglePin() {
         if (this.canPin()) {
-            if (this.displayPriority() === DisplayPriority.PINNED) {
-                this.displayPriority.set(DisplayPriority.NONE);
+            if (this.displayPriority() === DisplayPriority.Pinned) {
+                this.displayPriority.set(DisplayPriority.None);
             } else {
-                this.displayPriority.set(DisplayPriority.PINNED);
+                this.displayPriority.set(DisplayPriority.Pinned);
             }
             (this.posting() as Post).displayPriority = this.displayPriority();
             this.communicationService.updatePostDisplayPriority((this.posting() as Posting).id!, this.displayPriority()).subscribe();

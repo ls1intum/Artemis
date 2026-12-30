@@ -41,7 +41,8 @@ import { SavedPostsComponent } from 'app/communication/course-conversations-comp
 import { FaqService } from 'app/communication/faq/faq.service';
 import { LinkPreviewService } from 'app/communication/link-preview/services/link-preview.service';
 import { LinkifyService } from 'app/communication/link-preview/services/linkify.service';
-import { PageType, SortDirection } from 'app/communication/communication.util';
+import { PageType } from 'app/communication/communication.util';
+import { SortingOrder } from 'app/openapi/model/sorting-order';
 import { CourseConversationsService } from 'app/communication/service/course-conversations.service';
 import { CommunicationService } from 'app/communication/service/communication.service';
 import { ConversationApi } from 'app/openapi/api/conversation-api';
@@ -53,7 +54,8 @@ import { ConversationDTO } from 'app/communication/shared/entities/conversation/
 import { isOneToOneChatDTO } from 'app/communication/shared/entities/conversation/one-to-one-chat.model';
 import { FaqState } from 'app/openapi/model/faq-state';
 import { Post } from 'app/communication/shared/entities/post.model';
-import { Posting, PostingType, SavedPostStatus, toSavedPostStatus } from 'app/communication/shared/entities/posting.model';
+import { Posting, SavedPostStatus, toSavedPostStatus } from 'app/communication/shared/entities/posting.model';
+import { PostingType } from 'app/openapi/model/posting-type';
 import { CourseOverviewService } from 'app/course/overview/services/course-overview.service';
 import { CourseSidebarService } from 'app/course/overview/services/course-sidebar.service';
 import { Course, CourseInformationSharingConfiguration, isCommunicationEnabled, isMessagingEnabled } from 'app/course/shared/entities/course.model';
@@ -475,7 +477,7 @@ export class CourseConversationsComponent implements OnInit, OnDestroy, SidebarV
         }
 
         this.focusPostId.set(post.referencePostId);
-        this.openThreadOnFocus.set((post.postingType as PostingType) === PostingType.ANSWER);
+        this.openThreadOnFocus.set(post.postingType === PostingType.Answer);
         this.courseConversationsService.setActiveConversation(post.conversation.id);
     }
 
@@ -584,7 +586,7 @@ export class CourseConversationsComponent implements OnInit, OnDestroy, SidebarV
         this.courseWideSearchConfig.filterToCourseWide = false;
         this.courseWideSearchConfig.filterToUnresolved = false;
         this.courseWideSearchConfig.filterToAnsweredOrReacted = false;
-        this.courseWideSearchConfig.sortingOrder = SortDirection.DESCENDING;
+        this.courseWideSearchConfig.sortingOrder = SortingOrder.Descending;
         this.courseWideSearchConfig.selectedAuthors = [];
         this.courseWideSearchConfig.selectedConversations = [];
         this.commitCourseWideSearchConfig();

@@ -15,7 +15,8 @@ import { BehaviorSubject, Observable, ReplaySubject } from 'rxjs';
 import { MessageInlineInputComponent } from 'app/communication/message/message-inline-input/message-inline-input.component';
 import { PostCreateEditModalComponent } from 'app/communication/posting-create-edit-modal/post-create-edit-modal/post-create-edit-modal.component';
 import { MockComponent, MockDirective, MockPipe, MockProvider } from 'ng-mocks';
-import { PostSortCriterion, SortDirection } from 'app/communication/communication.util';
+import { PostSortCriterion } from 'app/openapi/model/post-sort-criterion';
+import { SortingOrder } from 'app/openapi/model/sorting-order';
 import {
     communicationExamChannelDTO,
     communicationExerciseChannelDTO,
@@ -62,7 +63,7 @@ describe('CourseWideSearchComponent', () => {
     courseWideSearchConfig.filterToUnresolved = false;
     courseWideSearchConfig.filterToCourseWide = false;
     courseWideSearchConfig.filterToAnsweredOrReacted = false;
-    courseWideSearchConfig.sortingOrder = SortDirection.DESCENDING;
+    courseWideSearchConfig.sortingOrder = SortingOrder.Descending;
     courseWideSearchConfig.selectedConversations = [];
     courseWideSearchConfig.selectedAuthors = [];
 
@@ -488,8 +489,8 @@ describe('CourseWideSearchComponent', () => {
             page: 0,
             pageSize: 50,
             pagingEnabled: true,
-            postSortCriterion: PostSortCriterion.CREATION_DATE,
-            sortingOrder: SortDirection.DESCENDING,
+            postSortCriterion: PostSortCriterion.CreationDate,
+            sortingOrder: SortingOrder.Descending,
         });
     });
 
@@ -511,8 +512,8 @@ describe('CourseWideSearchComponent', () => {
             page: 0,
             pageSize: 50,
             pagingEnabled: true,
-            postSortCriterion: PostSortCriterion.CREATION_DATE,
-            sortingOrder: SortDirection.DESCENDING,
+            postSortCriterion: PostSortCriterion.CreationDate,
+            sortingOrder: SortingOrder.Descending,
         });
     });
 
@@ -673,20 +674,20 @@ describe('CourseWideSearchComponent', () => {
     });
 
     it('should initialize sorting direction correctly', () => {
-        expect(component.courseWideSearchConfig()?.sortingOrder).toBe(SortDirection.DESCENDING);
+        expect(component.courseWideSearchConfig()?.sortingOrder).toBe(SortingOrder.Descending);
     });
 
     it('should show the newest messages first by default', () => {
         // The list is displayed oldest to newest and starts at its end, so the page it shows must be the newest one.
-        expect(new CourseWideSearchConfig().sortingOrder).toBe(SortDirection.DESCENDING);
-        expect(component.sortingOrder()).toBe(SortDirection.DESCENDING);
+        expect(new CourseWideSearchConfig().sortingOrder).toBe(SortingOrder.Descending);
+        expect(component.sortingOrder()).toBe(SortingOrder.Descending);
     });
 
     it('should change sorting direction after clicking the order direction button', () => {
         fixture.changeDetectorRef.detectChanges();
         const selectedDirectionOption = getElement(fixture.debugElement, '.clickable');
         selectedDirectionOption.dispatchEvent(new Event('click'));
-        expect(component.courseWideSearchConfig()?.sortingOrder).toBe(SortDirection.ASCENDING);
+        expect(component.courseWideSearchConfig()?.sortingOrder).toBe(SortingOrder.Ascending);
     });
 
     it('should change sorting direction once when a held Space key is released', () => {
