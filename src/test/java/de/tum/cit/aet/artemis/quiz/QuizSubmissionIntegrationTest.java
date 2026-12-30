@@ -1001,7 +1001,7 @@ class QuizSubmissionIntegrationTest extends AbstractSpringIntegrationIndependent
         participationUtilService.addSubmission(quizExercise, quizSubmission, TEST_PREFIX + "student4");
         participationUtilService.addResultToSubmission(quizSubmission, AssessmentType.AUTOMATIC, null, quizExercise.getScoreForSubmission(quizSubmission), true);
 
-        QuizExerciseReEvaluateDTO dto = QuizExerciseReEvaluateDTO.of(quizExercise);
+        QuizExerciseReEvaluateDTO dto = QuizExerciseFactory.generateReEvaluationWithSameScoring(quizExercise);
         quizExerciseService.reEvaluate(dto, quizExercise, List.of());
         assertThat(quizSubmissionTestRepository.findByQuizExerciseId(quizExercise.getId())).isPresent();
 
@@ -1044,7 +1044,7 @@ class QuizSubmissionIntegrationTest extends AbstractSpringIntegrationIndependent
         participationUtilService.addSubmission(quizExercise, quizSubmission, TEST_PREFIX + "student3");
         participationUtilService.addResultToSubmission(quizSubmission, AssessmentType.AUTOMATIC, null, quizExercise.getScoreForSubmission(quizSubmission), true);
 
-        QuizExerciseReEvaluateDTO dto = QuizExerciseReEvaluateDTO.of(quizExercise);
+        QuizExerciseReEvaluateDTO dto = QuizExerciseFactory.generateReEvaluationWithSameScoring(quizExercise);
         quizExerciseService.reEvaluate(dto, quizExercise, List.of());
         assertThat(submissionRepository.countByExerciseIdSubmitted(quizExercise.getId())).isEqualTo(1);
 
@@ -1115,7 +1115,7 @@ class QuizSubmissionIntegrationTest extends AbstractSpringIntegrationIndependent
         // re-evaluation recomputes scoreInPoints from selectedOptions via ScoringStrategyMultipleChoiceAllOrNothing.
         // If any correct option is missing from the loaded set the score collapses to zero, so asserting that all fully-correct
         // MC answers receive the full score exercises the evaluation read path.
-        QuizExerciseReEvaluateDTO dto = QuizExerciseReEvaluateDTO.of(quizExercise);
+        QuizExerciseReEvaluateDTO dto = QuizExerciseFactory.generateReEvaluationWithSameScoring(quizExercise);
         quizExerciseService.reEvaluate(dto, quizExercise, List.of());
         List<Result> results = resultRepository.findByExerciseIdOrderByCompletionDateAsc(quizExercise.getId());
         assertThat(results).hasSize(1);
@@ -1162,7 +1162,7 @@ class QuizSubmissionIntegrationTest extends AbstractSpringIntegrationIndependent
         assertThat(answeredQuestionIds(quizSubmission.getId())).as("the submission answers the question that is removed").contains(removedQuestionId);
         QuizExerciseReEvaluateDTO allQuestions = QuizExerciseReEvaluateDTO.of(originalQuizExercise);
         QuizExerciseReEvaluateDTO withoutFirstQuestion = new QuizExerciseReEvaluateDTO(allQuestions.title(), allQuestions.includedInOverallScore(),
-                allQuestions.randomizeQuestionOrder(), allQuestions.quizQuestions().subList(1, allQuestions.quizQuestions().size()));
+                allQuestions.randomizeQuestionOrder(), allQuestions.quizQuestions().subList(1, allQuestions.quizQuestions().size()), allQuestions.categories());
 
         quizExerciseService.reEvaluate(withoutFirstQuestion, originalQuizExercise, List.of());
 

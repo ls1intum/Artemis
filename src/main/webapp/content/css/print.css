@@ -80,8 +80,7 @@
     }
 
     /* Hide footer */
-    .footer,
-    .edit-quiz-footer {
+    .footer {
         display: none;
     }
 

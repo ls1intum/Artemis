@@ -13240,14 +13240,18 @@ components:
     QuizExerciseReEvaluate:
       type: object
       properties:
-        title: {type: string, minLength: 1}
+        title: {type: string, pattern: '[\s\S]*\S[\s\S]*'}
         includedInOverallScore: {$ref: '#/components/schemas/IncludedInOverallScore'}
         randomizeQuestionOrder: {type: boolean}
         quizQuestions:
           type: array
           items: {$ref: '#/components/schemas/QuizQuestionReEvaluate'}
+          maxItems: 2147483647
           minItems: 1
-      required: [includedInOverallScore, quizQuestions, randomizeQuestionOrder, title]
+        categories:
+          type: array
+          items: {type: string, maxLength: 255, minLength: 0}
+          uniqueItems: true
     QuizQuestionReEvaluate:
       discriminator:
         propertyName: type
