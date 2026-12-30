@@ -3050,6 +3050,18 @@ class QuizExerciseIntegrationTest extends AbstractQuizExerciseIntegrationTest {
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testReEvaluateIndividualQuiz_omitsStudentBatches() throws Exception {
+        QuizExercise quiz = quizExerciseUtilService.createAndSaveEnrolledQuiz(TEST_PREFIX, ZonedDateTime.now().minusHours(5), ZonedDateTime.now().minusHours(2),
+                QuizMode.INDIVIDUAL);
+        QuizBatch batch = new QuizBatch();
+        batch.setStartTime(ZonedDateTime.now().minusHours(4));
+        quizExerciseUtilService.setQuizBatchExerciseAndSave(batch, quiz);
+
+        reevalQuizExercise(quiz.getId(), "{\"type\":\"re-evaluate\",\"title\":\"Corrected title\"}", OK).andExpect(jsonPath("$.quizBatches").doesNotExist());
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testReEvaluateExamQuiz_returnsEndedQuiz() throws Exception {
         QuizExercise quizExercise = quizExerciseUtilService.createAndSaveEnrolledExamQuiz(TEST_PREFIX, ZonedDateTime.now().minusHours(5), ZonedDateTime.now().minusHours(2));
 

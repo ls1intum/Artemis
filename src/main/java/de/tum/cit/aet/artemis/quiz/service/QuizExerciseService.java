@@ -697,7 +697,7 @@ public class QuizExerciseService extends QuizService<QuizExercise> {
         if (recalculationNecessary) {
             quizStatisticsService.notifyStatisticsChanged(savedQuizExercise.getId());
         }
-        return quizExerciseRepository.findByIdWithQuestionsAndCategoriesAndBatchesElseThrow(savedQuizExercise.getId());
+        return quizExerciseRepository.findByIdWithQuestionsAndCompetenciesAndBatchesAndGradingCriteriaElseThrow(savedQuizExercise.getId());
     }
 
     /**
@@ -1554,4 +1554,20 @@ public class QuizExerciseService extends QuizService<QuizExercise> {
         }
     }
 
+    /**
+     * Restricts a management response to the batches visible to the requesting user.
+     *
+     * @param user         the requesting user
+     * @param quizExercise the loaded quiz for the response
+     */
+    public void setVisibleQuizBatches(User user, QuizExercise quizExercise) {
+        if (quizExercise.getQuizMode() != null) {
+            Set<QuizBatch> batches = switch (quizExercise.getQuizMode()) {
+                case SYNCHRONIZED -> quizBatchRepository.findAllByQuizExercise(quizExercise);
+                case BATCHED -> quizBatchRepository.findAllByQuizExerciseAndCreator(quizExercise, user.getId());
+                case INDIVIDUAL -> Set.of();
+            };
+            quizExercise.setQuizBatches(batches);
+        }
+    }
 }
