@@ -757,7 +757,7 @@ public class FileUploadExerciseResource {
         competencyProgressApi.ifPresent(api -> api.updateProgressForUpdatedExerciseAsync(originalProgress, savedExercise));
         exerciseVersionService.createExerciseVersion(savedExercise);
 
-        ExerciseService.throwIfReEvaluationIncomplete(failedResults);
+        exerciseService.throwIfReEvaluationIncomplete(failedResults, savedExercise);
         return ResponseEntity.ok(loadFileUploadExerciseDTOForResponse(savedExercise.getId()));
     }
 

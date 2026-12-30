@@ -42,7 +42,7 @@
 
 .exercise-card {
     border: 1px solid var(--border-color);
-    border-radius: 0.75rem;
+    border-radius: var(--radius-lg);
     padding: 1.25rem 1rem;
     text-align: center;
     display: flex;
@@ -103,7 +103,7 @@
 .option-icon-wrapper {
     width: 44px;
     height: 44px;
-    border-radius: 12px;
+    border-radius: var(--radius-lg);
     display: flex;
     align-items: center;
     justify-content: center;
