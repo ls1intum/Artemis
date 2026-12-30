@@ -1143,7 +1143,7 @@ class ExerciseIntegrationTest extends AbstractSpringIntegrationIndependentBatchT
         var validModel = TestResourceUtils.loadFileFromResources("test-data/model-submission/model.54727.json");
         var course = modelingExerciseUtilService.addEnrolledCourseWithOneModelingExercise("ClassDiagram", TEST_PREFIX);
         var exercise = ExerciseUtilService.getFirstExerciseWithType(course, ModelingExercise.class);
-        var exampleSubmission = participationUtilService.generateExampleSubmission(validModel, exercise, true);
+        var exampleSubmission = participationUtilService.generateExampleSubmission(validModel, exercise);
         participationUtilService.addExampleSubmission(exampleSubmission);
         ExerciseResponseDTO receivedExercise = request.get("/api/exercise/exercises/" + exercise.getId() + "/for-assessment-dashboard", HttpStatus.OK, ExerciseResponseDTO.class);
         assertThat(receivedExercise.exampleSubmissions()).as("Example submission without assessment is removed from exercise").isNullOrEmpty();
@@ -1185,9 +1185,9 @@ class ExerciseIntegrationTest extends AbstractSpringIntegrationIndependentBatchT
     @SuppressWarnings("unchecked")
     void testGetExerciseForAssessmentDashboard_carriesExampleSubmissionsAndTrainedExampleSubmissions() throws Exception {
         var exercise = textExerciseUtilService.addEnrolledCourseWithOneReleasedTextExercise("Text", TEST_PREFIX).getExercises().iterator().next();
-        var toAssess = participationUtilService.addExampleSubmission(participationUtilService.generateExampleSubmission("Assess this.", exercise, true, true));
+        var toAssess = participationUtilService.addExampleSubmission(participationUtilService.generateExampleSubmission("Assess this.", exercise, true));
         participationUtilService.addResultToSubmission(toAssess.getSubmission(), AssessmentType.MANUAL, exercise.getId());
-        var toRead = participationUtilService.addExampleSubmission(participationUtilService.generateExampleSubmission("Read this.", exercise, true, false));
+        var toRead = participationUtilService.addExampleSubmission(participationUtilService.generateExampleSubmission("Read this.", exercise, false));
         participationUtilService.addResultToSubmission(toRead.getSubmission(), AssessmentType.MANUAL, exercise.getId());
         var tutorParticipation = new TutorParticipation().tutor(userUtilService.getUserByLogin(TEST_PREFIX + "tutor1")).assessedExercise(exercise)
                 .status(TutorParticipationStatus.TRAINED);

@@ -6,6 +6,7 @@ import static org.springframework.http.HttpStatus.OK;
 
 import java.time.ZonedDateTime;
 import java.util.List;
+import java.util.Set;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -162,4 +163,19 @@ class QuizExerciseVersionIntegrationTest extends AbstractQuizExerciseIntegration
                 .isNotEqualTo(newVersion.getExerciseSnapshot());
     }
 
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testReEvaluationWithTitleAndCategories_createsExerciseVersion() throws Exception {
+        QuizExercise quiz = quizExerciseUtilService.createAndSaveEnrolledQuiz(TEST_PREFIX, ZonedDateTime.now().minusHours(5), ZonedDateTime.now().minusHours(2),
+                QuizMode.SYNCHRONIZED);
+        exerciseVersionService.createExerciseVersion(quiz);
+        quiz.setTitle("Updated title");
+        quiz.setCategories(Set.of("{\"category\":\"Week 2\",\"color\":\"#6ae8ac\"}"));
+
+        reevalQuizExerciseWithFiles(quiz, quiz.getId(), List.of(), OK);
+
+        var snapshot = exerciseVersionUtilService.verifyExerciseVersionCreated(quiz.getId(), TEST_PREFIX + "instructor1", ExerciseType.QUIZ).getExerciseSnapshot();
+        assertThat(snapshot.title()).isEqualTo(quiz.getTitle());
+        assertThat(snapshot.categories()).isEqualTo(quiz.getCategories());
+    }
 }

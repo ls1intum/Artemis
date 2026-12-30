@@ -6,11 +6,13 @@ import { faTriangleExclamation } from '@fortawesome/free-solid-svg-icons/faTrian
 import { faCircleInfo } from '@fortawesome/free-solid-svg-icons/faCircleInfo';
 import { TranslateService } from '@ngx-translate/core';
 import { AlertService } from 'app/foundation/service/alert.service';
-import { ScienceCourseConsentSettings, ScienceSettingsService } from 'app/account/user/settings/profile/science-settings/science-settings.service';
+import { ScienceSettingsService } from 'app/account/user/settings/profile/science-settings/science-settings.service';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { FeatureToggle, FeatureToggleService } from 'app/foundation/feature-toggle/feature-toggle.service';
 import { cloneWith } from 'app/foundation/util/deep-clone.util';
+import { ScienceApi } from 'app/openapi/api/science-api';
+import { ScienceCourseConsentSettings } from 'app/openapi/model/science-course-consent-settings';
 import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
 import { TumAetUiConfirmDialogComponent, TumAetUiConfirmationService } from '@tumaet/ui-angular/confirm-dialog';
 import { TumAetUiListComponent, TumAetUiListItemDirective } from '@tumaet/ui-angular/list';
@@ -41,6 +43,7 @@ import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
 export class ScienceSettingsComponent implements OnInit {
     private readonly destroyRef = inject(DestroyRef);
     private readonly scienceSettingsService = inject(ScienceSettingsService);
+    private readonly scienceApi = inject(ScienceApi);
     private readonly alertService = inject(AlertService);
     private readonly translateService = inject(TranslateService);
     private readonly featureToggleService = inject(FeatureToggleService);
@@ -117,8 +120,8 @@ export class ScienceSettingsComponent implements OnInit {
         const courseId = consent.courseId;
         this.actionPending.set(true);
         this.applyConsentLocally(courseId, active);
-        this.scienceSettingsService
-            .saveConsentForCourse(courseId, active)
+        this.scienceApi
+            .saveConsentForCurrentUser(courseId, { active })
             .pipe(
                 finalize(() => this.actionPending.set(false)),
                 takeUntilDestroyed(this.destroyRef),
@@ -167,8 +170,8 @@ export class ScienceSettingsComponent implements OnInit {
             return;
         }
         this.actionPending.set(true);
-        this.scienceSettingsService
-            .deleteScienceDataForCourse(consent.courseId)
+        this.scienceApi
+            .deleteScienceDataForCurrentUser(consent.courseId)
             .pipe(
                 finalize(() => this.actionPending.set(false)),
                 takeUntilDestroyed(this.destroyRef),

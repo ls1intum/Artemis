@@ -221,7 +221,7 @@ export class AnswerPostComponent extends PostingDirective<AnswerPost> implements
         this.communicationService.verifyAnswerPost(posting, content?.trim() || undefined).subscribe({
             next: (verified) => {
                 // The verify response's parent carries only its id (AnswerMessageDTO -> ParentPostDTO), so replacing the
-                // posting wholesale would drop post.conversation and make AnswerPostService.getResourceEndpoint route a
+                // posting wholesale would drop post.conversation and make AnswerPostService route a
                 // later edit/delete to the plagiarism API. Preserve the existing full parent post (incl. conversation).
                 const merged = hydrate(new AnswerPost(), verified, { post: posting.post });
                 this.posting.set(merged);

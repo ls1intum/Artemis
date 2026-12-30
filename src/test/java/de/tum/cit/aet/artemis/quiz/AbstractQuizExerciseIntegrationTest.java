@@ -74,7 +74,7 @@ public abstract class AbstractQuizExerciseIntegrationTest extends AbstractSpring
     protected Course createEmptyCourse() {
         final ZonedDateTime PAST_TIMESTAMP = ZonedDateTime.now().minusDays(1);
         final ZonedDateTime FUTURE_FUTURE_TIMESTAMP = ZonedDateTime.now().plusDays(2);
-        Course course = quizExerciseUtilService.createAndSaveCourse(1L, PAST_TIMESTAMP, FUTURE_FUTURE_TIMESTAMP, Set.of());
+        Course course = quizExerciseUtilService.createAndSaveCourse(PAST_TIMESTAMP, FUTURE_FUTURE_TIMESTAMP, Set.of());
         userUtilService.enrollPrefixedUsersInCourse(course, getTestPrefix());
         return course;
     }

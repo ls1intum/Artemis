@@ -96,7 +96,7 @@
                             @if (hasRowActions()) {
                                 <td class="text-right">
                                     <div class="flex flex-wrap items-center justify-end gap-1" data-testid="faq-row-actions">
-                                        @if (faq.faqState === FaqState.PROPOSED && isAtLeastInstructor()) {
+                                        @if (faq.faqState === FaqState.Proposed && isAtLeastInstructor()) {
                                             <button
                                                 [attr.aria-label]="'artemisApp.faq.home.accept' | artemisTranslate"
                                                 tumAetUiButton
@@ -121,7 +121,7 @@
                                                 <span class="hidden md:inline" jhiTranslate="artemisApp.faq.home.reject"></span>
                                             </button>
                                         }
-                                        @if (isAtLeastInstructor() || faq.faqState !== FaqState.ACCEPTED) {
+                                        @if (isAtLeastInstructor() || faq.faqState !== FaqState.Accepted) {
                                             <a
                                                 [attr.aria-label]="'entity.action.edit' | artemisTranslate"
                                                 tumAetUiButton

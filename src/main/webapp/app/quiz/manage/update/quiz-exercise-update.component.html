@@ -42,12 +42,6 @@
                                 <fa-icon [icon]="faArrowLeft" class="me-1" />
                                 <span jhiTranslate="entity.action.back"></span>
                             </button>
-                            @if (quizExercise().quizEnded && quizExercise().isAtLeastInstructor) {
-                                <a tumAetUiButton severity="warn" size="small" [routerLink]="reEvaluateUrl()">
-                                    <fa-icon [icon]="faWrench" />
-                                    <span jhiTranslate="entity.action.re-evaluate"></span>
-                                </a>
-                            }
                         </div>
                     </div>
                 }
@@ -387,33 +381,7 @@
         @if (isFormShown()) {
             <div class="page-bottom-bar" data-testid="form-footer">
                 <div class="page-bottom-bar-optional flex min-w-0 items-center gap-2 not-has-[*]:hidden">
-                    @if (!pendingChanges() && !isSaving()) {
-                        <span class="save-status save-status--saved" jhiTranslate="artemisApp.quizExercise.edit.saved"></span>
-                    }
-                    @if (pendingChanges() && quizIsValid() && !isSaving()) {
-                        <span class="save-status save-status--pending" jhiTranslate="artemisApp.quizExercise.edit.pendingChanges"></span>
-                    }
-                    @if (isSaving()) {
-                        <span class="save-status save-status--pending" jhiTranslate="artemisApp.quizExercise.edit.saving"></span>
-                    }
-                    <ng-template #warningTranslate>
-                        @for (warning of invalidWarnings(); track warning) {
-                            <div>
-                                @if ((warning.translateValues | json) !== '{}') {
-                                    <p jhiTranslate="{{ warning.translateKey }}" [translateValues]="{ index: warning.translateValues.index }"></p>
-                                }
-                                @if ((warning.translateValues | json) === '{}') {
-                                    <p jhiTranslate="{{ warning.translateKey }}"></p>
-                                }
-                            </div>
-                        }
-                    </ng-template>
-                    @if (hasWarnings()) {
-                        <span class="save-status save-status--warning" [tumAetUiTooltip]="warningTranslate" tumAetUiTooltipPlacement="top">
-                            <span jhiTranslate="artemisApp.quizExercise.edit.warning"></span>
-                            <span>({{ invalidWarnings().length }})</span>
-                        </span>
-                    }
+                    <jhi-quiz-save-status [saving]="isSaving()" [pending]="pendingChanges()" [valid]="quizIsValid()" [warnings]="invalidWarnings()" />
                 </div>
                 <jhi-form-footer-hint [invalidReasons]="reasonsToCorrect()" [sections]="formSections()" />
                 @if (!isExamMode() && quizExercise().id) {
@@ -435,12 +403,6 @@
                         <button type="button" id="quiz-cancel-back-button" tumAetUiButton size="small" severity="secondary" (click)="previousState()">
                             <fa-icon [fixedWidth]="true" [icon]="pendingChanges() ? faBan : faArrowLeft" class="sm" />
                             <span class="page-bottom-bar-label" [jhiTranslate]="pendingChanges() ? 'entity.action.cancel' : 'entity.action.back'"></span>
-                        </button>
-                    }
-                    @if (!quizExercise().isEditable && quizExercise().quizEnded && quizExercise().isAtLeastInstructor) {
-                        <button type="button" tumAetUiButton severity="warn" variant="outlined" size="small" [routerLink]="reEvaluateUrl()">
-                            <fa-icon [icon]="faWrench" class="me-1" />
-                            <span jhiTranslate="entity.action.re-evaluate"></span>
                         </button>
                     }
                     <!-- The tooltip would only describe its host while open, so it leaves aria-describedby to this permanent list. -->

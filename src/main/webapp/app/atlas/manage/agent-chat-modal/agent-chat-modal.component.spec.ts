@@ -4,7 +4,9 @@ import { MockDirective, MockPipe } from 'ng-mocks';
 import { FormsModule } from '@angular/forms';
 
 import { AgentChatModalComponent } from './agent-chat-modal.component';
-import { AgentChatResponse, AgentChatService, AgentHistoryMessage } from '../services/agent-chat.service';
+import { AgentChatService } from '../services/agent-chat.service';
+import { AtlasAgentChatResponse } from 'app/openapi/model/atlas-agent-chat-response';
+import { AtlasAgentHistoryMessage } from 'app/openapi/model/atlas-agent-history-message';
 import { CompetencyService } from 'app/atlas/manage/services/competency.service';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
@@ -138,7 +140,7 @@ describe('AgentChatModalComponent', () => {
         });
 
         it('should load conversation history when available', () => {
-            const mockHistory: AgentHistoryMessage[] = [
+            const mockHistory: AtlasAgentHistoryMessage[] = [
                 { content: 'Previous user message', isUser: true },
                 { content: 'Previous agent response', isUser: false },
                 { content: 'Another user message', isUser: true },
@@ -172,7 +174,7 @@ describe('AgentChatModalComponent', () => {
         });
 
         it('should generate unique message IDs for history messages', () => {
-            const mockHistory: AgentHistoryMessage[] = [
+            const mockHistory: AtlasAgentHistoryMessage[] = [
                 { content: 'Message 1', isUser: true },
                 { content: 'Message 2', isUser: false },
             ];
@@ -187,7 +189,7 @@ describe('AgentChatModalComponent', () => {
 
         it('should set correct timestamps for history messages', () => {
             const beforeTime = new Date();
-            const mockHistory: AgentHistoryMessage[] = [{ content: 'Test message', isUser: true }];
+            const mockHistory: AtlasAgentHistoryMessage[] = [{ content: 'Test message', isUser: true }];
             (mockAgentChatService.getConversationHistory as Mock).mockReturnValue(of(mockHistory));
 
             component.ngOnInit();
@@ -390,7 +392,7 @@ describe('AgentChatModalComponent', () => {
                 success: true,
                 competenciesModified: false,
             };
-            mockAgentChatService.sendMessage.mockReturnValue(of(mockResponse as unknown as AgentChatResponse));
+            mockAgentChatService.sendMessage.mockReturnValue(of(mockResponse as unknown as AtlasAgentChatResponse));
             fixture.detectChanges();
 
             const textarea = fixture.debugElement.nativeElement.querySelector('textarea');
@@ -598,7 +600,7 @@ describe('AgentChatModalComponent', () => {
                 success: true,
                 competenciesModified: true,
             };
-            mockAgentChatService.sendMessage.mockReturnValue(of(mockResponse as unknown as AgentChatResponse));
+            mockAgentChatService.sendMessage.mockReturnValue(of(mockResponse as unknown as AtlasAgentChatResponse));
             const emitSpy = vi.spyOn(component.competencyChanged, 'emit');
             fixture.detectChanges();
 
@@ -618,7 +620,7 @@ describe('AgentChatModalComponent', () => {
                 success: true,
                 competenciesModified: false,
             };
-            mockAgentChatService.sendMessage.mockReturnValue(of(mockResponse as unknown as AgentChatResponse));
+            mockAgentChatService.sendMessage.mockReturnValue(of(mockResponse as unknown as AtlasAgentChatResponse));
             const emitSpy = vi.spyOn(component.competencyChanged, 'emit');
             fixture.detectChanges();
 
@@ -787,7 +789,7 @@ describe('AgentChatModalComponent', () => {
                     success: true,
                     competenciesModified: false,
                 };
-                mockAgentChatService.sendMessage.mockReturnValue(of(mockResponse as unknown as AgentChatResponse));
+                mockAgentChatService.sendMessage.mockReturnValue(of(mockResponse as unknown as AtlasAgentChatResponse));
                 fixture.detectChanges();
 
                 const sendButton = fixture.debugElement.nativeElement.querySelector('[data-testid="agent-chat-send-button"]');
@@ -810,7 +812,7 @@ describe('AgentChatModalComponent', () => {
                     success: true,
                     competenciesModified: false,
                 };
-                mockAgentChatService.sendMessage.mockReturnValue(of(mockResponse as unknown as AgentChatResponse));
+                mockAgentChatService.sendMessage.mockReturnValue(of(mockResponse as unknown as AtlasAgentChatResponse));
                 fixture.detectChanges();
 
                 const sendButton = fixture.debugElement.nativeElement.querySelector('[data-testid="agent-chat-send-button"]');
@@ -837,11 +839,10 @@ describe('AgentChatModalComponent', () => {
                             title: 'Object-Oriented Programming',
                             description: 'Understanding OOP principles',
                             taxonomy: CompetencyTaxonomy.UNDERSTAND,
-                            icon: 'comments',
                         },
                     ],
                 };
-                mockAgentChatService.sendMessage.mockReturnValue(of(mockResponse as unknown as AgentChatResponse));
+                mockAgentChatService.sendMessage.mockReturnValue(of(mockResponse as unknown as AtlasAgentChatResponse));
                 component.currentMessage.set('Create OOP competency');
                 fixture.detectChanges();
 
@@ -853,7 +854,6 @@ describe('AgentChatModalComponent', () => {
                 expect(agentMessage?.competencyPreviews?.[0].title).toBe('Object-Oriented Programming');
                 expect(agentMessage?.competencyPreviews?.[0].description).toBe('Understanding OOP principles');
                 expect(agentMessage?.competencyPreviews?.[0].taxonomy).toBe(CompetencyTaxonomy.UNDERSTAND);
-                expect(agentMessage?.competencyPreviews?.[0].icon).toBe('comments');
             });
 
             it('should extract competency preview from structured response', () => {
@@ -868,11 +868,10 @@ describe('AgentChatModalComponent', () => {
                             title: 'Data Structures',
                             description: 'Arrays, lists, trees, and graphs',
                             taxonomy: CompetencyTaxonomy.APPLY,
-                            icon: 'pen-fancy',
                         },
                     ],
                 };
-                mockAgentChatService.sendMessage.mockReturnValue(of(mockResponse as unknown as AgentChatResponse));
+                mockAgentChatService.sendMessage.mockReturnValue(of(mockResponse as unknown as AtlasAgentChatResponse));
                 component.currentMessage.set('Create data structures competency');
                 fixture.detectChanges();
 
@@ -898,13 +897,12 @@ describe('AgentChatModalComponent', () => {
                                 title: 'Updated Title',
                                 description: 'Updated description',
                                 taxonomy: CompetencyTaxonomy.UNDERSTAND,
-                                icon: 'magnifying-glass',
                             },
                             competencyId: 42,
                         },
                     ],
                 };
-                mockAgentChatService.sendMessage.mockReturnValue(of(mockResponse as unknown as AgentChatResponse));
+                mockAgentChatService.sendMessage.mockReturnValue(of(mockResponse as unknown as AtlasAgentChatResponse));
                 component.currentMessage.set('Update competency 42');
                 fixture.detectChanges();
 
@@ -930,12 +928,11 @@ describe('AgentChatModalComponent', () => {
                                 title: 'Read-only Competency',
                                 description: 'For viewing only',
                                 taxonomy: CompetencyTaxonomy.UNDERSTAND,
-                                icon: 'brain',
                             },
                         },
                     ],
                 };
-                mockAgentChatService.sendMessage.mockReturnValue(of(mockResponse as unknown as AgentChatResponse));
+                mockAgentChatService.sendMessage.mockReturnValue(of(mockResponse as unknown as AtlasAgentChatResponse));
                 component.currentMessage.set('Show me competency');
                 fixture.detectChanges();
 
@@ -955,7 +952,7 @@ describe('AgentChatModalComponent', () => {
                     success: true,
                     competenciesModified: false,
                 };
-                mockAgentChatService.sendMessage.mockReturnValue(of(mockResponse as unknown as AgentChatResponse));
+                mockAgentChatService.sendMessage.mockReturnValue(of(mockResponse as unknown as AtlasAgentChatResponse));
                 component.currentMessage.set('Some message');
                 fixture.detectChanges();
 
@@ -975,7 +972,7 @@ describe('AgentChatModalComponent', () => {
                     success: true,
                     competenciesModified: false,
                 };
-                mockAgentChatService.sendMessage.mockReturnValue(of(mockResponse as unknown as AgentChatResponse));
+                mockAgentChatService.sendMessage.mockReturnValue(of(mockResponse as unknown as AtlasAgentChatResponse));
                 component.currentMessage.set('Normal message');
                 fixture.detectChanges();
 
@@ -1007,23 +1004,20 @@ describe('AgentChatModalComponent', () => {
                             title: 'Comp 1',
                             description: 'Desc 1',
                             taxonomy: CompetencyTaxonomy.REMEMBER,
-                            icon: 'brain',
                         },
                         {
                             title: 'Comp 2',
                             description: 'Desc 2',
                             taxonomy: CompetencyTaxonomy.UNDERSTAND,
-                            icon: 'comments',
                         },
                         {
                             title: 'Comp 3',
                             description: 'Desc 3',
                             taxonomy: CompetencyTaxonomy.APPLY,
-                            icon: 'pen-fancy',
                         },
                     ],
                 };
-                mockAgentChatService.sendMessage.mockReturnValue(of(mockResponse as unknown as AgentChatResponse));
+                mockAgentChatService.sendMessage.mockReturnValue(of(mockResponse as unknown as AtlasAgentChatResponse));
                 component.currentMessage.set('Create multiple competencies');
                 fixture.detectChanges();
 
@@ -1051,7 +1045,6 @@ describe('AgentChatModalComponent', () => {
                                 title: 'Batch 1',
                                 description: 'Desc 1',
                                 taxonomy: CompetencyTaxonomy.APPLY,
-                                icon: 'pen-fancy',
                             },
                         },
                         {
@@ -1059,12 +1052,11 @@ describe('AgentChatModalComponent', () => {
                                 title: 'Batch 2',
                                 description: 'Desc 2',
                                 taxonomy: CompetencyTaxonomy.ANALYZE,
-                                icon: 'magnifying-glass',
                             },
                         },
                     ],
                 };
-                mockAgentChatService.sendMessage.mockReturnValue(of(mockResponse as unknown as AgentChatResponse));
+                mockAgentChatService.sendMessage.mockReturnValue(of(mockResponse as unknown as AtlasAgentChatResponse));
                 component.currentMessage.set('Create batch');
                 fixture.detectChanges();
 
@@ -1110,7 +1102,7 @@ describe('AgentChatModalComponent', () => {
                         success: true,
                         competenciesModified: false,
                     };
-                    mockAgentChatService.sendMessage.mockReturnValue(of(mockResponse as unknown as AgentChatResponse));
+                    mockAgentChatService.sendMessage.mockReturnValue(of(mockResponse as unknown as AtlasAgentChatResponse));
                     component.currentMessage.set('Create a plan');
                     fixture.detectChanges();
 
@@ -1229,7 +1221,6 @@ describe('AgentChatModalComponent', () => {
                                 title: 'New Competency',
                                 description: 'Test description',
                                 taxonomy: CompetencyTaxonomy.UNDERSTAND,
-                                icon: 'comments',
                             },
                         ],
                     };
@@ -1261,7 +1252,6 @@ describe('AgentChatModalComponent', () => {
                             title: 'Updated Competency',
                             description: 'Updated description',
                             taxonomy: CompetencyTaxonomy.ANALYZE,
-                            icon: 'magnifying-glass',
                             competencyId: 42,
                         },
                     ];
@@ -1338,7 +1328,6 @@ describe('AgentChatModalComponent', () => {
                                 title: 'Updated Competency',
                                 description: 'Description',
                                 taxonomy: CompetencyTaxonomy.ANALYZE,
-                                icon: 'magnifying-glass',
                                 competencyId: 42,
                             },
                         ],
@@ -1426,19 +1415,16 @@ describe('AgentChatModalComponent', () => {
                                 title: 'Comp 1',
                                 description: 'Desc 1',
                                 taxonomy: CompetencyTaxonomy.REMEMBER,
-                                icon: 'brain',
                             },
                             {
                                 title: 'Comp 2',
                                 description: 'Desc 2',
                                 taxonomy: CompetencyTaxonomy.UNDERSTAND,
-                                icon: 'comments',
                             },
                             {
                                 title: 'Comp 3',
                                 description: 'Desc 3',
                                 taxonomy: CompetencyTaxonomy.APPLY,
-                                icon: 'pen-fancy',
                             },
                         ],
                     };
@@ -1466,7 +1452,6 @@ describe('AgentChatModalComponent', () => {
                                 title: 'Test',
                                 description: 'Test',
                                 taxonomy: CompetencyTaxonomy.APPLY,
-                                icon: 'pen-fancy',
                             },
                         ],
                         competencyCreated: true,
@@ -1515,13 +1500,11 @@ describe('AgentChatModalComponent', () => {
                                 title: 'New',
                                 description: 'New desc',
                                 taxonomy: CompetencyTaxonomy.REMEMBER,
-                                icon: 'brain',
                             },
                             {
                                 title: 'Update',
                                 description: 'Update desc',
                                 taxonomy: CompetencyTaxonomy.APPLY,
-                                icon: 'pen-fancy',
                                 competencyId: 10,
                             },
                         ],
@@ -1547,14 +1530,12 @@ describe('AgentChatModalComponent', () => {
                                 title: 'Update 1',
                                 description: 'Desc 1',
                                 taxonomy: CompetencyTaxonomy.ANALYZE,
-                                icon: 'magnifying-glass',
                                 competencyId: 1,
                             },
                             {
                                 title: 'Update 2',
                                 description: 'Desc 2',
                                 taxonomy: CompetencyTaxonomy.EVALUATE,
-                                icon: 'plus-minus',
                                 competencyId: 2,
                             },
                         ],
@@ -1580,7 +1561,6 @@ describe('AgentChatModalComponent', () => {
                                 title: 'Single',
                                 description: 'Single desc',
                                 taxonomy: CompetencyTaxonomy.CREATE,
-                                icon: 'cubes-stacked',
                             },
                         ],
                     };
@@ -1609,7 +1589,6 @@ describe('AgentChatModalComponent', () => {
                                 title: 'Error',
                                 description: 'Error desc',
                                 taxonomy: CompetencyTaxonomy.APPLY,
-                                icon: 'pen-fancy',
                             },
                         ],
                     };
@@ -1638,7 +1617,7 @@ describe('AgentChatModalComponent', () => {
                     success: true,
                     competenciesModified: false,
                 };
-                mockAgentChatService.sendMessage.mockReturnValue(of(mockResponse as unknown as AgentChatResponse));
+                mockAgentChatService.sendMessage.mockReturnValue(of(mockResponse as unknown as AtlasAgentChatResponse));
                 vi.spyOn(mockTranslateService, 'instant').mockReturnValue('Error message');
                 component.currentMessage.set('Test');
                 fixture.detectChanges();
@@ -1659,7 +1638,7 @@ describe('AgentChatModalComponent', () => {
                     success: true,
                     competenciesModified: false,
                 };
-                mockAgentChatService.sendMessage.mockReturnValue(of(mockResponse as unknown as AgentChatResponse));
+                mockAgentChatService.sendMessage.mockReturnValue(of(mockResponse as unknown as AtlasAgentChatResponse));
                 vi.spyOn(mockTranslateService, 'instant').mockReturnValue('Error message');
                 component.currentMessage.set('Test');
                 fixture.detectChanges();
@@ -1680,7 +1659,7 @@ describe('AgentChatModalComponent', () => {
                     success: true,
                     competenciesModified: false,
                 };
-                mockAgentChatService.sendMessage.mockReturnValue(of(mockResponse as unknown as AgentChatResponse));
+                mockAgentChatService.sendMessage.mockReturnValue(of(mockResponse as unknown as AtlasAgentChatResponse));
                 component.currentMessage.set('Test');
                 fixture.detectChanges();
 
@@ -1709,7 +1688,7 @@ describe('AgentChatModalComponent', () => {
                 success: true,
                 competenciesModified: false,
             };
-            mockAgentChatService.sendMessage.mockReturnValue(of(mockRelationResponse as unknown as AgentChatResponse));
+            mockAgentChatService.sendMessage.mockReturnValue(of(mockRelationResponse as unknown as AtlasAgentChatResponse));
             const emitSpy = vi.spyOn(component.competencyChanged, 'emit');
 
             const message: ChatMessage = {
@@ -1844,7 +1823,7 @@ describe('AgentChatModalComponent', () => {
                     },
                 ],
             };
-            mockAgentChatService.sendMessage.mockReturnValue(of(mockResponse as unknown as AgentChatResponse));
+            mockAgentChatService.sendMessage.mockReturnValue(of(mockResponse as unknown as AtlasAgentChatResponse));
             component.currentMessage.set('Show relations');
             fixture.detectChanges();
 
@@ -1872,7 +1851,7 @@ describe('AgentChatModalComponent', () => {
                 competenciesModified: false,
                 relationPreviews: [],
             };
-            mockAgentChatService.sendMessage.mockReturnValue(of(mockResponse as unknown as AgentChatResponse));
+            mockAgentChatService.sendMessage.mockReturnValue(of(mockResponse as unknown as AtlasAgentChatResponse));
             component.currentMessage.set('No rels');
             fixture.detectChanges();
 
@@ -1887,7 +1866,7 @@ describe('AgentChatModalComponent', () => {
 
     describe('History loading with relation data', () => {
         it('should load history with relation previews and graph data', () => {
-            const mockHistory: AgentHistoryMessage[] = [
+            const mockHistory: AtlasAgentHistoryMessage[] = [
                 {
                     content: 'User message',
                     isUser: true,
@@ -1942,7 +1921,7 @@ describe('AgentChatModalComponent', () => {
                 success: true,
                 competenciesModified: false,
             };
-            mockAgentChatService.sendMessage.mockReturnValue(of(mockResponse as unknown as AgentChatResponse));
+            mockAgentChatService.sendMessage.mockReturnValue(of(mockResponse as unknown as AtlasAgentChatResponse));
             component.currentMessage.set('Create a plan');
             fixture.detectChanges();
 
@@ -2042,7 +2021,7 @@ describe('AgentChatModalComponent', () => {
                     viewOnly: false,
                 },
             };
-            mockAgentChatService.sendMessage.mockReturnValue(of(mockResponse as unknown as AgentChatResponse));
+            mockAgentChatService.sendMessage.mockReturnValue(of(mockResponse as unknown as AtlasAgentChatResponse));
             component.currentMessage.set('Show me the competency graph');
             fixture.detectChanges();
 
@@ -2071,7 +2050,7 @@ describe('AgentChatModalComponent', () => {
                     viewOnly: false,
                 },
             };
-            mockAgentChatService.sendMessage.mockReturnValue(of(mockResponse as unknown as AgentChatResponse));
+            mockAgentChatService.sendMessage.mockReturnValue(of(mockResponse as unknown as AtlasAgentChatResponse));
             component.currentMessage.set('Graph');
             fixture.detectChanges();
 
@@ -2104,7 +2083,7 @@ describe('AgentChatModalComponent', () => {
                     viewOnly: false,
                 },
             };
-            mockAgentChatService.sendMessage.mockReturnValue(of(mockResponse as unknown as AgentChatResponse));
+            mockAgentChatService.sendMessage.mockReturnValue(of(mockResponse as unknown as AtlasAgentChatResponse));
             component.currentMessage.set('Relations');
             fixture.detectChanges();
 
@@ -2247,8 +2226,8 @@ describe('AgentChatModalComponent', () => {
                 exerciseId: 10,
                 exerciseTitle: 'Test Exercise',
                 competencies: [
-                    { competencyId: 1, competencyTitle: 'C1', weight: 0.5, selected: comp1Selected },
-                    { competencyId: 2, competencyTitle: 'C2', weight: 1.0, selected: comp2Selected },
+                    { competencyId: 1, competencyTitle: 'C1', weight: 0.5, alreadyMapped: false, suggested: false, selected: comp1Selected },
+                    { competencyId: 2, competencyTitle: 'C2', weight: 1.0, alreadyMapped: false, suggested: false, selected: comp2Selected },
                 ],
             };
             msg = {
@@ -2284,13 +2263,14 @@ describe('AgentChatModalComponent', () => {
                 exerciseId: 5,
                 exerciseTitle: 'Ex',
                 competencies: [
-                    { competencyId: 10, competencyTitle: 'C10', weight: 0.5, alreadyMapped: true },
-                    { competencyId: 20, competencyTitle: 'C20', weight: 0.5, suggested: true },
-                    { competencyId: 30, competencyTitle: 'C30', weight: 0.5 },
+                    { competencyId: 10, competencyTitle: 'C10', weight: 0.5, alreadyMapped: true, suggested: false },
+                    { competencyId: 20, competencyTitle: 'C20', weight: 0.5, alreadyMapped: false, suggested: true },
+                    { competencyId: 30, competencyTitle: 'C30', weight: 0.5, alreadyMapped: false, suggested: false },
                 ],
+                viewOnly: false,
             };
             mockAgentChatService.sendMessage.mockReturnValue(
-                of({ message: 'ok', sessionId: 's', timestamp: '', success: true, competenciesModified: false, exerciseMappingPreview: preview } as AgentChatResponse),
+                of({ message: 'ok', sessionId: 's', timestamp: '', success: true, competenciesModified: false, exerciseMappingPreview: preview } as AtlasAgentChatResponse),
             );
             component.currentMessage.set('map');
             component['sendMessage']();
@@ -2317,7 +2297,7 @@ describe('AgentChatModalComponent', () => {
                 exerciseMappingPreview: {
                     exerciseId: 42,
                     exerciseTitle: 'Algo',
-                    competencies: [{ competencyId: 1, competencyTitle: 'C1', weight: 0.5, selected: comp1Selected }],
+                    competencies: [{ competencyId: 1, competencyTitle: 'C1', weight: 0.5, alreadyMapped: false, suggested: false, selected: comp1Selected }],
                 },
             };
             component.messages.set([exerciseMsg]);
@@ -2346,7 +2326,7 @@ describe('AgentChatModalComponent', () => {
         it('sends correct payload, marks created, and emits competencyChanged on success', async () => {
             comp1Selected.set(true);
             mockAgentChatService.sendMessage.mockReturnValue(
-                of({ message: 'done', sessionId: 's', timestamp: '', success: true, competenciesModified: false } as AgentChatResponse),
+                of({ message: 'done', sessionId: 's', timestamp: '', success: true, competenciesModified: false } as AtlasAgentChatResponse),
             );
             const emitSpy = vi.spyOn(component.competencyChanged, 'emit');
 

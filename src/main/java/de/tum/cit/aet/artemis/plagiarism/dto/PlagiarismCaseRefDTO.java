@@ -5,6 +5,7 @@ import org.jspecify.annotations.Nullable;
 import com.fasterxml.jackson.annotation.JsonInclude;
 
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismCase;
+import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
  * Lightweight, cycle-free projection of {@link PlagiarismCase} for embedding inside {@code PostResponseDTO},
@@ -17,7 +18,7 @@ import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismCase;
  * @param id the plagiarism case id
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
-public record PlagiarismCaseRefDTO(Long id) {
+public record PlagiarismCaseRefDTO(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) Long id) {
 
     /**
      * Build a {@link PlagiarismCaseRefDTO} from a {@link PlagiarismCase} entity. Returns {@code null}

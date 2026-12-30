@@ -5,6 +5,7 @@ import org.jspecify.annotations.Nullable;
 import com.fasterxml.jackson.annotation.JsonInclude;
 
 import de.tum.cit.aet.artemis.account.domain.User;
+import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
  * Minimal, cycle-free projection of {@link User} exposing only the id and display name.
@@ -19,7 +20,7 @@ import de.tum.cit.aet.artemis.account.domain.User;
  * @param name the user's display name as composed by {@link User#getName()}
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
-public record UserNameRefDTO(Long id, @Nullable String name) {
+public record UserNameRefDTO(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) Long id, @Nullable String name) {
 
     /**
      * Build a {@link UserNameRefDTO} from a {@link User} entity. Returns {@code null} if the input is {@code null}

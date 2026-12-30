@@ -384,7 +384,7 @@ public class ConversationMessagingService extends PostingService {
         savedPostRepository.deleteAll(savedPosts);
 
         conversationService.notifyAllConversationMembersAboutUpdate(conversation);
-        broadcastForPost(post, CommunicationCrudAction.DELETE, course.getId(), null, findDetails(List.of(post), user.getId(), Map.of()));
+        broadcastForPost(post, CommunicationCrudAction.DELETE, course.getId(), null, PostingDetailsDTO.withoutBookmarks(Map.of()));
     }
 
     /**

@@ -19,7 +19,7 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { CustomBreakpointNames } from 'app/foundation/breakpoints/breakpoints.service';
 import { CourseTabRefreshService } from 'app/course/overview/services/course-tab-refresh.service';
 import { ScienceService } from 'app/foundation/science/science.service';
-import { ScienceEventType } from 'app/foundation/science/science.model';
+import { ScienceEventType } from 'app/openapi/model/science-event-type';
 
 export interface CourseActionItem {
     title: string;
@@ -207,7 +207,7 @@ export class CourseSidebarComponent {
         }
         const courseId = this.course()?.id;
         if (courseId) {
-            this.scienceService?.logEvent(ScienceEventType.IRIS__OPENED_SIDEBAR, courseId, courseId);
+            this.scienceService?.logEvent(ScienceEventType.IrisOpenedSidebar, courseId, courseId);
         }
     }
 
@@ -220,7 +220,7 @@ export class CourseSidebarComponent {
         if (!irisItem || irisItem.hidden) {
             return;
         }
-        this.scienceService?.logEvent(ScienceEventType.IRIS__ENTRYPOINT_IMPRESSION, courseId, courseId);
+        this.scienceService?.logEvent(ScienceEventType.IrisEntrypointImpression, courseId, courseId);
         this.irisImpressionLoggedForCourseId.set(courseId);
     }
 }

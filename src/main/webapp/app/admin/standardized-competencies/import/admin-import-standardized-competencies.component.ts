@@ -7,10 +7,7 @@ import {
     KnowledgeAreaDTO,
     KnowledgeAreaForTree,
     KnowledgeAreaValidators,
-    KnowledgeAreasForImportDTO,
-    Source,
     SourceValidators,
-    StandardizedCompetencyDTO,
     StandardizedCompetencyForTree,
     StandardizedCompetencyValidators,
     convertToKnowledgeAreaForTree,
@@ -18,7 +15,12 @@ import {
 } from 'app/atlas/shared/entities/standardized-competency.model';
 import { MAX_FILE_SIZE } from 'app/foundation/constants/input.constants';
 import { AlertService } from 'app/foundation/service/alert.service';
-import { AdminStandardizedCompetencyService } from 'app/admin/standardized-competencies/admin-standardized-competency.service';
+import { knowledgeAreaForView } from 'app/atlas/shared/standardized-competencies/standardized-competency-api.mapper';
+import { AdminStandardizedCompetencyApi } from 'app/openapi/api/admin-standardized-competency-api';
+import { KnowledgeAreaForCatalog } from 'app/openapi/model/knowledge-area-for-catalog';
+import { Source } from 'app/openapi/model/source';
+import { StandardizedCompetencyCatalog } from 'app/openapi/model/standardized-competency-catalog';
+import { StandardizedCompetencyForCatalog } from 'app/openapi/model/standardized-competency-for-catalog';
 import { HttpErrorResponse } from '@angular/common/http';
 import { onError } from 'app/foundation/util/global.utils';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -64,7 +66,7 @@ interface ImportCount {
 })
 export class AdminImportStandardizedCompetenciesComponent {
     private alertService = inject(AlertService);
-    private adminStandardizedCompetencyService = inject(AdminStandardizedCompetencyService);
+    private adminStandardizedCompetencyApi = inject(AdminStandardizedCompetencyApi);
     private activatedRoute = inject(ActivatedRoute);
     private router = inject(Router);
     private translateService = inject(TranslateService);
@@ -80,7 +82,7 @@ export class AdminImportStandardizedCompetenciesComponent {
     /** Source string for the selected competency */
     protected readonly sourceString = signal('');
     /** Import data from JSON file */
-    protected readonly importData = signal<KnowledgeAreasForImportDTO | undefined>(undefined);
+    protected readonly importData = signal<StandardizedCompetencyCatalog | undefined>(undefined);
     /** Count of knowledge areas and competencies to import */
     protected readonly importCount = signal<ImportCount | undefined>(undefined);
     /** Validation errors found in the parsed import data */
@@ -150,7 +152,7 @@ export class AdminImportStandardizedCompetenciesComponent {
 
     protected openCompetencyDetails(competency: StandardizedCompetencyForTree, knowledgeAreaTitle: string) {
         const data = this.importData();
-        const source = data?.sources.find((source) => source.id === competency.sourceId);
+        const source = data?.sources?.find((source) => source.id === competency.sourceId);
         this.sourceString.set(source ? sourceToString(source) : '');
         this.knowledgeAreaTitle.set(knowledgeAreaTitle);
         this.selectedCompetency.set(competency);
@@ -163,8 +165,12 @@ export class AdminImportStandardizedCompetenciesComponent {
     }
 
     importCompetencies(): void {
+        const catalog = this.importData();
+        if (!catalog) {
+            return;
+        }
         this.isLoading.set(true);
-        this.adminStandardizedCompetencyService.importStandardizedCompetencyCatalog(this.importData()!).subscribe({
+        this.adminStandardizedCompetencyApi.importStandardizedCompetencyCatalog(catalog).subscribe({
             next: () => {
                 this.isLoading.set(false);
                 this.alertService.success('artemisApp.standardizedCompetency.manage.import.success');
@@ -193,19 +199,23 @@ export class AdminImportStandardizedCompetenciesComponent {
         this.importCount.set({ knowledgeAreas: 0, competencies: 0 });
         this.validationErrors.set([]);
 
-        let parsedData: KnowledgeAreasForImportDTO | undefined;
+        let parsedData: StandardizedCompetencyCatalog | undefined;
         try {
-            parsedData = parseJson<KnowledgeAreasForImportDTO>(this.fileReader.result as string);
+            parsedData = parseJson<StandardizedCompetencyCatalog>(this.fileReader.result as string);
             this.importData.set(parsedData);
         } catch (e) {
             this.alertService.error('artemisApp.standardizedCompetency.manage.import.error.fileSyntax');
         }
         try {
             if (parsedData) {
-                const count = this.countKnowledgeAreasAndCompetencies({ children: parsedData.knowledgeAreas });
+                if (!parsedData.knowledgeAreas) {
+                    throw new Error('The import file has no knowledge areas');
+                }
+                const knowledgeAreas = parsedData.knowledgeAreas.map(knowledgeAreaForView);
+                const count = this.countKnowledgeAreasAndCompetencies({ children: knowledgeAreas });
                 count.knowledgeAreas -= 1;
                 this.importCount.set(count);
-                const treeData = parsedData.knowledgeAreas.map((knowledgeArea) => convertToKnowledgeAreaForTree(knowledgeArea));
+                const treeData = knowledgeAreas.map((knowledgeArea) => convertToKnowledgeAreaForTree(knowledgeArea));
                 this.assignTreeIds(treeData);
                 this.dataSource.set({ data: treeData });
             }
@@ -246,14 +256,14 @@ export class AdminImportStandardizedCompetenciesComponent {
      * Validates the parsed import data against server-side constraints.
      * Returns an array of i18n-translated error strings; empty array means valid.
      */
-    private validateImportData(data: KnowledgeAreasForImportDTO): string[] {
+    private validateImportData(data: StandardizedCompetencyCatalog): string[] {
         const errors: string[] = [];
         const sources = data.sources ?? [];
         const knowledgeAreas = data.knowledgeAreas ?? [];
         if (!Array.isArray(sources) || !Array.isArray(knowledgeAreas)) {
             return [this.translateService.instant('artemisApp.standardizedCompetency.manage.import.error.fileStructure')];
         }
-        const sourceIds = new Set(sources.map((s) => s.id).filter((id): id is number => id !== undefined));
+        const sourceIds = new Set(sources.map((s) => s.id));
         sources.forEach((source, index) => this.validateSource(source, index + 1, errors));
         for (const ka of knowledgeAreas) {
             this.validateKnowledgeArea(ka, errors, sourceIds);
@@ -279,7 +289,7 @@ export class AdminImportStandardizedCompetenciesComponent {
         }
     }
 
-    private validateKnowledgeArea(ka: KnowledgeAreaDTO, errors: string[], sourceIds: Set<number>, path?: string): void {
+    private validateKnowledgeArea(ka: KnowledgeAreaForCatalog, errors: string[], sourceIds: Set<number>, path?: string): void {
         const label = ka.title
             ? this.translateService.instant(`${this.labelsBase}.knowledgeAreaNamed`, { title: ka.title })
             : (path ?? this.translateService.instant(`${this.labelsBase}.knowledgeAreaUnnamed`));
@@ -306,7 +316,7 @@ export class AdminImportStandardizedCompetenciesComponent {
         }
     }
 
-    private validateCompetency(competency: StandardizedCompetencyDTO, errors: string[], sourceIds: Set<number>, parentLabel: string): void {
+    private validateCompetency(competency: StandardizedCompetencyForCatalog, errors: string[], sourceIds: Set<number>, parentLabel: string): void {
         const label = competency.title
             ? this.translateService.instant(`${this.labelsBase}.competencyNamed`, { title: competency.title, parent: parentLabel })
             : this.translateService.instant(`${this.labelsBase}.competencyUnnamed`, { parent: parentLabel });
@@ -318,7 +328,7 @@ export class AdminImportStandardizedCompetenciesComponent {
         if (competency.description && competency.description.length > StandardizedCompetencyValidators.DESCRIPTION_MAX) {
             errors.push(this.translateService.instant(`${this.validationTranslationBase}.descriptionTooLong`, { label, max: StandardizedCompetencyValidators.DESCRIPTION_MAX }));
         }
-        if (competency.taxonomy && !Object.values(CompetencyTaxonomy).includes(competency.taxonomy)) {
+        if (competency.taxonomy && !Object.values<string>(CompetencyTaxonomy).includes(competency.taxonomy)) {
             errors.push(this.translateService.instant(`${this.validationTranslationBase}.taxonomyInvalid`, { label, value: competency.taxonomy }));
         }
         if (competency.version && competency.version.length > StandardizedCompetencyValidators.VERSION_MAX) {

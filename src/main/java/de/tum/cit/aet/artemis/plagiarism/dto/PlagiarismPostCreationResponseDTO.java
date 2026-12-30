@@ -12,6 +12,7 @@ import de.tum.cit.aet.artemis.communication.domain.DisplayPriority;
 import de.tum.cit.aet.artemis.communication.domain.Post;
 import de.tum.cit.aet.artemis.communication.domain.UserRole;
 import de.tum.cit.aet.artemis.communication.dto.AuthorDTO;
+import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
  * DTO for posts created in the plagiarism context.
@@ -20,7 +21,7 @@ import de.tum.cit.aet.artemis.communication.dto.AuthorDTO;
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
 public record PlagiarismPostCreationResponseDTO(@NotNull(message = "The post must have an id.") Long id, @NotNull(message = "The post must have contents.") String content,
         @NotNull(message = "The post must have a title.") String title, Boolean visibleForStudents, @NotNull ZonedDateTime creationDate, @NotNull AuthorDTO author,
-        @NotNull UserRole authorRole, boolean resolved, DisplayPriority displayPriority,
+        @NotNull UserRole authorRole, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean resolved, DisplayPriority displayPriority,
         @NotNull(message = "The post must be associated with a plagiarism case.") PlagiarismCaseDTO plagiarismCase) {
 
     /**
