@@ -567,6 +567,13 @@ class DockerGradleBuildTest {
         var verifier = new DifferentialVerifier(commands, _ -> true);
         workspace.stageBuildReadinessFixture(sandbox, session, exercise);
         assertThat(verifier.checkBuildEnvironment(sandbox, session, exercise)).isEmpty();
+        String testPath = "de/tum/cit/aet/reference/ScoreCalculatorTest.java";
+        String test = new String(read("hyperion/readiness/java/tests/behavior/" + testPath), StandardCharsets.UTF_8);
+        String withResource = test.replace("void testRepresentativeScores() {", """
+                void testRepresentativeScores() {
+                        org.junit.jupiter.api.Assertions.assertNotNull(ScoreCalculatorTest.class.getResource("/example/cases.txt"));
+                """);
+        writeWorkspaceFiles(session, Map.of("tests/test/" + testPath, withResource, "tests/test/example/cases.txt", "73,18,91,50,42"));
         verifier.prepareFeedback(sandbox, session, exercise, seed.testsSeedSnapshot());
         var first = verifier.selfCheckTestsStage(sandbox, session, exercise, seed.testsSeedSnapshot(), SeededStructuralTests.EMPTY);
         assertThat(first.solutionPassed()).as(first.toObservation()).isTrue();

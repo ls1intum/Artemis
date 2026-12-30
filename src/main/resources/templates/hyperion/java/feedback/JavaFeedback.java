@@ -29,6 +29,7 @@ import org.junit.platform.launcher.core.LauncherFactory;
 class JavaFeedback {
 
     private static final Path WORKSPACE = Path.of("/workspace");
+    private static final Path TEST_ROOT = WORKSPACE.resolve("tests/test");
     private static final Path MAIN = Path.of("build/classes/java/main");
     private static final Path TEST = Path.of("build/classes/java/test");
 
@@ -49,7 +50,7 @@ class JavaFeedback {
             int result = 2;
             try {
                 boolean compiled = change.equals("tests") || compile(compiler, WORKSPACE.resolve(args[0]).resolve("src"), MAIN);
-                if (compiled && compile(compiler, WORKSPACE.resolve("tests/test"), TEST)) {
+                if (compiled && compile(compiler, TEST_ROOT, TEST)) {
                     // Match the source isolation of the behavioral Gradle lane. The worker restores its captured inputs.
                     try (var files = Files.walk(WORKSPACE)) {
                         for (var file : files.filter(JavaFeedback::javaSource).toList()) {
@@ -107,7 +108,7 @@ class JavaFeedback {
         var thread = Thread.currentThread();
         var parent = thread.getContextClassLoader();
         // Keep the compiler, weaver and JUnit hot. Each run loads its own classes, including nested types and static fields.
-        try (var loader = new URLClassLoader(new URL[] { MAIN.toUri().toURL(), TEST.toUri().toURL() }, parent);
+        try (var loader = new URLClassLoader(new URL[] { MAIN.toUri().toURL(), TEST.toUri().toURL(), TEST_ROOT.toUri().toURL() }, parent);
                 var stream = Files.newOutputStream(report)) {
             thread.setContextClassLoader(loader);
             var request = LauncherDiscoveryRequestBuilder.request().selectors(selectClasspathRoots(Set.of(TEST.toAbsolutePath()))).build();
