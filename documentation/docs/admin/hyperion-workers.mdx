@@ -53,7 +53,9 @@ A solution edit reruns only the solution. A test or policy edit reruns both side
 When the server supplies structural tests, the warm processes run them separately from the generated tests. Each group uses its own test sources, resources and Ares class list.
 Adaptations use the ordinary build.
 
-Before grading a changed draft, the worker restarts the sandbox to discard feedback processes and files.
+Each generation uses one container until teardown. A persistent process transfers archives and replaces the workspace in a single request.
+Before grading a changed draft, it stops previous commands, checks that only Docker init and the transfer process remain, and clears the writable mounts.
+If cleanup fails, the worker discards the session and stops the generation. It never restarts the container or creates a replacement during that job.
 Gradle and Ares check the captured draft independently. After grading succeeds, the worker starts fresh Java processes for review and any subsequent edits.
 Review reuses them across deliberately flawed solutions and proposed tests. The worker can compile the assignment once for a group of proposed tests.
 Each proposal gets separate bytecode and a fresh classloader. A proposal that fails to compile remains inconclusive while the others can still run.

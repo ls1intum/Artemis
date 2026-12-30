@@ -1211,7 +1211,7 @@ class GenerationOrchestratorTest {
     }
 
     @Test
-    void gradleRestartsOnceAfterShellAccessAndReusesTheDaemonAcrossSubsequentChecks() {
+    void gradleClearsSandboxStateOnceAfterShellAccessAndReusesTheDaemonAcrossSubsequentChecks() {
         when(exercise.buildTool()).thenReturn(GenerationBuildTool.GRADLE);
         when(sandbox.exec(eq(SESSION_ID), any(), eq("sh"), eq("-c"), anyString())).thenReturn(new SandboxExecResultDTO(0, "__HYP_META__ rc=0 bytes=0 lines=0\n", "", false));
         when(agentLoopRunner.runSession(anyString(), any(), anyString(), any(), anyInt(), any(), any(), any())).thenAnswer(invocation -> {
@@ -1242,11 +1242,14 @@ class GenerationOrchestratorTest {
         assertThat(generate(() -> false).isMechanicallyVerified()).isTrue();
 
         InOrder lifecycle = inOrder(verifier, sandbox);
+        lifecycle.verify(sandbox).createSession();
         lifecycle.verify(verifier).finishFeedback();
         lifecycle.verify(sandbox).resetSession(SESSION_ID);
         lifecycle.verify(verifier).verify(eq(sandbox), eq(SESSION_ID), eq(exercise), any(), any());
         lifecycle.verify(verifier).prepareFeedback(eq(sandbox), eq(SESSION_ID), eq(exercise), any());
         verify(sandbox).resetSession(SESSION_ID);
+        verify(sandbox).createSession();
+        verify(sandbox).destroySession(SESSION_ID);
     }
 
     @Test

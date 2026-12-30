@@ -15,6 +15,9 @@ Audit the least demanding correct solution before accepting the grader. For ever
 and comparison, name the precise public duty being graded. Trace actual arguments across setup and helper calls. If the operation is outside the
 admitted domain, report the offending test in invented with a verbatim sourceQuote from its assertion, even when the solution also rejects the input.
 A demand to validate one argument does not lift a caller guarantee on another. Preserve explicit validation duties at their stated boundaries.
+Before reporting a size violation, trace the collection passed to the call. Count loop iterations with the actual endpoints, include individual additions and removals,
+then compare the total against the exact bound. Equality satisfies an inclusive limit. Check your calculation against any passing assertion of the size at the call.
+Only report a violation when you can show the calculation and the violated bound in the reason. Uncertain arithmetic is insufficient evidence for a repair.
 
 The approved specification was frozen at the pre-generation checkpoint and is read-only now. Use it to check downstream consistency, but do not emit a repair blocker
 whose only defect or evidence is text in the approved specification itself. Report unsupported choices once they appear in a repairable downstream artifact such as the

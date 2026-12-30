@@ -8,6 +8,7 @@ import java.time.Duration;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
@@ -428,12 +429,7 @@ public class GenerationWorkspace {
         if (specDocument != null) {
             workspaceFiles.put(SPEC_DOCUMENT_FILE, specDocument);
         }
-        SandboxExecResultDTO directories = sandbox.exec(sessionId, SANDBOX_READ_TIMEOUT, "sh", "-c",
-                "cd " + WORKSPACE + " && find . -mindepth 1 -delete && mkdir -p -- " + String.join(" ", REPOSITORY_DIRECTORIES));
-        if (!directories.isSuccess()) {
-            throw new IllegalStateException("Could not create sandbox repository directories: " + directories.combinedOutput());
-        }
-        sandbox.copyIn(sessionId, WORKSPACE, WorkspaceArchive.buildFilesTarStream(workspaceFiles, workspaceBinaryFiles, executableFiles));
+        sandbox.replaceWorkspace(sessionId, WorkspaceArchive.repositoryArchive(workspaceFiles, workspaceBinaryFiles, executableFiles, List.of(REPOSITORY_DIRECTORIES)));
     }
 
     /**

@@ -4,7 +4,6 @@ import static de.tum.cit.aet.artemis.aiworker.service.sandbox.SandboxTestPolicy.
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
@@ -14,9 +13,11 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.Base64;
 import java.util.Map;
 
 import org.apache.commons.compress.archivers.tar.TarArchiveEntry;
@@ -30,6 +31,7 @@ import org.mockito.ArgumentCaptor;
 
 import com.github.dockerjava.api.DockerClient;
 import com.github.dockerjava.api.async.ResultCallback;
+import com.github.dockerjava.api.command.AttachContainerCmd;
 import com.github.dockerjava.api.command.CreateContainerCmd;
 import com.github.dockerjava.api.command.CreateContainerResponse;
 import com.github.dockerjava.api.command.ExecCreateCmd;
@@ -40,7 +42,6 @@ import com.github.dockerjava.api.command.InspectExecResponse;
 import com.github.dockerjava.api.command.InspectImageCmd;
 import com.github.dockerjava.api.command.InspectImageResponse;
 import com.github.dockerjava.api.command.RemoveContainerCmd;
-import com.github.dockerjava.api.command.RestartContainerCmd;
 import com.github.dockerjava.api.command.StartContainerCmd;
 import com.github.dockerjava.api.model.Capability;
 import com.github.dockerjava.api.model.ContainerConfig;
@@ -224,33 +225,51 @@ class DockerSandboxTest {
     }
 
     @Test
-    void resetSessionRestartsTheExistingContainer() {
-        RestartContainerCmd restartContainerCmd = mock(RestartContainerCmd.class);
-        when(dockerClient.restartContainerCmd("container-1")).thenReturn(restartContainerCmd);
-        when(restartContainerCmd.withTimeout(DockerSandboxService.SESSION_RESET_STOP_GRACE_SECONDS)).thenReturn(restartContainerCmd);
+    void oneUnloggedControllerHandlesRepeatedResetsWithoutRestartingDocker() {
         DockerSandboxService service = new DockerSandboxService(dockerClient, sandboxPolicy("worker-1", IMAGE_ID, "runc", 1024 * 1024 * 1024, 100_000, 128));
-        service.markActive("container-1");
-
-        service.resetSession("container-1");
-
-        verify(restartContainerCmd).withTimeout(DockerSandboxService.SESSION_RESET_STOP_GRACE_SECONDS);
-        verify(restartContainerCmd).exec();
-        assertThat(service.lastActivity("container-1")).isPresent();
-    }
-
-    @Test
-    void createSessionKeepsPidOneIndependentFromWorkspaceFiles() {
-        DockerSandboxService service = new DockerSandboxService(dockerClient, sandboxPolicy("worker-1", IMAGE_ID, "runc", 1024 * 1024 * 1024, 100_000, 128));
-
-        service.createSession();
-
+        String session = service.createSession();
+        verify(createContainerCmd).withHostConfig(hostConfigCaptor.capture());
+        assertThat(hostConfigCaptor.getValue().getLogConfig().getType()).isEqualTo(com.github.dockerjava.api.model.LogConfig.LoggingType.NONE);
+        verify(createContainerCmd).withStdinOpen(true);
+        verify(createContainerCmd).withStdInOnce(false);
         ArgumentCaptor<String[]> command = ArgumentCaptor.forClass(String[].class);
         verify(createContainerCmd).withCmd(command.capture());
-        assertThat(String.join(" ", command.getValue())).contains("while :").doesNotContain(".stop_sandbox");
+        assertThat(command.getValue()).contains("/workspace", "/tmp", "/opt/aiworker", "/opt/aiworker-readiness-fixture");
+        stubTransfer(session, "RESET", new byte[0], 0);
+        service.resetSession(session);
+        service.resetSession(session);
+        verify(dockerClient, never()).restartContainerCmd(anyString());
+        verify(dockerClient, never()).execCreateCmd(anyString());
+        assertThat(service.lastActivity(session)).isPresent();
+    }
+
+    private void stubTransfer(String session, String operation, byte[] payload, int status) {
+        AttachContainerCmd attach = mock(AttachContainerCmd.class, org.mockito.Mockito.RETURNS_SELF);
+        when(dockerClient.attachContainerCmd(session)).thenReturn(attach);
+        ArgumentCaptor<InputStream> input = ArgumentCaptor.forClass(InputStream.class);
+        when(attach.withStdIn(input.capture())).thenReturn(attach);
+        doAnswer(invocation -> {
+            var callback = invocation.<ResultCallback<Frame>>getArgument(0);
+            String request = new String(input.getValue().readAllBytes(), StandardCharsets.UTF_8);
+            String[] header = request.lines().findFirst().orElseThrow().split(" ");
+            assertThat(header[0]).isEqualTo(operation);
+            if (status == -1) {
+                return callback;
+            }
+            callback.onNext(new Frame(StreamType.STDOUT, Base64.getEncoder().encode(payload)));
+            callback.onNext(new Frame(StreamType.STDOUT, (":" + header[2]).getBytes(StandardCharsets.US_ASCII)));
+            if (status == -2) {
+                callback.onComplete();
+            }
+            else {
+                callback.onNext(new Frame(StreamType.STDOUT, (":" + status + "\n").getBytes(StandardCharsets.US_ASCII)));
+            }
+            return callback;
+        }).when(attach).exec(any());
     }
 
     @Test
-    void copyOutStreamsTmpfsContentThroughContainerExec() throws Exception {
+    void copyOutStreamsTmpfsContentAcrossSplitFrames() throws Exception {
         byte[] content = new byte[] { 0, 1, 2, 3, (byte) 0xFF };
         byte[] tarBytes;
         try (ByteArrayOutputStream buffer = new ByteArrayOutputStream(); TarArchiveOutputStream tar = new TarArchiveOutputStream(buffer)) {
@@ -262,29 +281,7 @@ class DockerSandboxTest {
             tar.finish();
             tarBytes = buffer.toByteArray();
         }
-
-        ExecCreateCmd execCreateCmd = mock(ExecCreateCmd.class);
-        ExecCreateCmdResponse execCreateResponse = mock(ExecCreateCmdResponse.class);
-        ExecStartCmd execStartCmd = mock(ExecStartCmd.class);
-        InspectExecCmd inspectExecCmd = mock(InspectExecCmd.class);
-        InspectExecResponse inspectExecResponse = mock(InspectExecResponse.class);
-        when(dockerClient.execCreateCmd("container-1")).thenReturn(execCreateCmd);
-        when(execCreateCmd.withAttachStdout(anyBoolean())).thenReturn(execCreateCmd);
-        when(execCreateCmd.withAttachStderr(anyBoolean())).thenReturn(execCreateCmd);
-        when(execCreateCmd.withCmd(any(String[].class))).thenReturn(execCreateCmd);
-        when(execCreateCmd.exec()).thenReturn(execCreateResponse);
-        when(execCreateResponse.getId()).thenReturn("exec-1");
-        when(dockerClient.execStartCmd("exec-1")).thenReturn(execStartCmd);
-        when(execStartCmd.withDetach(false)).thenReturn(execStartCmd);
-        doAnswer(invocation -> {
-            ResultCallback<Frame> callback = invocation.getArgument(0);
-            callback.onNext(new Frame(StreamType.STDOUT, tarBytes));
-            callback.onComplete();
-            return callback;
-        }).when(execStartCmd).exec(any());
-        when(dockerClient.inspectExecCmd("exec-1")).thenReturn(inspectExecCmd);
-        when(inspectExecCmd.exec()).thenReturn(inspectExecResponse);
-        when(inspectExecResponse.getExitCodeLong()).thenReturn(0L);
+        stubTransfer("container-1", "READ", tarBytes, 0);
         DockerSandboxService service = new DockerSandboxService(dockerClient, sandboxPolicy("worker-1", IMAGE_ID, "runc", 1024 * 1024 * 1024, 100_000, 128));
         service.markActive("container-1");
 
@@ -293,64 +290,32 @@ class DockerSandboxTest {
             assertThat(archive.readAllBytes()).containsExactly(content);
         }
 
-        ArgumentCaptor<String[]> command = ArgumentCaptor.forClass(String[].class);
-        verify(execCreateCmd).withCmd(command.capture());
-        assertThat(command.getValue()).endsWith("sandbox-copy-out", "/workspace");
-        assertThat(command.getValue()[2]).contains("[ -n \"$parent\" ] || parent=/").doesNotContain("/workspace");
+        verify(dockerClient, never()).execCreateCmd(anyString());
     }
 
     @ParameterizedTest
-    @NullSource
-    @ValueSource(longs = { 1, 2 })
-    void copyOutKeepsSessionOnlyWhenFailedCommandHasExited(Long exitCode) {
-        ExecCreateCmd create = mock(ExecCreateCmd.class, org.mockito.Mockito.RETURNS_SELF);
-        ExecCreateCmdResponse created = mock(ExecCreateCmdResponse.class);
-        ExecStartCmd start = mock(ExecStartCmd.class, org.mockito.Mockito.RETURNS_SELF);
-        InspectExecCmd inspect = mock(InspectExecCmd.class);
-        InspectExecResponse inspected = mock(InspectExecResponse.class);
+    @ValueSource(ints = { 1, -2 })
+    void missingReportKeepsTheSessionButAnIncompleteReplyInvalidatesIt(int status) {
+        stubTransfer("container-1", "READ", new byte[0], status);
         RemoveContainerCmd remove = mock(RemoveContainerCmd.class, org.mockito.Mockito.RETURNS_SELF);
-        when(dockerClient.execCreateCmd("container-1")).thenReturn(create);
-        when(create.exec()).thenReturn(created);
-        when(created.getId()).thenReturn("copy-1");
-        when(dockerClient.execStartCmd("copy-1")).thenReturn(start);
-        doAnswer(invocation -> {
-            ResultCallback<Frame> callback = invocation.getArgument(0);
-            callback.onNext(new Frame(StreamType.STDERR, "report: Cannot stat".getBytes(StandardCharsets.UTF_8)));
-            callback.onComplete();
-            return callback;
-        }).when(start).exec(any());
-        when(dockerClient.inspectExecCmd("copy-1")).thenReturn(inspect);
-        when(inspect.exec()).thenReturn(inspected);
-        when(inspected.getExitCodeLong()).thenReturn(exitCode);
         when(dockerClient.removeContainerCmd("container-1")).thenReturn(remove);
-        DockerSandboxService service = new DockerSandboxService(dockerClient, sandboxPolicy("worker-1", IMAGE_ID, "runc", 1024 * 1024 * 1024, 100_000, 128));
+        var service = new DockerSandboxService(dockerClient, sandboxPolicy("worker-1", IMAGE_ID, "runc", 1024 * 1024 * 1024, 100_000, 128));
         service.markActive("container-1");
-
-        assertThatExceptionOfType(exitCode == null ? SandboxUnavailableException.class : UncheckedIOException.class)
-                .isThrownBy(() -> service.copyOut("container-1", "/missing-report")).withMessageContaining("report: Cannot stat");
-
-        assertThat(service.lastActivity("container-1").isPresent()).isEqualTo(exitCode != null);
-        verify(remove, org.mockito.Mockito.times(exitCode == null ? 1 : 0)).exec();
+        assertThatExceptionOfType(status == 1 ? UncheckedIOException.class : SandboxUnavailableException.class).isThrownBy(() -> service.copyOut("container-1", "/missing"));
+        assertThat(service.lastActivity("container-1").isPresent()).isEqualTo(status == 1);
+        verify(remove, org.mockito.Mockito.times(status == 1 ? 0 : 1)).exec();
     }
 
     @Test
     void interruptedCopyOutInvalidatesSessionAndKeepsInterruptStatus() {
-        ExecCreateCmd create = mock(ExecCreateCmd.class, org.mockito.Mockito.RETURNS_SELF);
-        ExecCreateCmdResponse created = mock(ExecCreateCmdResponse.class);
-        ExecStartCmd start = mock(ExecStartCmd.class, org.mockito.Mockito.RETURNS_SELF);
+        stubTransfer("container-1", "READ", new byte[0], -1);
         RemoveContainerCmd remove = mock(RemoveContainerCmd.class, org.mockito.Mockito.RETURNS_SELF);
-        when(dockerClient.execCreateCmd("container-1")).thenReturn(create);
-        when(create.exec()).thenReturn(created);
-        when(created.getId()).thenReturn("copy-1");
-        when(dockerClient.execStartCmd("copy-1")).thenReturn(start);
-        doAnswer(invocation -> invocation.getArgument(0)).when(start).exec(any());
         when(dockerClient.removeContainerCmd("container-1")).thenReturn(remove);
-        DockerSandboxService service = new DockerSandboxService(dockerClient, sandboxPolicy("worker-1", IMAGE_ID, "runc", 1024 * 1024 * 1024, 100_000, 128));
+        var service = new DockerSandboxService(dockerClient, sandboxPolicy("worker-1", IMAGE_ID, "runc", 1024 * 1024 * 1024, 100_000, 128));
         service.markActive("container-1");
         Thread.currentThread().interrupt();
         try {
-            assertThatExceptionOfType(SandboxUnavailableException.class).isThrownBy(() -> service.copyOut("container-1", "/workspace"))
-                    .withMessageContaining("Interrupted while copying files from sandbox session container-1");
+            assertThatExceptionOfType(SandboxUnavailableException.class).isThrownBy(() -> service.copyOut("container-1", "/workspace")).withMessageContaining("Interrupted");
             assertThat(Thread.currentThread().isInterrupted()).isTrue();
             assertThat(service.lastActivity("container-1")).isEmpty();
             verify(remove).exec();
@@ -362,31 +327,12 @@ class DockerSandboxTest {
 
     @Test
     void oversizedCopyOutPreservesCompletedReadOnlySession() {
-        ExecCreateCmd create = mock(ExecCreateCmd.class, org.mockito.Mockito.RETURNS_SELF);
-        ExecCreateCmdResponse created = mock(ExecCreateCmdResponse.class);
-        ExecStartCmd start = mock(ExecStartCmd.class, org.mockito.Mockito.RETURNS_SELF);
-        InspectExecCmd inspect = mock(InspectExecCmd.class);
-        InspectExecResponse inspected = mock(InspectExecResponse.class);
-        when(dockerClient.execCreateCmd("container-1")).thenReturn(create);
-        when(create.exec()).thenReturn(created);
-        when(created.getId()).thenReturn("copy-1");
-        when(dockerClient.execStartCmd("copy-1")).thenReturn(start);
-        doAnswer(invocation -> {
-            ResultCallback<Frame> callback = invocation.getArgument(0);
-            callback.onNext(new Frame(StreamType.STDOUT, new byte[40 * 1024 * 1024 + 1]));
-            callback.onComplete();
-            return callback;
-        }).when(start).exec(any());
-        when(dockerClient.inspectExecCmd("copy-1")).thenReturn(inspect);
-        when(inspect.exec()).thenReturn(inspected);
-        when(inspected.getExitCodeLong()).thenReturn(0L);
-        DockerSandboxService service = new DockerSandboxService(dockerClient, sandboxPolicy("worker-1", IMAGE_ID, "runc", 1024 * 1024 * 1024, 100_000, 128));
+        stubTransfer("container-1", "READ", new byte[SandboxFileTransfer.MAX_ARCHIVE_BYTES + 1], 1);
+        var service = new DockerSandboxService(dockerClient, sandboxPolicy("worker-1", IMAGE_ID, "runc", 1024 * 1024 * 1024, 100_000, 128));
         service.markActive("container-1");
-
-        assertThatExceptionOfType(SandboxUnavailableException.class).isThrownBy(() -> service.copyOut("container-1", "/missing-report")).withMessageContaining("transfer limit");
-
+        assertThatExceptionOfType(SandboxUnavailableException.class).isThrownBy(() -> service.copyOut("container-1", "/large")).withMessageContaining("transfer limit");
         assertThat(service.lastActivity("container-1")).isPresent();
-        verify(dockerClient, org.mockito.Mockito.never()).removeContainerCmd(anyString());
+        verify(dockerClient, never()).removeContainerCmd(anyString());
     }
 
     @Test

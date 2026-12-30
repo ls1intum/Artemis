@@ -257,6 +257,7 @@ public class AgentSystemPrompt {
             For each rejection test identify the exact rule requiring rejection of that argument. Hold every guaranteed precondition fixed even when
             a different argument is intentionally invalid. Never require validation, copying or a particular exception solely because the solution does it.
             When an integer range requires validation, choose an out-of-range value that wraps into the valid range if narrowed before validation.
+            When a size-boundary test assembles its input in several steps, assert the intended size immediately before the call so the test verifies its own setup.
             For ordering and arithmetic, try different encounter orders and close unequal results. For intervals, distinguish containment in both
             directions from partial overlap, and exercise the shortest valid span through subsequent operations. When validation is required,
             check the resulting state and use values that expose overflow in endpoint subtraction if such calls are allowed.
