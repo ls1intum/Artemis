@@ -20,7 +20,7 @@ import {
     communicationResolvingAnswerPostUser1,
     communicationUser1,
 } from 'test/helpers/sample/communication-sample-data';
-import { UserRole } from 'app/communication/communication.util';
+import { UserRole } from 'app/openapi/model/user-role';
 import { AccountService } from 'app/core/auth/account.service';
 import { MockAccountService } from 'test/helpers/mocks/service/mock-account.service';
 import { ProfilePictureComponent } from 'app/shared-ui/profile-picture/profile-picture.component';
@@ -69,9 +69,9 @@ describe('PostingHeaderComponent', () => {
     });
 
     it.each([
-        { isAuthor: true, authorRole: UserRole.USER, active: false },
+        { isAuthor: true, authorRole: UserRole.User, active: false },
         { isAuthor: false, authorRole: undefined, active: false },
-        { isAuthor: false, authorRole: UserRole.USER, active: true },
+        { isAuthor: false, authorRole: UserRole.User, active: true },
     ])('only exposes actionable author names ($isAuthor, $authorRole)', ({ isAuthor, authorRole, active }) => {
         vi.spyOn(TestBed.inject(CommunicationService), 'currentUserIsAuthorOfPosting').mockReturnValue(isAuthor);
         fixture.componentRef.setInput('posting', { ...communicationPostLectureUser1, authorRole });
@@ -151,9 +151,9 @@ describe('PostingHeaderComponent', () => {
 
     it.each`
         input                  | expectClass
-        ${UserRole.INSTRUCTOR} | ${'post-authority-icon-instructor'}
-        ${UserRole.TUTOR}      | ${'post-authority-icon-tutor'}
-        ${UserRole.USER}       | ${'post-authority-icon-student'}
+        ${UserRole.Instructor} | ${'post-authority-icon-instructor'}
+        ${UserRole.Tutor}      | ${'post-authority-icon-tutor'}
+        ${UserRole.User}       | ${'post-authority-icon-student'}
     `('should display relevant icon and tooltip for author authority $input', (param: { input: UserRole; expectClass: string }) => {
         const rolePost = { ...communicationPostLectureUser1, authorRole: param.input } as Post;
         fixture.componentRef.setInput('posting', rolePost);
@@ -167,9 +167,9 @@ describe('PostingHeaderComponent', () => {
 
     it.each`
         input                  | expectedIcon
-        ${UserRole.USER}       | ${faUser}
-        ${UserRole.INSTRUCTOR} | ${faUserGraduate}
-        ${UserRole.TUTOR}      | ${faUserCheck}
+        ${UserRole.User}       | ${faUser}
+        ${UserRole.Instructor} | ${faUserGraduate}
+        ${UserRole.Tutor}      | ${faUserCheck}
     `('should set userAuthorityIcon correctly for role $input', (param: { input: UserRole; expectedIcon: IconProp }) => {
         const rolePost = { ...communicationPostLectureUser1, authorRole: param.input } as Post;
         fixture.componentRef.setInput('posting', rolePost);
@@ -181,9 +181,9 @@ describe('PostingHeaderComponent', () => {
 
     it.each`
         input                  | expectedTooltip
-        ${UserRole.USER}       | ${'artemisApp.communication.userAuthorityTooltips.student'}
-        ${UserRole.INSTRUCTOR} | ${'artemisApp.communication.userAuthorityTooltips.instructor'}
-        ${UserRole.TUTOR}      | ${'artemisApp.communication.userAuthorityTooltips.tutor'}
+        ${UserRole.User}       | ${'artemisApp.communication.userAuthorityTooltips.student'}
+        ${UserRole.Instructor} | ${'artemisApp.communication.userAuthorityTooltips.instructor'}
+        ${UserRole.Tutor}      | ${'artemisApp.communication.userAuthorityTooltips.tutor'}
     `('should set userAuthorityTooltip correctly for role $input', (param: { input: UserRole; expectedTooltip: string }) => {
         const rolePost = { ...communicationPostLectureUser1, authorRole: param.input } as Post;
         fixture.componentRef.setInput('posting', rolePost);

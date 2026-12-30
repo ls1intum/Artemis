@@ -6,10 +6,11 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 
 import de.tum.cit.aet.artemis.atlas.domain.science.ScienceEnabledCourse;
 import de.tum.cit.aet.artemis.course.domain.Course;
+import io.swagger.v3.oas.annotations.media.Schema;
 
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
-public record ScienceEnabledCourseDTO(Long courseId, String courseTitle, String courseShortName, boolean active, Instant createdDate, String createdBy, Instant lastModifiedDate,
-        String lastModifiedBy) {
+public record ScienceEnabledCourseDTO(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) Long courseId, String courseTitle, String courseShortName,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean active, Instant createdDate, String createdBy, Instant lastModifiedDate, String lastModifiedBy) {
 
     public static ScienceEnabledCourseDTO of(ScienceEnabledCourse enabledCourse) {
         return of(enabledCourse, enabledCourse.getCourse());

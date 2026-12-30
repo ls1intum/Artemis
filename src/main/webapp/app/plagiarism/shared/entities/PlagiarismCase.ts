@@ -19,12 +19,6 @@ export interface PlagiarismCase {
     hasStudentAnswer?: boolean;
 }
 
-export interface PlagiarismCaseDTO {
-    id: number;
-    verdict?: PlagiarismVerdict;
-    studentId?: number;
-}
-
 /**
  * The score-relevant information of a plagiarism case. A team case is resolved to one entry per team member.
  */

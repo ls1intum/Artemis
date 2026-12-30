@@ -6,6 +6,7 @@ import { featureToggleGuard } from 'app/foundation/feature-toggle/feature-toggle
 import { PendingChangesGuard } from 'app/foundation/guard/pending-changes.guard';
 import { createExerciseUpdateRoute } from 'app/exercise/shared/routes/exercise-update-route';
 import { ProgrammingExerciseResolve } from 'app/programming/manage/services/programming-exercise-resolve.service';
+import { SandboxGuard } from 'app/sandbox/shared/sandbox-guard.service';
 
 export const programmingExerciseUpdateRoute = createExerciseUpdateRoute({
     loadComponent: () => import('app/programming/manage/update/programming-exercise-update.component').then((m) => m.ProgrammingExerciseUpdateComponent),
@@ -54,6 +55,23 @@ export function programmingExerciseBuildPlanRoute(path: string): Route {
         },
         // the editor is a programming-exercise feature, so a direct URL must not load it when the feature is toggled off
         canActivate: [UserRouteAccessService, featureToggleGuard(FeatureToggle.ProgrammingExercises)],
+        canDeactivate: [PendingChangesGuard],
+    };
+}
+
+export function programmingExerciseSecurityPoliciesRoute(path: string): Route {
+    return {
+        path,
+        loadComponent: () => import('app/sandbox/manage/security-policies-page/security-policies-page.component').then((m) => m.SecurityPoliciesPageComponent),
+        resolve: {
+            exercise: ProgrammingExerciseResolve,
+        },
+        data: {
+            authorities: IS_AT_LEAST_EDITOR,
+            pageTitle: 'artemisApp.sandbox.page.title',
+        },
+        // The links to the page are hidden while the module is disabled, but its address can still be entered.
+        canActivate: [UserRouteAccessService, SandboxGuard],
         canDeactivate: [PendingChangesGuard],
     };
 }

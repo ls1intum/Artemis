@@ -6,21 +6,20 @@ import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pip
 import { MarkdownDirective } from 'app/foundation/directives/markdown.directive';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { of } from 'rxjs';
-import { HttpResponse, provideHttpClient } from '@angular/common/http';
-import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ActivatedRoute, Router } from '@angular/router';
 import { TranslateService } from '@ngx-translate/core';
 import { MockComponent, MockDirective, MockModule, MockProvider } from 'ng-mocks';
 import { FontAwesomeModule } from '@fortawesome/angular-fontawesome';
 
 import { AdminImportStandardizedCompetenciesComponent } from 'app/admin/standardized-competencies/import/admin-import-standardized-competencies.component';
-import { AdminStandardizedCompetencyService } from 'app/admin/standardized-competencies/admin-standardized-competency.service';
 import { ButtonComponent } from 'app/shared-ui/components/buttons/button/button.component';
 import { MockRouter } from 'test/helpers/mocks/mock-router';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { MAX_FILE_SIZE } from 'app/foundation/constants/input.constants';
-import { KnowledgeAreaValidators, KnowledgeAreasForImportDTO } from 'app/atlas/shared/entities/standardized-competency.model';
+import { KnowledgeAreaValidators } from 'app/atlas/shared/entities/standardized-competency.model';
+import { StandardizedCompetencyCatalog } from 'app/openapi/model/standardized-competency-catalog';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 import { MockActivatedRoute } from 'test/helpers/mocks/activated-route/mock-activated-route';
 import { StandardizedCompetencyDetailComponent } from 'app/atlas/shared/standardized-competencies/standardized-competency-detail.component';
@@ -118,7 +117,7 @@ describe('AdminImportStandardizedCompetenciesComponent', () => {
     );
 
     it('should set import data', () => {
-        const result: KnowledgeAreasForImportDTO = {
+        const result: StandardizedCompetencyCatalog = {
             knowledgeAreas: [
                 {
                     title: 'ka1',
@@ -159,7 +158,7 @@ describe('AdminImportStandardizedCompetenciesComponent', () => {
     });
 
     it('should give the entries of the preview their own ids and leave the import data unchanged', () => {
-        const result: KnowledgeAreasForImportDTO = {
+        const result: StandardizedCompetencyCatalog = {
             knowledgeAreas: [
                 { title: 'ka1', shortTitle: 'ka1', children: [{ title: 'ka2', shortTitle: 'ka2' }], competencies: [{ title: 'c1' }] },
                 { title: 'ka3', shortTitle: 'ka3' },
@@ -177,13 +176,28 @@ describe('AdminImportStandardizedCompetenciesComponent', () => {
         expect(component['importData']()).toEqual(result);
     });
 
-    it('should navigate on successful competency import', () => {
+    it('should send the catalog of the file unchanged and navigate on successful competency import', () => {
         const mockRouter = TestBed.inject(Router);
         const navigateSpy = vi.spyOn(mockRouter, 'navigate');
-        const competencyService = TestBed.inject(AdminStandardizedCompetencyService);
-        vi.spyOn(competencyService, 'importStandardizedCompetencyCatalog').mockReturnValue(of(new HttpResponse<void>({ status: 200 })));
+        const catalog: StandardizedCompetencyCatalog = {
+            knowledgeAreas: [
+                {
+                    title: 'ka1',
+                    shortTitle: 'ka1',
+                    children: [{ title: 'ka2', shortTitle: 'ka2' }],
+                    competencies: [{ title: 'c1', description: 'd', taxonomy: 'APPLY', version: '1.0.0', sourceId: 4 }],
+                },
+            ],
+            sources: [{ id: 4, title: 'book', author: 'author', uri: 'http://localhost' }],
+        };
+        component['fileReader'] = { result: JSON.stringify(catalog) } as FileReader;
+        component['setImportDataAndCount']();
 
         component.importCompetencies();
+        const request = TestBed.inject(HttpTestingController).expectOne({ method: 'PUT', url: '/api/atlas/admin/standardized-competencies/import' });
+        expect(request.request.body).toEqual(catalog);
+        expect(navigateSpy).not.toHaveBeenCalled();
+        request.flush(null);
 
         expect(navigateSpy).toHaveBeenCalledOnce();
     });

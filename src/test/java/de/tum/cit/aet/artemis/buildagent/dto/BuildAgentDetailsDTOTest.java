@@ -31,7 +31,7 @@ class BuildAgentDetailsDTOTest {
     @Test
     void fillsInRunnerMetadataMissingFromAnOlderNodesEntry() throws Exception {
         // An entry written before the runner metadata existed deserializes with the default value for the added components, which is null for both.
-        BuildAgentDetailsDTO writtenByOlderNode = new BuildAgentDetailsDTO(1, 2, 3, 4, 5, 6, START_DATE, START_DATE, "abc1234", 0, "27.0.1", null, null);
+        BuildAgentDetailsDTO writtenByOlderNode = new BuildAgentDetailsDTO(1, 2, 3, 4, 5, 6, START_DATE, START_DATE, "abc1234", 0, "27.0.1", null, null, null);
 
         BuildAgentDetailsDTO read = roundTrip(writtenByOlderNode);
 
@@ -39,11 +39,12 @@ class BuildAgentDetailsDTOTest {
         assertThat(read.buildRunnerVersion()).isEqualTo("27.0.1");
         assertThat(read.dockerVersion()).isEqualTo("27.0.1");
         assertThat(read.consecutiveBuildFailures()).isZero();
+        assertThat(read.operatingSystem()).isNull();
     }
 
     @Test
     void reportsAnUnknownRunnerWhenTheOlderNodeHadNoDockerVersionEither() throws Exception {
-        BuildAgentDetailsDTO writtenByOlderNode = new BuildAgentDetailsDTO(1, 2, 3, 4, 5, 6, null, START_DATE, null, 3, null, null, null);
+        BuildAgentDetailsDTO writtenByOlderNode = new BuildAgentDetailsDTO(1, 2, 3, 4, 5, 6, null, START_DATE, null, 3, null, null, null, null);
 
         BuildAgentDetailsDTO read = roundTrip(writtenByOlderNode);
 
@@ -54,7 +55,8 @@ class BuildAgentDetailsDTOTest {
 
     @Test
     void keepsTheRunnerMetadataOfAnEntryThatCarriesIt() throws Exception {
-        BuildAgentDetailsDTO writtenByCurrentNode = new BuildAgentDetailsDTO(1, 2, 3, 4, 5, 6, START_DATE, START_DATE, "abc1234", 0, null, "Kubernetes", "v1.34.0");
+        BuildAgentDetailsDTO writtenByCurrentNode = new BuildAgentDetailsDTO(1, 2, 3, 4, 5, 6, START_DATE, START_DATE, "abc1234", 0, null, "Kubernetes", "v1.34.0",
+                "Ubuntu 26.04.1 LTS (Linux 7.0.0-56-generic)");
 
         assertThat(roundTrip(writtenByCurrentNode)).isEqualTo(writtenByCurrentNode);
     }

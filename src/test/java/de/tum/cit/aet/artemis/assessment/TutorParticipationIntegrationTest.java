@@ -256,7 +256,7 @@ class TutorParticipationIntegrationTest extends AbstractSpringIntegrationIndepen
     @NonNull
     private ExampleParticipation prepareTextExampleSubmission(boolean usedForTutorial) throws Exception {
         var exampleSubmissionText = "This is first sentence:This is second sentence.";
-        ExampleParticipation exampleSubmission = participationUtilService.generateExampleSubmission(exampleSubmissionText, textExercise, false, usedForTutorial);
+        ExampleParticipation exampleSubmission = participationUtilService.generateExampleSubmission(exampleSubmissionText, textExercise, usedForTutorial);
         exampleSubmission = exampleSubmissionService.save(exampleSubmission);
         TextSubmission textSubmission = (TextSubmission) exampleSubmission.getSubmission();
 
@@ -272,7 +272,6 @@ class TutorParticipationIntegrationTest extends AbstractSpringIntegrationIndepen
 
         if (usedForTutorial) {
             var result = submissionService.saveNewEmptyResult(exampleSubmission.getSubmission(), textExercise.getId());
-            result.setExampleResult(true);
             result.setExerciseId(textExercise.getId());
 
             var feedback = ParticipationFactory.createManualTextFeedback(1D, textBlockIds.getFirst());
@@ -294,12 +293,10 @@ class TutorParticipationIntegrationTest extends AbstractSpringIntegrationIndepen
     @NonNull
     private ExampleParticipation prepareModelingExampleSubmission(boolean usedForTutorial) throws Exception {
         String validModel = TestResourceUtils.loadFileFromResources("test-data/model-submission/model.54727.json");
-        ExampleParticipation exampleSubmission = participationUtilService.generateExampleSubmission(validModel, modelingExercise, false, usedForTutorial);
+        ExampleParticipation exampleSubmission = participationUtilService.generateExampleSubmission(validModel, modelingExercise, usedForTutorial);
         exampleSubmissionService.save(exampleSubmission);
         if (usedForTutorial) {
-            var result = submissionService.saveNewEmptyResult(exampleSubmission.getSubmission(), modelingExercise.getId());
-            result.setExampleResult(true);
-            resultRepository.save(result);
+            submissionService.saveNewEmptyResult(exampleSubmission.getSubmission(), modelingExercise.getId());
         }
         request.post("/api/assessment/exercises/" + modelingExercise.getId() + "/tutor-participations", null, HttpStatus.CREATED);
         return exampleSubmission;

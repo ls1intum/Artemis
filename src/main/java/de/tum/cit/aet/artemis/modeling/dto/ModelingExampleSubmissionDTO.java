@@ -21,7 +21,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
  * <p>
  * The nested submission projection is intentionally purpose-built and minimal (it does not reference the not-yet-existing
  * {@code ModelingSubmissionResponseDTO}): the management page reads {@code submission.model} (to compute the diagram
- * size) and {@code submission.results[*].exampleResult} (to flag whether an example assessment exists).
+ * size) and {@code submission.results} (to flag whether an example assessment exists).
  *
  * @param id              the example submission id
  * @param title           the title, null if it has none
@@ -39,7 +39,7 @@ public record ModelingExampleSubmissionDTO(@Schema(requiredMode = Schema.Require
      * @param model           the UML model (diagram-size computation on the management page)
      * @param explanationText the explanation text of the submission
      * @param submitted       whether the submission was submitted
-     * @param results         the (example) results; the page reads {@code results[*].exampleResult}
+     * @param results         the results; the page shows whether there is one
      */
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
     public record ExampleModelingSubmissionDTO(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) Long id, String model, String explanationText, Boolean submitted,

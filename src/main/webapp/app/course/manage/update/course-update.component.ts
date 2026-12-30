@@ -43,7 +43,7 @@ import { base64StringToBlob } from 'app/foundation/util/blob-util';
 import { ProgrammingLanguage } from 'app/programming/shared/entities/programming-exercise.model';
 import { CourseAdminService } from 'app/course/manage/services/course-admin.service';
 import { FeatureToggle, FeatureToggleService } from 'app/foundation/feature-toggle/feature-toggle.service';
-import { CompetencyOrchestrationApiService } from 'app/atlas/shared/services/competency-orchestration-api.service';
+import { CompetencyOrchestrationApi } from 'app/openapi/api/competency-orchestration-api';
 import { AccountService } from 'app/core/auth/account.service';
 import { EventManager } from 'app/foundation/service/event-manager.service';
 import { onError } from 'app/foundation/util/global.utils';
@@ -201,7 +201,7 @@ export class CourseUpdateComponent implements OnInit, ComponentCanDeactivate {
     private readonly navigationUtilService = inject(ArtemisNavigationUtilService);
     private readonly router = inject(Router);
     private readonly accountService = inject(AccountService);
-    private readonly competencyOrchestrationApiService = inject(CompetencyOrchestrationApiService);
+    private readonly competencyOrchestrationApi = inject(CompetencyOrchestrationApi);
     private readonly destroyRef = inject(DestroyRef);
     private courseStorageService = inject(CourseStorageService);
 
@@ -421,7 +421,7 @@ export class CourseUpdateComponent implements OnInit, ComponentCanDeactivate {
                     if (!atlasAgentActive) {
                         return undefined;
                     }
-                    return this.competencyOrchestrationApiService.getDefaults().then((defaults) => {
+                    return firstValueFrom(this.competencyOrchestrationApi.getDefaults()).then((defaults) => {
                         this.debounceWindowSecondsDefault.set(defaults.debounceWindowSeconds);
                         this.maxDailyOrchestrationDefault.set(defaults.maxDailyOrchestrations);
                     });

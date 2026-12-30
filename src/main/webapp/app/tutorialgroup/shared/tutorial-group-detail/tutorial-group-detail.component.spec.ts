@@ -1,7 +1,6 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { TutorialGroupDetailAccessLevel, TutorialGroupDetailComponent } from './tutorial-group-detail.component';
-import { HttpResponse } from '@angular/common/http';
 import { TranslateService } from '@ngx-translate/core';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
@@ -584,7 +583,7 @@ describe('TutorialGroupDetailComponent', () => {
 
     it('should create tutor chat and navigate to it when tutor chat button is clicked', () => {
         const oneToOneChatService = TestBed.inject(OneToOneChatService);
-        const createSpy = vi.spyOn(oneToOneChatService, 'create').mockReturnValue(of(new HttpResponse({ body: { id: 42 } as OneToOneChatDTO })));
+        const createSpy = vi.spyOn(oneToOneChatService, 'create').mockReturnValue(of({ id: 42 } as OneToOneChatDTO));
 
         const tutorialGroup = createTutorialGroupDetailData();
         fixture.componentRef.setInput('tutorialGroup', tutorialGroup);

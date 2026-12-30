@@ -109,7 +109,7 @@ public interface SubmissionRepository extends ArtemisJpaRepository<Submission, L
             FROM Submission submission
                 LEFT JOIN FETCH submission.results r
                 LEFT JOIN FETCH r.feedbacks
-            WHERE submission.exampleSubmission = TRUE
+            WHERE TYPE(submission.participation) = ExampleParticipation
                 AND submission.id = :submissionId
             """)
     Optional<Submission> findExampleSubmissionByIdWithEagerResult(@Param("submissionId") long submissionId);
@@ -200,7 +200,7 @@ public interface SubmissionRepository extends ArtemisJpaRepository<Submission, L
      * assessment, but has not yet finished it, i.e. an assessor is set while the completion date is still missing.
      * <p>
      * Counts via the denormalized {@code result.exerciseId} so no join through submission → participation → exercise is needed. Submissions without any result are not locked and
-     * are therefore not counted. Example results are excluded explicitly, because the join this replaced went through the participation and example submissions have none.
+     * are therefore not counted. The assessments of examples have the same exercise id, so they are left out explicitly.
      *
      * @param exerciseIds the ids of the exercises
      * @return the number of currently locked submissions across the given exercises
@@ -211,7 +211,12 @@ public interface SubmissionRepository extends ArtemisJpaRepository<Submission, L
             WHERE r.assessor.id IS NOT NULL
                 AND r.completionDate IS NULL
                 AND r.exerciseId IN :exerciseIds
-                AND (r.exampleResult IS NULL OR r.exampleResult = FALSE)
+                AND r.submission.id NOT IN (
+                    SELECT s.id
+                    FROM Submission s
+                    WHERE TYPE(s.participation) = ExampleParticipation
+                        AND s.participation.exercise.id IN :exerciseIds
+                )
             """)
     long countLockedSubmissionsByExerciseIds(@Param("exerciseIds") Collection<Long> exerciseIds);
 
@@ -257,8 +262,8 @@ public interface SubmissionRepository extends ArtemisJpaRepository<Submission, L
      * These are all submissions for which users started, but did not yet finish the assessment.
      * <p>
      * Filters the denormalized {@code result.exerciseId} instead of walking submission → participation → exercise →
-     * exercise group → exam, mirroring {@link #countLockedSubmissionsByExerciseIds}. Example results are excluded
-     * explicitly, because the join this replaced went through the participation and example submissions have none.
+     * exercise group → exam, mirroring {@link #countLockedSubmissionsByExerciseIds}. The assessments of examples
+     * have the same exercise id, so they are left out explicitly.
      *
      * @param exerciseIds the ids of the exam's exercises
      * @return currently locked submissions across the given exercises, each carrying only its locked results
@@ -271,7 +276,12 @@ public interface SubmissionRepository extends ArtemisJpaRepository<Submission, L
                 AND r.assessmentType <> de.tum.cit.aet.artemis.assessment.domain.AssessmentType.AUTOMATIC
                 AND r.completionDate IS NULL
                 AND r.exerciseId IN :exerciseIds
-                AND (r.exampleResult IS NULL OR r.exampleResult = FALSE)
+                AND r.submission.id NOT IN (
+                    SELECT example.id
+                    FROM Submission example
+                    WHERE TYPE(example.participation) = ExampleParticipation
+                        AND example.participation.exercise.id IN :exerciseIds
+                )
             """)
     List<Submission> getLockedSubmissionsAndResultsByExerciseIds(@Param("exerciseIds") Collection<Long> exerciseIds);
 

@@ -223,7 +223,6 @@ public abstract class ExerciseImportService {
         newResult.setAssessmentType(originalResult.getAssessmentType());
         newResult.setAssessor(originalResult.getAssessor());
         newResult.setCompletionDate(originalResult.getCompletionDate());
-        newResult.setExampleResult(true);
         newResult.setExerciseId(targetExercise.getId());
         newResult.setRated(true);
         newResult.copyProgrammingExerciseBuildOutcome(originalResult);

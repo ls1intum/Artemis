@@ -229,7 +229,7 @@ public interface ProgrammingExerciseStudentParticipationRepository extends Artem
                 participation.initializationState, participation.individualDueDate, participation.testRun,
                 student.id, student.login, team.id,
                 submission.id, submission.type, submission.submissionDate, submission.commitHash,
-                submission.submitted, submission.buildFailed, submission.exampleSubmission)
+                submission.submitted, submission.buildFailed)
             FROM ProgrammingExerciseStudentParticipation participation
                 LEFT JOIN participation.student student
                 LEFT JOIN participation.team team
@@ -265,7 +265,7 @@ public interface ProgrammingExerciseStudentParticipationRepository extends Artem
                 participation.initializationState, participation.individualDueDate, participation.testRun,
                 student.id, student.login, team.id,
                 submission.id, submission.type, submission.submissionDate, submission.commitHash,
-                submission.submitted, submission.buildFailed, submission.exampleSubmission)
+                submission.submitted, submission.buildFailed)
             FROM ProgrammingExerciseStudentParticipation participation
                 LEFT JOIN participation.student student
                 LEFT JOIN participation.team team

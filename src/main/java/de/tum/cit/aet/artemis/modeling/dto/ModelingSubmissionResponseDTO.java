@@ -34,14 +34,12 @@ import io.swagger.v3.oas.annotations.media.Schema;
  * @param submitted              whether the submission was submitted
  * @param submissionDate         the submission date (nulled for the anonymized student branch)
  * @param type                   the submission type (MANUAL, ...)
- * @param exampleSubmission      whether this is an example submission
  * @param participation          the owning participation (nulled for the anonymized student branch)
  * @param results                the (already filtered, ordered) results
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
 public record ModelingSubmissionResponseDTO(Long id, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String submissionExerciseType, String model, String explanationText,
-        Boolean submitted, ZonedDateTime submissionDate, SubmissionType type, Boolean exampleSubmission, ModelingParticipationDTO participation, List<ResultDTO> results)
-        implements Serializable {
+        Boolean submitted, ZonedDateTime submissionDate, SubmissionType type, ModelingParticipationDTO participation, List<ResultDTO> results) implements Serializable {
 
     /**
      * Converts a {@link ModelingSubmission} into a {@link ModelingSubmissionResponseDTO} without the participation owner.
@@ -73,7 +71,7 @@ public record ModelingSubmissionResponseDTO(Long id, @Schema(requiredMode = Sche
     public static ModelingSubmissionResponseDTO of(ModelingSubmission submission, ModelingParticipationDTO participation) {
         ModelingSubmissionResponseDTO mapped = of(submission, false);
         return new ModelingSubmissionResponseDTO(mapped.id(), mapped.submissionExerciseType(), mapped.model(), mapped.explanationText(), mapped.submitted(),
-                mapped.submissionDate(), mapped.type(), mapped.exampleSubmission(), participation, mapped.results());
+                mapped.submissionDate(), mapped.type(), participation, mapped.results());
     }
 
     /**
@@ -113,6 +111,6 @@ public record ModelingSubmissionResponseDTO(Long id, @Schema(requiredMode = Sche
         }
 
         return new ModelingSubmissionResponseDTO(submission.getId(), submission.getSubmissionExerciseType(), submission.getModel(), submission.getExplanationText(),
-                submission.isSubmitted(), submission.getSubmissionDate(), submission.getType(), submission.isExampleSubmission(), participation, results);
+                submission.isSubmitted(), submission.getSubmissionDate(), submission.getType(), participation, results);
     }
 }

@@ -1,13 +1,14 @@
 import { Component, OnDestroy, OnInit, inject, signal } from '@angular/core';
-import { Observable, Subject, debounceTime, distinctUntilChanged, finalize, map, takeUntil } from 'rxjs';
+import { Observable, Subject, debounceTime, distinctUntilChanged, finalize, takeUntil } from 'rxjs';
 import { faXmark } from '@fortawesome/free-solid-svg-icons/faXmark';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
 import { TumAetUiListComponent, TumAetUiListItemDirective } from '@tumaet/ui-angular/list';
-import { HttpErrorResponse, HttpResponse } from '@angular/common/http';
+import { HttpErrorResponse } from '@angular/common/http';
 import { onError } from 'app/foundation/util/global.utils';
 import { AlertService } from 'app/foundation/service/alert.service';
-import { ChannelDTO, ChannelSubType } from 'app/communication/shared/entities/conversation/channel.model';
+import { ChannelDTO } from 'app/communication/shared/entities/conversation/channel.model';
+import { ChannelSubType } from 'app/openapi/model/channel-sub-type';
 import { Course } from 'app/course/shared/entities/course.model';
 import { AbstractDialogComponent } from 'app/communication/course-conversations-components/abstract-dialog.component';
 import { LoadingIndicatorContainerComponent } from 'app/shared-ui/loading-indicator-container/loading-indicator-container.component';
@@ -128,7 +129,6 @@ export class ChannelsOverviewDialogComponent extends AbstractDialogComponent imp
               : this.channelService.getChannelsOfCourse(course.id!);
         request
             .pipe(
-                map((res: HttpResponse<ChannelDTO[]>) => res.body ?? []),
                 finalize(() => {
                     this.isLoading.set(false);
                 }),
