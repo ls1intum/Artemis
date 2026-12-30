@@ -6,7 +6,8 @@ import { ProgrammingExercise } from 'app/programming/shared/entities/programming
 import { toUpdateProgrammingExerciseDTO } from 'app/programming/manage/services/update-programming-exercise-dto.model';
 import { toCompetencyLinks, toGradingCriteria, toTeamAssignmentConfig } from 'app/exercise/synchronization/metadata/exercise-metadata-snapshot-shared.mapper';
 
-import { CompetencyExerciseLinkSnapshotDTO, TeamAssignmentConfigSnapshot } from 'app/exercise/synchronization/metadata/exercise-metadata-snapshot.dto';
+import { CompetencyExerciseLinkSnapshot } from 'app/openapi/model/competency-exercise-link-snapshot';
+import { TeamAssignmentConfigSnapshot } from 'app/openapi/model/team-assignment-config-snapshot';
 
 describe('ExerciseMetadataSnapshotSharedMapper', () => {
     it('returns undefined when team assignment config snapshot is missing', () => {
@@ -33,19 +34,19 @@ describe('ExerciseMetadataSnapshotSharedMapper', () => {
         expect(toCompetencyLinks(exercise, undefined)).toBeUndefined();
     });
 
-    it('maps competency links using course competencies and defaults weight', () => {
+    it('maps competency links using course competencies', () => {
         const exercise = new ProgrammingExercise(undefined, undefined);
         const competency = new Competency();
         competency.id = 11;
         competency.title = 'Comp 11';
         exercise.course = { competencies: [competency], prerequisites: [] } as any;
 
-        const snapshot: CompetencyExerciseLinkSnapshotDTO[] = [{ competencyId: { competencyId: 11 } }];
+        const snapshot: CompetencyExerciseLinkSnapshot[] = [{ competencyId: { competencyId: 11 }, weight: 0.25 }];
         const mapped = toCompetencyLinks(exercise, snapshot);
 
         expect(mapped).toHaveLength(1);
         expect(mapped?.[0].competency?.id).toBe(11);
-        expect(mapped?.[0].weight).toBe(0.5);
+        expect(mapped?.[0].weight).toBe(0.25);
     });
 
     it('maps competency links using existing link/prerequisite lookups and skips links without an id', () => {
@@ -61,11 +62,7 @@ describe('ExerciseMetadataSnapshotSharedMapper', () => {
         prerequisite.title = 'Prerequisite';
         exercise.course = { competencies: [], prerequisites: [prerequisite] } as any;
 
-        const snapshot: CompetencyExerciseLinkSnapshotDTO[] = [
-            { competencyId: { competencyId: 21 }, weight: 0.25 },
-            { competencyId: { competencyId: 22 }, weight: 1 },
-            { competencyId: undefined, weight: 1 },
-        ];
+        const snapshot: CompetencyExerciseLinkSnapshot[] = [{ competencyId: { competencyId: 21 }, weight: 0.25 }, { competencyId: { competencyId: 22 }, weight: 1 }, { weight: 1 }];
 
         const mapped = toCompetencyLinks(exercise, snapshot);
 
@@ -78,7 +75,7 @@ describe('ExerciseMetadataSnapshotSharedMapper', () => {
 
     it('keeps a link to a competency that the form does not know yet', () => {
         const exercise = new ProgrammingExercise(undefined, undefined);
-        const snapshot: CompetencyExerciseLinkSnapshotDTO[] = [{ competencyId: { competencyId: 77 }, weight: 1 }];
+        const snapshot: CompetencyExerciseLinkSnapshot[] = [{ competencyId: { competencyId: 77 }, weight: 1 }];
 
         const mapped = toCompetencyLinks(exercise, snapshot);
 
@@ -103,7 +100,7 @@ describe('ExerciseMetadataSnapshotSharedMapper', () => {
         exercise.competencyLinks = [new CompetencyExerciseLink(undefinedIdCompetency, exercise, 1)];
         exercise.course = { competencies: [undefinedIdCompetency], prerequisites: [] } as any;
 
-        const snapshot: CompetencyExerciseLinkSnapshotDTO[] = [{ competencyId: { competencyId: 1 }, weight: 1 }];
+        const snapshot: CompetencyExerciseLinkSnapshot[] = [{ competencyId: { competencyId: 1 }, weight: 1 }];
         const mapped = toCompetencyLinks(exercise, snapshot);
 
         expect(mapped?.map((link) => link.competency?.id)).toEqual([1]);

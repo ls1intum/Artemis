@@ -1,18 +1,15 @@
-import { Competency, CompetencyExerciseLink, CourseCompetency, MEDIUM_COMPETENCY_LINK_WEIGHT } from 'app/atlas/shared/entities/competency.model';
+import { Competency, CompetencyExerciseLink, CourseCompetency } from 'app/atlas/shared/entities/competency.model';
 import { ExerciseCategory } from 'app/exercise/shared/entities/exercise/exercise-category.model';
 import { Exercise } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { GradingCriterion } from 'app/exercise/structured-grading-criterion/grading-criterion.model';
 import { GradingInstruction } from 'app/exercise/structured-grading-criterion/grading-instruction.model';
 import { TeamAssignmentConfig } from 'app/exercise/shared/entities/team/team-assignment-config.model';
 import { parseJson } from 'app/foundation/util/json.util';
-import {
-    CompetencyExerciseLinkSnapshotDTO,
-    GradingCriterionSnapshotDTO,
-    GradingInstructionSnapshotDTO,
-    TeamAssignmentConfigSnapshot,
-} from 'app/exercise/synchronization/metadata/exercise-metadata-snapshot.dto';
+import { CompetencyExerciseLinkSnapshot } from 'app/openapi/model/competency-exercise-link-snapshot';
+import { GradingCriterion as GradingCriterionResponse } from 'app/openapi/model/grading-criterion';
+import { GradingInstruction as GradingInstructionResponse } from 'app/openapi/model/grading-instruction';
 
-export const toTeamAssignmentConfig = (snapshot?: TeamAssignmentConfigSnapshot): TeamAssignmentConfig | undefined => {
+export const toTeamAssignmentConfig = (snapshot?: Pick<TeamAssignmentConfig, 'id' | 'minTeamSize' | 'maxTeamSize'>): TeamAssignmentConfig | undefined => {
     if (!snapshot) {
         return undefined;
     }
@@ -74,7 +71,7 @@ export const normalizeCategoryArray = (values: unknown[]): ExerciseCategory[] =>
 /**
  * Maps competency link snapshots onto the current exercise's resolved competencies.
  */
-export const toCompetencyLinks = (exercise: Exercise, snapshotLinks: CompetencyExerciseLinkSnapshotDTO[] | undefined): CompetencyExerciseLink[] | undefined => {
+export const toCompetencyLinks = (exercise: Exercise, snapshotLinks: CompetencyExerciseLinkSnapshot[] | undefined): CompetencyExerciseLink[] | undefined => {
     if (!snapshotLinks) {
         return undefined;
     }
@@ -105,15 +102,15 @@ export const toCompetencyLinks = (exercise: Exercise, snapshotLinks: CompetencyE
             competency = new Competency();
             competency.id = competencyId;
         }
-        mapped.push(new CompetencyExerciseLink(competency, exercise, link.weight ?? MEDIUM_COMPETENCY_LINK_WEIGHT));
+        mapped.push(new CompetencyExerciseLink(competency, exercise, link.weight));
     }
     return mapped;
 };
 
 /**
- * Converts a grading instruction snapshot DTO (plain JSON) into a GradingInstruction class instance.
+ * Converts a grading instruction of a snapshot (plain JSON) into a GradingInstruction class instance.
  */
-const toGradingInstruction = (dto: GradingInstructionSnapshotDTO): GradingInstruction => {
+const toGradingInstruction = (dto: GradingInstructionResponse): GradingInstruction => {
     const instruction = new GradingInstruction();
     instruction.id = dto.id;
     instruction.credits = dto.credits ?? 0;
@@ -125,10 +122,10 @@ const toGradingInstruction = (dto: GradingInstructionSnapshotDTO): GradingInstru
 };
 
 /**
- * Converts a grading criterion snapshot DTO (plain JSON) into a GradingCriterion class instance
+ * Converts a grading criterion of a snapshot (plain JSON) into a GradingCriterion class instance
  * with nested GradingInstruction instances.
  */
-const toGradingCriterionEntry = (dto: GradingCriterionSnapshotDTO): GradingCriterion => {
+const toGradingCriterionEntry = (dto: GradingCriterionResponse): GradingCriterion => {
     const criterion = new GradingCriterion();
     criterion.id = dto.id;
     criterion.title = dto.title ?? '';
@@ -137,11 +134,11 @@ const toGradingCriterionEntry = (dto: GradingCriterionSnapshotDTO): GradingCrite
 };
 
 /**
- * Converts grading criteria from snapshot DTO format to proper GradingCriterion class instances.
+ * Converts grading criteria of a snapshot to proper GradingCriterion class instances.
  * The server sends {@code Set<GradingCriterionDTO>} which arrives as plain JSON objects after
  * deserialization; this mapper creates proper class instances expected by the exercise model.
  */
-export const toGradingCriteria = (snapshotCriteria: GradingCriterionSnapshotDTO[] | undefined): GradingCriterion[] | undefined => {
+export const toGradingCriteria = (snapshotCriteria: GradingCriterionResponse[] | undefined): GradingCriterion[] | undefined => {
     if (!snapshotCriteria) {
         return undefined;
     }

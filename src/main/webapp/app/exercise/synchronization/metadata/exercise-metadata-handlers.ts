@@ -1,14 +1,16 @@
 import dayjs from 'dayjs/esm';
 
 import { CompetencyExerciseLink } from 'app/atlas/shared/entities/competency.model';
-import { Exercise, ExerciseType } from 'app/exercise/shared/entities/exercise/exercise.model';
+import { Exercise, ExerciseType, PlagiarismDetectionConfig } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { ExerciseCategory } from 'app/exercise/shared/entities/exercise/exercise-category.model';
+import { TeamAssignmentConfig } from 'app/exercise/shared/entities/team/team-assignment-config.model';
 import { GradingCriterion } from 'app/exercise/structured-grading-criterion/grading-criterion.model';
 import { AuxiliaryRepository } from 'app/programming/shared/entities/programming-exercise-auxiliary-repository-model';
 import { ProgrammingExercise } from 'app/programming/shared/entities/programming-exercise.model';
 import { ProgrammingExerciseBuildConfig } from 'app/programming/shared/entities/programming-exercise-build.config';
 import { convertDateFromServer, convertDateStringFromServer } from 'app/foundation/util/date.utils';
-import { ExerciseSnapshotDTO } from 'app/exercise/synchronization/metadata/exercise-metadata-snapshot.dto';
+import { ExerciseSnapshot } from 'app/openapi/model/exercise-snapshot';
+import { assessmentTypeByValue, difficultyLevelByValue, exerciseModeByValue, includedInOverallScoreByValue } from 'app/exercise/shared/util/enum-by-value.util';
 import {
     normalizeCategoryArray,
     toCompetencyLinks,
@@ -29,7 +31,7 @@ export interface ExerciseMetadataFieldHandler<T extends Exercise, V = unknown> {
     // so the variance is safe by construction. Without this, strictFunctionTypes rejects `applyValue`'s `V` parameter.
     getCurrentValue(exercise: T): V;
     getBaselineValue(exercise: T): V;
-    getIncomingValue(snapshot: ExerciseSnapshotDTO): V;
+    getIncomingValue(snapshot: ExerciseSnapshot): V;
     applyValue(exercise: T, value: V): void;
 }
 
@@ -81,18 +83,13 @@ const applyAuxiliaryRepositories = (exercise: ProgrammingExercise, value: unknow
 };
 
 /**
- * Creates a basic handler for scalar exercise fields stored directly on the snapshot.
- *
- * The `as V` cast in `getIncomingValue` is necessary because the snapshot field type
- * (`ExerciseSnapshotDTO[K]`) may not exactly match the exercise field type `V` (e.g.
- * categories are `string[]` in the snapshot but `ExerciseCategory[]` on the exercise).
- * Type correctness is ensured by matching getter/setter pairs and verified by the
- * reflection-based coverage tests in {@link ExerciseVersionServiceTest}.
+ * Creates a handler for a field that the snapshot types differently from the exercise, so the incoming value has its own reader.
  */
-const baseHandler = <K extends keyof ExerciseSnapshotDTO, V>(
-    key: K,
+const convertingHandler = <V>(
+    key: keyof ExerciseSnapshot,
     labelKey: string,
     getter: (exercise: Exercise) => V,
+    getIncomingValue: (snapshot: ExerciseSnapshot) => V,
     setter: (exercise: Exercise, value: V) => void,
 ): ExerciseMetadataFieldHandler<Exercise, V> => {
     return {
@@ -100,13 +97,23 @@ const baseHandler = <K extends keyof ExerciseSnapshotDTO, V>(
         labelKey,
         getCurrentValue: getter,
         getBaselineValue: getter,
-        getIncomingValue: (snapshot) => snapshot[key] as V,
+        getIncomingValue,
         applyValue: setter,
     };
 };
 
 /**
- * Keys of {@link ExerciseSnapshotDTO} whose value is an ISO date string. The snapshot stores dates as
+ * Creates a handler for a field that has the same type on the snapshot and on the exercise.
+ */
+const baseHandler = <K extends keyof ExerciseSnapshot>(
+    key: K,
+    labelKey: string,
+    getter: (exercise: Exercise) => ExerciseSnapshot[K],
+    setter: (exercise: Exercise, value: ExerciseSnapshot[K]) => void,
+): ExerciseMetadataFieldHandler<Exercise, ExerciseSnapshot[K]> => convertingHandler(key, labelKey, getter, (snapshot) => snapshot[key], setter);
+
+/**
+ * Keys of {@link ExerciseSnapshot} whose value is an ISO date string. The snapshot stores dates as
  * strings, so their incoming values are normalized with {@link convertDateStringFromServer}.
  */
 type ExerciseSnapshotDateKey = 'releaseDate' | 'startDate' | 'dueDate' | 'assessmentDueDate' | 'exampleSolutionPublicationDate';
@@ -173,10 +180,11 @@ export const createBaseHandlers = (resolveExercise?: ExerciseResolver): Exercise
             (exercise) => exercise.bonusPoints,
             (exercise, value) => (exercise.bonusPoints = value),
         ),
-        baseHandler(
+        convertingHandler(
             'assessmentType',
             'artemisApp.assessment.assessmentType',
             (exercise) => exercise.assessmentType,
+            (snapshot) => snapshot.assessmentType && assessmentTypeByValue[snapshot.assessmentType],
             (exercise, value) => (exercise.assessmentType = value),
         ),
         dateHandler(
@@ -209,16 +217,18 @@ export const createBaseHandlers = (resolveExercise?: ExerciseResolver): Exercise
             (exercise) => exercise.exampleSolutionPublicationDate,
             (exercise, value) => (exercise.exampleSolutionPublicationDate = value),
         ),
-        baseHandler(
+        convertingHandler(
             'difficulty',
             'artemisApp.exercise.difficulty',
             (exercise) => exercise.difficulty,
+            (snapshot) => snapshot.difficulty && difficultyLevelByValue[snapshot.difficulty],
             (exercise, value) => (exercise.difficulty = value),
         ),
-        baseHandler(
+        convertingHandler(
             'mode',
             'artemisApp.exercise.mode',
             (exercise) => exercise.mode,
+            (snapshot) => snapshot.mode && exerciseModeByValue[snapshot.mode],
             (exercise, value) => (exercise.mode = value),
         ),
         baseHandler(
@@ -227,10 +237,11 @@ export const createBaseHandlers = (resolveExercise?: ExerciseResolver): Exercise
             (exercise) => exercise.allowComplaintsForAutomaticAssessments,
             (exercise, value) => (exercise.allowComplaintsForAutomaticAssessments = value),
         ),
-        baseHandler(
+        convertingHandler(
             'includedInOverallScore',
             'artemisApp.exercise.includedInOverallScore',
             (exercise) => exercise.includedInOverallScore,
+            (snapshot) => snapshot.includedInOverallScore && includedInOverallScoreByValue[snapshot.includedInOverallScore],
             (exercise, value) => (exercise.includedInOverallScore = value),
         ),
         // Note: problemStatement is handled by live synchronization with Yjs, not by metadata sync
@@ -248,10 +259,11 @@ export const createBaseHandlers = (resolveExercise?: ExerciseResolver): Exercise
             getIncomingValue: (snapshot) => normalizeCategories(snapshot.categories),
             applyValue: (exercise, value) => applyCategories(exercise, value),
         },
-        baseHandler(
+        convertingHandler<TeamAssignmentConfig | undefined>(
             'teamAssignmentConfig',
             'artemisApp.exercise.teamAssignmentConfig.teamSize',
             (exercise) => exercise.teamAssignmentConfig,
+            (snapshot) => snapshot.teamAssignmentConfig,
             (exercise, value) => (exercise.teamAssignmentConfig = toTeamAssignmentConfig(value)),
         ),
         baseHandler(
@@ -264,7 +276,7 @@ export const createBaseHandlers = (resolveExercise?: ExerciseResolver): Exercise
             'secondCorrectionEnabled',
             'artemisApp.exam.secondCorrectionColumn',
             (exercise) => exercise.secondCorrectionEnabled,
-            (exercise, value) => (exercise.secondCorrectionEnabled = (value as boolean | undefined) ?? false),
+            (exercise, value) => (exercise.secondCorrectionEnabled = value ?? false),
         ),
         {
             key: 'gradingCriteria',
@@ -274,10 +286,11 @@ export const createBaseHandlers = (resolveExercise?: ExerciseResolver): Exercise
             getIncomingValue: (snapshot) => toGradingCriteria(snapshot.gradingCriteria),
             applyValue: (exercise, value) => applyGradingCriteria(exercise, value),
         },
-        baseHandler(
+        convertingHandler<PlagiarismDetectionConfig | undefined>(
             'plagiarismDetectionConfig',
             'artemisApp.plagiarism.plagiarismDetection',
             (exercise) => exercise.plagiarismDetectionConfig,
+            (snapshot) => snapshot.plagiarismDetectionConfig,
             (exercise, value) => (exercise.plagiarismDetectionConfig = value),
         ),
     ];
