@@ -132,6 +132,9 @@ public class AdminScienceResource {
      * @return the ResponseEntity with status 200 (OK) and the export audit history
      */
     @GetMapping("export-audits")
+    @Operation(summary = "List the past research exports", description = "Each entry shows who exported which data for what purpose.")
+    @ApiResponse(responseCode = "200", description = "The exports, the latest first")
+    @ApiResponse(responseCode = "403", description = FORBIDDEN, content = @Content)
     public ResponseEntity<List<ScienceResearchExportAuditDTO>> getScienceResearchExportAudits() {
         return ResponseEntity.ok(scienceCourseService.getResearchExportAudits());
     }

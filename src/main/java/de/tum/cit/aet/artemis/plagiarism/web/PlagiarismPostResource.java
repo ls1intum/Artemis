@@ -41,6 +41,13 @@ import de.tum.cit.aet.artemis.plagiarism.dto.PlagiarismPostCreationDTO;
 import de.tum.cit.aet.artemis.plagiarism.dto.PlagiarismPostCreationResponseDTO;
 import de.tum.cit.aet.artemis.plagiarism.dto.PlagiarismPostUpdateRequestDTO;
 import de.tum.cit.aet.artemis.plagiarism.service.PlagiarismPostService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.enums.ParameterIn;
+import io.swagger.v3.oas.annotations.headers.Header;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 
 /**
  * REST controller for managing Post.
@@ -71,6 +78,12 @@ public class PlagiarismPostResource {
      * @return ResponseEntity with status 201 (Created) containing the created post in the response body,
      *         or with status 400 (Bad Request) if the checks on user, course- or post-validity fail
      */
+    @Operation(summary = "Notify the student of a plagiarism case", description = "Creates the post of the plagiarism case and notifies the student.")
+    @ApiResponse(responseCode = "201", description = "The created post")
+    @ApiResponse(responseCode = "400", description = "A required field is missing or blank, a mention does not match a user, or communication is disabled in the course.", content = @Content)
+    @ApiResponse(responseCode = "403", description = "The caller is not an instructor of the course.", content = @Content)
+    @ApiResponse(responseCode = "404", description = "The course or the plagiarism case does not exist.", content = @Content)
+    @ApiResponse(responseCode = "409", description = "The plagiarism case belongs to another course or already has a post.", content = @Content)
     @PostMapping("courses/{courseId}/posts")
     @EnforceAtLeastStudent
     @ManualConfig
@@ -92,6 +105,12 @@ public class PlagiarismPostResource {
      * @return ResponseEntity with status 200 (OK) containing the updated post as a cycle-free DTO,
      *         or with status 400 (Bad Request) if the checks on user, course- or post-validity fail
      */
+    @Operation(summary = "Edit the post of a plagiarism case")
+    @ApiResponse(responseCode = "200", description = "The updated post")
+    @ApiResponse(responseCode = "400", description = "A mention does not match a user.", content = @Content)
+    @ApiResponse(responseCode = "403", description = "The caller is not an instructor of the course.", content = @Content)
+    @ApiResponse(responseCode = "404", description = "The course or the post does not exist.", content = @Content)
+    @ApiResponse(responseCode = "409", description = "The plagiarism case belongs to another course.", content = @Content)
     @PutMapping("courses/{courseId}/posts/{postId}")
     @EnforceAtLeastStudent
     @ManualConfig
@@ -110,9 +129,18 @@ public class PlagiarismPostResource {
      * @return ResponseEntity with status 200 (OK) and with body all posts for the plagiarism case as
      *         cycle-free DTOs, or 400 (Bad Request) if the checks on user, course, or post-validity fail
      */
+    @Operation(summary = "List the posts of a plagiarism case")
+    // The filter is shared with the messages, but this endpoint reads only these two of its values.
+    @Parameter(name = "courseId", in = ParameterIn.PATH, required = true, schema = @Schema(type = "integer", format = "int64"))
+    @Parameter(name = "plagiarismCaseId", in = ParameterIn.QUERY, required = true, schema = @Schema(type = "integer", format = "int64"))
+    @ApiResponse(responseCode = "200", description = "The posts with their answers and reactions", headers = {
+            @Header(name = "X-Total-Count", description = "The number of posts", schema = @Schema(type = "integer", format = "int64")) })
+    @ApiResponse(responseCode = "400", description = "The request names no plagiarism case.", content = @Content)
+    @ApiResponse(responseCode = "403", description = "The caller is not a member of the course, or is a tutor or editor who may not read the plagiarism case.", content = @Content)
+    @ApiResponse(responseCode = "404", description = "The course or the plagiarism case does not exist, or a student may not read the plagiarism case.", content = @Content)
     @GetMapping("courses/{courseId}/posts")
     @EnforceAtLeastStudent
-    public ResponseEntity<List<PostResponseDTO>> getPostsInCourse(PostContextFilterDTO postContextFilter) {
+    public ResponseEntity<List<PostResponseDTO>> getPostsInCourse(@Parameter(hidden = true) PostContextFilterDTO postContextFilter) {
         Page<PostResponseDTO> coursePosts;
         if (postContextFilter.plagiarismCaseId() != null) {
             coursePosts = new PageImpl<>(plagiarismPostService.getAllPlagiarismCasePosts(postContextFilter));
@@ -134,6 +162,11 @@ public class PlagiarismPostResource {
      * @return ResponseEntity with status 200 (OK),
      *         or 400 (Bad Request) if the checks on user, course, or post-validity fail
      */
+    @Operation(summary = "Delete the post of a plagiarism case", description = "Also deletes its answers.")
+    @ApiResponse(responseCode = "200", description = "The response has no body.", content = @Content)
+    @ApiResponse(responseCode = "403", description = "The caller is not an instructor of the course.", content = @Content)
+    @ApiResponse(responseCode = "404", description = "The course or the post does not exist.", content = @Content)
+    @ApiResponse(responseCode = "409", description = "The plagiarism case belongs to another course or already has a verdict.", content = @Content)
     @DeleteMapping("courses/{courseId}/posts/{postId}")
     @EnforceAtLeastStudent
     @ManualConfig

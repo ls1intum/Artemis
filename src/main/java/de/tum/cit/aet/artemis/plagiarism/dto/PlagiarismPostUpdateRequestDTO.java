@@ -4,6 +4,8 @@ import org.jspecify.annotations.Nullable;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 
+import io.swagger.v3.oas.annotations.media.Schema;
+
 /**
  * Request payload for updating an existing plagiarism post.
  * <p>
@@ -15,5 +17,6 @@ import com.fasterxml.jackson.annotation.JsonInclude;
  * @param content the new post content
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
-public record PlagiarismPostUpdateRequestDTO(@Nullable String title, @Nullable String content) {
+public record PlagiarismPostUpdateRequestDTO(@Schema(maxLength = 200, description = "The title stays unchanged if this is missing.") @Nullable String title,
+        @Schema(maxLength = 5000, description = "The text stays unchanged if this is missing.") @Nullable String content) {
 }

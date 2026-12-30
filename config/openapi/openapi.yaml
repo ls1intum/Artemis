@@ -674,6 +674,55 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/QuizSubmissionBeforeEvaluation'}
+  /api/plagiarism/courses/{courseId}/posts/{postId}:
+    put:
+      tags: [plagiarism-post]
+      summary: Edit the post of a plagiarism case
+      operationId: PlagiarismPost_updatePost
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: postId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PlagiarismPostUpdateRequest'}
+        required: true
+      responses:
+        '200':
+          description: The updated post
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PostResponse'}
+        '400': {description: A mention does not match a user.}
+        '403': {description: The caller is not an instructor of the course.}
+        '404': {description: The course or the post does not exist.}
+        '409': {description: The plagiarism case belongs to another course.}
+    delete:
+      tags: [plagiarism-post]
+      summary: Delete the post of a plagiarism case
+      description: Also deletes its answers.
+      operationId: PlagiarismPost_deletePost
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: postId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200': {description: The response has no body.}
+        '403': {description: The caller is not an instructor of the course.}
+        '404': {description: The course or the post does not exist.}
+        '409': {description: The plagiarism case belongs to another course or already
+            has a verdict.}
   /api/plagiarism/courses/{courseId}/plagiarism-comparisons/{comparisonId}/status:
     put:
       tags: [plagiarism]
@@ -718,6 +767,59 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/PlagiarismCaseVerdictResponse'}
+  /api/plagiarism/courses/{courseId}/answer-posts/{answerPostId}:
+    put:
+      tags: [plagiarism-answer-post]
+      summary: Edit an answer or mark it as resolving
+      description: Only the author may change the text. The author of the post and
+        instructors may mark an answer as resolving.
+      operationId: PlagiarismAnswerPost_updateAnswerPost
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: answerPostId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PlagiarismAnswerPostUpdateRequest'}
+        required: true
+      responses:
+        '200':
+          description: The updated answer
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AnswerPostResponse'}
+        '400': {description: 'The post does not belong to a plagiarism case, or a
+            mention does not match a user.'}
+        '403': {description: The caller may not change this answer.}
+        '404': {description: 'The course or the answer does not exist, or a student
+            may not read the plagiarism case.'}
+        '409': {description: The plagiarism case belongs to another course.}
+    delete:
+      tags: [plagiarism-answer-post]
+      summary: Delete an answer
+      operationId: PlagiarismAnswerPost_deleteAnswerPost
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: answerPostId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200': {description: The response has no body.}
+        '400': {description: The post does not belong to a plagiarism case.}
+        '403': {description: The caller did not write this answer.}
+        '404': {description: 'The course or the answer does not exist, or a student
+            may not read the plagiarism case.'}
+        '409': {description: The plagiarism case belongs to another course.}
   /api/notification/global-notification-settings/{notificationType}:
     put:
       tags: [global-notification-setting]
@@ -2267,6 +2369,393 @@ paths:
         schema: {type: integer, format: int64}
       responses:
         '200': {description: OK}
+  /api/communication/saved-posts/{postId}:
+    put:
+      tags: [saved-post]
+      summary: Change the status of a saved message or answer
+      description: Changes nothing if the caller has not saved it.
+      operationId: SavedPost_putSavedPost
+      parameters:
+      - name: postId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: type
+        in: query
+        description: Whether the ID belongs to a message or an answer. The forwarded
+          messages spell the same values in upper case.
+        required: true
+        schema:
+          type: string
+          enum: [post, answer]
+      - name: status
+        in: query
+        required: true
+        schema:
+          type: string
+          enum: [in_progress, completed, archived]
+      responses:
+        '200': {description: The response has no body.}
+        '400': {description: The message or answer does not exist.}
+    post:
+      tags: [saved-post]
+      summary: Save a message or an answer
+      description: Changes nothing if the caller has already saved it.
+      operationId: SavedPost_savePost
+      parameters:
+      - name: postId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: type
+        in: query
+        description: Whether the ID belongs to a message or an answer. The forwarded
+          messages spell the same values in upper case.
+        required: true
+        schema:
+          type: string
+          enum: [post, answer]
+      responses:
+        '201': {description: The response has no body.}
+        '400': {description: The caller has already saved 100 messages and answers.}
+        '403': {description: 'The message or answer does not exist, or the caller
+            may not read it.'}
+    delete:
+      tags: [saved-post]
+      summary: Remove a saved message or answer
+      operationId: SavedPost_deleteSavedPost
+      parameters:
+      - name: postId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: type
+        in: query
+        description: Whether the ID belongs to a message or an answer. The forwarded
+          messages spell the same values in upper case.
+        required: true
+        schema:
+          type: string
+          enum: [post, answer]
+      responses:
+        '204': {description: The response has no body.}
+        '400': {description: The message or answer does not exist.}
+        '403': {description: The caller has not saved the message or answer.}
+  /api/communication/courses/{courseId}/messages/{messageId}:
+    put:
+      tags: [conversation-message]
+      summary: Edit a message
+      operationId: ConversationMessage_updateMessage
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: messageId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/UpdatePosting'}
+        required: true
+      responses:
+        '200':
+          description: The updated message
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PostResponse'}
+        '400': {description: 'The IDs in the path and the body differ, the message
+            belongs to another course, the channel is archived, a mention does not
+            match a user, or communication is disabled in the course.'}
+        '403': {description: The caller neither wrote the message nor moderates the
+            channel.}
+        '404': {description: The message does not exist.}
+    delete:
+      tags: [conversation-message]
+      summary: Delete a message
+      description: Also deletes its answers and reactions.
+      operationId: ConversationMessage_deleteMessage
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: messageId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200': {description: The response has no body.}
+        '400': {description: 'The message belongs to another course, the channel is
+            archived, or communication is disabled in the course.'}
+        '403': {description: The caller neither wrote the message nor moderates the
+            channel.}
+        '404': {description: The message does not exist.}
+  /api/communication/courses/{courseId}/messages/{messageId}/display-priority:
+    put:
+      tags: [conversation-message]
+      summary: Pin or archive a message
+      operationId: ConversationMessage_updateDisplayPriority
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: messageId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: displayPriority
+        in: query
+        required: true
+        schema: {$ref: '#/components/schemas/DisplayPriority'}
+      responses:
+        '200':
+          description: The updated message
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PostResponse'}
+        '400': {description: 'The priority is unknown, the message belongs to another
+            course, or communication is disabled in the course.'}
+        '403': {description: The caller may not pin or archive messages in this conversation.}
+        '404': {description: The course or the message does not exist.}
+  /api/communication/courses/{courseId}/group-chats/{groupChatId}:
+    put:
+      tags: [group-chat]
+      summary: Rename a group chat
+      description: The server reads only the type and the name.
+      operationId: GroupChat_updateGroupChat
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: groupChatId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/GroupChat'}
+        required: true
+      responses:
+        '200':
+          description: The updated group chat
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/GroupChat'}
+        '400': {description: 'The request has no type, the name is invalid, or the
+            group chat belongs to another course.'}
+        '403': {description: 'The caller is not a member of the group chat, messaging
+            is disabled in the course, or the course does not exist.'}
+        '404': {description: The group chat does not exist.}
+  /api/communication/courses/{courseId}/faqs/{faqId}:
+    get:
+      tags: [faq]
+      summary: Get an accepted FAQ
+      operationId: Faq_getFaq
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: faqId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: The FAQ
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Faq'}
+        '400': {description: The FAQ belongs to another course.}
+        '403': {description: 'The caller lacks the required role in the course, the
+            course does not exist and the caller is no administrator, or the FAQ is
+            not accepted.'}
+        '404': {description: The FAQ does not exist.}
+    put:
+      tags: [faq]
+      summary: Update an FAQ
+      description: Requires at least the tutor role in the course. Only an instructor
+        may change an accepted FAQ or accept one.
+      operationId: Faq_updateFaq
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: faqId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/UpdateFaq'}
+        required: true
+      responses:
+        '200':
+          description: The updated FAQ
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Faq'}
+        '400': {description: 'The request is invalid, its id differs from the FAQ
+            in the path, or the FAQ belongs to another course.'}
+        '403': {description: 'The caller lacks the required role in the course, or
+            the course does not exist and the caller is no administrator.'}
+        '404': {description: The FAQ does not exist. An administrator also gets this
+            answer for an accepted FAQ if the course does not exist.}
+    delete:
+      tags: [faq]
+      summary: Delete an FAQ
+      description: Requires the instructor role in the course.
+      operationId: Faq_deleteFaq
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: faqId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200': {description: The FAQ was deleted. The response has no body.}
+        '400': {description: The FAQ belongs to another course.}
+        '403': {description: 'The caller lacks the required role in the course, or
+            the course does not exist and the caller is no administrator.'}
+        '404': {description: The FAQ does not exist.}
+  /api/communication/courses/{courseId}/enable:
+    put:
+      tags: [conversation]
+      summary: Enable communication in a course
+      description: Also enables direct messages if withMessaging is true, and disables
+        them otherwise.
+      operationId: Conversation_enableCommunication
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: withMessaging
+        in: query
+        required: false
+        schema: {type: boolean}
+      responses:
+        '200': {description: The response has no body.}
+        '403': {description: The caller is not an instructor of the course.}
+        '404': {description: The course does not exist. Only administrators get this
+            answer.}
+  /api/communication/courses/{courseId}/channels/{channelId}:
+    put:
+      tags: [channel]
+      summary: Update the name, description or topic of a channel
+      description: Fields that are left out keep their value. The server ignores all
+        other fields. Requires moderation rights for the channel.
+      operationId: Channel_updateChannel
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: channelId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Channel'}
+        required: true
+      responses:
+        '200':
+          description: The updated channel
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Channel'}
+        '400': {description: 'The request has no type, the name is invalid or taken,
+            or the channel belongs to another course.'}
+        '403': {description: 'The caller lacks the required rights, communication
+            is disabled in the course, or the course does not exist.'}
+        '404': {description: The channel does not exist.}
+    delete:
+      tags: [channel]
+      summary: Delete a channel
+      description: Requires the instructor role in the course, or being the creator
+        and a moderator of the channel.
+      operationId: Channel_deleteChannel
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: channelId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200': {description: The channel was deleted. The response has no body.}
+        '400': {description: The channel belongs to another course or to a tutorial
+            group.}
+        '403': {description: 'The caller lacks the required rights, communication
+            is disabled in the course, or the course does not exist.'}
+        '404': {description: The channel does not exist.}
+  /api/communication/courses/{courseId}/answer-messages/{answerMessageId}:
+    put:
+      tags: [answer-message]
+      summary: Edit an answer or mark it as resolving
+      description: The author of the message and tutors may mark an answer as resolving.
+      operationId: AnswerMessage_updateAnswerMessage
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: answerMessageId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/UpdatePosting'}
+        required: true
+      responses:
+        '200':
+          description: The updated answer
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AnswerPostResponse'}
+        '400': {description: 'The IDs in the path and the body differ, the answer
+            belongs to another course, the text is too long, a mention does not match
+            a user, or communication is disabled in the course.'}
+        '403': {description: 'The caller may not change this answer, or the channel
+            is archived.'}
+        '404': {description: The answer does not exist.}
+    delete:
+      tags: [answer-message]
+      summary: Delete an answer
+      operationId: AnswerMessage_deleteAnswerMessage
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: answerMessageId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200': {description: The response has no body.}
+        '400': {description: 'The answer belongs to another course, or communication
+            is disabled in the course.'}
+        '403': {description: 'The caller may not delete this answer, or the channel
+            is archived.'}
+        '404': {description: The course or the answer does not exist.}
   /api/atlas/science:
     put:
       tags: [science]
@@ -2542,6 +3031,108 @@ paths:
               schema: {$ref: '#/components/schemas/CourseLearnerProfile'}
         '400': {description: 'The id in the body differs from the path, the caller
             has no such profile, or a value is not between 1 and 5.'}
+  /api/atlas/admin/standardized-competencies/{competencyId}:
+    put:
+      tags: [admin-standardized-competency]
+      summary: Update a standardized competency
+      operationId: AdminStandardizedCompetency_updateStandardizedCompetency
+      parameters:
+      - name: competencyId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/StandardizedCompetencyRequest'}
+        required: true
+      responses:
+        '200':
+          description: The updated standardized competency
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/StandardizedCompetencyResult'}
+        '400': {description: 'The title or the knowledge area is missing, or a field
+            is too long.'}
+        '403': {description: 'The caller has no administrator access, or the StandardizedCompetencies
+            feature toggle is disabled.'}
+        '404': {description: 'The standardized competency, the knowledge area or the
+            source does not exist.'}
+    delete:
+      tags: [admin-standardized-competency]
+      summary: Delete a standardized competency
+      operationId: AdminStandardizedCompetency_deleteStandardizedCompetency
+      parameters:
+      - name: competencyId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200': {description: The standardized competency was deleted. The response
+            has no body.}
+        '403': {description: 'The caller has no administrator access, or the StandardizedCompetencies
+            feature toggle is disabled.'}
+        '404': {description: The standardized competency does not exist.}
+  /api/atlas/admin/standardized-competencies/knowledge-areas/{knowledgeAreaId}:
+    put:
+      tags: [admin-standardized-competency]
+      summary: Update a knowledge area
+      description: Without parentId, the knowledge area moves to the top level.
+      operationId: AdminStandardizedCompetency_updateKnowledgeArea
+      parameters:
+      - name: knowledgeAreaId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/KnowledgeAreaRequest'}
+        required: true
+      responses:
+        '200':
+          description: The updated knowledge area
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/KnowledgeAreaResult'}
+        '400': {description: 'The title or the short title is missing, a field is
+            too long, or the parent is the knowledge area itself or one of its descendants.'}
+        '403': {description: 'The caller has no administrator access, or the StandardizedCompetencies
+            feature toggle is disabled.'}
+        '404': {description: The knowledge area or the parent does not exist.}
+    delete:
+      tags: [admin-standardized-competency]
+      summary: Delete a knowledge area
+      description: Also deletes its descendants and their competencies.
+      operationId: AdminStandardizedCompetency_deleteKnowledgeArea
+      parameters:
+      - name: knowledgeAreaId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200': {description: The knowledge area was deleted. The response has no body.}
+        '403': {description: 'The caller has no administrator access, or the StandardizedCompetencies
+            feature toggle is disabled.'}
+        '404': {description: The knowledge area does not exist.}
+  /api/atlas/admin/standardized-competencies/import:
+    put:
+      tags: [admin-standardized-competency]
+      summary: Import a catalog of standardized competencies
+      description: Adds the knowledge areas, competencies and sources of the catalog
+        to the existing ones.
+      operationId: AdminStandardizedCompetency_importStandardizedCompetencyCatalog
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/StandardizedCompetencyCatalog'}
+        required: true
+      responses:
+        '200': {description: The catalog was imported. The response has no body.}
+        '400': {description: 'A title or a short title is missing, a field is too
+            long, or a competency refers to a source that is not in the catalog.'}
+        '403': {description: 'The caller has no administrator access, or the StandardizedCompetencies
+            feature toggle is disabled.'}
   /api/atlas/admin/science/courses/{courseId}:
     put:
       tags: [admin-science]
@@ -3588,6 +4179,93 @@ paths:
         required: true
       responses:
         '200': {description: OK}
+  /api/plagiarism/courses/{courseId}/posts:
+    get:
+      tags: [plagiarism-post]
+      summary: List the posts of a plagiarism case
+      operationId: PlagiarismPost_getPostsInCourse
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: plagiarismCaseId
+        in: query
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: The posts with their answers and reactions
+          headers:
+            X-Total-Count:
+              description: The number of posts
+              style: simple
+              schema: {type: integer, format: int64}
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/PostResponse'}
+        '400': {description: The request names no plagiarism case.}
+        '403': {description: 'The caller is not a member of the course, or is a tutor
+            or editor who may not read the plagiarism case.'}
+        '404': {description: 'The course or the plagiarism case does not exist, or
+            a student may not read the plagiarism case.'}
+    post:
+      tags: [plagiarism-post]
+      summary: Notify the student of a plagiarism case
+      description: Creates the post of the plagiarism case and notifies the student.
+      operationId: PlagiarismPost_createPost
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PlagiarismPostCreation'}
+        required: true
+      responses:
+        '201':
+          description: The created post
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PlagiarismPostCreationResponse'}
+        '400': {description: 'A required field is missing or blank, a mention does
+            not match a user, or communication is disabled in the course.'}
+        '403': {description: The caller is not an instructor of the course.}
+        '404': {description: The course or the plagiarism case does not exist.}
+        '409': {description: The plagiarism case belongs to another course or already
+            has a post.}
+  /api/plagiarism/courses/{courseId}/answer-posts:
+    post:
+      tags: [plagiarism-answer-post]
+      summary: Answer the post of a plagiarism case
+      operationId: PlagiarismAnswerPost_createAnswerPost
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PlagiarismAnswerPostCreateRequest'}
+        required: true
+      responses:
+        '201':
+          description: The created answer
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AnswerPostResponse'}
+        '400': {description: 'The request names no post, the post does not belong
+            to a plagiarism case, or a mention does not match a user.'}
+        '403': {description: 'The caller is not a member of the course, or is a tutor
+            or editor who may not read the plagiarism case.'}
+        '404': {description: 'The course or the post does not exist, or a student
+            may not read the plagiarism case.'}
+        '409': {description: The plagiarism case belongs to another course.}
   /api/notification/push_notification/register:
     post:
       tags: [push-notification]
@@ -5489,6 +6167,809 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ExamImportResult'}
+  /api/communication/forwarded-messages:
+    get:
+      tags: [forwarded-message]
+      summary: List what messages or answers forward
+      description: Leaves out the messages and answers that forward nothing.
+      operationId: ForwardedMessage_getForwardedMessages
+      parameters:
+      - name: postingIds
+        in: query
+        description: IDs of the messages or answers, separated by commas
+        required: true
+        explode: false
+        schema:
+          type: array
+          items: {type: integer, format: int64}
+      - name: type
+        in: query
+        description: Whether the IDs belong to messages or answers. The saved messages
+          spell the same values in lower case.
+        required: true
+        schema: {$ref: '#/components/schemas/PostingType'}
+      responses:
+        '200':
+          description: One group for each message or answer that forwards something
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/ForwardedMessagesGroup'}
+        '400': {description: The request names no message or answer.}
+        '403': {description: 'A message or answer does not exist, or the caller may
+            not read it.'}
+    post:
+      tags: [forwarded-message]
+      summary: Attach an existing message or answer to a new one
+      description: Forwards the source in a message or answer that the caller wrote
+        before.
+      operationId: ForwardedMessage_createForwardedMessage
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ForwardedMessage'}
+        required: true
+      responses:
+        '201':
+          description: The created link between the source and the destination
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ForwardedMessage'}
+        '400': {description: 'The request has an ID, does not name exactly one destination,
+            or the source and the destination belong to different courses.'}
+        '403': {description: 'The source or the destination does not exist, the caller
+            may not read the source, did not write the destination, or may not write
+            in its conversation.'}
+  /api/communication/courses/{courseId}/postings/reactions:
+    post:
+      tags: [reaction]
+      summary: React to a message or an answer
+      operationId: Reaction_createReaction
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Reaction'}
+        required: true
+      responses:
+        '201':
+          description: The created reaction
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Reaction'}
+        '400': {description: 'The request has an ID, no emoji or no posting ID, the
+            posting ID fits both a message and an answer in the course and postingType
+            is missing, the posting belongs to another course, or communication is
+            disabled in the course.'}
+        '403': {description: The caller may not access the conversation.}
+        '404': {description: The course or the posting does not exist.}
+        '409': {description: The caller already added this reaction.}
+  /api/communication/courses/{courseId}/one-to-one-chats:
+    post:
+      tags: [one-to-one-chat]
+      summary: Start a one-to-one chat
+      description: Returns the existing chat if the two users already have one in
+        this course.
+      operationId: OneToOneChat_startOneToOneChat
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/OneToOneChatCreation'}
+        required: true
+      responses:
+        '201':
+          description: The one-to-one chat
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/OneToOneChat'}
+        '400': {description: 'The request names no partner, the caller as the partner,
+            or a login outside the course.'}
+        '403': {description: 'The caller is not a member of the course, has too many
+            chats, or messaging is disabled in the course.'}
+        '404': {description: 'The course does not exist, or the user ID does not belong
+            to a member of the course.'}
+  /api/communication/courses/{courseId}/messages:
+    get:
+      tags: [conversation-message]
+      summary: List messages of one or more conversations
+      description: Loading one conversation without a search text also marks it as
+        read for the caller.
+      operationId: ConversationMessage_getMessages
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: conversationIds
+        in: query
+        description: IDs of the conversations, separated by commas
+        required: true
+        explode: false
+        schema:
+          type: array
+          items: {type: integer, format: int64}
+      - name: authorIds
+        in: query
+        description: IDs of the authors, separated by commas
+        required: false
+        explode: false
+        schema:
+          type: array
+          items: {type: integer, format: int64}
+      - name: searchText
+        in: query
+        required: false
+        schema: {type: string}
+      - name: filterToCourseWide
+        in: query
+        required: false
+        schema: {type: boolean}
+      - name: filterToUnresolved
+        in: query
+        required: false
+        schema: {type: boolean}
+      - name: filterToAnsweredOrReacted
+        in: query
+        required: false
+        schema: {type: boolean}
+      - name: postSortCriterion
+        in: query
+        required: false
+        schema: {$ref: '#/components/schemas/PostSortCriterion'}
+      - name: sortingOrder
+        in: query
+        required: false
+        schema: {$ref: '#/components/schemas/SortingOrder'}
+      - name: pinnedOnly
+        in: query
+        required: false
+        schema: {type: boolean}
+      - name: filterToUnverifiedIris
+        in: query
+        required: false
+        schema: {type: boolean}
+      - name: page
+        in: query
+        description: Zero-based page index (0..N)
+        schema: {type: integer, default: 0, minimum: 0}
+      - name: size
+        in: query
+        description: The size of the page to be returned
+        schema: {type: integer, default: 20, minimum: 1}
+      responses:
+        '200':
+          description: One page of messages with their answers and reactions
+          headers:
+            X-Total-Count:
+              description: The total number of elements over all pages
+              style: simple
+              schema: {type: integer, format: int64}
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/PostResponse'}
+        '400': {description: 'The request names no conversation, or a filter has an
+            unknown value.'}
+        '403': {description: 'The caller may not read one of the conversations, or
+            is not a tutor and filters for unverified Iris answers.'}
+        '404': {description: The course does not exist.}
+    post:
+      tags: [conversation-message]
+      summary: Write a message
+      operationId: ConversationMessage_createMessage
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CreatePost'}
+        required: true
+      responses:
+        '201':
+          description: The created message
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PostResponse'}
+        '400': {description: 'The request names no conversation, the conversation
+            belongs to another course, a mention does not match a user, or communication
+            is disabled in the course.'}
+        '403': {description: The caller may not write in the conversation.}
+        '404': {description: The conversation does not exist.}
+  /api/communication/courses/{courseId}/group-chats:
+    post:
+      tags: [group-chat]
+      summary: Start a group chat
+      description: Adds the caller to the given members. The server ignores logins
+        of users outside the course. If the course already has a group chat with exactly
+        these members, the server returns that one.
+      operationId: GroupChat_startGroupChat
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/GroupChatCreation'}
+        required: true
+      responses:
+        '201':
+          description: The new group chat, or the existing one with the same members
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/GroupChat'}
+        '400': {description: 'The chat would have fewer than 2 or more than 10 members,
+            or the request is not valid JSON.'}
+        '403': {description: 'The caller is not a member of the course, or messaging
+            is disabled in the course.'}
+        '404': {description: The course does not exist.}
+  /api/communication/courses/{courseId}/group-chats/{groupChatId}/register:
+    post:
+      tags: [group-chat]
+      summary: Add users to a group chat
+      description: The body lists the logins. The server ignores logins of users outside
+        the course.
+      operationId: GroupChat_registerUsersToGroupChat
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: groupChatId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: array
+              items: {type: string}
+        required: true
+      responses:
+        '200': {description: The users are members. The response has no body.}
+        '400': {description: 'The logins are empty, the chat would have more than
+            10 members, or it belongs to another course.'}
+        '403': {description: 'The caller is not a member of the group chat, or messaging
+            is disabled in the course.'}
+        '404': {description: The course or the group chat does not exist.}
+  /api/communication/courses/{courseId}/group-chats/{groupChatId}/deregister:
+    post:
+      tags: [group-chat]
+      summary: Remove users from a group chat
+      description: The body lists the logins. Every member may remove members.
+      operationId: GroupChat_deregisterUsersFromGroupChat
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: groupChatId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: array
+              items: {type: string}
+        required: true
+      responses:
+        '200': {description: The users are no longer members. The response has no
+            body.}
+        '400': {description: 'The logins are empty or more than 10, or the group chat
+            belongs to another course.'}
+        '403': {description: 'The caller is not a member of the group chat, or messaging
+            is disabled in the course.'}
+        '404': {description: The course or the group chat does not exist.}
+  /api/communication/courses/{courseId}/faqs:
+    get:
+      tags: [faq]
+      summary: List the accepted FAQs of a course
+      operationId: Faq_getFaqsForCourse
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: The accepted FAQs, newest first
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/Faq'}
+        '403': {description: 'The caller lacks the required role in the course, or
+            the course does not exist and the caller is no administrator.'}
+    post:
+      tags: [faq]
+      summary: Create an FAQ
+      description: Requires at least the tutor role in the course. Only an instructor
+        may create an accepted FAQ.
+      operationId: Faq_createFaq
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CreateFaq'}
+        required: true
+      responses:
+        '201':
+          description: The created FAQ
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Faq'}
+        '400': {description: 'The request is invalid, or courseId differs from the
+            course in the path.'}
+        '403': {description: 'The caller lacks the required role in the course, or
+            the course does not exist and the caller is no administrator.'}
+        '404': {description: The course does not exist. Only an administrator gets
+            this answer.}
+  /api/communication/courses/{courseId}/faqs/import:
+    post:
+      tags: [faq-import]
+      summary: Copy FAQs of other courses into a course
+      description: Requires the instructor role in the course. Copies all selected
+        FAQs or none.
+      operationId: FaqImport_importSelected
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ImportFaqs'}
+        required: true
+      responses:
+        '201':
+          description: The created copies
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/Faq'}
+        '400': {description: 'The selection is empty, has more than 500 FAQs, or names
+            an FAQ that does not exist or belongs to this course.'}
+        '403': {description: 'The caller is not an instructor in the course, the course
+            does not exist and the caller is no administrator, or the caller cannot
+            see a selected FAQ.'}
+        '404': {description: The course does not exist. Only an administrator gets
+            this answer.}
+  /api/communication/courses/{courseId}/exercises/{exerciseId}/feedback-channel:
+    post:
+      tags: [channel]
+      summary: Create a channel about feedback on an exercise
+      description: Adds the students whose submissions received the feedback. Requires
+        at least the editor role in the course, and the instructor role for an announcement
+        channel.
+      operationId: Channel_createFeedbackChannel
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: exerciseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/FeedbackChannelRequest'}
+        required: true
+      responses:
+        '201':
+          description: The created channel
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Channel'}
+        '400': {description: 'The request has no type, or the name is invalid or taken.'}
+        '403': {description: 'The caller lacks the required role in the course, communication
+            is disabled, or the course does not exist.'}
+        '404': {description: The course does not exist. Only an administrator gets
+            this answer.}
+  /api/communication/courses/{courseId}/conversations/{conversationId}/muted:
+    post:
+      tags: [conversation]
+      summary: Mute a conversation or unmute it
+      description: The setting applies only to the caller.
+      operationId: Conversation_updateIsMuted
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: conversationId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: isMuted
+        in: query
+        required: true
+        schema: {type: boolean}
+      responses:
+        '200': {description: The response has no body.}
+        '400': {description: The conversation belongs to another course.}
+        '403': {description: 'The caller is not a member of the course or the conversation,
+            the conversation is not visible to the caller, communication is disabled
+            in the course, or the course does not exist.'}
+        '404': {description: The conversation does not exist.}
+  /api/communication/courses/{courseId}/conversations/{conversationId}/hidden:
+    post:
+      tags: [conversation]
+      summary: Hide a conversation or show it again
+      description: The setting applies only to the caller.
+      operationId: Conversation_updateIsHidden
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: conversationId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: isHidden
+        in: query
+        required: true
+        schema: {type: boolean}
+      responses:
+        '200': {description: The response has no body.}
+        '400': {description: The conversation belongs to another course.}
+        '403': {description: 'The caller is not a member of the course or the conversation,
+            the conversation is not visible to the caller, communication is disabled
+            in the course, or the course does not exist.'}
+        '404': {description: The conversation does not exist.}
+  /api/communication/courses/{courseId}/conversations/{conversationId}/favorite:
+    post:
+      tags: [conversation]
+      summary: Mark a conversation as favorite or remove the mark
+      description: The setting applies only to the caller.
+      operationId: Conversation_updateIsFavorite
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: conversationId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: isFavorite
+        in: query
+        required: true
+        schema: {type: boolean}
+      responses:
+        '200': {description: The response has no body.}
+        '400': {description: The conversation belongs to another course.}
+        '403': {description: 'The caller is not a member of the course or the conversation,
+            the conversation is not visible to the caller, communication is disabled
+            in the course, or the course does not exist.'}
+        '404': {description: The conversation does not exist.}
+  /api/communication/courses/{courseId}/channels:
+    post:
+      tags: [channel]
+      summary: Create a channel
+      description: Requires at least the tutor role in the course, and the instructor
+        role for an announcement channel.
+      operationId: Channel_createChannel
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Channel'}
+        required: true
+      responses:
+        '201':
+          description: The created channel
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Channel'}
+        '400': {description: 'The request has no type, or the name is invalid or taken.'}
+        '403': {description: 'The caller lacks the required role in the course, or
+            communication is disabled in the course.'}
+        '404': {description: The course does not exist.}
+  /api/communication/courses/{courseId}/channels/{channelId}/unarchive:
+    post:
+      tags: [channel]
+      summary: Unarchive a channel
+      description: Requires moderation rights for the channel.
+      operationId: Channel_unArchiveChannel
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: channelId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200': {description: The channel is no longer archived. The response has no
+            body.}
+        '400': {description: The channel belongs to another course.}
+        '403': {description: 'The caller lacks the required rights, communication
+            is disabled in the course, or the course does not exist.'}
+        '404': {description: The channel does not exist.}
+  /api/communication/courses/{courseId}/channels/{channelId}/toggle-privacy:
+    post:
+      tags: [channel]
+      summary: Make a public channel private or a private channel public
+      description: Requires at least the tutor role in the course and moderation rights
+        for the channel.
+      operationId: Channel_toggleChannelPrivacy
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: channelId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: The updated channel
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Channel'}
+        '400': {description: The channel belongs to another course.}
+        '403': {description: 'The caller lacks the required rights, communication
+            is disabled in the course, or the course does not exist.'}
+        '404': {description: The channel does not exist.}
+  /api/communication/courses/{courseId}/channels/{channelId}/revoke-channel-moderator:
+    post:
+      tags: [channel]
+      summary: Take the moderator role of a channel from users
+      description: The body lists the logins. Requires moderation rights for the channel.
+      operationId: Channel_revokeChannelModeratorRole
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: channelId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: array
+              items: {type: string}
+        required: true
+      responses:
+        '200': {description: The users are no longer moderators. The response has
+            no body.}
+        '400': {description: 'The channel belongs to another course, or the logins
+            contain its creator.'}
+        '403': {description: 'The caller lacks the required rights, communication
+            is disabled in the course, or the course does not exist.'}
+        '404': {description: The channel does not exist.}
+  /api/communication/courses/{courseId}/channels/{channelId}/register:
+    post:
+      tags: [channel]
+      summary: Add users to a channel
+      description: The body lists the logins. The server ignores logins of users outside
+        the course. A student may join a public channel with their own login; everything
+        else requires moderation rights for the channel.
+      operationId: Channel_registerUsersToChannel
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: channelId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: addAllStudents
+        in: query
+        required: false
+        schema: {type: boolean, default: false}
+      - name: addAllTutors
+        in: query
+        required: false
+        schema: {type: boolean, default: false}
+      - name: addAllInstructors
+        in: query
+        required: false
+        schema: {type: boolean, default: false}
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: array
+              items: {type: string}
+      responses:
+        '200': {description: The users are members. The response has no body.}
+        '400': {description: The channel belongs to another course.}
+        '403': {description: 'The caller lacks the required rights, communication
+            is disabled in the course, or the course does not exist.'}
+        '404': {description: The channel does not exist.}
+  /api/communication/courses/{courseId}/channels/{channelId}/grant-channel-moderator:
+    post:
+      tags: [channel]
+      summary: Make users moderators of a channel
+      description: The body lists the logins. The server ignores logins of users outside
+        the course. Requires moderation rights for the channel.
+      operationId: Channel_grantChannelModeratorRole
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: channelId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: array
+              items: {type: string}
+        required: true
+      responses:
+        '200': {description: The users are moderators. The response has no body.}
+        '400': {description: The channel belongs to another course.}
+        '403': {description: 'The caller lacks the required rights, communication
+            is disabled in the course, or the course does not exist.'}
+        '404': {description: The channel does not exist.}
+  /api/communication/courses/{courseId}/channels/{channelId}/deregister:
+    post:
+      tags: [channel]
+      summary: Remove users from a channel
+      description: The body lists the logins. A member may leave with their own login;
+        removing others requires moderation rights for the channel.
+      operationId: Channel_deregisterUsers
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: channelId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: array
+              items: {type: string}
+        required: true
+      responses:
+        '200': {description: The users are no longer members. The response has no
+            body.}
+        '400': {description: 'The channel belongs to another course, or the logins
+            are empty or contain its creator.'}
+        '403': {description: 'The caller lacks the required rights, communication
+            is disabled in the course, or the course does not exist.'}
+        '404': {description: The channel does not exist.}
+  /api/communication/courses/{courseId}/channels/{channelId}/archive:
+    post:
+      tags: [channel]
+      summary: Archive a channel
+      description: Requires moderation rights for the channel.
+      operationId: Channel_archiveChannel
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: channelId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200': {description: The channel is archived. The response has no body.}
+        '400': {description: The channel belongs to another course.}
+        '403': {description: 'The caller lacks the required rights, communication
+            is disabled in the course, or the course does not exist.'}
+        '404': {description: The channel does not exist.}
+  /api/communication/courses/{courseId}/channels/mark-as-read:
+    post:
+      tags: [channel]
+      summary: Mark all conversations of a course as read
+      operationId: Channel_markAllChannelsOfCourseAsRead
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200': {description: The conversations of the caller are marked as read. The
+            response has no body.}
+        '403': {description: 'The caller is not a member of the course, or communication
+            is disabled in the course.'}
+        '404': {description: The course does not exist.}
+  /api/communication/courses/{courseId}/answer-messages:
+    post:
+      tags: [answer-message]
+      summary: Answer a message
+      operationId: AnswerMessage_createAnswerMessage
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CreateAnswerPost'}
+        required: true
+      responses:
+        '201':
+          description: The created answer
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AnswerPostResponse'}
+        '400': {description: 'The message belongs to another course, the text is too
+            long, a mention does not match a user, or communication is disabled in
+            the course.'}
+        '403': {description: 'The caller may not access the conversation, or the channel
+            is archived.'}
+        '404': {description: The message does not exist.}
+  /api/communication/courses/{courseId}/announcements:
+    post:
+      tags: [conversation-message]
+      summary: Post an announcement to a course
+      description: Posts a message to the course's announcement channel (the default
+        one unless channelId is given). Students are notified immediately and the
+        post is visible at once, so confirm the text with the instructor before calling
+        this. Requires at least the instructor role in the course.
+      operationId: ConversationMessage_createAnnouncement
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CreateAnnouncement'}
+        required: true
+      responses:
+        '201':
+          description: The announcement was posted.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PostResponse'}
+        '400': {description: 'The text is blank, the headline is too long, a mention
+            does not match a user, the channel is not an announcement channel of the
+            course, the course has no default announcement channel, or communication
+            is disabled in the course.'}
+        '403': {description: 'The caller is not an instructor of the course, the announcement
+            channel is archived, or the token lacks the scope for this operation.'}
   /api/calendar/subscription-token/rotate:
     post:
       tags: [calendar]
@@ -5499,6 +6980,101 @@ paths:
           content:
             text/plain:
               schema: {type: string}
+  /api/atlas/orchestrator/lecture-units/{lectureUnitId}/run:
+    post:
+      tags: [competency-orchestration]
+      summary: Adapt the competencies of a course to a lecture unit
+      description: Also processes the changed exercises and lecture units that wait
+        for the next automatic run.
+      operationId: CompetencyOrchestration_runForLectureUnit
+      parameters:
+      - name: lectureUnitId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: The run finished, or there was nothing to do.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CompetencyOrchestrationResult'}
+        '207':
+          description: The run failed after it had changed competencies. appliedActions
+            lists the changes.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CompetencyOrchestrationResult'}
+        '403': {description: 'The caller is not at least an instructor in the course
+            of the lecture unit, or the AtlasAgent feature toggle is disabled.'}
+        '409':
+          description: Another run is in progress for the course.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CompetencyOrchestrationResult'}
+        '422':
+          description: The lecture unit does not exist or cannot be used, or the run
+            stopped before it was complete.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CompetencyOrchestrationResult'}
+        '500':
+          description: The run failed on the server.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CompetencyOrchestrationResult'}
+        '502':
+          description: The call to the language model failed.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CompetencyOrchestrationResult'}
+  /api/atlas/orchestrator/exercises/{exerciseId}/run:
+    post:
+      tags: [competency-orchestration]
+      summary: Adapt the competencies of a course to an exercise
+      description: Also processes the changed exercises and lecture units that wait
+        for the next automatic run.
+      operationId: CompetencyOrchestration_runForExercise
+      parameters:
+      - name: exerciseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: The run finished, or there was nothing to do.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CompetencyOrchestrationResult'}
+        '207':
+          description: The run failed after it had changed competencies. appliedActions
+            lists the changes.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CompetencyOrchestrationResult'}
+        '403': {description: 'The caller is not at least an instructor in the course
+            of the exercise, or the AtlasAgent feature toggle is disabled.'}
+        '404': {description: The exercise does not exist.}
+        '409':
+          description: Another run is in progress for the course.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CompetencyOrchestrationResult'}
+        '422':
+          description: The exercise is an exam exercise, or the run stopped before
+            it was complete.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CompetencyOrchestrationResult'}
+        '500':
+          description: The run failed on the server.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CompetencyOrchestrationResult'}
+        '502':
+          description: The call to the language model failed.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CompetencyOrchestrationResult'}
   /api/atlas/courses/{courseId}/smart-quizzes/start:
     post:
       tags: [practice-quiz]
@@ -5982,6 +7558,73 @@ paths:
               schema:
                 type: array
                 items: {$ref: '#/components/schemas/CourseCompetencyResponse'}
+  /api/atlas/agent/courses/{courseId}/chat:
+    post:
+      tags: [atlas-agent]
+      summary: Send a message to the Atlas agent
+      description: If the agent fails, the answer is an apology and not an error.
+      operationId: AtlasAgent_sendChatMessage
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/AtlasAgentChatRequest'}
+        required: true
+      responses:
+        '200':
+          description: The answer, with previews of the changes the agent proposes
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AtlasAgentChatResponse'}
+        '400': {description: The message is blank or longer than 8000 characters.}
+        '403': {description: The caller is not at least an instructor in the course.}
+  /api/atlas/admin/standardized-competencies:
+    post:
+      tags: [admin-standardized-competency]
+      summary: Create a standardized competency
+      operationId: AdminStandardizedCompetency_createStandardizedCompetency
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/StandardizedCompetencyRequest'}
+        required: true
+      responses:
+        '201':
+          description: The standardized competency was created.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/StandardizedCompetencyResult'}
+        '400': {description: 'The title or the knowledge area is missing, or a field
+            is too long.'}
+        '403': {description: 'The caller has no administrator access, or the StandardizedCompetencies
+            feature toggle is disabled.'}
+        '404': {description: The knowledge area or the source does not exist.}
+  /api/atlas/admin/standardized-competencies/knowledge-areas:
+    post:
+      tags: [admin-standardized-competency]
+      summary: Create a knowledge area
+      description: Without parentId, the knowledge area is at the top level.
+      operationId: AdminStandardizedCompetency_createKnowledgeArea
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/KnowledgeAreaRequest'}
+        required: true
+      responses:
+        '201':
+          description: The knowledge area was created.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/KnowledgeAreaResult'}
+        '400': {description: 'The title or the short title is missing, or a field
+            is too long.'}
+        '403': {description: 'The caller has no administrator access, or the StandardizedCompetencies
+            feature toggle is disabled.'}
+        '404': {description: The parent does not exist.}
   /api/atlas/admin/science/exports:
     post:
       tags: [admin-science]
@@ -6431,6 +8074,119 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/StudentExam'}
+  /api/communication/courses/{courseId}/conversations/{conversationId}/messages/{messageId}/mark-as-unread:
+    patch:
+      tags: [conversation]
+      summary: Mark a message as unread
+      description: Marks this message and all later messages of the conversation as
+        unread for the caller.
+      operationId: Conversation_markMessageAsUnread
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: conversationId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: messageId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200': {description: The response has no body.}
+        '400': {description: 'The conversation belongs to another course, or the caller
+            wrote the message.'}
+        '403': {description: 'The caller is not a member of the course or the conversation,
+            the conversation is not visible to the caller, communication is disabled
+            in the course, or the course does not exist.'}
+        '404': {description: The conversation or the message does not exist.}
+  /api/communication/courses/{courseId}/conversations/{conversationId}/mark-as-read:
+    patch:
+      tags: [conversation]
+      summary: Mark a conversation as read
+      description: Marks all messages of the conversation as read for the caller.
+      operationId: Conversation_markAsRead
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: conversationId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200': {description: The response has no body.}
+        '400': {description: The conversation belongs to another course.}
+        '403': {description: 'The caller is not a member of the course or the conversation,
+            the conversation is not visible to the caller, communication is disabled
+            in the course, or the course does not exist.'}
+        '404': {description: The conversation does not exist.}
+  /api/communication/courses/{courseId}/code-of-conduct/agreement:
+    get:
+      tags: [conversation]
+      summary: Check whether the caller accepted the code of conduct
+      operationId: Conversation_isCodeOfConductAccepted
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: Whether the caller accepted the code of conduct of the course
+          content:
+            application/json:
+              schema: {type: boolean}
+        '403': {description: 'The caller is not a member of the course, communication
+            is disabled in the course, or the course does not exist.'}
+    patch:
+      tags: [conversation]
+      summary: Accept the code of conduct
+      operationId: Conversation_acceptCodeOfConduct
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200': {description: The response has no body.}
+        '403': {description: 'The caller is not a member of the course, communication
+            is disabled in the course, or the course does not exist.'}
+  /api/communication/courses/{courseId}/answer-messages/{answerMessageId}/verify:
+    patch:
+      tags: [answer-message]
+      summary: Approve an answer of Iris
+      description: Makes the answer visible to students. If the body has a text, it
+        replaces the text of the answer.
+      operationId: AnswerMessage_verifyAnswerMessage
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: answerMessageId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/VerifyAnswerMessage'}
+      responses:
+        '200':
+          description: The approved answer
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AnswerMessage'}
+        '400': {description: 'The answer belongs to another course, is not from Iris
+            or is already approved, the text is too long, a mention does not match
+            a user, or communication is disabled in the course.'}
+        '403': {description: The caller is not a tutor of the course or may not access
+            the conversation.}
+        '404': {description: The course or the answer does not exist.}
   /api/atlas/learning-paths/{learningPathId}/start:
     patch:
       tags: [learning-path]
@@ -10624,6 +12380,615 @@ paths:
               schema:
                 type: array
                 items: {$ref: '#/components/schemas/UpcomingExam'}
+  /api/communication/saved-posts:
+    get:
+      tags: [saved-post]
+      summary: List the saved messages and answers of a course
+      description: Lists what the caller saved with the given status. Leaves out what
+        the caller may no longer read.
+      operationId: SavedPost_getSavedPosts
+      parameters:
+      - name: courseId
+        in: query
+        required: true
+        schema: {type: integer, format: int64}
+      - name: status
+        in: query
+        required: true
+        schema:
+          type: string
+          enum: [in_progress, completed, archived]
+      responses:
+        '200':
+          description: The saved messages and answers
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/Posting'}
+        '403': {description: The caller is not a member of the course.}
+  /api/communication/link-preview:
+    get:
+      tags: [link-preview]
+      summary: Get a preview of a web page
+      operationId: LinkPreview_getLinkPreview
+      parameters:
+      - name: url
+        in: query
+        description: URL of the page, percent-encoded once more than a query parameter
+          needs, because the server decodes the value a second time
+        required: true
+        schema: {type: string}
+      responses:
+        '200':
+          description: The preview. It has no fields if the page lacks a title, a
+            description, an image or a URL in its Open Graph data.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/LinkPreview'}
+        '400': {description: The URL is invalid or does not point to a public web
+            page.}
+  /api/communication/courses/{courseId}/unread-messages:
+    get:
+      tags: [conversation]
+      summary: Check for unread messages
+      operationId: Conversation_hasUnreadMessages
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: Whether the caller has unread messages in the course
+          content:
+            application/json:
+              schema: {type: boolean}
+        '403': {description: 'The caller is not a member of the course, communication
+            is disabled in the course, or the course does not exist.'}
+  /api/communication/courses/{courseId}/messages-source-posts:
+    get:
+      tags: [conversation-message]
+      summary: Get the original messages of forwarded messages
+      description: If the caller sees a message only because someone forwarded it,
+        the response leaves out its conversation, answers and reactions.
+      operationId: ConversationMessage_getSourcePostsByIds
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: postIds
+        in: query
+        description: IDs of the messages, separated by commas
+        required: true
+        explode: false
+        schema:
+          type: array
+          items: {type: integer, format: int64}
+      responses:
+        '200':
+          description: The messages that exist
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/PostResponse'}
+        '400': {description: 'An ID is missing or not positive, or a message belongs
+            to another course.'}
+        '403': {description: The caller may not read one of the messages.}
+        '404': {description: None of the messages exists.}
+  /api/communication/courses/{courseId}/lectures/{lectureId}/channel:
+    get:
+      tags: [channel]
+      summary: Get the channel of a lecture
+      operationId: Channel_getLectureChannel
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: lectureId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: The channel, or an empty body if the lecture has none
+          content:
+            application/json:
+              schema:
+                oneOf:
+                - {$ref: '#/components/schemas/Channel'}
+                - {type: 'null'}
+        '400': {description: The channel of the lecture belongs to another course.}
+        '403': {description: 'The caller is not a member of the course or the channel,
+            the channel is not visible to students yet, or communication is disabled
+            in the course.'}
+        '404': {description: The course does not exist.}
+  /api/communication/courses/{courseId}/faqs/{faqId}/for-management:
+    get:
+      tags: [faq]
+      summary: Get an FAQ in any state
+      description: Requires at least the tutor role in the course.
+      operationId: Faq_getFaqForManagement
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: faqId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: The FAQ
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Faq'}
+        '400': {description: The FAQ belongs to another course.}
+        '403': {description: 'The caller lacks the required role in the course, or
+            the course does not exist and the caller is no administrator.'}
+        '404': {description: The FAQ does not exist.}
+  /api/communication/courses/{courseId}/faqs/for-management:
+    get:
+      tags: [faq]
+      summary: List the FAQs of a course in any state
+      description: Requires at least the tutor role in the course.
+      operationId: Faq_getFaqsForManagement
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: faqState
+        in: query
+        description: Optional state filter; all states are returned when omitted
+        required: false
+        schema: {$ref: '#/components/schemas/FaqState'}
+      responses:
+        '200':
+          description: The FAQs, newest first
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/Faq'}
+        '400': {description: The state is unknown.}
+        '403': {description: 'The caller lacks the required role in the course, or
+            the course does not exist and the caller is no administrator.'}
+  /api/communication/courses/{courseId}/faqs/for-import:
+    get:
+      tags: [faq-import]
+      summary: Search the FAQs of other courses for an import
+      description: Requires the instructor role in the course. Finds the accepted
+        FAQs of the courses the caller takes part in, and all FAQs of the courses
+        where the caller is at least a tutor. An administrator with admin access finds
+        the FAQs of all courses.
+      operationId: FaqImport_searchForImport
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: searchTerm
+        in: query
+        description: Literal, case-insensitive substring of the question, answer or
+          source course title; an empty term matches every visible FAQ
+        required: false
+        schema: {type: string, default: '', maxLength: 200, minLength: 0}
+      - name: page
+        in: query
+        description: Zero-based page of ten results, ordered by question and ID
+        required: false
+        schema: {type: integer, format: int32, default: 0, minimum: 0}
+      responses:
+        '200':
+          description: A page of ten FAQs
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/FaqImportSearchResult'}
+        '400': {description: 'The search text has more than 200 characters, or the
+            page is negative.'}
+        '403': {description: 'The caller is not an instructor in the course, or the
+            course does not exist and the caller is no administrator.'}
+  /api/communication/courses/{courseId}/faq-state/{faqState}:
+    get:
+      tags: [faq]
+      summary: List the FAQs of a course in the given state
+      operationId: Faq_getAllFaqsForCourseByStatus
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: faqState
+        in: path
+        description: Only ACCEPTED is available here; any other state gives 403, whatever
+          role the caller has in the course
+        required: true
+        schema: {$ref: '#/components/schemas/FaqState'}
+      responses:
+        '200':
+          description: The FAQs, newest first
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/Faq'}
+        '400': {description: The state is unknown.}
+        '403': {description: 'The caller lacks the required role in the course, the
+            course does not exist and the caller is no administrator, or the state
+            is not ACCEPTED.'}
+  /api/communication/courses/{courseId}/faq-categories:
+    get:
+      tags: [faq]
+      summary: List the categories of the accepted FAQs
+      operationId: Faq_getFaqCategoriesForCourse
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: The categories, each a JSON string
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {type: string}
+                uniqueItems: true
+        '403': {description: 'The caller lacks the required role in the course, or
+            the course does not exist and the caller is no administrator.'}
+  /api/communication/courses/{courseId}/faq-categories/{faqState}:
+    get:
+      tags: [faq]
+      summary: List the categories of the FAQs in the given state
+      operationId: Faq_getFaqCategoriesForCourseByState
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: faqState
+        in: path
+        description: Only ACCEPTED is available here; any other state gives 403, whatever
+          role the caller has in the course
+        required: true
+        schema: {$ref: '#/components/schemas/FaqState'}
+      responses:
+        '200':
+          description: The categories, each a JSON string
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {type: string}
+                uniqueItems: true
+        '400': {description: The state is unknown.}
+        '403': {description: 'The caller lacks the required role in the course, the
+            course does not exist and the caller is no administrator, or the state
+            is not ACCEPTED.'}
+  /api/communication/courses/{courseId}/faq-categories/for-management:
+    get:
+      tags: [faq]
+      summary: List the categories of the FAQs in any state
+      description: Requires at least the tutor role in the course.
+      operationId: Faq_getFaqCategoriesForManagement
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: faqState
+        in: query
+        description: Optional state filter; all states are returned when omitted
+        required: false
+        schema: {$ref: '#/components/schemas/FaqState'}
+      responses:
+        '200':
+          description: The categories, each a JSON string
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {type: string}
+                uniqueItems: true
+        '400': {description: The state is unknown.}
+        '403': {description: 'The caller lacks the required role in the course, or
+            the course does not exist and the caller is no administrator.'}
+  /api/communication/courses/{courseId}/exercises/{exerciseId}/channel:
+    get:
+      tags: [channel]
+      summary: Get the channel of an exercise
+      operationId: Channel_getExerciseChannel
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: exerciseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: The channel, or an empty body if the exercise has none
+          content:
+            application/json:
+              schema:
+                oneOf:
+                - {$ref: '#/components/schemas/Channel'}
+                - {type: 'null'}
+        '400': {description: The channel of the exercise belongs to another course.}
+        '403': {description: 'The caller is not a member of the course or the channel,
+            the channel is not visible to students yet, or communication is disabled
+            in the course.'}
+        '404': {description: The course does not exist.}
+  /api/communication/courses/{courseId}/conversations:
+    get:
+      tags: [conversation]
+      summary: List the caller's conversations
+      description: Returns the channels, group chats and one-to-one chats the caller
+        can see. If messaging is disabled in the course, the list has only channels.
+      operationId: Conversation_getConversationsOfUser
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: The conversations
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  oneOf:
+                  - {$ref: '#/components/schemas/Channel'}
+                  - {$ref: '#/components/schemas/GroupChat'}
+                  - {$ref: '#/components/schemas/OneToOneChat'}
+                  title: Conversation
+        '403': {description: 'The caller is not a member of the course, or communication
+            is disabled in the course.'}
+        '404': {description: The course does not exist.}
+  /api/communication/courses/{courseId}/conversations/{conversationId}/members/search:
+    get:
+      tags: [conversation]
+      summary: Search the members of a conversation
+      description: Matches login and name. Instructors may also search conversations
+        they are not a member of.
+      operationId: Conversation_searchMembersOfConversation
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: conversationId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: loginOrName
+        in: query
+        required: true
+        schema: {type: string}
+      - name: filter
+        in: query
+        required: false
+        schema: {$ref: '#/components/schemas/ConversationMemberSearchFilters'}
+      - name: page
+        in: query
+        description: Zero-based page index (0..N)
+        required: false
+        schema: {type: integer, default: 0, minimum: 0}
+      - name: size
+        in: query
+        description: The size of the page to be returned
+        required: false
+        schema: {type: integer, default: 20, minimum: 1}
+      - name: sort
+        in: query
+        description: 'Sorting criteria in the format: property,(asc|desc). Default
+          sort order is ascending. Multiple sort criteria are supported.'
+        required: false
+        schema:
+          type: array
+          items: {type: string}
+      responses:
+        '200':
+          description: One page of matching members
+          headers:
+            X-Total-Count:
+              description: The total number of elements over all pages
+              style: simple
+              schema: {type: integer, format: int64}
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/ConversationUser'}
+        '400': {description: 'The page size is greater than 20, the filter is unknown,
+            the search term is missing, or the conversation belongs to another course.'}
+        '403': {description: 'The caller may not search the members of this conversation,
+            or communication is disabled in the course.'}
+        '404': {description: The course or the conversation does not exist.}
+  /api/communication/courses/{courseId}/conversations/{conversationId}/members/mentions:
+    get:
+      tags: [conversation-mention]
+      summary: Suggest users to mention
+      description: Matches the start of the login or any part of the name. Returns
+        at most 10 members, the most recently active first.
+      operationId: ConversationMention_suggestMentionRecipients
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: conversationId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: loginOrName
+        in: query
+        required: false
+        schema: {type: string, default: ''}
+      responses:
+        '200':
+          description: The suggested members
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/UserNameAndLogin'}
+        '403': {description: 'The caller may not search the members of this conversation,
+            communication is disabled in the course, or the conversation belongs to
+            another course.'}
+        '404': {description: The course or the conversation does not exist.}
+  /api/communication/courses/{courseId}/code-of-conduct/responsible-users:
+    get:
+      tags: [conversation]
+      summary: List the contacts for the code of conduct
+      description: Returns the name and email address of every instructor of the course.
+      operationId: Conversation_getResponsibleUsersForCodeOfConduct
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: The instructors of the course
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/ResponsibleUser'}
+        '403': {description: 'The caller is not a member of the course, communication
+            is disabled in the course, or the course does not exist.'}
+  /api/communication/courses/{courseId}/channels/public-overview:
+    get:
+      tags: [channel]
+      summary: Get the names of the public and course-wide channels of a course
+      operationId: Channel_getCoursePublicChannelsOverview
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: The channels, sorted by name
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/ChannelIdAndName'}
+        '403': {description: 'The caller lacks the required role in the course, communication
+            is disabled in the course, or the course does not exist.'}
+  /api/communication/courses/{courseId}/channels/overview:
+    get:
+      tags: [channel]
+      summary: Get the channels a student can see
+      description: Released channels of the course that are public, course-wide or
+        joined by the caller, sorted by name.
+      operationId: Channel_getCourseChannelsOverview
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: The channels
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/Channel'}
+        '403': {description: 'The caller lacks the required role in the course, communication
+            is disabled in the course, or the course does not exist.'}
+  /api/communication/courses/{courseId}/channels/overview/for-staff:
+    get:
+      tags: [channel]
+      summary: Get the channels a staff member can see
+      description: Requires at least the tutor role in the course. Lists released
+        and unreleased channels that are public, course-wide or joined by the caller,
+        sorted by name.
+      operationId: Channel_getCourseChannelsOverviewForStaff
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: The channels
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/Channel'}
+        '403': {description: 'The caller lacks the required role in the course, communication
+            is disabled in the course, or the course does not exist.'}
+  /api/communication/courses/{courseId}/channels/overview/for-instructor:
+    get:
+      tags: [channel]
+      summary: Get all channels of a course
+      description: Requires the instructor role in the course. Includes private channels
+        the caller has not joined.
+      operationId: Channel_getCourseChannelsOverviewForInstructor
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: The channels
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/Channel'}
+        '403': {description: 'The caller lacks the required role in the course, communication
+            is disabled in the course, or the course does not exist.'}
+  /api/communication/courses/{courseId}/answer-messages-source-posts:
+    get:
+      tags: [answer-message]
+      summary: Get the original answers of forwarded messages
+      description: If the caller sees an answer only because someone forwarded it,
+        the response leaves out its message and reactions.
+      operationId: AnswerMessage_getSourceAnswerPostsByIds
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: answerPostIds
+        in: query
+        description: IDs of the answers, separated by commas
+        required: true
+        explode: false
+        schema:
+          type: array
+          items: {type: integer, format: int64}
+      responses:
+        '200':
+          description: The answers that exist
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/AnswerPostResponse'}
+        '400': {description: 'An ID is missing or not positive, or an answer belongs
+            to another course.'}
+        '403': {description: The caller may not read one of the answers.}
+        '404': {description: 'None of the answers exists, or Iris wrote them and no
+            tutor has approved them yet.'}
   /api/calendar/subscription-token:
     get:
       tags: [calendar]
@@ -10753,6 +13118,19 @@ paths:
                 type: array
                 items: {$ref: '#/components/schemas/ScienceCourseConsentSettings'}
         '403': {description: The Science feature toggle is disabled.}
+  /api/atlas/orchestrator/defaults:
+    get:
+      tags: [competency-orchestration]
+      summary: Get the default limits of automatic runs
+      description: A course uses them where its settings set no value of their own.
+      operationId: CompetencyOrchestration_getDefaults
+      responses:
+        '200':
+          description: The default limits
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/OrchestratorDefaults'}
+        '403': {description: The AtlasAgent feature toggle is disabled.}
   /api/atlas/lecture-units/{lectureUnitId}/contributions:
     get:
       tags: [course-competency]
@@ -11540,6 +13918,39 @@ paths:
         '400': {description: 'The page, the page size or the sorted column is missing,
             or a query parameter is invalid.'}
         '403': {description: The caller lacks the student role.}
+  /api/atlas/agent/courses/{courseId}/chat/history:
+    get:
+      tags: [atlas-agent]
+      summary: List your conversation with the Atlas agent
+      operationId: AtlasAgent_getConversationHistory
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: The messages, the oldest first
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/AtlasAgentHistoryMessage'}
+        '403': {description: The caller is not at least an instructor in the course.}
+  /api/atlas/admin/standardized-competencies/export:
+    get:
+      tags: [admin-standardized-competency]
+      summary: Export the catalog of standardized competencies
+      description: Returns the catalog in the format that the import accepts.
+      operationId: AdminStandardizedCompetency_exportStandardizedCompetencyCatalog
+      responses:
+        '200':
+          description: The catalog; its file name is in the Content-Disposition header.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/StandardizedCompetencyCatalog'}
+        '403': {description: 'The caller has no administrator access, or the StandardizedCompetencies
+            feature toggle is disabled.'}
   /api/atlas/admin/science/selectable-courses:
     get:
       tags: [admin-science]
@@ -11566,6 +13977,22 @@ paths:
                 items: {$ref: '#/components/schemas/CourseForRoleAssignment'}
         '400': {description: 'searchTerm is longer than 100 characters, or size is
             not between 1 and 50.'}
+        '403': {description: 'The caller has no administrator access, or the Science
+            feature toggle is disabled.'}
+  /api/atlas/admin/science/export-audits:
+    get:
+      tags: [admin-science]
+      summary: List the past research exports
+      description: Each entry shows who exported which data for what purpose.
+      operationId: AdminScience_getScienceResearchExportAudits
+      responses:
+        '200':
+          description: The exports, the latest first
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/ScienceResearchExportAudit'}
         '403': {description: 'The caller has no administrator access, or the Science
             feature toggle is disabled.'}
   /api/atlas/admin/science/courses:
@@ -12777,6 +15204,27 @@ paths:
         schema: {type: integer, format: int64}
       responses:
         '200': {description: OK}
+  /api/communication/courses/{courseId}/postings/reactions/{reactionId}:
+    delete:
+      tags: [reaction]
+      summary: Remove a reaction
+      operationId: Reaction_deleteReaction
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: reactionId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200': {description: The response has no body.}
+        '400': {description: 'The reaction belongs to another course, or communication
+            is disabled in the course.'}
+        '403': {description: The caller did not add the reaction or may not access
+            the conversation.}
+        '404': {description: The course or the reaction does not exist.}
   /api/atlas/science/courses/{courseId}/data:
     delete:
       tags: [science]
@@ -14422,6 +16870,110 @@ components:
       properties:
         type: {type: string}
       required: [type]
+    PlagiarismPostUpdateRequest:
+      type: object
+      properties:
+        title: {type: string, description: The title stays unchanged if this is missing.,
+          maxLength: 200}
+        content: {type: string, description: The text stays unchanged if this is missing.,
+          maxLength: 5000}
+    AnswerParentPostRef:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        conversation: {$ref: '#/components/schemas/ConversationRef'}
+      required: [id]
+    AnswerPostResponse:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        author: {$ref: '#/components/schemas/UserSummary'}
+        authorRole: {$ref: '#/components/schemas/UserRole'}
+        creationDate: {type: string, format: date-time}
+        updatedDate: {type: string, format: date-time}
+        content: {type: string}
+        resolvesPost: {type: boolean}
+        isSaved: {type: boolean}
+        hasForwardedMessages: {type: boolean}
+        post: {$ref: '#/components/schemas/AnswerParentPostRef'}
+        reactions:
+          type: array
+          items: {$ref: '#/components/schemas/ReactionResponse'}
+          uniqueItems: true
+        verified: {type: boolean}
+      required: [hasForwardedMessages, id, isSaved, resolvesPost, verified]
+    ConversationRef:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        type:
+          type: string
+          enum: [channel, groupChat, oneToOneChat]
+        name: {type: string}
+        isPublic: {type: boolean}
+        isAnnouncementChannel: {type: boolean}
+        isArchived: {type: boolean}
+        isCourseWide: {type: boolean}
+        lastMessageDate: {type: string, format: date-time}
+      required: [id, type]
+    DisplayPriority:
+      type: string
+      enum: [PINNED, ARCHIVED, NONE]
+    PlagiarismCaseRef:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+      required: [id]
+    PostResponse:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        author: {$ref: '#/components/schemas/UserSummary'}
+        authorRole: {$ref: '#/components/schemas/UserRole'}
+        creationDate: {type: string, format: date-time}
+        updatedDate: {type: string, format: date-time}
+        content: {type: string}
+        title: {type: string}
+        visibleForStudents: {type: boolean}
+        displayPriority: {$ref: '#/components/schemas/DisplayPriority'}
+        conversation: {$ref: '#/components/schemas/ConversationRef'}
+        plagiarismCase: {$ref: '#/components/schemas/PlagiarismCaseRef'}
+        resolved: {type: boolean}
+        isSaved: {type: boolean}
+        hasForwardedMessages: {type: boolean}
+        reactions:
+          type: array
+          items: {$ref: '#/components/schemas/ReactionResponse'}
+          uniqueItems: true
+        answers:
+          type: array
+          items: {$ref: '#/components/schemas/AnswerPostResponse'}
+      required: [hasForwardedMessages, id, isSaved, resolved]
+    ReactionResponse:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        user: {$ref: '#/components/schemas/UserNameRef'}
+        emojiId: {type: string}
+        creationDate: {type: string, format: date-time}
+      required: [emojiId, id]
+    UserNameRef:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        name: {type: string}
+      required: [id]
+    UserRole:
+      type: string
+      enum: [INSTRUCTOR, TUTOR, USER]
+    UserSummary:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        name: {type: string}
+        imageUrl: {type: string}
+        bot: {type: boolean}
+      required: [bot, id]
     PlagiarismComparisonStatus:
       type: object
       properties:
@@ -14456,6 +17008,13 @@ components:
         verdictBy: {$ref: '#/components/schemas/PlagiarismCaseUser'}
         verdictDate: {type: string, format: date-time}
       required: [verdict, verdictDate, verdictPointDeduction]
+    PlagiarismAnswerPostUpdateRequest:
+      type: object
+      properties:
+        content: {type: string, description: The text stays unchanged if this is missing.,
+          maxLength: 5000}
+        resolvesPost: {type: boolean, description: The mark stays unchanged if this
+            is missing.}
     GlobalNotificationType:
       type: string
       enum: [NEW_LOGIN, NEW_PASSKEY_ADDED, VCS_TOKEN_EXPIRED, SSH_KEY_EXPIRED, MAINTENANCE,
@@ -15702,6 +18261,138 @@ components:
       properties:
         attended: {type: boolean}
       required: [attended]
+    UpdatePosting:
+      type: object
+      properties:
+        id: {type: integer, format: int64, description: Same ID as in the path}
+        content: {type: string, maxLength: 5000, minLength: 0}
+        title: {type: string, maxLength: 200}
+        resolvesPost: {type: boolean, description: Applies to answers only. Missing
+            means false.}
+      required: [id]
+    ConversationUser:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        login: {type: string}
+        name: {type: string}
+        firstName: {type: string}
+        lastName: {type: string}
+        imageUrl: {type: string}
+        isInstructor: {type: boolean}
+        isEditor: {type: boolean}
+        isTeachingAssistant: {type: boolean}
+        isStudent: {type: boolean}
+        isChannelModerator: {type: boolean}
+        isRequestingUser: {type: boolean}
+    GroupChat:
+      type: object
+      properties:
+        type:
+          type: string
+          description: Always groupChat. The server refuses a request without it.
+          enum: [groupChat]
+        id: {type: integer, format: int64}
+        creationDate: {type: string, format: date-time}
+        lastMessageDate: {type: string, format: date-time, description: 'Time of the
+            last message, if one exists'}
+        creator: {$ref: '#/components/schemas/ConversationUser', description: 'User
+            who created the conversation, if it has a creator'}
+        lastReadDate: {type: string, format: date-time, description: 'Last read time,
+            when set for the requesting participant'}
+        unreadMessagesCount: {type: integer, format: int64, description: 'Unread message
+            count for the requesting participant, when available'}
+        isFavorite: {type: boolean}
+        isHidden: {type: boolean}
+        isMuted: {type: boolean}
+        isCreator: {type: boolean}
+        isMember: {type: boolean}
+        numberOfMembers: {type: integer, format: int32}
+        name: {type: string}
+        members:
+          type: array
+          items: {$ref: '#/components/schemas/ConversationUser'}
+          uniqueItems: true
+      required: [type]
+    FaqState:
+      type: string
+      enum: [ACCEPTED, REJECTED, PROPOSED]
+    UpdateFaq:
+      type: object
+      properties:
+        id: {type: integer, format: int64, description: The FAQ to update; must equal
+            the faqId path parameter, exclusiveMinimum: 0}
+        questionTitle: {type: string, maxLength: 2000, minLength: 0}
+        questionAnswer: {type: string, maxLength: 2000, minLength: 0}
+        categories:
+          type: array
+          items: {type: string, description: 'A category serialized as JSON, e.g.
+              {"category":"Exams","color":"#123456"}'}
+          uniqueItems: true
+        faqState: {$ref: '#/components/schemas/FaqState'}
+      required: [faqState, id, questionAnswer, questionTitle]
+    Faq:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        questionTitle: {type: string}
+        questionAnswer: {type: string}
+        categories:
+          type: array
+          items: {type: string, description: 'A category serialized as JSON, e.g.
+              {"category":"Exams","color":"#123456"}'}
+          uniqueItems: true
+        faqState: {$ref: '#/components/schemas/FaqState'}
+      required: [faqState, id, questionTitle]
+    Channel:
+      type: object
+      properties:
+        type:
+          type: string
+          description: Always channel. The server refuses a request without it.
+          enum: [channel]
+        id: {type: integer, format: int64}
+        creationDate: {type: string, format: date-time}
+        lastMessageDate: {type: string, format: date-time, description: 'Time of the
+            last message, if one exists'}
+        creator: {$ref: '#/components/schemas/ConversationUser', description: 'User
+            who created the conversation, if it has a creator'}
+        lastReadDate: {type: string, format: date-time, description: 'Last read time,
+            when set for the requesting participant'}
+        unreadMessagesCount: {type: integer, format: int64, description: 'Unread message
+            count for the requesting participant, when available'}
+        isFavorite: {type: boolean}
+        isHidden: {type: boolean}
+        isMuted: {type: boolean}
+        isCreator: {type: boolean}
+        isMember: {type: boolean}
+        numberOfMembers: {type: integer, format: int32}
+        name: {type: string}
+        description: {type: string}
+        topic: {type: string}
+        isPublic: {type: boolean}
+        isAnnouncementChannel: {type: boolean}
+        isArchived: {type: boolean}
+        isCourseWide: {type: boolean}
+        hasChannelModerationRights: {type: boolean}
+        isChannelModerator: {type: boolean}
+        tutorialGroupId: {type: integer, format: int64, description: 'ID of the associated
+            tutorial group, if any'}
+        tutorialGroupTitle: {type: string, description: 'Title of the associated tutorial
+            group, if any'}
+        subType: {$ref: '#/components/schemas/ChannelSubType'}
+        subTypeReferenceId: {type: integer, format: int64, description: 'ID of the
+            referenced exercise, lecture or exam, if any'}
+        subTypeReferenceStartDate: {type: string, format: date-time, description: 'Exercise
+            release, lecture start or exam start. Present in channel overviews when
+            the referenced date exists.'}
+        subTypeReferenceEndDate: {type: string, format: date-time, description: 'Exercise
+            due, lecture end or exam end. Present in channel overviews when the referenced
+            date exists.'}
+      required: [type]
+    ChannelSubType:
+      type: string
+      enum: [general, exercise, lecture, exam, feedbackDiscussion]
     ScienceEvent:
       type: object
       properties:
@@ -15879,6 +18570,88 @@ components:
         timeInvestment: {type: integer, format: int32}
         repetitionIntensity: {type: integer, format: int32}
       required: [aimForGradeOrBonus, courseId, id, repetitionIntensity, timeInvestment]
+    StandardizedCompetencyRequest:
+      type: object
+      properties:
+        title: {type: string, maxLength: 255, minLength: 1}
+        description: {type: string, maxLength: 2000, minLength: 0}
+        taxonomy: {$ref: '#/components/schemas/CompetencyTaxonomy'}
+        knowledgeAreaId: {type: integer, format: int64}
+        sourceId: {type: integer, format: int64}
+      required: [knowledgeAreaId, title]
+    StandardizedCompetencyResult:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        title: {type: string}
+        description: {type: string}
+        taxonomy: {$ref: '#/components/schemas/CompetencyTaxonomy'}
+        version: {type: string}
+        knowledgeAreaId: {type: integer, format: int64}
+        sourceId: {type: integer, format: int64}
+      required: [id]
+    KnowledgeAreaRequest:
+      type: object
+      properties:
+        title: {type: string, maxLength: 255, minLength: 1}
+        shortTitle: {type: string, maxLength: 10, minLength: 1}
+        description: {type: string, maxLength: 2000, minLength: 0}
+        parentId: {type: integer, format: int64}
+      required: [shortTitle, title]
+    KnowledgeAreaResult:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        title: {type: string}
+        shortTitle: {type: string}
+        description: {type: string}
+        parentId: {type: integer, format: int64}
+        children:
+          type: array
+          items: {$ref: '#/components/schemas/KnowledgeAreaResult'}
+        competencies:
+          type: array
+          items: {$ref: '#/components/schemas/StandardizedCompetencyResult'}
+      required: [id]
+    KnowledgeAreaForCatalog:
+      type: object
+      properties:
+        title: {type: string, maxLength: 255, minLength: 1}
+        shortTitle: {type: string, maxLength: 10, minLength: 1}
+        description: {type: string, maxLength: 2000, minLength: 0}
+        children:
+          type: array
+          items: {$ref: '#/components/schemas/KnowledgeAreaForCatalog'}
+        competencies:
+          type: array
+          items: {$ref: '#/components/schemas/StandardizedCompetencyForCatalog'}
+      required: [shortTitle, title]
+    Source:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        title: {type: string}
+        author: {type: string}
+        uri: {type: string}
+      required: [id]
+    StandardizedCompetencyCatalog:
+      type: object
+      properties:
+        knowledgeAreas:
+          type: array
+          items: {$ref: '#/components/schemas/KnowledgeAreaForCatalog'}
+        sources:
+          type: array
+          items: {$ref: '#/components/schemas/Source'}
+    StandardizedCompetencyForCatalog:
+      type: object
+      properties:
+        title: {type: string, maxLength: 255, minLength: 1}
+        description: {type: string, maxLength: 2000, minLength: 0}
+        taxonomy: {$ref: '#/components/schemas/CompetencyTaxonomy'}
+        version: {type: string, maxLength: 30, minLength: 1}
+        sourceId: {type: integer, format: int64}
+      required: [title]
     ScienceEnabledCourse:
       type: object
       properties:
@@ -16679,6 +19452,56 @@ components:
         isNewSession: {type: boolean}
         id: {type: integer, format: int64}
       required: [quizQuestionWithSolutionDTO]
+    PlagiarismPostCreation:
+      type: object
+      properties:
+        content: {type: string, maxLength: 5000, minLength: 1}
+        title: {type: string, maxLength: 200, minLength: 1}
+        visibleForStudents: {type: boolean}
+        hasForwardedMessages: {type: boolean}
+        plagiarismCaseId: {type: integer, format: int64}
+      required: [content, hasForwardedMessages, plagiarismCaseId, title, visibleForStudents]
+    Author:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        name: {type: string}
+        imageUrl: {type: string}
+        bot: {type: boolean}
+      required: [bot, id]
+    PlagiarismCase:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        verdict: {$ref: '#/components/schemas/PlagiarismVerdict'}
+        studentId: {type: integer, format: int64}
+      required: [id]
+    PlagiarismPostCreationResponse:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        content: {type: string}
+        title: {type: string}
+        visibleForStudents: {type: boolean}
+        creationDate: {type: string, format: date-time}
+        author: {$ref: '#/components/schemas/Author'}
+        authorRole: {$ref: '#/components/schemas/UserRole'}
+        resolved: {type: boolean}
+        displayPriority: {$ref: '#/components/schemas/DisplayPriority'}
+        plagiarismCase: {$ref: '#/components/schemas/PlagiarismCase'}
+      required: [author, authorRole, content, creationDate, id, plagiarismCase, resolved,
+        title]
+    ParentPost:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+      required: [id]
+    PlagiarismAnswerPostCreateRequest:
+      type: object
+      properties:
+        post: {$ref: '#/components/schemas/ParentPost'}
+        content: {type: string, maxLength: 5000}
+      required: [post]
     PushNotificationApiType:
       type: string
       enum: [DEFAULT, IOS_V2]
@@ -18100,6 +20923,178 @@ components:
         incompleteExercises:
           type: array
           items: {type: string}
+    ForwardedMessage:
+      type: object
+      properties:
+        id: {type: integer, format: int64, description: Set only in responses. The
+            server refuses a request with an ID.}
+        sourceId: {type: integer, format: int64, description: ID of the message or
+            answer that is forwarded}
+        sourceType: {$ref: '#/components/schemas/PostingType'}
+        destinationPostId: {type: integer, format: int64, description: 'ID of the
+            message that forwards the source. The server refuses a request that sets
+            both destinationPostId and destinationAnswerPostId, or neither.'}
+        destinationAnswerPostId: {type: integer, format: int64, description: ID of
+            the answer that forwards the source. Set exactly when destinationPostId
+            is missing.}
+      required: [sourceId, sourceType]
+    PostingType:
+      type: string
+      enum: [POST, ANSWER]
+    Reaction:
+      type: object
+      properties:
+        id: {type: integer, format: int64, description: Set only in responses. The
+            server refuses a new reaction with an ID.}
+        user: {$ref: '#/components/schemas/Author'}
+        creationDate: {type: string, format: date-time}
+        emojiId: {type: string, minLength: 1}
+        relatedPostId: {type: integer, format: int64, description: ID of the message
+            or answer, exclusiveMinimum: 0}
+        postingType: {$ref: '#/components/schemas/PostingType', description: Whether
+            relatedPostId belongs to a message or an answer. Required if a message
+            and an answer in the course both have this ID. Always set in responses.}
+      required: [emojiId, relatedPostId]
+    OneToOneChatCreation:
+      type: object
+      properties:
+        userId: {type: integer, format: int64, description: 'ID of the partner. Send
+            this or the login. If both are set, the server ignores the login.'}
+        login: {type: string, description: Login of the partner. Send this or the
+            userId.}
+    OneToOneChat:
+      type: object
+      properties:
+        type:
+          type: string
+          description: Always oneToOneChat. The server refuses a request without it.
+          enum: [oneToOneChat]
+        id: {type: integer, format: int64}
+        creationDate: {type: string, format: date-time}
+        lastMessageDate: {type: string, format: date-time, description: 'Time of the
+            last message, if one exists'}
+        creator: {$ref: '#/components/schemas/ConversationUser', description: 'User
+            who created the conversation, if it has a creator'}
+        lastReadDate: {type: string, format: date-time, description: 'Last read time,
+            when set for the requesting participant'}
+        unreadMessagesCount: {type: integer, format: int64, description: 'Unread message
+            count for the requesting participant, when available'}
+        isFavorite: {type: boolean}
+        isHidden: {type: boolean}
+        isMuted: {type: boolean}
+        isCreator: {type: boolean}
+        isMember: {type: boolean}
+        numberOfMembers: {type: integer, format: int32}
+        members:
+          type: array
+          items: {$ref: '#/components/schemas/ConversationUser'}
+          uniqueItems: true
+      required: [type]
+    CreatePostConversation:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+      required: [id]
+    CreatePost:
+      type: object
+      properties:
+        content: {type: string, maxLength: 5000}
+        title: {type: string, maxLength: 200}
+        hasForwardedMessages: {type: boolean}
+        conversation: {$ref: '#/components/schemas/CreatePostConversation'}
+      required: [conversation]
+    GroupChatCreation:
+      type: object
+      properties:
+        memberLogins:
+          type: array
+          description: Logins of the starting members, excluding the requesting user
+          items: {type: string}
+    CreateFaq:
+      type: object
+      properties:
+        courseId: {type: integer, format: int64, description: The course of the FAQ;
+            must equal the courseId path parameter}
+        questionTitle: {type: string, maxLength: 2000, minLength: 0}
+        questionAnswer: {type: string, maxLength: 2000, minLength: 0}
+        categories:
+          type: array
+          items: {type: string, description: 'A category serialized as JSON, e.g.
+              {"category":"Exams","color":"#123456"}'}
+          uniqueItems: true
+        faqState: {$ref: '#/components/schemas/FaqState'}
+      required: [courseId, faqState, questionAnswer, questionTitle]
+    ImportFaqs:
+      type: object
+      properties:
+        faqIds:
+          type: array
+          description: Between one and 500 FAQs to copy. An FAQ named twice is copied
+            once.
+          items: {type: integer, format: int64, exclusiveMinimum: 0}
+          maxItems: 500
+          minItems: 0
+          uniqueItems: true
+      required: [faqIds]
+    FeedbackChannelRequest:
+      type: object
+      properties:
+        channel: {$ref: '#/components/schemas/Channel'}
+        feedbackDetailTexts:
+          type: array
+          description: Feedback texts that select the students to add. Without them
+            the server creates the channel and adds no student.
+          items: {type: string}
+        testCaseName: {type: string}
+      required: [channel]
+    CreateAnswerPost:
+      type: object
+      properties:
+        content: {type: string, maxLength: 5000, minLength: 0}
+        post: {$ref: '#/components/schemas/ParentPost'}
+      required: [post]
+    CreateAnnouncement:
+      type: object
+      properties:
+        content: {type: string, description: 'The text of the announcement, in Markdown.',
+          minLength: 1}
+        title: {type: string, description: An optional headline., maxLength: 200,
+          minLength: 0}
+        channelId: {type: integer, format: int64, description: The announcement channel
+            to post to. The course's default announcement channel if omitted.}
+      required: [content]
+    AppliedAction:
+      type: object
+      properties:
+        type: {$ref: '#/components/schemas/AppliedActionType'}
+        competencyId: {type: integer, format: int64}
+        competencyTitle: {type: string}
+        exerciseId: {type: integer, format: int64}
+        lectureUnitId: {type: integer, format: int64}
+        weight: {type: number, format: double}
+        detail: {type: string}
+        justification: {type: string}
+      required: [competencyId, detail, justification, type]
+    AppliedActionType:
+      type: string
+      enum: [CREATE, EDIT, ASSIGN, UNASSIGN, DELETE]
+    CompetencyOrchestrationFailureReason:
+      type: string
+      enum: [LLM_ERROR, TOOL_CALL_LIMIT_EXCEEDED, INCOMPLETE_ORCHESTRATION, INTERNAL_ERROR,
+        UNSUPPORTED_EXERCISE, UNSUPPORTED_LEARNING_OBJECT]
+    CompetencyOrchestrationResult:
+      type: object
+      properties:
+        status: {$ref: '#/components/schemas/CompetencyOrchestrationStatus'}
+        summary: {type: string}
+        appliedActions:
+          type: array
+          items: {$ref: '#/components/schemas/AppliedAction'}
+        failureReason: {$ref: '#/components/schemas/CompetencyOrchestrationFailureReason'}
+      required: [status]
+    CompetencyOrchestrationStatus:
+      type: string
+      enum: [SUCCESS, PARTIAL, FAILED, IN_PROGRESS, NO_OP]
     PracticeAnswerOption:
       type: object
       properties:
@@ -18235,6 +21230,94 @@ components:
         title: {type: string}
         description: {type: string}
         taxonomy: {$ref: '#/components/schemas/CompetencyTaxonomy'}
+    AtlasAgentChatRequest:
+      type: object
+      properties:
+        message: {type: string, maxLength: 8000, minLength: 0}
+      required: [message]
+    AtlasAgentChatResponse:
+      type: object
+      properties:
+        message: {type: string, maxLength: 10000, minLength: 0}
+        timestamp: {type: string, format: date-time}
+        competenciesModified: {type: boolean}
+        competencyPreviews:
+          type: array
+          items: {$ref: '#/components/schemas/CompetencyPreview'}
+        relationPreviews:
+          type: array
+          items: {$ref: '#/components/schemas/CompetencyRelationPreview'}
+        relationGraphPreview: {$ref: '#/components/schemas/RelationGraphPreview'}
+        exerciseMappingPreview: {$ref: '#/components/schemas/ExerciseCompetencyMapping'}
+      required: [competenciesModified, timestamp]
+    CompetencyGraphEdge:
+      type: object
+      properties:
+        id: {type: string, minLength: 1}
+        source: {type: string}
+        target: {type: string}
+        relationType: {$ref: '#/components/schemas/RelationType'}
+      required: [id, relationType, source, target]
+    CompetencyGraphNode:
+      type: object
+      properties:
+        id: {type: string, minLength: 1}
+        label: {type: string}
+        softDueDate: {type: string, format: date-time}
+        value: {type: number, format: double}
+        valueType: {$ref: '#/components/schemas/CompetencyNodeValueType'}
+      required: [id]
+    CompetencyMappingOption:
+      type: object
+      properties:
+        competencyId: {type: integer, format: int64}
+        competencyTitle: {type: string}
+        weight: {type: number, format: double}
+        alreadyMapped: {type: boolean}
+        suggested: {type: boolean}
+      required: [alreadyMapped, competencyId, suggested]
+    CompetencyNodeValueType:
+      type: string
+      enum: [MASTERY_PROGRESS, AVERAGE_MASTERY_PROGRESS]
+    CompetencyPreview:
+      type: object
+      properties:
+        title: {type: string}
+        description: {type: string}
+        taxonomy: {$ref: '#/components/schemas/CompetencyTaxonomy'}
+        competencyId: {type: integer, format: int64}
+        viewOnly: {type: boolean}
+    CompetencyRelationPreview:
+      type: object
+      properties:
+        relationId: {type: integer, format: int64}
+        headCompetencyId: {type: integer, format: int64}
+        headCompetencyTitle: {type: string}
+        tailCompetencyId: {type: integer, format: int64}
+        tailCompetencyTitle: {type: string}
+        relationType: {$ref: '#/components/schemas/RelationType'}
+        viewOnly: {type: boolean}
+      required: [headCompetencyId, relationType, tailCompetencyId]
+    ExerciseCompetencyMapping:
+      type: object
+      properties:
+        exerciseId: {type: integer, format: int64}
+        exerciseTitle: {type: string}
+        competencies:
+          type: array
+          items: {$ref: '#/components/schemas/CompetencyMappingOption'}
+        viewOnly: {type: boolean}
+      required: [exerciseId, viewOnly]
+    RelationGraphPreview:
+      type: object
+      properties:
+        nodes:
+          type: array
+          items: {$ref: '#/components/schemas/CompetencyGraphNode'}
+        edges:
+          type: array
+          items: {$ref: '#/components/schemas/CompetencyGraphEdge'}
+        viewOnly: {type: boolean}
     ScienceResearchExportRequest:
       type: object
       properties:
@@ -18470,6 +21553,37 @@ components:
       properties:
         id: {type: integer, format: int64}
         participation: {$ref: '#/components/schemas/ParticipationWithExercise'}
+    VerifyAnswerMessage:
+      type: object
+      properties:
+        content: {type: string, maxLength: 5000, minLength: 0}
+    AnswerMessage:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        author: {$ref: '#/components/schemas/Author'}
+        creationDate: {type: string, format: date-time}
+        updatedDate: {type: string, format: date-time}
+        content: {type: string}
+        isSaved: {type: boolean}
+        reactions:
+          type: array
+          items: {$ref: '#/components/schemas/Reaction'}
+        resolvesPost: {type: boolean}
+        confidenceScore: {type: number, format: double}
+        verified: {type: boolean}
+        verifiedBy: {$ref: '#/components/schemas/VerifiedBy'}
+        verifiedAt: {type: string, format: date-time}
+        post: {$ref: '#/components/schemas/ParentPost'}
+      required: [id, isSaved, verified]
+    VerifiedBy:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        login: {type: string}
+        firstName: {type: string}
+        lastName: {type: string}
+      required: [id]
     UpdateCourseCompetencyRelation:
       type: object
       properties:
@@ -18499,63 +21613,6 @@ components:
         expiresAt: {type: string, format: date-time}
         upstreamUnavailable: {type: boolean}
       required: [available, status, upstreamUnavailable]
-    Channel:
-      type: object
-      properties:
-        type: {type: string}
-        id: {type: integer, format: int64}
-        creationDate: {type: string, format: date-time}
-        lastMessageDate: {type: string, format: date-time}
-        creator: {$ref: '#/components/schemas/ConversationUser'}
-        lastReadDate: {type: string, format: date-time}
-        unreadMessagesCount: {type: integer, format: int64}
-        isFavorite: {type: boolean}
-        isHidden: {type: boolean}
-        isMuted: {type: boolean}
-        isCreator: {type: boolean}
-        isMember: {type: boolean}
-        numberOfMembers: {type: integer, format: int32}
-        name: {type: string}
-        description: {type: string}
-        topic: {type: string}
-        isPublic: {type: boolean}
-        isAnnouncementChannel: {type: boolean}
-        isArchived: {type: boolean}
-        isCourseWide: {type: boolean}
-        hasChannelModerationRights: {type: boolean}
-        isChannelModerator: {type: boolean}
-        tutorialGroupId: {type: integer, format: int64}
-        tutorialGroupTitle: {type: string}
-        subType: {$ref: '#/components/schemas/ChannelSubType'}
-        subTypeReferenceId: {type: integer, format: int64}
-        subTypeReferenceStartDate: {type: string, format: date-time}
-        subTypeReferenceEndDate: {type: string, format: date-time}
-        subTypeReferenceDates: {$ref: '#/components/schemas/ChannelSubTypeReferenceDates',
-          writeOnly: true}
-    ChannelSubType:
-      type: string
-      enum: [general, exercise, lecture, exam, feedbackDiscussion]
-    ChannelSubTypeReferenceDates:
-      type: object
-      properties:
-        channelId: {type: integer, format: int64}
-        startDate: {type: string, format: date-time}
-        endDate: {type: string, format: date-time}
-    ConversationUser:
-      type: object
-      properties:
-        id: {type: integer, format: int64}
-        login: {type: string}
-        name: {type: string}
-        firstName: {type: string}
-        lastName: {type: string}
-        imageUrl: {type: string}
-        isInstructor: {type: boolean}
-        isEditor: {type: boolean}
-        isTeachingAssistant: {type: boolean}
-        isStudent: {type: boolean}
-        isChannelModerator: {type: boolean}
-        isRequestingUser: {type: boolean}
     TutorialGroupSessionStatus:
       type: string
       enum: [ACTIVE, CANCELLED]
@@ -21783,6 +24840,93 @@ components:
         visibleDate: {type: string, format: date-time}
         startDate: {type: string, format: date-time}
         endDate: {type: string, format: date-time}
+    ConversationType:
+      type: string
+      enum: [CHANNEL, DIRECT]
+    PostingConversation:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        title:
+          type: [string, 'null']
+        type: {$ref: '#/components/schemas/ConversationType'}
+      required: [id, title, type]
+    Posting:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        author: {$ref: '#/components/schemas/Author'}
+        creationDate: {type: string, format: date-time}
+        updatedDate: {type: string, format: date-time}
+        content: {type: string}
+        isSaved: {type: boolean}
+        savedPostStatus: {$ref: '#/components/schemas/SavedPostStatus'}
+        reactions:
+          type: array
+          items: {$ref: '#/components/schemas/Reaction'}
+        conversation: {$ref: '#/components/schemas/PostingConversation'}
+        postingType: {$ref: '#/components/schemas/PostingType'}
+        referencePostId: {type: integer, format: int64, description: 'ID of the message,
+            or of the message that the answer belongs to'}
+      required: [author, conversation, id, isSaved, postingType, referencePostId,
+        savedPostStatus]
+    SavedPostStatus:
+      type: string
+      enum: [IN_PROGRESS, COMPLETED, ARCHIVED]
+    LinkPreview:
+      type: object
+      properties:
+        title: {type: string}
+        description: {type: string}
+        image: {type: string}
+        url: {type: string}
+    ForwardedMessagesGroup:
+      type: object
+      properties:
+        id: {type: integer, format: int64, description: ID of the message or answer
+            that forwards the sources}
+        messages:
+          type: array
+          items: {$ref: '#/components/schemas/ForwardedMessage'}
+          uniqueItems: true
+      required: [id, messages]
+    PostSortCriterion:
+      type: string
+      enum: [CREATION_DATE]
+    FaqImportCandidate:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        questionTitle: {type: string}
+        questionAnswer: {type: string}
+        faqState: {$ref: '#/components/schemas/FaqState'}
+        courseId: {type: integer, format: int64}
+        courseTitle: {type: string}
+        courseSemester: {type: string}
+      required: [courseId, faqState, id, questionTitle]
+    FaqImportSearchResult:
+      type: object
+      properties:
+        resultsOnPage:
+          type: array
+          items: {$ref: '#/components/schemas/FaqImportCandidate'}
+        numberOfPages: {type: integer, format: int32}
+        totalElements: {type: integer, format: int64}
+      required: [numberOfPages, totalElements]
+    ConversationMemberSearchFilters:
+      type: string
+      enum: [INSTRUCTOR, EDITOR, TUTOR, STUDENT, CHANNEL_MODERATOR]
+    ResponsibleUser:
+      type: object
+      properties:
+        name: {type: string}
+        email: {type: string}
+    ChannelIdAndName:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        name: {type: string}
+      required: [id, name]
     CalendarEvent:
       type: object
       properties:
@@ -21800,40 +24944,6 @@ components:
     CalendarSubscriptionFilterOption:
       type: string
       enum: [LECTURES, TUTORIALS, EXAMS, EXERCISES]
-    StandardizedCompetencyResult:
-      type: object
-      properties:
-        id: {type: integer, format: int64}
-        title: {type: string}
-        description: {type: string}
-        taxonomy: {$ref: '#/components/schemas/CompetencyTaxonomy'}
-        version: {type: string}
-        knowledgeAreaId: {type: integer, format: int64}
-        sourceId: {type: integer, format: int64}
-      required: [id]
-    Source:
-      type: object
-      properties:
-        id: {type: integer, format: int64}
-        title: {type: string}
-        author: {type: string}
-        uri: {type: string}
-      required: [id]
-    KnowledgeAreaResult:
-      type: object
-      properties:
-        id: {type: integer, format: int64}
-        title: {type: string}
-        shortTitle: {type: string}
-        description: {type: string}
-        parentId: {type: integer, format: int64}
-        children:
-          type: array
-          items: {$ref: '#/components/schemas/KnowledgeAreaResult'}
-        competencies:
-          type: array
-          items: {$ref: '#/components/schemas/StandardizedCompetencyResult'}
-      required: [id]
     ScienceCourseConsent:
       type: object
       properties:
@@ -21851,6 +24961,12 @@ components:
         scienceEnabled: {type: boolean}
         hasDataToDelete: {type: boolean}
       required: [courseId, hasDataToDelete, scienceEnabled]
+    OrchestratorDefaults:
+      type: object
+      properties:
+        debounceWindowSeconds: {type: integer, format: int32}
+        maxDailyOrchestrations: {type: integer, format: int32}
+      required: [debounceWindowSeconds, maxDailyOrchestrations]
     CompetencyContribution:
       type: object
       properties:
@@ -21902,26 +25018,6 @@ components:
         progress: {type: number, format: double}
         confidence: {type: number, format: double}
       required: [competencyId, confidence, masteryThreshold, progress]
-    CompetencyGraphEdge:
-      type: object
-      properties:
-        id: {type: string, minLength: 1}
-        source: {type: string}
-        target: {type: string}
-        relationType: {$ref: '#/components/schemas/RelationType'}
-      required: [id, relationType, source, target]
-    CompetencyGraphNode:
-      type: object
-      properties:
-        id: {type: string, minLength: 1}
-        label: {type: string}
-        softDueDate: {type: string, format: date-time}
-        value: {type: number, format: double}
-        valueType: {$ref: '#/components/schemas/CompetencyNodeValueType'}
-      required: [id]
-    CompetencyNodeValueType:
-      type: string
-      enum: [MASTERY_PROGRESS, AVERAGE_MASTERY_PROGRESS]
     LearningPathCompetencyGraph:
       type: object
       properties:
@@ -21993,6 +25089,20 @@ components:
           items: {$ref: '#/components/schemas/CourseCompetencyResponse'}
         numberOfPages: {type: integer, format: int32}
       required: [numberOfPages]
+    AtlasAgentHistoryMessage:
+      type: object
+      properties:
+        content: {type: string}
+        isUser: {type: boolean}
+        competencyPreviews:
+          type: array
+          items: {$ref: '#/components/schemas/CompetencyPreview'}
+        relationPreviews:
+          type: array
+          items: {$ref: '#/components/schemas/CompetencyRelationPreview'}
+        relationGraphPreview: {$ref: '#/components/schemas/RelationGraphPreview'}
+        exerciseMappingPreview: {$ref: '#/components/schemas/ExerciseCompetencyMapping'}
+      required: [isUser]
     CourseForRoleAssignment:
       type: object
       properties:
@@ -22001,6 +25111,32 @@ components:
         shortName: {type: string}
         semester: {type: string}
       required: [id]
+    ScienceResearchExportAudit:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        createdDate: {type: string, format: date-time}
+        createdBy: {type: string}
+        purpose: {type: string}
+        filter: {$ref: '#/components/schemas/ScienceResearchExportFilter'}
+        fileChecksum: {type: string}
+      required: [createdBy, filter, id, purpose]
+    ScienceResearchExportFilter:
+      type: object
+      properties:
+        courseIds:
+          type: array
+          items: {type: integer, format: int64}
+          uniqueItems: true
+        dateFrom:
+          type: [string, 'null']
+        dateTo:
+          type: [string, 'null']
+        eventTypes:
+          type: array
+          items: {$ref: '#/components/schemas/ScienceEventType'}
+          uniqueItems: true
+      required: [courseIds, dateFrom, dateTo, eventTypes]
     TextFeedback:
       type: object
       properties:

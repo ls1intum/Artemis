@@ -1,15 +1,16 @@
-import { HttpErrorResponse, HttpResponse } from '@angular/common/http';
-import { FaqService } from 'app/communication/faq/faq.service';
+import { HttpErrorResponse } from '@angular/common/http';
 import { FaqCategory } from 'app/communication/shared/entities/faq-category.model';
-import { FaqState } from 'app/communication/shared/entities/faq.model';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { onError } from 'app/foundation/util/global.utils';
+import { parseJson } from 'app/foundation/util/json.util';
+import { FaqApi } from 'app/openapi/api/faq-api';
+import { FaqState } from 'app/openapi/model/faq-state';
 import { Observable, catchError, map, of } from 'rxjs';
 
 export function loadCourseFaqCategories(
     courseId: number | undefined,
     alertService: AlertService,
-    faqService: FaqService,
+    faqApi: FaqApi,
     faqState?: FaqState,
     audience: 'student' | 'management' = 'student',
 ): Observable<FaqCategory[]> {
@@ -18,12 +19,12 @@ export function loadCourseFaqCategories(
     }
     const request =
         audience === 'management'
-            ? faqService.findAllCategoriesForManagement(courseId, faqState)
+            ? faqApi.getFaqCategoriesForManagement(courseId, faqState)
             : faqState
-              ? faqService.findAllCategoriesByCourseIdAndCategory(courseId, faqState)
-              : faqService.findAllCategoriesByCourseId(courseId);
+              ? faqApi.getFaqCategoriesForCourseByState(courseId, faqState)
+              : faqApi.getFaqCategoriesForCourse(courseId);
     return request.pipe(
-        map((categoryRes: HttpResponse<string[]>) => faqService.convertFaqCategoriesAsStringFromServer(categoryRes.body || [])),
+        map((categories) => categories.map((category) => parseJson<FaqCategory>(category))),
         catchError((error: HttpErrorResponse) => {
             onError(alertService, error);
             return of([]);

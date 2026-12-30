@@ -6,7 +6,9 @@ import { faLongArrowAltUp } from '@fortawesome/free-solid-svg-icons/faLongArrowA
 import { faPlus } from '@fortawesome/free-solid-svg-icons/faPlus';
 import { faSearch } from '@fortawesome/free-solid-svg-icons/faSearch';
 import { faTimes } from '@fortawesome/free-solid-svg-icons/faTimes';
-import { PostContextFilter, PostSortCriterion, SortDirection } from 'app/communication/communication.util';
+import { PostContextFilter } from 'app/communication/communication.util';
+import { PostSortCriterion } from 'app/openapi/model/post-sort-criterion';
+import { SortingOrder } from 'app/openapi/model/sorting-order';
 import { ButtonType } from 'app/shared-ui/components/buttons/button/button.component';
 import { Post } from 'app/communication/shared/entities/post.model';
 import { Course } from 'app/course/shared/entities/course.model';
@@ -28,10 +30,10 @@ export abstract class CourseDiscussionDirective {
     readonly posts = signal<Post[]>([]);
     readonly isLoading = signal(true);
 
-    currentSortCriterion = PostSortCriterion.CREATION_DATE;
-    readonly currentSortDirection = signal<SortDirection | undefined>(undefined);
+    currentSortCriterion = PostSortCriterion.CreationDate;
+    readonly currentSortDirection = signal<SortingOrder | undefined>(undefined);
     readonly SortBy = PostSortCriterion;
-    readonly SortDirection = SortDirection;
+    readonly SortingOrder = SortingOrder;
 
     protected postsSubscription?: Subscription;
     protected paramSubscription?: Subscription;

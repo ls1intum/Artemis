@@ -10,6 +10,7 @@ import de.tum.cit.aet.artemis.communication.domain.conversation.Channel;
 import de.tum.cit.aet.artemis.communication.domain.conversation.Conversation;
 import de.tum.cit.aet.artemis.communication.domain.conversation.GroupChat;
 import de.tum.cit.aet.artemis.communication.domain.conversation.OneToOneChat;
+import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
  * Cycle-free projection of {@link Conversation} embedded inside post response DTOs.
@@ -33,8 +34,9 @@ import de.tum.cit.aet.artemis.communication.domain.conversation.OneToOneChat;
  * @param lastMessageDate       when the last message was posted in this conversation
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
-public record ConversationRefDTO(Long id, String type, @Nullable String name, @Nullable Boolean isPublic, @Nullable Boolean isAnnouncementChannel, @Nullable Boolean isArchived,
-        @Nullable Boolean isCourseWide, @Nullable ZonedDateTime lastMessageDate) {
+public record ConversationRefDTO(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) Long id, @Schema(requiredMode = Schema.RequiredMode.REQUIRED, allowableValues = {
+        "channel", "groupChat", "oneToOneChat" }) String type, @Nullable String name, @Nullable Boolean isPublic, @Nullable Boolean isAnnouncementChannel,
+        @Nullable Boolean isArchived, @Nullable Boolean isCourseWide, @Nullable ZonedDateTime lastMessageDate){
 
     /**
      * Build a {@link ConversationRefDTO} from a {@link Conversation} entity. Returns {@code null}

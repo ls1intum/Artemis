@@ -119,20 +119,19 @@
                 // picked by an annotation instead, so it has to scan everything: the global setting applies to its group too.
                 "-Dspringdoc.packages-to-scan=" + (openApiGroup
                     ? "de.tum.cit.aet.artemis"
-                    : "de.tum.cit.aet.artemis.aiworker.web,de.tum.cit.aet.artemis.tutorialgroup.web,de.tum.cit.aet.artemis.hyperion.web,de.tum.cit.aet.artemis.calendar.web,de.tum.cit.aet.artemis.globalsearch.web,de.tum.cit.aet.artemis.quiz.web,de.tum.cit.aet.artemis.athena.web,de.tum.cit.aet.artemis.lecture.web,de.tum.cit.aet.artemis.assessment.web,de.tum.cit.aet.artemis.sandbox.web,de.tum.cit.aet.artemis.exam.web,de.tum.cit.aet.artemis.metis.web,de.tum.cit.aet.artemis.plagiarism.web,de.tum.cit.aet.artemis.notification.web,de.tum.cit.aet.artemis.fileupload.web,de.tum.cit.aet.artemis.atlas.web,de.tum.cit.aet.artemis.iris.web,de.tum.cit.aet.artemis.lti.web,de.tum.cit.aet.artemis.videosource.web,de.tum.cit.aet.artemis.modeling.web,de.tum.cit.aet.artemis.text.web"),
+                    : "de.tum.cit.aet.artemis.aiworker.web,de.tum.cit.aet.artemis.tutorialgroup.web,de.tum.cit.aet.artemis.hyperion.web,de.tum.cit.aet.artemis.calendar.web,de.tum.cit.aet.artemis.globalsearch.web,de.tum.cit.aet.artemis.quiz.web,de.tum.cit.aet.artemis.athena.web,de.tum.cit.aet.artemis.lecture.web,de.tum.cit.aet.artemis.assessment.web,de.tum.cit.aet.artemis.sandbox.web,de.tum.cit.aet.artemis.exam.web,de.tum.cit.aet.artemis.metis.web,de.tum.cit.aet.artemis.plagiarism.web,de.tum.cit.aet.artemis.notification.web,de.tum.cit.aet.artemis.fileupload.web,de.tum.cit.aet.artemis.atlas.web,de.tum.cit.aet.artemis.iris.web,de.tum.cit.aet.artemis.lti.web,de.tum.cit.aet.artemis.videosource.web,de.tum.cit.aet.artemis.modeling.web,de.tum.cit.aet.artemis.text.web,de.tum.cit.aet.artemis.communication.web"),
                 // Legacy URL aliases stay mapped in Java for old clients (canonical path first, legacy second), but are kept out
                 // of the specification: springdoc would give each alias a numbered operation id, which pruneOpenApiSpec rejects.
                 // The LTI redirect endpoints and the JWKS endpoint are kept out as well, because the LMS calls them, not the client.
-                // The plagiarism posts and answer posts share the scanned plagiarism.web package but still use the handwritten
-                // communication services, so they stay out of the specification until the Communication migration. The agent
-                // specification lists no plagiarism endpoint (none carries @AllowedScopes), so excluding them there changes nothing.
                 // The TUM Live approval callback is reached by an OAuth redirect and answers with HTML, so no client calls it.
                 // The endpoints below /api/iris/internal are called by Pyris, not by a client.
                 // The two proactive-outcome endpoints take a single JSON enum value, which generator 4.3.0 sends as plain text. The
                 // web client does not call them, so they stay out until the generator sends such a body as JSON.
+                // The web client uses the one-to-one-chats path without a user id, so its legacy alias stays out.
+                // The two .well-known resources of the communication.web package answer the mobile operating systems, so paths-to-match below leaves them out.
                 // QuizOpenApiSpecificationArchitectureTest and OpenApiOperationIdArchitectureTest read this list from this file: keep it one
                 // string literal.
-                "-Dspringdoc.paths-to-exclude=/api/athena/internal/**,/api/quiz/quiz-exercises/*/start-batch,/api/tutorialgroup/courses/*/tutorial-groups-configuration,/api/tutorialgroup/courses/*/tutorial-groups-configuration/**,/api/exam/courses/*/exams/*/test-run,/api/exam/courses/*/test-exams-per-user,/api/plagiarism/courses/*/posts/**,/api/plagiarism/courses/*/answer-posts/**,/.well-known/jwks.json,/api/lti/public/**,/api/videosource/public/**,/api/text/text-editor/*,/api/iris/internal/**,/api/iris/chat/*/sessions/overview,/api/iris/sessions/*/messages/*/proactive-outcome,/api/iris/chat/exercises/*/episodes/*/proactive-outcome",
+                "-Dspringdoc.paths-to-exclude=/api/athena/internal/**,/api/quiz/quiz-exercises/*/start-batch,/api/tutorialgroup/courses/*/tutorial-groups-configuration,/api/tutorialgroup/courses/*/tutorial-groups-configuration/**,/api/exam/courses/*/exams/*/test-run,/api/exam/courses/*/test-exams-per-user,/.well-known/jwks.json,/api/lti/public/**,/api/videosource/public/**,/api/text/text-editor/*,/api/iris/internal/**,/api/iris/chat/*/sessions/overview,/api/iris/sessions/*/messages/*/proactive-outcome,/api/iris/chat/exercises/*/episodes/*/proactive-outcome,/api/communication/courses/*/one-to-one-chats/*",
                 "-Dartemis.hyperion.enabled=true",
                 "-Dartemis.hyperion.exercise-generation.enabled=true",
                 // Hyperion beans resolve their presets during startup, but springdoc does not call the model.
@@ -143,6 +142,9 @@
                 "-Dartemis.llm.presets.docs.api=responses",
                 "-Dartemis.hyperion.llm-presets.default=docs",
                 "-Dartemis.hyperion.agent.llm-preset=docs",
+                // Registers the endpoints of the Atlas agent and the competency orchestrator, which exist only with a language model.
+                "-Dartemis.atlas.atlasllm.enabled=true",
+                "-Dartemis.atlas.atlasllm.llm-presets.default=docs",
                 // Controller introspection only; no generation job is admitted by this documentation process.
                 "-Dartemis.aiworker.enabled=true",
                 "-Dartemis.aiworker.ids=openapi-docs",
@@ -160,9 +162,9 @@
                 "-Dspring.main.banner-mode=off"
             ]
 
-            // Limit the application client's Atlas slice without restricting the annotation-selected agent group.
+            // Limit the paths of the application client without restricting the annotation-selected agent group.
             if (!openApiGroup) {
-                jvmArgs.add("-Dspringdoc.paths-to-match=/api/aiworker/**,/api/athena/**,/api/lecture/**,/api/assessment/**,/api/calendar/**,/api/global-search/**,/api/search/**,/api/hyperion/**,/api/quiz/**,/api/tutorialgroup/**,/api/sandbox/**,/api/exam/**,/api/metis/**,/api/plagiarism/**,/api/atlas/standardized-competencies/{competencyId},/api/atlas/standardized-competencies/for-tree-view,/api/atlas/standardized-competencies/sources,/api/atlas/courses/*/competencies/**,/api/atlas/courses/*/prerequisites/**,/api/atlas/courses/*/learning-path*/**,/api/atlas/learning-paths/**,/api/atlas/courses/*/course-competencies/**,/api/atlas/course-competencies/**,/api/atlas/exercises/*/contributions,/api/atlas/lecture-units/*/contributions,/api/atlas/courses/*/smart-quizzes/**,/api/atlas/learner-profile,/api/atlas/course-learner-profiles/**,/api/atlas/science/**,/api/atlas/admin/science/courses/**,/api/atlas/admin/science/selectable-courses,/api/atlas/admin/science/exports,/api/notification/**,/api/fileupload/**,/api/iris/**,/api/lti/**,/api/videosource/**,/api/modeling/**,/api/text/**")
+                jvmArgs.add("-Dspringdoc.paths-to-match=/api/aiworker/**,/api/athena/**,/api/lecture/**,/api/assessment/**,/api/calendar/**,/api/global-search/**,/api/search/**,/api/hyperion/**,/api/quiz/**,/api/tutorialgroup/**,/api/sandbox/**,/api/exam/**,/api/metis/**,/api/plagiarism/**,/api/atlas/**,/api/notification/**,/api/fileupload/**,/api/iris/**,/api/lti/**,/api/videosource/**,/api/modeling/**,/api/text/**,/api/communication/**")
             }
 
             // TODO add package later add ${System.getProperty("springdoc.packages-to-scan")} package via cli property

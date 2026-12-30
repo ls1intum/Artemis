@@ -8,6 +8,8 @@ import org.jspecify.annotations.Nullable;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonInclude;
 
+import io.swagger.v3.oas.annotations.media.Schema;
+
 /**
  * Outcome of an Atlas orchestrator run.
  * <p>
@@ -18,7 +20,8 @@ import com.fasterxml.jackson.annotation.JsonInclude;
  * the completion toast never reports them as processed.
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
-public record CompetencyOrchestrationResultDTO(@NonNull Status status, @NonNull String summary, List<AppliedActionDTO> appliedActions, @Nullable FailureReason failureReason,
+public record CompetencyOrchestrationResultDTO(@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Status status,
+        @NonNull @Schema(requiredMode = Schema.RequiredMode.NOT_REQUIRED) String summary, List<AppliedActionDTO> appliedActions, @Nullable FailureReason failureReason,
         @JsonIgnore @Nullable Integer processedCount) {
 
     public CompetencyOrchestrationResultDTO(@NonNull Status status, @NonNull String summary, List<AppliedActionDTO> appliedActions, @Nullable FailureReason failureReason) {
@@ -48,6 +51,7 @@ public record CompetencyOrchestrationResultDTO(@NonNull Status status, @NonNull 
         }
     }
 
+    @Schema(name = "CompetencyOrchestrationStatus")
     public enum Status {
         SUCCESS, PARTIAL, FAILED, IN_PROGRESS, NO_OP
     }
@@ -56,6 +60,7 @@ public record CompetencyOrchestrationResultDTO(@NonNull Status status, @NonNull 
      * Distinguishes the ways a run can fail without forcing the controller to parse a message
      * string. Drives the HTTP status code returned by {@link de.tum.cit.aet.artemis.atlas.web.CompetencyOrchestrationResource}.
      */
+    @Schema(name = "CompetencyOrchestrationFailureReason")
     public enum FailureReason {
         /** The LLM call itself threw — surfaced as 502. */
         LLM_ERROR,
