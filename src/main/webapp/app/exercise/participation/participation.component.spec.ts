@@ -6,7 +6,7 @@ import { signal } from '@angular/core';
 import { ParticipationPrivacyService } from './participation-privacy.service';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ActivatedRoute, Params, Router, convertToParamMap } from '@angular/router';
-import { HttpErrorResponse, HttpResponse, provideHttpClient } from '@angular/common/http';
+import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ParticipationService } from 'app/exercise/participation/participation.service';
 import { FilterProp, ParticipationComponent } from 'app/exercise/participation/participation.component';
@@ -172,7 +172,7 @@ describe('ParticipationComponent', () => {
                 true,
             ],
         ])('should only open the topics that the server sends to %s', (_, access: Partial<Exercise>, submissions: boolean, results: boolean) => {
-            vi.spyOn(exerciseService, 'findForStaff').mockReturnValue(of(new HttpResponse({ body: { ...exercise, ...access, type: ExerciseType.PROGRAMMING } })));
+            vi.spyOn(exerciseService, 'findForStaff').mockReturnValue(of({ ...exercise, ...access, type: ExerciseType.PROGRAMMING }));
             vi.spyOn(participationService, 'searchParticipations').mockReturnValue(of({ content: [], totalElements: 0 }));
             const subscribe = vi.spyOn(TestBed.inject(WebsocketService), 'subscribe');
 
@@ -186,7 +186,7 @@ describe('ParticipationComponent', () => {
 
     describe('Initialization', () => {
         it('should initialize with exerciseId from route', () => {
-            const exerciseFindStub = vi.spyOn(exerciseService, 'findForStaff').mockReturnValue(of(new HttpResponse({ body: exercise })));
+            const exerciseFindStub = vi.spyOn(exerciseService, 'findForStaff').mockReturnValue(of(exercise));
 
             component.ngOnInit();
 
@@ -197,7 +197,7 @@ describe('ParticipationComponent', () => {
 
         it('should open the score range named in the query parameters', () => {
             queryParams = { scoreRangeFilter: '3' };
-            vi.spyOn(exerciseService, 'findForStaff').mockReturnValue(of(new HttpResponse({ body: exercise })));
+            vi.spyOn(exerciseService, 'findForStaff').mockReturnValue(of(exercise));
 
             component.ngOnInit();
 
@@ -207,7 +207,7 @@ describe('ParticipationComponent', () => {
 
     describe('Columns', () => {
         const render = async (ex: Exercise, dto: ParticipationManagementDTO) => {
-            vi.spyOn(exerciseService, 'findForStaff').mockReturnValue(of(new HttpResponse({ body: ex })));
+            vi.spyOn(exerciseService, 'findForStaff').mockReturnValue(of(ex));
             vi.spyOn(participationService, 'searchParticipations').mockReturnValue(of({ content: [dto], totalElements: 1 }));
             componentFixture.detectChanges();
             await componentFixture.whenStable();
@@ -286,11 +286,7 @@ describe('ParticipationComponent', () => {
             ['instructor', true, true],
         ])('shows the online editor only to editors and instructors (%s)', async (_role, isAtLeastEditor, isAtLeastInstructor) => {
             vi.spyOn(exerciseService, 'findForStaff').mockReturnValue(
-                of(
-                    new HttpResponse({
-                        body: { ...exercise, type: ExerciseType.PROGRAMMING, isAtLeastTutor: true, isAtLeastEditor, isAtLeastInstructor, dueDate: dayjs().add(1, 'day') },
-                    }),
-                ),
+                of({ ...exercise, type: ExerciseType.PROGRAMMING, isAtLeastTutor: true, isAtLeastEditor, isAtLeastInstructor, dueDate: dayjs().add(1, 'day') }),
             );
             vi.spyOn(participationService, 'searchParticipations').mockReturnValue(
                 of({ content: [{ ...sampleDto, repositoryUri: 'https://localhost/git/EX/alice.git' }], totalElements: 1 }),
@@ -306,7 +302,7 @@ describe('ParticipationComponent', () => {
         // The student exercise page always shows the participation of the viewer, so it cannot show the code of a student: it redirects
         // to the own participation of the instructor, or shows no editor at all when the instructor never started the exercise.
         const renderOnlineEditorLink = async (programmingExercise: Exercise) => {
-            vi.spyOn(exerciseService, 'findForStaff').mockReturnValue(of(new HttpResponse({ body: programmingExercise })));
+            vi.spyOn(exerciseService, 'findForStaff').mockReturnValue(of(programmingExercise));
             vi.spyOn(participationService, 'searchParticipations').mockReturnValue(
                 of({ content: [{ ...sampleDto, repositoryUri: 'https://localhost/git/EX/alice.git' }], totalElements: 1 }),
             );
@@ -361,7 +357,7 @@ describe('ParticipationComponent', () => {
                 isAtLeastInstructor: false,
                 dueDate: dayjs().add(1, 'day'),
             };
-            vi.spyOn(exerciseService, 'findForStaff').mockReturnValue(of(new HttpResponse({ body: supportExercise })));
+            vi.spyOn(exerciseService, 'findForStaff').mockReturnValue(of(supportExercise));
             vi.spyOn(participationService, 'searchParticipations').mockReturnValue(
                 of({ content: [{ ...sampleDto, repositoryUri: 'https://localhost/git/EX/alice.git' }], totalElements: 1 }),
             );
@@ -391,7 +387,7 @@ describe('ParticipationComponent', () => {
                 isAtLeastInstructor: false,
                 dueDate,
             };
-            vi.spyOn(exerciseService, 'findForStaff').mockReturnValue(of(new HttpResponse({ body: supportExercise })));
+            vi.spyOn(exerciseService, 'findForStaff').mockReturnValue(of(supportExercise));
             const search = vi.spyOn(participationService, 'searchParticipations').mockReturnValue(of({ content: [sampleDto], totalElements: 1 }));
             componentFixture.detectChanges();
             component.onLazyLoad({ first: 0, rows: 50, globalFilter: 'alice', sortField: 'participantName', sortOrder: 1 });
@@ -424,7 +420,7 @@ describe('ParticipationComponent', () => {
                 assessmentType: AssessmentType.SEMI_AUTOMATIC,
                 dueDate: dayjs().subtract(1, 'day'),
             };
-            vi.spyOn(exerciseService, 'findForStaff').mockReturnValue(of(new HttpResponse({ body: tutorExercise })));
+            vi.spyOn(exerciseService, 'findForStaff').mockReturnValue(of(tutorExercise));
             vi.spyOn(participationService, 'searchParticipations').mockReturnValue(of({ content: [sampleDto], totalElements: 1 }));
 
             componentFixture.detectChanges();
@@ -517,7 +513,7 @@ describe('ParticipationComponent', () => {
 
         async function renderRows(teamMode: boolean, rows: ParticipationManagementDTO[]): Promise<HTMLElement> {
             const instructorExercise = { ...exercise, teamMode, isAtLeastTutor: true, isAtLeastInstructor: true };
-            vi.spyOn(exerciseService, 'findForStaff').mockReturnValue(of(new HttpResponse({ body: instructorExercise })));
+            vi.spyOn(exerciseService, 'findForStaff').mockReturnValue(of(instructorExercise));
             vi.spyOn(participationService, 'searchParticipations').mockReturnValue(of({ content: rows, totalElements: rows.length }));
 
             componentFixture.detectChanges();
@@ -869,7 +865,7 @@ describe('ParticipationComponent', () => {
         beforeEach(async () => {
             dto = { ...sampleDto, individualDueDate };
             const exerciseWithDueDate = { ...exercise, course: undefined, dueDate };
-            vi.spyOn(exerciseService, 'findForStaff').mockReturnValue(of(new HttpResponse({ body: exerciseWithDueDate })));
+            vi.spyOn(exerciseService, 'findForStaff').mockReturnValue(of(exerciseWithDueDate));
             vi.spyOn(participationService, 'searchParticipations').mockReturnValue(of({ content: [dto], totalElements: 1 }));
             component.startEditDueDate(dto);
             componentFixture.detectChanges();
@@ -1247,7 +1243,7 @@ describe('ParticipationComponent', () => {
 
     describe('Exports', () => {
         it.each([false, true])('should offer exports only to instructors (instructor: %s)', async (isAtLeastInstructor) => {
-            vi.spyOn(exerciseService, 'findForStaff').mockReturnValue(of(new HttpResponse({ body: { ...exercise, isAtLeastInstructor } })));
+            vi.spyOn(exerciseService, 'findForStaff').mockReturnValue(of({ ...exercise, isAtLeastInstructor }));
             vi.spyOn(participationService, 'searchParticipations').mockReturnValue(of({ content: [], totalElements: 0 }));
             componentFixture.detectChanges();
             await componentFixture.whenStable();

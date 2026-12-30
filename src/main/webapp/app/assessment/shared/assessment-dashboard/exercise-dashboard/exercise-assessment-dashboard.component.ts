@@ -39,6 +39,7 @@ import { AccountService } from 'app/core/auth/account.service';
 import { Exercise, ExerciseType, getCourseFromExercise } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { TutorParticipation, TutorParticipationStatus } from 'app/exercise/shared/entities/participation/tutor-participation.model';
 import { ExerciseService } from 'app/exercise/services/exercise.service';
+import { ExerciseApi } from 'app/openapi/api/exercise-api';
 import { DueDateStat } from 'app/assessment/shared/assessment-dashboard/due-date-stat.model';
 import { Exam } from 'app/exam/shared/entities/exam.model';
 import { TextSubmission } from 'app/text/shared/entities/text-submission.model';
@@ -139,6 +140,7 @@ const tutorParticipationStatusByApiStatus: Record<TutorParticipationStatusEnum, 
 export class ExerciseAssessmentDashboardComponent implements OnInit, OnDestroy {
     complaintService = inject(ComplaintService);
     private exerciseService = inject(ExerciseService);
+    private readonly exerciseApi = inject(ExerciseApi);
     private alertService = inject(AlertService);
     private translateService = inject(TranslateService);
     private accountService = inject(AccountService);
@@ -452,8 +454,7 @@ export class ExerciseAssessmentDashboardComponent implements OnInit, OnDestroy {
      */
     loadAll() {
         this.exerciseService.getForTutors(this.exerciseId()).subscribe({
-            next: (res: HttpResponse<Exercise>) => {
-                const exercise = res.body!;
+            next: (exercise) => {
                 this.exercise.set(exercise);
                 this.secondCorrectionEnabled.set(exercise.secondCorrectionEnabled);
                 this.formattedGradingInstructions.set(this.artemisMarkdown.safeHtmlForMarkdown(exercise.gradingInstructions));
@@ -550,9 +551,9 @@ export class ExerciseAssessmentDashboardComponent implements OnInit, OnDestroy {
                 error: (error: HttpErrorResponse) => onError(this.alertService, error),
             });
 
-            this.exerciseService.getStatsForTutors(this.exerciseId()).subscribe({
-                next: (res: HttpResponse<StatsForDashboard>) => {
-                    this.statsForDashboard.set(StatsForDashboard.from(res.body!));
+            this.exerciseApi.getStatsForExerciseAssessmentDashboard(this.exerciseId()).subscribe({
+                next: (stats) => {
+                    this.statsForDashboard.set(StatsForDashboard.from(stats));
                     this.numberOfSubmissions.set(this.statsForDashboard().numberOfSubmissions);
                     this.totalNumberOfAssessments.set(this.statsForDashboard().totalNumberOfAssessments);
                     this.numberOfAssessmentsOfCorrectionRounds.set(this.statsForDashboard().numberOfAssessmentsOfCorrectionRounds);
@@ -1043,8 +1044,8 @@ export class ExerciseAssessmentDashboardComponent implements OnInit, OnDestroy {
 
     toggleSecondCorrection() {
         this.togglingSecondCorrectionButton.set(true);
-        this.exerciseService.toggleSecondCorrection(this.exerciseId()).subscribe((res: boolean) => {
-            this.secondCorrectionEnabled.set(res);
+        this.exerciseApi.toggleSecondCorrectionEnabled(this.exerciseId()).subscribe((enabled) => {
+            this.secondCorrectionEnabled.set(enabled);
             if (!this.assessmentNotPossibleYetReason()) {
                 this.getSubmissionWithoutAssessmentForAllCorrectionRounds();
             }

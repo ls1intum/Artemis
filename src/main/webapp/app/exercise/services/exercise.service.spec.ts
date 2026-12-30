@@ -26,9 +26,9 @@ import { HttpResponse, provideHttpClient } from '@angular/common/http';
 import { ProgrammingExercise } from 'app/programming/shared/entities/programming-exercise.model';
 import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
 import { EntityTitleService } from 'app/core/navbar/entity-title.service';
-import { ExerciseDeletionSummaryDTO } from 'app/exercise/shared/entities/exercise-deletion-summary.model';
+import { ExerciseDeletionSummary } from 'app/openapi/model/exercise-deletion-summary';
 import { EntitySummaryCategory } from 'app/shared-ui/delete-dialog/delete-dialog.model';
-import { ExerciseTitle } from 'app/exercise/shared/entities/exercise/exercise-title.model';
+import { ExerciseTitle } from 'app/openapi/model/exercise-title';
 
 describe('Exercise Service', () => {
     let service: ExerciseService;
@@ -116,31 +116,16 @@ describe('Exercise Service', () => {
         expect(error?.message).toBe('Cannot export a file upload exercise without an ID');
     });
 
-    it('should fetch only the exercise title projection for selection lists', () => {
-        const titles: ExerciseTitle[] = [
-            { id: 1, title: 'Text title', type: ExerciseType.TEXT },
-            { id: 2, title: 'Programming title', type: ExerciseType.PROGRAMMING },
-        ];
-        let received: ExerciseTitle[] | undefined;
-
-        service.getTitlesForCourse(7).subscribe((response) => (received = response));
-        const request = httpMock.expectOne({ method: 'GET', url: 'api/exercise/courses/7/exercise-titles' });
-        expect(request.request.params.keys()).toEqual([]);
-        expect(request.request.body).toBeNull();
-        request.flush(titles);
-
-        expect(received).toEqual(titles);
-        expect(received?.map(({ id, title, type }) => ({ id, title, type }))).toEqual(titles);
-    });
-
     it.each([
         ['findForStaff', 'for-staff'],
         ['findForExamAssessment', 'for-exam-assessment'],
         ['findForExamManagement', 'for-exam-management'],
+        ['getForTutors', 'for-assessment-dashboard'],
+        ['getExerciseForExampleSolution', 'example-solution'],
     ] as const)('should use the explicit %s route and preserve conversion', (method, suffix) => {
         let received: Exercise | undefined;
-        service[method](42).subscribe((response) => (received = response.body ?? undefined));
-        const request = httpMock.expectOne({ method: 'GET', url: `api/exercise/exercises/42/${suffix}` });
+        service[method](42).subscribe((response) => (received = response));
+        const request = httpMock.expectOne({ method: 'GET', url: `/api/exercise/exercises/42/${suffix}` });
         request.flush({
             id: 42,
             type: ExerciseType.TEXT,
@@ -157,7 +142,7 @@ describe('Exercise Service', () => {
         vi.spyOn(TestBed.inject(AccountService), 'isAtLeastTutorInCourseWithId').mockReturnValue(staff);
         let received: ExerciseTitle[] | undefined;
         service.getTitlesForAccessibleCourse(7).subscribe((titles) => (received = titles));
-        const request = httpMock.expectOne({ method: 'GET', url: `api/exercise/courses/7/exercise-titles${staff ? '/for-staff' : ''}` });
+        const request = httpMock.expectOne({ method: 'GET', url: `/api/exercise/courses/7/exercise-titles${staff ? '/for-staff' : ''}` });
         request.flush([{ id: 1, title: 'Title', type: ExerciseType.TEXT }]);
         expect(received?.[0].title).toBe('Title');
     });
@@ -561,90 +546,38 @@ describe('Exercise Service', () => {
     });
 
     it('should get exercise details', () => {
-        const exerciseId = 123;
+        let received: ExerciseDetailsType | undefined;
+        service.getExerciseDetails(123).subscribe((details) => (received = details));
 
-        const expectedReturnedExerciseDetails = {
-            exercise: {
-                id: exerciseId,
-                posts: undefined,
-            } as ProgrammingExercise,
-            activatedExerciseHints: [{ id: 42, title: 'testHint' }],
-        } as ExerciseDetailsType;
+        httpMock.expectOne({ url: '/api/exercise/exercises/123/details', method: 'GET' }).flush({ exercise: { id: 123, type: ExerciseType.PROGRAMMING } });
 
-        const result = service.getExerciseDetails(exerciseId);
-
-        let actualReturnedExerciseDetails: ExerciseDetailsType | undefined = undefined;
-        result.subscribe((exerciseResponse) => (actualReturnedExerciseDetails = exerciseResponse.body!));
-
-        const testRequest = httpMock.expectOne({
-            url: `api/exercise/exercises/${exerciseId}/details`,
-            method: 'GET',
-        });
-
-        testRequest.flush(expectedReturnedExerciseDetails);
-
-        expect(actualReturnedExerciseDetails).toEqual(expectedReturnedExerciseDetails);
-        expect(expectedReturnedExerciseDetails.exercise!.posts).toEqual([]);
+        expect(received?.exercise).toBeInstanceOf(ProgrammingExercise);
+        expect(received?.exercise.id).toBe(123);
+        // The screens add to these lists without a check.
+        expect(received?.exercise.posts).toEqual([]);
+        expect(received?.exercise.studentParticipations).toEqual([]);
     });
 
-    it('should get exercise for example solution', () => {
-        const serviceSpy = vi.spyOn(service, 'processExerciseEntityResponse');
-
-        const exerciseId = 124;
-
-        const expectedReturnedExercise = {
-            id: exerciseId,
-            exampleSolutionPublicationDate: dayjs().subtract(1, 'm'),
-            exampleSolution: 'Example solution',
-        } as TextExercise;
-
-        const result = service.getExerciseForExampleSolution(exerciseId);
-
-        let actualReturnedExercise = undefined;
-        result.subscribe((exerciseResponse) => (actualReturnedExercise = exerciseResponse.body!));
-
-        const testRequest = httpMock.expectOne({
-            url: `api/exercise/exercises/${exerciseId}/example-solution`,
-            method: 'GET',
-        });
-
-        testRequest.flush(expectedReturnedExercise);
-
-        expect(serviceSpy).toHaveBeenCalledOnce();
-        expect(serviceSpy).toHaveBeenCalledWith(expect.objectContaining({ body: expectedReturnedExercise }));
-        expect(actualReturnedExercise).toEqual(expectedReturnedExercise);
-    });
-
-    it('should send a reset request', () => {
-        const exerciseId = 125;
-
-        service.reset(exerciseId).subscribe();
-
-        httpMock.expectOne({
-            url: `api/exercise/exercises/${exerciseId}/reset`,
-            method: 'DELETE',
-        });
-    });
-
-    it('should toggle second correction', () => {
-        const exerciseId = 127;
-
-        service.toggleSecondCorrection(exerciseId).subscribe();
-
-        httpMock.expectOne({
-            url: `api/exercise/exercises/${exerciseId}/toggle-second-correction`,
-            method: 'PUT',
-        });
+    it.each([
+        ['2026-01-01T10:00:00Z', '2026-01-01T10:00:00.000Z'],
+        [null, undefined],
+    ])('should convert the latest due date %s', (sent, expected) => {
+        const received: (dayjs.Dayjs | undefined)[] = [];
+        service.getLatestDueDate(5).subscribe((latestDueDate) => received.push(latestDueDate));
+        const request = httpMock.expectOne({ method: 'GET', url: '/api/exercise/exercises/5/latest-due-date' });
+        expect(request.request.responseType).toBe('json');
+        request.flush(sent);
+        expect(received.map((latestDueDate) => latestDueDate?.toISOString())).toEqual([expected]);
     });
 
     describe('getDeletionSummary', () => {
         const exerciseId = 128;
         const prefix = 'artemisApp.exercise.delete.summary';
 
-        function fetchSummary(exercise: Exercise, dto: ExerciseDeletionSummaryDTO): EntitySummaryCategory[] | undefined {
+        function fetchSummary(exercise: Exercise, dto: Partial<ExerciseDeletionSummary>): EntitySummaryCategory[] | undefined {
             let result: EntitySummaryCategory[] | undefined;
             service.getDeletionSummary(exercise).subscribe((summary) => (result = summary));
-            httpMock.expectOne({ url: `api/exercise/exercises/${exerciseId}/deletion-summary`, method: 'GET' }).flush(dto);
+            httpMock.expectOne({ url: `/api/exercise/exercises/${exerciseId}/deletion-summary`, method: 'GET' }).flush(dto);
             return result;
         }
 
@@ -729,8 +662,8 @@ describe('Exercise Service', () => {
 
     it('loads the generic exercise projection and converts exercise dates and categories', () => {
         let received: Exercise | undefined;
-        service.find(42).subscribe((response) => (received = response.body ?? undefined));
-        const request = httpMock.expectOne({ method: 'GET', url: 'api/exercise/exercises/42' });
+        service.find(42).subscribe((response) => (received = response));
+        const request = httpMock.expectOne({ method: 'GET', url: '/api/exercise/exercises/42' });
         const dates = {
             releaseDate: '2026-01-01T10:00:00Z',
             startDate: '2026-01-02T10:00:00Z',
@@ -749,8 +682,6 @@ describe('Exercise Service', () => {
         expect(received?.id).toBe(42);
         expect(dayjs.isDayjs(received?.releaseDate)).toBe(true);
         expect(received?.categories).toEqual([new ExerciseCategory('shared', '#123456')]);
-        // Exam and exercise-list consumers also convert the shared group timeline through this public mapper.
-        ExerciseService.convertExercisesDateFromServer([received!]);
         for (const [key, value] of Object.entries(dates)) {
             const converted = received?.exerciseVariantGroup?.[key as keyof typeof dates];
             expect(dayjs.isDayjs(converted)).toBe(true);
@@ -758,12 +689,18 @@ describe('Exercise Service', () => {
         }
     });
 
+    it('converts the timeline of the variant group for exercise lists', () => {
+        const listed = { id: 42, type: ExerciseType.TEXT, exerciseVariantGroup: { id: 9, dueDate: '2026-01-03T10:00:00Z' } } as unknown as Exercise;
+        const [converted] = ExerciseService.convertExercisesDateFromServer([listed]);
+        expect(dayjs.isDayjs(converted.exerciseVariantGroup?.dueDate)).toBe(true);
+    });
+
     it('loads upcoming exercises with converted dates for the administrator overview', () => {
-        service.getUpcomingExercises().subscribe((response) => {
-            expect(response.body?.[0].id).toBe(7);
-            expect(response.body?.[0].dueDate?.toISOString()).toBe('2026-01-01T10:00:00.000Z');
-        });
-        httpMock.expectOne({ method: 'GET', url: 'api/exercise/admin/exercises/upcoming' }).flush([{ id: 7, type: ExerciseType.TEXT, dueDate: '2026-01-01T10:00:00Z' }]);
+        let received: Exercise[] | undefined;
+        service.getUpcomingExercises().subscribe((exercises) => (received = exercises));
+        httpMock.expectOne({ method: 'GET', url: '/api/exercise/admin/exercises/upcoming' }).flush([{ id: 7, type: ExerciseType.TEXT, dueDate: '2026-01-01T10:00:00Z' }]);
+        expect(received?.[0].id).toBe(7);
+        expect(received?.[0].dueDate?.toISOString()).toBe('2026-01-01T10:00:00.000Z');
     });
 
     it('uses the release date before the start date when deciding student visibility', () => {

@@ -9,7 +9,7 @@ import dayjs from 'dayjs/esm';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
 import { TranslateService } from '@ngx-translate/core';
-import { NEVER, Subject, of, throwError } from 'rxjs';
+import { EMPTY, NEVER, Subject, of, throwError } from 'rxjs';
 import { MockComponent, MockPipe, MockProvider } from 'ng-mocks';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
@@ -64,9 +64,9 @@ describe('ExerciseVariantAiModalWizardComponent (exam path)', () => {
                 {
                     provide: ExerciseService,
                     useValue: {
-                        find: vi.fn().mockReturnValue(of({ body: undefined })),
-                        findForExamManagement: vi.fn().mockReturnValue(of({ body: undefined })),
-                        findForStaff: vi.fn().mockReturnValue(of({ body: undefined })),
+                        find: vi.fn().mockReturnValue(EMPTY),
+                        findForExamManagement: vi.fn().mockReturnValue(EMPTY),
+                        findForStaff: vi.fn().mockReturnValue(EMPTY),
                     },
                 },
                 {
@@ -217,7 +217,7 @@ describe('ExerciseVariantAiModalWizardComponent (new-group placement availabilit
                 { provide: ExerciseVariantGroupService, useValue: groupServiceMock },
                 {
                     provide: ExerciseService,
-                    useValue: { findForExamManagement: vi.fn().mockReturnValue(of({ body: undefined })), findForStaff: vi.fn().mockReturnValue(of({ body: undefined })) },
+                    useValue: { findForExamManagement: vi.fn().mockReturnValue(EMPTY), findForStaff: vi.fn().mockReturnValue(EMPTY) },
                 },
                 {
                     provide: TranslateService,
@@ -471,7 +471,7 @@ describe('ExerciseVariantAiModalWizardComponent (storytelling)', () => {
                 { provide: ExerciseVariantGroupService, useValue: { getGroupsForCourse: vi.fn().mockReturnValue(of([])) } },
                 {
                     provide: ExerciseService,
-                    useValue: { findForExamManagement: vi.fn().mockReturnValue(of({ body: undefined })), findForStaff: vi.fn().mockReturnValue(of({ body: undefined })) },
+                    useValue: { findForExamManagement: vi.fn().mockReturnValue(EMPTY), findForStaff: vi.fn().mockReturnValue(EMPTY) },
                 },
                 {
                     provide: TranslateService,
@@ -596,7 +596,7 @@ describe('ExerciseVariantAiModalWizardComponent (step-output history)', () => {
                 { provide: ExerciseVariantGroupService, useValue: { getGroupsForCourse: vi.fn().mockReturnValue(of([])) } },
                 {
                     provide: ExerciseService,
-                    useValue: { findForExamManagement: vi.fn().mockReturnValue(of({ body: undefined })), findForStaff: vi.fn().mockReturnValue(of({ body: undefined })) },
+                    useValue: { findForExamManagement: vi.fn().mockReturnValue(EMPTY), findForStaff: vi.fn().mockReturnValue(EMPTY) },
                 },
                 {
                     provide: TranslateService,
@@ -684,7 +684,7 @@ describe('ExerciseVariantAiModalWizardComponent (job-detail refresh resilience)'
                 { provide: ExerciseVariantGroupService, useValue: { getGroupsForCourse: vi.fn().mockReturnValue(of([])) } },
                 {
                     provide: ExerciseService,
-                    useValue: { findForExamManagement: vi.fn().mockReturnValue(of({ body: undefined })), findForStaff: vi.fn().mockReturnValue(of({ body: undefined })) },
+                    useValue: { findForExamManagement: vi.fn().mockReturnValue(EMPTY), findForStaff: vi.fn().mockReturnValue(EMPTY) },
                 },
                 {
                     provide: TranslateService,
@@ -749,7 +749,7 @@ describe('ExerciseVariantAiModalWizardComponent (fresh reopen for parallel gener
                 { provide: ExerciseVariantGroupService, useValue: { getGroupsForCourse: vi.fn().mockReturnValue(of([])) } },
                 {
                     provide: ExerciseService,
-                    useValue: { findForExamManagement: vi.fn().mockReturnValue(of({ body: undefined })), findForStaff: vi.fn().mockReturnValue(of({ body: undefined })) },
+                    useValue: { findForExamManagement: vi.fn().mockReturnValue(EMPTY), findForStaff: vi.fn().mockReturnValue(EMPTY) },
                 },
                 {
                     provide: TranslateService,
@@ -832,7 +832,7 @@ describe('ExerciseVariantAiModalWizardComponent (late job-detail response)', () 
                 { provide: ExerciseVariantGroupService, useValue: { getGroupsForCourse: vi.fn().mockReturnValue(of([])) } },
                 {
                     provide: ExerciseService,
-                    useValue: { findForExamManagement: vi.fn().mockReturnValue(of({ body: undefined })), findForStaff: vi.fn().mockReturnValue(of({ body: undefined })) },
+                    useValue: { findForExamManagement: vi.fn().mockReturnValue(EMPTY), findForStaff: vi.fn().mockReturnValue(EMPTY) },
                 },
                 {
                     provide: TranslateService,
@@ -981,7 +981,7 @@ describe('ExerciseVariantAiModalWizardComponent (late job-detail response)', () 
         fixture.detectChanges();
         expect(component.jobId()).toBeUndefined();
 
-        variantLookup.next({ body: { id: 4711, type: ExerciseType.QUIZ } as Exercise });
+        variantLookup.next({ id: 4711, type: ExerciseType.QUIZ } as Exercise);
 
         // Otherwise the fresh wizard — or a later failed job — would offer the editor link of the previous clone.
         expect(component.generatedVariant()).toBeUndefined();
@@ -1015,7 +1015,7 @@ describe('ExerciseVariantAiModalWizardComponent (open in editor & flagged drafts
                 { provide: ExerciseVariantGroupService, useValue: { getGroupsForCourse: vi.fn().mockReturnValue(of([])) } },
                 {
                     provide: ExerciseService,
-                    useValue: { findForExamManagement: vi.fn().mockReturnValue(of({ body: undefined })), findForStaff: vi.fn().mockReturnValue(of({ body: undefined })) },
+                    useValue: { findForExamManagement: vi.fn().mockReturnValue(EMPTY), findForStaff: vi.fn().mockReturnValue(EMPTY) },
                 },
                 {
                     provide: TranslateService,
@@ -1118,8 +1118,8 @@ describe('ExerciseVariantAiModalWizardComponent (cancelled with a surviving clon
                 {
                     provide: ExerciseService,
                     useValue: {
-                        findForExamManagement: vi.fn().mockReturnValue(of({ body: undefined })),
-                        findForStaff: vi.fn().mockReturnValue(of({ body: { id: 4711, type: ExerciseType.QUIZ, course: { id: 9 } } as Exercise })),
+                        findForExamManagement: vi.fn().mockReturnValue(EMPTY),
+                        findForStaff: vi.fn().mockReturnValue(of({ id: 4711, type: ExerciseType.QUIZ, course: { id: 9 } } as Exercise)),
                     },
                 },
                 {
@@ -1193,7 +1193,7 @@ describe('ExerciseVariantAiModalWizardComponent (shared programming authoring)',
                 { provide: HyperionJobRegistryService, useValue: { track, entries: signal([]) } },
                 { provide: ExerciseVariantGenerationService, useValue: { startGeneration: startQuiz, getJobDetail: () => of(), jobEvents: () => of() } },
                 { provide: ExerciseVariantGroupService, useValue: { getGroupsForCourse: () => of([]) } },
-                { provide: ExerciseService, useValue: { find: () => of({ body: undefined }) } },
+                { provide: ExerciseService, useValue: { find: () => EMPTY } },
                 {
                     provide: TranslateService,
                     useValue: { instant: (key: string) => key, get: (key: string) => of(key), onLangChange: of(), onTranslationChange: of(), onDefaultLangChange: of() },
@@ -1336,14 +1336,14 @@ describe('Exercise variant wizard stored monitor source', () => {
         fixture.componentRef.setInput('visible', true);
         fixture.detectChanges();
         const http = TestBed.inject(HttpTestingController);
-        const request = http.expectOne((r) => r.url.startsWith('api/exercise/exercises/99'));
+        const request = http.expectOne((r) => r.url.startsWith('/api/exercise/exercises/99'));
         request.flush({
             id: 99,
             type: ExerciseType.TEXT,
             ...(placement === 'SAME_EXAM_GROUP' ? { exerciseGroup: { id: 8, exam: { id: 9, course: { id: 7 } } } } : { course: { id: 7 } }),
         });
         http.verify();
-        expect(request.request.url).toBe(`api/exercise/exercises/99/${placement === 'SAME_EXAM_GROUP' ? 'for-exam-management' : 'for-staff'}`);
+        expect(request.request.url).toBe(`/api/exercise/exercises/99/${placement === 'SAME_EXAM_GROUP' ? 'for-exam-management' : 'for-staff'}`);
         expect(request.request.params.keys()).toEqual([]);
         expect(fixture.componentInstance.generatedVariant()?.id).toBe(99);
         fixture.destroy();
