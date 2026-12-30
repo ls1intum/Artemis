@@ -43,9 +43,6 @@ import de.tum.cit.aet.artemis.core.util.ImageHostPolicy;
 @Service
 public class MarkdownRenderingService {
 
-    /** The most formulas that {@link MathRenderingService} draws in one call. */
-    private static final int FORMULAS_PER_CALL = 256;
-
     private static final String SVG_PLACEHOLDER_PREFIX = "<span class=\"artemis-svg-placeholder\" data-svg-index=\"";
 
     private static final String PLACEHOLDER_SUFFIX = "\"></span>";
@@ -146,7 +143,7 @@ public class MarkdownRenderingService {
         List<String> html = insertFormulas(documents, marker, formulas, locale, darkMode, issues);
         List<RenderedText> rendered = new ArrayList<>();
         for (int i = 0; i < html.size(); i++) {
-            rendered.add(new RenderedText(html.get(i), issues.get(i).stream().noneMatch(issue -> "UNAVAILABLE".equals(issue.code()))));
+            rendered.add(new RenderedText(html.get(i), issues.get(i).stream().noneMatch(issue -> "UNAVAILABLE".equals(issue.code()) || "LIMIT".equals(issue.code()))));
         }
         return rendered;
     }
@@ -211,12 +208,8 @@ public class MarkdownRenderingService {
         if (formulas.isEmpty()) {
             return documents;
         }
-        List<Outcome> outcomes = new ArrayList<>();
-        // A single statement keeps the limit of the formula service. Several texts on one page must not take formulas away from each other.
-        int perCall = documents.size() == 1 ? formulas.size() : FORMULAS_PER_CALL;
-        for (int from = 0; from < formulas.size(); from += perCall) {
-            outcomes.addAll(mathRenderingService.render(formulas.subList(from, Math.min(formulas.size(), from + perCall)), darkMode));
-        }
+        // Share one time and byte budget across the page, including repeated formulas in different texts.
+        List<Outcome> outcomes = mathRenderingService.render(formulas, darkMode);
         List<String> result = new ArrayList<>();
         for (int i = 0; i < documents.size(); i++) {
             var output = new FormulaOutput(locale, issues.get(i));

@@ -306,6 +306,8 @@ describe('ProblemStatementRenderService', () => {
         service.render('issued', undefined, { kind: 'exam', exerciseId: 7 }).subscribe();
         http.expectOne(endpoint).flush({ html: output.html, mathMode: output.mathMode, mathDiagnostics: [{ code: 'UNAVAILABLE' }] });
         service.render('issued', undefined, { kind: 'exam', exerciseId: 7 }).subscribe();
+        http.expectOne(endpoint).flush(null, { status: 503, statusText: 'Diagram renderer unavailable' });
+        service.render('issued', undefined, { kind: 'exam', exerciseId: 7 }).subscribe();
         http.expectOne(endpoint).flush(output);
         service.render('issued', { feedbacks: [{ testCase: { id: 7 }, positive: true }] }, { kind: 'exam', exerciseId: 7 }).subscribe();
         http.expectOne(endpoint).flush(output);

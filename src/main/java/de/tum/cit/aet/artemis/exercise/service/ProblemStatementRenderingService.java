@@ -40,6 +40,7 @@ import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
 
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
+import de.tum.cit.aet.artemis.core.exception.ServiceUnavailableException;
 import de.tum.cit.aet.artemis.core.service.FileService;
 import de.tum.cit.aet.artemis.core.service.markdown.HtmlEscaper;
 import de.tum.cit.aet.artemis.core.service.markdown.MarkdownCodeMask;
@@ -305,7 +306,7 @@ public class ProblemStatementRenderingService {
 
             String fullMatch = matcher.group(0);
             String diagramId = "uml-" + diagramIndex;
-            String svg = renderPlantUml(fullMatch, testResults, darkMode);
+            String svg = renderPlantUml(fullMatch, testResults, darkMode, asImages);
             if (svg == null) {
                 inlineSvgs.add("<div class=\"alert alert-danger\">Failed to render diagram</div>");
             }
@@ -334,6 +335,10 @@ public class ProblemStatementRenderingService {
      * @return the sanitized SVG, null if the diagram cannot be drawn
      */
     public @Nullable String renderPlantUml(String source, @Nullable Map<Long, TestFeedbackInputDTO> testResults, boolean darkMode) {
+        return renderPlantUml(source, testResults, darkMode, false);
+    }
+
+    private @Nullable String renderPlantUml(String source, @Nullable Map<Long, TestFeedbackInputDTO> testResults, boolean darkMode, boolean requireCompleteStatement) {
         String resolvedSource = PlantUmlTaskColorResolver.resolve(source, testResults);
         // Strip <testid> wrappers inside PlantUML — the layout engine does not understand them.
         resolvedSource = PlantUmlTaskColorResolver.stripTestIdWrappers(resolvedSource);
@@ -351,6 +356,10 @@ public class ProblemStatementRenderingService {
         }
         catch (Exception e) {
             log.error("Failed to generate the SVG of a diagram of a problem statement", e);
+            if (requireCompleteStatement) {
+                // The web client falls back locally on failure and only caches successful exam statements.
+                throw new ServiceUnavailableException("The diagram renderer is unavailable.");
+            }
             return null;
         }
     }

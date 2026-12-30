@@ -1,6 +1,7 @@
 package de.tum.cit.aet.artemis.exercise.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -14,6 +15,7 @@ import org.jsoup.Jsoup;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.support.StaticMessageSource;
 
+import de.tum.cit.aet.artemis.core.exception.ServiceUnavailableException;
 import de.tum.cit.aet.artemis.core.service.FileService;
 import de.tum.cit.aet.artemis.core.service.markdown.MarkdownRenderingService;
 import de.tum.cit.aet.artemis.core.service.markdown.MathFormulaExtractor.Formula;
@@ -128,5 +130,14 @@ class ProblemStatementRenderingMathTest {
         var result = service.render("$x$", null, null, Locale.ENGLISH, false, false, false, false, MathMode.SERVER_SVG);
         assertThat(result.html()).contains("$x$");
         assertThat(result.mathDiagnostics().getFirst().code()).isEqualTo("UNAVAILABLE");
+    }
+
+    @Test
+    void temporaryDiagramFailureDoesNotProduceACacheableWebStatement() {
+        String source = "@startuml\nclass Example\n@enduml";
+        when(diagrams.generateSvg(source, false)).thenThrow(new IllegalStateException("Renderer unavailable"));
+
+        assertThatThrownBy(() -> service.render(source, null, null, Locale.ENGLISH, false, false, false, false, MathMode.SERVER_SVG))
+                .isInstanceOf(ServiceUnavailableException.class);
     }
 }

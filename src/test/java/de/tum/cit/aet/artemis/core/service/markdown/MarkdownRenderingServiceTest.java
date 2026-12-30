@@ -19,6 +19,7 @@ import org.jsoup.nodes.Element;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.context.support.StaticMessageSource;
 
 import de.tum.cit.aet.artemis.core.service.markdown.MarkdownRenderingService.RenderedText;
@@ -55,13 +56,13 @@ class MarkdownRenderingServiceTest {
     }
 
     @Test
-    void shouldNotLimitTheFormulasOfAPageLikeThoseOfASingleText() {
+    void shouldShareOneRenderingBudgetAcrossThePage() {
         answerFormulasWith(new Outcome("<svg/>", 1, 1, 0.2, null));
         String manyFormulas = IntStream.range(0, 200).mapToObj(i -> "$x_{" + i + "}$").collect(Collectors.joining(" "));
 
         render(manyFormulas, manyFormulas);
 
-        verify(math, times(2)).render(any(), anyBoolean());
+        verify(math, times(1)).render(any(), anyBoolean());
     }
 
     @Test
@@ -81,9 +82,10 @@ class MarkdownRenderingServiceTest {
         verifyNoInteractions(math);
     }
 
-    @Test
-    void shouldTellWhichTextsMissTheirFormulas() {
-        answerFormulasWith(new Outcome(null, 0, 0, 0, "UNAVAILABLE"));
+    @ParameterizedTest
+    @ValueSource(strings = { "UNAVAILABLE", "LIMIT" })
+    void shouldTellWhichTextsMissTheirFormulas(String reason) {
+        answerFormulasWith(new Outcome(null, 0, 0, 0, reason));
 
         var rendered = render("a $x$", "b");
 
