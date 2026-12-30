@@ -323,7 +323,13 @@
                                     (cdkDropListDropped)="onDragDrop(dropLocation, $event)"
                                     cdkDropList
                                 >
-                                    <div class="dimensions">{{ dropLocation.width }}x{{ dropLocation.height }}</div>
+                                    <div class="dimensions">
+                                        @if (reEvaluationInProgress() && dropLocation.invalid) {
+                                            <span class="text-state-danger" jhiTranslate="artemisApp.quizQuestion.invalid"></span>
+                                        } @else {
+                                            {{ dropLocation.width }}x{{ dropLocation.height }}
+                                        }
+                                    </div>
                                     <div class="drop-location-buttons">
                                         @if (reEvaluationInProgress() && !dropLocation.invalid) {
                                             <div

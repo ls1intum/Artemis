@@ -6,6 +6,7 @@ import { UpdateQuizExercise } from 'app/openapi/model/update-quiz-exercise';
 
 export function toUpdateQuizExercise(quizExercise: QuizExercise): UpdateQuizExercise {
     return {
+        type: 'update',
         title: quizExercise.title,
         channelName: quizExercise.channelName,
         categories: toCategoryStrings(quizExercise.categories),
