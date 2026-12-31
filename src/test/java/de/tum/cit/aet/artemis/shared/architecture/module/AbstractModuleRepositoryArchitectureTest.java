@@ -221,7 +221,9 @@ public abstract class AbstractModuleRepositoryArchitectureTest extends AbstractA
                 // These UserRepository methods are kept for future use
                 "de.tum.cit.aet.artemis.account.repository.UserRepository.isAtLeastStudentInParticipation(java.lang.String, long)",
                 "de.tum.cit.aet.artemis.account.repository.UserRepository.isAtLeastEditorInParticipation(java.lang.String, long)",
-                "de.tum.cit.aet.artemis.account.repository.UserRepository.isAtLeastInstructorInParticipation(java.lang.String, long)");
+                "de.tum.cit.aet.artemis.account.repository.UserRepository.isAtLeastInstructorInParticipation(java.lang.String, long)",
+                // The compiler removes the only call while PRESENTATION_STUDENT_VIEW_ENABLED is false. Remove this entry when the constant becomes true.
+                "de.tum.cit.aet.artemis.assessment.repository.PresentationAssessmentInstanceRepository.findAllOfStudentByCourseId(long, long, java.time.ZonedDateTime)");
 
         // allow empty should since some modules do not have repositories
         methodsOfThisModuleThat().areDeclaredInClassesThat().areAnnotatedWith(Repository.class).and().areDeclaredInClassesThat(new DescribedPredicate<>("") {

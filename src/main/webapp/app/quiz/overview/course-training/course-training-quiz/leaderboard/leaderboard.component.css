@@ -8,7 +8,7 @@
 
 .highlight-box {
     border: 1px solid var(--border-color);
-    border-radius: 5px;
+    border-radius: var(--radius);
     padding: 20px;
     min-width: min-content;
 }

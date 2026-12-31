@@ -11,7 +11,7 @@
     >
         <ng-template #panel>
             @if (leftPanel()) {
-                <div class="panel-surface flex flex-col w-full h-full overflow-hidden rounded-lg">
+                <div class="panel-surface flex flex-col w-full h-full overflow-hidden rounded">
                     <div class="grow min-h-0 overflow-y-auto" [class.p-2]="!flushLeftPanel()" cdkScrollable>
                         <ng-container [ngTemplateOutlet]="leftPanel()!.templateRef" />
                     </div>
@@ -22,7 +22,7 @@
             <!-- Hiding keeps editor and embedded chat state intact across collapse/expand. -->
             <div
                 data-testid="right-panel-content"
-                class="panel-surface flex flex-col w-full h-full overflow-hidden rounded-lg"
+                class="panel-surface flex flex-col w-full h-full overflow-hidden rounded"
                 [hidden]="isRightPanelCollapsed()"
                 [attr.inert]="isRightPanelCollapsed() ? '' : null"
             >
@@ -70,7 +70,7 @@
                 </tumaet-ui-tabs>
             </div>
             @if (isRightPanelCollapsed()) {
-                <div class="collapsed-right-panel panel-surface flex flex-col items-center h-full overflow-hidden rounded-lg">
+                <div class="collapsed-right-panel panel-surface flex flex-col items-center h-full overflow-hidden rounded">
                     @for (panel of rightPanels(); track panel; let i = $index) {
                         <button
                             type="button"
@@ -113,7 +113,7 @@
         </ng-template>
     </tumaet-ui-splitter>
 } @else {
-    <tumaet-ui-tabs [value]="activeSingleIndex()" (valueChange)="setActiveSingle($event)" class="panel-surface flex flex-col h-full w-full overflow-hidden rounded-lg">
+    <tumaet-ui-tabs [value]="activeSingleIndex()" (valueChange)="setActiveSingle($event)" class="panel-surface flex flex-col h-full w-full overflow-hidden rounded">
         @if (showCombinedTabHeader()) {
             <tumaet-ui-tab-list class="compact-tab-list shrink-0">
                 @for (panel of panels(); track panel; let i = $index) {

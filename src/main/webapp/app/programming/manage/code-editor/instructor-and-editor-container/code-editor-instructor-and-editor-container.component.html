@@ -1,5 +1,5 @@
 @if (loadingState() === LOADING_STATE.INITIALIZING || loadingState() === LOADING_STATE.FETCHING_FAILED) {
-    <nav class="rounded-[0.15rem] border border-(--border-color) bg-(--module-bg)">
+    <nav class="rounded border border-(--border-color) bg-(--module-bg)">
         <div class="p-4">
             @if (loadingState() === LOADING_STATE.INITIALIZING) {
                 <span>
@@ -202,7 +202,7 @@
                             tumAetUiButton
                             type="button"
                             size="small"
-                            class="rounded-[0.15rem] px-3!"
+                            class="rounded-lg px-3!"
                             severity="secondary"
                             variant="outlined"
                             (click)="navigateGlobal(-1)"
@@ -218,7 +218,7 @@
                             tumAetUiButton
                             type="button"
                             size="small"
-                            class="rounded-[0.15rem] px-3!"
+                            class="rounded-lg px-3!"
                             severity="secondary"
                             variant="outlined"
                             (click)="navigateGlobal(1)"
@@ -231,7 +231,7 @@
                             tumAetUiButton
                             type="button"
                             size="small"
-                            class="rounded-[0.15rem] px-3!"
+                            class="rounded-lg px-3!"
                             severity="secondary"
                             variant="text"
                             (click)="toggleConsistencyIssuesToolbar()"

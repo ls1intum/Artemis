@@ -1,27 +1,27 @@
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { TranslateService } from '@ngx-translate/core';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 import { HyperionArtifactsComponent } from './hyperion-artifacts.component';
-import { HyperionExerciseGenerationApi } from 'app/openapi/api/hyperion-exercise-generation-api';
 
 describe('HyperionArtifactsComponent', () => {
     let fixture: ComponentFixture<HyperionArtifactsComponent>;
-    const getRetained = vi.fn();
+    let http: HttpTestingController;
+    const url = '/api/hyperion/programming-exercises/42/generate-exercise/artifacts';
     beforeEach(async () => {
-        getRetained.mockClear();
         TestBed.configureTestingModule({
             imports: [HyperionArtifactsComponent],
-            providers: [
-                { provide: TranslateService, useClass: MockTranslateService },
-                { provide: HyperionExerciseGenerationApi, useValue: { getRetainedGenerationArtifacts: getRetained } },
-            ],
+            providers: [{ provide: TranslateService, useClass: MockTranslateService }, provideHttpClient(), provideHttpClientTesting()],
         });
+        http = TestBed.inject(HttpTestingController);
         fixture = TestBed.createComponent(HyperionArtifactsComponent);
         fixture.componentRef.setInput('jobId', 'one');
         fixture.detectChanges();
         await fixture.whenStable();
     });
+    afterEach(() => http.verify());
     const host = () => fixture.nativeElement as HTMLElement;
     const active = () => host().querySelector('tumaet-ui-tab-panel[data-state="active"]');
 
@@ -39,7 +39,7 @@ describe('HyperionArtifactsComponent', () => {
             expect(active()?.textContent).toContain('Stack contract');
         }, 5000);
         expect(active()?.textContent).toContain('Preserve existing operations.');
-        expect(getRetained).not.toHaveBeenCalled();
+        http.expectNone(url);
     });
     it('shows adaptation files without an empty design tab', async () => {
         fixture.componentRef.setInput('adapting', true);
@@ -85,8 +85,66 @@ describe('HyperionArtifactsComponent', () => {
         expect(active()?.textContent).toContain('Stack.java');
         expect(active()?.querySelector('button')).toBeNull();
         expect(host().querySelector('jhi-hyperion-file-content, jhi-hyperion-repository-preview')).toBeNull();
-        expect(getRetained).not.toHaveBeenCalled();
+        http.expectNone(url);
     });
+    function openDraft() {
+        fixture.componentRef.setInput('previewExerciseId', 42);
+        fixture.detectChanges();
+        TestBed.tick();
+        http.expectNone(url);
+        host().querySelector<HTMLElement>('[data-testid="hyperion-artifacts-tab-draft"]')!.click();
+        fixture.detectChanges();
+        TestBed.tick();
+        return http.expectOne(url);
+    }
+
+    it('loads the draft only on demand and shows incomplete content as read-only text', async () => {
+        openDraft().flush({
+            jobId: 'one',
+            completeness: 'PARTIAL',
+            problemStatement: '# Book a room',
+            files: [{ repo: 'template', path: 'Room.java', content: '<input>class Room {}' }],
+        });
+        await fixture.whenStable();
+        fixture.detectChanges();
+        expect(active()?.textContent).toContain('Book a room');
+        expect(active()?.querySelector('h3')?.textContent).toContain('statementTitle');
+        expect(active()?.querySelector('output')?.textContent).toContain('draftPartial');
+        expect(active()?.querySelector('summary')?.textContent).toContain('template/Room.java');
+        expect(active()?.querySelector('code')?.textContent).toBe('<input>class Room {}');
+        expect(active()?.querySelector('input, textarea, button')).toBeNull();
+
+        fixture.componentRef.setInput('previewExerciseId', undefined);
+        fixture.detectChanges();
+        await fixture.whenStable();
+        expect(host().textContent).not.toContain('Book a room');
+        expect(active()?.querySelector('[data-testid="hyperion-artifacts-spec-empty"]')).not.toBeNull();
+    });
+
+    it('discards the exercise snapshot if a different job has taken over', async () => {
+        openDraft().flush({ jobId: 'two', completeness: 'COMPLETE', problemStatement: 'Other draft', files: [] });
+        await fixture.whenStable();
+        fixture.detectChanges();
+        expect(host().textContent).not.toContain('Other draft');
+        expect(active()?.textContent).toContain('loadFailed');
+    });
+
+    it('never labels a retained design alone as a verified exercise', async () => {
+        openDraft().flush({ jobId: 'one', completeness: 'PARTIAL', specDocument: 'Working design', files: [] });
+        await fixture.whenStable();
+        fixture.detectChanges();
+        expect(active()?.textContent).toContain('loadFailed');
+        expect(active()?.textContent).not.toContain('draftHint');
+    });
+
+    it('cancels the request when the inspected run changes', () => {
+        const pending = openDraft();
+        fixture.componentRef.setInput('jobId', 'two');
+        fixture.detectChanges();
+        TestBed.tick();
+        expect(pending.cancelled).toBe(true);
+    });
+
     it('does not move a chosen tab when the spec arrives, but resets to design for a new run', async () => {
         host().querySelector<HTMLElement>('[data-testid="hyperion-artifacts-tab-files"]')!.click();
         fixture.detectChanges();

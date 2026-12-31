@@ -821,6 +821,26 @@ class GenerationJobServiceTest {
     }
 
     @Test
+    void fileActivityDuringReviewPreservesTheVerifiedDraftUntilTheNextCheckpoint() {
+        long exerciseId = 601L;
+        ProgrammingExercise exercise = exercise(exerciseId);
+        User owner = user("owner");
+        String jobId = jobService.startJob(owner, exercise, "go", GenerationMode.GENERATE);
+        var draft = retainedArtifacts(jobId);
+        jobService.retainUnsavedArtifacts(exerciseId, jobId, owner.getLogin(), draft);
+
+        var edit = ExerciseGenerationFileChangeDTO.of("template/src/Main.java", ExerciseGenerationFileChangeDTO.ACTION_WRITE, 2);
+        assertThat(jobService.recordFileUpdate(exerciseId, jobId, new GenerationFileUpdate(edit, "unfinished repair"))).isTrue();
+        assertThat(jobService.getStatus(owner, exercise).orElseThrow().fileChanges()).contains(edit);
+        assertThat(jobService.getRetainedArtifacts(owner, exercise)).contains(draft);
+        assertThat(jobService.getRetainedArtifacts(user("other"), exercise)).isEmpty();
+
+        var revised = new ExerciseGenerationRetainedArtifactsDTO(jobId, ExerciseGenerationArtifactCompleteness.COMPLETE, "Revised", null, draft.files());
+        jobService.retainUnsavedArtifacts(exerciseId, jobId, owner.getLogin(), revised);
+        assertThat(jobService.getRetainedArtifacts(owner, exercise)).contains(revised);
+    }
+
+    @Test
     void getRetainedArtifacts_forADifferentUser_isEmpty_ownerOnlyWithNoSanitizedFallback() {
         long exerciseId = 601L;
         ProgrammingExercise exercise = exercise(exerciseId);

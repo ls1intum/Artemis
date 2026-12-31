@@ -14,6 +14,47 @@ import de.tum.cit.aet.artemis.hyperion.service.worker.toolchain.javagradle.criti
 class ContractWitnessProbeTest {
 
     @Test
+    void skipsOnlyRepeatedSingleIntegerAssertionsInNewProposals() {
+        var tests = Map.of("PostageTest.java", """
+                class PostageTest {
+                    @Test @StrictTimeout(1) void standard() {
+                        assertEquals(250, ParcelPostage.postageCents(500));
+                        assertEquals(400, ParcelPostage.postageCents(501), "first weight" + " in band");
+                    }
+                    @Test void invalid() {
+                        assertThrows(IllegalArgumentException.class, () -> ParcelPostage.postageCents(Integer.MIN_VALUE));
+                        assertThrows(IllegalArgumentException.class, () -> ParcelPostage.postageCents(0));
+                    }
+                    // @Test void commented() { assertEquals(400, ParcelPostage.postageCents(600)); }
+                }
+                """);
+        var same = postage("renamed", "assertEquals(400, ParcelPostage.postageCents(501));");
+        var differentInput = postage("other", "assertEquals(400, ParcelPostage.postageCents(600));");
+        var sameInput = postage("again", "assertEquals(400, ParcelPostage.postageCents(600), \"another message\");");
+        var differentExpected = postage("unexpected", "assertEquals(401, ParcelPostage.postageCents(501));");
+        var zero = postage("zero", "assertThrows(IllegalArgumentException.class, () -> ParcelPostage.postageCents(0));");
+        var min = postage("min", "assertThrows(IllegalArgumentException.class, () -> ParcelPostage.postageCents(Integer.MIN_VALUE));");
+        var differentType = postage("different", "assertThrows(ArithmeticException.class, () -> ParcelPostage.postageCents(0));");
+        var history = postage("history", "ParcelPostage.postageCents(1); assertEquals(400, ParcelPostage.postageCents(501));");
+        assertThat(ContractWitnessProbe.novelProposals(tests, List.of(same, differentInput, sameInput, differentExpected, zero, min, differentType, history))).containsExactly(same,
+                differentInput, differentExpected, zero, differentType, history);
+    }
+
+    @Test
+    void aDisabledAssertionDoesNotReplaceAnExecutableProposal() {
+        var proposal = postage("active", "assertEquals(400, ParcelPostage.postageCents(501));");
+        String source = "class PostageTest { @Test void edge() { assertEquals(400, ParcelPostage.postageCents(501)); } }";
+        assertThat(ContractWitnessProbe.novelProposals(Map.of("PostageTest.java", source), List.of(proposal))).isEmpty();
+        for (String disabled : List.of("@Disabled " + source, source.replace("@Test", "@Test @org.junit.jupiter.api.Disabled"))) {
+            assertThat(ContractWitnessProbe.novelProposals(Map.of("PostageTest.java", disabled), List.of(proposal))).containsExactly(proposal);
+        }
+    }
+
+    private static ContractWitness postage(String name, String body) {
+        return new ContractWitness("R1", name, "@Test void " + name + "() { " + body + " }", "wrong rate");
+    }
+
+    @Test
     void adoptedWitnessRenamesOnlyItsDeclarationAndAvoidsExistingProbeNames() {
         String code = """
                 // void retained() must remain untouched here.

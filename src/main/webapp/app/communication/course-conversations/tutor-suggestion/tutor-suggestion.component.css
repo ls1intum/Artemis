@@ -4,7 +4,7 @@
 
 .iris-suggestion-field {
     background: var(--raised-bg);
-    border-radius: 5px;
+    border-radius: var(--radius-lg);
     width: 100%;
     padding: 10px;
 }

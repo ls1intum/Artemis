@@ -4,7 +4,7 @@
     padding: 0.1rem 0.75rem 0.5rem;
     background-color: var(--body-bg);
     border: 1px solid var(--border-color);
-    border-radius: 0.25rem;
+    border-radius: var(--radius);
 }
 
 .monaco-review-comment-widget.monaco-review-comment-thread--collapsed {
@@ -79,7 +79,7 @@
     resize: vertical;
     padding: 0.5rem;
     border: 1px solid var(--border-color);
-    border-radius: 0.25rem;
+    border-radius: var(--radius-lg);
     font-family: inherit;
 }
 
@@ -104,7 +104,7 @@
 
 .monaco-review-comment-inline-diff-box {
     border: 1px solid var(--border-color);
-    border-radius: 0.25rem;
+    border-radius: var(--radius);
     overflow: hidden;
     background-color: var(--body-bg);
 }
@@ -193,7 +193,7 @@
     font-weight: 600;
     padding: 0.1rem 0.35rem;
     line-height: 1.2;
-    border-radius: 999px;
+    border-radius: 9999px;
     background-color: var(--border-color);
     color: var(--text-body-secondary);
 }
