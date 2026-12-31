@@ -106,6 +106,16 @@ class BriefScaffoldingGateTest {
     }
 
     @Test
+    void suppliedVarargsCannotBeReplacedByOneScalarParameter() {
+        String brief = "Supply reading(int... values).";
+        var goals = new BriefLearningGoals(brief, List.of(new BriefLearningGoals.Goal("G1", brief)),
+                List.of(new SuppliedDeclaration(brief, DeclarationScope.MEMBER, "Meter", "reading")));
+        String supplied = specification("").replace("reading()", "reading(int... values)");
+        assertThat(BriefScaffoldingGate.checkSpecification(goals, supplied).findings()).isEmpty();
+        assertThat(BriefScaffoldingGate.checkSpecification(goals, supplied.replace("int...", "int")).findings()).hasSize(1);
+    }
+
+    @Test
     void suppliedOverloadsUseTheSameJavaTypeIdentityAsTheStructuralContract() {
         String brief = "Supply reading(String).";
         var goals = new BriefLearningGoals(brief, List.of(new BriefLearningGoals.Goal("G1", brief)),

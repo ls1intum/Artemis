@@ -207,10 +207,8 @@ final class ApprovedStructuralContract {
     }
 
     private boolean matchesParameters(JavaExecutable member, String parameters) {
-        String pattern = member.getParameters().stream()
-                .map(parameter -> "(?:final\\s+)?" + Pattern.quote(canonicalType(parameter.getType(), typeNames(), member.getDeclaringClass().getPackageName()))
-                        + "(?:\\s+\\p{javaJavaIdentifierStart}\\p{javaJavaIdentifierPart}*)?")
-                .collect(Collectors.joining(","));
+        String pattern = exactParameterTypes(member.getParameters(), typeNames(), member.getDeclaringClass().getPackageName()).stream()
+                .map(type -> "(?:final\\s+)?" + Pattern.quote(type) + "(?:\\s+\\p{javaJavaIdentifierStart}\\p{javaJavaIdentifierPart}*)?").collect(Collectors.joining(","));
         // QDox omits spaces after commas in generic arguments.
         return parameters.replaceAll("\\s*,\\s*", ",").matches(pattern);
     }
