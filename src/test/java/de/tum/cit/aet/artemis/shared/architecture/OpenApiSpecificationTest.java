@@ -124,14 +124,19 @@ class OpenApiSpecificationTest {
     }
 
     @Test
-    void applicationSpecificationExposesExactlyTheOwnAccountOperations() {
+    void applicationSpecificationExposesExactlyTheCoveredAccountOperations() {
         assertThat(operationsWithPrefix("/api/account/")).containsExactlyInAnyOrder("put /api/account/basic-information", "get /api/account/pending-email-change",
                 "delete /api/account/pending-email-change", "post /api/account/pending-email-change/resend", "put /api/account/profile-picture",
                 "delete /api/account/profile-picture", "put /api/account/users/select-llm-usage", "post /api/account/change-password", "post /api/account/revoke-credentials",
                 "delete /api/account/user-vcs-access-token", "get /api/account/student-git-token", "put /api/account/student-git-token", "post /api/account/tool-token",
                 "get /api/account/sessions", "delete /api/account/sessions", "delete /api/account/sessions/{sessionId}", "get /api/account/agent-tokens",
                 "post /api/account/agent-tokens", "delete /api/account/agent-tokens/{tokenId}", "get /api/account/agent-token-scopes", "get /api/account/passkeys/user",
-                "put /api/account/passkeys/{passkeyId}", "delete /api/account/passkeys/{passkeyId}");
+                "put /api/account/passkeys/{passkeyId}", "delete /api/account/passkeys/{passkeyId}", "get /api/account/passkeys/admin",
+                "put /api/account/passkeys/{passkeyId}/approval", "get /api/account/admin/users", "delete /api/account/admin/users", "get /api/account/admin/users/{login}",
+                "delete /api/account/admin/users/{login}", "get /api/account/admin/users/{login}/course-roles", "get /api/account/admin/users/search",
+                "post /api/account/admin/users/import", "get /api/account/admin/users/not-enrolled", "get /api/account/admin/users/authorities",
+                "post /api/account/admin/users/deletion-impact", "patch /api/account/admin/users/{userId}/activate", "patch /api/account/admin/users/{userId}/deactivate",
+                "put /api/account/admin/users/{userId}/sync-ldap", "get /api/account/organizations/courses/{courseId}", "put /api/account/users/initialize");
     }
 
     @Test
