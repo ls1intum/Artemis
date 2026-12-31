@@ -140,6 +140,12 @@ export class HyperionRunInspectorComponent {
 
     protected readonly outcome = computed(() => runOutcome(this.events()));
     protected readonly terminal = computed(() => this.outcome() !== undefined || (!!this.facade.run() && !this.running()));
+    // A design alone also counts as retained material. Review starts only after the worker publishes a mechanically verified snapshot.
+    protected readonly previewExerciseId = computed(() =>
+        this.running() && !this.terminal() && this.ownedByCaller() && this.facade.artifactsRetained() && this.events().some((event) => event.phase === 'REVIEWING')
+            ? this.exerciseId()
+            : undefined,
+    );
     protected readonly stages = computed(() => stageStates(this.events(), this.outcome()));
     /** `Step 2 of 5`, from position in the fixed five stages rather than from completion, so it never walks backwards. */
     protected readonly stepPosition = computed(() => stagePosition(this.stages()));

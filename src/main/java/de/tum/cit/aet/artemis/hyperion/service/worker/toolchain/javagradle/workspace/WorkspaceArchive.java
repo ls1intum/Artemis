@@ -14,6 +14,7 @@ import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Stream;
@@ -74,7 +75,7 @@ public final class WorkspaceArchive {
     }
 
     static InputStream buildWorkspaceTarStream(Map<String, String> textFiles, Map<String, Path> directoryTrees, Set<String> executableTextFiles) {
-        return new ByteArrayInputStream(build(textFiles, directoryTrees, Map.of(), executableTextFiles));
+        return new ByteArrayInputStream(build(textFiles, directoryTrees, Map.of(), executableTextFiles, List.of()));
     }
 
     /**
@@ -84,15 +85,24 @@ public final class WorkspaceArchive {
      * @return a bounded tar stream
      */
     public static InputStream buildFilesTarStream(Map<String, String> textFiles, Map<String, byte[]> binaryFiles, Set<String> executableFiles) {
-        return new ByteArrayInputStream(build(textFiles, Map.of(), binaryFiles, executableFiles));
+        return new ByteArrayInputStream(build(textFiles, Map.of(), binaryFiles, executableFiles, List.of()));
     }
 
-    private static byte[] build(Map<String, String> textFiles, Map<String, Path> directoryTrees, Map<String, byte[]> binaryFiles, Set<String> executableFiles) {
+    static InputStream repositoryArchive(Map<String, String> textFiles, Map<String, byte[]> binaryFiles, Set<String> executableFiles, List<String> roots) {
+        return new ByteArrayInputStream(build(textFiles, Map.of(), binaryFiles, executableFiles, roots));
+    }
+
+    private static byte[] build(Map<String, String> textFiles, Map<String, Path> directoryTrees, Map<String, byte[]> binaryFiles, Set<String> executableFiles, List<String> roots) {
         BoundedByteArrayOutputStream out = new BoundedByteArrayOutputStream(MAX_ARCHIVE_BYTES);
         try (TarArchiveOutputStream tar = new TarArchiveOutputStream(out)) {
             tar.setLongFileMode(TarArchiveOutputStream.LONGFILE_POSIX);
             long total = 0;
             int[] entryCount = { 0 };
+            for (String root : roots) {
+                incrementEntryCount(entryCount);
+                tar.putArchiveEntry(new TarArchiveEntry(root + "/"));
+                tar.closeArchiveEntry();
+            }
             for (Map.Entry<String, String> entry : textFiles.entrySet()) {
                 incrementEntryCount(entryCount);
                 byte[] content = entry.getValue().getBytes(StandardCharsets.UTF_8);
