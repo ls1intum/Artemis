@@ -92,24 +92,33 @@ public interface StudentExamRepository extends ArtemisJpaRepository<StudentExam,
     Optional<StudentExam> findWithStudentParticipationsById(long studentExamId);
 
     /**
-     * Append the already persisted attempts. Managing the owning collection is enough to
+     * Link the already persisted participations to the attempt. Managing the owning collection is enough to
      * write the join rows without merging the detached exam, exercises and participations.
      *
      * @param studentExamId the practice exam attempt
-     * @param generated     newly initialized participations
-     * @return all participations linked to this attempt
+     * @param generated     successfully initialized participations, in exercise order
+     * @return the links to use for conduction, including work another preparation already linked
      */
     @Transactional // ok because the association must be updated on the managed student exam
     default Set<StudentParticipation> appendPracticeParticipations(long studentExamId, List<StudentParticipation> generated) {
         var studentExam = getValueElseThrow(findWithStudentParticipationsById(studentExamId), studentExamId);
         var linked = studentExam.getStudentParticipations();
-        if (!linked.isEmpty()) {
-            // Replace superseded links on this attempt only. Other attempts keep their own history.
-            Set<Long> replaced = new HashSet<>();
-            generated.forEach(participation -> replaced.add(participation.getExercise().getId()));
-            linked.removeIf(participation -> replaced.contains(participation.getExercise().getId()));
+        // Keep a link that is at least as new, because autosave targets the newest participation. Replace older and incomplete links
+        // of this attempt only. Other attempts keep their own history.
+        var retained = new HashSet<Long>();
+        for (var participation : linked) {
+            if (participation.isAtLeastInitialized()
+                    && generated.stream().noneMatch(other -> other.getExercise().getId().equals(participation.getExercise().getId()) && other.getId() > participation.getId())) {
+                retained.add(participation.getExercise().getId());
+            }
         }
-        linked.addAll(generated);
+        var additions = generated.stream().filter(participation -> !retained.contains(participation.getExercise().getId())).toList();
+        if (!additions.isEmpty()) {
+            Set<Long> replaced = new HashSet<>();
+            additions.forEach(participation -> replaced.add(participation.getExercise().getId()));
+            linked.removeIf(participation -> replaced.contains(participation.getExercise().getId()));
+            linked.addAll(additions);
+        }
         return new HashSet<>(linked);
     }
 
