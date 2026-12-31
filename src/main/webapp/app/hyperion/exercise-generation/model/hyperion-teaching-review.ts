@@ -38,6 +38,7 @@ const GOAL_HEADING =
 const GOAL_PREFIX = /^(?:learning (?:goals?|objectives?|outcomes?)|goals?|objectives?|lernziele?|kompetenzen)\s*:\s*/i;
 const STUDENT_INTENT =
     /\b(?:students?|learners?|beginners?|they|studierende[nr]?|lernende[nr]?|sie)\b.*?\b(?:should|will|must|can|learn|practi[cs]e|implement|design|choose|write|build|soll(?:en)?|lernen|üben|wählen|implementieren)\b/i;
+const PRIOR_KNOWLEDGE = /\b(?:can already|already (?:can|know|understand)|(?:können|wissen|kennen|beherrschen)\b.*?\b(?:schon|bereits))\b/i;
 const VERBS: [CompetencyTaxonomy, RegExp][] = [
     [CompetencyTaxonomy.CREATE, /\b(?:create|design|derive|entwerfen|entwickeln|erstellen|herleiten)\b/i],
     [CompetencyTaxonomy.EVALUATE, /\b(?:evaluate|justify|defend|bewerten|evaluieren|begründen)\b/i],
@@ -77,7 +78,7 @@ function briefGoals(brief: string): Goal[] {
                     .split(/;\s*/)
                     .filter(Boolean)
                     .forEach((goal) => stated.add(goal));
-            } else if (STUDENT_INTENT.test(sentence) && !/\b(?:should not|must not|do not|nicht|keine)\b/i.test(sentence)) {
+            } else if (STUDENT_INTENT.test(sentence) && !PRIOR_KNOWLEDGE.test(sentence) && !/\b(?:should not|must not|do not|nicht|keine)\b/i.test(sentence)) {
                 stated.add(sentence);
             } else if (cognitiveLevel(sentence.split(/\s+/)[0]) && !/\b(?:exercise|assignment|task|aufgabe|übung)\b/i.test(sentence)) {
                 suggestions.add(sentence);
@@ -100,7 +101,12 @@ function table(spec: string, title: string): string[][] {
                 line
                     .replace(/^\||\|$/g, '')
                     .split('|')
-                    .map((cell) => cell.trim().replace(/[`*]/g, '')),
+                    .map((cell) =>
+                        cell
+                            .trim()
+                            .replace(/^(`|\*{1,2})(.+)\1$/, '$2')
+                            .trim(),
+                    ),
             );
         }
     }
@@ -141,6 +147,14 @@ function terms(text: string): Set<string> {
     return new Set(words.filter((word) => word.length >= 3 && !COMMON.has(word) && !VERBS.some(([, pattern]) => pattern.test(word))));
 }
 
+/** A numbered instruction can precede its checkbox. A new numbered item or section ends the preceding task's prose. */
+function taskInstructions(before: string, after: string): string {
+    const boundary = /^[ \t]*(?:(\d+[.)][ \t]+)|#|```|@(?:start|end)uml)/gm;
+    const previous = [...before.matchAll(boundary)].at(-1);
+    const numbered = previous?.[1] ? before.slice(previous.index) : '';
+    return numbered + ' ' + after.split(boundary, 1)[0];
+}
+
 function verifiedTasks(snapshot: ExerciseGenerationRetainedArtifacts) {
     const design = table(snapshot.specDocument ?? '', '## Design');
     const strategy = table(snapshot.specDocument ?? '', '## Testing Strategy');
@@ -159,7 +173,10 @@ function verifiedTasks(snapshot: ExerciseGenerationRetainedArtifacts) {
         const type = row?.[1] ?? '';
         const status = design.find(([name]) => name === type)?.at(-1);
         const work = studentWork(snapshot, type, status);
-        const instruction = statement.slice(binding.index + binding[0].length, bindings[index + 1]?.index).split(/^\s*(?:#|```|@startuml)/m)[0];
+        const previous = bindings[index - 1];
+        const before = statement.slice(previous ? previous.index + previous[0].length : 0, binding.index);
+        const after = statement.slice(binding.index + binding[0].length, bindings[index + 1]?.index);
+        const instruction = taskInstructions(before, after);
         const responsibility = row?.[2];
         return { task: { title, responsibility, tests, work }, vocabulary: terms([title, instruction, type, responsibility].join(' ')) };
     });

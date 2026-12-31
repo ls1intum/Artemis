@@ -49,6 +49,52 @@ describe('teachingReview', () => {
         });
     });
 
+    it('preserves multiplication in the responsibility from the verified test strategy', () => {
+        const responsibility = 'compute quantity * unitPrice';
+        const specDocument = snapshot.specDocument?.replace('reject overflow', responsibility);
+        const { goals } = teachingReview(context, { ...snapshot, specDocument });
+        expect(goals[0].tasks[0].responsibility).toBe(responsibility);
+    });
+
+    it.each([
+        'Students can already use arrays.',
+        'Students already know how to implement arrays.',
+        'Studierende können bereits Arrays implementieren.',
+        'Studierende wissen schon, wie sie Arrays implementieren.',
+    ])('keeps the objective separate from prior knowledge in "%s"', (prerequisite) => {
+        const brief = prerequisite + ' Implement a bounded stack.';
+        expect(teachingReview({ ...context, brief }, snapshot).goals).toMatchObject([{ source: 'suggested', text: 'Implement a bounded stack.' }]);
+    });
+
+    it.each([
+        `## Your tasks
+1. Create a price enum with a private constructor.
+   Expose each constant's base price through an accessor.
+
+[task][Price enum](prices)
+
+2. Compute the total with a conditional chain.
+   Include the size surcharge.
+
+[task][Conditional pricing](conditionalPrices)
+
+## Examples`,
+        `## Your tasks
+1. [task][Price enum](prices)
+   Create a price enum with a private constructor.
+2. [task][Conditional pricing](conditionalPrices)
+   Include the size surcharge.
+## Examples`,
+    ])('associates numbered instructions only with their own checkbox (layout %#)', (problemStatement) => {
+        const brief = 'Learning goals: size surcharge; private constructor';
+        const assessedTests = { prices: '', conditionalPrices: '' };
+        const { goals } = teachingReview({ ...context, brief }, { ...snapshot, problemStatement, assessedTests });
+        expect(goals).toMatchObject([
+            { text: 'size surcharge', tasks: [{ title: 'Conditional pricing', tests: ['conditionalPrices'] }] },
+            { text: 'private constructor', tasks: [{ title: 'Price enum', tests: ['prices'] }] },
+        ]);
+    });
+
     it.each(['Learning goals:', 'Students should practise the following skills.', 'Die Studierenden sollen folgende Fähigkeiten üben.', 'Lernziele:'])(
         'retains the list under %s, including absent goals',
         (heading) => {
