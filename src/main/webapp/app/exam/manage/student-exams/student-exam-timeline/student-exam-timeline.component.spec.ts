@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { ComponentFixture, DeferBlockBehavior, DeferBlockState, TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { ActivatedRoute } from '@angular/router';
 import { LocalStorageService } from 'app/foundation/service/local-storage.service';
 import { SessionStorageService } from 'app/foundation/service/session-storage.service';
@@ -36,6 +37,14 @@ import { TranslateService } from '@ngx-translate/core';
 import { ProgrammingExercise } from 'app/programming/shared/entities/programming-exercise.model';
 import { ProgrammingSubmission } from 'app/programming/shared/entities/programming-submission.model';
 import { SubmissionVersion } from 'app/exam/shared/entities/submission-version.model';
+import { UMLDiagramType } from '@tumaet/apollon/model';
+import { ModelingExercise } from 'app/modeling/shared/entities/modeling-exercise.model';
+import { ModelingSubmission } from 'app/modeling/shared/entities/modeling-submission.model';
+import { ModelingEditorComponent } from 'app/modeling/shared/modeling-editor/modeling-editor.component';
+import { AccountService } from 'app/core/auth/account.service';
+import { MockAccountService } from 'test/helpers/mocks/service/mock-account.service';
+import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
+import { MockProfileService } from 'test/helpers/mocks/service/mock-profile.service';
 
 describe('Student Exam Timeline Component', () => {
     let fixture: ComponentFixture<StudentExamTimelineComponent>;
@@ -365,5 +374,69 @@ describe('Student Exam Timeline Component', () => {
             component.submissionTimeStamps.set([]);
             expect(component.submissionTickPercentages()).toEqual([]);
         });
+    });
+});
+
+describe('Student Exam Timeline Component with a modeling exercise', () => {
+    const classNode = (id: string) => ({
+        id,
+        type: 'class',
+        width: 160,
+        height: 100,
+        position: { x: 0, y: 0 },
+        measured: { width: 160, height: 100 },
+        data: { name: id, methods: [], attributes: [] },
+    });
+    const modelWithClasses = (...ids: string[]) =>
+        JSON.stringify({ version: '4.0.0', id: 'diagram', title: 'Diagram', type: UMLDiagramType.ClassDiagram, nodes: ids.map(classNode), edges: [], assessments: {} });
+
+    afterEach(() => {
+        vi.restoreAllMocks();
+    });
+
+    it('should show the model of the selected timestamp on the first view', async () => {
+        const latestModel = modelWithClasses('First', 'Second', 'Third');
+        const modelingExercise = new ModelingExercise(UMLDiagramType.ClassDiagram, undefined, undefined);
+        modelingExercise.id = 4;
+        modelingExercise.studentParticipations = [{ id: 4, submissions: [{ id: 4, model: latestModel } as ModelingSubmission] } as StudentParticipation];
+        const submission = { id: 4, participation: { exercise: modelingExercise } };
+        const versions = [
+            { id: 1, createdDate: dayjs('2023-01-07'), content: `Model: ${modelWithClasses('First')}; Explanation: first explanation`, submission },
+            { id: 2, createdDate: dayjs('2023-01-08'), content: `Model: ${latestModel}; Explanation: latest explanation`, submission },
+        ] as unknown as SubmissionVersion[];
+        const loadedVersions = new Subject<SubmissionVersion[]>();
+
+        await TestBed.configureTestingModule({
+            imports: [StudentExamTimelineComponent],
+            providers: [
+                { provide: ActivatedRoute, useValue: { data: of({ studentExam: { studentExam: { id: 3, exercises: [modelingExercise] } } }) } },
+                { provide: TranslateService, useClass: MockTranslateService },
+                { provide: AccountService, useClass: MockAccountService },
+                { provide: ProfileService, useClass: MockProfileService },
+                provideHttpClient(),
+                provideHttpClientTesting(),
+            ],
+            deferBlockBehavior: DeferBlockBehavior.Manual,
+        })
+            .overrideComponent(ModelingExamSubmissionComponent, {
+                remove: { imports: [ModelingEditorComponent] },
+                add: { imports: [MockComponent(ModelingEditorComponent)] },
+            })
+            .compileComponents();
+        vi.spyOn(TestBed.inject(SubmissionVersionService), 'findAllSubmissionVersionsOfSubmission').mockReturnValue(loadedVersions);
+        const fixture = TestBed.createComponent(StudentExamTimelineComponent);
+        fixture.detectChanges();
+        loadedVersions.next(versions);
+        loadedVersions.complete();
+        fixture.detectChanges();
+
+        const [modelingBlock] = await fixture.getDeferBlocks();
+        await modelingBlock.render(DeferBlockState.Complete);
+        await fixture.whenStable();
+
+        const editor = fixture.debugElement.query(By.directive(ModelingEditorComponent)).componentInstance as ModelingEditorComponent;
+        expect(fixture.componentInstance.selectedTimestamp()).toBe(dayjs('2023-01-07').valueOf());
+        expect(editor.umlModel()?.nodes.map((node) => node.id)).toEqual(['First']);
+        expect(editor.explanation()).toBe('first explanation');
     });
 });
