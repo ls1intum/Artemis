@@ -239,12 +239,30 @@ final class ApprovedStructuralContract {
         if (types.containsKey(type) || Set.of("boolean", "byte", "short", "int", "long", "char", "float", "double").contains(type)) {
             return true;
         }
-        // A detached phrase like "reading (Current value)" resembles a named parameter. Check the same implicit packages as canonicalTypeName.
+        // A detached phrase like "reading (Current value)" resembles a named parameter. Only a known type makes this a signature.
         if (!attached && parameter.group(2) != null && !type.contains(".")) {
-            ClassLoader platform = ClassLoader.getPlatformClassLoader();
-            return platform.getResource("java/lang/" + type + ".class") != null || platform.getResource("java/util/" + type + ".class") != null;
+            return ModuleLayer.boot().modules().stream().filter(module -> module.getName().startsWith("java."))
+                    .flatMap(module -> module.getPackages().stream().filter(module::isExported)).anyMatch(packageName -> platformTypeExists(packageName, type));
         }
         return Character.isUpperCase(type.codePointAt(type.lastIndexOf('.') + 1));
+    }
+
+    private static boolean platformTypeExists(String packageName, String name) {
+        return ClassLoader.getPlatformClassLoader().getResource(packageName.replace('.', '/') + "/" + name + ".class") != null;
+    }
+
+    /** A brief may omit the package of a declared type, unless that simple name already belongs to an exercise type or an implicit import. */
+    private String briefTypeName(String token, String parameters) {
+        String name = token.replace("...", "");
+        int simpleStart = name.lastIndexOf('.') + 1;
+        if (simpleStart == 0 || parameters.contains(name)) {
+            return token;
+        }
+        String simple = name.substring(simpleStart);
+        if (types.containsKey(simple) || platformTypeExists("java.lang", simple) || platformTypeExists("java.util", simple)) {
+            return token;
+        }
+        return token.substring(simpleStart);
     }
 
     private boolean matchesParameters(JavaExecutable member, String parameters) {
@@ -257,7 +275,7 @@ final class ApprovedStructuralContract {
                 }
                 remaining = remaining.substring(1);
             }
-            String type = types.get(i);
+            String type = TYPE_NAME.matcher(types.get(i)).replaceAll(match -> Matcher.quoteReplacement(briefTypeName(match.group(), parameters)));
             remaining = FINAL_MODIFIER.matcher(remaining).replaceFirst("");
             if (!remaining.startsWith(type)) {
                 return false;

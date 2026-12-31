@@ -163,6 +163,26 @@ class BriefScaffoldingGateTest {
         assertThat(BriefScaffoldingGate.checkSpecification(goals, spec).findings()).hasSize(1);
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = { "reading(LocalDate day)", "reading (LocalDate day)", "reading (java.time.LocalDate day)" })
+    void suppliedOverloadRecognizesJavaTypesOutsideImplicitImports(String signature) {
+        String brief = "Supply Meter." + signature + ".";
+        var goals = new BriefLearningGoals(brief, List.of(new BriefLearningGoals.Goal("G1", brief)),
+                List.of(new SuppliedDeclaration(brief, DeclarationScope.MEMBER, "Meter", "reading")));
+        assertThat(BriefScaffoldingGate.checkSpecification(goals, specification("public int reading(java.time.LocalDate date);")).findings()).isEmpty();
+        assertThat(BriefScaffoldingGate.checkSpecification(goals, specification("")).findings()).hasSize(1);
+        assertThat(BriefScaffoldingGate.checkSpecification(goals, specification("/** @studentCreates */ public int reading(java.time.LocalDate date);")).findings()).hasSize(1);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "java.util.Date", "Date", "other.Date" })
+    void qualifiedTypesKeepTheirIdentityWhenTheSimpleNameCollides(String type) {
+        String brief = "Supply Meter.reading(" + type + " day).";
+        var goals = new BriefLearningGoals(brief, List.of(new BriefLearningGoals.Goal("G1", brief)),
+                List.of(new SuppliedDeclaration(brief, DeclarationScope.MEMBER, "Meter", "reading")));
+        assertThat(BriefScaffoldingGate.checkSpecification(goals, specification("public int reading(java.sql.Date day);")).findings()).hasSize(1);
+    }
+
     @Test
     void publicDefaultConstructorIsAvailableOnlyIfNoConstructorIsDeclared() {
         String brief = "Supply Meter().";
