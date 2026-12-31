@@ -5,15 +5,6 @@ export const COURSE_ROLES_DESCENDING = ['INSTRUCTOR', 'EDITOR', 'TEACHING_ASSIST
 
 export type CourseRoleName = (typeof COURSE_ROLES_DESCENDING)[number];
 
-/** One role a user holds in one course. A user with several roles in a course has one entry per role. */
-export interface UserCourseRole {
-    courseId: number;
-    courseTitle?: string;
-    courseShortName?: string;
-    courseSemester?: string;
-    role: CourseRoleName;
-}
-
 /** The URL path segment the course membership endpoints use for every role. */
 export const COURSE_ROLE_SLUGS: Record<CourseRoleName, CourseRoleSlug> = {
     INSTRUCTOR: CourseRoleSlug.INSTRUCTORS,

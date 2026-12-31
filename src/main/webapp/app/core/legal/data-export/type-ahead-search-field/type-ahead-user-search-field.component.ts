@@ -1,7 +1,7 @@
 import { Component, inject, model, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { Observable, OperatorFunction, Subject, catchError, map, of, switchMap, tap } from 'rxjs';
-import { UserService } from 'app/account/user/shared/user.service';
+import { Observable, OperatorFunction, Subject, catchError, of, switchMap, tap } from 'rxjs';
+import { AdminUserService } from 'app/account/user/shared/admin-user.service';
 import { faCircleNotch } from '@fortawesome/free-solid-svg-icons/faCircleNotch';
 import { User } from 'app/account/user/user.model';
 import { FormsModule } from '@angular/forms';
@@ -16,7 +16,7 @@ import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pip
     imports: [TranslateDirective, FormsModule, TumAetUiAutoCompleteComponent, FaIconComponent, ArtemisTranslatePipe],
 })
 export class TypeAheadUserSearchFieldComponent {
-    private readonly userService = inject(UserService);
+    private readonly adminUserService = inject(AdminUserService);
 
     readonly loginOrName = model<string | User>('');
 
@@ -55,8 +55,7 @@ export class TypeAheadUserSearchFieldComponent {
                 }
                 this.searching.set(true);
 
-                return this.userService.search(loginOrName).pipe(
-                    map((usersResponse) => usersResponse.body ?? []),
+                return this.adminUserService.search(loginOrName).pipe(
                     tap((users) => {
                         this.searching.set(false);
                         this.searchNoResults.set(users.length === 0);

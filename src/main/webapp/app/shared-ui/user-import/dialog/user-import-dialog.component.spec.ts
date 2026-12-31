@@ -2,7 +2,7 @@ import { TumAetUiDialogComponent } from '@tumaet/ui-angular/dialog';
 import { TumAetUiTableDirective } from '@tumaet/ui-angular/table-directive';
 import { TumAetUiTableLayoutComponent } from '@tumaet/ui-angular/table-layout';
 import { vi } from 'vitest';
-import { HttpClient, HttpResponse } from '@angular/common/http';
+import { HttpClient } from '@angular/common/http';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { FormsModule } from '@angular/forms';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
@@ -23,11 +23,11 @@ import { TranslateService } from '@ngx-translate/core';
 import { Router } from '@angular/router';
 import * as fs from 'fs';
 import * as path from 'path';
+import { StudentDTO } from 'app/core/shared/entities/student-dto.model';
 import { ExamUserDTO } from 'app/exam/shared/entities/exam-user-dto.model';
 import * as readUsersFromCsv from 'app/shared-ui/user-import/util/read-users-from-csv';
 import { TutorialGroup } from 'app/tutorialgroup/shared/entities/tutorial-group.model';
-import { AdminUserService } from 'app/account/user/shared/admin-user.service';
-import { User } from 'app/account/user/user.model';
+import { AdminUserApi } from 'app/openapi/api/admin-user-api';
 import { TutorialGroupApi } from 'app/openapi/api/tutorial-group-api';
 
 describe('UsersImportDialogComponent', () => {
@@ -35,7 +35,7 @@ describe('UsersImportDialogComponent', () => {
     let component: UsersImportDialogComponent;
     let examApi: ExamApi;
     let tutorialGroupApiService: TutorialGroupApi;
-    let adminUserService: AdminUserService;
+    let adminUserApi: AdminUserApi;
 
     const studentCsvColumns = 'REGISTRATION_NUMBER,FIRST_NAME_OF_STUDENT,FAMILY_NAME_OF_STUDENT';
 
@@ -50,7 +50,7 @@ describe('UsersImportDialogComponent', () => {
                 MockProvider(AlertService),
                 MockProvider(ExamApi),
                 MockProvider(TutorialGroupApi),
-                MockProvider(AdminUserService),
+                MockProvider(AdminUserApi),
                 MockProvider(HttpClient),
                 MockProvider(TranslateService),
                 MockProvider(SessionStorageService),
@@ -78,7 +78,7 @@ describe('UsersImportDialogComponent', () => {
                 component = fixture.componentInstance;
                 examApi = TestBed.inject(ExamApi);
                 tutorialGroupApiService = TestBed.inject(TutorialGroupApi);
-                adminUserService = TestBed.inject(AdminUserService);
+                adminUserApi = TestBed.inject(AdminUserApi);
 
                 fixture.componentRef.setInput('courseId', course.id!);
                 fixture.componentRef.setInput('exam', exam);
@@ -493,38 +493,24 @@ describe('UsersImportDialogComponent', () => {
         ]);
     });
 
-    it('should import admin users and map visibleRegistrationNumber in the response', () => {
+    it('should mark a user known only by the registration number as not imported', () => {
         fixture.componentRef.setInput('exam', undefined);
         fixture.componentRef.setInput('adminUserMode', true);
-        const usersToImport: ExamUserDTO[] = [
-            { registrationNumber: '1', firstName: 'Max', lastName: 'Mustermann', login: 'login1', email: 'test@mail' },
-            { registrationNumber: '2', firstName: 'Ada', lastName: 'Lovelace', login: 'ada', email: 'ada@example.com' },
-        ];
-        const firstImportedUser = new User(undefined, 'alan', 'Alan', 'Turing', 'alan@example.com');
-        firstImportedUser.internal = true;
-        firstImportedUser.visibleRegistrationNumber = '3';
+        const knownUser: StudentDTO = { registrationNumber: '1', firstName: 'Max', lastName: 'Mustermann', login: 'login1', email: 'test@mail', isTestUser: true };
+        const unknownUser: StudentDTO = { registrationNumber: '2', firstName: 'Ada', lastName: 'Lovelace', login: '', email: '' };
+        // The server leaves out empty values.
+        vi.spyOn(adminUserApi, 'importUsers').mockReturnValue(of([{ registrationNumber: '2', firstName: 'Ada', lastName: 'Lovelace' }]));
 
-        const secondImportedUser = new User(undefined, 'grace', 'Grace', 'Hopper', 'grace@example.com');
-        secondImportedUser.internal = true;
-        secondImportedUser.visibleRegistrationNumber = '4';
-
-        const importedUsers: User[] = [firstImportedUser, secondImportedUser];
-
-        vi.spyOn(adminUserService, 'importAll').mockReturnValue(of(new HttpResponse<User[]>({ body: importedUsers })));
-
-        component.usersToImport.set(usersToImport);
+        component.usersToImport.set([knownUser, unknownUser]);
         component.importUsers();
 
-        expect(adminUserService.importAll).toHaveBeenCalledWith([
-            { registrationNumber: '1', firstName: 'Max', lastName: 'Mustermann', login: 'login1', email: 'test@mail', visibleRegistrationNumber: '1' },
-            { registrationNumber: '2', firstName: 'Ada', lastName: 'Lovelace', login: 'ada', email: 'ada@example.com', visibleRegistrationNumber: '2' },
-        ]);
+        expect(adminUserApi.importUsers).toHaveBeenCalledExactlyOnceWith([knownUser, unknownUser]);
         expect(component.isImporting()).toBe(false);
-        expect(component.hasImported()).toBe(true);
-        expect(component.notFoundUsers).toMatchObject([
-            { registrationNumber: '3', firstName: 'Alan', lastName: 'Turing', login: 'alan', email: 'alan@example.com', visibleRegistrationNumber: '3' },
-            { registrationNumber: '4', firstName: 'Grace', lastName: 'Hopper', login: 'grace', email: 'grace@example.com', visibleRegistrationNumber: '4' },
-        ]);
+        expect(component.numberOfUsersImported).toBe(1);
+        expect(component.numberOfUsersNotFound).toBe(1);
+        expect(component.wasImported(knownUser)).toBe(true);
+        expect(component.wasImported(unknownUser)).toBe(false);
+        expect(component.wasNotFound(unknownUser)).toBe(true);
     });
 
     it('should show a generic error when importUsers does not match any import mode', () => {

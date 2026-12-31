@@ -25,6 +25,7 @@ import { Organization } from 'app/admin/organization-management/organization.mod
 import { MockRouter } from 'test/helpers/mocks/mock-router';
 import { LANGUAGES } from 'app/core/language/shared/language.constants';
 import { AdminUserService } from 'app/account/user/shared/admin-user.service';
+import { AdminUserApi } from 'app/openapi/api/admin-user-api';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 import { ProfileInfo } from 'app/core/layouts/profiles/profile-info.model';
 import { LocalStorageService } from 'app/foundation/service/local-storage.service';
@@ -58,6 +59,7 @@ describe('UserManagementUpdateComponent', () => {
     let component: UserManagementUpdateComponent;
     let fixture: ComponentFixture<UserManagementUpdateComponent>;
     let adminUserService: AdminUserService;
+    let adminUserApi: AdminUserApi;
     let titleService: Title;
     let translateService: TranslateService;
     let profileService: ProfileService;
@@ -90,6 +92,7 @@ describe('UserManagementUpdateComponent', () => {
         fixture = TestBed.createComponent(UserManagementUpdateComponent);
         component = fixture.componentInstance;
         adminUserService = TestBed.inject(AdminUserService);
+        adminUserApi = TestBed.inject(AdminUserApi);
         titleService = TestBed.inject(Title);
         translateService = TestBed.inject(TranslateService);
         profileService = TestBed.inject(ProfileService);
@@ -109,13 +112,13 @@ describe('UserManagementUpdateComponent', () => {
         it('should load authorities and languages on initialization', () => {
             const languageHelper = TestBed.inject(JhiLanguageHelper);
 
-            vi.spyOn(adminUserService, 'authorities').mockReturnValue(of(['USER']));
+            vi.spyOn(adminUserApi, 'getAuthorities').mockReturnValue(of(['USER']));
             const getAllSpy = vi.spyOn(languageHelper, 'getAll').mockReturnValue([]);
             const profileInfoSpy = vi.spyOn(profileService, 'getProfileInfo').mockReturnValue({ activeProfiles: ['jenkins'] } as ProfileInfo);
 
             component.ngOnInit();
 
-            expect(adminUserService.authorities).toHaveBeenCalledOnce();
+            expect(adminUserApi.getAuthorities).toHaveBeenCalledOnce();
             expect(component.authorities()).toEqual(['USER']);
             expect(getAllSpy).toHaveBeenCalledOnce();
             expect(profileInfoSpy).toHaveBeenCalledOnce();
@@ -214,14 +217,14 @@ describe('UserManagementUpdateComponent', () => {
             // GIVEN
             const accountService = TestBed.inject(AccountService);
             vi.spyOn(accountService, 'isSuperAdmin').mockReturnValue(true);
-            vi.spyOn(adminUserService, 'authorities').mockReturnValue(of([Authority.STUDENT, Authority.ADMIN, Authority.SUPER_ADMIN]));
+            vi.spyOn(adminUserApi, 'getAuthorities').mockReturnValue(of([Authority.STUDENT, Authority.ADMIN, Authority.SUPER_ADMIN]));
             vi.spyOn(profileService, 'getProfileInfo').mockReturnValue({ activeProfiles: ['jenkins'] } as ProfileInfo);
 
             // WHEN
             component.ngOnInit();
 
             // THEN
-            expect(adminUserService.authorities).toHaveBeenCalledOnce();
+            expect(adminUserApi.getAuthorities).toHaveBeenCalledOnce();
             expect(accountService.isSuperAdmin).toHaveBeenCalledOnce();
             expect(component.authorities()).toEqual([Authority.STUDENT, Authority.ADMIN, Authority.SUPER_ADMIN]);
         });
@@ -230,14 +233,14 @@ describe('UserManagementUpdateComponent', () => {
             // GIVEN
             const accountService = TestBed.inject(AccountService);
             vi.spyOn(accountService, 'isSuperAdmin').mockReturnValue(false);
-            vi.spyOn(adminUserService, 'authorities').mockReturnValue(of([Authority.STUDENT, Authority.ADMIN, Authority.SUPER_ADMIN]));
+            vi.spyOn(adminUserApi, 'getAuthorities').mockReturnValue(of([Authority.STUDENT, Authority.ADMIN, Authority.SUPER_ADMIN]));
             vi.spyOn(profileService, 'getProfileInfo').mockReturnValue({ activeProfiles: ['jenkins'] } as ProfileInfo);
 
             // WHEN
             component.ngOnInit();
 
             // THEN
-            expect(adminUserService.authorities).toHaveBeenCalledOnce();
+            expect(adminUserApi.getAuthorities).toHaveBeenCalledOnce();
             expect(accountService.isSuperAdmin).toHaveBeenCalledOnce();
             expect(component.authorities()).toEqual([Authority.STUDENT]);
             expect(component.authorities()).not.toContain(Authority.SUPER_ADMIN);
@@ -293,6 +296,51 @@ describe('UserManagementUpdateComponent', () => {
     });
 
     describe('save', () => {
+        it('should send back the values of the loaded user, with an empty registration number if there is none', async () => {
+            const httpMock = TestBed.inject(HttpTestingController);
+            let loadedUser: User | undefined;
+            adminUserService.findUser('user').subscribe((user) => (loadedUser = user));
+            httpMock.expectOne({ method: 'GET', url: '/api/account/admin/users/user' }).flush({
+                id: 7,
+                login: 'user',
+                name: 'First Last',
+                firstName: 'First',
+                lastName: 'Last',
+                email: 'user@tum.de',
+                activated: true,
+                langKey: 'en',
+                internal: true,
+                isTestUser: true,
+                testUser: true,
+                authorities: ['ROLE_USER'],
+                createdBy: 'admin',
+                createdDate: '2026-01-02T03:04:05Z',
+            });
+            parentRoute.data = of({ user: loadedUser });
+            component.ngOnInit();
+            httpMock.expectOne({ url: 'api/admin/organizations/users/7' }).flush([{ id: 5, name: 'TUM' }]);
+
+            component.editForm.patchValue({ firstName: 'New' });
+            await component.save();
+
+            const request = httpMock.expectOne({ method: 'PUT', url: 'api/account/admin/users' });
+            expect(JSON.parse(String(request.request.serializeBody()))).toEqual({
+                id: 7,
+                login: 'user',
+                firstName: 'New',
+                lastName: 'Last',
+                email: 'user@tum.de',
+                visibleRegistrationNumber: '',
+                activated: true,
+                isTestUser: true,
+                langKey: 'en',
+                authorities: ['ROLE_USER'],
+                internal: true,
+                organizations: [{ id: 5, name: 'TUM' }],
+                revokeCredentials: false,
+            });
+        });
+
         it('should call update service when saving existing user', async () => {
             const existingUser = new User(123);
             const createSpy = vi.spyOn(adminUserService, 'create');
@@ -814,7 +862,7 @@ describe('UserManagementUpdateComponent', () => {
 
     describe('course roles', () => {
         beforeEach(() => {
-            vi.spyOn(adminUserService, 'authorities').mockReturnValue(of([]));
+            vi.spyOn(adminUserApi, 'getAuthorities').mockReturnValue(of([]));
             vi.spyOn(TestBed.inject(OrganizationManagementService), 'getOrganizationsByUser').mockReturnValue(of([]));
             component.ngOnInit();
         });
@@ -935,7 +983,7 @@ describe('UserManagementUpdateComponent credential revocation controls', () => {
             ],
         }).compileComponents();
 
-        vi.spyOn(TestBed.inject(AdminUserService), 'authorities').mockReturnValue(of([]));
+        vi.spyOn(TestBed.inject(AdminUserApi), 'getAuthorities').mockReturnValue(of([]));
         vi.spyOn(TestBed.inject(AdminUserService), 'getCourseRoles').mockReturnValue(of([]));
         vi.spyOn(TestBed.inject(OrganizationManagementService), 'getOrganizationsByUser').mockReturnValue(of([]));
     });
@@ -980,7 +1028,7 @@ describe('UserManagementUpdateComponent credential revocation controls', () => {
         const existingUser = () => new User(123, 'test_user', 'Test', 'User', 'test@example.com', true, 'en', [Authority.STUDENT]);
 
         beforeEach(() => {
-            vi.spyOn(TestBed.inject(AdminUserService), 'authorities').mockReturnValue(of([Authority.STUDENT]));
+            vi.spyOn(TestBed.inject(AdminUserApi), 'getAuthorities').mockReturnValue(of([Authority.STUDENT]));
         });
 
         it('disables the course role controls while the user is being saved', async () => {

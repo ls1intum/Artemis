@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TestBed } from '@angular/core/testing';
 import { User } from 'app/account/user/user.model';
-import { CourseForRoleAssignment, UserCourseRole } from 'app/account/user/shared/user-course-role.model';
+import { CourseForRoleAssignment } from 'app/account/user/shared/user-course-role.model';
+import { UserCourseRole } from 'app/openapi/model/user-course-role';
+import { User as UserFromServer } from 'app/openapi/model/user';
 import { SKIP_HTTP_ERROR_ALERT } from 'app/core/interceptor/errorhandler.interceptor';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { AdminUserService } from 'app/account/user/shared/admin-user.service';
@@ -28,20 +30,52 @@ describe('AdminUserService', () => {
     });
 
     describe('findUser', () => {
-        it('should call correct URL', () => {
-            adminService.findUser('user').subscribe(() => {});
+        it('should encode the login, which can be an email address', () => {
+            adminService.findUser('a.b@tum.de').subscribe();
 
-            const req = httpMock.expectOne({ method: 'GET' });
-            expect(req.request.url).toBe(`${resourceUrl}/user`);
+            httpMock.expectOne({ method: 'GET', url: '/api/account/admin/users/a.b%40tum.de' });
         });
 
-        it('should return User', () => {
-            adminService.findUser('user').subscribe((received) => {
-                expect(received!.login).toBe('user');
-            });
+        it('should keep the values of the user and leave out what the server left out', () => {
+            const userFromServer: UserFromServer = {
+                id: 7,
+                login: 'user',
+                name: 'First Last',
+                firstName: 'First',
+                lastName: 'Last',
+                email: 'user@tum.de',
+                activated: false,
+                langKey: 'en',
+                internal: true,
+                isTestUser: true,
+                testUser: true,
+                authorities: ['ROLE_USER'],
+                courseRoles: [{ courseId: 3, roles: ['STUDENT'] }],
+                createdBy: 'admin',
+                createdDate: '2026-01-02T03:04:05.678Z',
+            };
+            let received: User | undefined;
+            adminService.findUser('user').subscribe((user) => (received = user));
 
-            const req = httpMock.expectOne({ method: 'GET' });
-            req.flush(new User(1, 'user'));
+            httpMock.expectOne({ method: 'GET' }).flush(userFromServer);
+
+            // The edit form takes over a key with an undefined value, so a missing registration number must not become a key.
+            expect(received).toStrictEqual({
+                id: 7,
+                login: 'user',
+                name: 'First Last',
+                firstName: 'First',
+                lastName: 'Last',
+                email: 'user@tum.de',
+                activated: false,
+                langKey: 'en',
+                internal: true,
+                isTestUser: true,
+                testUser: true,
+                authorities: ['ROLE_USER'],
+                createdBy: 'admin',
+                createdDate: new Date('2026-01-02T03:04:05.678Z'),
+            });
         });
 
         it('should propagate not found response', () => {
@@ -67,7 +101,7 @@ describe('AdminUserService', () => {
             adminService.getCourseRoles('user').subscribe((roles) => (received = roles));
 
             const req = httpMock.expectOne({ method: 'GET' });
-            expect(req.request.url).toBe(`${resourceUrl}/user/course-roles`);
+            expect(req.request.url).toBe('/api/account/admin/users/user/course-roles');
             expect(req.request.context.get(SKIP_HTTP_ERROR_ALERT)).toBe(true);
             req.flush(courseRoles);
             expect(received).toEqual(courseRoles);
@@ -141,174 +175,64 @@ describe('AdminUserService', () => {
         });
     });
 
-    describe('importAll', () => {
-        it('should import users from ldap', () => {
-            const users: Partial<User>[] = [{ login: 'user1' }, { login: 'user2' }];
-
-            adminService.importAll(users).subscribe((response) => {
-                expect(response.body?.length).toBe(0);
-            });
-
-            const req = httpMock.expectOne({ method: 'POST', url: `${resourceUrl}/import` });
-            expect(req.request.body).toEqual(users);
-            req.flush([]);
-        });
-    });
-
-    describe('activate', () => {
-        it('should activate a user', () => {
-            const userId = 123;
-
-            adminService.activate(userId).subscribe((response) => {
-                expect(response.body?.activated).toBe(true);
-            });
-
-            const req = httpMock.expectOne({ method: 'PATCH', url: `${resourceUrl}/${userId}/activate` });
-            expect(req.request.body).toBeNull();
-            req.flush(new User(userId, 'user', undefined, undefined, undefined, true));
-        });
-    });
-
-    describe('deactivate', () => {
-        it('should deactivate a user', () => {
-            const userId = 123;
-
-            adminService.deactivate(userId).subscribe((response) => {
-                expect(response.body?.activated).toBe(false);
-            });
-
-            const req = httpMock.expectOne({ method: 'PATCH', url: `${resourceUrl}/${userId}/deactivate` });
-            expect(req.request.body).toBeNull();
-            req.flush(new User(userId, 'user', undefined, undefined, undefined, false));
-        });
-    });
-
     describe('query', () => {
-        it('should query users without filter', () => {
-            adminService.query({ page: 0, size: 10 }).subscribe((response) => {
-                expect(response.body?.length).toBe(2);
-            });
+        const baseUrl = '/api/account/admin/users';
 
-            const req = httpMock.expectOne((r) => r.url === resourceUrl && r.method === 'GET');
-            expect(req.request.params.get('page')).toBe('0');
-            expect(req.request.params.get('size')).toBe('10');
-            req.flush([new User(1, 'user1'), new User(2, 'user2')]);
+        it('should send no filters for the default view', () => {
+            adminService.query({ page: 0, pageSize: 50, searchTerm: '', sortingOrder: 'ASCENDING', sortedColumn: 'id' }, new UserFilter()).subscribe();
+
+            const req = httpMock.expectOne({ method: 'GET' });
+            expect(req.request.urlWithParams).toBe(`${baseUrl}?searchTerm=&page=0&pageSize=50&sortingOrder=ASCENDING&sortedColumn=id`);
         });
 
-        it('should query users with filter', () => {
+        it('should send every filter as one value with commas', () => {
+            const filter = new UserFilter();
+            filter.authorityFilter = new Set([AuthorityFilter.ADMIN, AuthorityFilter.TA]);
+            filter.originFilter = new Set([OriginFilter.INTERNAL]);
+            filter.statusFilter = new Set([StatusFilter.ACTIVATED]);
+            filter.registrationNumberFilter = new Set([RegistrationNumberFilter.WITH_REG_NO]);
+
+            adminService.query({ page: 2, pageSize: 100, searchTerm: 'a b+c&d', sortingOrder: 'DESCENDING', sortedColumn: 'login' }, filter).subscribe();
+
+            const req = httpMock.expectOne({ method: 'GET' });
+            expect(req.request.urlWithParams).toBe(
+                `${baseUrl}?authorities=ADMIN%2CTA&origins=INTERNAL&status=ACTIVATED&registrationNumbers=WITH_REG_NO&searchTerm=a+b%2Bc%26d&page=2&pageSize=100&sortingOrder=DESCENDING&sortedColumn=login`,
+            );
+        });
+
+        it('should filter by users without an authority instead of the chosen authorities', () => {
             const filter = new UserFilter();
             filter.authorityFilter.add(AuthorityFilter.ADMIN);
-            filter.originFilter.add(OriginFilter.INTERNAL);
-            filter.statusFilter.add(StatusFilter.ACTIVATED);
-            filter.registrationNumberFilter.add(RegistrationNumberFilter.WITH_REG_NO);
-
-            adminService.query({ page: 0 }, filter).subscribe((response) => {
-                expect(response.body?.length).toBeGreaterThanOrEqual(0);
-            });
-
-            const req = httpMock.expectOne((r) => r.url === resourceUrl && r.method === 'GET');
-            expect(req.request.params.get('authorities')).toBe('ADMIN');
-            expect(req.request.params.get('origins')).toBe('INTERNAL');
-            expect(req.request.params.get('status')).toBe('ACTIVATED');
-            expect(req.request.params.get('registrationNumbers')).toBe('WITH_REG_NO');
-            req.flush([]);
-        });
-
-        it('should query users with noAuthority filter', () => {
-            const filter = new UserFilter();
             filter.noAuthority = true;
 
-            adminService.query({}, filter).subscribe(() => {});
+            adminService.query({ page: 0, pageSize: 50, searchTerm: '', sortingOrder: 'ASCENDING', sortedColumn: 'id' }, filter).subscribe();
 
-            const req = httpMock.expectOne((r) => r.url === resourceUrl && r.method === 'GET');
-            expect(req.request.params.get('authorities')).toBe('NO_AUTHORITY');
-            req.flush([]);
+            const req = httpMock.expectOne({ method: 'GET' });
+            expect(req.request.urlWithParams).toBe(`${baseUrl}?authorities=NO_AUTHORITY&searchTerm=&page=0&pageSize=50&sortingOrder=ASCENDING&sortedColumn=id`);
         });
-    });
 
-    describe('queryNotEnrolledUsers', () => {
-        it('should query not enrolled users', () => {
-            adminService.queryNotEnrolledUsers().subscribe((response) => {
-                expect(response.body?.length).toBe(2);
+        it('should keep the total number of users readable', () => {
+            let total: string | null | undefined;
+            let logins: (string | undefined)[] | undefined;
+            adminService.query({ page: 0, pageSize: 1, searchTerm: '', sortingOrder: 'ASCENDING', sortedColumn: 'id' }, new UserFilter()).subscribe((response) => {
+                total = response.headers.get('X-Total-Count');
+                logins = response.body?.map((user) => user.login);
             });
 
-            const req = httpMock.expectOne({ method: 'GET', url: `${resourceUrl}/not-enrolled` });
-            req.flush(['user1', 'user2']);
+            httpMock.expectOne({ method: 'GET' }).flush([{ login: 'user1' }], { headers: { 'X-Total-Count': '42' } });
+
+            expect(total).toBe('42');
+            expect(logins).toEqual(['user1']);
         });
     });
 
-    describe('syncLdap', () => {
-        it('should sync user from LDAP', () => {
-            const userId = 123;
+    describe('search', () => {
+        it('should encode the search text', () => {
+            let logins: (string | undefined)[] | undefined;
+            adminService.search('a b+c&d#e').subscribe((users) => (logins = users.map((user) => user.login)));
 
-            adminService.syncLdap(userId).subscribe((user) => {
-                expect(user.id).toBe(userId);
-            });
-
-            const req = httpMock.expectOne({ method: 'PUT', url: `${resourceUrl}/${userId}/sync-ldap` });
-            req.flush(new User(userId, 'synceduser'));
-        });
-    });
-
-    describe('deleteUser', () => {
-        it('should delete a user by login', () => {
-            const login = 'userToDelete';
-
-            adminService.deleteUser(login, 'current-impact').subscribe((response) => {
-                expect(response.status).toBe(200);
-            });
-
-            const req = httpMock.expectOne({ method: 'DELETE', url: `${resourceUrl}/${login}` });
-            expect(req.request.body).toEqual({ impactFingerprint: 'current-impact' });
-            req.flush(null, { status: 200, statusText: 'OK' });
-        });
-    });
-
-    describe('deleteUsers', () => {
-        it('should delete multiple users by logins', () => {
-            const deletionRequest = {
-                users: [
-                    { login: 'user1', impactFingerprint: 'impact-1' },
-                    { login: 'user2', impactFingerprint: 'impact-2' },
-                ],
-            };
-
-            adminService.deleteUsers(deletionRequest).subscribe((response) => {
-                expect(response.status).toBe(200);
-            });
-
-            const req = httpMock.expectOne({ method: 'DELETE', url: resourceUrl });
-            expect(req.request.body).toEqual(deletionRequest);
-            req.flush(null, { status: 200, statusText: 'OK' });
-        });
-    });
-
-    describe('deletion impact', () => {
-        it('should load the impact for one user', () => {
-            adminService.getDeletionImpact('user1').subscribe();
-
-            const req = httpMock.expectOne({ method: 'GET', url: `${resourceUrl}/user1/deletion-impact` });
-            req.flush({ login: 'user1', impactFingerprint: 'impact-1', categories: [] });
-        });
-
-        it('should load a combined impact for multiple users', () => {
-            adminService.getBulkDeletionImpact(['user1', 'user2']).subscribe();
-
-            const req = httpMock.expectOne({ method: 'QUERY', url: `${resourceUrl}/deletion-impact` });
-            expect(req.request.body).toEqual({ logins: ['user1', 'user2'] });
-            req.flush({ users: [], categories: [], totalAffectedObjects: 0 });
-        });
-    });
-
-    describe('authorities', () => {
-        it('should get all authorities', () => {
-            adminService.authorities().subscribe((authorities) => {
-                expect(authorities).toContain('ROLE_ADMIN');
-                expect(authorities).toContain('ROLE_USER');
-            });
-
-            const req = httpMock.expectOne({ method: 'GET', url: `${resourceUrl}/authorities` });
-            req.flush(['ROLE_ADMIN', 'ROLE_USER', 'ROLE_INSTRUCTOR']);
+            httpMock.expectOne({ method: 'GET', url: '/api/account/admin/users/search?loginOrName=a+b%2Bc%26d%23e' }).flush([{ login: 'user1' }]);
+            expect(logins).toEqual(['user1']);
         });
     });
 });
