@@ -64,11 +64,11 @@ import de.tum.cit.aet.artemis.programming.domain.RepositoryType;
 import de.tum.cit.aet.artemis.programming.dto.GitRepositoryAccessDTO;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseBuildConfigRepository;
 import de.tum.cit.aet.artemis.programming.repository.StaffGitTokenRepository;
-import de.tum.cit.aet.artemis.programming.repository.StudentGitTokenRepository;
 import de.tum.cit.aet.artemis.programming.service.AuxiliaryRepositoryService;
 import de.tum.cit.aet.artemis.programming.service.ProgrammingExerciseParticipationService;
 import de.tum.cit.aet.artemis.programming.service.RepositoryAccessService;
 import de.tum.cit.aet.artemis.programming.test_repository.ProgrammingExerciseTestRepository;
+import de.tum.cit.aet.artemis.programming.test_repository.StudentGitTokenTestRepository;
 import de.tum.cit.aet.artemis.programming.web.repository.RepositoryActionType;
 
 @ExtendWith(MockitoExtension.class)
@@ -96,7 +96,7 @@ class LocalVCServletServiceTest {
     private AuxiliaryRepositoryService auxiliaryRepositoryService;
 
     @Mock
-    private StudentGitTokenRepository studentGitTokenRepository;
+    private StudentGitTokenTestRepository studentGitTokenRepository;
 
     @Mock
     private StaffGitTokenRepository staffGitTokenRepository;

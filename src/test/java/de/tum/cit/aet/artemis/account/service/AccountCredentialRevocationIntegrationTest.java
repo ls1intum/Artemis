@@ -50,9 +50,9 @@ import de.tum.cit.aet.artemis.programming.domain.StaffGitToken;
 import de.tum.cit.aet.artemis.programming.domain.StudentGitToken;
 import de.tum.cit.aet.artemis.programming.domain.UserSshPublicKey;
 import de.tum.cit.aet.artemis.programming.repository.StaffGitTokenRepository;
-import de.tum.cit.aet.artemis.programming.repository.StudentGitTokenRepository;
 import de.tum.cit.aet.artemis.programming.repository.UserSshPublicKeyRepository;
 import de.tum.cit.aet.artemis.programming.test_repository.ProgrammingExerciseStudentParticipationTestRepository;
+import de.tum.cit.aet.artemis.programming.test_repository.StudentGitTokenTestRepository;
 import de.tum.cit.aet.artemis.programming.util.ProgrammingExerciseUtilService;
 import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentTest;
 
@@ -121,7 +121,7 @@ class AccountCredentialRevocationIntegrationTest extends AbstractSpringIntegrati
     private ProgrammingExerciseStudentParticipationTestRepository programmingExerciseStudentParticipationRepository;
 
     @Autowired
-    private StudentGitTokenRepository studentGitTokenRepository;
+    private StudentGitTokenTestRepository studentGitTokenRepository;
 
     @Autowired
     private StaffGitTokenRepository staffGitTokenRepository;

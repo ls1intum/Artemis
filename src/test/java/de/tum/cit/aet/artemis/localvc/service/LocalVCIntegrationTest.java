@@ -201,7 +201,7 @@ class LocalVCIntegrationTest extends AbstractProgrammingIntegrationLocalCILocalV
     void testAuthenticateAndAuthorizeGitRequestWithParticipationTokenQueryCount() throws Exception {
         var participation = localVCLocalCITestService.createParticipation(programmingExercise, student1Login);
         var student = userUtilService.getUserByLogin(student1Login);
-        var token = localVCLocalCITestService.getStudentGitToken(student, participation.getId()).getToken();
+        var token = localVCLocalCITestService.getStudentGitToken(student, participation.getId());
         String authorizationHeader = "Basic " + Base64.getEncoder().encodeToString((student1Login + ":" + token).getBytes(StandardCharsets.UTF_8));
         MockHttpServletRequest request = new MockHttpServletRequest("GET", "/git/" + projectKey1 + "/" + assignmentRepositorySlug + ".git/info/refs");
         request.addHeader(HttpHeaders.AUTHORIZATION, authorizationHeader);
@@ -219,7 +219,7 @@ class LocalVCIntegrationTest extends AbstractProgrammingIntegrationLocalCILocalV
     void testAuthenticateAndAuthorizeGitPushWithParticipationTokenQueryCount() throws Exception {
         var participation = localVCLocalCITestService.createParticipation(programmingExercise, student1Login);
         var student = userUtilService.getUserByLogin(student1Login);
-        var token = localVCLocalCITestService.getStudentGitToken(student, participation.getId()).getToken();
+        var token = localVCLocalCITestService.getStudentGitToken(student, participation.getId());
         String authorizationHeader = "Basic " + Base64.getEncoder().encodeToString((student1Login + ":" + token).getBytes(StandardCharsets.UTF_8));
         MockHttpServletRequest request = new MockHttpServletRequest("POST", "/git/" + projectKey1 + "/" + assignmentRepositorySlug + ".git/git-receive-pack");
         request.addHeader(HttpHeaders.AUTHORIZATION, authorizationHeader);
@@ -252,8 +252,7 @@ class LocalVCIntegrationTest extends AbstractProgrammingIntegrationLocalCILocalV
     void testFetchPush_usingVcsAccessToken() {
         var programmingParticipation = localVCLocalCITestService.createParticipation(programmingExercise, student1Login);
         var student = userUtilService.getUserByLogin(student1Login);
-        var studentGitToken = localVCLocalCITestService.getStudentGitToken(student, programmingParticipation.getId());
-        var token = studentGitToken.getToken();
+        var token = localVCLocalCITestService.getStudentGitToken(student, programmingParticipation.getId());
         programmingExerciseRepository.save(programmingExercise);
 
         // Fetch from and push to the remote repository with participation VCS access token

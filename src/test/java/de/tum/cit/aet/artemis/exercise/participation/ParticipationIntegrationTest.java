@@ -116,7 +116,7 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingSubmission;
 import de.tum.cit.aet.artemis.programming.dto.ProgrammingParticipationLatestResultDTO;
 import de.tum.cit.aet.artemis.programming.exception.VersionControlException;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseBuildConfigRepository;
-import de.tum.cit.aet.artemis.programming.repository.StudentGitTokenRepository;
+import de.tum.cit.aet.artemis.programming.test_repository.StudentGitTokenTestRepository;
 import de.tum.cit.aet.artemis.programming.util.ProgrammingExerciseFactory;
 import de.tum.cit.aet.artemis.programming.util.ProgrammingExerciseParticipationUtilService;
 import de.tum.cit.aet.artemis.programming.util.ProgrammingExerciseUtilService;
@@ -170,7 +170,7 @@ class ParticipationIntegrationTest extends AbstractAthenaTest {
     private ParticipationService participationService;
 
     @Autowired
-    private StudentGitTokenRepository studentGitTokenRepository;
+    private StudentGitTokenTestRepository studentGitTokenRepository;
 
     @Autowired
     private ParticipationDeletionService participationDeletionService;
