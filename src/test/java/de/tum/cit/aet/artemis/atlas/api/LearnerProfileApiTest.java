@@ -11,7 +11,7 @@ import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
 
 import de.tum.cit.aet.artemis.account.domain.User;
-import de.tum.cit.aet.artemis.atlas.domain.profile.LearnerProfile;
+import de.tum.cit.aet.artemis.atlas.dto.LearnerProfileDTO;
 import de.tum.cit.aet.artemis.atlas.repository.CourseLearnerProfileRepository;
 import de.tum.cit.aet.artemis.atlas.repository.LearnerProfileRepository;
 import de.tum.cit.aet.artemis.atlas.service.profile.CourseLearnerProfileService;
@@ -42,13 +42,10 @@ class LearnerProfileApiTest {
     }
 
     @Test
-    void getOrCreateLearnerProfile_shouldDelegateToService() {
-        User user = new User();
-        LearnerProfile profile = new LearnerProfile();
-        when(learnerProfileService.getOrCreateLearnerProfile(user)).thenReturn(profile);
-        LearnerProfile result = learnerProfileApi.getOrCreateLearnerProfile(user);
-        assertThat(result).isEqualTo(profile);
-        verify(learnerProfileService).getOrCreateLearnerProfile(user);
+    void getLearnerProfile_shouldDelegateToService() {
+        LearnerProfileDTO profile = new LearnerProfileDTO(42, 1, 3, true);
+        when(learnerProfileService.getLearnerProfile(5)).thenReturn(profile);
+        assertThat(learnerProfileApi.getLearnerProfile(5)).isEqualTo(profile);
     }
 
     @Test

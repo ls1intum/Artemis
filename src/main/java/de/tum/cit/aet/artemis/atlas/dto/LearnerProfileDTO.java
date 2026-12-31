@@ -17,6 +17,9 @@ public record LearnerProfileDTO(@Schema(requiredMode = Schema.RequiredMode.REQUI
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Min(MIN_PROFILE_VALUE) @Max(MAX_PROFILE_VALUE) int feedbackDetail,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Min(MIN_PROFILE_VALUE) @Max(MAX_PROFILE_VALUE) int feedbackFormality, boolean hasSetupFeedbackPreferences) {
 
+    /** The preferences of a user who has no learner profile. There is no profile to refer to, so the id is 0. */
+    public static final LearnerProfileDTO DEFAULT = new LearnerProfileDTO(0, DEFAULT_PROFILE_VALUE, DEFAULT_PROFILE_VALUE, false);
+
     /**
      * Creates LearnerProfileDTO from given LearnerProfile.
      *
@@ -32,30 +35,33 @@ public record LearnerProfileDTO(@Schema(requiredMode = Schema.RequiredMode.REQUI
     }
 
     /**
-     * Creates a {@link LearnerProfileDTO} from the given profile, substituting a course-level default for a field the
-     * student has not explicitly set.
+     * Creates a copy of this profile with a course-level default for a field the student has not explicitly set.
      * <p>
      * A student who has never opened the feedback preferences page still has {@code feedbackDetail}/
-     * {@code feedbackFormality} on their profile - both sit at {@code LearnerProfile.DEFAULT_PROFILE_VALUE} - so
-     * {@link LearnerProfile#hasSetupFeedbackPreferences()} is what actually tells an explicit choice from that untouched default. Only
+     * {@code feedbackFormality} - both sit at {@code LearnerProfile.DEFAULT_PROFILE_VALUE} - so
+     * {@link #hasSetupFeedbackPreferences()} is what actually tells an explicit choice from that untouched default. Only
      * when it is {@code false} does a course default (if the instructor set one) take over; a student who has set
      * their own preference always keeps it, regardless of what the course requests.
      *
-     * @param learnerProfile                 the student's learner profile, or null
      * @param courseDefaultFeedbackDetail    the course's default feedback detail, or a non-positive value for "not set"
      * @param courseDefaultFeedbackFormality the course's default feedback formality, or a non-positive value for "not set"
-     * @return the resulting DTO, or null if {@code learnerProfile} is null or not persisted
+     * @return the resulting DTO
      */
-    public static LearnerProfileDTO withCourseDefaults(LearnerProfile learnerProfile, int courseDefaultFeedbackDetail, int courseDefaultFeedbackFormality) {
-        if (learnerProfile == null || learnerProfile.getId() == null) {
-            return null;
+    public LearnerProfileDTO withCourseDefaults(int courseDefaultFeedbackDetail, int courseDefaultFeedbackFormality) {
+        if (hasSetupFeedbackPreferences) {
+            return this;
         }
-        if (learnerProfile.hasSetupFeedbackPreferences()) {
-            return of(learnerProfile);
-        }
-        int feedbackDetail = courseDefaultFeedbackDetail > 0 ? clamp(courseDefaultFeedbackDetail) : clamp(learnerProfile.getFeedbackDetail());
-        int feedbackFormality = courseDefaultFeedbackFormality > 0 ? clamp(courseDefaultFeedbackFormality) : clamp(learnerProfile.getFeedbackFormality());
-        return new LearnerProfileDTO(learnerProfile.getId(), feedbackDetail, feedbackFormality, false);
+        return new LearnerProfileDTO(id, courseDefaultFeedbackDetail > 0 ? clamp(courseDefaultFeedbackDetail) : feedbackDetail,
+                courseDefaultFeedbackFormality > 0 ? clamp(courseDefaultFeedbackFormality) : feedbackFormality, false);
+    }
+
+    /**
+     * Moves a stored value outside of the allowed range to the nearest limit.
+     *
+     * @return a copy with both preferences between {@link LearnerProfile#MIN_PROFILE_VALUE} and {@link LearnerProfile#MAX_PROFILE_VALUE}
+     */
+    public LearnerProfileDTO withValuesInRange() {
+        return new LearnerProfileDTO(id, clamp(feedbackDetail), clamp(feedbackFormality), hasSetupFeedbackPreferences);
     }
 
     /**

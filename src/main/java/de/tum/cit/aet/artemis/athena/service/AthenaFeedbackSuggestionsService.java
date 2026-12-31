@@ -36,7 +36,6 @@ import de.tum.cit.aet.artemis.athena.dto.SubmissionBaseDTO;
 import de.tum.cit.aet.artemis.athena.dto.TextFeedbackDTO;
 import de.tum.cit.aet.artemis.atlas.api.CourseCompetencyApi;
 import de.tum.cit.aet.artemis.atlas.api.LearnerProfileApi;
-import de.tum.cit.aet.artemis.atlas.domain.profile.LearnerProfile;
 import de.tum.cit.aet.artemis.atlas.dto.CourseCompetencyDTO;
 import de.tum.cit.aet.artemis.atlas.dto.LearnerProfileDTO;
 import de.tum.cit.aet.artemis.core.domain.AiSelectionDecision;
@@ -156,9 +155,9 @@ public class AthenaFeedbackSuggestionsService {
      *
      * @param submission the submission to extract the profile from
      * @param requester  the user whose profile counts for a team participation, which has no single student, or null to use none
-     * @return the learner profile or null if not available
+     * @return the learner profile, with default values if the student has none yet, or null if not available
      */
-    private LearnerProfile extractLearnerProfile(Submission submission, @Nullable User requester) {
+    private LearnerProfileDTO extractLearnerProfile(Submission submission, @Nullable User requester) {
         if (submission == null) {
             log.debug("Cannot extract learner profile: submission is null");
             return null;
@@ -175,7 +174,7 @@ public class AthenaFeedbackSuggestionsService {
             return null;
         }
 
-        return learnerProfileApi.map(api -> api.getOrCreateLearnerProfile(student)).orElse(null);
+        return learnerProfileApi.map(api -> api.getLearnerProfile(student.getId())).orElse(null);
     }
 
     /**
@@ -197,7 +196,7 @@ public class AthenaFeedbackSuggestionsService {
      */
     private LearnerProfileDTO buildLearnerProfileDTO(Submission submission, Exercise exercise, CourseAthenaConfigDTO athenaConfig, boolean applyCourseDefaults,
             @Nullable User user) {
-        LearnerProfile learnerProfile;
+        LearnerProfileDTO learnerProfile;
         try {
             learnerProfile = extractLearnerProfile(submission, applyCourseDefaults ? user : null);
         }
@@ -206,10 +205,10 @@ public class AthenaFeedbackSuggestionsService {
             return null;
         }
         if (!applyCourseDefaults || (learnerProfile != null && learnerProfile.hasSetupFeedbackPreferences())) {
-            return LearnerProfileDTO.of(learnerProfile);
+            return learnerProfile;
         }
 
-        return learnerProfile != null ? LearnerProfileDTO.withCourseDefaults(learnerProfile, athenaConfig.defaultFeedbackDetail(), athenaConfig.defaultFeedbackFormality())
+        return learnerProfile != null ? learnerProfile.withCourseDefaults(athenaConfig.defaultFeedbackDetail(), athenaConfig.defaultFeedbackFormality())
                 : LearnerProfileDTO.ofCourseDefaults(athenaConfig.defaultFeedbackDetail(), athenaConfig.defaultFeedbackFormality());
     }
 
@@ -311,8 +310,8 @@ public class AthenaFeedbackSuggestionsService {
             return List.of();
         }
 
-        // No learner profile: Athena's programming and modeling modules do not read it, and looking it up would query,
-        // or even create, a profile for every submission, including each one processed at the due date.
+        // No learner profile: Athena's programming and modeling modules do not read it, and looking it up would query
+        // a profile for every submission, including each one processed at the due date.
         final RequestDTO request = new RequestDTO(athenaDTOConverterService.ofExercise(exercise), athenaDTOConverterService.ofSubmission(exercise.getId(), submission), null,
                 isGraded, extractSelectedLLMUsage(user, isGraded), null, null);
         final long startNanos = System.nanoTime();
@@ -356,8 +355,8 @@ public class AthenaFeedbackSuggestionsService {
                     "Exercise", "exerciseIdDoesNotMatch");
         }
 
-        // No learner profile: Athena's programming and modeling modules do not read it, and looking it up would query,
-        // or even create, a profile for every submission, including each one processed at the due date.
+        // No learner profile: Athena's programming and modeling modules do not read it, and looking it up would query
+        // a profile for every submission, including each one processed at the due date.
         final RequestDTO request = new RequestDTO(athenaDTOConverterService.ofExercise(exercise), athenaDTOConverterService.ofSubmission(exercise.getId(), submission), null,
                 isGraded, extractSelectedLLMUsage(user, isGraded), null, null);
         final long startNanos = System.nanoTime();

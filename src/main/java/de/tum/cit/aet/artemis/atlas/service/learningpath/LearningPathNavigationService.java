@@ -134,10 +134,10 @@ public class LearningPathNavigationService {
     }
 
     /**
-     * Reuse the existing profile, creating one only for paths that predate course profiles.
+     * Use the default preferences for paths that predate course profiles.
      *
      * @param learningPath the learning path being navigated
-     * @return the profile that shapes the recommendation
+     * @return the preferences that shape the recommendation
      */
     private LearningPreferencesDTO courseLearnerProfileOf(LearningPath learningPath) {
         return courseLearnerProfileService.preferencesForNavigation(learningPath.getCourse(), learningPath.getUser());

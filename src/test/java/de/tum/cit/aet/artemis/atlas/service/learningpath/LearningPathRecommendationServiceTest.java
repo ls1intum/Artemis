@@ -248,7 +248,7 @@ class LearningPathRecommendationServiceTest {
         when(objects.getExerciseProgress(first, user)).thenReturn(new ExerciseProgress(Set.of(), 0));
         var state = service.getRecommendedOrderOfNotMasteredCompetencies(Set.of(first));
         assertThat(service.getOrderOfLearningObjectsForCompetency(first, user, new LearningPreferencesDTO(0, 0, 0), false, state)).isEmpty();
-        verify(progress).findAllPriorByCompetencyId(first, user);
+        verify(progress).findPriorConfidences(first, user);
         verifyNoMoreInteractions(progress);
     }
 

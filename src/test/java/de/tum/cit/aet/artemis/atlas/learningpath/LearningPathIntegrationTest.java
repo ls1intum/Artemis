@@ -1129,7 +1129,7 @@ class LearningPathIntegrationTest extends AbstractAtlasIntegrationTest {
 
     @Test
     @WithMockUser(username = STUDENT1_OF_COURSE, roles = "USER")
-    void testGetLearningPathNavigationOverviewCreatesMissingCourseLearnerProfile() throws Exception {
+    void testGetLearningPathNavigationOverviewDoesNotCreateMissingCourseLearnerProfile() throws Exception {
         course = learningPathUtilService.enableAndGenerateLearningPathsForCourse(course);
         courseLearnerProfileRepository.deleteAllByCourseId(course.getId());
 
@@ -1139,7 +1139,7 @@ class LearningPathIntegrationTest extends AbstractAtlasIntegrationTest {
         final var result = request.get("/api/atlas/learning-paths/" + learningPath.getId() + "/navigation-overview", HttpStatus.OK, LearningPathNavigationOverviewDTO.class);
 
         assertThat(result.learningObjects()).hasSize(2);
-        assertThat(courseLearnerProfileRepository.findByUserIdAndCourseId(student.getId(), course.getId())).isPresent();
+        assertThat(courseLearnerProfileRepository.findByUserIdAndCourseId(student.getId(), course.getId())).isEmpty();
     }
 
     @Test
