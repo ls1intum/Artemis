@@ -22,7 +22,7 @@ system, and neither of the last two counts as use. The interaction follows from 
 `@UsageInteraction` overrides it; every override is listed at the end. See
 [Feature Usage Analysis](/developer/feature-usage) for how the tracking works.
 
-Currently 20 product areas, 156 features, 1256 REST endpoints in 32 modules, and 82 interaction overrides.
+Currently 20 product areas, 156 features, 1263 REST endpoints in 32 modules, and 80 interaction overrides.
 
 ## Courses
 
@@ -540,7 +540,7 @@ Also recorded outside REST by `LocalVCUsageTrackingService`.
 | course | `CourseStatsResource` | 0 | 1 | 0 | 0 |
 | exam | `ExamResource` | 0 | 4 | 0 | 0 |
 | exercise | `ExerciseResource` | 1 | 2 | 0 | 0 |
-| exercise | `SubmissionResource` | 0 | 4 | 0 | 0 |
+| exercise | `SubmissionResource` | 1 | 3 | 0 | 0 |
 
 ### Manual assessment
 
@@ -550,14 +550,14 @@ Also recorded outside REST by `LocalVCUsageTrackingService`.
 |--------|----------|--------:|------:|----------:|-------:|
 | assessment | `AssessmentUploadResource` | 1 | 1 | 0 | 0 |
 | fileupload | `FileUploadAssessmentResource` | 4 | 0 | 0 | 0 |
-| fileupload | `FileUploadSubmissionResource` | 0 | 4 | 0 | 0 |
+| fileupload | `FileUploadSubmissionResource` | 2 | 4 | 0 | 0 |
 | modeling | `ModelingAssessmentResource` | 4 | 0 | 0 | 0 |
-| modeling | `ModelingSubmissionResource` | 0 | 4 | 0 | 0 |
+| modeling | `ModelingSubmissionResource` | 2 | 4 | 0 | 0 |
 | programming | `ProgrammingAssessmentResource` | 4 | 0 | 0 | 0 |
-| programming | `ProgrammingSubmissionResource` | 0 | 3 | 0 | 0 |
+| programming | `ProgrammingSubmissionResource` | 2 | 2 | 0 | 0 |
 | programming | `RepositoryProgrammingExerciseParticipationResource` | 0 | 4 | 0 | 0 |
-| text | `TextAssessmentResource` | 5 | 2 | 0 | 0 |
-| text | `TextSubmissionResource` | 0 | 3 | 0 | 0 |
+| text | `TextAssessmentResource` | 6 | 2 | 0 | 0 |
+| text | `TextSubmissionResource` | 1 | 3 | 0 | 0 |
 
 ### Complaints and feedback requests
 
@@ -1534,9 +1534,7 @@ The endpoints whose calls do not count the way their HTTP verb suggests, grouped
 ### Counted as actions
 
 * `GET api/exercise/programming-exercises/{programmingExerciseId}/consistency-check` (`PROGRAMMING_CONSISTENCY_CHECK`)
-* `GET api/programming/programming-exercises/{exerciseId}/check-plagiarism` (`PLAGIARISM_CHECKS`)
 * `GET api/programming/programming-exercises/{exerciseId}/check-plagiarism-jplag-report` (`PLAGIARISM_CHECKS`)
-* `GET api/text/text-exercises/{exerciseId}/check-plagiarism` (`PLAGIARISM_CHECKS`)
 * `QUERY api/fileupload/file-upload-exercises/{exerciseId}/export-submissions` (`FILE_UPLOAD_AUTHORING`)
 * `QUERY api/modeling/modeling-exercises/{exerciseId}/export-submissions` (`MODELING_AUTHORING`)
 * `QUERY api/programming/programming-exercises/{exerciseId}/export-repos-by-participant-identifiers/{participantIdentifiers}` (`PROGRAMMING_IMPORT_EXPORT`)

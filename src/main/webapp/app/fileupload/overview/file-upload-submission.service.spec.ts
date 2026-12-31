@@ -441,7 +441,7 @@ describe('FileUploadSubmissionService', () => {
                 service.get(123).subscribe((resp) => resolve(resp));
             });
 
-            const req = httpMock.expectOne({ method: 'GET' });
+            const req = httpMock.expectOne({ method: 'POST' });
             req.flush(createSubmissionDTO(123, 'file-upload-exercises/1/submissions/123/test.pdf'));
 
             const submission = await resultPromise;
