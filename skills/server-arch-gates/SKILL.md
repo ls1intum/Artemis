@@ -11,6 +11,13 @@ Start with the owning module, the entry point and the behavior to verify. For a 
 [trace an approval request](../../documentation/docs/developer/guidelines/server-development.mdx#general-best-practices)
 from the controller to the conditional update and the response.
 
+## Review concurrent writes
+
+Follow [Avoid explicit locks](../../documentation/docs/developer/guidelines/server-development.mdx#avoid-explicit-locks).
+Inspect the diff for pessimistic queries, JVM locks and distributed locks. State the invariant and prefer
+a unique key, an idempotent operation or a conditional update. Test two overlapping callers and verify
+the persisted result. If a lock appears unavoidable, document why and obtain maintainer agreement first.
+
 ## Run them locally
 
 The whole architecture suite, which is what the Server Code Style job runs:
