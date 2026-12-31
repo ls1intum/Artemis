@@ -2,8 +2,10 @@ import { ComponentRef, OutputRefSubscription, ViewContainerRef, signal } from '@
 import { MonacoEditorComponent } from 'app/editor/monaco-editor/monaco-editor.component';
 import { ReviewCommentDraftWidgetComponent } from 'app/exercise/review/review-comment-draft-widget/review-comment-draft-widget.component';
 import { ReviewCommentThreadWidgetComponent } from 'app/exercise/review/review-comment-thread-widget/review-comment-thread-widget.component';
-import { CommentThread, CommentThreadLocationType, ReviewThreadLocation } from 'app/exercise/shared/entities/review/comment-thread.model';
-import { InlineCodeChange } from 'app/exercise/shared/entities/review/comment-content.model';
+import { ReviewThreadLocation } from 'app/exercise/shared/entities/review/review-thread-location.model';
+import { CommentThread } from 'app/openapi/model/comment-thread';
+import { CommentThreadLocationType } from 'app/openapi/model/comment-thread-location-type';
+import { InlineCodeChange } from 'app/openapi/model/inline-code-change';
 import { setInputs } from 'app/foundation/util/set-inputs.util';
 
 export type ReviewCommentDraftContext = {

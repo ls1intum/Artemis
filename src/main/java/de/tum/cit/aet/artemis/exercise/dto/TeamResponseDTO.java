@@ -11,6 +11,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.exercise.domain.Team;
+import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
  * A team as the team management pages render it.
@@ -19,18 +20,19 @@ import de.tum.cit.aet.artemis.exercise.domain.Team;
  *
  * @param id               the id of the team
  * @param name             the team name
- * @param shortName        the team short name, which identifies the team across the exercises of a course
+ * @param shortName        the team short name, which identifies the team across the exercises of a course; absent when an import stored an empty one
  * @param image            the team image, when one was set
  * @param createdBy        the login of the user who created the team
  * @param createdDate      when the team was created
  * @param lastModifiedBy   the login of the user who last changed the team
  * @param lastModifiedDate when the team was last changed
  * @param owner            the tutor owning the team, when one was assigned
- * @param students         the team members; absent when the students are not loaded
+ * @param students         the team members; absent when the team has none
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
-public record TeamResponseDTO(Long id, String name, String shortName, String image, String createdBy, Instant createdDate, String lastModifiedBy, Instant lastModifiedDate,
-        TeamMemberDTO owner, List<TeamMemberDTO> students) implements Serializable {
+public record TeamResponseDTO(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) Long id, String name, String shortName, String image,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String createdBy, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Instant createdDate, String lastModifiedBy,
+        Instant lastModifiedDate, TeamMemberDTO owner, List<TeamMemberDTO> students) implements Serializable {
 
     /**
      * Converts a {@link Team} into a {@link TeamResponseDTO} without the registration numbers of the members. The members

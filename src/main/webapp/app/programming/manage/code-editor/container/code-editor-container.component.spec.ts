@@ -24,7 +24,7 @@ import { AssessmentType } from 'app/assessment/shared/entities/assessment-type.m
 import { Result } from 'app/exercise/shared/entities/result/result.model';
 import { editor } from 'monaco-editor';
 import { ExerciseReviewCommentService } from 'app/exercise/review/exercise-review-comment.service';
-import { CommentThreadLocationType } from 'app/exercise/shared/entities/review/comment-thread.model';
+import { CommentThreadLocationType } from 'app/openapi/model/comment-thread-location-type';
 import { WritableSignal, computed, signal } from '@angular/core';
 import { Subject } from 'rxjs';
 import { ExerciseEditorSyncEventType, FileCreatedEvent, FileDeletedEvent, FileRenamedEvent } from 'app/exercise/synchronization/services/exercise-editor-sync.service';
@@ -178,7 +178,7 @@ describe('CodeEditorContainerComponent', () => {
             {
                 id: 1,
                 exerciseId: 10,
-                targetType: CommentThreadLocationType.TEMPLATE_REPO,
+                targetType: CommentThreadLocationType.TemplateRepo,
                 filePath: 'src/main/App.java',
                 initialLineNumber: 2,
                 outdated: false,
@@ -188,7 +188,7 @@ describe('CodeEditorContainerComponent', () => {
             {
                 id: 2,
                 exerciseId: 10,
-                targetType: CommentThreadLocationType.TEMPLATE_REPO,
+                targetType: CommentThreadLocationType.TemplateRepo,
                 filePath: 'src/main/App.java',
                 initialLineNumber: 8,
                 outdated: false,
@@ -198,7 +198,7 @@ describe('CodeEditorContainerComponent', () => {
             {
                 id: 22,
                 exerciseId: 10,
-                targetType: CommentThreadLocationType.TEMPLATE_REPO,
+                targetType: CommentThreadLocationType.TemplateRepo,
                 filePath: 'src/main/App.java',
                 initialLineNumber: 9,
                 outdated: false,
@@ -208,7 +208,7 @@ describe('CodeEditorContainerComponent', () => {
             {
                 id: 23,
                 exerciseId: 10,
-                targetType: CommentThreadLocationType.TEMPLATE_REPO,
+                targetType: CommentThreadLocationType.TemplateRepo,
                 filePath: 'src/main/App.java',
                 initialLineNumber: 10,
                 outdated: true,
@@ -218,7 +218,7 @@ describe('CodeEditorContainerComponent', () => {
             {
                 id: 3,
                 exerciseId: 10,
-                targetType: CommentThreadLocationType.SOLUTION_REPO,
+                targetType: CommentThreadLocationType.SolutionRepo,
                 filePath: 'src/main/App.java',
                 initialLineNumber: 9,
                 outdated: false,
@@ -228,7 +228,7 @@ describe('CodeEditorContainerComponent', () => {
             {
                 id: 4,
                 exerciseId: 10,
-                targetType: CommentThreadLocationType.TEMPLATE_REPO,
+                targetType: CommentThreadLocationType.TemplateRepo,
                 filePath: 'src/main/Other.java',
                 initialLineNumber: 10,
                 outdated: false,
@@ -238,7 +238,7 @@ describe('CodeEditorContainerComponent', () => {
             {
                 id: 5,
                 exerciseId: 10,
-                targetType: CommentThreadLocationType.PROBLEM_STATEMENT,
+                targetType: CommentThreadLocationType.ProblemStatement,
                 initialLineNumber: 1,
                 outdated: false,
                 resolved: false,
@@ -266,7 +266,7 @@ describe('CodeEditorContainerComponent', () => {
             {
                 id: 1,
                 exerciseId: 10,
-                targetType: CommentThreadLocationType.AUXILIARY_REPO,
+                targetType: CommentThreadLocationType.AuxiliaryRepo,
                 auxiliaryRepositoryId: 20,
                 filePath: 'src/main/Aux.java',
                 initialLineNumber: 2,
@@ -277,7 +277,7 @@ describe('CodeEditorContainerComponent', () => {
             {
                 id: 2,
                 exerciseId: 10,
-                targetType: CommentThreadLocationType.AUXILIARY_REPO,
+                targetType: CommentThreadLocationType.AuxiliaryRepo,
                 auxiliaryRepositoryId: 30,
                 filePath: 'src/main/Aux.java',
                 initialLineNumber: 8,
@@ -307,7 +307,7 @@ describe('CodeEditorContainerComponent', () => {
             {
                 id: 1,
                 exerciseId: 10,
-                targetType: CommentThreadLocationType.TEMPLATE_REPO,
+                targetType: CommentThreadLocationType.TemplateRepo,
                 filePath: 'src/main/App.java',
                 initialLineNumber: 2,
                 outdated: false,

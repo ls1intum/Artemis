@@ -48,11 +48,11 @@ import {
 } from 'app/hyperion/problem-statement/problem-statement.utils';
 import { editor } from 'monaco-editor';
 import { MonacoBinding } from 'y-monaco';
-import { ReviewThreadLocation } from 'app/exercise/shared/entities/review/comment-thread.model';
+import { ReviewThreadLocation } from 'app/exercise/shared/entities/review/review-thread-location.model';
+import { CommentType } from 'app/openapi/model/comment-type';
 import { InlineRefinementButtonComponent } from 'app/hyperion/editor/inline-refinement-button/inline-refinement-button.component';
 import { ExerciseReviewCommentService } from 'app/exercise/review/exercise-review-comment.service';
 import { getFirstCommentByCreatedDateThenId } from 'app/exercise/review/review-comment-utils';
-import { CommentType } from 'app/exercise/shared/entities/review/comment.model';
 
 @Component({
     selector: 'jhi-programming-exercise-editable-instructions',
@@ -589,7 +589,7 @@ export class ProgrammingExerciseEditableInstructionComponent implements AfterVie
 
         const thread = this.exerciseReviewCommentService.threads().find((candidate) => candidate.id === payload.threadId);
         const firstComment = getFirstCommentByCreatedDateThenId(thread?.comments);
-        if (!firstComment || firstComment.type !== CommentType.CONSISTENCY_CHECK) {
+        if (!firstComment || firstComment.type !== CommentType.ConsistencyCheck) {
             return;
         }
 

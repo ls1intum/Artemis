@@ -70,6 +70,8 @@ api/example-submission-api.ts
 api/example-submission-resources.ts
 api/exercise-group-api.ts
 api/exercise-group-resources.ts
+api/exercise-review-api.ts
+api/exercise-review-resources.ts
 api/exercise-unit-api.ts
 api/exercise-unit-resources.ts
 api/faq-api.ts
@@ -216,6 +218,8 @@ api/student-exam-api.ts
 api/student-exam-conduction-api.ts
 api/student-exam-conduction-resources.ts
 api/student-exam-resources.ts
+api/team-api.ts
+api/team-resources.ts
 api/text-assessment-api.ts
 api/text-assessment-resources.ts
 api/text-exercise-api.ts
@@ -266,6 +270,7 @@ model/artifact-type.ts
 model/assessment-criteria-generation-request.ts
 model/assessment-criteria-generation-response.ts
 model/assessment-note.ts
+model/assessment-queue-team.ts
 model/assessment-type.ts
 model/assessment-upload-error-type.ts
 model/assessment-upload-error.ts
@@ -311,6 +316,12 @@ model/checklist-analysis-response.ts
 model/checklist-section.ts
 model/code-generation-job-start.ts
 model/code-generation-request.ts
+model/comment-content.ts
+model/comment-thread-group.ts
+model/comment-thread-location-type.ts
+model/comment-thread.ts
+model/comment-type.ts
+model/comment.ts
 model/compatibility-verdict.ts
 model/competency-contribution.ts
 model/competency-exercise-link-response.ts
@@ -353,6 +364,7 @@ model/complaints-query.ts
 model/completion-status.ts
 model/consistency-check-response.ts
 model/consistency-issue-category.ts
+model/consistency-issue-comment-content.ts
 model/consistency-issue.ts
 model/conversation-member-search-filters.ts
 model/conversation-ref.ts
@@ -398,9 +410,12 @@ model/course-ref.ts
 model/course-score-row.ts
 model/course-score-summary.ts
 model/course-with-id.ts
+model/course-with-team-exercises.ts
 model/course.ts
 model/create-announcement.ts
 model/create-answer-post.ts
+model/create-comment-thread-group.ts
+model/create-comment-thread.ts
 model/create-exercise-variant-group.ts
 model/create-faq.ts
 model/create-or-update-tutorial-group-request.ts
@@ -590,6 +605,7 @@ model/feedback-analysis-response.ts
 model/feedback-channel-request.ts
 model/feedback-detail.ts
 model/feedback-severity.ts
+model/feedback-test-case.ts
 model/feedback-type.ts
 model/feedback.ts
 model/file-upload-assessment-input.ts
@@ -661,6 +677,7 @@ model/ingestion-coverage.ts
 model/ingestion-state.ts
 model/ingestion-type-count.ts
 model/initialization-state.ts
+model/inline-code-change.ts
 model/iris-chat-mode.ts
 model/iris-chat-session-count.ts
 model/iris-chat-session-response.ts
@@ -1105,6 +1122,7 @@ model/short-answer-submitted-answer-from-student.ts
 model/short-answer-submitted-text-from-live-client.ts
 model/short-answer-submitted-text-from-student.ts
 model/short-answer-submitted-text.ts
+model/sibling-submission.ts
 model/simple-lecture-course.ts
 model/simple-lecture.ts
 model/slide-exercise.ts
@@ -1133,6 +1151,7 @@ model/student-exam-with-grade.ts
 model/student-exam-with-id-and-exam-and-user.ts
 model/student-exam.ts
 model/student-export.ts
+model/student-identifier.ts
 model/student-participation-for-conduction.ts
 model/student-participation.ts
 model/student-presentation-assessment.ts
@@ -1144,11 +1163,15 @@ model/student-result.ts
 model/student.ts
 model/submission-content.ts
 model/submission-export-options.ts
+model/submission-feedback.ts
 model/submission-for-conduction.ts
 model/submission-for-export.ts
 model/submission-overview.ts
+model/submission-participation.ts
 model/submission-policy-for-conduction.ts
 model/submission-request.ts
+model/submission-response.ts
+model/submission-result.ts
 model/submission-type.ts
 model/submission-with-participation.ts
 model/submission.ts
@@ -1167,6 +1190,14 @@ model/system-notification-type.ts
 model/system-notification-update.ts
 model/system-notification.ts
 model/team-assignment-config.ts
+model/team-exercise.ts
+model/team-import-strategy-type.ts
+model/team-import.ts
+model/team-input.ts
+model/team-member.ts
+model/team-participation.ts
+model/team-response.ts
+model/team-search-user.ts
 model/team.ts
 model/termination-reason.ts
 model/test-case.ts
@@ -1237,6 +1268,8 @@ model/update-modeling-exercise.ts
 model/update-posting.ts
 model/update-quiz-exercise.ts
 model/update-text-exercise.ts
+model/update-thread-resolved-state.ts
+model/user-comment-content.ts
 model/user-course-notification-seen-request.ts
 model/user-course-notification-setting-preset.ts
 model/user-course-notification-status-type.ts
