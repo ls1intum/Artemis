@@ -138,7 +138,7 @@ public class QuizBatch extends DomainObject {
      *
      * @return true if batch has ended, false otherwise
      */
-    public Boolean isEnded() {
+    public boolean isEnded() {
         return isStarted() && !isWithinGracePeriod(getRemainingTime());
     }
 

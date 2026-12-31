@@ -424,7 +424,11 @@ public class FileResource {
         ExamUserFilesDTO examUser = api.findFilesByIdElseThrow(examUserId);
         authorizationCheckService.checkIsAtLeastRoleInCourseElseThrow(Role.TEACHING_ASSISTANT, examUser.courseId());
 
-        return buildFileResponse(new FileSystemLocation.ExamUserSignature(examUser.signingImagePath()).path(), 30);
+        String signingImagePath = examUser.signingImagePath();
+        if (signingImagePath == null) {
+            throw new EntityNotFoundException("ExamUserSignature", examUserId);
+        }
+        return buildFileResponse(new FileSystemLocation.ExamUserSignature(signingImagePath).path(), 30);
     }
 
     /**
@@ -444,7 +448,11 @@ public class FileResource {
         ExamUserFilesDTO examUser = api.findFilesByIdElseThrow(examUserId);
         authorizationCheckService.checkIsAtLeastRoleInCourseElseThrow(Role.TEACHING_ASSISTANT, examUser.courseId());
 
-        return buildFileResponse(new FileSystemLocation.ExamUserImage(examUserId, examUser.studentImagePath()).path(), 30);
+        String studentImagePath = examUser.studentImagePath();
+        if (studentImagePath == null) {
+            throw new EntityNotFoundException("ExamUserImage", examUserId);
+        }
+        return buildFileResponse(new FileSystemLocation.ExamUserImage(examUserId, studentImagePath).path(), 30);
     }
 
     /**

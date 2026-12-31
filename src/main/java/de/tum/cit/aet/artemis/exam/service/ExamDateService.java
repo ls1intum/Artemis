@@ -9,7 +9,6 @@ import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
 import org.jspecify.annotations.NonNull;
-import org.jspecify.annotations.Nullable;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
@@ -189,8 +188,8 @@ public class ExamDateService {
      * @param endDate   the end date of the exam
      * @return the latest end date or the exam end date if no student exams are found
      */
-    @Nullable
-    public ZonedDateTime getLatestIndividualExamEndDate(long examId, @Nullable ZonedDateTime startDate, @Nullable ZonedDateTime endDate) {
+    @NonNull
+    public ZonedDateTime getLatestIndividualExamEndDate(long examId, ZonedDateTime startDate, ZonedDateTime endDate) {
         return studentExamRepository.findMaxWorkingTimeByExamId(examId).map(timeInSeconds -> startDate.plusSeconds(timeInSeconds)).orElse(endDate);
     }
 
