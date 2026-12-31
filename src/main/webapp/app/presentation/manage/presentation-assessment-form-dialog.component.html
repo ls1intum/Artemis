@@ -213,8 +213,7 @@
 
     <div class="flex flex-col-reverse gap-2 sm:flex-row">
         @if (isEdit() && canDelete()) {
-            <button
-                tumAetUiButton
+            <tumaet-ui-button
                 data-testid="delete-presentation-button"
                 severity="danger"
                 type="button"
@@ -226,11 +225,12 @@
                 deleteConfirmationText="artemisApp.presentationAssessment.delete.typeNameToConfirm"
                 [dialogError]="dialogError()"
                 [disabled]="isSaving()"
+                [class.pointer-events-none]="isSaving()"
                 (delete)="requestDelete()"
             >
                 <fa-icon [icon]="faTrash" />
                 <span jhiTranslate="entity.action.delete"></span>
-            </button>
+            </tumaet-ui-button>
         }
         @if (!isEdit() && step() !== 'details') {
             <tumaet-ui-button severity="secondary" variant="text" type="button" data-testid="back-presentation-button" [disabled]="isSaving()" (clicked)="back()">

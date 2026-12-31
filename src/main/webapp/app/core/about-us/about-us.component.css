@@ -5,7 +5,7 @@
 .about {
     background: var(--module-bg);
     border: 1px solid var(--border-color);
-    border-radius: 1rem;
+    border-radius: var(--radius);
 }
 
 .about h1,
@@ -45,7 +45,7 @@
 .about__card {
     padding: 1rem 1.25rem;
     border: 1px solid var(--border-color);
-    border-radius: 0.75rem;
+    border-radius: var(--radius-lg);
 }
 
 .about__tile {
@@ -53,7 +53,7 @@
     align-items: center;
     gap: 0.75rem;
     padding: 0.75rem 1rem;
-    border-radius: 0.5rem;
+    border-radius: var(--radius-lg);
     background: var(--body-bg);
     color: var(--body-color);
     text-decoration: none;

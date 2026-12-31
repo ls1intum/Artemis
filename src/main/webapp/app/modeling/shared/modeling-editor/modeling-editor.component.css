@@ -1,11 +1,9 @@
 .modeling-editor {
-    --modeling-editor-corner-radius: 0.25rem;
-
     position: relative;
     display: flex;
     height: 100%;
     flex-flow: column nowrap;
-    border-radius: var(--modeling-editor-corner-radius);
+    border-radius: var(--radius);
     background-color: var(--module-bg);
 }
 
@@ -21,7 +19,7 @@
     width: 100%;
     overflow: clip;
     border: 1px solid var(--apollon-border);
-    border-radius: var(--modeling-editor-corner-radius);
+    border-radius: var(--radius);
     background: var(--apollon-background);
     box-shadow: 0 1px 2px color-mix(in srgb, var(--apollon-foreground) 8%, transparent);
 }
@@ -64,7 +62,7 @@
 .modeling-editor__frame--fullscreen .modeling-editor__canvas-shell {
     overflow: clip;
     border: 1px solid var(--apollon-border);
-    border-radius: var(--modeling-editor-corner-radius);
+    border-radius: var(--radius);
 }
 
 .modeling-editor__canvas-shell {
@@ -109,7 +107,6 @@
     --modeling-editor-bottom-center-shift-x: 0px;
     --modeling-editor-explanation-panel-padding: 0px;
     --modeling-editor-explanation-panel-overflow: hidden;
-    --modeling-editor-explanation-editor-radius: inherit;
 
     box-sizing: border-box;
     width: 100%;
@@ -190,7 +187,7 @@
 }
 
 .scroll-container::-webkit-scrollbar-thumb {
-    border-radius: var(--apollon-radius-md);
+    border-radius: var(--radius);
     background-color: color-mix(in srgb, var(--body-color) 20%, transparent);
 }
 

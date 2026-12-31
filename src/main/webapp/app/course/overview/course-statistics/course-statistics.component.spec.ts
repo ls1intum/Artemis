@@ -54,6 +54,7 @@ describe('CourseStatisticsComponent', () => {
         communication: false,
         training: false,
         smartQuizzes: false,
+        presentations: false,
     };
 
     const testCategories = new Set(['test1', 'test2']);

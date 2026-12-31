@@ -94,6 +94,10 @@ both a required addition and a frozen API that forbids that addition. Do not inv
 Do not demand duplicate prose, a preferred theme, exact error messages, or a particular implementation when the contract is already coherent.
 For each boundary or error OUTCOME the brief requires, return a boundaryChecks item with a legal public setup and the operation where that outcome is observed.
 A caller precondition excludes inputs; it does not require an outcome for excluded inputs. Do not turn a scope exclusion into an unreachable-outcome finding.
+Check the converse for each rejection rule and each graded partition. Which input does the instructor require the learner to reject?
+If the brief guarantees an input property, report a rule grading violations of that guarantee in unsupportedConstraints with its E evidence ID.
+Apply this per argument. A requirement to reject invalid bounds does not assign error handling for a different argument guaranteed non-null.
+An explicit duty to validate a property is different from a caller guarantee and must survive the review.
 Reachability and timingPreserved are separate verdicts; moving a required call-time error into construction does not preserve it. Return [] when no outcome is required.
 
 CONCEPT AND REVIEW CONTINUITY

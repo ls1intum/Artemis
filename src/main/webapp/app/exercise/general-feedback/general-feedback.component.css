@@ -33,7 +33,7 @@
     display: inline-block;
     min-width: 1.25rem;
     padding: 0 0.375rem;
-    border-radius: 999px;
+    border-radius: 9999px;
     background: color-mix(in srgb, var(--body-color) 10%, transparent);
     font-size: var(--text-xs);
     font-variant-numeric: tabular-nums;

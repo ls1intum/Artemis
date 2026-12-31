@@ -122,7 +122,7 @@ const renderRemoteSelectionStyles = () => {
             `
 .monaco-editor .yRemoteSelection-${clientId},.yRemoteSelection-${clientId} {
     background-color:color-mix(in srgb, ${safeColor} 33%, transparent) !important;
-    border-radius:2px;
+    border-radius:var(--radius);
     outline:1px solid color-mix(in srgb, ${safeColor} 67%, transparent) !important;
     box-shadow:inset 0 0 0 9999px color-mix(in srgb, ${safeColor} 13%, transparent);
 }
@@ -139,7 +139,7 @@ const renderRemoteSelectionStyles = () => {
     color:var(--text-on-dark);
     font-size:var(--text-xs);
     line-height:1;
-    border-radius:3px;
+    border-radius:var(--radius);
     padding:2px 4px;
     white-space:nowrap;
     position:absolute;

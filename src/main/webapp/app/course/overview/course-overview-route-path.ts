@@ -23,4 +23,5 @@ export enum CourseOverviewRoutePath {
     TRAINING_QUIZ = 'training/quiz',
     SMART_QUIZZES = 'smart-quizzes',
     CALENDAR = 'calendar',
+    PRESENTATIONS = 'presentations',
 }

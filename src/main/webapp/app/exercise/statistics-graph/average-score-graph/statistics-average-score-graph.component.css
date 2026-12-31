@@ -1,7 +1,7 @@
 .color-legend {
     width: 15px;
     height: 15px;
-    border-radius: 3px;
+    border-radius: var(--radius);
     border: 1px solid;
     margin-right: 5px;
 }
@@ -16,7 +16,7 @@
 .legend-container {
     background: var(--raised-bg);
     padding: 5px;
-    border-radius: 5px;
+    border-radius: var(--radius);
     max-width: 300px;
 }
 

@@ -5,7 +5,7 @@
 .event-wrapper {
     display: block;
     border: 1px solid;
-    border-radius: 3px;
+    border-radius: var(--radius);
     padding: 3px 10px 10px;
     margin-bottom: 10px;
     box-shadow: var(--tumaet-ui-shadow-lg);

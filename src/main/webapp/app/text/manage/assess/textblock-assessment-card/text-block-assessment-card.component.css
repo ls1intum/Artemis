@@ -9,7 +9,7 @@ span.clickable {
 span:hover.clickable {
     background: var(--raised-bg);
     padding: 2px 4px;
-    border-radius: 4px;
+    border-radius: var(--radius);
 }
 
 span.highlighted {
@@ -19,7 +19,7 @@ span.highlighted {
 
 span.text-with-feedback {
     padding: 2px 4px;
-    border-radius: 4px;
+    border-radius: var(--radius);
 }
 
 span.text-with-feedback.active {

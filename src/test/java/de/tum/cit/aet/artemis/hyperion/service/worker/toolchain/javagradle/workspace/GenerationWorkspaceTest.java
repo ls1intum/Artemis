@@ -16,7 +16,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
-import de.tum.cit.aet.artemis.aiworker.dto.SandboxExecResultDTO;
 import de.tum.cit.aet.artemis.hyperion.protocol.ExerciseBrief.Mode;
 import de.tum.cit.aet.artemis.hyperion.protocol.GenerationBuildTool;
 import de.tum.cit.aet.artemis.hyperion.protocol.WorkspaceFile;
@@ -137,13 +136,17 @@ class GenerationWorkspaceTest {
         assertThat(sandbox.contents.textFiles().containsKey("reference/problem-statement.md")).isEqualTo(mode == Mode.GENERATE);
     }
 
-    @ParameterizedTest
-    @ValueSource(booleans = { false, true })
-    void repositoryDirectoryFailureStopsMaterialization(boolean timedOut) {
-        var failed = FakeInteractiveSandbox.returning(new SandboxExecResultDTO(timedOut ? 0 : 1, "", "mkdir failed", timedOut));
+    @Test
+    void replacementFailureStopsMaterialization() {
+        var failed = new FakeInteractiveSandbox() {
 
+            @Override
+            public void replaceWorkspace(String id, InputStream tar) {
+                throw new IllegalStateException("Cannot replace workspace");
+            }
+        };
         assertThatThrownBy(() -> service.seedWorkspace(failed, "session", exercise, Mode.GENERATE, new WorkspaceSnapshot(List.of()), false))
-                .isInstanceOf(IllegalStateException.class).hasMessageContaining("Could not create sandbox repository directories");
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("Cannot replace workspace");
         assertThat(failed.copiedPaths()).isEmpty();
     }
 

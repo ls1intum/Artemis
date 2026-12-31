@@ -7,8 +7,8 @@ export type QuizStatisticBarState = 'neutral' | 'correct' | 'incorrect' | 'inval
 @Component({
     selector: 'jhi-quiz-statistic-bar',
     template: `
-        <div class="bg-border h-3 min-w-32 grow rounded-sm" aria-hidden="true">
-            <div class="h-3 rounded-sm" [style.width.%]="percentage()" [style.background]="color()"></div>
+        <div class="bg-border h-3 min-w-32 grow rounded" aria-hidden="true">
+            <div class="h-3 rounded" [style.width.%]="percentage()" [style.background]="color()"></div>
         </div>
         <span class="min-w-24 whitespace-nowrap text-right text-sm tabular-nums">{{ share() }}</span>
     `,

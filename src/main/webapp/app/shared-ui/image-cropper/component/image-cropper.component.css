@@ -177,7 +177,7 @@
 }
 
 :host .ngx-ic-cropper.ngx-ic-round::after {
-    border-radius: 100%;
+    border-radius: 50%;
     box-shadow: 0 0 0 100vw var(--cropper-outline-color, color-mix(in srgb, var(--paper-bg) 30%, transparent));
 }
 
@@ -188,7 +188,7 @@
 }
 
 :host .ngx-ic-cropper.ngx-ic-round .ngx-ic-move {
-    border-radius: 100%;
+    border-radius: 50%;
 }
 
 :host.disabled .ngx-ic-cropper .ngx-ic-resize,
