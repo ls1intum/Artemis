@@ -60,8 +60,10 @@ import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.domain.SubmissionType;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
 import de.tum.cit.aet.artemis.exercise.dto.ExerciseCategoryDTO;
+import de.tum.cit.aet.artemis.exercise.dto.ExerciseOverviewDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ExerciseTeamAssignmentDTO;
 import de.tum.cit.aet.artemis.exercise.repository.ExerciseRepository;
+import de.tum.cit.aet.artemis.exercise.repository.ExerciseScoringRepository;
 import de.tum.cit.aet.artemis.exercise.repository.StudentParticipationRepository;
 import de.tum.cit.aet.artemis.exercise.repository.SubmissionRepository;
 import de.tum.cit.aet.artemis.exercise.repository.TeamRepository;
@@ -95,6 +97,8 @@ public class ExerciseService {
     private final AuditEventRepository auditEventRepository;
 
     private final ExerciseRepository exerciseRepository;
+
+    private final ExerciseScoringRepository exerciseScoringRepository;
 
     private final SubmissionRepository submissionRepository;
 
@@ -139,8 +143,9 @@ public class ExerciseService {
             FeedbackRepository feedbackRepository, RatingService ratingService, ExampleParticipationRepository exampleParticipationRepository,
             Optional<ExamLiveEventsApi> examLiveEventsApi, GroupNotificationScheduleService groupNotificationScheduleService, Optional<CompetencyRelationApi> competencyRelationApi,
             ParticipationFilterService participationFilterService, TestCasePointsService testCasePointsService,
-            ProgrammingFeedbackSynthesizerService programmingFeedbackSynthesizerService) {
+            ProgrammingFeedbackSynthesizerService programmingFeedbackSynthesizerService, ExerciseScoringRepository exerciseScoringRepository) {
         this.exerciseRepository = exerciseRepository;
+        this.exerciseScoringRepository = exerciseScoringRepository;
         this.resultRepository = resultRepository;
         this.authCheckService = authCheckService;
         this.auditEventRepository = auditEventRepository;
@@ -292,10 +297,13 @@ public class ExerciseService {
         if (exercises.isEmpty()) {
             return;
         }
+        enrichLectureExercises(exercises, user, !authCheckService.isAtLeastTeachingAssistantForExercise(exercises.values().iterator().next(), user));
+    }
+
+    private void enrichLectureExercises(Map<Long, Exercise> exercises, User user, boolean student) {
         var categories = exerciseRepository.findCategoriesForCourseOverview(exercises.keySet()).stream()
                 .collect(Collectors.groupingBy(ExerciseCategoryDTO::exerciseId, Collectors.mapping(ExerciseCategoryDTO::category, Collectors.toSet())));
         var participations = DashboardExerciseMapper.groupByExercise(studentParticipationRepository.findDashboardRows(user.getId(), exercises), exercises);
-        boolean student = !authCheckService.isAtLeastTeachingAssistantForExercise(exercises.values().iterator().next(), user);
         for (var exercise : exercises.values()) {
             exercise.setCategories(categories.getOrDefault(exercise.getId(), Set.of()));
             filterExerciseForCourseDashboard(exercise, participations.get(exercise.getId()), student);
@@ -303,6 +311,21 @@ public class ExerciseService {
                 exercise.filterSensitiveInformation();
             }
         }
+    }
+
+    /**
+     * Loads the exercise of a lecture unit as the lecture page shows it. The caller has to check that the user may see it.
+     *
+     * @param exerciseId            the id of the exercise
+     * @param allowFeedbackRequests whether the course allows students to request automatic feedback
+     * @param user                  the lecture viewer
+     * @return the exercise with the participations of the user
+     */
+    public ExerciseOverviewDTO findExerciseOfLectureUnit(long exerciseId, boolean allowFeedbackRequests, User user) {
+        var row = exerciseScoringRepository.findLectureExercise(exerciseId).orElseThrow(() -> new EntityNotFoundException("Exercise", exerciseId));
+        var exercise = DashboardExerciseMapper.toDashboardExercise(row);
+        enrichLectureExercises(Map.of(exerciseId, exercise), user, !authCheckService.isAtLeastTeachingAssistantInCourse(row.courseId(), user));
+        return ExerciseOverviewDTO.of(exercise, allowFeedbackRequests, findAssignedTeamIds(List.of(exercise), user.getId()).get(exerciseId));
     }
 
     /**
