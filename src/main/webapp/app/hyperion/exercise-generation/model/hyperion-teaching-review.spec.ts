@@ -159,6 +159,14 @@ describe('teachingReview', () => {
         expect(given.goals[0].tasks[0].work).toBeUndefined();
     });
 
+    it('does not claim that a stub leaves work when the saved starter already contains the solution', () => {
+        const solution = snapshot.files[1];
+        const files: ExerciseGenerationRetainedArtifacts['files'] = [solution, { ...solution, repo: 'template' }];
+        const task = teachingReview(context, { ...snapshot, files }).goals[0].tasks[0];
+        expect(task.work).toBeUndefined();
+        expect(task.tests).toEqual(['pushFull', 'reuse']);
+    });
+
     it('handles inline goals, checking the exact topic even if it is only one word', () => {
         const goals = teachingReview({ ...context, brief: 'Learning objectives: overflow; recursion' }, snapshot).goals;
         expect(goals[0].tasks[0].title).toBe('Implement a bounded stack');
