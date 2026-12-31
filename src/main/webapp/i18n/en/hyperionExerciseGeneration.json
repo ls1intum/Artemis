@@ -305,6 +305,20 @@
                     "harnessUnavailable": "Artemis could not read the test harness. Check repository read access and try again. This error does not require a harness migration.",
                     "preparationOnly": "AI authoring is available only during preparation, before student exams or test runs are assigned."
                 },
+                "interview": {
+                    "ask": "Clarify with AI",
+                    "optional": "Optional · Up to three questions with suggested answers",
+                    "title": "Clarify your brief",
+                    "hint": "Keep or edit each suggested answer. Your brief will include each question and answer unless you skip it.",
+                    "loading": "AI is checking your brief for open questions…",
+                    "skip": "Skip",
+                    "include": "Include",
+                    "apply": "Add answers to brief",
+                    "keep": "Keep original brief",
+                    "empty": "AI found no open questions. You can still edit your brief.",
+                    "failed": "AI could not suggest questions. You can continue with your original brief.",
+                    "tooLong": "These answers would make the brief too long. Shorten an answer or skip a question."
+                },
                 "briefSources": {
                     "source": "Choose a starting point for your brief",
                     "use": "Insert into brief",

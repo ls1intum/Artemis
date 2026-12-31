@@ -10,6 +10,7 @@ import { TumAetUiDialogComponent } from '@tumaet/ui-angular/dialog';
 import { TumAetUiInputDirective } from '@tumaet/ui-angular/input';
 import { TumAetUiMessageComponent } from '@tumaet/ui-angular/message';
 
+import { HyperionBriefInterviewComponent } from './hyperion-brief-interview.component';
 import { HyperionBriefSourcesComponent } from './hyperion-brief-sources.component';
 import { AssessmentType } from 'app/assessment/shared/entities/assessment-type.model';
 import { Course } from 'app/course/shared/entities/course.model';
@@ -35,6 +36,7 @@ const MAX_BRIEF_LENGTH = 8000;
     imports: [
         ArtemisTranslatePipe,
         TranslateDirective,
+        HyperionBriefInterviewComponent,
         HyperionBriefSourcesComponent,
         DecimalPipe,
         FormsModule,
@@ -60,6 +62,11 @@ export class HyperionBriefDialogComponent {
 
     readonly brief = linkedSignal({ source: this.courseId, computation: () => '' });
     readonly briefTouched = signal(false);
+    protected readonly interview = linkedSignal({
+        source: () => [this.courseId(), this.visible(), this.brief()],
+        computation: (): 'active' | 'empty' | 'failed' | undefined => undefined,
+    });
+    protected readonly interviewing = computed(() => this.interview() === 'active');
     readonly provisioning = signal(false);
     readonly setupFailed = signal(false);
     readonly deleting = signal(false);
@@ -74,8 +81,9 @@ export class HyperionBriefDialogComponent {
     protected readonly maximumBriefLength = MAX_BRIEF_LENGTH;
     protected readonly typicalBandParams = { min: 10, max: 25 };
     protected readonly briefLength = computed(() => this.brief().trim().length);
-    protected readonly briefInvalid = computed(() => this.briefLength() < MIN_BRIEF_LENGTH || this.briefLength() > MAX_BRIEF_LENGTH);
-    protected readonly showBriefError = computed(() => this.briefTouched() && this.briefInvalid());
+    protected readonly lengthInvalid = computed(() => this.briefLength() < MIN_BRIEF_LENGTH || this.briefLength() > MAX_BRIEF_LENGTH);
+    protected readonly briefInvalid = computed(() => this.interviewing() || this.lengthInvalid());
+    protected readonly showBriefError = computed(() => !this.interviewing() && this.briefTouched() && this.lengthInvalid());
     protected readonly startFailed = computed(() => this.startError() !== undefined);
     protected readonly capacityUnavailable = computed(() => this.errorKeyOf(this.startError()) === 'generationCapacityUnavailable');
     readonly busy = computed(() => this.provisioning() || this.deleting());

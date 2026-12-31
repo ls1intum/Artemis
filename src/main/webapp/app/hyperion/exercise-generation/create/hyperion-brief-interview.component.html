@@ -1,0 +1,51 @@
+<section aria-labelledby="hyperion-interview-heading" class="flex flex-col gap-3">
+    <h3 id="hyperion-interview-heading" class="m-0" jhiTranslate="artemisApp.hyperion.generation.interview.title"></h3>
+    @if (questions().length) {
+        <p id="hyperion-interview-hint" class="m-0 text-muted-color" jhiTranslate="artemisApp.hyperion.generation.interview.hint"></p>
+        @for (item of questions(); track $index; let i = $index) {
+            <div class="min-w-0">
+                <div class="flex items-center justify-between gap-2">
+                    <label class="font-semibold wrap-anywhere" [id]="'hyperion-question-' + i" [for]="'hyperion-answer-' + i">{{ item.question }}</label>
+                    <button
+                        tumAetUiButton
+                        type="button"
+                        variant="text"
+                        severity="secondary"
+                        [attr.aria-describedby]="'hyperion-question-' + i"
+                        [attr.data-testid]="'hyperion-skip-' + i"
+                        (click)="item.skipped.set(!item.skipped())"
+                    >
+                        {{ (item.skipped() ? 'artemisApp.hyperion.generation.interview.include' : 'artemisApp.hyperion.generation.interview.skip') | artemisTranslate }}
+                    </button>
+                </div>
+                <textarea
+                    #answerInput
+                    tumAetUiTextarea
+                    rows="2"
+                    class="w-full resize-y"
+                    [tumAetUiInputId]="'hyperion-answer-' + i"
+                    [attr.data-testid]="'hyperion-answer-' + i"
+                    [disabled]="item.skipped()"
+                    [ngModel]="item.answer()"
+                    (ngModelChange)="item.answer.set($event)"
+                    tumAetUiInputDescribedBy="hyperion-interview-hint"
+                ></textarea>
+            </div>
+        }
+        @if (tooLong()) {
+            <p class="m-0 text-state-danger" role="alert" data-testid="hyperion-answers-too-long" jhiTranslate="artemisApp.hyperion.generation.interview.tooLong"></p>
+        }
+    } @else {
+        <p class="m-0 text-muted-color" role="status" data-testid="hyperion-questions-loading" jhiTranslate="artemisApp.hyperion.generation.interview.loading"></p>
+    }
+    <div class="flex flex-wrap justify-end gap-2">
+        <button tumAetUiButton type="button" severity="secondary" variant="outlined" data-testid="hyperion-keep-brief" (click)="dismissed.emit(undefined)">
+            <span jhiTranslate="artemisApp.hyperion.generation.interview.keep"></span>
+        </button>
+        @if (questions().length) {
+            <button tumAetUiButton type="button" severity="primary" data-testid="hyperion-apply-answers" [disabled]="!addition() || tooLong()" (click)="apply()">
+                <span jhiTranslate="artemisApp.hyperion.generation.interview.apply"></span>
+            </button>
+        }
+    </div>
+</section>

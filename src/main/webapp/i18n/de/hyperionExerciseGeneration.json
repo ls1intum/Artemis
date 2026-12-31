@@ -305,6 +305,20 @@
                     "harnessUnavailable": "Artemis konnte das Testgerüst nicht lesen. Prüfe den Lesezugriff auf das Repository und versuche es erneut. Dieser Fehler erfordert keine Migration des Testgerüsts.",
                     "preparationOnly": "KI-Aufgabenerstellung ist nur während der Vorbereitung verfügbar, bevor Prüfungen oder Testläufe zugewiesen werden."
                 },
+                "interview": {
+                    "ask": "Mit KI präzisieren",
+                    "optional": "Optional · Bis zu drei Fragen mit Antwortvorschlägen",
+                    "title": "Beschreibung präzisieren",
+                    "hint": "Übernimm oder ändere die Vorschläge. Artemis ergänzt deine Beschreibung um die Fragen und Antworten, die du nicht überspringst.",
+                    "loading": "Die KI prüft deine Beschreibung auf offene Fragen…",
+                    "skip": "Überspringen",
+                    "include": "Einbeziehen",
+                    "apply": "Antworten hinzufügen",
+                    "keep": "Original beibehalten",
+                    "empty": "Die KI hat keine offenen Fragen gefunden. Du kannst deine Beschreibung weiter bearbeiten.",
+                    "failed": "Die KI konnte keine Fragen vorschlagen. Du kannst mit deiner Beschreibung fortfahren.",
+                    "tooLong": "Mit diesen Antworten wäre die Beschreibung zu lang. Kürze eine Antwort oder überspringe eine Frage."
+                },
                 "briefSources": {
                     "source": "Ausgangspunkt für deine Beschreibung wählen",
                     "use": "In Beschreibung einfügen",

@@ -521,6 +521,8 @@ model/example-submission.ts
 model/example-text-submission.ts
 model/exercise-assessed-course-notification.ts
 model/exercise-assessed-payload.ts
+model/exercise-brief-question.ts
+model/exercise-brief-request.ts
 model/exercise-competency-mapping.ts
 model/exercise-complaints-for-tutor-query.ts
 model/exercise-complaints-query.ts
