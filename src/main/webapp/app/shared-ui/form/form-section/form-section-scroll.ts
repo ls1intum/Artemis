@@ -1,5 +1,5 @@
-/** The distance below the top of the scroll area, in pixels, within which a heading counts as reached. It covers the padding of a section. */
-const PASSED_HEADING_OFFSET_PX = 48;
+/** Scrolls smoothly, except for users who asked their system for less motion. A script has to check this itself, the CSS of the page has no say in it. */
+const getScrollBehavior = (): ScrollBehavior => (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth');
 
 /** Scrolls the page so that an element is at the top of its scroll area. */
 function scrollElementToTop(element: HTMLElement): void {
@@ -8,12 +8,12 @@ function scrollElementToTop(element: HTMLElement): void {
     const scrollContainer = element.closest<HTMLElement>('.page-scroll-layout__content') ?? document.getElementById('course-body-container');
     if (!scrollContainer) {
         // Fallback for future layout changes where the main scroll container might not exist.
-        element.scrollIntoView({ behavior: 'smooth', block: 'start', inline: 'nearest' });
+        element.scrollIntoView({ behavior: getScrollBehavior(), block: 'start', inline: 'nearest' });
         return;
     }
     // Convert viewport coordinates into coordinates of the scrollable content to compute an exact scrollTop.
     const topInContent = element.getBoundingClientRect().top - scrollContainer.getBoundingClientRect().top + scrollContainer.scrollTop;
-    scrollContainer.scrollTo({ top: Math.max(0, topInContent), behavior: 'smooth' });
+    scrollContainer.scrollTo({ top: Math.max(0, topInContent), behavior: getScrollBehavior() });
 }
 
 /**
@@ -86,24 +86,37 @@ function focusInTheMiddle(field: HTMLElement, focus: (field: HTMLElement) => voi
     focus(field);
     const scrollContainer = field.closest<HTMLElement>('.page-scroll-layout__content');
     if (!scrollContainer) {
-        field.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'nearest' });
+        field.scrollIntoView({ behavior: getScrollBehavior(), block: 'center', inline: 'nearest' });
         return;
     }
     const container = scrollContainer.getBoundingClientRect();
     const { top, height } = field.getBoundingClientRect();
     const topInContent = top - container.top + scrollContainer.scrollTop;
-    scrollContainer.scrollTo({ top: Math.max(0, topInContent - (container.height - height) / 2), behavior: 'smooth' });
+    scrollContainer.scrollTo({ top: Math.max(0, topInContent - (container.height - height) / 2), behavior: getScrollBehavior() });
 }
 
+/** The part of a form that is visible. Each end is the index of a section plus how much of this section lies above it. */
+export type VisibleRange = { start: number; end: number };
+
 /**
- * Finds the section that is being read: the last one whose heading reached the top of the scroll area.
- * @param headings the headings in the order of the page, with their position in the window
- * @param contentTop the position of the scroll area in the window
- * @param atEnd whether the page is scrolled to its end, where the last sections may be too short to reach the top
+ * Finds out which part of a form is visible. A section ends where the next one starts, the last one with the page.
+ * @param sectionTops the positions of the sections in the scrolled content, in the order of the page
+ * @param content the scroll area
  */
-export function findActiveSection(headings: readonly { title: string; top: number }[], contentTop: number, atEnd: boolean): string | undefined {
-    if (atEnd) {
-        return headings.at(-1)?.title;
-    }
-    return (headings.findLast((heading) => heading.top <= contentTop + PASSED_HEADING_OFFSET_PX) ?? headings[0])?.title;
+export function getVisibleRange(
+    sectionTops: readonly number[],
+    { scrollTop, clientHeight, scrollHeight }: Pick<Element, 'scrollTop' | 'clientHeight' | 'scrollHeight'>,
+): VisibleRange {
+    const positionAt = (offset: number) => {
+        // What is above the first section belongs to it.
+        const index = Math.max(
+            0,
+            sectionTops.findLastIndex((top) => top <= offset),
+        );
+        const start = index ? sectionTops[index] : 0;
+        const end = sectionTops[index + 1] ?? scrollHeight;
+        // Safari scrolls a little beyond both ends of the page.
+        return end > start ? index + Math.min(1, Math.max(0, offset - start) / (end - start)) : index;
+    };
+    return { start: positionAt(scrollTop), end: positionAt(scrollTop + clientHeight) };
 }
