@@ -14,7 +14,7 @@ jhi-tutor-participation-graph li {
     height: 2rem;
     text-align: center;
     line-height: 2rem;
-    border-radius: 1rem;
+    border-radius: 50%;
     background: var(--tumaet-ui-state-success);
     margin: 0 1rem;
     display: inline-flex;

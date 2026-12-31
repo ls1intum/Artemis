@@ -75,6 +75,31 @@ public final class ContractWitnessProbe {
         return source.append("}\n").toString();
     }
 
+    /**
+     * @param tests    graded test sources
+     * @param proposed newly authored optional tests, excluding retained evidence
+     * @return proposals that do not repeat an existing simple integer assertion
+     */
+    public static List<ContractWitness> novelProposals(Map<String, String> tests, List<ContractWitness> proposed) {
+        if (proposed.isEmpty()) {
+            return proposed;
+        }
+        Set<String> seen = new LinkedHashSet<>();
+        tests.forEach((path, source) -> {
+            if (JavaSourceInspector.isJavaSource(path)) {
+                seen.addAll(JavaSourceInspector.integerAssertions(source, true));
+            }
+        });
+        List<ContractWitness> novel = new ArrayList<>();
+        for (ContractWitness witness : proposed) {
+            List<String> assertions = JavaSourceInspector.integerAssertions(buildProbeSource("", List.of(witness)), false);
+            if (witness.exampleQuote() != null || assertions.size() != 1 || seen.add(assertions.getFirst())) {
+                novel.add(witness);
+            }
+        }
+        return List.copyOf(novel);
+    }
+
     private static ProbeFragment splitFragment(String code) {
         String masked = JavaSourceInspector.maskCommentsAndLiterals(code);
         Matcher method = METHOD_DECLARATION.matcher(masked);
@@ -106,6 +131,15 @@ public final class ContractWitnessProbe {
     }
 
     /** Builds the temporary source and policy overlay without changing the candidate's resource permissions. */
+    // The warm runner compiles each numbered sibling in isolation and exposes just one test class to Ares at a time.
+    static Map<String, String> workspaceOverlay(Map<String, String> testsFiles, String probePath, List<String> sources) {
+        var overlay = new LinkedHashMap<>(workspaceOverlay(testsFiles, probePath, sources.getFirst()));
+        for (int i = 1; i < sources.size(); i++) {
+            overlay.put("tests/" + probePath + "." + i, sources.get(i));
+        }
+        return overlay;
+    }
+
     static Map<String, String> workspaceOverlay(Map<String, String> testsFiles, String probePath, String probeSource) {
         Map<String, String> augmentedTests = new LinkedHashMap<>(testsFiles);
         if (augmentedTests.putIfAbsent(probePath, probeSource) != null) {
@@ -197,7 +231,7 @@ public final class ContractWitnessProbe {
             throw new IllegalArgumentException("The witness has no matching method declaration.");
         }
         String code = witness.code().substring(0, start) + name + witness.code().substring(end);
-        return new ContractWitness(witness.ruleId(), name, code, witness.wrongBehavior());
+        return new ContractWitness(witness.ruleId(), name, code, witness.wrongBehavior(), witness.exampleQuote());
     }
 
     /** Report forms differ per framework ({@code testFoo}, {@code testFoo()}, {@code ClassName.testFoo}), so matching on the bare name keeps attribution stable. */

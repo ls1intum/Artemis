@@ -17,7 +17,7 @@ import { inject, Service } from '@angular/core';
 import { Observable } from 'rxjs';
 import { QuizExerciseDetails } from '../model/quiz-exercise-details';
 import { QuizExerciseCreate } from '../model/quiz-exercise-create';
-import { UpdateQuizExercise } from '../model/update-quiz-exercise';
+import { QuizExerciseEdit } from '../model/quiz-exercise-edit';
 import { appendQueryParam } from './query-params';
 import { appendFiles, appendJson } from './multipart';
 
@@ -67,7 +67,7 @@ export class QuizExerciseCreationUpdateApi {
      * @param files
      * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
      */
-    updateQuizExercise(exerciseId: number, exercise: UpdateQuizExercise, notificationText?: string, files?: Array<File>, options?: import('./request-options').RequestOptions): Observable<QuizExerciseDetails> {
+    updateQuizExercise(exerciseId: number, exercise: QuizExerciseEdit, notificationText?: string, files?: Array<File>, options?: import('./request-options').RequestOptions): Observable<QuizExerciseDetails> {
         const queryParams = new URLSearchParams();
         appendQueryParam(queryParams, 'notificationText', notificationText);
         const queryString = queryParams.toString();

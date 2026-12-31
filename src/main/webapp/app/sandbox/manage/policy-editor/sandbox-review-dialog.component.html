@@ -16,7 +16,7 @@
         } @else {
             @for (diff of diffs(); track diff.path; let first = $first) {
                 <details
-                    class="overflow-hidden rounded-md border border-(--tumaet-ui-border-color) [&[open]>summary>fa-icon]:rotate-90"
+                    class="overflow-hidden rounded-lg border border-(--tumaet-ui-border-color) [&[open]>summary>fa-icon]:rotate-90"
                     [open]="first"
                     (toggle)="onToggle(diff.path, $event)"
                     data-testid="sandbox-review-file"
@@ -35,7 +35,7 @@
             }
             @if (assignments().length) {
                 <details
-                    class="overflow-hidden rounded-md border border-(--tumaet-ui-border-color) [&[open]>summary>fa-icon]:rotate-90"
+                    class="overflow-hidden rounded-lg border border-(--tumaet-ui-border-color) [&[open]>summary>fa-icon]:rotate-90"
                     open
                     data-testid="sandbox-review-assignments"
                 >

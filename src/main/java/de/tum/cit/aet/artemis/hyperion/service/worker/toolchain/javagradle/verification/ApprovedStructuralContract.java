@@ -436,9 +436,27 @@ final class ApprovedStructuralContract {
         return canonicalTypeName(shape.toString(), exerciseTypes, owner.getPackageName()).replace(", ", ",");
     }
 
+    /** Nested types share the outermost type's source file, even when the two have different template ownership. */
+    Map<String, String> nestedTypeFiles() {
+        Map<String, String> files = new LinkedHashMap<>();
+        for (JavaClass type : types.values()) {
+            JavaClass outer = type;
+            while (outer.getDeclaringClass() != null) {
+                outer = outer.getDeclaringClass();
+            }
+            if (outer != type) {
+                files.put(type.getSimpleName(), outer.getSimpleName());
+            }
+        }
+        return files;
+    }
+
     private static Set<String> canonicalSurface(JavaClass type, Set<String> exerciseTypes, boolean template) {
         String exercisePackage = type.getPackageName();
         Set<String> surface = new LinkedHashSet<>();
+        if (type.getDeclaringClass() != null) {
+            surface.add("enclosing:" + type.getDeclaringClass().getSimpleName());
+        }
         surface.add("type:" + typeKind(type) + ":modifiers=" + type.getModifiers().stream().sorted().toList() + ":parameters="
                 + type.getTypeParameters().stream().map(parameter -> canonicalTypeName(parameter.getGenericValue(), exerciseTypes, exercisePackage)).toList() + ":extends="
                 + superclass(type, exerciseTypes) + ":implements="

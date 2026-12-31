@@ -374,8 +374,8 @@ or `@NotBlank` when whitespace alone is invalid.
 ### Enable validation in controllers
 
 Put `@Valid` on the handler parameter, including a JSON part in a multipart request.
-`QuizExerciseEvaluationResource.reEvaluateQuizExercise` uses
-`@RequestPart("exercise") @Valid QuizExerciseReEvaluateDTO quizExercise`.
+`QuizExerciseCreationUpdateResource.updateQuizExercise` uses
+`@RequestPart("exercise") @Valid QuizExerciseEditDTO quizExerciseDTO`.
 For an ordinary JSON body, use `@RequestBody @Valid`.
 
 ### Validate nested records {/* #nested-validation-cascading */}

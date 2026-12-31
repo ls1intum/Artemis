@@ -8,6 +8,7 @@ import java.time.Duration;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
@@ -42,10 +43,10 @@ public class GenerationWorkspace {
 
     private static final String PROBLEM_STATEMENT_FILE = "problem-statement.md";
 
-    /** Re-seeded across session resets like the problem statement, so it survives the container restart each verification build performs. */
+    /** Restored alongside the problem statement whenever verification replaces the workspace. */
     private static final String SPEC_DOCUMENT_FILE = "SPEC.md";
 
-    /** Re-seeded across session resets like the specification, or a repair attempt silently loses the grading weights and hidden tests. */
+    /** Restored with the specification so a repair retains the grading weights and hidden tests. */
     private static final String TEST_PLAN_FILE = "test-plan.json";
 
     private static final RepositoryRole[] SEEDED_REPOSITORIES = { RepositoryRole.TEMPLATE, RepositoryRole.SOLUTION, RepositoryRole.TESTS };
@@ -390,9 +391,8 @@ public class GenerationWorkspace {
     }
 
     /**
-     * Overwrites repository text files with the canonical bytes that verification and persistence must share, and re-seeds the workspace-root files alongside them. Callers use
-     * this to restore a candidate into a just-reset session, and {@code /workspace} is a bounded tmpfs that the container restart empties completely, so a restore touching only
-     * the three repositories would silently drop everything living at the workspace root.
+     * Replaces the complete workspace with the canonical candidate. Removing deleted sources and probe overlays first lets Gradle retain its daemon and caches
+     * outside the workspace while every build still receives exactly the files that would be saved.
      *
      * @param sandbox               the sandbox session
      * @param sessionId             the session handle
@@ -429,12 +429,7 @@ public class GenerationWorkspace {
         if (specDocument != null) {
             workspaceFiles.put(SPEC_DOCUMENT_FILE, specDocument);
         }
-        SandboxExecResultDTO directories = sandbox.exec(sessionId, SANDBOX_READ_TIMEOUT, "sh", "-c",
-                "cd " + WORKSPACE + " && mkdir -p -- " + String.join(" ", REPOSITORY_DIRECTORIES));
-        if (!directories.isSuccess()) {
-            throw new IllegalStateException("Could not create sandbox repository directories: " + directories.combinedOutput());
-        }
-        sandbox.copyIn(sessionId, WORKSPACE, WorkspaceArchive.buildFilesTarStream(workspaceFiles, workspaceBinaryFiles, executableFiles));
+        sandbox.replaceWorkspace(sessionId, WorkspaceArchive.repositoryArchive(workspaceFiles, workspaceBinaryFiles, executableFiles, List.of(REPOSITORY_DIRECTORIES)));
     }
 
     /**

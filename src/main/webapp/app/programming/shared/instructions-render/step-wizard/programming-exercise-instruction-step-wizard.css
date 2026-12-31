@@ -53,7 +53,7 @@
     /* stylelint-disable-next-line declaration-property-value-allowed-list -- the size of an icon */
     font-size: 0.6rem;
     line-height: 1;
-    border-radius: 15px;
+    border-radius: 50%;
     border-width: 2px;
     border-color: var(--text-body-secondary);
     display: inline-flex;

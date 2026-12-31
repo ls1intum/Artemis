@@ -11,7 +11,7 @@
 .overview-side {
     min-width: 0;
     background: var(--module-bg);
-    border-radius: var(--tumaet-ui-radius-md);
+    border-radius: var(--radius);
 }
 
 .overview-main {

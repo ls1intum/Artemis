@@ -338,7 +338,7 @@ class CriticVerdictParser {
                 String reason = item.reason() != null && !item.reason().isBlank() ? item.reason().strip() : "the brief does not state it.";
                 findings.add(new SpecFidelityReport.Finding(SpecFidelityReport.Kind.INVENTED_REQUIREMENT, requirement,
                         "A generated downstream artifact imposes a graded requirement the instructor's brief did not ask for: " + reason
-                                + " Confirm this is intended; if not, relax the statement, code, and tests to match the brief."));
+                                + " Check the cited artifact against the brief and remove unsupported grading obligations. Evidence: " + truncate(item.sourceQuote().strip())));
             }
         }
         return findings;

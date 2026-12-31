@@ -20,7 +20,8 @@ public final class PackagedGenerationResourcesCheck {
         verifyGenerationRenderer();
         var resources = new GenerationResources();
         for (var path : new String[] { "prompts/hyperion/critic/specification_review_system.st", "templates/java/gradle_gradle/readme", "templates/phases/java/plain_gradle.yaml",
-                "templates/phases/java/plain_maven.yaml", "templates/hyperion/structural/GenericTypeTest.java" }) {
+                "templates/phases/java/plain_maven.yaml", "templates/hyperion/structural/GenericTypeTest.java", "templates/hyperion/java/feedback/feedback.gradle",
+                "templates/hyperion/java/feedback/feedback.sh", "templates/hyperion/java/feedback/JavaFeedback.java" }) {
             if (resources.getResource(Path.of(path)).getContentAsByteArray().length == 0) {
                 throw new IllegalStateException("Empty generation resource " + path);
             }

@@ -52,6 +52,13 @@ final class JavaSourceInspector {
 
     private static final Pattern LIFECYCLE_ANNOTATION = Pattern.compile("@(?:[\\w.]+\\.)?(?:BeforeEach|BeforeAll|AfterEach|AfterAll)\\b");
 
+    private static final Pattern WHITESPACE = Pattern.compile("\\s++");
+
+    private static final String INTEGER_CALL = "[\\w$]++\\.[\\w$]++\\((?:-?\\d++|Integer\\.(?:MIN|MAX)_VALUE)\\)";
+
+    private static final Pattern INTEGER_ASSERTION = Pattern.compile("(?:Assertions\\.)?(assertEquals\\(-?\\d++," + INTEGER_CALL + "|assertThrows\\([\\w$]++\\.class,\\(\\)->"
+            + INTEGER_CALL + ")(?:,\"[^\"\\\\]*+\"(?:\\+\"[^\"\\\\]*+\")*+)?\\);");
+
     private static final Pattern VOID_TEST_DECLARATION = Pattern.compile("\\bvoid\\s+(\\w+)\\s*\\(\\s*\\)");
 
     private static final Pattern CONSTRUCTOR_NAME = Pattern.compile("(?:^|\\s)(?:(?:public|protected|private)\\s+)?([A-Za-z_$][\\w$]*)\\s*\\(");
@@ -99,6 +106,36 @@ final class JavaSourceInspector {
         String unchangedTemplate = rewriteJUnitBodies(template, junitTestBodies(template).orElse(List.of()), false);
         return bodies.isEmpty() || !unchangedSource.equals(unchangedTemplate) ? Optional.empty()
                 : Optional.of(rewriteJUnitBodies(source, bodies, _ -> "org.junit.jupiter.api.Assertions.fail(\"Learner test always fails\");"));
+    }
+
+    /** Only compare tests made entirely of direct integer checks. Setup, loops and calls that depend on earlier results stay independent. */
+    static List<String> integerAssertions(String source, boolean firstOnly) {
+        // A disabled method or enclosing class is not evidence that an assertion executed. Keep proposals when in doubt.
+        if (hasAnnotation(maskCommentsAndLiterals(source), "Disabled")) {
+            return List.of();
+        }
+        String code = stripJavaComments(source);
+        List<String> assertions = new ArrayList<>();
+        for (JUnitTestBody body : junitTestBodies(source).orElse(List.of())) {
+            String statements = WHITESPACE.matcher(code.substring(body.start(), body.end())).replaceAll("");
+            Matcher assertion = INTEGER_ASSERTION.matcher(statements);
+            int offset = 0;
+            List<String> checks = new ArrayList<>();
+            while (offset < statements.length() && assertion.region(offset, statements.length()).lookingAt()) {
+                checks.add(assertion.group(1));
+                offset = assertion.end();
+            }
+            if (offset == statements.length()) {
+                // Later calls may observe mutations made by the first call.
+                if (firstOnly && !checks.isEmpty()) {
+                    assertions.add(checks.getFirst());
+                }
+                else {
+                    assertions.addAll(checks);
+                }
+            }
+        }
+        return assertions;
     }
 
     private static List<JUnitTestBody> changedJUnitTestBodies(String source, String template) {

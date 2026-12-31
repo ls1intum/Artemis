@@ -59,7 +59,7 @@ a.result-late:hover {
 .hide-scrollbar-unless-scrolling::-webkit-scrollbar-thumb {
     width: var(--scrollbar-width);
     background-color: transparent;
-    border-radius: var(--scrollbar-width);
+    border-radius: 9999px;
     transition: background-color var(--scrollbar-transition-time);
 }
 

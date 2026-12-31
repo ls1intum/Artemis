@@ -25,6 +25,7 @@ const tabs = (overrides: Partial<CourseAvailableTabs> = {}): CourseAvailableTabs
     communication: false,
     training: false,
     smartQuizzes: false,
+    presentations: false,
     ...overrides,
 });
 
@@ -46,6 +47,7 @@ describe('CourseOverviewGuard', () => {
         communication: true,
         training: true,
         smartQuizzes: true,
+        presentations: true,
     });
 
     const route = (path: string, courseId: string | undefined = '1') =>
@@ -141,6 +143,7 @@ describe('CourseOverviewGuard', () => {
             { path: CourseOverviewRoutePath.SMART_QUIZZES, available: tabs({ smartQuizzes: true }) },
             { path: CourseOverviewRoutePath.TRAINING, available: tabs({ training: true }) },
             { path: CourseOverviewRoutePath.TRAINING_QUIZ, available: tabs({ training: true }) },
+            { path: CourseOverviewRoutePath.PRESENTATIONS, available: tabs({ presentations: true }) },
         ])('should grant access to $path when its flag is set', ({ path, available }) => {
             expect(guard.decideAccess(1, available, path)).toBe(true);
         });

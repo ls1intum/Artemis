@@ -211,7 +211,12 @@
                 }
             },
             "noPresenters": "Noch keine Präsentierenden vorhanden",
-            "noPresentersDescription": "Suche oben nach Studierenden, um die ersten Präsentierenden hinzuzufügen."
+            "noPresentersDescription": "Suche oben nach Studierenden, um die ersten Präsentierenden hinzuzufügen.",
+            "studentView": {
+                "selectPresentation": "Wähle links eine Präsentation aus.",
+                "noPresentations": "Dir wurde in diesem Kurs noch keine Präsentation zugeteilt.",
+                "loadFailed": "Deine Präsentationen konnten nicht geladen werden."
+            }
         }
     }
 }
