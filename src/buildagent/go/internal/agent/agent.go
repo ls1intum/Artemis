@@ -62,7 +62,7 @@ type Runner interface {
 	ObservedAddress(context.Context) (string, error)
 	// Run executes a build until it ends or the context is canceled.
 	Run(context.Context, model.Job, *runner.Progress) runner.Outcome
-	// CheckDocker starts a test container. It returns an error if Docker is broken.
+	// CheckDocker starts a test container. It returns an error if none has started.
 	CheckDocker(context.Context) error
 	// Active tells whether a build is fetching its image or its container runs.
 	Active(context.Context, *runner.Progress) bool
@@ -186,7 +186,9 @@ func (agent *Agent) waitForDocker(ctx context.Context) {
 		if err == nil {
 			break
 		}
-		slog.Error("Docker still cannot start containers", "error", err)
+		if ctx.Err() == nil {
+			slog.Error("no test container has started, agent still takes no jobs", "error", err)
+		}
 	}
 	select {
 	case agent.repaired <- struct{}{}:
@@ -586,8 +588,13 @@ func (agent *Agent) publish(ctx context.Context, done *completion) error {
 		// agent. No other result of this attempt may count then.
 		cause = context.Canceled
 	}
-	if cause == nil && errors.Is(done.outcome.Err, runner.ErrDocker) && job.RetryCount < maxRetries {
-		cause = errRequeue
+	if errors.Is(done.outcome.Err, runner.ErrDocker) && (cause == nil || errors.Is(cause, context.DeadlineExceeded)) {
+		// The build script has not run. A timeout can only come from the removal of
+		// the container that did not start.
+		cause = nil
+		if job.RetryCount < maxRetries {
+			cause = errRequeue
+		}
 	}
 	if done.item == nil && errors.Is(cause, errRequeue) {
 		requeued, err := agent.store.Requeue(ctx, job)

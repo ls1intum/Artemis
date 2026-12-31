@@ -48,10 +48,13 @@ var (
 // either. The build script has not run, so another agent can still build the job.
 var ErrDocker = errors.New("Docker cannot start containers")
 
+// errInconclusive means that a check could not find out whether Docker works.
+var errInconclusive = errors.New("Docker check is inconclusive")
+
 // Progress tells the agent what a build does. The build writes it while the agent
 // reads it, so the values are atomic.
 type Progress struct {
-	Fetching  atomic.Bool            // the image is being checked or pulled
+	Fetching  atomic.Bool            // the image is being checked or pulled, or a test container checks Docker
 	Container atomic.Pointer[string] // the ID of the running container, or nil
 }
 
@@ -215,7 +218,7 @@ func (runner *Runner) run(ctx context.Context, job model.Job, progress *Progress
 	err = runner.ensureImage(ctx, options.Config.Image, logs)
 	progress.Fetching.Store(false)
 	if client.IsErrConnectionFailed(err) {
-		return result, runner.diagnose(ctx, err)
+		return result, runner.diagnose(ctx, progress, err)
 	}
 	if err != nil {
 		return result, fmt.Errorf("%w: %s (%v)", ErrImage, options.Config.Image, err)
@@ -223,7 +226,7 @@ func (runner *Runner) run(ctx context.Context, job model.Job, progress *Progress
 
 	created, err := runner.create(ctx, options)
 	if err != nil {
-		return result, runner.diagnose(ctx, err)
+		return result, runner.diagnose(ctx, progress, err)
 	}
 	id := created.ID
 	complete := false
@@ -236,7 +239,7 @@ func (runner *Runner) run(ctx context.Context, job model.Job, progress *Progress
 		progress.Container.Store(nil)
 	}()
 	if _, err = runner.docker.ContainerStart(ctx, id, client.ContainerStartOptions{}); err != nil {
-		return result, runner.diagnose(ctx, err)
+		return result, runner.diagnose(ctx, progress, err)
 	}
 	progress.Container.Store(&id)
 	logs.stage("Started Docker execution")
@@ -268,9 +271,18 @@ func (runner *Runner) run(ctx context.Context, job model.Job, progress *Progress
 
 // diagnose finds out whether Docker or the job is the reason that a container did not start.
 // Docker also reports an internal error for some wrong settings of an exercise, for example a
-// far too low memory limit. Only a test container shows the difference.
-func (runner *Runner) diagnose(ctx context.Context, err error) error {
-	if ctx.Err() == nil && dockerFault(err) && runner.CheckDocker(ctx) != nil {
+// far too low memory limit. Only a test container shows the difference. The check does not use
+// up the time of the build.
+func (runner *Runner) diagnose(ctx context.Context, progress *Progress, err error) error {
+	if ctx.Err() != nil || !dockerFault(err) {
+		return err
+	}
+	progress.Fetching.Store(true)
+	defer progress.Fetching.Store(false)
+	check := runner.CheckDocker(ctx)
+	if errors.Is(check, errInconclusive) {
+		slog.Warn("cannot tell whether Docker or the job is broken", "error", check)
+	} else if check != nil {
 		return fmt.Errorf("%w: %w", ErrDocker, err)
 	}
 	return err

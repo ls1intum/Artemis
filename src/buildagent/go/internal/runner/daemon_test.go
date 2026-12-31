@@ -303,11 +303,15 @@ func TestBrokenDockerIsRecognized(t *testing.T) {
 		{"missing test image", full, full, nil, reply(http.StatusNotFound, `{"message":"no such image"}`), false, false},
 	} {
 		var checked atomic.Bool
+		var progress Progress
 		answers := map[string]http.HandlerFunc{
 			createRequest: func(response http.ResponseWriter, request *http.Request) {
 				body, _ := io.ReadAll(request.Body)
 				if strings.Contains(string(body), "probe-image") {
 					checked.Store(true)
+					if !progress.Fetching.Load() {
+						t.Errorf("%s: the check uses up the time of the build", test.name)
+					}
 					if strings.Contains(string(body), "exercise-network") {
 						t.Errorf("%s: the test container uses the network of the job", test.name)
 					}
@@ -325,8 +329,8 @@ func TestBrokenDockerIsRecognized(t *testing.T) {
 		_, runner, job := startDaemon(t, answers)
 		runner.config.Docker.ProbeImage = "probe-image"
 		job.BuildConfig.DockerRunConfig = &model.DockerRunConfig{Network: new("exercise-network")}
-		outcome := runner.Run(t.Context(), job, &Progress{})
-		if outcome.Err == nil || errors.Is(outcome.Err, ErrDocker) != test.broken || checked.Load() != test.isTested {
+		outcome := runner.Run(t.Context(), job, &progress)
+		if outcome.Err == nil || errors.Is(outcome.Err, ErrDocker) != test.broken || checked.Load() != test.isTested || progress.Fetching.Load() {
 			t.Errorf("%s: error %v, test container %v", test.name, outcome.Err, checked.Load())
 		}
 	}
@@ -340,8 +344,17 @@ func TestBrokenDockerIsRecognized(t *testing.T) {
 	}
 	ctx, cancel = context.WithCancel(t.Context())
 	cancel()
-	if err := runner.CheckDocker(ctx); err != nil {
+	if err := runner.CheckDocker(ctx); !errors.Is(err, errInconclusive) {
 		t.Errorf("canceled check: %v", err)
+	}
+	// Without the test image nobody knows whether Docker works again.
+	_, runner, _ = startDaemon(t, map[string]http.HandlerFunc{
+		"GET /images/probe-image/json": reply(http.StatusNotFound, `{"message":"no such image"}`),
+		"POST /images/create":          reply(http.StatusInternalServerError, `{"message":"registry does not answer"}`),
+	})
+	runner.config.Docker.ProbeImage = "probe-image"
+	if err := runner.CheckDocker(t.Context()); !errors.Is(err, errInconclusive) {
+		t.Errorf("check without the test image: %v", err)
 	}
 	runner.config.Docker.URI = "tcp://127.0.0.1:1"
 	unreachable, err := New(t.Context(), runner.config)

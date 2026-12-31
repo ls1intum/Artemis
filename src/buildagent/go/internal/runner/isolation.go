@@ -22,9 +22,9 @@ import (
 // containers cannot reach the data store and other protected services. The result of the
 // second check is only written to the log. An administrator has to react.
 
-// CheckDocker starts a test container in the default network. It returns an error only if
-// Docker is broken. Without the test image it cannot decide that, for example because the
-// registry does not answer, and returns nil.
+// CheckDocker starts a test container in the default network. It returns nil only if that
+// worked. Without the test image it cannot decide whether Docker is broken, for example because
+// the registry does not answer, and returns errInconclusive.
 //
 // Never use a setting of the job here. Otherwise an exercise with a broken network would
 // stop all agents.
@@ -43,8 +43,7 @@ func (runner *Runner) CheckDocker(ctx context.Context) error {
 	if err == nil || dockerFault(err) || errors.Is(err, context.DeadlineExceeded) {
 		return err
 	}
-	slog.Warn("Docker check is inconclusive", "error", err)
-	return nil
+	return fmt.Errorf("%w: %w", errInconclusive, err)
 }
 
 // ensureProbeImage pulls the image of the test containers if it is missing.

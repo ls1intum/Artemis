@@ -160,6 +160,18 @@ type brokenDocker struct {
 	*testLab
 	broken atomic.Bool
 	checks atomic.Int32
+	// lateFault reports the broken Docker only after the time of the build is over.
+	lateFault bool
+}
+
+// Run plays a build that the test ends, or one with a late error.
+func (docker *brokenDocker) Run(ctx context.Context, job model.Job, progress *runner.Progress) runner.Outcome {
+	late := docker.lateFault
+	outcome := docker.testLab.Run(ctx, job, progress)
+	if late {
+		outcome.Err = runner.ErrDocker
+	}
+	return outcome
 }
 
 // CheckDocker counts the test containers.
@@ -217,6 +229,19 @@ func TestBrokenDocker(t *testing.T) {
 		if result := receive(t, docker.completed); result.BuildJobQueueItem.Status != model.Successful {
 			t.Fatal("wrong result after the repair")
 		}
+
+		// The time of the build can run out while the agent removes the container.
+		docker.lateFault = true
+		docker.submit("slow")
+		receive(t, docker.started)
+		time.Sleep(agent.config.Timeout + time.Second)
+		forget()
+		if job := receive(t, docker.retried); job.ID != "slow" || len(docker.completed) != 0 {
+			t.Fatalf("returned job %s, %d results", job.ID, len(docker.completed))
+		}
+		docker.lateFault = false
+		time.Sleep(31 * time.Second)
+		forget()
 
 		// A job must not go around forever.
 		docker.pending <- model.Job{ID: "last", RetryCount: maxRetries}
