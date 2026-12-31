@@ -6,6 +6,7 @@ import { Observable } from 'rxjs';
 import { ProgrammingLanguage, ProjectType } from 'app/programming/shared/entities/programming-exercise.model';
 import { addPublicFilePrefix } from 'app/app.constants';
 import { generateUuid } from 'app/foundation/util/crypto.utils';
+import { TemplateFileApi } from 'app/openapi/api/template-file-api';
 
 /** Prefix of the link of a file stored under the lecture attachment path, as in attachments/lecture/{lectureId}/{filename}. */
 const LECTURE_ATTACHMENT_LINK_PREFIX = 'attachments/lecture/';
@@ -13,20 +14,17 @@ const LECTURE_ATTACHMENT_LINK_PREFIX = 'attachments/lecture/';
 @Service()
 export class FileService {
     private http = inject(HttpClient);
+    private readonly templateFileApi = inject(TemplateFileApi);
     private resourceUrl = 'api/core/files';
 
     /**
-     * Fetches the template file for the given programming language
-     * @param {ProgrammingLanguage} language
-     * @param {ProjectType} projectType (if available)
-     * @returns json test file
+     * Fetches the default problem statement for the given programming language
+     * @param language
+     * @param projectType (if available)
+     * @returns the problem statement as Markdown
      */
     getTemplateFile(language: ProgrammingLanguage, projectType?: ProjectType): Observable<string> {
-        const urlParts: string[] = [language];
-        if (projectType) {
-            urlParts.push(projectType);
-        }
-        return this.http.get<string>(`${this.resourceUrl}/templates/` + urlParts.join('/'), { responseType: 'text' as 'json' });
+        return projectType ? this.templateFileApi.getTemplateFile(`${language}`, `${projectType}`) : this.templateFileApi.getTemplateFileOfLanguage(`${language}`);
     }
 
     /**
@@ -48,14 +46,6 @@ export class FileService {
      */
     getBlobFromUrl(fileUrl: string): Observable<Blob> {
         return this.http.get(fileUrl, { responseType: 'blob' });
-    }
-
-    /**
-     * Fetches the template code of conduct
-     * @returns markdown file
-     */
-    getTemplateCodeOfConduct(): Observable<HttpResponse<string>> {
-        return this.http.get<string>(`${this.resourceUrl}/templates/code-of-conduct`, { observe: 'response', responseType: 'text' as 'json' });
     }
 
     /**

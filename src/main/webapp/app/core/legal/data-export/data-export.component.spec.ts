@@ -9,7 +9,8 @@ import { AccountService } from 'app/core/auth/account.service';
 import { MockAccountService } from 'test/helpers/mocks/service/mock-account.service';
 import { ButtonComponent } from 'app/shared-ui/components/buttons/button/button.component';
 import { DeleteButtonDirective } from 'app/shared-ui/delete-dialog/directive/delete-button.directive';
-import { DataExportService } from 'app/core/legal/data-export/data-export.service';
+import { DataExportService, OwnDataExport } from 'app/core/legal/data-export/data-export.service';
+import { DataExportApi } from 'app/openapi/api/data-export-api';
 import { of, throwError } from 'rxjs';
 import { DataExport } from 'app/admin/admin-data-exports/data-export.model';
 import { User } from 'app/account/user/user.model';
@@ -25,6 +26,7 @@ describe('DataExportComponent', () => {
     let fixture: ComponentFixture<DataExportComponent>;
     let component: DataExportComponent;
     let dataExportService: DataExportService;
+    let dataExportApi: DataExportApi;
     let accountService: AccountService;
     let alertService: AlertService;
     let route: ActivatedRoute;
@@ -48,6 +50,7 @@ describe('DataExportComponent', () => {
         fixture = TestBed.createComponent(DataExportComponent);
         component = fixture.componentInstance;
         dataExportService = TestBed.inject(DataExportService);
+        dataExportApi = TestBed.inject(DataExportApi);
         accountService = TestBed.inject(AccountService);
         alertService = TestBed.inject(AlertService);
         route = TestBed.inject(ActivatedRoute);
@@ -69,11 +72,7 @@ describe('DataExportComponent', () => {
     });
 
     it('should call data export service when data export is requested', () => {
-        const dataExportReturned = new DataExport();
-        dataExportReturned.id = 1;
-        dataExportReturned.user = new User();
-        const date = new Date(2023, 4, 26);
-        dataExportReturned.createdDate = dayjs(date);
+        const dataExportReturned: OwnDataExport = { id: 1, dataExportState: 'REQUESTED', createdDate: dayjs(new Date(2023, 4, 26)) };
         const dataExportServiceSpy = vi.spyOn(dataExportService, 'requestDataExport').mockReturnValue(of(dataExportReturned));
         const alertServiceSpy = vi.spyOn(alertService, 'success');
         component.requestExport();
@@ -100,20 +99,20 @@ describe('DataExportComponent', () => {
 
     it.each([true, false])('should execute correct checks on init', async (downloadMode: boolean) => {
         if (downloadMode) {
-            route.params = of({ id: 1 });
+            route.params = of({ id: '1' });
         } else {
             route.params = of({});
         }
-        const canRequestSpy = vi.spyOn(dataExportService, 'canRequestDataExport').mockReturnValue(of(true));
-        const canDownloadAnyDataExportSpy = vi.spyOn(dataExportService, 'canDownloadAnyDataExport').mockReturnValue(of({ id: 1 } as DataExport));
-        const canDownloadSpecificDataExportSpy = vi.spyOn(dataExportService, 'canDownloadSpecificDataExport').mockReturnValue(of(true));
+        const canRequestSpy = vi.spyOn(dataExportApi, 'canRequestExport').mockReturnValue(of(true));
+        const canDownloadAnyDataExportSpy = vi.spyOn(dataExportService, 'canDownloadAnyDataExport').mockReturnValue(of({ id: 1 }));
+        const canDownloadSpecificDataExportSpy = vi.spyOn(dataExportApi, 'canDownloadSpecificExport').mockReturnValue(of(true));
         component.ngOnInit();
         await fixture.whenStable();
         if (downloadMode) {
             expect(component.canRequestDataExport()).toBe(false);
             expect(canRequestSpy).not.toHaveBeenCalled();
             expect(canDownloadAnyDataExportSpy).not.toHaveBeenCalled();
-            expect(canDownloadSpecificDataExportSpy).toHaveBeenCalled();
+            expect(canDownloadSpecificDataExportSpy).toHaveBeenCalledWith(1);
             expect(component.canDownload()).toBe(true);
             expect(component.dataExportId()).toBe(1);
         } else {

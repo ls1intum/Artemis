@@ -20,11 +20,7 @@ export enum Graphs {
     CREATED_RESULTS = 'CREATED_RESULTS',
     CREATED_FEEDBACKS = 'CREATED_FEEDBACKS',
 
-    // Course overview
-    ACTIVE_STUDENTS = 'ACTIVE_STUDENTS',
-
     // Course Statistics
-    AVERAGE_SCORE = 'AVERAGE_SCORE',
     POSTS = 'POSTS',
     RESOLVED_POSTS = 'RESOLVED_POSTS',
 }
@@ -33,7 +29,6 @@ export enum StatisticsView {
     ARTEMIS = 'ARTEMIS',
     COURSE = 'COURSE',
     EXERCISE = 'EXERCISE',
-    EXAM = 'EXAM',
 }
 
 /**

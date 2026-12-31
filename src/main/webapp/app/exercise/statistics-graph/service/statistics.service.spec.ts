@@ -7,7 +7,7 @@ import { StatisticsService } from 'app/exercise/statistics-graph/service/statist
 import { CourseManagementStatisticsDTO } from 'app/course/shared/entities/course-management-statistics-dto';
 import { ExerciseCategory } from 'app/exercise/shared/entities/exercise/exercise-category.model';
 import { ExerciseType } from 'app/exercise/shared/entities/exercise/exercise.model';
-import { Graphs, SpanType, StatisticsView } from 'app/exercise/shared/entities/statistics.model';
+import { Graphs, SpanType } from 'app/exercise/shared/entities/statistics.model';
 import { ExerciseManagementStatisticsDto } from 'app/exercise/statistics/exercise-management-statistics-dto';
 
 describe('StatisticsService', () => {
@@ -35,17 +35,8 @@ describe('StatisticsService', () => {
         expect(data).toEqual([1, 2, 3]);
     });
 
-    it('should load the data of a graph of one course or exercise', () => {
-        let data: number[] | undefined;
-        service.getChartDataForContent(SpanType.MONTH, 0, Graphs.ACTIVE_USERS, StatisticsView.COURSE, 7).subscribe((result) => (data = result));
-
-        httpMock.expectOne('api/core/management/statistics/data-for-content?span=MONTH&periodIndex=0&graphType=ACTIVE_USERS&view=COURSE&entityId=7').flush([4, 5]);
-
-        expect(data).toEqual([4, 5]);
-    });
-
     describe('getExerciseStatistics', () => {
-        const url = 'api/core/management/statistics/exercise-statistics?exerciseId=3';
+        const url = '/api/core/management/statistics/exercise-statistics?exerciseId=3';
         const statistics = (overrides: Partial<ExerciseManagementStatisticsDto>): ExerciseManagementStatisticsDto => ({
             averageScoreOfExercise: 50,
             maxPointsOfExercise: 10,

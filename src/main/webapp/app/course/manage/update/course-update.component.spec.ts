@@ -42,7 +42,7 @@ import { MockProfileService } from 'test/helpers/mocks/service/mock-profile.serv
 import { ProgrammingLanguage } from 'app/programming/shared/entities/programming-exercise.model';
 import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
 import { ProfileInfo } from 'app/core/layouts/profiles/profile-info.model';
-import { FileService } from 'app/foundation/service/file.service';
+import { TemplateFileApi } from 'app/openapi/api/template-file-api';
 import { CompetencyOrchestrationApi } from 'app/openapi/api/competency-orchestration-api';
 import { deepClone } from 'app/foundation/util/deep-clone.util';
 import { ArtemisNavigationUtilService } from 'app/foundation/util/navigation.utils';
@@ -1712,11 +1712,11 @@ describe('Course Management Update Component', () => {
 
     describe('changeCommunicationEnabled', () => {
         let httpMock: HttpTestingController;
-        let fileService: FileService;
+        let templateFileApi: TemplateFileApi;
 
         beforeEach(() => {
             httpMock = TestBed.inject(HttpTestingController);
-            fileService = TestBed.inject(FileService);
+            templateFileApi = TestBed.inject(TemplateFileApi);
         });
 
         afterEach(() => {
@@ -1725,7 +1725,7 @@ describe('Course Management Update Component', () => {
 
         it('should load code of conduct template when communication is enabled and code of conduct is not set', async () => {
             const codeOfConduct = '# Code of Conduct Template';
-            vi.spyOn(fileService, 'getTemplateCodeOfConduct').mockReturnValue(of(new HttpResponse({ body: codeOfConduct })));
+            vi.spyOn(templateFileApi, 'getCourseCodeOfConduct').mockImplementation(() => of(codeOfConduct));
 
             comp.communicationEnabled.set(true);
             comp.course = new Course();
@@ -1742,7 +1742,7 @@ describe('Course Management Update Component', () => {
 
         it('should not load code of conduct template when communication is enabled and code of conduct is already set', async () => {
             const existingCodeOfConduct = '# Existing Code of Conduct';
-            const getTemplateSpy = vi.spyOn(fileService, 'getTemplateCodeOfConduct');
+            const getTemplateSpy = vi.spyOn(templateFileApi, 'getCourseCodeOfConduct');
 
             comp.communicationEnabled.set(true);
             comp.course = new Course();

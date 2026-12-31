@@ -1,17 +1,21 @@
 import { Service, inject } from '@angular/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Observable } from 'rxjs';
-import { Graphs, SpanType, StatisticsView } from 'app/exercise/shared/entities/statistics.model';
+import { Graphs, SpanType } from 'app/exercise/shared/entities/statistics.model';
 import { CourseManagementStatisticsDTO } from 'app/course/shared/entities/course-management-statistics-dto';
 import { ExerciseManagementStatisticsDto } from 'app/exercise/statistics/exercise-management-statistics-dto';
 import { map } from 'rxjs/operators';
 import { round } from 'app/foundation/util/utils';
 import { convertDateFromServer } from 'app/foundation/util/date.utils';
+import { cloneWith } from 'app/foundation/util/deep-clone.util';
 import { ExerciseService } from 'app/exercise/services/exercise.service';
+import { StatisticsApi } from 'app/openapi/api/statistics-api';
+import { ExerciseManagementStatistics } from 'app/openapi/model/exercise-management-statistics';
 
 @Service()
 export class StatisticsService {
     private http = inject(HttpClient);
+    private readonly statisticsApi = inject(StatisticsApi);
 
     private basePath = 'management/statistics/';
     private resourceUrl = 'api/core/' + this.basePath;
@@ -26,19 +30,6 @@ export class StatisticsService {
             .set('periodIndex', '' + periodIndex)
             .set('graphType', '' + graphType);
         return this.http.get<number[]>(`${this.adminResourceUrl}data`, { params });
-    }
-
-    /**
-     * Sends a GET request to retrieve the data for a graph based on the graphType in the last *span* days, the given period and the id of the entity (e.g. course, exercise)
-     */
-    getChartDataForContent(span: SpanType, periodIndex: number, graphType: Graphs, view: StatisticsView, entityId: number): Observable<number[]> {
-        const params = new HttpParams()
-            .set('span', '' + span)
-            .set('periodIndex', '' + periodIndex)
-            .set('graphType', '' + graphType)
-            .set('view', '' + view)
-            .set('entityId', '' + entityId);
-        return this.http.get<number[]>(`${this.resourceUrl}data-for-content`, { params });
     }
 
     /**
@@ -57,20 +48,18 @@ export class StatisticsService {
     }
 
     /**
-     * Sends a GET request to retrieve data needed for the exercise statistics
+     * Loads the statistics of an exercise and adds the numbers that the pages show in percent and in points
      */
     getExerciseStatistics(exerciseId: number): Observable<ExerciseManagementStatisticsDto> {
-        const params = new HttpParams().set('exerciseId', '' + exerciseId);
-        return this.http
-            .get<ExerciseManagementStatisticsDto>(`${this.resourceUrl}exercise-statistics`, { params })
-            .pipe(map((res: ExerciseManagementStatisticsDto) => StatisticsService.calculatePercentagesForExerciseStatistics(res)));
+        return this.statisticsApi.getExerciseStatistics(exerciseId).pipe(map((statistics) => StatisticsService.calculatePercentagesForExerciseStatistics(statistics)));
     }
 
-    private static calculatePercentagesForExerciseStatistics(stats: ExerciseManagementStatisticsDto): ExerciseManagementStatisticsDto {
-        stats.participationsInPercent = stats.numberOfStudentsOrTeamsInCourse > 0 ? round((stats.numberOfParticipations / stats.numberOfStudentsOrTeamsInCourse) * 100, 1) : 0;
-        stats.resolvedPostsInPercent = stats.numberOfPosts > 0 ? round((stats.numberOfResolvedPosts / stats.numberOfPosts) * 100, 1) : 0;
-        stats.absoluteAveragePoints = round((stats.averageScoreOfExercise * stats.maxPointsOfExercise) / 100, 1);
-        return stats;
+    private static calculatePercentagesForExerciseStatistics(stats: ExerciseManagementStatistics): ExerciseManagementStatisticsDto {
+        return cloneWith(stats, {
+            participationsInPercent: stats.numberOfStudentsOrTeamsInCourse > 0 ? round((stats.numberOfParticipations / stats.numberOfStudentsOrTeamsInCourse) * 100, 1) : 0,
+            resolvedPostsInPercent: stats.numberOfPosts > 0 ? round((stats.numberOfResolvedPosts / stats.numberOfPosts) * 100, 1) : 0,
+            absoluteAveragePoints: round((stats.averageScoreOfExercise * stats.maxPointsOfExercise) / 100, 1),
+        });
     }
 
     private static convertCourseManagementStatisticDatesFromServer(dto: CourseManagementStatisticsDTO): CourseManagementStatisticsDTO {

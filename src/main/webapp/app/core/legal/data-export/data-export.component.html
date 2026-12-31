@@ -32,19 +32,19 @@
         }
     </div>
     <div class="mt-4 content-center">
-        @if (dataExport().createdDate && state() !== DataExportState.FAILED) {
+        @if (dataExport().createdDate && state() !== DataExportState.Failed) {
             <p>
                 <span jhiTranslate="artemisApp.dataExport.lastRequestDate"></span>
                 <span class="font-bold">{{ dataExport().createdDate | artemisDate: 'long-date' }}</span>
             </p>
         }
-        @if (dataExport().nextRequestDate && (state() === DataExportState.DELETED || state() === DataExportState.DOWNLOADED_DELETED) && !canRequestDataExport()) {
+        @if (dataExport().nextRequestDate && (state() === DataExportState.Deleted || state() === DataExportState.DownloadedDeleted) && !canRequestDataExport()) {
             <p>
                 <span jhiTranslate="artemisApp.dataExport.nextRequestDate"></span>
                 <span class="font-bold">{{ dataExport().nextRequestDate | artemisDate: 'long-date' }}</span>
             </p>
         }
-        @if (state() === DataExportState.REQUESTED || state() === DataExportState.IN_CREATION) {
+        @if (state() === DataExportState.Requested || state() === DataExportState.InCreation) {
             <p>
                 <span jhiTranslate="artemisApp.dataExport.isBeingCreated"></span>
             </p>

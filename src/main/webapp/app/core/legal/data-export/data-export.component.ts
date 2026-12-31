@@ -3,19 +3,19 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActionType } from 'app/shared-ui/delete-dialog/delete-dialog.model';
 import { Subject } from 'rxjs';
 import { ButtonSize, ButtonType } from 'app/shared-ui/components/buttons/button/button.component';
-import { DataExportService } from 'app/core/legal/data-export/data-export.service';
+import { DataExportService, OwnDataExport } from 'app/core/legal/data-export/data-export.service';
 import { AccountService } from 'app/core/auth/account.service';
 import { HttpErrorResponse } from '@angular/common/http';
 import { AlertService } from 'app/foundation/service/alert.service';
-import { DataExport, DataExportState } from 'app/admin/admin-data-exports/data-export.model';
+import { DataExportApi } from 'app/openapi/api/data-export-api';
+import { DataExportState } from 'app/openapi/model/data-export-state';
 import { ActivatedRoute } from '@angular/router';
-import { convertDateFromServer } from 'app/foundation/util/date.utils';
 import { DataExportRequestButtonComponent } from './confirmation/data-export-request-button.component';
 import { ButtonComponent } from 'app/shared-ui/components/buttons/button/button.component';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { ArtemisDatePipe } from 'app/foundation/pipes/artemis-date.pipe';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
-import { cloneWith, deepClone } from 'app/foundation/util/deep-clone.util';
+import { cloneWith } from 'app/foundation/util/deep-clone.util';
 
 @Component({
     selector: 'jhi-data-export',
@@ -24,6 +24,7 @@ import { cloneWith, deepClone } from 'app/foundation/util/deep-clone.util';
 })
 export class DataExportComponent implements OnInit {
     private readonly dataExportService = inject(DataExportService);
+    private readonly dataExportApi = inject(DataExportApi);
     private readonly accountService = inject(AccountService);
     private readonly alertService = inject(AlertService);
     private readonly route = inject(ActivatedRoute);
@@ -45,7 +46,7 @@ export class DataExportComponent implements OnInit {
     readonly titleKey = signal('');
     readonly description = signal('');
     readonly state = signal<DataExportState | undefined>(undefined);
-    readonly dataExport = signal<DataExport>(new DataExport());
+    readonly dataExport = signal<OwnDataExport>({});
     readonly isAdmin = signal(false);
 
     ngOnInit(): void {
@@ -59,30 +60,19 @@ export class DataExportComponent implements OnInit {
                 this.dataExportId.set(exportId);
                 this.titleKey.set('artemisApp.dataExport.titleDownload');
                 this.description.set('artemisApp.dataExport.descriptionDownload');
-                this.dataExportService.canDownloadSpecificDataExport(exportId).subscribe((canDownloadDataExport) => {
+                this.dataExportApi.canDownloadSpecificExport(exportId).subscribe((canDownloadDataExport) => {
                     this.canDownload.set(canDownloadDataExport);
                 });
             } else {
                 this.titleKey.set('artemisApp.dataExport.title');
                 this.description.set('artemisApp.dataExport.description');
-                this.dataExportService.canRequestDataExport().subscribe((canRequestDataExport) => {
+                this.dataExportApi.canRequestExport().subscribe((canRequestDataExport) => {
                     this.canRequestDataExport.set(canRequestDataExport);
                 });
                 this.dataExportService.canDownloadAnyDataExport().subscribe((dataExport) => {
-                    this.dataExport.update((current) => {
-                        const updated: DataExport = deepClone(current);
-                        updated.createdDate = convertDateFromServer(dataExport.createdDate);
-                        updated.nextRequestDate = convertDateFromServer(dataExport.nextRequestDate);
-                        updated.dataExportState = dataExport.dataExportState;
-                        return updated;
-                    });
+                    this.dataExport.set(dataExport);
                     this.canDownload.set(!!dataExport.id);
                     if (dataExport.id) {
-                        this.dataExport.update((current) => {
-                            const updated: DataExport = deepClone(current);
-                            updated.id = dataExport.id;
-                            return updated;
-                        });
                         this.dataExportId.set(dataExport.id);
                     }
                     this.state.set(dataExport.dataExportState);
@@ -93,7 +83,7 @@ export class DataExportComponent implements OnInit {
 
     requestExport(): void {
         this.dataExportService.requestDataExport().subscribe({
-            next: (response: DataExport) => {
+            next: (response) => {
                 this.dialogErrorSource.next('');
                 this.alertService.success('artemisApp.dataExport.requestSuccess');
                 this.dataExportId.set(response.id);
