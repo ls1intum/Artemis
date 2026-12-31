@@ -303,8 +303,8 @@ public class CoverageRecomputeService {
     /**
      * Reads the stored coverage projection for the cross-course matrix views (worst-first, release-date,
      * most-recent-ingestion, status/active filters, title search), paginated and sorted on the projection's indexed
-     * columns. Pure table read, no Weaviate access. The caller triggers the stale-while-revalidate recompute separately
-     * (a sibling {@code @Async} call would not cross the proxy).
+     * columns. Pure table read, no Weaviate access. It never recomputes: a caller that needs fresh rows
+     * calls {@link #triggerRecomputeIfStale()} first.
      *
      * @param status   an optional status to filter by, or {@code null} for all statuses
      * @param active   an optional active/inactive filter, or {@code null} for either
@@ -315,7 +315,7 @@ public class CoverageRecomputeService {
     public Page<IngestionCoverageDTO> readStoredCoverage(IngestionCoverageStatus status, Boolean active, String search, Pageable pageable) {
         // The repository takes the empty string, not null, for "no search"; see its javadoc for why.
         String titleSearch = search == null || search.isBlank() ? "" : search.trim();
-        return coverageRepository.findFiltered(status, active, titleSearch, withTieBreaker(pageable, "courseId")).map(this::toDto);
+        return coverageRepository.findFiltered(status, active, titleSearch, withTieBreaker(pageable, "courseId"));
     }
 
     /**
@@ -341,11 +341,6 @@ public class CoverageRecomputeService {
      */
     private static Pageable withTieBreaker(Pageable pageable, String uniqueProperty) {
         return PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(), pageable.getSort().and(Sort.by(uniqueProperty)));
-    }
-
-    private IngestionCoverageDTO toDto(IngestionCoverageEntry entry) {
-        return new IngestionCoverageDTO(entry.getCourseId(), entry.getCourseTitle(), entry.getReleaseDate(), entry.isActive(), entry.getSemester(), entry.getStatus(),
-                entry.getCoverageGapScore(), entry.getComputedAt(), entry.getLastIngestedAt(), entry.getTypeCounts());
     }
 
     // ----- Diff + assemble -----
