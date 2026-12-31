@@ -191,10 +191,10 @@ class OpenApiSpecificationTest {
     }
 
     /**
-     * The version history of exercises is not described yet, so a path pattern that matches too much shows up here.
+     * Names every operation of the exercise module, so one that joins or leaves the specification by accident shows up here.
      */
     @Test
-    void applicationSpecificationExposesOnlyTheDescribedExerciseOperations() {
+    void applicationSpecificationExposesExactlyTheExerciseOperations() {
         assertThat(operationsWithPrefix("/api/exercise/")).containsExactlyInAnyOrder("post /api/exercise/exercises/{exerciseId}/teams",
                 "get /api/exercise/exercises/{exerciseId}/teams", "get /api/exercise/exercises/{exerciseId}/teams/{teamId}",
                 "put /api/exercise/exercises/{exerciseId}/teams/{teamId}", "delete /api/exercise/exercises/{exerciseId}/teams/{teamId}",
@@ -233,7 +233,8 @@ class OpenApiSpecificationTest {
                 "get /api/exercise/exercises/{exerciseId}/title", "get /api/exercise/exercises/{exerciseId}/deletion-summary",
                 "get /api/exercise/exercises/{exerciseId}/deletion-progress", "get /api/exercise/exercises/{exerciseId}/stats-for-assessment-dashboard",
                 "get /api/exercise/exercises/{exerciseId}/details", "get /api/exercise/exercises/{exerciseId}/latest-due-date", "delete /api/exercise/exercises/{exerciseId}/reset",
-                "put /api/exercise/exercises/{exerciseId}/toggle-second-correction");
+                "put /api/exercise/exercises/{exerciseId}/toggle-second-correction", "get /api/exercise/exercises/{exerciseId}/versions",
+                "get /api/exercise/exercises/{exerciseId}/versions/{versionId}");
     }
 
     /**

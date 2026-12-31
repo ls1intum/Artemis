@@ -15,11 +15,13 @@ import { ExerciseType as ExerciseTypeResponse } from 'app/openapi/model/exercise
 import { IncludedInOverallScore as IncludedInOverallScoreResponse } from 'app/openapi/model/included-in-overall-score';
 import { InitializationState as InitializationStateResponse } from 'app/openapi/model/initialization-state';
 import { Language as LanguageResponse } from 'app/openapi/model/language';
+import { OnlineIdeExperienceLevel as OnlineIdeExperienceLevelResponse } from 'app/openapi/model/online-ide-experience-level';
 import { ProgrammingLanguage as ProgrammingLanguageResponse } from 'app/openapi/model/programming-language';
 import { ProjectType as ProjectTypeResponse } from 'app/openapi/model/project-type';
 import { QuizMode as QuizModeResponse } from 'app/openapi/model/quiz-mode';
 import { SubmissionType as SubmissionTypeResponse } from 'app/openapi/model/submission-type';
 import { TutorParticipationStatus as TutorParticipationStatusResponse } from 'app/openapi/model/tutor-participation-status';
+import { OnlineIdeExperienceLevel } from 'app/programming/shared/entities/programming-exercise-build.config';
 import { ProgrammingLanguage, ProjectType } from 'app/programming/shared/entities/programming-exercise.model';
 import { QuizMode } from 'app/quiz/shared/entities/quiz-exercise.model';
 
@@ -150,4 +152,10 @@ export const projectTypeByValue: Record<ProjectTypeResponse, ProjectType> = {
     PLAIN_GRADLE: ProjectType.PLAIN_GRADLE,
     GRADLE_GRADLE: ProjectType.GRADLE_GRADLE,
     MAVEN_BLACKBOX: ProjectType.MAVEN_BLACKBOX,
+};
+
+export const onlineIdeExperienceLevelByValue: Record<OnlineIdeExperienceLevelResponse, OnlineIdeExperienceLevel> = {
+    BEGINNER: OnlineIdeExperienceLevel.BEGINNER,
+    ADVANCED: OnlineIdeExperienceLevel.ADVANCED,
+    EXPERT: OnlineIdeExperienceLevel.EXPERT,
 };
