@@ -35,7 +35,7 @@ import de.tum.cit.aet.artemis.exam.test_repository.ExamTestRepository;
 import de.tum.cit.aet.artemis.exam.test_repository.StudentExamTestRepository;
 import de.tum.cit.aet.artemis.exercise.domain.InitializationState;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
-import de.tum.cit.aet.artemis.exercise.dto.ExerciseAttemptIdDTO;
+import de.tum.cit.aet.artemis.exercise.dto.PracticeExamAttemptDTO;
 import de.tum.cit.aet.artemis.exercise.service.ParticipationService;
 import de.tum.cit.aet.artemis.exercise.test_repository.StudentParticipationTestRepository;
 import de.tum.cit.aet.artemis.text.domain.TextExercise;
@@ -153,8 +153,8 @@ class StudentExamGenerationTest {
         initialized.setExercise(first);
         initialized.setInitializationState(InitializationState.INITIALIZED);
         var failure = new IllegalStateException("Second exercise failed");
-        when(participationService.startExercise(first, student, true, false, List.of())).thenReturn(initialized);
-        when(participationService.startExercise(second, student, true, false, List.of())).thenThrow(failure);
+        when(participationService.startPracticeExamExercise(first, student, 5L, List.of())).thenReturn(initialized);
+        when(participationService.startPracticeExamExercise(second, student, 5L, List.of())).thenThrow(failure);
 
         try {
             assertThatThrownBy(() -> studentExamService.setUpPracticeExamExerciseParticipationsAndSubmissions(attempt)).isSameAs(failure);
@@ -163,12 +163,13 @@ class StudentExamGenerationTest {
                 var remaining = new StudentParticipation();
                 remaining.setExercise(second);
                 remaining.setInitializationState(InitializationState.INITIALIZED);
-                when(studentParticipationRepository.findPracticeExamAttemptIds(List.of(3L, 4L), 2L)).thenReturn(List.of(new ExerciseAttemptIdDTO(3L, 10L)));
+                when(studentParticipationRepository.findPracticeExamAttempts(List.of(3L, 4L), 2L))
+                        .thenReturn(List.of(new PracticeExamAttemptDTO(3L, 10L, 0, 5L, InitializationState.INITIALIZED)));
                 when(studentParticipationRepository.findInitializedExerciseIdsForAttempt(5L, InitializationState.statesThatCompleted(InitializationState.INITIALIZED),
                         List.of(10L))).thenReturn(Set.of(3L));
-                org.mockito.Mockito.doReturn(remaining).when(participationService).startExercise(second, student, true, false, List.of());
+                org.mockito.Mockito.doReturn(remaining).when(participationService).startPracticeExamExercise(second, student, 5L, List.of());
                 studentExamService.setUpPracticeExamExerciseParticipationsAndSubmissions(attempt);
-                verify(participationService).startExercise(first, student, true, false, List.of());
+                verify(participationService).startPracticeExamExercise(first, student, 5L, List.of());
                 verify(studentExamRepository).appendPracticeParticipations(5L, List.of(remaining));
             }
         }

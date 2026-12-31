@@ -1,0 +1,156 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <!-- Keep every participation, including all references from submissions and repositories. Prefer the graded
+         row at its current number. Move collisions above the highest attempt, then reuse the lowest gaps if
+         the next number would exceed 255. Do not guess which team history to discard. -->
+    <changeSet id="20261224165325-01-separate-participation-attempts" author="krusche" dbms="postgresql,mysql">
+        <preConditions onFail="HALT" onFailMessage="Resolve duplicate team participations for the same exercise before upgrading.">
+            <sqlCheck expectedResult="0">
+                SELECT COUNT(*) FROM (
+                    SELECT team_id, exercise_id FROM participation
+                    WHERE team_id IS NOT NULL AND exercise_id IS NOT NULL
+                    GROUP BY team_id, exercise_id HAVING COUNT(*) > 1
+                ) duplicates
+            </sqlCheck>
+        </preConditions>
+        <sql>
+            CREATE TEMPORARY TABLE participation_renumber (
+                id BIGINT PRIMARY KEY,
+                new_attempt INTEGER NOT NULL CHECK (new_attempt BETWEEN 0 AND 255)
+            );
+            INSERT INTO participation_renumber (id, new_attempt)
+            WITH RECURSIVE ranked AS (
+                SELECT id, student_id, exercise_id, attempt,
+                       MAX(attempt) OVER (PARTITION BY student_id, exercise_id) AS highest,
+                       ROW_NUMBER() OVER (PARTITION BY student_id, exercise_id, attempt
+                                          ORDER BY CASE WHEN test_run THEN 1 ELSE 0 END, id) AS position_in_attempt
+                FROM participation
+                WHERE student_id IS NOT NULL AND exercise_id IS NOT NULL
+            ), collisions AS (
+                SELECT id, student_id, exercise_id, highest,
+                       highest + ROW_NUMBER() OVER (PARTITION BY student_id, exercise_id ORDER BY attempt, id) AS proposed
+                FROM ranked
+                WHERE position_in_attempt > 1
+            ), candidates (student_id, exercise_id, number) AS (
+                <!-- Enumerate the 256 slots only for histories that reach the ceiling. -->
+                SELECT DISTINCT student_id, exercise_id, 0 FROM collisions WHERE proposed > 255
+                UNION ALL
+                SELECT student_id, exercise_id, number + 1 FROM candidates WHERE number &lt; 255
+            ), gaps AS (
+                SELECT c.*, ROW_NUMBER() OVER (PARTITION BY c.student_id, c.exercise_id ORDER BY c.number) AS gap_position
+                FROM candidates c
+                WHERE NOT EXISTS (
+                    SELECT 1 FROM participation p
+                    WHERE p.student_id = c.student_id AND p.exercise_id = c.exercise_id AND p.attempt = c.number
+                )
+            )
+            <!-- Proposal 256 takes the first gap. With no remaining slot, the original proposal trips the CHECK. -->
+            SELECT c.id, COALESCE(g.number, c.proposed)
+            FROM collisions c
+            LEFT JOIN gaps g ON g.student_id = c.student_id AND g.exercise_id = c.exercise_id
+                          AND g.number &lt; c.highest AND g.gap_position + 255 = c.proposed;
+        </sql>
+        <sql dbms="postgresql">
+            UPDATE participation p SET attempt = r.new_attempt FROM participation_renumber r WHERE p.id = r.id
+        </sql>
+        <sql dbms="mysql">
+            UPDATE participation p JOIN participation_renumber r ON p.id = r.id SET p.attempt = r.new_attempt
+        </sql>
+        <sql>DROP TABLE participation_renumber</sql>
+        <rollback>
+            <!-- The old indexes accept the new numbers. Restoring exact historical numbers requires the pre-upgrade backup. -->
+        </rollback>
+    </changeSet>
+
+    <!-- Create replacements before dropping the indexes that support the MySQL foreign keys. MySQL may
+         have committed an ADD UNIQUE before Liquibase recorded it. Skip only a matching unique index. -->
+    <changeSet id="20261224165325-02-unique-student-attempt" author="krusche">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <and>
+                    <dbms type="mysql"/>
+                    <sqlCheck expectedResult="student_id,exercise_id,attempt">
+                        SELECT COALESCE(GROUP_CONCAT(column_name ORDER BY seq_in_index), '') FROM information_schema.statistics
+                        WHERE table_schema = DATABASE() AND table_name = 'participation' AND non_unique = 0
+                          AND index_name = 'uq_participation_student_exercise_attempt'
+                    </sqlCheck>
+                </and>
+            </not>
+        </preConditions>
+        <addUniqueConstraint tableName="participation" columnNames="student_id, exercise_id, attempt" constraintName="uq_participation_student_exercise_attempt"/>
+    </changeSet>
+    <changeSet id="20261224165325-03-unique-team-participation" author="krusche">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <and>
+                    <dbms type="mysql"/>
+                    <sqlCheck expectedResult="team_id,exercise_id">
+                        SELECT COALESCE(GROUP_CONCAT(column_name ORDER BY seq_in_index), '') FROM information_schema.statistics
+                        WHERE table_schema = DATABASE() AND table_name = 'participation' AND non_unique = 0
+                          AND index_name = 'uq_participation_team_exercise'
+                    </sqlCheck>
+                </and>
+            </not>
+        </preConditions>
+        <addUniqueConstraint tableName="participation" columnNames="team_id, exercise_id" constraintName="uq_participation_team_exercise"/>
+    </changeSet>
+
+    <!-- MySQL commits DDL before Liquibase records completion. A retry may find either index already gone. -->
+    <changeSet id="20261224165325-04-drop-student-state-index" author="krusche" dbms="postgresql,mysql">
+        <preConditions onFail="MARK_RAN">
+            <indexExists tableName="participation" indexName="UK6skuc03gvp2gw5lyji5lu0v0v"/>
+        </preConditions>
+        <dropIndex tableName="participation" indexName="UK6skuc03gvp2gw5lyji5lu0v0v"/>
+        <rollback>
+            <createIndex tableName="participation" indexName="UK6skuc03gvp2gw5lyji5lu0v0v" unique="true">
+                <column name="student_id"/>
+                <column name="exercise_id"/>
+                <column name="initialization_state"/>
+                <column name="attempt"/>
+            </createIndex>
+        </rollback>
+    </changeSet>
+    <changeSet id="20261224165325-05-drop-team-state-index" author="krusche" dbms="postgresql,mysql">
+        <preConditions onFail="MARK_RAN">
+            <indexExists tableName="participation" indexName="UC_PARTICIPATION_TEAM_ID_EXERCISE_ID_INITIALIZATION_STATE_COLS"/>
+        </preConditions>
+        <dropIndex tableName="participation" indexName="UC_PARTICIPATION_TEAM_ID_EXERCISE_ID_INITIALIZATION_STATE_COLS"/>
+        <rollback>
+            <createIndex tableName="participation" indexName="UC_PARTICIPATION_TEAM_ID_EXERCISE_ID_INITIALIZATION_STATE_COLS" unique="true">
+                <column name="team_id"/>
+                <column name="exercise_id"/>
+                <column name="initialization_state"/>
+            </createIndex>
+        </rollback>
+    </changeSet>
+
+    <!-- Existing rows keep their ordered links. Only newly prepared practice exercises need an idempotency key. -->
+    <changeSet id="20261224165325-06-practice-student-exam" author="krusche">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <columnExists tableName="participation" columnName="practice_student_exam_id"/>
+            </not>
+        </preConditions>
+        <addColumn tableName="participation">
+            <column name="practice_student_exam_id" type="bigint"/>
+        </addColumn>
+    </changeSet>
+    <changeSet id="20261224165325-07-unique-practice-exercise" author="krusche">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <and>
+                    <dbms type="mysql"/>
+                    <sqlCheck expectedResult="practice_student_exam_id,exercise_id">
+                        SELECT COALESCE(GROUP_CONCAT(column_name ORDER BY seq_in_index), '') FROM information_schema.statistics
+                        WHERE table_schema = DATABASE() AND table_name = 'participation' AND non_unique = 0
+                          AND index_name = 'uq_practice_student_exam_exercise'
+                    </sqlCheck>
+                </and>
+            </not>
+        </preConditions>
+        <addUniqueConstraint tableName="participation" columnNames="practice_student_exam_id, exercise_id" constraintName="uq_practice_student_exam_exercise"/>
+    </changeSet>
+</databaseChangeLog>
