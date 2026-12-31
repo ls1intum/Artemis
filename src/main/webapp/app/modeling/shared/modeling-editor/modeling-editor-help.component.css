@@ -35,7 +35,7 @@
     overflow: clip;
     grid-template-columns: minmax(20rem, 1.5fr) minmax(15rem, 1fr);
     border: 1px solid var(--tumaet-ui-border-color);
-    border-radius: var(--tumaet-ui-radius-xl);
+    border-radius: var(--radius-lg);
     background: var(--tumaet-ui-content-background);
 }
 
@@ -95,7 +95,7 @@
 .modeling-editor-help__shortcut-groups > section {
     padding: 1rem;
     border: 1px solid var(--tumaet-ui-border-color);
-    border-radius: var(--tumaet-ui-radius-xl);
+    border-radius: var(--radius-lg);
     background: var(--tumaet-ui-content-background);
 }
 
@@ -185,7 +185,7 @@ kbd {
     min-width: 1.7rem;
     padding: 0.2rem 0.4rem;
     border: 1px solid var(--tumaet-ui-border-color);
-    border-radius: var(--tumaet-ui-radius-sm);
+    border-radius: var(--radius);
     background: var(--tumaet-ui-content-background);
     box-shadow: 0 1px 0 var(--tumaet-ui-border-color);
     color: var(--tumaet-ui-text-color);

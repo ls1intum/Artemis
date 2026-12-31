@@ -5,7 +5,7 @@
 .team-short-name {
     padding: 0.3rem 0.6rem 0;
     background: var(--primary-bg);
-    border-radius: 3px;
+    border-radius: var(--radius);
     font-size: 100%;
     line-height: 1.2;
     color: var(--tumaet-ui-accent-color);

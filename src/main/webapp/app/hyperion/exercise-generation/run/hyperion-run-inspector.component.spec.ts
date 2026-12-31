@@ -451,6 +451,21 @@ describe('HyperionRunInspectorComponent', () => {
         expect(outcome.textContent).not.toContain('artemisApp.hyperion.generation.outcome.retained"');
     });
 
+    it('offers the retained draft to the owner during review and subsequent repairs', () => {
+        render(status({ running: true, artifactsRetained: true, events: [event({ type: 'PROGRESS', phase: 'REVIEWING' }), event({ type: 'PROGRESS', phase: 'REPAIRING' })] }));
+        expect(testId('hyperion-artifacts-tab-draft')).not.toBeNull();
+    });
+
+    it('does not offer an unverified design as a draft', () => {
+        render(status({ running: true, artifactsRetained: true, events: [event({ type: 'PROGRESS', phase: 'VERIFYING' })] }));
+        expect(testId('hyperion-artifacts-tab-draft')).toBeNull();
+    });
+
+    it('hides the draft from another instructor during review', () => {
+        render(status({ running: true, ownedByCaller: false, artifactsRetained: true, events: [event({ type: 'PROGRESS', phase: 'REVIEWING' })] }));
+        expect(testId('hyperion-artifacts-tab-draft')).toBeNull();
+    });
+
     it('offers Cancel while the run is going and the caller owns it', () => {
         render(status({ running: true, cancellable: true, ownedByCaller: true, events: [event({ type: 'STARTED', phase: 'PREPARING' })] }));
 

@@ -10,7 +10,7 @@
     height: 15rem;
     background: var(--tumaet-ui-overlay-background);
     border: 1px solid var(--tumaet-ui-border-color);
-    border-radius: 0.3rem;
+    border-radius: var(--radius-lg);
     padding: 0.375rem;
 }
 
@@ -40,7 +40,7 @@
     border: none;
     background: none;
     cursor: pointer;
-    border-radius: 0.25rem;
+    border-radius: var(--radius);
 }
 
 .suggestion-panel .suggestion-scroll-container .language-row.active {

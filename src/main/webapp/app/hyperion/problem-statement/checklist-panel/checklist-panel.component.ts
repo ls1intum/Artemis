@@ -344,7 +344,7 @@ export class ChecklistPanelComponent {
      * suggested is fully opaque, and the others dim until hovered.
      */
     difficultyChipClass(level: string): string {
-        const base = 'rounded-2xl!';
+        const base = 'rounded-lg!';
         if (this.localDeclaredDifficulty() === level) {
             return `${base} cursor-default opacity-100! shadow-[0_0_0_0.125rem_var(--module-bg),0_0_0_0.25rem_currentcolor]`;
         }

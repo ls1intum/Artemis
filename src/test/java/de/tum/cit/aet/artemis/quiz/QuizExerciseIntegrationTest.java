@@ -51,6 +51,7 @@ import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 import org.springframework.util.LinkedMultiValueMap;
 
@@ -1838,7 +1839,7 @@ class QuizExerciseIntegrationTest extends AbstractQuizExerciseIntegrationTest {
     @Test
     @WithMockUser(username = TEST_PREFIX + "editor1", roles = "USER")
     void testReEvaluateQuizAsNonInstructorForbidden() throws Exception {
-        QuizExercise quizExercise = quizExerciseUtilService.createAndSaveEnrolledQuiz(TEST_PREFIX, ZonedDateTime.now().minusDays(2), ZonedDateTime.now().plusDays(2),
+        QuizExercise quizExercise = quizExerciseUtilService.createAndSaveEnrolledQuiz(TEST_PREFIX, ZonedDateTime.now().minusDays(2), ZonedDateTime.now().minusDays(1),
                 QuizMode.SYNCHRONIZED);
 
         reevalQuizExerciseWithFiles(quizExercise, quizExercise.getId(), List.of(), FORBIDDEN);
@@ -2950,12 +2951,28 @@ class QuizExerciseIntegrationTest extends AbstractQuizExerciseIntegrationTest {
         return resultRepository.findByExerciseIdOrderByCompletionDateAsc(quizExercise.getId()).getFirst().getScore();
     }
 
-    @Test
+    private static Stream<Arguments> tooLongTexts() {
+        return Stream.of(change("category", quiz -> quiz.setCategories(Set.of("a".repeat(256)))), change("quiz title", quiz -> quiz.setTitle("a".repeat(256))),
+                change("multiple choice title", quiz -> quiz.getQuizQuestions().getFirst().setTitle("a".repeat(256))),
+                change("multiple choice text", quiz -> quiz.getQuizQuestions().getFirst().setText("a".repeat(5001))),
+                change("multiple choice hint", quiz -> quiz.getQuizQuestions().getFirst().setHint("a".repeat(256))),
+                change("multiple choice explanation", quiz -> quiz.getQuizQuestions().getFirst().setExplanation("a".repeat(2001))),
+                change("drag and drop title", quiz -> quiz.getQuizQuestions().get(1).setTitle("a".repeat(256))),
+                change("drag and drop text", quiz -> quiz.getQuizQuestions().get(1).setText("a".repeat(5001))),
+                change("drag and drop hint", quiz -> quiz.getQuizQuestions().get(1).setHint("a".repeat(256))),
+                change("drag and drop explanation", quiz -> quiz.getQuizQuestions().get(1).setExplanation("a".repeat(2001))),
+                change("short answer title", quiz -> shortAnswerQuestion(quiz).setTitle("a".repeat(256))),
+                change("short answer text", quiz -> shortAnswerQuestion(quiz).setText("a".repeat(5001))));
+    }
+
+    @ParameterizedTest
+    @MethodSource("tooLongTexts")
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
-    void testReEvaluateWithTooLongCategory_keepsAnswersAndResults() throws Exception {
+    void testReEvaluateWithTooLongText_keepsAnswersAndResults(Consumer<QuizExercise> change) throws Exception {
         QuizExercise quizExercise = createEndedQuizWithResult(42D);
-        quizExercise.setQuizQuestions(new ArrayList<>(quizExercise.getQuizQuestions().subList(1, 3)));
-        quizExercise.setCategories(Set.of("a".repeat(256)));
+        change.accept(quizExercise);
+        // Deleting an answer option requires a recalculation, which would replace the score and the answer.
+        ((MultipleChoiceQuestion) quizExercise.getQuizQuestions().getFirst()).getAnswerOptions().removeFirst();
 
         reevalQuizExerciseWithFiles(quizExercise, quizExercise.getId(), List.of(), BAD_REQUEST);
 
@@ -2973,7 +2990,7 @@ class QuizExerciseIntegrationTest extends AbstractQuizExerciseIntegrationTest {
         assertThat(quizExerciseTestRepository.findByIdWithQuestionsAndCategoriesAndBatchesElseThrow(quizExercise.getId()).getCategories()).containsExactly("Week 1");
 
         // The DTO leaves an empty set out of its JSON, which keeps the categories. The client sends an empty array to remove them.
-        reevalQuizExercise(quizExercise.getId(), "{\"categories\":[]}", OK);
+        reevalQuizExercise(quizExercise.getId(), "{\"type\":\"re-evaluate\",\"categories\":[]}", OK);
 
         assertThat(quizExerciseTestRepository.findByIdWithQuestionsAndCategoriesAndBatchesElseThrow(quizExercise.getId()).getCategories()).isEmpty();
     }
@@ -2989,7 +3006,7 @@ class QuizExerciseIntegrationTest extends AbstractQuizExerciseIntegrationTest {
         reevalQuizExerciseWithFiles(quizExercise, quizExercise.getId(), List.of(), OK);
         List<Double> correctedScores = resultRepository.findByExerciseIdOrderByCompletionDateAsc(quizExercise.getId()).stream().map(Result::getScore).toList();
 
-        reevalQuizExercise(quizExercise.getId(), "{\"categories\":[\"Week 1\"]}", OK);
+        reevalQuizExercise(quizExercise.getId(), "{\"type\":\"re-evaluate\",\"categories\":[\"Week 1\"]}", OK);
 
         QuizExercise updatedQuizExercise = quizExerciseTestRepository.findByIdWithQuestionsAndCategoriesAndBatchesElseThrow(quizExercise.getId());
         assertThat(updatedQuizExercise.getCategories()).containsExactly("Week 1");
@@ -3001,9 +3018,9 @@ class QuizExerciseIntegrationTest extends AbstractQuizExerciseIntegrationTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = { "{\"title\":\" \"}", "{\"quizQuestions\":[]}" })
+    @ValueSource(strings = { "{\"type\":\"re-evaluate\",\"title\":\" \"}", "{\"type\":\"re-evaluate\",\"quizQuestions\":[]}", "{\"categories\":[]}" })
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
-    void testReEvaluateWithBlankTitleOrWithoutQuestions_badRequest(String json) throws Exception {
+    void testReEvaluateWithBlankTitleOrWithoutQuestionsOrWithoutType_badRequest(String json) throws Exception {
         QuizExercise quizExercise = createEndedQuizWithResult(42D);
         reevalQuizExercise(quizExercise.getId(), json, BAD_REQUEST);
     }
@@ -3031,11 +3048,33 @@ class QuizExerciseIntegrationTest extends AbstractQuizExerciseIntegrationTest {
         assertThat(quizExerciseTestRepository.findByIdWithQuestionsAndCategoriesAndBatchesElseThrow(quizExercise.getId()).getCategories()).doesNotContain("Week 1");
     }
 
-    private void reevalQuizExercise(long quizExerciseId, String json, HttpStatus expectedStatus) throws Exception {
-        var builder = MockMvcRequestBuilders.multipart(HttpMethod.PUT, "/api/quiz/quiz-exercises/" + quizExerciseId + "/re-evaluate")
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testReEvaluateIndividualQuiz_omitsStudentBatches() throws Exception {
+        QuizExercise quiz = quizExerciseUtilService.createAndSaveEnrolledQuiz(TEST_PREFIX, ZonedDateTime.now().minusHours(5), ZonedDateTime.now().minusHours(2),
+                QuizMode.INDIVIDUAL);
+        QuizBatch batch = new QuizBatch();
+        batch.setStartTime(ZonedDateTime.now().minusHours(4));
+        quizExerciseUtilService.setQuizBatchExerciseAndSave(batch, quiz);
+
+        reevalQuizExercise(quiz.getId(), "{\"type\":\"re-evaluate\",\"title\":\"Corrected title\"}", OK).andExpect(jsonPath("$.quizBatches").doesNotExist());
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testReEvaluateExamQuiz_returnsEndedQuiz() throws Exception {
+        QuizExercise quizExercise = quizExerciseUtilService.createAndSaveEnrolledExamQuiz(TEST_PREFIX, ZonedDateTime.now().minusHours(5), ZonedDateTime.now().minusHours(2));
+
+        reevalQuizExercise(quizExercise.getId(), "{\"type\":\"re-evaluate\",\"title\":\"Corrected title\"}", OK).andExpect(jsonPath("$.title").value("Corrected title"))
+                .andExpect(jsonPath("$.quizEnded").value(true));
+    }
+
+    private ResultActions reevalQuizExercise(long quizExerciseId, String json, HttpStatus expectedStatus) throws Exception {
+        var builder = MockMvcRequestBuilders.multipart(HttpMethod.PUT, "/api/quiz/quiz-exercises/" + quizExerciseId)
                 .file(new MockMultipartFile("exercise", "", MediaType.APPLICATION_JSON_VALUE, json.getBytes(StandardCharsets.UTF_8)));
-        request.performMvcRequest(builder).andExpect(status().is(expectedStatus.value()));
+        ResultActions resultActions = request.performMvcRequest(builder).andExpect(status().is(expectedStatus.value()));
         request.restoreSecurityContext();
+        return resultActions;
     }
 
     private QuizExercise createEndedQuizWithResult(double score) {

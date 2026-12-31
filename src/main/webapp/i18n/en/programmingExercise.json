@@ -752,7 +752,7 @@
                 "solutionBuildPlan": "Solution build plan"
             },
             "reEvaluate": "Re-evaluate all",
-            "reEvaluateTooltip": "Re-evaluate the automatic results of all participants' latest submissions. Manual results are not affected.",
+            "reEvaluateTooltip": "Re-evaluate the latest automatic result and the manual results of all participants.",
             "reEvaluateSuccessful": "{{number}} automatic results were successfully updated, including the template and solution.",
             "reEvaluateFailed": "The re-evaluation failed: {{message}}",
             "editSelectedModal": {

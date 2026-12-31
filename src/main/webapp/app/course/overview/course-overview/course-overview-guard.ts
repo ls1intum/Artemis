@@ -82,6 +82,9 @@ export class CourseOverviewGuard implements CanActivate {
             case CourseOverviewRoutePath.SMART_QUIZZES:
                 hasAccess = tabs.smartQuizzes;
                 break;
+            case CourseOverviewRoutePath.PRESENTATIONS:
+                hasAccess = tabs.presentations;
+                break;
             default:
                 hasAccess = false;
         }

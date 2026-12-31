@@ -21,7 +21,7 @@ const MIN_OPACITY = 0.35;
     host: { class: 'inline-flex gap-px align-middle', role: 'img', '[attr.aria-label]': 'label()' },
     template: `
         @for (opacity of cells(); track $index) {
-            <span class="block h-4 w-1 rounded-xs bg-primary" [style.opacity]="opacity" aria-hidden="true"></span>
+            <span class="block h-4 w-1 rounded bg-primary" [style.opacity]="opacity" aria-hidden="true"></span>
         }
     `,
 })

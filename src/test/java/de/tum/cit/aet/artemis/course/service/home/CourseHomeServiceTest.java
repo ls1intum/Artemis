@@ -82,7 +82,8 @@ class CourseHomeServiceTest {
         when(team.load(COURSE, 0, 3)).thenReturn(new CourseHomeTeachingTeamDTO(List.of(), false, 0));
         when(communication.load(anyLong(), any(), any(), any(), any()))
                 .thenReturn(new CourseHomeCommunicationDTO(new CourseHomeQuestionsDTO(CourseHomeSectionStatus.AVAILABLE, List.of()), null, List.of()));
-        when(tabs.getAvailableTabs(COURSE, user.getLogin(), false)).thenReturn(new CourseAvailableTabsDTO(false, false, false, false, false, false, false, true, false, false));
+        when(tabs.getAvailableTabs(COURSE, user.getLogin(), false))
+                .thenReturn(new CourseAvailableTabsDTO(false, false, false, false, false, false, false, true, false, false, false));
     }
 
     @Test
@@ -162,7 +163,8 @@ class CourseHomeServiceTest {
         var history = new IrisCourseHomeSessionsDTO(CourseHomeSectionStatus.AVAILABLE,
                 List.of(new IrisCourseHomeSessionsDTO.ItemDTO(10L, "Weather question", "COURSE", COURSE, "Course", NOW.minusSeconds(3600))));
         when(sections.chats(anyLong(), any(), any(), any(), org.mockito.ArgumentMatchers.eq(true))).thenReturn(new IrisCourseHomeDTO(true, history));
-        when(tabs.getAvailableTabs(COURSE, user.getLogin(), true)).thenReturn(new CourseAvailableTabsDTO(false, false, false, false, true, false, false, true, false, false));
+        when(tabs.getAvailableTabs(COURSE, user.getLogin(), true))
+                .thenReturn(new CourseAvailableTabsDTO(false, false, false, false, true, false, false, true, false, false, false));
         var home = new CourseHomeService(courses, configurations, visits, learning, team, tabs, new CourseHomeContextService(), authorization, sections,
                 mock(CourseHomeAiPolicyService.class));
 

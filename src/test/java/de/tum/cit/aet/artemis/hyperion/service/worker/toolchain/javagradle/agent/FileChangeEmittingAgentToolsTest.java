@@ -47,6 +47,39 @@ class FileChangeEmittingAgentToolsTest {
     }
 
     @Test
+    void multipleFilesShareOneValidatedTransferAndEmitEachChangeOnce() {
+        var sandbox = org.mockito.Mockito.spy(new FakeInteractiveSandbox());
+        var base = new SandboxAgentTools(sandbox, "session");
+        base.enterStage(GenerationStage.TESTS);
+        var streaming = new FileChangeEmittingAgentTools(base, emitted::add);
+        var solution = new SandboxAgentTools.FileWrite("solution/src/A.java", "first");
+        var starter = new SandboxAgentTools.FileWrite("template/src/A.java", "second");
+        var files = List.of(solution, starter);
+        assertThat(streaming.writeFiles(files)).startsWith("Wrote ");
+        assertThat(base.writeFiles(files)).startsWith("No change:");
+        assertThat(sandbox.files()).containsEntry("/workspace/solution/src/A.java", "first").containsEntry("/workspace/template/src/A.java", "second");
+        assertThat(emitted).extracting(FileChange::path).containsExactly("solution/src/A.java", "template/src/A.java");
+        assertThat(emitted).extracting(FileChange::content).containsExactly("first", "second");
+        org.mockito.Mockito.verify(sandbox).copyIn(anyString(), anyString(), any());
+    }
+
+    @Test
+    void invalidBatchWritesNothingAndReportsNoProgress() {
+        var sandbox = new FakeInteractiveSandbox();
+        var base = new SandboxAgentTools(sandbox, "session");
+        base.enterStage(GenerationStage.TESTS);
+        var streaming = new FileChangeEmittingAgentTools(base, emitted::add);
+        var solution = new SandboxAgentTools.FileWrite("solution/src/A.java", "first");
+        for (String invalid : List.of("SPEC.md", "../outside", "tests/build.gradle", "problem-statement.md", "/workspace/solution/src/A.java", "solution/src")) {
+            assertThat(streaming.writeFiles(List.of(solution, new SandboxAgentTools.FileWrite(invalid, "second")))).as(invalid).startsWith("ERROR");
+        }
+        assertThat(streaming.writeFiles(List.of())).startsWith("ERROR");
+        assertThat(streaming.writeFiles(java.util.Collections.nCopies(9, solution))).startsWith("ERROR");
+        assertThat(sandbox.files()).isEmpty();
+        assertThat(emitted).isEmpty();
+    }
+
+    @Test
     void streamingStagesCannotCompleteOnChatTextButUnstagedRepairCan() {
         SandboxAgentTools sandboxTools = new SandboxAgentTools(new FakeInteractiveSandbox(), "s");
         FileChangeEmittingAgentTools streamingTools = new FileChangeEmittingAgentTools(sandboxTools, emitted::add);

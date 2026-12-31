@@ -8,8 +8,8 @@
 .pane-header {
     padding: 10px 15px;
     border-bottom: 1px solid transparent;
-    border-top-left-radius: 3px;
-    border-top-right-radius: 3px;
+    border-top-left-radius: var(--radius);
+    border-top-right-radius: var(--radius);
 }
 
 .pane-body {
@@ -37,7 +37,7 @@
 }
 
 .left.border-0 {
-    border-radius: var(--resizeable-container-border-radius, 0.15rem);
+    border-radius: var(--radius);
 }
 
 .left.border-0 .left-body {

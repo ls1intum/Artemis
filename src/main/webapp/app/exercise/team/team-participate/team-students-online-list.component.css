@@ -81,7 +81,7 @@
 .typing-indicator > div {
     width: 6px;
     height: 6px;
-    border-radius: 100%;
+    border-radius: 50%;
     animation: bounce-delay 1.4s infinite ease-in-out both;
     background: var(--tumaet-ui-text-color);
 }

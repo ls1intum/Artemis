@@ -259,21 +259,23 @@
                     "answer_correctness": "Lösung einer Antwort verändert:",
                     "question_deleted": "Frage gelöscht:",
                     "question_invalid": "Frage ungültig gesetzt:",
-                    "scoring_change": "Bewertungsart verändert:",
+                    "scoring_change": "Bewertung verändert:",
                     "no_changes": "Keine Änderungen, welche die bestehenden Ergebnisse beeinflussen",
                     "quizStatistic": "Die bestehenden Statistiken müssen neu berechnet werden!",
                     "results": "Die bestehenden Ergebnisse müssen neu berechnet werden!",
                     "exam": "Dieses Quiz ist eine Klausuraufgabe. Stelle sicher, dass das Quiz bereits evaluiert wurde bevor eine Überarbeitung vorgenommen wird!",
                     "resulttext": {
-                        "element_deleted": "Das Frage-Element wird aus allen Ergebnissen entfernt",
-                        "element_invalid": "Alle Teilnehmenden erhalten die Punkte für das ungültige Frage-Element",
+                        "element_deleted": "Das Frage-Element wird aus allen Ergebnissen entfernt. Einige Teilnehmende können Punkte verlieren.",
+                        "element_invalid": "Das Frage-Element zählt bei allen Teilnehmenden als richtig beantwortet.",
                         "answer_deleted": "Die Antwortmöglichkeit wird aus allen Ergebnissen entfernt",
                         "answer_invalid": "Alle Teilnehmenden erhalten die Punkte für die ungültige Antwort",
-                        "question_deleted": "Die Frage wird aus allen Ergebnissen entfernt",
+                        "question_deleted": "Die Frage wird aus allen Ergebnissen entfernt. Einige Teilnehmende können Punkte verlieren.",
                         "question_invalid": "Alle Teilnehmenden erhalten die Punkte für die ungültige Frage",
-                        "scoring_change": "Die erreichte Punktzahl wird neu berechnet, dabei kann ein Teilnehmender auch Punkte verlieren"
+                        "scoring_change": "Die Punkte werden neu berechnet. Einige Teilnehmende können Punkte verlieren."
                     },
                     "confirmtext": "Möchtest du die Änderungen wirklich übernehmen?",
+                    "saving": "Die Änderungen werden gespeichert…",
+                    "savingFailed": "Die Änderungen konnten nicht gespeichert werden.",
                     "succesfully_confirm": "Änderungen erfolgreich übernommen!"
                 }
             },

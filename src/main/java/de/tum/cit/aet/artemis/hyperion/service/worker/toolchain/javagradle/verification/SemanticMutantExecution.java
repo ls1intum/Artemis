@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.BiFunction;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 import java.util.regex.Pattern;
@@ -27,12 +28,8 @@ final class SemanticMutantExecution {
     private SemanticMutantExecution() {
     }
 
-    static List<SemanticMutant> validate(Map<String, String> testFiles, Map<String, String> solutionFiles, List<SemanticMutant> candidates, ProbeRunner runner) {
-        return evaluate(testFiles, solutionFiles, candidates, runner).stream().filter(outcome -> outcome.disposition() == Disposition.SURVIVED_GRADED_SUITE)
-                .map(SemanticMutantOutcome::mutant).toList();
-    }
-
-    static List<SemanticMutantOutcome> evaluate(Map<String, String> testFiles, Map<String, String> solutionFiles, List<SemanticMutant> candidates, ProbeRunner runner) {
+    static List<SemanticMutantOutcome> evaluate(Map<String, String> testFiles, Map<String, String> solutionFiles, List<SemanticMutant> candidates, ProbeRunner runner,
+            @Nullable BiFunction<Map<String, String>, Integer, BuildSummary> referenceBatch) {
         Optional<Map.Entry<String, String>> host = ContractWitnessProbe.host(testFiles);
         if (host.isEmpty()) {
             return inconclusive(candidates);
@@ -41,16 +38,22 @@ final class SemanticMutantExecution {
         if (probePath == null) {
             return inconclusive(candidates);
         }
-        List<SemanticMutantOutcome> outcomes = new ArrayList<>();
-        // The caller bounds the admitted proposals; every one it passes receives an outcome, so none is silently dropped.
-        for (SemanticMutant mutant : candidates) {
-            if (!mutant.originalSolutionSource().equals(solutionFiles.get(mutant.solutionPath())) || declaresMethod(testFiles, mutant.counterexample().testName())) {
-                outcomes.add(new SemanticMutantOutcome(mutant, Disposition.INCONCLUSIVE));
-                continue;
+        var sources = candidates.stream().map(mutant -> probeSource(mutant, host.get().getValue(), probePath, testFiles, solutionFiles)).toList();
+        // Keep ambiguous names and nonstandard layouts on the individual path. A batch never combines different assignments.
+        BuildSummary reference = null;
+        if (referenceBatch != null && candidates.size() > 1 && sources.stream().noneMatch(String::isBlank)
+                && candidates.stream().map(mutant -> mutant.counterexample().testName()).distinct().count() == candidates.size()
+                && testFiles.keySet().stream().noneMatch(path -> path.startsWith(probePath + "."))) {
+            reference = referenceBatch.apply(ContractWitnessProbe.workspaceOverlay(testFiles, probePath, sources), sources.size());
+            if (reference.timedOut() || (reference.exitCode() != 0 && reference.exitCode() != 1)) {
+                return inconclusive(candidates);
             }
-            String source = ContractWitnessProbe.buildProbeSource(host.get().getValue(), List.of(mutant.counterexample()));
-            if (source.isBlank() || !ExerciseIntegrityGate.nondeterministicGradedTestReasons(Map.of(probePath, source)).isEmpty()
-                    || !ExerciseIntegrityGate.gradingContextSniffingReasons(Map.of(), Map.of(mutant.solutionPath(), mutant.mutantSource())).isEmpty()) {
+        }
+        List<SemanticMutantOutcome> outcomes = new ArrayList<>();
+        for (int i = 0; i < candidates.size(); i++) {
+            var mutant = candidates.get(i);
+            String source = sources.get(i);
+            if (source.isBlank()) {
                 outcomes.add(new SemanticMutantOutcome(mutant, Disposition.INCONCLUSIVE));
                 continue;
             }
@@ -61,9 +64,12 @@ final class SemanticMutantExecution {
                 continue;
             }
             Map<String, String> overlay = ContractWitnessProbe.workspaceOverlay(testFiles, probePath, source);
-            BuildSummary pristine = runner.run(null, overlay);
-            if (ContractWitnessProbe.executed(mutant.counterexample(), pristine.testNames()) && ContractWitnessProbe.failed(mutant.counterexample(), pristine.testFailedNames())
-                    && !pristine.timedOut()) {
+            BuildSummary pristine = reference == null ? runner.run(null, overlay) : reference;
+            if (pristine.timedOut() || (pristine.exitCode() != 0 && pristine.exitCode() != 1)) {
+                outcomes.add(new SemanticMutantOutcome(mutant, Disposition.INCONCLUSIVE, pristine.buildDiagnostic()));
+                continue;
+            }
+            if (ContractWitnessProbe.executed(mutant.counterexample(), pristine.testNames()) && ContractWitnessProbe.failed(mutant.counterexample(), pristine.testFailedNames())) {
                 outcomes.add(new SemanticMutantOutcome(mutant, Disposition.REFERENCE_TEST_FAILED, ContractWitnessProbe.failureDiagnostic(mutant.counterexample(), pristine)));
                 continue;
             }
@@ -161,6 +167,18 @@ final class SemanticMutantExecution {
     private static boolean passedCountedTests(BuildSummary summary, Predicate<String> countedTests) {
         return passed(summary) || (!summary.timedOut() && summary.tests() > 0 && summary.failures() > 0 && summary.testFailedNames().stream().noneMatch(countedTests)
                 && summary.testNames().containsAll(summary.testFailedNames()));
+    }
+
+    private static String probeSource(SemanticMutant mutant, String host, String probePath, Map<String, String> testFiles, Map<String, String> solutionFiles) {
+        if (!mutant.originalSolutionSource().equals(solutionFiles.get(mutant.solutionPath())) || declaresMethod(testFiles, mutant.counterexample().testName())) {
+            return "";
+        }
+        String source = ContractWitnessProbe.buildProbeSource(host, List.of(mutant.counterexample()));
+        if (source.isBlank() || !ExerciseIntegrityGate.nondeterministicGradedTestReasons(Map.of(probePath, source)).isEmpty()
+                || !ExerciseIntegrityGate.gradingContextSniffingReasons(Map.of(), Map.of(mutant.solutionPath(), mutant.mutantSource())).isEmpty()) {
+            return "";
+        }
+        return source;
     }
 
     private static List<SemanticMutantOutcome> inconclusive(List<SemanticMutant> candidates) {

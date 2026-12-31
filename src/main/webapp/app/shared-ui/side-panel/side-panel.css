@@ -1,6 +1,6 @@
 .panel-wrapper {
     border: 1px solid var(--primary);
-    border-radius: 3px;
+    border-radius: var(--radius);
 }
 
 .panel-wrapper .panel-header {

@@ -600,7 +600,7 @@ public class ModelingExerciseResource {
         competencyProgressApi.ifPresent(api -> api.updateProgressForUpdatedExerciseAsync(originalProgress, savedExercise));
         exerciseVersionService.createExerciseVersion(savedExercise);
 
-        ExerciseService.throwIfReEvaluationIncomplete(failedResults);
+        exerciseService.throwIfReEvaluationIncomplete(failedResults, savedExercise);
 
         // Guarantee exam.course is initialized before mapping: save() merges the detached exercise, and merge can
         // resolve the non-cascaded exerciseGroup association to an uninitialized proxy.

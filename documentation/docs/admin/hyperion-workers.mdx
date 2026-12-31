@@ -46,8 +46,24 @@ class list from the test sources before every build; the agent cannot edit the f
 only permission generation adds is the `org.junit.jupiter` package import, when the
 approved specification assigns test classes to students. The supervised package and
 all other resource permissions stay as seeded.
-The pre-provider readiness build rejects incompatible exercise harnesses before
-model authoring starts. The worker receives a frozen, bounded repository snapshot, not credentials or repository paths. Core validates returned artifacts
+Before the first model call, Gradle compiles a sample solution and its tests. Ares 2 runs when the first generated tests execute, so a runtime policy error can surface after authoring starts. Maven still runs the sample tests before authoring.
+
+For new exercises using the standard Java Gradle template, the worker keeps a compiler and test JVM warm for each side of the exercise in a single authoring sandbox.
+A solution edit reruns only the solution. A test or policy edit reruns both sides. A shell command invalidates both results.
+When the server supplies structural tests, the warm processes run them separately from the generated tests. Each group uses its own test sources, resources and Ares class list.
+Adaptations use the ordinary build.
+
+Each generation uses one container until teardown. A persistent process transfers archives and replaces the workspace in a single request.
+Before grading a changed draft, the transfer process stops earlier commands. The worker starts a separate command through Docker
+to verify that only Docker init, the transfer process and the check itself remain. That command clears the writable mounts.
+The worker requires Docker to confirm that the command exited successfully before it starts grading.
+If cleanup fails, the worker discards the session and stops the generation. It never restarts the container or creates a replacement during that job.
+Gradle and Ares check the captured draft independently. After grading succeeds, the worker starts fresh Java processes for review and any subsequent edits.
+Review reuses them across deliberately flawed solutions and proposed tests. The worker can compile the assignment once for a group of proposed tests.
+Each proposal gets separate bytecode and a fresh classloader. A proposal that fails to compile remains inconclusive while the others can still run.
+The worker restores the captured draft after each group.
+
+The worker receives a frozen, bounded repository snapshot, not credentials or repository paths. Core validates returned artifacts
 against that snapshot before persisting them, and checks repository heads and
 exercise metadata again before writing.
 

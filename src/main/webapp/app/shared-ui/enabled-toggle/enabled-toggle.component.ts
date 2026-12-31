@@ -58,7 +58,7 @@ import { faTimes } from '@fortawesome/free-solid-svg-icons/faTimes';
                 display: flex;
                 height: var(--control-height);
                 border: 1px solid var(--tumaet-ui-border-color);
-                border-radius: var(--tumaet-ui-radius-md);
+                border-radius: var(--radius-lg);
                 overflow: hidden;
             }
 

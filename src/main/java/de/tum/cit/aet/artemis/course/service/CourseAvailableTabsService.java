@@ -1,5 +1,6 @@
 package de.tum.cit.aet.artemis.course.service;
 
+import static de.tum.cit.aet.artemis.core.config.Constants.PRESENTATION_STUDENT_VIEW_ENABLED;
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 
 import java.time.ZonedDateTime;
@@ -107,11 +108,14 @@ public class CourseAvailableTabsService {
         boolean faq = content.acceptedFaqs();
         boolean smartQuizzes = content.studentPracticeEnabled() && courseCompetencyApi.isPresent() && moduleFeatureService.isHyperionEnabled()
                 && featureToggleService.isFeatureEnabled(Feature.SmartQuizzes);
+        boolean presentations = PRESENTATION_STUDENT_VIEW_ENABLED && content.presentationAssessmentsEnabled()
+                && featureToggleService.isFeatureEnabled(Feature.PresentationAssessments);
 
         boolean exams = examRepositoryApi.isPresent() && content.visibleExams();
 
         var config = content.sharingConfiguration();
         boolean communication = config == CourseInformationSharingConfiguration.COMMUNICATION_AND_MESSAGING || config == CourseInformationSharingConfiguration.COMMUNICATION_ONLY;
-        return new CourseAvailableTabsDTO(lectures, exams, competencies, tutorialGroups, iris, faq, content.learningPathsEnabled(), communication, training, smartQuizzes);
+        return new CourseAvailableTabsDTO(lectures, exams, competencies, tutorialGroups, iris, faq, content.learningPathsEnabled(), communication, training, smartQuizzes,
+                presentations);
     }
 }

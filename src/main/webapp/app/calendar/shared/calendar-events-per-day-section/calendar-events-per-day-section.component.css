@@ -39,7 +39,7 @@
     position: absolute;
     z-index: 1;
     background-color: var(--body-bg);
-    border-radius: 0.25rem;
+    border-radius: var(--radius);
     padding: 0.35rem;
     font-size: var(--text-xs);
     line-height: 0.75rem;

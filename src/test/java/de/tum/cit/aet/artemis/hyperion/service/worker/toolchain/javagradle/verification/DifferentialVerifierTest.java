@@ -644,18 +644,27 @@ class DifferentialVerifierTest {
     }
 
     @Test
-    void buildEnvironmentPreflightAcceptsOnlyAParsedPassingTestRun() {
-        BuildReportSpec readinessPass = resultWithFails(0, List.of("testPublicApi", "testRepresentativeScores", "testBoundaryScores", "testEmptyInput"), List.of());
-        assertThat(newVerifier().checkBuildEnvironment(new ScriptedSandbox(readinessPass, result(0, 0, 0, 1), PROBLEM_STATEMENT_WITH_TASK), "session", input())).isEmpty();
+    void gradlePreflightAcceptsSuccessfulCompilationWithoutExecutingTests() {
+        BuildReportSpec compiled = result(0, 0, 0, 0);
+        assertThat(newVerifier().checkBuildEnvironment(new ScriptedSandbox(compiled, compiled, PROBLEM_STATEMENT_WITH_TASK), "session", input())).isEmpty();
+    }
 
-        assertThat(newVerifier().checkBuildEnvironment(new ScriptedSandbox(result(3, 0, 0, 0), result(0, 0, 0, 1), PROBLEM_STATEMENT_WITH_TASK), "session", input()))
+    @Test
+    void mavenPreflightStillRequiresTheTrustedTestsToPass() {
+        var maven = new GenerationInput(1, "de.test", null, false, Set.of(), Set.of(), GenerationBuildTool.MAVEN);
+        BuildReportSpec readinessPass = resultWithFails(0, List.of("testPublicApi", "testRepresentativeScores", "testBoundaryScores", "testEmptyInput"), List.of());
+        assertThat(newVerifier().checkBuildEnvironment(new ScriptedSandbox(readinessPass, result(0, 0, 0, 1), PROBLEM_STATEMENT_WITH_TASK), "session", maven)).isEmpty();
+
+        assertThat(newVerifier().checkBuildEnvironment(new ScriptedSandbox(result(3, 0, 0, 0), result(0, 0, 0, 1), PROBLEM_STATEMENT_WITH_TASK), "session", maven))
                 .hasValueSatisfying(message -> assertThat(message).contains("readiness probe"));
 
-        BuildReportSpec gradleReadinessPass = resultWithFails(0, List.of("testPublicApi()", "testRepresentativeScores()", "testBoundaryScores()", "testEmptyInput()"), List.of());
-        assertThat(newVerifier().checkBuildEnvironment(new ScriptedSandbox(gradleReadinessPass, result(0, 0, 0, 1), PROBLEM_STATEMENT_WITH_TASK), "session", input())).isEmpty();
+        BuildReportSpec methodNamesWithParentheses = resultWithFails(0, List.of("testPublicApi()", "testRepresentativeScores()", "testBoundaryScores()", "testEmptyInput()"),
+                List.of());
+        assertThat(newVerifier().checkBuildEnvironment(new ScriptedSandbox(methodNamesWithParentheses, result(0, 0, 0, 1), PROBLEM_STATEMENT_WITH_TASK), "session", maven))
+                .isEmpty();
 
         BuildReportSpec malformed = BuildReportSpec.withJunitXml("not xml", 0);
-        assertThat(newVerifier().checkBuildEnvironment(new ScriptedSandbox(malformed, malformed, PROBLEM_STATEMENT_WITH_TASK), "session", input()))
+        assertThat(newVerifier().checkBuildEnvironment(new ScriptedSandbox(malformed, malformed, PROBLEM_STATEMENT_WITH_TASK), "session", maven))
                 .hasValueSatisfying(message -> assertThat(message).contains("could not be prepared", "authoring agent was not started"));
     }
 

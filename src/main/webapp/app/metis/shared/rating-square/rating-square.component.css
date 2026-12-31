@@ -6,7 +6,7 @@
     justify-content: center;
     width: 1.75rem;
     height: 1.75rem;
-    border-radius: 0.25rem;
+    border-radius: var(--radius);
     font-size: var(--text-sm);
     font-weight: 600;
     line-height: 1;
