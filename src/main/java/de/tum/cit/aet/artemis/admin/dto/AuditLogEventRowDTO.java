@@ -4,6 +4,8 @@ import java.time.Instant;
 
 import org.jspecify.annotations.Nullable;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
+
 /**
  * One data entry of an audit event together with the event. An event without data has one row without name and value.
  *
@@ -14,5 +16,6 @@ import org.jspecify.annotations.Nullable;
  * @param dataName       the name of the data entry
  * @param dataValue      the value of the data entry
  */
+@JsonInclude(JsonInclude.Include.NON_EMPTY)
 public record AuditLogEventRowDTO(Long id, Instant auditEventDate, String principal, String auditEventType, @Nullable String dataName, @Nullable String dataValue) {
 }

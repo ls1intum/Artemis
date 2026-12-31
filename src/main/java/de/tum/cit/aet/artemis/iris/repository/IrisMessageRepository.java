@@ -1,6 +1,7 @@
 package de.tum.cit.aet.artemis.iris.repository;
 
 import java.time.ZonedDateTime;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -81,7 +82,7 @@ public interface IrisMessageRepository extends ArtemisJpaRepository<IrisMessage,
             return List.of();
         }
         Map<Long, List<IrisMessageContentResponseDTO>> contents = findContentRowsBySessionId(sessionId).stream().collect(Collectors.groupingBy(MessageContentRow::messageId,
-                Collectors.mapping(row -> IrisMessageContentResponseDTO.of(row.id(), row.textContent(), row.jsonContent()), Collectors.toList())));
+                Collectors.mapping(row -> IrisMessageContentResponseDTO.of(row.id(), row.textContent(), row.jsonContent()), Collectors.toCollection(ArrayList::new))));
         return messages.stream().map(message -> IrisMessageResponseDTO.of(message.id(), message.sentAt(), message.helpful(), message.sender(), message.origin(),
                 message.proactiveOutcome(), message.proactiveEpisodeId(), contents.getOrDefault(message.id(), List.of()), message.toolActivity(), message.intermediate(), null))
                 .toList();

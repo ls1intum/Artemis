@@ -8,6 +8,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
+
 /**
  * An event read from one of the three audit logs, so that the readers treat all of them alike.
  *
@@ -17,6 +19,7 @@ import java.util.Map;
  * @param auditEventType the type of the event
  * @param data           the additional data of the event, empty if there is none
  */
+@JsonInclude(JsonInclude.Include.NON_EMPTY)
 public record AuditLogEventDTO(Long id, Instant auditEventDate, String principal, String auditEventType, Map<String, String> data) {
 
     /**

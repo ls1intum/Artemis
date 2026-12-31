@@ -1795,8 +1795,10 @@ public interface UserRepository extends ArtemisJpaRepository<User, Long>, JpaSpe
 
     @Query("""
             SELECT subscriber.id, subscriber.login,
-                CASE WHEN :#{T(de.tum.cit.aet.artemis.account.domain.Authority).ADMIN_AUTHORITY} MEMBER OF subscriber.authorities
-                    OR :#{T(de.tum.cit.aet.artemis.account.domain.Authority).SUPER_ADMIN_AUTHORITY} MEMBER OF subscriber.authorities THEN TRUE ELSE FALSE END
+                CASE WHEN (
+                    :#{T(de.tum.cit.aet.artemis.account.domain.Authority).ADMIN_AUTHORITY} MEMBER OF subscriber.authorities
+                    OR :#{T(de.tum.cit.aet.artemis.account.domain.Authority).SUPER_ADMIN_AUTHORITY} MEMBER OF subscriber.authorities
+                ) THEN TRUE ELSE FALSE END
             FROM CalendarSubscriptionTokenStore store
                 JOIN store.user subscriber
             WHERE store.token = :token
