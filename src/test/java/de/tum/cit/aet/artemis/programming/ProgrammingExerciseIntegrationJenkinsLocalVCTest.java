@@ -903,6 +903,12 @@ class ProgrammingExerciseIntegrationJenkinsLocalVCTest extends AbstractProgrammi
     }
 
     @Test
+    @WithMockUser(username = "admin", roles = "ADMIN")
+    void shouldReturnNotFoundForPlagiarismResultOfMissingExerciseAsAdmin() throws Exception {
+        programmingExerciseIntegrationTestService.shouldReturnNotFoundForPlagiarismResultOfMissingExerciseAsAdmin();
+    }
+
+    @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void unsupportedProgrammingLanguageIsRejectedByBothPlagiarismActions() throws Exception {
         var course = programmingExerciseUtilService.addEnrolledCourseWithOneProgrammingExercise(TEST_PREFIX);

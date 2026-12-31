@@ -18,6 +18,7 @@ import org.springframework.stereotype.Service;
 
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
+import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.course.repository.CourseRepository;
 import de.tum.cit.aet.artemis.quiz.api.QuizQuestionApi;
@@ -70,6 +71,9 @@ public class QuizTrainingLeaderboardService {
     public LeaderboardWithCurrentUserEntryDTO getLeaderboard(User user, long courseId) {
         long totalQuestions = quizQuestionApi.countAllQuizQuestionsByCourseIdAvailableForPractice(courseId);
         Optional<QuizTrainingLeaderboardRowDTO> storedRow = quizTrainingLeaderboardRepository.findRowByUserIdAndCourseId(user.getId(), courseId);
+        if (storedRow.isEmpty() && !courseRepository.existsById(courseId)) {
+            throw new EntityNotFoundException("Course", courseId);
+        }
         Optional<Boolean> visibility = storedRow.map(QuizTrainingLeaderboardRowDTO::showInLeaderboard).or(() -> findVisibility(user.getId()));
         ZonedDateTime currentTime = ZonedDateTime.now();
 

@@ -432,6 +432,21 @@ class TextSubmissionIntegrationTest extends AbstractSpringIntegrationIndependent
     }
 
     @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void getTextSubmissionWithResult_ownTeamSubmissionWithoutPlagiarismCase_notAllowed() throws Exception {
+        Team team = new Team();
+        team.setName("Team");
+        team.setShortName("teamsubmission");
+        team.setExercise(finishedTextExercise);
+        team.addStudents(userTestRepository.findOneByLogin(TEST_PREFIX + "student1").orElseThrow());
+        team = teamRepository.save(finishedTextExercise, team);
+        textSubmission.setParticipation(participationUtilService.addTeamParticipationForExercise(finishedTextExercise, team.getId()));
+        textSubmission = testSubmissionTestRepository.save(textSubmission);
+
+        request.get("/api/text/text-submissions/" + textSubmission.getId(), HttpStatus.FORBIDDEN, TextSubmissionResponseDTO.class);
+    }
+
+    @Test
     @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
     void getAllTextSubmissions_studentHiddenForTutor() throws Exception {
         textSubmission = textExerciseUtilService.saveTextSubmissionWithResultAndAssessor(finishedTextExercise, textSubmission, TEST_PREFIX + "student1", TEST_PREFIX + "tutor1");

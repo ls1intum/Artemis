@@ -2016,6 +2016,10 @@ public class ProgrammingExerciseIntegrationTestService {
         assertThat(result).isNull();
     }
 
+    void shouldReturnNotFoundForPlagiarismResultOfMissingExerciseAsAdmin() throws Exception {
+        request.get("/api/programming/programming-exercises/-1/plagiarism-result", HttpStatus.NOT_FOUND, PlagiarismResultDTO.class);
+    }
+
     void testValidateValidAuxiliaryRepository() throws Exception {
         AuxiliaryRepositoryBuilder auxRepoBuilder = AuxiliaryRepositoryBuilder.defaults();
         testAuxRepo(auxRepoBuilder, HttpStatus.OK);

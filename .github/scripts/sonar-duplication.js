@@ -2,8 +2,8 @@
 const { verifyFork } = require('./sonar-pr.js');
 const project = 'ls1intum_Artemis';
 const metrics = ['new_duplicated_lines', 'new_duplicated_blocks', 'new_lines'];
-// Keep these roots aligned with sonar.sources in gradle/sonar.gradle.
-const sourceRoot = /^src\/(?:main\/(?:java|resources|webapp)|core|buildagent|aiworker|worker)(?:\/|$)/;
+// Keep these roots aligned with sonar.sources and sonar.exclusions in gradle/sonar.gradle.
+const sourceRoot = /^src\/(?:main\/(?:java|resources|webapp)|core|buildagent(?!\/go\/)|aiworker|worker)(?:\/|$)/;
 // The specs lie beside the client code, but sonar.exclusions leaves them out, so Sonar reports no metrics for them.
 const isAnalyzedSource = (file) => sourceRoot.test(file) && !file.endsWith('.spec.ts');
 
