@@ -224,13 +224,14 @@ public class ProgrammingExerciseService {
     public ProgrammingExercise findByIdWithTemplateAndSolutionParticipationAndAuxiliaryReposAndLatestResultFeedbackTestCasesElseThrow(long programmingExerciseId)
             throws EntityNotFoundException {
         ProgrammingExercise programmingExerciseWithTemplate = programmingExerciseRepository.findWithTemplateParticipationAndLatestSubmissionByIdElseThrow(programmingExerciseId);
+        var templateParticipation = programmingExerciseWithTemplate.getTemplateParticipationElseThrow();
         // if there are no submissions we can neither access a submission nor does it make sense to load a result
-        if (!programmingExerciseWithTemplate.getTemplateParticipation().getSubmissions().isEmpty()) {
+        if (!templateParticipation.getSubmissions().isEmpty()) {
             Optional<Result> latestResultForLatestSubmissionOfTemplate = finishedResultRepository
-                    .findLatestResultWithFeedbacksForSubmission(programmingExerciseWithTemplate.getTemplateParticipation().getSubmissions().iterator().next().getId());
+                    .findLatestResultWithFeedbacksForSubmission(templateParticipation.getSubmissions().iterator().next().getId());
             Set<Result> resultsForLatestSubmissionTemplate = new HashSet<>();
             latestResultForLatestSubmissionOfTemplate.ifPresent(resultsForLatestSubmissionTemplate::add);
-            programmingExerciseWithTemplate.getTemplateParticipation().getSubmissions().iterator().next().setResults(resultsForLatestSubmissionTemplate);
+            templateParticipation.getSubmissions().iterator().next().setResults(resultsForLatestSubmissionTemplate);
         }
         SolutionProgrammingExerciseParticipation solutionParticipationWithLatestSubmission = solutionProgrammingExerciseParticipationRepository
                 .findWithLatestSubmissionByExerciseIdElseThrow(programmingExerciseId);
