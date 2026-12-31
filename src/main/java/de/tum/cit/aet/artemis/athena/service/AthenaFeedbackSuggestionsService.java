@@ -429,7 +429,7 @@ public class AthenaFeedbackSuggestionsService {
             return;
         }
 
-        llmTokenUsageService.saveLLMTokenUsage(llmRequests, LLMServiceType.ATHENA,
+        llmTokenUsageService.saveLLMTokenUsageAsync(llmRequests, LLMServiceType.ATHENA,
                 (llmTokenUsageBuilder -> llmTokenUsageBuilder.withCourse(courseId).withExercise(exercise.getId()).withUser(userId)));
     }
 

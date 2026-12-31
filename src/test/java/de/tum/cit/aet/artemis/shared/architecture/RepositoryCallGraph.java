@@ -9,7 +9,9 @@ import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.SortedMap;
 import java.util.SortedSet;
+import java.util.TreeMap;
 import java.util.TreeSet;
 
 import jakarta.persistence.Entity;
@@ -19,6 +21,7 @@ import jakarta.persistence.MappedSuperclass;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.FluentQuery;
+import org.springframework.web.bind.annotation.GetMapping;
 
 import com.tngtech.archunit.core.domain.AccessTarget;
 import com.tngtech.archunit.core.domain.JavaAccess;
@@ -30,6 +33,8 @@ import com.tngtech.archunit.core.domain.JavaModifier;
 import com.tngtech.archunit.core.domain.JavaType;
 
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepositoryCustom;
+import de.tum.cit.aet.artemis.core.web.annotation.QueryMapping;
+import de.tum.cit.aet.artemis.core.web.annotation.QueryOrPostMapping;
 
 /**
  * Follows the calls from the production code to the repositories, to find out whether code that loads entities also writes to the database.
@@ -44,6 +49,10 @@ class RepositoryCallGraph {
     private static final String DISTRIBUTED_DATA_PACKAGE = ARTEMIS_PACKAGE + "core.service.distributed";
 
     private static final Set<String> ENTITY_MANAGER_WRITES = Set.of("persist", "merge", "remove");
+
+    /** Methods that log or count something in another thread. Requests that only read may use them. */
+    private static final Set<String> ASYNCHRONOUS_LOGGING = Set.of("FeatureUsageCollector.recordUsage", "FeatureUsageCollector.recordRestUsage",
+            "LLMTokenUsageService.saveLLMTokenUsageAsync");
 
     private final Map<JavaCodeUnit, Set<JavaCodeUnit>> callers = new HashMap<>();
 
@@ -74,6 +83,41 @@ class RepositoryCallGraph {
             }
         });
         return violations;
+    }
+
+    /**
+     * @return the handlers of {@code GET} and {@code QUERY} requests that can write to the database, as {@code module Resource.method}, each with the calls that lead to the write
+     */
+    SortedMap<String, String> findReadRequestsThatWrite() {
+        Map<JavaCodeUnit, String> pathToWrite = new HashMap<>();
+        directWriters.forEach(writer -> pathToWrite.put(writer, simpleName(writer)));
+        Deque<JavaCodeUnit> open = new ArrayDeque<>(directWriters);
+        while (!open.isEmpty()) {
+            JavaCodeUnit callee = open.poll();
+            if (ASYNCHRONOUS_LOGGING.contains(simpleName(callee))) {
+                continue;
+            }
+            for (JavaCodeUnit caller : callers.getOrDefault(callee, Set.of())) {
+                if (pathToWrite.putIfAbsent(caller, simpleName(caller) + " > " + pathToWrite.get(callee)) == null) {
+                    open.add(caller);
+                }
+            }
+        }
+        SortedMap<String, String> violations = new TreeMap<>();
+        pathToWrite.forEach((codeUnit, path) -> {
+            if (codeUnit.isAnnotatedWith(GetMapping.class) || codeUnit.isAnnotatedWith(QueryMapping.class) || codeUnit.isAnnotatedWith(QueryOrPostMapping.class)) {
+                violations.put(moduleOf(codeUnit.getOwner()) + " " + simpleName(codeUnit), path);
+            }
+        });
+        return violations;
+    }
+
+    private static String simpleName(JavaCodeUnit codeUnit) {
+        return codeUnit.getOwner().getSimpleName() + "." + codeUnit.getName();
+    }
+
+    private static String moduleOf(JavaClass javaClass) {
+        return javaClass.getName().substring(ARTEMIS_PACKAGE.length()).split("\\.")[0];
     }
 
     private Set<JavaCodeUnit> withAllCallers(Collection<JavaCodeUnit> start) {
@@ -123,8 +167,7 @@ class RepositoryCallGraph {
         // An inherited method returns the entity through a type variable, for example findById and findByIdElseThrow.
         boolean isDeclaredQuery = target.filter(query -> isRepository(query.getOwner()) && query.getOwner().getName().startsWith(ARTEMIS_PACKAGE)).isPresent();
         if (isDeclaredQuery ? returnsEntity(target.get().getReturnType()) : name.startsWith("find") && !selectsProjection(caller)) {
-            String module = repository.getName().substring(ARTEMIS_PACKAGE.length()).split("\\.")[0];
-            entityReads.computeIfAbsent(module + " " + repository.getSimpleName() + "." + name, ignored -> new HashSet<>()).add(caller);
+            entityReads.computeIfAbsent(moduleOf(repository) + " " + repository.getSimpleName() + "." + name, ignored -> new HashSet<>()).add(caller);
         }
     }
 
