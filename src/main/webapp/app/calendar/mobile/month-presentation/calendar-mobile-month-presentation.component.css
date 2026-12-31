@@ -4,8 +4,8 @@
     border-left: 1px solid var(--border-color);
     border-right: 1px solid var(--border-color);
     border-bottom: 1px solid var(--border-color);
-    border-bottom-left-radius: 0.75rem;
-    border-bottom-right-radius: 0.75rem;
+    border-bottom-left-radius: var(--radius-lg);
+    border-bottom-right-radius: var(--radius-lg);
 }
 
 .frame .week-row {
@@ -34,7 +34,7 @@
 .frame .week-row .day .event-stack .event-cell {
     height: 0.375rem;
     width: 100%;
-    border-radius: 0.5rem;
+    border-radius: var(--radius-lg);
 }
 
 .frame .week-row .day .event-stack .ellipsis {

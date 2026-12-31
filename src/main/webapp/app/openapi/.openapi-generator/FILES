@@ -943,6 +943,7 @@ model/quiz-exam-submission.ts
 model/quiz-exercise-create.ts
 model/quiz-exercise-dates.ts
 model/quiz-exercise-details.ts
+model/quiz-exercise-edit.ts
 model/quiz-exercise-for-course.ts
 model/quiz-exercise-for-search.ts
 model/quiz-exercise-for-student-response.ts

@@ -12,6 +12,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -161,6 +162,22 @@ class QuizExerciseVersionIntegrationTest extends AbstractQuizExerciseIntegration
         assertThat(originalVersion.getId()).isNotEqualTo(newVersion.getId());
         assertThat(originalVersion.getExerciseSnapshot()).usingRecursiveComparison().withEqualsForType(zonedDateTimeBiPredicate, ZonedDateTime.class)
                 .isNotEqualTo(newVersion.getExerciseSnapshot());
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = { false, true })
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testReEvaluationWithoutCategories_createsExerciseVersion(boolean isExamQuiz) throws Exception {
+        QuizExercise quiz = isExamQuiz ? quizExerciseUtilService.createAndSaveEnrolledExamQuiz(TEST_PREFIX, ZonedDateTime.now().minusHours(5), ZonedDateTime.now().minusHours(2))
+                : quizExerciseUtilService.createAndSaveEnrolledQuiz(TEST_PREFIX, ZonedDateTime.now().minusHours(5), ZonedDateTime.now().minusHours(2), QuizMode.SYNCHRONIZED);
+        exerciseVersionService.createExerciseVersion(quiz);
+        quiz.setTitle("Updated title");
+        quiz.setCategories(null);
+
+        reevalQuizExerciseWithFiles(quiz, quiz.getId(), List.of(), OK);
+
+        ExerciseVersion newVersion = exerciseVersionUtilService.verifyExerciseVersionCreated(quiz.getId(), TEST_PREFIX + "instructor1", ExerciseType.QUIZ);
+        assertThat(newVersion.getExerciseSnapshot().title()).isEqualTo("Updated title");
     }
 
     @Test

@@ -206,9 +206,9 @@ class GenerationAttemptLoopTest {
         GenerationWorkspace.WorkspaceSeed workspaceSeed = new GenerationWorkspace.WorkspaceSeed(Map.of(), Map.of(), Map.of(), Map.of());
         AuthoringStageCapture capture = new AuthoringStageCapture(service, workspace, sandbox, SESSION_ID,
                 new SandboxSessionLifecycle(SESSION_ID, () -> service.destroyQuietly(sandbox, SESSION_ID)), workspaceSeed, Map.of(), Map.of(), null);
-        GenerationAttemptLoop.RunContext context = new GenerationAttemptLoop.RunContext(exercise, mode, "job-1", sandbox, SESSION_ID, workspaceSeed, Map.of(), Map.of(), Map.of(),
-                null, Set.of(), "Build a bubble sort exercise.", true, true, "SYSTEM_PROMPT", "FIRST_PROMPT", baseTools, baseTools, cancelled, progressLines::add, usageSink,
-                capture, publishedSpecs::add, candidate -> {
+        GenerationAttemptLoop.RunContext context = new GenerationAttemptLoop.RunContext(exercise, mode, sandbox, SESSION_ID, workspaceSeed, Map.of(), Map.of(), null, Set.of(),
+                "Build a bubble sort exercise.", true, true, "SYSTEM_PROMPT", "FIRST_PROMPT", baseTools, baseTools, cancelled, progressLines::add, usageSink, capture,
+                publishedSpecs::add, candidate -> {
                 });
         return new GenerationAttemptLoop(service, dependencies, context);
     }
@@ -614,7 +614,7 @@ class GenerationAttemptLoopTest {
         assertThat(loop.run()).isSameAs(preserved);
         assertThat(loop.terminationReason()).isEqualTo(TerminationReason.REPAIR_DID_NOT_IMPROVE);
         ArgumentCaptor<GenerationAttemptLoop.CandidateSnapshot> checkpoint = ArgumentCaptor.forClass(GenerationAttemptLoop.CandidateSnapshot.class);
-        verify(service, times(4)).preserveCandidate(checkpoint.capture(), any(), anyString(), any());
+        verify(service, times(3)).preserveCandidate(checkpoint.capture(), any(), anyString(), any());
         assertThat(checkpoint.getValue().problemStatement()).isEqualTo("PROBLEM STATEMENT 1");
         verify(agentLoopRunner, times(2)).runSession(anyString(), any(), anyString(), any(), anyInt(), any(), any(), any());
     }
@@ -760,7 +760,7 @@ class GenerationAttemptLoopTest {
         stubSchedulerFixture();
         ContractWitness witness = new ContractWitness("R1", "handlesExtremeInput", "@Test void handlesExtremeInput() { assertEquals(42, compute(Integer.MAX_VALUE)); }",
                 "narrows the input before computing");
-        when(specFidelityCritic.authorContractWitnesses(anyString(), anyString(), anyString(), any(), any())).thenReturn(List.of(witness), List.of());
+        when(specFidelityCritic.authorContractWitnesses(anyString(), anyString(), anyString(), anyString(), any(), any())).thenReturn(List.of(witness), List.of());
         when(verifier.evaluateContractWitnesses(any(), anyString(), any(), any(), any(), any(), any()))
                 .thenReturn(List.of(new ContractWitnessOutcome(witness, ContractWitnessOutcome.Disposition.REFERENCE_PASSED_STARTER_FAILED, "")));
         when(specFidelityCritic.adjudicateReferenceWitnesses(anyString(), anyString(), any(), any(), any())).thenReturn(approvedForAdoption(witness));
@@ -811,7 +811,7 @@ class GenerationAttemptLoopTest {
         when(workspace.extractRepository(any(), anyString(), Mockito.eq(RepositoryRole.TESTS), any()))
                 .thenReturn(new GenerationWorkspace.RepositoryExtraction(Map.of("test/CycleTest.java", "class CycleTest {}"), false));
         ContractWitness witness = new ContractWitness("R1", "wrapsToFirst", "void wrapsToFirst() {}", "stops after the final element");
-        when(specFidelityCritic.authorContractWitnesses(anyString(), anyString(), anyString(), any(), any())).thenReturn(List.of(witness));
+        when(specFidelityCritic.authorContractWitnesses(anyString(), anyString(), anyString(), anyString(), any(), any())).thenReturn(List.of(witness));
         when(verifier.evaluateContractWitnesses(any(), anyString(), any(), any(), any(), any(), any()))
                 .thenReturn(List.of(new ContractWitnessOutcome(witness, ContractWitnessOutcome.Disposition.REFERENCE_PASSED_STARTER_FAILED, "")));
         when(specFidelityCritic.adjudicateReferenceWitnesses(anyString(), anyString(), any(), any(), any()))
@@ -864,7 +864,8 @@ class GenerationAttemptLoopTest {
         when(specFidelityCritic.authorSemanticMutants(anyString(), any(), any(), any(), any(), any())).thenReturn(List.of(mutant));
         when(verifier.evaluateSemanticMutants(any(), anyString(), any(), any(), any(), any(), any(), any()))
                 .thenReturn(List.of(new SemanticMutantOutcome(mutant, Disposition.SURVIVED_GRADED_SUITE)));
-        when(specFidelityCritic.authorContractWitnesses(anyString(), anyString(), anyString(), any(), any())).thenThrow(new IllegalStateException("provider unavailable"));
+        when(specFidelityCritic.authorContractWitnesses(anyString(), anyString(), anyString(), anyString(), any(), any()))
+                .thenThrow(new IllegalStateException("provider unavailable"));
         GenerationAttemptLoop loop = newGenerateLoop(2, 1);
 
         loop.run();
@@ -875,7 +876,7 @@ class GenerationAttemptLoopTest {
             assertThat(finding.detail()).contains("previously proven semantic mutant", "R1", mutant.solutionPath(), counterexample.testName(), "remains unresolved");
         });
         assertThat(loop.terminationReason()).isEqualTo(TerminationReason.REVIEW_UNAVAILABLE);
-        verify(specFidelityCritic).authorContractWitnesses(anyString(), anyString(), anyString(), any(), any());
+        verify(specFidelityCritic).authorContractWitnesses(anyString(), anyString(), anyString(), anyString(), any(), any());
         verify(baseTools, never()).enterRepairScope(any());
     }
 
@@ -975,7 +976,7 @@ class GenerationAttemptLoopTest {
                 .thenReturn(List.of(new SemanticMutantOutcome(mutant, Disposition.SURVIVED_GRADED_SUITE)));
         when(verifier.checkSemanticMutants(any(), anyString(), any(), any(), any(), any(), any()))
                 .thenReturn(List.of(new SemanticMutantOutcome(mutant, Disposition.SURVIVED_GRADED_SUITE)));
-        when(specFidelityCritic.authorContractWitnesses(anyString(), anyString(), anyString(), any(), any())).thenReturn(List.of())
+        when(specFidelityCritic.authorContractWitnesses(anyString(), anyString(), anyString(), anyString(), any(), any())).thenReturn(List.of())
                 .thenThrow(new IllegalStateException("witness reviewer unavailable"));
 
         GenerationAttemptLoop loop = newGenerateLoop(3, 2);
@@ -1713,7 +1714,7 @@ class GenerationAttemptLoopTest {
         ContractWitness witness = new ContractWitness("R1", "boundary", "@Test void boundary() { assertEquals(0, choose()); }", "returns one at the admitted boundary");
         SpecFidelityReport.Finding defect = new SpecFidelityReport.Finding(SpecFidelityReport.Kind.CONTRACT_CONTRADICTION,
                 "Reference solution violates R1 in executable witness boundary", "Independent review grounded the executed assertion failure.");
-        when(specFidelityCritic.authorContractWitnesses(anyString(), anyString(), anyString(), any(), any())).thenReturn(List.of(witness), List.of());
+        when(specFidelityCritic.authorContractWitnesses(anyString(), anyString(), anyString(), anyString(), any(), any())).thenReturn(List.of(witness), List.of());
         when(verifier.evaluateContractWitnesses(any(), anyString(), any(), any(), any(), any(), any())).thenReturn(
                 List.of(new ContractWitnessOutcome(witness, ContractWitnessOutcome.Disposition.REFERENCE_TEST_FAILED, "expected zero")),
                 List.of(new ContractWitnessOutcome(witness, ContractWitnessOutcome.Disposition.REFERENCE_PASSED_STARTER_FAILED, "")));
@@ -1740,7 +1741,7 @@ class GenerationAttemptLoopTest {
                 reportWithRequirements("Another contract concern"));
         ContractWitness witness = new ContractWitness("R1", "boundary", "@Test void boundary() { assertEquals(0, choose()); }", "wrong boundary result");
         SpecFidelityReport.Finding defect = new SpecFidelityReport.Finding(SpecFidelityReport.Kind.CONTRACT_CONTRADICTION, "Reference boundary fails", "Source-approved failure");
-        when(specFidelityCritic.authorContractWitnesses(anyString(), anyString(), anyString(), any(), any())).thenReturn(List.of(witness), List.of());
+        when(specFidelityCritic.authorContractWitnesses(anyString(), anyString(), anyString(), anyString(), any(), any())).thenReturn(List.of(witness), List.of());
         when(verifier.evaluateContractWitnesses(any(), anyString(), any(), any(), any(), any(), any())).thenReturn(
                 List.of(new ContractWitnessOutcome(witness, ContractWitnessOutcome.Disposition.REFERENCE_TEST_FAILED, "expected zero")),
                 List.of(new ContractWitnessOutcome(witness, recheck, "no passing reference evidence")));
@@ -1766,7 +1767,7 @@ class GenerationAttemptLoopTest {
         SpecFidelityReport.Finding firstDefect = new SpecFidelityReport.Finding(SpecFidelityReport.Kind.CONTRACT_CONTRADICTION, "Reference boundary fails", "Grounded R1 failure");
         SpecFidelityReport.Finding regression = new SpecFidelityReport.Finding(SpecFidelityReport.Kind.CONTRACT_CONTRADICTION, "Reference existing behavior fails",
                 "Grounded R2 failure");
-        when(specFidelityCritic.authorContractWitnesses(anyString(), anyString(), anyString(), any(), any())).thenReturn(List.of(failing, passing), List.of());
+        when(specFidelityCritic.authorContractWitnesses(anyString(), anyString(), anyString(), anyString(), any(), any())).thenReturn(List.of(failing, passing), List.of());
         when(verifier.evaluateContractWitnesses(any(), anyString(), any(), any(), any(), any(), any())).thenReturn(
                 List.of(new ContractWitnessOutcome(failing, ContractWitnessOutcome.Disposition.REFERENCE_TEST_FAILED, "expected zero"),
                         new ContractWitnessOutcome(passing, ContractWitnessOutcome.Disposition.REFERENCE_PASSED_STARTER_FAILED, "")),
@@ -1792,7 +1793,7 @@ class GenerationAttemptLoopTest {
                 "uses overflowing integer subtraction");
         SpecFidelityReport.Finding defect = new SpecFidelityReport.Finding(SpecFidelityReport.Kind.CONTRACT_CONTRADICTION,
                 "Reference solution violates R1 in executable witness extremeBoundary", "the named reference assertion failed and independent review grounded it");
-        when(specFidelityCritic.authorContractWitnesses(anyString(), anyString(), anyString(), any(), any())).thenReturn(List.of(witness));
+        when(specFidelityCritic.authorContractWitnesses(anyString(), anyString(), anyString(), anyString(), any(), any())).thenReturn(List.of(witness));
         when(verifier.evaluateContractWitnesses(any(), anyString(), any(), any(), any(), any(), any())).thenReturn(
                 List.of(new ContractWitnessOutcome(witness, ContractWitnessOutcome.Disposition.REFERENCE_TEST_FAILED, "expected zero")),
                 List.of(new ContractWitnessOutcome(witness, ContractWitnessOutcome.Disposition.REFERENCE_PASSED_STARTER_FAILED, "")));
@@ -1893,7 +1894,7 @@ class GenerationAttemptLoopTest {
                 "uses overflowing integer subtraction");
         SpecFidelityReport.Finding defect = new SpecFidelityReport.Finding(SpecFidelityReport.Kind.CONTRACT_CONTRADICTION,
                 "Reference solution violates R1 in executable witness extremeBoundary", "the named reference assertion failed and independent review grounded it");
-        when(specFidelityCritic.authorContractWitnesses(anyString(), anyString(), anyString(), any(), any())).thenReturn(List.of(witness));
+        when(specFidelityCritic.authorContractWitnesses(anyString(), anyString(), anyString(), anyString(), any(), any())).thenReturn(List.of(witness));
         when(verifier.evaluateContractWitnesses(any(), anyString(), any(), any(), any(), any(), any())).thenReturn(
                 List.of(new ContractWitnessOutcome(witness, ContractWitnessOutcome.Disposition.REFERENCE_TEST_FAILED, "expected zero")),
                 List.of(new ContractWitnessOutcome(witness, ContractWitnessOutcome.Disposition.INCONCLUSIVE, "test report unavailable")));
@@ -1914,7 +1915,7 @@ class GenerationAttemptLoopTest {
                 .thenReturn(new GenerationWorkspace.RepositoryExtraction(Map.of("test/NearestTest.java", "class NearestTest {}"), false));
         ContractWitness witness = new ContractWitness("R1", "extremeBoundary", "@Test void extremeBoundary() { assertEquals(0, choose()); }",
                 "uses overflowing integer subtraction");
-        when(specFidelityCritic.authorContractWitnesses(anyString(), anyString(), anyString(), any(), any())).thenReturn(List.of(witness));
+        when(specFidelityCritic.authorContractWitnesses(anyString(), anyString(), anyString(), anyString(), any(), any())).thenReturn(List.of(witness));
         when(verifier.evaluateContractWitnesses(any(), anyString(), any(), any(), any(), any(), any()))
                 .thenReturn(List.of(new ContractWitnessOutcome(witness, ContractWitnessOutcome.Disposition.REFERENCE_TEST_FAILED, "expected zero")));
         when(specFidelityCritic.adjudicateReferenceWitnesses(anyString(), anyString(), any(), any(), any())).thenReturn(SpecFidelityCritic.ReferenceWitnessReview.empty());
@@ -1969,7 +1970,7 @@ class GenerationAttemptLoopTest {
         loop.run();
 
         ArgumentCaptor<GenerationAttemptLoop.CandidateSnapshot> preserved = ArgumentCaptor.forClass(GenerationAttemptLoop.CandidateSnapshot.class);
-        verify(service, times(5)).preserveCandidate(preserved.capture(), any(), anyString(), any());
+        verify(service, times(4)).preserveCandidate(preserved.capture(), any(), anyString(), any());
         assertThat(preserved.getValue().verification().testCount()).isEqualTo(8);
         assertThat(preserved.getValue().producedFiles().get(RepositoryRole.TESTS)).containsKey("test/ImprovedTest.java").doesNotContainKey("test/OriginalTest.java");
         assertThat(preserved.getValue().reviewReport().hasFindings()).isFalse();
@@ -1996,7 +1997,7 @@ class GenerationAttemptLoopTest {
         loop.run();
 
         ArgumentCaptor<GenerationAttemptLoop.CandidateSnapshot> preserved = ArgumentCaptor.forClass(GenerationAttemptLoop.CandidateSnapshot.class);
-        verify(service, times(5)).preserveCandidate(preserved.capture(), any(), anyString(), any());
+        verify(service, times(4)).preserveCandidate(preserved.capture(), any(), anyString(), any());
         assertThat(preserved.getValue().verification().testCount()).isEqualTo(19);
         assertThat(preserved.getValue().producedFiles().get(RepositoryRole.TESTS)).containsKey("test/ImprovedTest.java").doesNotContainKey("test/OriginalTest.java");
         assertThat(preserved.getValue().reviewReport().findings()).singleElement()
@@ -2025,7 +2026,7 @@ class GenerationAttemptLoopTest {
         loop.run();
 
         ArgumentCaptor<GenerationAttemptLoop.CandidateSnapshot> preserved = ArgumentCaptor.forClass(GenerationAttemptLoop.CandidateSnapshot.class);
-        verify(service, times(4)).preserveCandidate(preserved.capture(), any(), anyString(), any());
+        verify(service, times(3)).preserveCandidate(preserved.capture(), any(), anyString(), any());
         assertThat(preserved.getValue().verification().testCount()).isEqualTo(7);
         assertThat(preserved.getValue().producedFiles().get(RepositoryRole.TESTS)).containsKey("test/ReviewedTest.java").doesNotContainKey("test/UnreviewedRepairTest.java");
         assertThat(preserved.getValue().reviewReport().findings()).noneMatch(finding -> finding.kind() == SpecFidelityReport.Kind.QUALITY_REVIEW_UNAVAILABLE);
@@ -2084,7 +2085,7 @@ class GenerationAttemptLoopTest {
         loop.run();
 
         assertThat(loop.specFidelityReport().findings()).containsExactly(scaffoldGap);
-        verify(specFidelityCritic).authorContractWitnesses(anyString(), anyString(), anyString(), any(), any());
+        verify(specFidelityCritic).authorContractWitnesses(anyString(), anyString(), anyString(), anyString(), any(), any());
     }
 
     private static SpecFidelityReport report(SpecFidelityReport.Kind... kinds) {
@@ -2166,7 +2167,7 @@ class GenerationAttemptLoopTest {
         }
 
         @Test
-        void validatedWitnessSurvivesAnUnrelatedRepairAndItsAdoptionIsKeptBesideAnUnrepairableBlocker() {
+        void validatedWitnessRemainsAvailableAfterAnUnrelatedRepairWithoutStartingAnOptionalRound() {
             SpecFidelityReport contractRepair = report(SpecFidelityReport.Kind.CONTRACT_CONTRADICTION, SpecFidelityReport.Kind.UNENFORCEABLE_TECHNIQUE_RULE);
             SpecFidelityReport instructorOnly = report(SpecFidelityReport.Kind.UNENFORCEABLE_TECHNIQUE_RULE);
             when(specFidelityCritic.critique(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any())).thenReturn(contractRepair, instructorOnly,
@@ -2177,7 +2178,7 @@ class GenerationAttemptLoopTest {
             String witnessCode = "@Test void handlesExtremeInput() { assertEquals(42, compute(Integer.MAX_VALUE)); }";
             String wrongBehavior = "narrows the input before computing";
             ContractWitness witness = new ContractWitness("R1", "handlesExtremeInput", witnessCode, wrongBehavior);
-            when(specFidelityCritic.authorContractWitnesses(anyString(), anyString(), anyString(), any(), any())).thenReturn(List.of(witness), List.of(), List.of());
+            when(specFidelityCritic.authorContractWitnesses(anyString(), anyString(), anyString(), anyString(), any(), any())).thenReturn(List.of(witness), List.of(), List.of());
             when(verifier.evaluateContractWitnesses(any(), anyString(), any(), any(), any(), any(), any())).thenReturn(
                     List.of(new ContractWitnessOutcome(witness, ContractWitnessOutcome.Disposition.REFERENCE_PASSED_STARTER_FAILED, "")),
                     List.of(new ContractWitnessOutcome(witness, ContractWitnessOutcome.Disposition.REFERENCE_PASSED_STARTER_FAILED, "")), List.of());
@@ -2186,14 +2187,29 @@ class GenerationAttemptLoopTest {
             GenerationAttemptLoop loop = newGenerateLoop(4, 3);
             loop.run();
 
-            assertThat(enteredRepairScopes()).containsExactly(Set.of("solution", "template", "tests", "test-plan.json", "problem-statement.md"),
-                    Set.of("tests", "test-plan.json", "problem-statement.md"));
-            ArgumentCaptor<String> prompts = ArgumentCaptor.forClass(String.class);
-            verify(agentLoopRunner, times(3)).runSession(anyString(), isNull(), prompts.capture(), any(), anyInt(), any(), any(), any());
-            assertThat(prompts.getAllValues()).anySatisfy(prompt -> assertThat(prompt).contains("tests below", witness.testName(), wrongBehavior, witnessCode));
-            // The unchanged technique blocker is beyond any repair, so it cannot make the adoption a regression; the adopted candidate is kept.
-            assertThat(loop.lastMechanicallyVerifiedCandidate().problemStatement()).isEqualTo("PROBLEM STATEMENT 3");
+            assertThat(enteredRepairScopes()).containsExactly(Set.of("solution", "template", "tests", "test-plan.json", "problem-statement.md"));
+            verify(agentLoopRunner, times(2)).runSession(anyString(), isNull(), anyString(), any(), anyInt(), any(), any(), any());
+            var retained = loop.lastMechanicallyVerifiedCandidate();
+            assertThat(retained.problemStatement()).isEqualTo("PROBLEM STATEMENT 2");
+            assertThat(retained.reviewReport().findings()).anySatisfy(finding -> {
+                assertThat(finding.kind()).isEqualTo(SpecFidelityReport.Kind.CONTRACT_WITNESS_AVAILABLE);
+                assertThat(finding.detail()).contains(witness.testName(), wrongBehavior, witnessCode);
+            });
             assertThat(loop.terminationReason()).isEqualTo(TerminationReason.NO_SCHEDULABLE_SURFACE);
+        }
+
+        @Test
+        void changedStructuralTestsRequireFreshVerificationEvenWhenTheAgentChangedNothing() {
+            reviewAlwaysReturns(report(SpecFidelityReport.Kind.UNCOVERED_REQUIREMENT));
+            when(workspace.extractProblemStatement(any(), anyString())).thenReturn("UNCHANGED");
+            var revised = new SeededStructuralTests(Set.of("testMethods"), Map.of("test/MethodTest.java", "class MethodTest {}"));
+            when(structuralOracleSeeder.seedIfStructuralDiff(any(), anyString(), any())).thenReturn(SeededStructuralTests.EMPTY, revised);
+
+            newGenerateLoop(2, 1).run();
+
+            ArgumentCaptor<VerificationRequest> requests = ArgumentCaptor.forClass(VerificationRequest.class);
+            verify(verifier, times(2)).verify(any(), anyString(), any(), requests.capture(), any(Runnable.class));
+            assertThat(requests.getAllValues()).extracting(VerificationRequest::seededStructuralTests).containsExactly(SeededStructuralTests.EMPTY, revised);
         }
 
         @Test
@@ -2207,6 +2223,7 @@ class GenerationAttemptLoopTest {
 
             verify(specFidelityCritic, times(1)).critique(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any());
             verify(agentLoopRunner, times(2)).runSession(anyString(), isNull(), anyString(), any(), anyInt(), any(), any(), any());
+            verify(verifier, times(1)).verify(any(), anyString(), any(), any(VerificationRequest.class), any(Runnable.class));
             assertThat(loop.lastMechanicallyVerifiedCandidate().reviewReport()).isEqualTo(blocker);
             assertThat(loop.specFidelityReport()).isEqualTo(blocker);
             assertThat(progressLines).anyMatch(line -> line.contains("made no artifact changes") && line.contains("retaining the previous environment evidence"));

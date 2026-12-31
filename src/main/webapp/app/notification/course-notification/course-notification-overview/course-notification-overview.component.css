@@ -116,7 +116,7 @@
     background-color: var(--module-bg);
     color: var(--tumaet-ui-text-color);
     border: 1px solid var(--tumaet-ui-border-color);
-    border-radius: 0.3rem;
+    border-radius: var(--radius-lg);
     width: 29rem;
     padding: 1.4rem;
     box-shadow: var(--tumaet-ui-shadow-md);
@@ -143,7 +143,7 @@
 
 .course-notification-overview-notification-container::-webkit-scrollbar-thumb {
     background-color: var(--tumaet-ui-border-color);
-    border-radius: 5rem;
+    border-radius: 9999px;
     border: 0.25rem solid transparent;
     background-clip: content-box;
 }

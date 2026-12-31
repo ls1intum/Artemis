@@ -27,7 +27,7 @@
     font-size: 1.1em;
     background-color: var(--monaco-editor-add-feedback-button-background);
     color: var(--monaco-editor-add-feedback-button-text);
-    border-radius: 35%;
+    border-radius: var(--radius);
 
     /* Cosmetic adjustment: create a small gap between the button and the line number */
     padding-left: 1px;

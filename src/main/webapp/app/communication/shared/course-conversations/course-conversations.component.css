@@ -79,7 +79,7 @@
 }
 
 .highlight-post {
-    border-radius: 7px;
+    border-radius: var(--radius-lg);
     animation: highlight-post-fade 2s ease-in-out;
 }
 

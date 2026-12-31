@@ -48,7 +48,7 @@
 .left-border-line {
     background-color: var(--text-body-secondary);
     width: 0.3rem;
-    border-radius: 3px;
+    border-radius: var(--radius);
     margin-right: 0.5rem;
 }
 
@@ -56,7 +56,7 @@
     display: flex;
     padding-top: 0.3rem;
     padding-bottom: 0.3rem;
-    border-radius: 5px;
+    border-radius: var(--radius);
 }
 
 .forwarded-message-container .forwarded-message-content {
