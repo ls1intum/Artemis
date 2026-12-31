@@ -10,6 +10,7 @@ import static org.mockito.Mockito.when;
 import java.time.Instant;
 import java.time.ZonedDateTime;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -207,6 +208,19 @@ class LearningPathRecommendationServiceTest {
         assertThat(result.recommendedOrderOfCompetencies()).containsAnyOf(2L, 3L);
         verify(relations).findForRecommendations(Set.of(1L, 2L, 3L));
         verifyNoMoreInteractions(relations);
+    }
+
+    @Test
+    void equallyUsefulCompetenciesKeepTheirOrder() {
+        var competencies = new HashSet<CourseCompetency>();
+        for (long id : new long[] { 33L, 2L, 17L, 1L, 18L, 40L }) {
+            var competency = competency(id);
+            competency.setMasteryThreshold(100);
+            competencies.add(competency);
+        }
+        when(relations.findForRecommendations(Set.of(1L, 2L, 17L, 18L, 33L, 40L))).thenReturn(Set.of());
+
+        assertThat(service.getRecommendedOrderOfNotMasteredCompetencies(competencies).recommendedOrderOfCompetencies()).containsExactly(33L, 17L, 1L, 2L, 18L, 40L);
     }
 
     @Test
