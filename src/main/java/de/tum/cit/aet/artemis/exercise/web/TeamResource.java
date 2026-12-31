@@ -426,7 +426,7 @@ public class TeamResource {
 
         teamWebsocketService.sendTeamAssignmentUpdate(exercise, team, null);
 
-        teamRepository.delete(team);
+        teamRepository.deleteTeam(teamId);
         return ResponseEntity.ok().headers(HeaderUtil.createEntityDeletionAlert(applicationName, true, ENTITY_NAME, Long.toString(teamId))).build();
     }
 

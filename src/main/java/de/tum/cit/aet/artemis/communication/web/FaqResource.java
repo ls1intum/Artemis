@@ -36,6 +36,7 @@ import de.tum.cit.aet.artemis.communication.repository.FaqRepository;
 import de.tum.cit.aet.artemis.communication.service.FaqService;
 import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
+import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.core.security.Role;
 import de.tum.cit.aet.artemis.core.security.annotations.enforceRoleInCourse.EnforceAtLeastInstructorInCourse;
 import de.tum.cit.aet.artemis.core.security.annotations.enforceRoleInCourse.EnforceAtLeastStudentInCourse;
@@ -241,11 +242,11 @@ public class FaqResource {
     public ResponseEntity<Void> deleteFaq(@PathVariable Long courseId, @PathVariable Long faqId) {
 
         log.debug("REST request to delete faq {}", faqId);
-        Faq existingFaq = faqRepository.findByIdElseThrow(faqId);
-        if (!Objects.equals(existingFaq.getCourse().getId(), courseId)) {
+        Long courseIdOfFaq = faqRepository.findCourseIdById(faqId).orElseThrow(() -> new EntityNotFoundException("Faq", faqId));
+        if (!Objects.equals(courseIdOfFaq, courseId)) {
             throw new BadRequestAlertException("Course ID of the FAQ provided courseID must match", ENTITY_NAME, "idNull");
         }
-        faqRepository.deleteById(faqId);
+        faqRepository.deleteFaq(faqId);
         faqService.deleteFaqInPyris(faqId, courseId);
         searchableEntityWeaviateService.ifPresent(service -> service.deleteEntityAsync(SearchableEntitySchema.TypeValues.FAQ, faqId));
         return ResponseEntity.ok().headers(HeaderUtil.createEntityDeletionAlert(applicationName, true, ENTITY_NAME, faqId.toString())).build();

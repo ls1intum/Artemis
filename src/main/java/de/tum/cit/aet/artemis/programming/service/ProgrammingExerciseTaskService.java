@@ -5,13 +5,13 @@ import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.BiFunction;
-import java.util.function.Predicate;
 import java.util.function.UnaryOperator;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -25,6 +25,8 @@ import org.springframework.stereotype.Service;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseTask;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseTestCase;
+import de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseTaskDTO;
+import de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseTestCaseResponseDTO;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseTaskRepository;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseTestCaseRepository;
 
@@ -111,16 +113,6 @@ public class ProgrammingExerciseTaskService {
     }
 
     /**
-     * Deletes a ProgrammingExerciseTask
-     * This has to be manually done, as there is no orphanRemoval between the two entities
-     *
-     * @param task The task to delete
-     */
-    public void delete(ProgrammingExerciseTask task) {
-        programmingExerciseTaskRepository.delete(task);
-    }
-
-    /**
      * Extracts all tasks from the problem statement of an exercise and saves them to the database.
      * All tasks that no longer exist will be deleted.
      * If there is already a task with the same test cases as a new one, but with a different name the existing one will be renamed.
@@ -159,10 +151,8 @@ public class ProgrammingExerciseTaskService {
         }
         // Add all newly created tasks
         tasksToBeSaved.addAll(tasksToBeAdded);
-        // Remove old tasks
-        for (ProgrammingExerciseTask task : tasksToBeDeleted) {
-            delete(task);
-        }
+        // Remove old tasks. Hibernate removes their links to the test cases first.
+        programmingExerciseTaskRepository.deleteAllByIdInBatch(tasksToBeDeleted.stream().map(ProgrammingExerciseTask::getId).toList());
         // Save all tasks
         for (ProgrammingExerciseTask task : tasksToBeSaved) {
             task.setExercise(exercise);
@@ -171,26 +161,17 @@ public class ProgrammingExerciseTaskService {
     }
 
     /**
-     * Gets all tasks of an exercise together with their test cases, active and inactive alike, leaving the loaded
-     * collections untouched. Callers that only want the active test cases filter while mapping to their response
-     * shape; filtering the loaded collection in place would write to the task/test-case join table.
+     * Gets all tasks of an exercise that have test cases, together with their active and inactive test cases.
      *
      * @param exerciseId of the programming exercise
      * @return List of all tasks with their test cases
      */
-    public List<ProgrammingExerciseTask> getTasksWithTestCases(long exerciseId) {
-        return programmingExerciseTaskRepository.findByExerciseIdWithTestCaseElseThrow(exerciseId);
-    }
-
-    /**
-     * Gets all tasks of an exercise excluding inactive test cases
-     *
-     * @param exerciseId of the programming exercise
-     * @return Set of all tasks and its test cases
-     */
-    public Set<ProgrammingExerciseTask> getTasksWithoutInactiveTestCases(long exerciseId) {
-        return programmingExerciseTaskRepository.findByExerciseIdWithTestCaseElseThrow(exerciseId).stream()
-                .peek(task -> task.getTestCases().removeIf(Predicate.not(ProgrammingExerciseTestCase::isActive))).collect(Collectors.toSet());
+    public List<ProgrammingExerciseTaskDTO> getTasksWithTestCases(long exerciseId) {
+        Map<Long, ProgrammingExerciseTaskDTO> tasks = new LinkedHashMap<>();
+        for (var row : programmingExerciseTaskRepository.findTestCasesOfTasksByExerciseId(exerciseId)) {
+            tasks.computeIfAbsent(row.taskId(), taskId -> new ProgrammingExerciseTaskDTO(taskId, row.taskName(), new ArrayList<>())).testCases().add(row.testCase());
+        }
+        return new ArrayList<>(tasks.values());
     }
 
     /**
@@ -200,21 +181,17 @@ public class ProgrammingExerciseTaskService {
      * @param exerciseId of the programming exercise
      * @return List of all tasks including one for not manually assigned tests
      */
-    public List<ProgrammingExerciseTask> getTasksWithUnassignedTestCases(long exerciseId) {
-        List<ProgrammingExerciseTask> tasks = programmingExerciseTaskRepository.findByExerciseIdWithTestCaseElseThrow(exerciseId);
+    public List<ProgrammingExerciseTaskDTO> getTasksWithUnassignedTestCases(long exerciseId) {
+        List<ProgrammingExerciseTaskDTO> tasks = getTasksWithTestCases(exerciseId);
 
-        Set<ProgrammingExerciseTestCase> testsWithTasks = tasks.stream().flatMap(task -> task.getTestCases().stream()).collect(Collectors.toSet());
+        Set<Long> idsOfTestsWithTasks = tasks.stream().flatMap(task -> task.testCases().stream()).map(ProgrammingExerciseTestCaseResponseDTO::id).collect(Collectors.toSet());
 
         // Additionally add all tests that are not manually assigned to a task
-        Set<ProgrammingExerciseTestCase> testsWithoutTasks = programmingExerciseTestCaseRepository.findByExerciseId(exerciseId).stream()
-                .filter(test -> !testsWithTasks.contains(test)).collect(Collectors.toSet());
+        List<ProgrammingExerciseTestCaseResponseDTO> testsWithoutTasks = programmingExerciseTestCaseRepository.findByExerciseId(exerciseId).stream()
+                .filter(test -> !idsOfTestsWithTasks.contains(test.getId())).map(ProgrammingExerciseTestCaseResponseDTO::of).toList();
 
         if (!testsWithoutTasks.isEmpty()) {
-            ProgrammingExerciseTask unassignedTask = new ProgrammingExerciseTask();
-            unassignedTask.setTaskName("Not assigned to task");
-            unassignedTask.setTestCases(testsWithoutTasks);
-
-            tasks.add(unassignedTask);
+            tasks.add(new ProgrammingExerciseTaskDTO(null, "Not assigned to task", testsWithoutTasks));
         }
 
         return tasks;

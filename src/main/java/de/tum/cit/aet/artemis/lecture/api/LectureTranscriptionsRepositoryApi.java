@@ -34,10 +34,6 @@ public class LectureTranscriptionsRepositoryApi extends AbstractLectureApi {
         return lectureTranscriptionRepository.save(lectureTranscription);
     }
 
-    public void deleteById(Long id) {
-        lectureTranscriptionRepository.deleteById(id);
-    }
-
     public void flush() {
         lectureTranscriptionRepository.flush();
     }

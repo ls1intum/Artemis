@@ -71,8 +71,8 @@ import de.tum.cit.aet.artemis.core.util.FilePathConverter;
 import de.tum.cit.aet.artemis.core.util.FileSystemLocation;
 import de.tum.cit.aet.artemis.exam.domain.StudentExam;
 import de.tum.cit.aet.artemis.exam.dto.ExamUserDTO;
-import de.tum.cit.aet.artemis.exam.repository.ExamUserRepository;
 import de.tum.cit.aet.artemis.exam.test_repository.ExamTestRepository;
+import de.tum.cit.aet.artemis.exam.test_repository.ExamUserTestRepository;
 import de.tum.cit.aet.artemis.exam.test_repository.StudentExamTestRepository;
 import de.tum.cit.aet.artemis.exam.util.ExamUtilService;
 import de.tum.cit.aet.artemis.lecture.domain.Attachment;
@@ -134,7 +134,7 @@ class FileIntegrationTest extends AbstractSpringIntegrationIndependentTest {
     private ExamUtilService examUtilService;
 
     @Autowired
-    private ExamUserRepository examUserRepository;
+    private ExamUserTestRepository examUserRepository;
 
     @Autowired
     private QuizExerciseUtilService quizExerciseUtilService;

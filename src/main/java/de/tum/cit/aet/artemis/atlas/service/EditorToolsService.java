@@ -42,7 +42,6 @@ import de.tum.cit.aet.artemis.atlas.repository.CourseCompetencyRepository;
 import de.tum.cit.aet.artemis.atlas.service.competency.CompetencyValidationService;
 import de.tum.cit.aet.artemis.atlas.service.competency.CourseCompetencyService;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
-import de.tum.cit.aet.artemis.course.domain.Course;
 
 /**
  * Write orchestrator tools that mutate or remove an existing competency in the current course:
@@ -241,12 +240,11 @@ public class EditorToolsService {
         // Counted before the delete so the audit entry reports which relations went with the competency.
         long removedRelationCount = competencyRelationRepository.countByHeadCompetencyIdOrTailCompetencyId(competencyId, competencyId);
         String title = competency.getTitle();
-        Course course = competency.getCourse();
         try {
             // Cascades inside CourseCompetencyService: competency relations, progress records,
             // and all CompetencyExerciseLink / CompetencyLectureUnitLink rows for this competency.
             // Blast radius per run is bounded by MAX_WRITE_CALLS (each delete consumes one slot).
-            courseCompetencyService.deleteCourseCompetency(competency, course);
+            courseCompetencyService.deleteCourseCompetency(competencyId);
         }
         catch (DataAccessException ex) {
             log.warn("deleteCompetency failed for competency {}: {}", competencyId, ex.getMessage());

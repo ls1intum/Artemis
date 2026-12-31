@@ -343,9 +343,6 @@ public interface ExamRepository extends ArtemisJpaRepository<Exam, Long> {
     @EntityGraph(type = LOAD, attributePaths = { "exerciseGroups", "exerciseGroups.exercises" })
     Optional<Exam> findWithExerciseGroupsAndExercisesAndExerciseDetailsById(long examId);
 
-    @EntityGraph(type = LOAD, attributePaths = { "examUsers" })
-    Optional<Exam> findWithExamUsersById(long examId);
-
     @EntityGraph(type = LOAD, attributePaths = { "examUsers", "exerciseGroups", "exerciseGroups.exercises" })
     Optional<Exam> findWithExamUsersAndExerciseGroupsAndExercisesById(long examId);
 
@@ -502,17 +499,6 @@ public interface ExamRepository extends ArtemisJpaRepository<Exam, Long> {
     default Set<Exercise> findAllExercisesWithDetailsByExamId(long examId) {
         var exam = findWithExerciseGroupsAndExercisesAndExerciseDetailsById(examId);
         return exam.map(value -> value.getExerciseGroups().stream().map(ExerciseGroup::getExercises).flatMap(Collection::stream).collect(Collectors.toSet())).orElseGet(Set::of);
-    }
-
-    /**
-     * Get one exam by id with registered users.
-     *
-     * @param examId the id of the entity
-     * @return the exam with registered users
-     */
-    @NonNull
-    default Exam findByIdWithExamUsersElseThrow(long examId) {
-        return getValueElseThrow(findWithExamUsersById(examId), examId);
     }
 
     /**

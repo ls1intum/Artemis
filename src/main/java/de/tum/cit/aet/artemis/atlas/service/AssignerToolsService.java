@@ -18,6 +18,7 @@ import static de.tum.cit.aet.artemis.atlas.service.OrchestratorToolHelpers.write
 
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 import org.jspecify.annotations.Nullable;
 import org.springframework.ai.chat.model.ToolContext;
@@ -199,7 +200,7 @@ public class AssignerToolsService {
         if (exercise == null || !exerciseBelongsToCourse(exercise, courseId)) {
             return mutationErrorJson(objectMapper, "Exercise " + exerciseId + " does not belong to the current course.", toolContext);
         }
-        competencyExerciseLinkRepository.delete(existingLink);
+        competencyExerciseLinkRepository.deleteByExerciseIdAndCompetencyIds(exerciseId, Set.of(competencyId));
         String exerciseTitle = exercise.getTitle() != null ? exercise.getTitle() : "exercise " + exerciseId;
         String detail = "Removed link between exercise " + exerciseTitle + " and competency " + competency.getTitle() + ".";
         appendAction(toolContext, AppliedActionDTO.unassign(competencyId, competency.getTitle(), exerciseId, detail, justification.trim()));
@@ -296,7 +297,7 @@ public class AssignerToolsService {
         if (lectureUnit == null) {
             return lectureUnitLookupError(lectureUnitId, toolContext);
         }
-        competencyLectureUnitLinkRepository.delete(existingLink);
+        competencyLectureUnitLinkRepository.deleteByLectureUnitIdAndCompetencyId(lectureUnitId, competencyId);
         String lectureUnitName = lectureUnit.getName() != null ? lectureUnit.getName() : "lecture unit " + lectureUnitId;
         String detail = "Removed link between lecture unit " + lectureUnitName + " and competency " + competency.getTitle() + ".";
         appendAction(toolContext, AppliedActionDTO.unassignLectureUnit(competencyId, competency.getTitle(), lectureUnitId, detail, justification.trim()));

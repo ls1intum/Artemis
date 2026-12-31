@@ -35,16 +35,14 @@ public class AutomaticVcsAccessLogCleanupService {
     /**
      * Deletes all vcs access log entries from the database which have a timestamp older than vcsAccessLogRetentionPeriod days (365 by default), those of participations and
      * those of the tests and auxiliary repositories alike.
-     * The lookups are backed by the indexes on the timestamp of both tables so they do not perform a full table scan.
+     * The deletes are backed by the indexes on the timestamp of both tables so they do not perform a full table scan.
      */
     @Scheduled(cron = "0 30 2 * * *") // execute this every night at 2:30:00 am
     public void cleanup() {
         var threshold = ZonedDateTime.now().minusDays(vcsAccessLogRetentionPeriod);
-        var outDatedAccessLogs = vcsAccessLogRepository.findAllIdsBeforeDate(threshold);
-        var outDatedStaffRepositoryAccessLogs = vcsStaffRepositoryAccessLogRepository.findAllIdsBeforeDate(threshold);
-        log.info("Scheduled deletion of expired access log entries: deleting {} vcs access log entries and {} entries of tests and auxiliary repositories",
-                outDatedAccessLogs.size(), outDatedStaffRepositoryAccessLogs.size());
-        vcsAccessLogRepository.deleteAllById(outDatedAccessLogs);
-        vcsStaffRepositoryAccessLogRepository.deleteAllById(outDatedStaffRepositoryAccessLogs);
+        int deletedAccessLogs = vcsAccessLogRepository.deleteAllBeforeDate(threshold);
+        int deletedStaffRepositoryAccessLogs = vcsStaffRepositoryAccessLogRepository.deleteAllBeforeDate(threshold);
+        log.info("Scheduled deletion of expired access log entries: deleted {} vcs access log entries and {} entries of tests and auxiliary repositories", deletedAccessLogs,
+                deletedStaffRepositoryAccessLogs);
     }
 }

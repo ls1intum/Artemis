@@ -17,7 +17,6 @@ import org.springframework.stereotype.Service;
 
 import de.tum.cit.aet.artemis.atlas.config.AtlasEnabled;
 import de.tum.cit.aet.artemis.atlas.domain.competency.Competency;
-import de.tum.cit.aet.artemis.atlas.domain.competency.CompetencyLectureUnitLink;
 import de.tum.cit.aet.artemis.atlas.domain.competency.CompetencyRelation;
 import de.tum.cit.aet.artemis.atlas.domain.competency.CourseCompetency;
 import de.tum.cit.aet.artemis.atlas.domain.competency.Prerequisite;
@@ -27,6 +26,7 @@ import de.tum.cit.aet.artemis.atlas.dto.CompetencyImportOptionsDTO;
 import de.tum.cit.aet.artemis.atlas.dto.CompetencyRelationDTO;
 import de.tum.cit.aet.artemis.atlas.dto.CourseCompetencyProgressDTO;
 import de.tum.cit.aet.artemis.atlas.dto.UpdateCourseCompetencyRelationDTO;
+import de.tum.cit.aet.artemis.atlas.repository.CompetencyExerciseLinkRepository;
 import de.tum.cit.aet.artemis.atlas.repository.CompetencyLectureUnitLinkRepository;
 import de.tum.cit.aet.artemis.atlas.repository.CompetencyRelationRepository;
 import de.tum.cit.aet.artemis.atlas.repository.CourseCompetencyRepository;
@@ -39,7 +39,6 @@ import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.core.util.RoundingUtil;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.course.repository.CourseRepository;
-import de.tum.cit.aet.artemis.exercise.service.ExerciseService;
 
 /**
  * Service for managing competencies.
@@ -57,8 +56,6 @@ public class CourseCompetencyService {
 
     protected final CompetencyProgressService competencyProgressService;
 
-    protected final ExerciseService exerciseService;
-
     protected final LearningPathService learningPathService;
 
     protected final StandardizedCompetencyRepository standardizedCompetencyRepository;
@@ -69,19 +66,21 @@ public class CourseCompetencyService {
 
     private final CompetencyLectureUnitLinkRepository lectureUnitLinkRepository;
 
+    private final CompetencyExerciseLinkRepository exerciseLinkRepository;
+
     public CourseCompetencyService(CourseCompetencyRepository courseCompetencyRepository, CompetencyRelationRepository competencyRelationRepository,
-            CompetencyProgressService competencyProgressService, ExerciseService exerciseService, LearningPathService learningPathService,
-            StandardizedCompetencyRepository standardizedCompetencyRepository, LearningObjectImportService learningObjectImportService, CourseRepository courseRepository,
-            CompetencyLectureUnitLinkRepository lectureUnitLinkRepository) {
+            CompetencyProgressService competencyProgressService, LearningPathService learningPathService, StandardizedCompetencyRepository standardizedCompetencyRepository,
+            LearningObjectImportService learningObjectImportService, CourseRepository courseRepository, CompetencyLectureUnitLinkRepository lectureUnitLinkRepository,
+            CompetencyExerciseLinkRepository exerciseLinkRepository) {
         this.courseCompetencyRepository = courseCompetencyRepository;
         this.competencyRelationRepository = competencyRelationRepository;
         this.competencyProgressService = competencyProgressService;
-        this.exerciseService = exerciseService;
         this.learningPathService = learningPathService;
         this.standardizedCompetencyRepository = standardizedCompetencyRepository;
         this.learningObjectImportService = learningObjectImportService;
         this.courseRepository = courseRepository;
         this.lectureUnitLinkRepository = lectureUnitLinkRepository;
+        this.exerciseLinkRepository = exerciseLinkRepository;
     }
 
     /**
@@ -283,19 +282,16 @@ public class CourseCompetencyService {
     }
 
     /**
-     * Deletes a course competency and all its relations.
+     * Deletes a course competency, its relations, its links to exercises and lecture units, and the progress of the students.
      *
-     * @param courseCompetency the course competency to delete
-     * @param course           the course the competency belongs to
+     * @param competencyId the id of the course competency to delete
      */
-    public void deleteCourseCompetency(CourseCompetency courseCompetency, Course course) {
-        competencyRelationRepository.deleteAllByCompetencyId(courseCompetency.getId());
-        competencyProgressService.deleteProgressForCompetency(courseCompetency.getId());
-
-        exerciseService.removeCompetency(courseCompetency.getExerciseLinks(), courseCompetency);
-        removeCompetencyLectureUnitLinks(courseCompetency.getLectureUnitLinks(), courseCompetency);
-
-        courseCompetencyRepository.deleteById(courseCompetency.getId());
+    public void deleteCourseCompetency(long competencyId) {
+        competencyRelationRepository.deleteAllByCompetencyId(competencyId);
+        competencyProgressService.deleteProgressForCompetency(competencyId);
+        exerciseLinkRepository.deleteAllByCompetencyId(competencyId);
+        lectureUnitLinkRepository.deleteAllByCompetencyId(competencyId);
+        courseCompetencyRepository.deleteCompetency(competencyId);
     }
 
     /**
@@ -309,11 +305,6 @@ public class CourseCompetencyService {
         if (!courseCompetencyRepository.existsByIdAndCourseId(competencyId, courseId)) {
             throw new BadRequestAlertException("The competency does not belong to the course", ENTITY_NAME, "competencyWrongCourse");
         }
-    }
-
-    private void removeCompetencyLectureUnitLinks(Set<CompetencyLectureUnitLink> lectureUnitLinks, CourseCompetency competency) {
-        lectureUnitLinkRepository.deleteAll(lectureUnitLinks);
-        competency.getLectureUnitLinks().removeAll(lectureUnitLinks);
     }
 
     /**

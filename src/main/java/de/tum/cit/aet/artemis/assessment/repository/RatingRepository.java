@@ -38,7 +38,11 @@ public interface RatingRepository extends ArtemisJpaRepository<Rating, Long> {
      */
     @Transactional // ok because of delete
     @Modifying
-    void deleteByResult_Id(long resultId);
+    @Query("""
+            DELETE FROM Rating rating
+            WHERE rating.result.id = :resultId
+            """)
+    void deleteByResult_Id(@Param("resultId") long resultId);
 
     /**
      * Find all ratings for a course as DTOs for the instructor dashboard with pagination.

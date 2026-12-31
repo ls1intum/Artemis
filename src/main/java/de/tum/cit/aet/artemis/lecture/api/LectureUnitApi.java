@@ -42,8 +42,8 @@ public class LectureUnitApi extends AbstractLectureApi {
         this.exerciseUnitRepository = exerciseUnitRepository;
     }
 
-    public <T extends LectureUnit> void setCompletedForAllLectureUnits(List<T> lectureUnits, @NonNull User user, boolean completed) {
-        lectureUnitService.setCompletedForAllLectureUnits(lectureUnits, user, completed);
+    public <T extends LectureUnit> void setCompletedForAllLectureUnits(List<T> lectureUnits, @NonNull User user) {
+        lectureUnitService.setCompletedForAllLectureUnits(lectureUnits, user);
     }
 
     public LectureUnit save(LectureUnit lectureUnit) {

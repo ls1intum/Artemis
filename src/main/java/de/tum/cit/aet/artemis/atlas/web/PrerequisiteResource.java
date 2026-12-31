@@ -379,10 +379,10 @@ public class PrerequisiteResource {
         log.info("REST request to delete a Prerequisite : {}", prerequisiteId);
 
         var course = courseRepository.findByIdElseThrow(courseId);
-        var prerequisite = courseCompetencyRepository.findByIdWithExercisesAndLectureUnitsBidirectionalElseThrow(prerequisiteId);
+        var prerequisite = courseCompetencyRepository.findByIdElseThrow(prerequisiteId);
         checkCourseForPrerequisite(course, prerequisite);
 
-        courseCompetencyService.deleteCourseCompetency(prerequisite, course);
+        courseCompetencyService.deleteCourseCompetency(prerequisiteId);
 
         return ResponseEntity.ok().headers(HeaderUtil.createEntityDeletionAlert(applicationName, true, ENTITY_NAME, prerequisite.getTitle())).build();
     }

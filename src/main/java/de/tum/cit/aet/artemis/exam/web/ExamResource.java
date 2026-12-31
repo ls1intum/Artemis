@@ -1393,7 +1393,7 @@ public class ExamResource {
             throw new EntityNotFoundException("User with login " + studentLogin + " does not exist");
         }
 
-        var exam = examRepository.findByIdWithExamUsersElseThrow(examId);
+        var exam = examRepository.findByIdElseThrow(examId);
 
         if (exam.isTestOrPractice(ZonedDateTime.now())) {
             throw new BadRequestAlertException("Deletion of users is only allowed for real exams", ENTITY_NAME, "unregisterStudentsOnlyForRealExams");
@@ -1423,7 +1423,7 @@ public class ExamResource {
 
         examAccessService.checkCourseAndExamAccessForInstructorElseThrow(courseId, examId);
 
-        var exam = examRepository.findByIdWithExamUsersElseThrow(examId);
+        var exam = examRepository.findByIdElseThrow(examId);
 
         if (exam.isTestOrPractice(ZonedDateTime.now())) {
             throw new BadRequestAlertException("Deregister students is only allowed for real exams", ENTITY_NAME, "unregisterAllOnlyForRealExams");

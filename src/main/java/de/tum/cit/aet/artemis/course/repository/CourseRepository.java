@@ -432,14 +432,6 @@ public interface CourseRepository extends ArtemisJpaRepository<Course, Long>, Jp
     @Query("""
             SELECT course
             FROM Course course
-                JOIN course.organizations organization
-            WHERE organization.id = :organizationId
-            """)
-    Set<Course> findAllByOrganizationId(@Param("organizationId") Long organizationId);
-
-    @Query("""
-            SELECT course
-            FROM Course course
                 LEFT JOIN FETCH course.organizations
                 LEFT JOIN FETCH course.competencies
                 LEFT JOIN FETCH course.prerequisites

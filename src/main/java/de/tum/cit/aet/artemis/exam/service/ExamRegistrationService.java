@@ -43,6 +43,7 @@ import de.tum.cit.aet.artemis.exam.domain.ExamUser;
 import de.tum.cit.aet.artemis.exam.domain.StudentExam;
 import de.tum.cit.aet.artemis.exam.dto.ExamRegistrationResultDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamUserDTO;
+import de.tum.cit.aet.artemis.exam.dto.ExamUserFilesDTO;
 import de.tum.cit.aet.artemis.exam.repository.ExamRepository;
 import de.tum.cit.aet.artemis.exam.repository.ExamUserRepository;
 import de.tum.cit.aet.artemis.exam.repository.StudentExamRepository;
@@ -282,21 +283,19 @@ public class ExamRegistrationService {
     }
 
     /**
-     * @param exam                              the exam with eagerly loaded registered users for which a student should be unregistered
+     * @param exam                              the exam for which a student should be unregistered
      * @param deleteParticipationsAndSubmission whether the participations and submissions of the student should be deleted
      * @param student                           the user object that should be unregistered
      */
     public void unregisterStudentFromExam(Exam exam, boolean deleteParticipationsAndSubmission, User student) {
-        ExamUser registeredExamUser = examUserRepository.findByExamIdAndUserId(exam.getId(), student.getId())
+        ExamUserFilesDTO examUserFiles = examUserRepository.findFilesByExamIdAndUserId(exam.getId(), student.getId())
                 .orElseThrow(() -> new EntityNotFoundException("User with login: \"" + student.getLogin() + "\" is not registered to the exam with id: \"" + exam.getId() + "\""));
-        exam.removeExamUser(registeredExamUser);
 
         // Note: we intentionally do not remove the user from the course, because the student might just have "unregistered" from the exam, but should
         // still have access to the course.
-        examRepository.save(exam);
-        examUserRepository.delete(registeredExamUser);
+        examUserRepository.deleteExamUser(examUserFiles.examUserId());
 
-        examUserService.deleteAvailableExamUserImages(registeredExamUser);
+        examUserService.deleteAvailableExamUserImages(examUserFiles);
 
         // The student exam(s) might already be generated, then we need to delete them.
         // In practice exams with a supervised session, a student can have multiple attempts, so we must handle a list.
@@ -326,17 +325,15 @@ public class ExamRegistrationService {
     /**
      * Unregisters all students from the exam
      *
-     * @param exam                              the exam with eagerly loaded registered users for which all students should be unregistered
+     * @param exam                              the exam for which all students should be unregistered
      * @param deleteParticipationsAndSubmission whether the participations and submissions of the student should be deleted
      */
     public void unregisterAllStudentFromExam(Exam exam, boolean deleteParticipationsAndSubmission) {
         // remove all registered students
-        List<ExamUser> registeredExamUsers = examUserRepository.findAllByExamId(exam.getId());
-        registeredExamUsers.forEach(exam::removeExamUser);
-        examRepository.save(exam);
-        examUserRepository.deleteAllById(registeredExamUsers.stream().map(ExamUser::getId).toList());
+        List<ExamUserFilesDTO> examUserFiles = examUserRepository.findFilesByExamId(exam.getId());
+        examUserRepository.deleteAllByExamId(exam.getId());
 
-        registeredExamUsers.forEach(examUserService::deleteAvailableExamUserImages);
+        examUserFiles.forEach(examUserService::deleteAvailableExamUserImages);
 
         Set<StudentExam> studentExams = studentExamRepository.findAllForUnregistrationByExamId(exam.getId());
         studentExams.forEach(studentExam -> removeStudentExam(studentExam, deleteParticipationsAndSubmission));

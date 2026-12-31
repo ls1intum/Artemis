@@ -351,7 +351,7 @@ class DemoAtlasSeedingIntegrationTest extends AbstractSpringIntegrationIndepende
      * The learning objects that the competency with the given title is linked to, by their id, with the weight of their link.
      */
     private Links links(String title) {
-        CourseCompetency competency = courseCompetencyRepository.findByIdWithExercisesAndLectureUnitsBidirectionalElseThrow(competency(title).getId());
+        CourseCompetency competency = courseCompetencyRepository.findByIdWithExercisesAndLectureUnitsAndLecturesElseThrow(competency(title).getId());
         return new Links(competency.getExerciseLinks().stream().collect(Collectors.toMap(link -> link.getExercise().getId(), CompetencyExerciseLink::getWeight)),
                 competency.getLectureUnitLinks().stream().collect(Collectors.toMap(link -> link.getLectureUnit().getId(), CompetencyLectureUnitLink::getWeight)));
     }

@@ -76,8 +76,6 @@ public interface ExamUserRepository extends ArtemisJpaRepository<ExamUser, Long>
     @EntityGraph(type = LOAD, attributePaths = { "exam" })
     Optional<ExamUser> findWithExamById(long examUserId);
 
-    List<ExamUser> findAllByExamId(long examId);
-
     /**
      * Get the ids of the users registered for an exam, without loading the users themselves.
      * <p>
@@ -214,6 +212,60 @@ public interface ExamUserRepository extends ArtemisJpaRepository<ExamUser, Long>
             WHERE eu.id = :examUserId
             """)
     Optional<ExamUserFilesDTO> findFilesById(@Param("examUserId") long examUserId);
+
+    /**
+     * Reads the stored files of the registration of a user.
+     *
+     * @param examId the id of the exam
+     * @param userId the id of the user
+     * @return the files, or empty if the user is not registered for the exam
+     */
+    @Query("""
+            SELECT eu.id, eu.exam.course.id, eu.signingImagePath, eu.studentImagePath
+            FROM ExamUser eu
+            WHERE eu.exam.id = :examId
+                AND eu.user.id = :userId
+            """)
+    Optional<ExamUserFilesDTO> findFilesByExamIdAndUserId(@Param("examId") long examId, @Param("userId") long userId);
+
+    /**
+     * Reads the stored files of all registrations of an exam.
+     *
+     * @param examId the id of the exam
+     * @return the files, with one entry per registration
+     */
+    @Query("""
+            SELECT eu.id, eu.exam.course.id, eu.signingImagePath, eu.studentImagePath
+            FROM ExamUser eu
+            WHERE eu.exam.id = :examId
+            """)
+    List<ExamUserFilesDTO> findFilesByExamId(@Param("examId") long examId);
+
+    /**
+     * Deletes a registration. Read its files before and delete them afterwards.
+     *
+     * @param examUserId the id of the registration
+     */
+    @Transactional // ok because of delete
+    @Modifying
+    @Query("""
+            DELETE FROM ExamUser eu
+            WHERE eu.id = :examUserId
+            """)
+    void deleteExamUser(@Param("examUserId") long examUserId);
+
+    /**
+     * Deletes all registrations of an exam. Read their files before and delete them afterwards.
+     *
+     * @param examId the id of the exam
+     */
+    @Transactional // ok because of delete
+    @Modifying
+    @Query("""
+            DELETE FROM ExamUser eu
+            WHERE eu.exam.id = :examId
+            """)
+    void deleteAllByExamId(@Param("examId") long examId);
 
     @Query("""
             SELECT u.registrationNumber, u.login, u.firstName, u.lastName, u.email, eu.plannedRoom, eu.plannedSeat

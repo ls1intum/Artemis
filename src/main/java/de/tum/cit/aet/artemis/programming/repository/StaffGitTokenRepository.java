@@ -63,15 +63,28 @@ public interface StaffGitTokenRepository extends ArtemisJpaRepository<StaffGitTo
 
     @Transactional // ok because of delete
     @Modifying
-    void deleteAllByExerciseId(long exerciseId);
+    @Query("""
+            DELETE FROM StaffGitToken token
+            WHERE token.exercise.id = :exerciseId
+            """)
+    void deleteAllByExerciseId(@Param("exerciseId") long exerciseId);
 
     @Transactional // ok because of delete
     @Modifying
-    void deleteAllByUserId(long userId);
+    @Query("""
+            DELETE FROM StaffGitToken token
+            WHERE token.user.id = :userId
+            """)
+    void deleteAllByUserId(@Param("userId") long userId);
 
     @Transactional // ok because of delete
     @Modifying
-    void deleteAllByUserIdAndExerciseIdIn(long userId, Collection<Long> exerciseIds);
+    @Query("""
+            DELETE FROM StaffGitToken token
+            WHERE token.user.id = :userId
+                AND token.exercise.id IN :exerciseIds
+            """)
+    void deleteAllByUserIdAndExerciseIdIn(@Param("userId") long userId, @Param("exerciseIds") Collection<Long> exerciseIds);
 
     /**
      * Deletes the Staff Git Token with the given id, but only if it belongs to the given user. Used by the user-settings revoke endpoint so a user can never revoke
@@ -83,7 +96,12 @@ public interface StaffGitTokenRepository extends ArtemisJpaRepository<StaffGitTo
      */
     @Transactional // ok because of delete
     @Modifying
-    int deleteByIdAndUserId(long id, long userId);
+    @Query("""
+            DELETE FROM StaffGitToken token
+            WHERE token.id = :id
+                AND token.user.id = :userId
+            """)
+    int deleteByIdAndUserId(@Param("id") long id, @Param("userId") long userId);
 
     /**
      * Returns the Staff Git Tokens a user owns as overview projections for the user-settings token overview (metadata only, never the token secret). For a token for a student

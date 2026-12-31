@@ -93,6 +93,22 @@ public interface PresentationAssessmentRepository extends ArtemisJpaRepository<P
     int incrementVersionIfMatches(@Param("assessmentId") long assessmentId, @Param("courseId") long courseId, @Param("expectedVersion") long expectedVersion);
 
     /**
+     * Deletes a presentation assessment of a course. The database deletes its instances and its rubric with all ratings ({@code ON DELETE CASCADE}).
+     *
+     * @param assessmentId the presentation assessment id
+     * @param courseId     the owning course id
+     * @return 1 if the assessment was deleted, or 0 if the course has no such assessment
+     */
+    @Modifying
+    @Transactional // ok because of delete
+    @Query("""
+            DELETE FROM PresentationAssessment assessment
+            WHERE assessment.id = :assessmentId
+                AND assessment.course.id = :courseId
+            """)
+    int deleteByIdAndCourseId(@Param("assessmentId") long assessmentId, @Param("courseId") long courseId);
+
+    /**
      * Returns the number of decimal places the course of a presentation assessment rounds scores to.
      *
      * @param assessmentId the presentation assessment id

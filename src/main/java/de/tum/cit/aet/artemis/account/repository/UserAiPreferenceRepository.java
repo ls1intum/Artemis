@@ -8,9 +8,11 @@ import java.util.Optional;
 
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
 import de.tum.cit.aet.artemis.account.domain.UserAiPreference;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
@@ -21,6 +23,19 @@ import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 public interface UserAiPreferenceRepository extends ArtemisJpaRepository<UserAiPreference, Long> {
 
     Optional<UserAiPreference> findByUserId(long userId);
+
+    /**
+     * Deletes the preference of an account, if there is one.
+     *
+     * @param userId the account
+     */
+    @Transactional // ok because of delete
+    @Modifying
+    @Query("""
+            DELETE FROM UserAiPreference preference
+            WHERE preference.userId = :userId
+            """)
+    void deleteByUserId(@Param("userId") long userId);
 
     /**
      * Loads the preferences of several accounts at once.

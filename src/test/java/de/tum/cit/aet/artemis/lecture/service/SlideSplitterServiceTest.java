@@ -520,7 +520,7 @@ class SlideSplitterServiceTest extends AbstractSpringIntegrationIndependentBatch
      * <p>
      * Deliberately against the real repository and the real filesystem rather than static mocks, as the sibling test is.
      * What is under test is whether a row and a file that were genuinely written are genuinely gone again; a mock would
-     * only confirm that {@code deleteAllById} was called, which is the part that was never in doubt. This is the
+     * only confirm that {@code deleteAllByIdInBatch} was called, which is the part that was never in doubt. This is the
      * mechanism that replaced a transaction, so it has to be verified against something that can actually persist.
      */
     @Test

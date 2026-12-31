@@ -2,6 +2,7 @@ package de.tum.cit.aet.artemis.tutorialgroup.repository;
 
 import java.time.ZonedDateTime;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 
 import org.springframework.context.annotation.Conditional;
@@ -17,7 +18,6 @@ import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.tutorialgroup.config.TutorialGroupEnabled;
 import de.tum.cit.aet.artemis.tutorialgroup.domain.TutorialGroup;
-import de.tum.cit.aet.artemis.tutorialgroup.domain.TutorialGroupSchedule;
 import de.tum.cit.aet.artemis.tutorialgroup.domain.TutorialGroupSession;
 import de.tum.cit.aet.artemis.tutorialgroup.dto.TutorialGroupFreePeriodSessionCountDTO;
 import de.tum.cit.aet.artemis.tutorialgroup.util.RawTutorialGroupDetailSessionDTO;
@@ -202,16 +202,30 @@ public interface TutorialGroupSessionRepository extends ArtemisJpaRepository<Tut
             """)
     List<TutorialGroupFreePeriodSessionCountDTO> countCancelledSessionsPerFreePeriod(@Param("course") Course course);
 
-    @Transactional // ok because of delete
-    @Modifying
-    void deleteByTutorialGroupCourse(Course course);
+    @Query("""
+            SELECT session.tutorialGroup.id
+            FROM TutorialGroupSession session
+            WHERE session.id = :sessionId
+            """)
+    Optional<Long> findTutorialGroupIdById(@Param("sessionId") long sessionId);
+
+    default long findTutorialGroupIdByIdElseThrow(long sessionId) {
+        return getArbitraryValueElseThrow(findTutorialGroupIdById(sessionId), Long.toString(sessionId));
+    }
 
     @Transactional // ok because of delete
     @Modifying
-    void deleteByTutorialGroupSchedule(TutorialGroupSchedule tutorialGroupSchedule);
+    @Query("""
+            DELETE FROM TutorialGroupSession session
+            WHERE session.id = :sessionId
+            """)
+    void deleteSession(@Param("sessionId") long sessionId);
 
     @Transactional // ok because of delete
     @Modifying
-    void deleteByTutorialGroupId(Long tutorialGroupId);
-
+    @Query("""
+            DELETE FROM TutorialGroupSession session
+            WHERE session.tutorialGroup.id IN (SELECT tg.id FROM TutorialGroup tg WHERE tg.course = :course)
+            """)
+    void deleteByTutorialGroupCourse(@Param("course") Course course);
 }

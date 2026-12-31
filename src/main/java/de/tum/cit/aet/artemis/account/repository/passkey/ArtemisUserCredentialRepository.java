@@ -55,7 +55,7 @@ public class ArtemisUserCredentialRepository implements UserCredentialRepository
 
     @Override
     public void delete(Bytes credentialId) {
-        passkeyCredentialsRepository.findByCredentialId(credentialId.toBase64UrlString()).ifPresent(passkeyCredentialsRepository::delete);
+        passkeyCredentialsRepository.deleteByCredentialId(credentialId.toBase64UrlString());
     }
 
     /**

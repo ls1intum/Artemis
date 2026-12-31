@@ -43,6 +43,7 @@ import de.tum.cit.aet.artemis.exercise.dto.review.UserCommentContentDTO;
 import de.tum.cit.aet.artemis.exercise.repository.ExerciseRepository;
 import de.tum.cit.aet.artemis.exercise.repository.ExerciseVersionRepository;
 import de.tum.cit.aet.artemis.exercise.repository.review.CommentRepository;
+import de.tum.cit.aet.artemis.exercise.repository.review.CommentRepository.CommentLocation;
 import de.tum.cit.aet.artemis.exercise.repository.review.CommentThreadGroupRepository;
 import de.tum.cit.aet.artemis.exercise.repository.review.CommentThreadRepository;
 import de.tum.cit.aet.artemis.exercise.service.review.ExerciseReviewRepositoryService.ConsistencyTargetRepositoryUris;
@@ -296,19 +297,15 @@ public class ExerciseReviewService {
      * @throws BadRequestAlertException if the comment exercise does not match the request exercise
      */
     public void deleteComment(long exerciseId, long commentId) {
-        Comment comment = commentRepository.findWithThreadById(commentId).orElseThrow(() -> new EntityNotFoundException("Comment", commentId));
-        ExerciseReviewValidationUtil.validateExerciseIdMatchesRequest(exerciseId, comment.getThread().getExercise().getId(), COMMENT_ENTITY_NAME);
+        CommentLocation location = commentRepository.findLocationById(commentId).orElseThrow(() -> new EntityNotFoundException("Comment", commentId));
+        ExerciseReviewValidationUtil.validateExerciseIdMatchesRequest(exerciseId, location.exerciseId(), COMMENT_ENTITY_NAME);
 
-        long threadId = comment.getThread().getId();
-        Long groupId = comment.getThread().getGroup() != null ? comment.getThread().getGroup().getId() : null;
+        commentRepository.deleteComment(commentId);
 
-        commentRepository.deleteById(comment.getId());
-
-        if (commentRepository.countByThreadId(threadId) == 0) {
-            commentThreadRepository.deleteById(threadId);
-            if (groupId != null && commentThreadRepository.countByGroupId(groupId) == 0) {
-                commentThreadGroupRepository.deleteById(groupId);
-            }
+        // the last comment takes its thread along, and the last thread its group
+        boolean threadDeleted = commentThreadRepository.deleteIfEmpty(location.threadId()) == 1;
+        if (threadDeleted && location.groupId() != null) {
+            commentThreadGroupRepository.deleteIfEmpty(location.groupId());
         }
     }
 
@@ -457,22 +454,13 @@ public class ExerciseReviewService {
      * @throws BadRequestAlertException if the group exercise does not match the request exercise
      */
     public List<Long> deleteGroup(long exerciseId, long groupId) {
-        CommentThreadGroup group = commentThreadGroupRepository.findById(groupId).orElseThrow(() -> new EntityNotFoundException("CommentThreadGroup", groupId));
+        Long groupExerciseId = commentThreadGroupRepository.findExerciseIdById(groupId).orElseThrow(() -> new EntityNotFoundException("CommentThreadGroup", groupId));
 
-        ExerciseReviewValidationUtil.validateExerciseIdMatchesRequest(exerciseId, group.getExercise().getId(), THREAD_GROUP_ENTITY_NAME);
+        ExerciseReviewValidationUtil.validateExerciseIdMatchesRequest(exerciseId, groupExerciseId, THREAD_GROUP_ENTITY_NAME);
 
-        List<CommentThread> threads = commentThreadRepository.findByGroupId(groupId);
-        List<Long> threadIds = new ArrayList<>();
-        if (!threads.isEmpty()) {
-            for (CommentThread thread : threads) {
-                thread.setGroup(null);
-                threadIds.add(thread.getId());
-            }
-            commentThreadRepository.saveAll(threads);
-        }
-
-        commentThreadGroupRepository.delete(group);
-        return List.copyOf(threadIds);
+        List<Long> threadIds = commentThreadRepository.findIdsByGroupId(groupId);
+        commentThreadGroupRepository.deleteGroup(groupId);
+        return threadIds;
     }
 
     /**

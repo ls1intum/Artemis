@@ -77,9 +77,9 @@ public class PresentationAssessmentWriteRepositoryImpl implements PresentationAs
     }
 
     @Override
-    public void deleteInstanceIfVersionMatches(long courseId, long assessmentId, long expectedVersion, PresentationAssessmentInstance instance) {
+    public void deleteInstanceIfVersionMatches(long courseId, long assessmentId, long expectedVersion, long instanceId) {
         incrementVersionOrThrow(courseId, assessmentId, expectedVersion);
-        instanceRepository.delete(instance);
+        instanceRepository.deleteInstance(instanceId);
     }
 
     /**

@@ -60,5 +60,9 @@ public interface GlobalNotificationSettingRepository extends ArtemisJpaRepositor
 
     @Transactional // ok because of deletion
     @Modifying
-    void deleteAllByUserId(Long userId);
+    @Query("""
+            DELETE FROM GlobalNotificationSetting setting
+            WHERE setting.userId = :userId
+            """)
+    void deleteAllByUserId(@Param("userId") Long userId);
 }

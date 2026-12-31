@@ -8,6 +8,7 @@ import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Lazy;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.security.web.webauthn.api.AuthenticatorTransport;
@@ -17,6 +18,7 @@ import org.springframework.security.web.webauthn.api.ImmutableCredentialRecord;
 import org.springframework.security.web.webauthn.api.PublicKeyCose;
 import org.springframework.security.web.webauthn.api.PublicKeyCredentialType;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
 import de.tum.cit.aet.artemis.account.config.PasskeyEnabled;
 import de.tum.cit.aet.artemis.account.domain.PasskeyCredential;
@@ -61,6 +63,32 @@ public interface PasskeyCredentialsRepository extends ArtemisJpaRepository<Passk
     }
 
     Optional<PasskeyCredential> findByCredentialId(String credentialId);
+
+    /**
+     * Reads the owner of a passkey without loading the passkey and the user.
+     *
+     * @param credentialId the credential ID of the passkey
+     * @return the ID of the user, empty if the passkey does not exist
+     */
+    @Query("""
+            SELECT credential.user.id
+            FROM PasskeyCredential credential
+            WHERE credential.credentialId = :credentialId
+            """)
+    Optional<Long> findUserIdByCredentialId(@Param("credentialId") String credentialId);
+
+    /**
+     * Deletes a passkey.
+     *
+     * @param credentialId the credential ID of the passkey
+     */
+    @Transactional // ok because of delete
+    @Modifying
+    @Query("""
+            DELETE FROM PasskeyCredential credential
+            WHERE credential.credentialId = :credentialId
+            """)
+    void deleteByCredentialId(@Param("credentialId") String credentialId);
 
     @Query("""
             SELECT credential.user.id, credential.label, credential.credentialType, credential.credentialId, credential.publicKeyCose, credential.signatureCount,

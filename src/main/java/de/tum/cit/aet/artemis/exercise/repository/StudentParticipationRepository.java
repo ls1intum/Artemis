@@ -2530,6 +2530,20 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
             """)
     long countInitializedParticipationsForExamIgnoreTestRuns(@Param("examId") long examId);
 
+    /**
+     * Deletes a participation whose submissions, results and git tokens are already deleted. The database deletes the other dependent rows, such as the access log
+     * ({@code ON DELETE CASCADE}).
+     *
+     * @param participationId the id of the participation
+     */
+    @Transactional // ok because of delete
+    @Modifying
+    @Query("""
+            DELETE FROM StudentParticipation p
+            WHERE p.id = :participationId
+            """)
+    void deleteParticipation(@Param("participationId") long participationId);
+
     @Query("""
             SELECT p.exercise.id, p.id
             FROM StudentParticipation p

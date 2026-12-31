@@ -431,6 +431,7 @@ class PlagiarismIntegrationTest extends AbstractSpringIntegrationIndependentTest
         var result = plagiarismResultRepository.findFirstWithComparisonsByExerciseIdOrderByLastModifiedDateDescOrNull(textExercise.getId());
         assertThat(result).isNotNull();
         assertThat(result.getComparisons()).hasSize(1);
+        assertThat(plagiarismSubmissionRepository.findAllById(List.of(plagiarismComparison2.getSubmissionA().getId(), plagiarismComparison2.getSubmissionB().getId()))).isEmpty();
     }
 
     @Test

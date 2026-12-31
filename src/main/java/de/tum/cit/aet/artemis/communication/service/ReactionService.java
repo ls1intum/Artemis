@@ -159,9 +159,7 @@ public class ReactionService {
         if (reaction.getPost() != null) {
             updatedPost = reaction.getPost();
             mayInteractWithConversationElseThrow(user, updatedPost, course);
-            // remove reaction and persist post
             updatedPost.removeReaction(reaction);
-            postRepository.save(updatedPost);
         }
         else {
             AnswerPost updatedAnswerPost = reaction.getAnswerPost();
@@ -174,9 +172,9 @@ public class ReactionService {
             updatedPost.addAnswerPost(updatedAnswerPost);
         }
 
+        reactionRepository.deleteReaction(reactionId);
         PlagiarismPostApi api = plagiarismPostApi.orElseThrow(() -> new PlagiarismApiNotPresentException(PlagiarismPostApi.class));
         api.broadcastPostUpdate(updatedPost, course.getId(), user.getId());
-        reactionRepository.deleteById(reactionId);
     }
 
     private void mayInteractWithConversationElseThrow(User user, Post post, Course course) {

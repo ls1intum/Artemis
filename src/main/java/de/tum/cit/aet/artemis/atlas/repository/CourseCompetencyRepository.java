@@ -8,9 +8,11 @@ import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
 import de.tum.cit.aet.artemis.atlas.config.AtlasEnabled;
 import de.tum.cit.aet.artemis.atlas.domain.LearningObject;
@@ -198,20 +200,18 @@ public interface CourseCompetencyRepository extends ArtemisJpaRepository<CourseC
             """)
     Optional<CompetencyMasteryDTO> findMasteryOfUser(long competencyId, long userId);
 
+    /**
+     * Deletes a competency. Its links to exercises and lecture units and the progress of the students must be deleted first, because they reference it.
+     *
+     * @param competencyId the id of the competency
+     */
+    @Transactional // ok because of delete
+    @Modifying
     @Query("""
-            SELECT c
-            FROM CourseCompetency c
-                LEFT JOIN FETCH c.exerciseLinks el
-                LEFT JOIN FETCH el.exercise e
-                LEFT JOIN FETCH e.competencyLinks ecl
-                LEFT JOIN FETCH ecl.competency
-                LEFT JOIN FETCH c.lectureUnitLinks lul
-                LEFT JOIN FETCH lul.lectureUnit lu
-                LEFT JOIN FETCH lu.competencyLinks lucl
-                LEFT JOIN FETCH lucl.competency
+            DELETE FROM CourseCompetency c
             WHERE c.id = :competencyId
             """)
-    Optional<CourseCompetency> findByIdWithExercisesAndLectureUnitsBidirectional(@Param("competencyId") long competencyId);
+    void deleteCompetency(@Param("competencyId") long competencyId);
 
     @Query("""
             SELECT c.id
@@ -396,10 +396,6 @@ public interface CourseCompetencyRepository extends ArtemisJpaRepository<CourseC
 
     default CompetencyMasteryDTO findMasteryOfUserElseThrow(long competencyId, long userId) {
         return getArbitraryValueElseThrow(findMasteryOfUser(competencyId, userId), Long.toString(competencyId));
-    }
-
-    default CourseCompetency findByIdWithExercisesAndLectureUnitsBidirectionalElseThrow(long competencyId) {
-        return getValueElseThrow(findByIdWithExercisesAndLectureUnitsBidirectional(competencyId), competencyId);
     }
 
     /**

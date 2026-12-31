@@ -174,15 +174,15 @@ public class AdminDataExportResource {
     @DeleteMapping("data-exports/{dataExportId}")
     public ResponseEntity<Void> cancelDataExport(@PathVariable long dataExportId) {
         log.debug("REST request to cancel data export {} as admin", dataExportId);
-        DataExport dataExport = dataExportRepository.findByIdWithUser(dataExportId).orElseThrow(() -> new EntityNotFoundException("DataExport", dataExportId));
+        var dataExport = dataExportRepository.findStateAndLoginById(dataExportId).orElseThrow(() -> new EntityNotFoundException("DataExport", dataExportId));
 
         // Only allow cancelling exports in REQUESTED or IN_CREATION state
-        if (dataExport.getDataExportState() != DataExportState.REQUESTED && dataExport.getDataExportState() != DataExportState.IN_CREATION) {
+        if (dataExport.state() != DataExportState.REQUESTED && dataExport.state() != DataExportState.IN_CREATION) {
             throw new BadRequestAlertException("Only pending data exports can be cancelled", "dataExport", "cannotCancel");
         }
 
-        log.info("Admin cancelling data export {} for user {}", dataExportId, dataExport.getUser().getLogin());
-        dataExportRepository.delete(dataExport);
+        log.info("Admin cancelling data export {} for user {}", dataExportId, dataExport.login());
+        dataExportRepository.deleteDataExport(dataExportId);
 
         return ResponseEntity.ok().build();
     }

@@ -322,4 +322,26 @@ class VcsStaffRepositoryAccessLogIntegrationTest extends AbstractProgrammingInte
         assertThat(stored.getAuxiliaryRepository()).isNull();
         assertThat(stored.getRepositoryName()).isEqualTo(AUXILIARY_NAME);
     }
+
+    @Test
+    void theCleanupDeletesOnlyTheOutdatedEntriesOfBothLogs() {
+        // Far in the past, so that the entries of other tests are recent
+        var date = ZonedDateTime.now().minusYears(20);
+        var outdatedStaffEntry = store(instructor1Login, RepositoryType.TESTS, null, RepositoryActionType.CLONE, date.minusDays(1));
+        var recentStaffEntry = store(instructor1Login, RepositoryType.TESTS, null, RepositoryActionType.CLONE, date.plusDays(1));
+        var outdatedEntry = vcsAccessLogRepository.save(solutionEntry(date.minusDays(1)));
+        var recentEntry = vcsAccessLogRepository.save(solutionEntry(date.plusDays(1)));
+
+        assertThat(staffRepositoryAccessLogRepository.deleteAllBeforeDate(date)).isEqualTo(1);
+        assertThat(vcsAccessLogRepository.deleteAllBeforeDate(date)).isEqualTo(1);
+
+        assertThat(staffRepositoryAccessLogRepository.existsById(outdatedStaffEntry.getId())).isFalse();
+        assertThat(staffRepositoryAccessLogRepository.existsById(recentStaffEntry.getId())).isTrue();
+        assertThat(vcsAccessLogRepository.existsById(outdatedEntry.getId())).isFalse();
+        assertThat(vcsAccessLogRepository.existsById(recentEntry.getId())).isTrue();
+    }
+
+    private VcsAccessLog solutionEntry(ZonedDateTime timestamp) {
+        return new VcsAccessLog(null, solutionParticipation, "Build agent", "", RepositoryActionType.PULL, AuthenticationMechanism.BUILD_JOB_TOKEN, "", "10.0.0.3", timestamp);
+    }
 }
