@@ -141,7 +141,7 @@ RUN set -eu; \
 #-----------------------------------------------------------------------------------------------------------------------
 # A core with the Local distributed data provider starts this engine as a child JVM. It is built from source here, so
 # it matches the server for both WAR_FILE_STAGE values. Installations with the Redis provider run it as a JPlag worker.
-FROM --platform=$BUILDPLATFORM docker.io/library/eclipse-temurin:25.0.5_8-jdk@sha256:b8705e936964c228dfce359e63dbf08f6c69cb380ed1d576b1f6b1064f15567d AS jplag_engine
+FROM --platform=$BUILDPLATFORM docker.io/library/eclipse-temurin:25.0.5_8-jdk@sha256:884a2f8692cc1e2c7e21f95914adf0ae0eafee9a7eb663a12169cc44468256ec AS jplag_engine
 WORKDIR /src
 COPY gradlew ./
 COPY gradle/wrapper gradle/wrapper
