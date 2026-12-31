@@ -17,12 +17,14 @@ import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.exam.config.ExamEnabled;
 import de.tum.cit.aet.artemis.exam.domain.Exam;
 import de.tum.cit.aet.artemis.exam.domain.ExamMode;
+import de.tum.cit.aet.artemis.exam.dto.ExamScheduleDTO;
 import de.tum.cit.aet.artemis.exam.dto.StudentExamWorkingPeriodDTO;
 import de.tum.cit.aet.artemis.exam.repository.ExamRepository;
 import de.tum.cit.aet.artemis.exam.repository.StudentExamRepository;
 import de.tum.cit.aet.artemis.exam.util.ExamDateUtil;
-import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
+import de.tum.cit.aet.artemis.exercise.dto.ExamGroupRowDTO;
+import de.tum.cit.aet.artemis.exercise.dto.ParticipationRowDTO;
 
 @Conditional(ExamEnabled.class)
 @Lazy
@@ -62,8 +64,12 @@ public class ExamDateService {
      * @throws EntityNotFoundException if no exam with the given examId can be found
      */
     public boolean isExamWithGracePeriodOver(Exam exam) {
+        return isExamWithGracePeriodOver(exam.getId(), ExamScheduleDTO.of(exam));
+    }
+
+    private boolean isExamWithGracePeriodOver(long examId, ExamScheduleDTO schedule) {
         var now = ZonedDateTime.now();
-        return getLatestIndividualExamEndDate(exam).plusSeconds(exam.getGracePeriod()).isBefore(now);
+        return getLatestIndividualExamEndDate(examId, schedule).plusSeconds(schedule.gracePeriod()).isBefore(now);
     }
 
     /**
@@ -73,20 +79,17 @@ public class ExamDateService {
      * <lI>For tests exams, if the student has handed in their own student exam</lI>
      * </ul>
      *
-     * @param exercise             the course or exam exercise
-     * @param studentParticipation used to find the related student exams for practice exams
+     * @param examGroup     the group of the exam exercise
+     * @param participation used to find the related student exams for practice exams
      * @return <code>true</code> if the exercise is over and students cannot submit (graded) solutions anymore, <code>false</code> otherwise
-     * @throws EntityNotFoundException the given exercise is an exam exercise and the exam cannot be found
      */
-    public boolean isExerciseWorkingPeriodOver(Exercise exercise, StudentParticipation studentParticipation) {
-        if (!exercise.isExamExercise()) {
-            throw new IllegalArgumentException("This function should only be used for exam exercises");
+    public boolean isExerciseWorkingPeriodOver(ExamGroupRowDTO examGroup, ParticipationRowDTO participation) {
+        ExamScheduleDTO schedule = examGroup.schedule();
+        if (!schedule.examMode().isReal()) {
+            long participantId = participation.studentId() != null ? participation.studentId() : participation.teamId();
+            return isIndividualExerciseWorkingPeriodOver(examGroup.examId(), schedule, participation.testRun(), participantId, participation.id());
         }
-        Exam exam = exercise.getExam();
-        if (!exam.getExamMode().isReal()) {
-            return isIndividualExerciseWorkingPeriodOver(exam, studentParticipation);
-        }
-        return isExamWithGracePeriodOver(exam);
+        return isExamWithGracePeriodOver(examGroup.examId(), schedule);
     }
 
     /**
@@ -128,6 +131,10 @@ public class ExamDateService {
      * @return true if the working period is over, false otherwise
      */
     public boolean isIndividualExerciseWorkingPeriodOver(Exam exam, boolean testRun, long participantId, long participationId) {
+        return isIndividualExerciseWorkingPeriodOver(exam.getId(), ExamScheduleDTO.of(exam), testRun, participantId, participationId);
+    }
+
+    private boolean isIndividualExerciseWorkingPeriodOver(long examId, ExamScheduleDTO schedule, boolean testRun, long participantId, long participationId) {
         if (testRun) {
             return false;
         }
@@ -136,10 +143,10 @@ public class ExamDateService {
         // For real exams, we aim to find the only existing student exam.
         // A projection: the caller already holds the exam, and reading the two values off the student exam entity pulled
         // its eager exam, that exam's course and the course configuration in behind them, on every exam submission.
-        Optional<StudentExamWorkingPeriodDTO> workingPeriod = studentExamRepository.findNewestWorkingPeriodByExamIdAndUserId(exam.getId(), participantId);
+        Optional<StudentExamWorkingPeriodDTO> workingPeriod = studentExamRepository.findNewestWorkingPeriodByExamIdAndUserId(examId, participantId);
 
         if (workingPeriod.isPresent()) {
-            return workingPeriod.get().isWorkingPeriodOver(exam);
+            return workingPeriod.get().isWorkingPeriodOver(schedule);
         }
 
         throw new IllegalStateException("No student exam found for student participation " + participationId);
@@ -170,8 +177,12 @@ public class ExamDateService {
      */
     @NonNull
     public ZonedDateTime getLatestIndividualExamEndDate(Exam exam) {
-        var maxWorkingTime = studentExamRepository.findMaxWorkingTimeByExamId(exam.getId());
-        return maxWorkingTime.map(timeInSeconds -> exam.getStartDate().plusSeconds(timeInSeconds)).orElse(exam.getEndDate());
+        return getLatestIndividualExamEndDate(exam.getId(), ExamScheduleDTO.of(exam));
+    }
+
+    private ZonedDateTime getLatestIndividualExamEndDate(long examId, ExamScheduleDTO schedule) {
+        var maxWorkingTime = studentExamRepository.findMaxWorkingTimeByExamId(examId);
+        return maxWorkingTime.map(timeInSeconds -> schedule.startDate().plusSeconds(timeInSeconds)).orElse(schedule.endDate());
     }
 
     /**

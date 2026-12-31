@@ -22,10 +22,13 @@ import de.tum.cit.aet.artemis.account.repository.UserRepository;
 import de.tum.cit.aet.artemis.assessment.domain.AssessmentNote;
 import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
 import de.tum.cit.aet.artemis.assessment.domain.ComplaintResponse;
+import de.tum.cit.aet.artemis.assessment.domain.ExampleParticipation;
 import de.tum.cit.aet.artemis.assessment.domain.Feedback;
 import de.tum.cit.aet.artemis.assessment.domain.FeedbackType;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.assessment.dto.AssessmentUpdateBaseDTO;
+import de.tum.cit.aet.artemis.assessment.dto.FeedbackRowDTO;
+import de.tum.cit.aet.artemis.assessment.dto.ResultDTO;
 import de.tum.cit.aet.artemis.assessment.repository.ComplaintRepository;
 import de.tum.cit.aet.artemis.assessment.repository.FeedbackRepository;
 import de.tum.cit.aet.artemis.assessment.repository.ResultRepository;
@@ -38,9 +41,14 @@ import de.tum.cit.aet.artemis.exam.domain.Exam;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.domain.Submission;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
+import de.tum.cit.aet.artemis.exercise.dto.ExampleSubmissionRowDTO;
+import de.tum.cit.aet.artemis.exercise.dto.ParticipationDTO;
+import de.tum.cit.aet.artemis.exercise.dto.ResultWithFeedbackDTO;
+import de.tum.cit.aet.artemis.exercise.dto.SubmissionResultRowDTO;
 import de.tum.cit.aet.artemis.exercise.repository.StudentParticipationRepository;
 import de.tum.cit.aet.artemis.exercise.repository.SubmissionRepository;
 import de.tum.cit.aet.artemis.exercise.service.ExerciseDateService;
+import de.tum.cit.aet.artemis.exercise.service.ParticipationMapper;
 import de.tum.cit.aet.artemis.exercise.service.SubmissionService;
 import de.tum.cit.aet.artemis.lti.api.LtiApi;
 import de.tum.cit.aet.artemis.notification.service.notifications.SingleUserNotificationService;
@@ -275,14 +283,23 @@ public class AssessmentService {
     /**
      * Gets an example submission with the given submissionId and returns the result of the submission.
      *
+     * @param exercise     the exercise of the example
      * @param submissionId the id of the example modeling submission
-     * @return the result of the submission
+     * @return the latest result of the submission without its assessor, or null if the example is not assessed yet
      * @throws EntityNotFoundException when no submission can be found for the given id
      */
-    public Result getExampleAssessment(long submissionId) {
-        Optional<Submission> optionalSubmission = submissionRepository.findExampleSubmissionByIdWithEagerResult(submissionId);
-        Submission submission = optionalSubmission.orElseThrow(() -> new EntityNotFoundException("Example Submission with id \"" + submissionId + "\" does not exist"));
-        return submission.getLatestResult();
+    public @Nullable ResultDTO getExampleAssessment(Exercise exercise, long submissionId) {
+        ExampleSubmissionRowDTO example = submissionRepository.findExampleRowById(submissionId)
+                .orElseThrow(() -> new EntityNotFoundException("Example Submission with id \"" + submissionId + "\" does not exist"));
+        List<SubmissionResultRowDTO> results = submissionRepository.findResultRowsBySubmissionIds(List.of(submissionId));
+        if (results.isEmpty()) {
+            return null;
+        }
+        SubmissionResultRowDTO latestResult = results.getLast();
+        var feedbacks = feedbackRepository.findRowsByResultIds(List.of(latestResult.id())).stream().map(FeedbackRowDTO::feedback).toList();
+        var participation = new ParticipationDTO(example.participationId(), false, ExampleParticipation.TYPE, example.initializationState(), null,
+                ParticipationMapper.exercise(exercise));
+        return ResultDTO.of(new ResultWithFeedbackDTO(latestResult.withoutAssessor(), feedbacks, null), example.submission().toSubmissionDTO(participation), participation);
     }
 
     /**

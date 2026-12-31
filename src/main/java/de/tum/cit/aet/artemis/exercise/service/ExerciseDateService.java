@@ -22,6 +22,7 @@ import de.tum.cit.aet.artemis.exam.domain.Exam;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.domain.participation.ParticipationInterface;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
+import de.tum.cit.aet.artemis.exercise.dto.ExerciseContextDTO;
 import de.tum.cit.aet.artemis.exercise.dto.StudentParticipationSubmitTargetDTO;
 import de.tum.cit.aet.artemis.exercise.repository.ParticipationRepository;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
@@ -319,7 +320,7 @@ public class ExerciseDateService {
      * @return true if the assessment due date is in the past or if the exercise has no assessment due date.
      */
     public static boolean isAfterAssessmentDueDate(ExerciseCourseScoreDTO exercise) {
-        return exercise.assessmentDueDate() == null || ZonedDateTime.now().isAfter(exercise.assessmentDueDate());
+        return isAfterAssessmentDueDate(exercise.assessmentDueDate());
     }
 
     /**
@@ -333,7 +334,30 @@ public class ExerciseDateService {
         if (exercise.isExamExercise()) {
             return exercise.getExam().resultsPublished();
         }
-        return exercise.getAssessmentDueDate() == null || ZonedDateTime.now().isAfter(exercise.getAssessmentDueDate());
+        return isAfterAssessmentDueDate(exercise.getAssessmentDueDate());
+    }
+
+    /**
+     * Checks if the assessment due date of a course exercise has passed.
+     *
+     * @param assessmentDueDate the assessment due date of the course exercise
+     * @return true if the assessment due date is in the past or not set
+     */
+    public static boolean isAfterAssessmentDueDate(@Nullable ZonedDateTime assessmentDueDate) {
+        return assessmentDueDate == null || ZonedDateTime.now().isAfter(assessmentDueDate);
+    }
+
+    /**
+     * Form of {@link #isAfterAssessmentDueDate(Exercise)} for callers that read the exercise as a projection.
+     *
+     * @param exercise to check the assessment due date
+     * @return true if manual results can be published to the student
+     */
+    public static boolean isAfterAssessmentDueDate(ExerciseContextDTO exercise) {
+        if (exercise.isExamExercise()) {
+            return exercise.examGroup().resultsPublished();
+        }
+        return isAfterAssessmentDueDate(exercise.exercise().assessmentDueDate());
     }
 
     /**

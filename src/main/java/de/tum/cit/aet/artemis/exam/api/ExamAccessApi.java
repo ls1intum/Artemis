@@ -10,7 +10,7 @@ import de.tum.cit.aet.artemis.core.exception.ConflictException;
 import de.tum.cit.aet.artemis.exam.config.ExamEnabled;
 import de.tum.cit.aet.artemis.exam.service.ExamAccessService;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
-import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
+import de.tum.cit.aet.artemis.exercise.dto.ParticipationContextDTO;
 
 @Conditional(ExamEnabled.class)
 @Controller
@@ -86,33 +86,29 @@ public class ExamAccessApi extends AbstractExamApi {
      * Checks if the user is allowed to see the exam result.
      * Otherwise, throws a {@link AccessForbiddenException}.
      *
-     * @param examExercise         - Exam Exercise that the result is requested for
-     * @param studentParticipation - used to retrieve the individual exam working time
-     * @param user                 - User that requests the result
-     * @throws ConflictException if examExercise does not belong to an exam
+     * @param context - participation in the exam exercise that the result is requested for
+     * @param login   - login of the user that requests the result
+     * @throws ConflictException if the exercise does not belong to an exam
      */
-    public void checkIfAllowedToGetExamResult(Exercise examExercise, StudentParticipation studentParticipation, User user) {
-        examAccessService.checkIfAllowedToGetExamResult(examExercise, studentParticipation, user);
+    public void checkIfAllowedToGetExamResult(ParticipationContextDTO context, String login) {
+        examAccessService.checkIfAllowedToGetExamResult(context, login);
     }
 
     /**
      * Checks that the content of an exam exercise is already available to the owner of a participation.
      *
-     * @param examExercise         the owning exam exercise
-     * @param studentParticipation the participation of the owner
+     * @param context the participation of the owner in the exam exercise
      */
-    public void checkExamContentReleasedToOwnerElseThrow(Exercise examExercise, StudentParticipation studentParticipation) {
-        examAccessService.checkExamContentReleasedToOwnerElseThrow(examExercise, studentParticipation);
+    public void checkExamContentReleasedToOwnerElseThrow(ParticipationContextDTO context) {
+        examAccessService.checkExamContentReleasedToOwnerElseThrow(context);
     }
 
     /**
      * Checks exam result timing for the fixed owner projection.
      *
-     * @param examExercise         the owning exam exercise
-     * @param studentParticipation the participation used for individual working time
+     * @param context the participation of the owner in the exam exercise
      */
-    public void checkIfOwnerAllowedToGetExamResult(Exercise examExercise, StudentParticipation studentParticipation) {
-        examAccessService.checkIfOwnerAllowedToGetExamResult(examExercise, studentParticipation);
+    public void checkIfOwnerAllowedToGetExamResult(ParticipationContextDTO context) {
+        examAccessService.checkIfOwnerAllowedToGetExamResult(context);
     }
-
 }

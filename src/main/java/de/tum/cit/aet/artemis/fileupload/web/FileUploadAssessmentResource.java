@@ -34,6 +34,7 @@ import de.tum.cit.aet.artemis.exercise.domain.Submission;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
 import de.tum.cit.aet.artemis.exercise.repository.ExerciseRepository;
 import de.tum.cit.aet.artemis.exercise.repository.SubmissionRepository;
+import de.tum.cit.aet.artemis.exercise.service.SubmissionViewService;
 import de.tum.cit.aet.artemis.fileupload.config.FileUploadEnabled;
 import de.tum.cit.aet.artemis.fileupload.domain.FileUploadExercise;
 import de.tum.cit.aet.artemis.fileupload.domain.FileUploadSubmission;
@@ -61,16 +62,20 @@ public class FileUploadAssessmentResource extends AssessmentResource {
 
     private final FileUploadSubmissionRepository fileUploadSubmissionRepository;
 
+    private final SubmissionViewService submissionViewService;
+
     public FileUploadAssessmentResource(AuthorizationCheckService authCheckService, AssessmentService assessmentService, UserRepository userRepository,
             FileUploadExerciseRepository fileUploadExerciseRepository, FileUploadSubmissionRepository fileUploadSubmissionRepository, ExerciseRepository exerciseRepository,
-            ResultRepository resultRepository, ExampleParticipationRepository exampleParticipationRepository, SubmissionRepository submissionRepository) {
+            ResultRepository resultRepository, ExampleParticipationRepository exampleParticipationRepository, SubmissionRepository submissionRepository,
+            SubmissionViewService submissionViewService) {
         super(ENTITY_NAME, authCheckService, userRepository, exerciseRepository, assessmentService, resultRepository, exampleParticipationRepository, submissionRepository);
         this.fileUploadExerciseRepository = fileUploadExerciseRepository;
         this.fileUploadSubmissionRepository = fileUploadSubmissionRepository;
+        this.submissionViewService = submissionViewService;
     }
 
     /**
-     * Get the result of the file upload submission with the given id. See {@link AssessmentResource#getAssessmentBySubmissionId}.
+     * Get the result of the file upload submission with the given id. See {@link SubmissionViewService#findAssessmentElseThrow}.
      *
      * @param submissionId the id of the submission that should be sent to the client
      * @return the assessment of the given submission
@@ -79,8 +84,7 @@ public class FileUploadAssessmentResource extends AssessmentResource {
     @GetMapping("file-upload-submissions/{submissionId}/result")
     @EnforceAtLeastStudent
     public ResponseEntity<FileUploadResultDTO> getFileUploadAssessmentBySubmissionId(@PathVariable Long submissionId) {
-        var response = super.getAssessmentBySubmissionId(submissionId, false);
-        return ResponseEntity.ok(FileUploadResultDTO.ofTopLevel(response.getBody()));
+        return ResponseEntity.ok(FileUploadResultDTO.ofTopLevel(submissionViewService.findAssessmentElseThrow(submissionId, null, false)));
     }
 
     /**
@@ -94,8 +98,7 @@ public class FileUploadAssessmentResource extends AssessmentResource {
     @EnforceAtLeastStudent
     @ManualConfig
     public ResponseEntity<FileUploadResultDTO> getFileUploadAssessmentBySubmissionIdForInstructor(@PathVariable Long submissionId) {
-        var response = super.getAssessmentBySubmissionId(submissionId, true);
-        return ResponseEntity.ok(FileUploadResultDTO.ofTopLevel(response.getBody()));
+        return ResponseEntity.ok(FileUploadResultDTO.ofTopLevel(submissionViewService.findAssessmentElseThrow(submissionId, null, true)));
     }
 
     /**

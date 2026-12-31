@@ -27,6 +27,7 @@ import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.domain.Submission;
 import de.tum.cit.aet.artemis.exercise.domain.SubmissionType;
 import de.tum.cit.aet.artemis.exercise.domain.participation.Participation;
+import de.tum.cit.aet.artemis.exercise.dto.ExampleSubmissionRowDTO;
 import de.tum.cit.aet.artemis.exercise.dto.LockedSubmissionRowDTO;
 import de.tum.cit.aet.artemis.exercise.dto.SubmissionAssessmentContextDTO;
 import de.tum.cit.aet.artemis.exercise.dto.SubmissionDateRowDTO;
@@ -35,6 +36,7 @@ import de.tum.cit.aet.artemis.exercise.dto.SubmissionOwnerDTO;
 import de.tum.cit.aet.artemis.exercise.dto.SubmissionParticipantStatusDTO;
 import de.tum.cit.aet.artemis.exercise.dto.SubmissionResultRowDTO;
 import de.tum.cit.aet.artemis.exercise.dto.SubmissionResultWithAssessorRowDTO;
+import de.tum.cit.aet.artemis.exercise.dto.SubmissionRowDTO;
 import de.tum.cit.aet.artemis.exercise.dto.SubmissionWithParticipationDTO;
 import de.tum.cit.aet.artemis.exercise.dto.SubmissionWithParticipationRowDTO;
 import de.tum.cit.aet.artemis.fileupload.domain.FileUploadExercise;
@@ -133,15 +135,20 @@ public interface SubmissionRepository extends ArtemisJpaRepository<Submission, L
     @EntityGraph(type = LOAD, attributePaths = { "results", "results.assessor" })
     Optional<Submission> findWithEagerResultsAndAssessorById(long submissionId);
 
-    @Query("""
-            SELECT DISTINCT submission
-            FROM Submission submission
-                LEFT JOIN FETCH submission.results r
-                LEFT JOIN FETCH r.feedbacks
-            WHERE TYPE(submission.participation) = ExampleParticipation
-                AND submission.id = :submissionId
+    /**
+     * Reads a submission that belongs to an example participation.
+     *
+     * @param submissionId the id of the submission
+     * @return the submission, empty if it does not exist or does not belong to an example
+     */
+    @Query("SELECT new de.tum.cit.aet.artemis.exercise.dto.ExampleSubmissionRowDTO(p.id, p.initializationState, " + SUBMISSION_ROW + """
+            )
+            FROM Submission s
+                JOIN ExampleParticipation p ON p.id = s.participation.id
+                JOIN p.exercise e
+            WHERE s.id = :submissionId
             """)
-    Optional<Submission> findExampleSubmissionByIdWithEagerResult(@Param("submissionId") long submissionId);
+    Optional<ExampleSubmissionRowDTO> findExampleRowById(@Param("submissionId") long submissionId);
 
     /**
      * Get all submissions of a participation
@@ -468,6 +475,35 @@ public interface SubmissionRepository extends ArtemisJpaRepository<Submission, L
     List<SubmissionDetailRowDTO> findDetailRowsByParticipationIds(@Param("participationIds") Collection<Long> participationIds);
 
     /**
+     * Selects all submissions of a student participation.
+     *
+     * @param participationId the id of the participation
+     * @return the submissions, ordered by id
+     */
+    @Query("SELECT " + SUBMISSION_ROW + """
+            FROM Submission s
+                JOIN StudentParticipation p ON p.id = s.participation.id
+                JOIN p.exercise e
+            WHERE p.id = :participationId
+            ORDER BY s.id
+            """)
+    List<SubmissionRowDTO> findRowsByParticipationId(@Param("participationId") long participationId);
+
+    /**
+     * Selects one submission of a student participation.
+     *
+     * @param submissionId the id of the submission
+     * @return the submission
+     */
+    @Query("SELECT " + SUBMISSION_ROW + """
+            FROM Submission s
+                JOIN StudentParticipation p ON p.id = s.participation.id
+                JOIN p.exercise e
+            WHERE s.id = :submissionId
+            """)
+    Optional<SubmissionRowDTO> findRowById(@Param("submissionId") long submissionId);
+
+    /**
      * Selects all results of the given submissions.
      *
      * @param submissionIds the submission ids
@@ -542,20 +578,6 @@ public interface SubmissionRepository extends ArtemisJpaRepository<Submission, L
             """)
     Optional<Submission> findWithEagerResultAndFeedbackAndAssessmentNoteById(@Param("submissionId") long submissionId);
 
-    @Query("""
-            SELECT DISTINCT submission
-            FROM Submission submission
-                LEFT JOIN FETCH submission.results r
-                LEFT JOIN FETCH r.feedbacks f
-                LEFT JOIN FETCH r.assessor
-                LEFT JOIN FETCH r.assessmentNote
-                LEFT JOIN FETCH submission.participation p
-                LEFT JOIN FETCH p.team t
-                LEFT JOIN FETCH t.students
-            WHERE submission.id = :submissionId
-            """)
-    Optional<Submission> findWithEagerResultAndFeedbackAndAssessmentNoteAndTeamStudentsById(@Param("submissionId") long submissionId);
-
     /**
      * Initializes a new text, modeling or file upload submission (depending on the type of the given exercise), connects it with the given participation and stores it in the
      * database.
@@ -602,18 +624,6 @@ public interface SubmissionRepository extends ArtemisJpaRepository<Submission, L
      */
     default Submission findOneWithEagerResultAndFeedbackAndAssessmentNote(long submissionId) {
         return getValueElseThrow(this.findWithEagerResultAndFeedbackAndAssessmentNoteById(submissionId), submissionId);
-    }
-
-    /**
-     * Get the submission with the given id from the database. The submission is loaded together with its result, the feedback of the result, the assessor of the result and the
-     * team students of the participation.
-     *
-     * @param submissionId the id of the submission that should be loaded from the database
-     * @return the submission with the given id
-     * @throws EntityNotFoundException if no submission could be found for the given id
-     */
-    default Submission findOneWithEagerResultAndFeedbackAndAssessmentNoteAndTeamStudents(long submissionId) {
-        return getValueElseThrow(findWithEagerResultAndFeedbackAndAssessmentNoteAndTeamStudentsById(submissionId), submissionId);
     }
 
     /**

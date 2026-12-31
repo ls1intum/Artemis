@@ -22,8 +22,11 @@ import de.tum.cit.aet.artemis.exercise.domain.DifficultyLevel;
 import de.tum.cit.aet.artemis.exercise.domain.ExerciseMode;
 import de.tum.cit.aet.artemis.exercise.domain.ExerciseType;
 import de.tum.cit.aet.artemis.exercise.domain.IncludedInOverallScore;
+import de.tum.cit.aet.artemis.exercise.dto.ExerciseContextDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ExerciseResponseContextDTO;
+import de.tum.cit.aet.artemis.exercise.dto.ExerciseRowDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ExerciseSettingsDTO;
+import de.tum.cit.aet.artemis.exercise.dto.ExerciseSolutionRowDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ExerciseVariantGroupReferenceDTO;
 import de.tum.cit.aet.artemis.exercise.dto.TeamAssignmentConfigDTO;
 import de.tum.cit.aet.artemis.lecture.dto.CompetencyLinkDTO;
@@ -158,5 +161,23 @@ public record TextExerciseResponseDTO(@Schema(requiredMode = Schema.RequiredMode
                 context.exerciseGroupId(), context.examId(), context.examPublishResultsDate(), settings.teamAssignmentConfig(), gradingCriterionDTOs, competencyLinkDTOs,
                 settings.plagiarismDetectionConfig(), gradingInstructionFeedbackUsed, exampleSubmissionDTOs, exercise.getMode() == ExerciseMode.TEAM, context.exerciseGroup(),
                 exerciseVariantGroupDTO);
+    }
+
+    /**
+     * Creates the response for the editors of students and staff from a projection. It leaves out the grading criteria and the settings that are stored outside the exercise.
+     *
+     * @param exercise the exercise as the viewer may see it
+     * @return the corresponding DTO
+     */
+    public static TextExerciseResponseDTO of(ExerciseContextDTO exercise) {
+        ExerciseRowDTO row = exercise.exercise();
+        ExerciseSolutionRowDTO solution = exercise.solution();
+        var context = ExerciseResponseContextDTO.of(exercise, TextExerciseExamGroupDTO::of);
+        return new TextExerciseResponseDTO(row.id(), row.title(), row.shortName(), row.type(), row.exerciseType(), row.difficulty(), row.mode(), row.maxPoints(), row.bonusPoints(),
+                row.includedInOverallScore(), row.releaseDate(), row.startDate(), row.dueDate(), row.assessmentDueDate(), row.exampleSolutionPublicationDate(),
+                row.assessmentType(), row.secondCorrectionEnabled(), row.presentationScoreEnabled(), row.problemStatement(), solution.exampleSolution(),
+                solution.gradingInstructions(), null, null, row.allowComplaintsForAutomaticAssessments(), null, context.courseId(), context.courseAccuracyOfScores(),
+                context.course(), context.exerciseGroupId(), context.examId(), context.examPublishResultsDate(), null, null, null, null, false, null,
+                row.mode() == ExerciseMode.TEAM, context.exerciseGroup(), null);
     }
 }

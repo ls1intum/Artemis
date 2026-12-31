@@ -5,6 +5,7 @@ import java.time.ZonedDateTime;
 import java.util.List;
 
 import org.hibernate.Hibernate;
+import org.jspecify.annotations.Nullable;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 
@@ -13,6 +14,7 @@ import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.core.dto.UserNameDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ParticipationDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ParticipationRowDTO;
+import de.tum.cit.aet.artemis.exercise.dto.ResultWithFeedbackDTO;
 import de.tum.cit.aet.artemis.exercise.dto.SubmissionDTO;
 import de.tum.cit.aet.artemis.exercise.dto.SubmissionResultRowDTO;
 import de.tum.cit.aet.artemis.exercise.dto.SubmissionRowDTO;
@@ -77,15 +79,33 @@ public record ResultDTO(Long id, ZonedDateTime completionDate, Boolean successfu
         SubmissionRowDTO submission = row.submission();
         ParticipationRowDTO participation = row.participation();
         var participationDTO = new ParticipationDTO(participation.id(), participation.testRun(), participation.type(), participation.initializationState(), null, null);
-        var submissionDTO = new SubmissionDTO(submission.id(), submission.submitted(), submission.type(), submission.submissionDate(), submission.commitHash(),
-                submission.buildFailed(), participationDTO, submission.exerciseType().getValue(), false, null, null);
+        var submissionDTO = submission.toSubmissionDTO(participationDTO);
         SubmissionResultRowDTO latestResult = row.results().isEmpty() ? null : row.results().getLast();
         return row.results().stream().map(result -> latestWithoutSubmission && result.equals(latestResult) ? of(result, null, null) : of(result, submissionDTO, participationDTO))
                 .toList();
     }
 
+    /**
+     * Maps a result with its stored feedback.
+     *
+     * @param result        the result as the viewer may see it
+     * @param submission    the submission of the result
+     * @param participation the participation of the submission
+     * @return the result with the nested submission and participation
+     */
+    public static ResultDTO of(ResultWithFeedbackDTO result, SubmissionDTO submission, ParticipationDTO participation) {
+        AssessmentNoteRowDTO note = result.assessmentNote();
+        return of(result.result(), submission, participation, result.feedbacks().stream().map(FeedbackDTO::of).toList(),
+                note == null ? null : new AssessmentNoteDTO(note.id(), note.note()));
+    }
+
     private static ResultDTO of(SubmissionResultRowDTO result, SubmissionDTO submission, ParticipationDTO participation) {
-        return new ResultDTO(result.id(), result.completionDate(), result.successful(), result.score(), result.rated(), submission, participation, null, result.assessmentType(),
-                result.correctionRound(), result.hasComplaint(), result.assessor(), null, result.exerciseId());
+        return of(result, submission, participation, null, null);
+    }
+
+    private static ResultDTO of(SubmissionResultRowDTO result, SubmissionDTO submission, ParticipationDTO participation, @Nullable List<FeedbackDTO> feedbacks,
+            @Nullable AssessmentNoteDTO assessmentNote) {
+        return new ResultDTO(result.id(), result.completionDate(), result.successful(), result.score(), result.rated(), submission, participation, feedbacks,
+                result.assessmentType(), result.correctionRound(), result.hasComplaint(), result.assessor(), assessmentNote, result.exerciseId());
     }
 }

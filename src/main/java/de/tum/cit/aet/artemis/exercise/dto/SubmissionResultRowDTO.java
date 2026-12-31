@@ -72,4 +72,11 @@ public record SubmissionResultRowDTO(long submissionId, long id, @Nullable Zoned
         return new SubmissionResultRowDTO(submissionId, id, completionDate, successful, score, rated, assessmentType, correctionRound, hasComplaint, testCaseCount,
                 passedTestCaseCount, codeIssueCount, exerciseId, null, null, null, null, null);
     }
+
+    /**
+     * @return whether an assessor has finished the result
+     */
+    public boolean isAssessed() {
+        return assessorId != null && completionDate != null;
+    }
 }

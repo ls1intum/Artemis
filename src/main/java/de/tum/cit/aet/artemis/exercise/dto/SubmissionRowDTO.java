@@ -39,4 +39,12 @@ public record SubmissionRowDTO(long id, boolean submitted, @Nullable SubmissionT
         this(id == null ? 0 : id, Boolean.TRUE.equals(submitted), type, submissionDate, ExerciseType.getExerciseTypeFromClass(exerciseClass), text, language, model,
                 explanationText, filePath, commitHash, ExerciseType.getExerciseTypeFromClass(exerciseClass) == ExerciseType.PROGRAMMING ? Boolean.TRUE.equals(buildFailed) : null);
     }
+
+    /**
+     * @param participation the participation to nest
+     * @return the submission as nested in results
+     */
+    public SubmissionDTO toSubmissionDTO(ParticipationDTO participation) {
+        return new SubmissionDTO(id, submitted, type, submissionDate, commitHash, buildFailed, participation, exerciseType.getValue(), false, null, null);
+    }
 }
