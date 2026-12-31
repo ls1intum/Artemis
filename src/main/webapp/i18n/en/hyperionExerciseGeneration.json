@@ -3,11 +3,11 @@
         "hyperion": {
             "generation": {
                 "entry": {
-                    "description": "Generate a Java exercise from your brief, with a problem statement, starter code, sample solution, and tests.",
+                    "description": "Generate a programming exercise from your brief, with a problem statement, starter code, sample solution, and tests.",
                     "action": "Generate"
                 },
                 "brief": {
-                    "header": "Generate a Java exercise",
+                    "header": "Generate a programming exercise",
                     "intro": "AI creates a problem statement, starter code, sample solution, and tests from your description.",
                     "consequences": "Creates an unreleased draft. Allow about {{min}}–{{max}} minutes, then review it before release.",
                     "label": "What should students learn and build?",
@@ -287,7 +287,7 @@
                 "blocker": {
                     "requiresEditor": "You need editor rights in this course to change the exercise with AI.",
                     "examExercise": "Whole-exercise AI authoring is available for course exercises only.",
-                    "unsupportedLanguage": "AI authoring supports Java exercises only.",
+                    "unsupportedLanguage": "AI adaptation and variants are available for Java exercises only.",
                     "unsupportedProjectType": "This Java exercise uses a project type AI authoring cannot verify, such as Maven black-box tests. AI authoring supports Java exercises built with Gradle or Maven; the project type cannot be changed after creation, so create a Gradle or Maven exercise to use it.",
                     "staticCodeAnalysis": "Disable static code analysis in the exercise settings first. The AI verifier does not model its penalties.",
                     "sequentialTestRuns": "Disable sequential test runs in the exercise settings first. The AI verifier runs all tests in one pass.",

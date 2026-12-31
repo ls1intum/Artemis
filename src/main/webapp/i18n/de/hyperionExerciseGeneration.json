@@ -3,11 +3,11 @@
         "hyperion": {
             "generation": {
                 "entry": {
-                    "description": "Generiere aus deiner Beschreibung eine Java-Aufgabe mit Aufgabenstellung, Startcode, Musterlösung und Tests.",
+                    "description": "Generiere aus deiner Beschreibung eine Programmieraufgabe mit Aufgabenstellung, Startcode, Musterlösung und Tests.",
                     "action": "Generieren"
                 },
                 "brief": {
-                    "header": "Java-Aufgabe generieren",
+                    "header": "Programmieraufgabe generieren",
                     "intro": "KI erstellt aus deiner Beschreibung eine Aufgabenstellung, Startcode, Musterlösung und Tests.",
                     "consequences": "Erstellt einen unveröffentlichten Entwurf. Plane etwa {{min}}–{{max}} Minuten ein und prüfe die Aufgabe vor der Veröffentlichung.",
                     "label": "Was sollen Studierende lernen und umsetzen?",
@@ -287,7 +287,7 @@
                 "blocker": {
                     "requiresEditor": "Du brauchst Editor-Rechte in diesem Kurs, um die Aufgabe mit KI zu ändern.",
                     "examExercise": "Die KI-Erstellung ganzer Aufgaben ist nur für Kursaufgaben verfügbar.",
-                    "unsupportedLanguage": "KI-Erstellung unterstützt nur Java-Aufgaben.",
+                    "unsupportedLanguage": "KI-Anpassungen und Varianten sind nur für Java-Aufgaben verfügbar.",
                     "unsupportedProjectType": "Diese Java-Aufgabe verwendet einen Projekttyp, den die KI-Erstellung nicht prüfen kann, etwa Maven-Blackbox-Tests. KI-Erstellung unterstützt Java-Aufgaben mit Gradle oder Maven; der Projekttyp lässt sich nach dem Anlegen nicht ändern, lege dafür eine Gradle- oder Maven-Aufgabe an.",
                     "staticCodeAnalysis": "Deaktiviere zuerst die statische Codeanalyse in den Aufgabeneinstellungen. Die KI-Prüfung bildet deren Abzüge nicht ab.",
                     "sequentialTestRuns": "Deaktiviere zuerst sequenzielle Testläufe in den Aufgabeneinstellungen. Die KI-Prüfung führt alle Tests in einem Durchlauf aus.",

@@ -15,7 +15,7 @@ import { HyperionBriefDialogComponent } from 'app/hyperion/exercise-generation/c
 import { HyperionExerciseGenerationService } from 'app/hyperion/exercise-generation/hyperion-exercise-generation.service';
 import { HyperionJobRegistryService } from 'app/hyperion/exercise-generation/state/hyperion-job-registry.service';
 import { ProgrammingExerciseService } from 'app/programming/manage/services/programming-exercise.service';
-import { ProgrammingExercise, ProjectType } from 'app/programming/shared/entities/programming-exercise.model';
+import { ProgrammingExercise, ProgrammingLanguage, ProjectType } from 'app/programming/shared/entities/programming-exercise.model';
 import { DifficultyLevel } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { HyperionMetadataSuggestion } from 'app/hyperion/exercise-generation/hyperion-generation-stream.model';
 
@@ -60,8 +60,61 @@ describe('HyperionBriefDialogComponent', () => {
         generationService = TestBed.inject(HyperionExerciseGenerationService);
         navigateSpy = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
         suggestMetadataSpy = vi.spyOn(generationService, 'suggestMetadata').mockReturnValue(of(SUGGESTION));
+        vi.spyOn(generationService, 'getSupportedGenerationLanguages').mockReturnValue(of([ProgrammingLanguage.JAVA]));
         component.visible.set(true);
         fixture.detectChanges();
+    });
+
+    function reopenWith(languages: ProgrammingLanguage[]) {
+        component.visible.set(false);
+        fixture.detectChanges();
+        vi.mocked(generationService.getSupportedGenerationLanguages).mockReturnValue(of(languages));
+        component.visible.set(true);
+        fixture.detectChanges();
+    }
+
+    it('offers Python only with a qualified worker, freezing the selected language through metadata derivation', async () => {
+        expect(document.getElementById('hyperion-language-PYTHON')).toBeNull();
+        reopenWith([ProgrammingLanguage.JAVA, ProgrammingLanguage.PYTHON]);
+        expect(component.language()).toBe(ProgrammingLanguage.JAVA);
+        const python = document.getElementById('hyperion-language-PYTHON') as HTMLInputElement;
+        expect(python).not.toBeNull();
+        python.click();
+        await fixture.whenStable();
+        expect(component.language()).toBe(ProgrammingLanguage.PYTHON);
+        const metadata = new Subject<HyperionMetadataSuggestion>();
+        suggestMetadataSpy.mockReturnValue(metadata);
+        setupSucceeds();
+        const start = vi.spyOn(generationService, 'generate').mockReturnValue(of({ jobId: 'python-run' }));
+        component.brief.set(BRIEF);
+        component.generate();
+        fixture.detectChanges();
+        await fixture.whenStable();
+        expect(python.disabled).toBe(true);
+        component.language.set(ProgrammingLanguage.JAVA);
+        metadata.next(SUGGESTION);
+        expect(suggestMetadataSpy).toHaveBeenCalledExactlyOnceWith(COURSE_ID, BRIEF, undefined);
+        const [draft, empty] = vi.mocked(programmingExerciseService.automaticSetup).mock.calls[0];
+        expect(empty).toBe(false);
+        expect(draft.programmingLanguage).toBe(ProgrammingLanguage.PYTHON);
+        expect(draft.packageName).toBeUndefined();
+        expect(draft.projectType).toBeUndefined();
+        expect(draft.staticCodeAnalysisEnabled).toBe(false);
+        expect(draft.releaseDate?.isAfter(dayjs())).toBe(true);
+        expect(start).toHaveBeenCalledExactlyOnceWith(42, { mode: 'GENERATE', prompt: BRIEF });
+    });
+
+    it('never sends a Python brief to a Java worker when capacity changes', () => {
+        reopenWith([ProgrammingLanguage.PYTHON]);
+        expect(component.language()).toBe(ProgrammingLanguage.PYTHON);
+        component.brief.set(BRIEF);
+        reopenWith([ProgrammingLanguage.JAVA]);
+        component.generate();
+        expect(component.canGenerate()).toBe(false);
+        expect(suggestMetadataSpy).not.toHaveBeenCalled();
+        reopenWith([]);
+        expect(query('hyperion-brief-unavailable')).not.toBeNull();
+        expect(component.canGenerate()).toBe(false);
     });
 
     function setupSucceeds(): void {

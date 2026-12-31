@@ -71,8 +71,7 @@ For the checks applied before a result can be saved, see [Generation checks](/ad
 
 ## Coordinate saves across nodes
 
-Configure exactly one AI Worker identity for generation. Use the same distributed-data
-provider on generation-capable core nodes and that worker. Core reserves one job
+Use the same distributed-data provider on generation-capable core nodes and all generation workers. Core reserves one job
 per exercise with an atomic operation on the shared job map. A second generation
 or adaptation for that exercise is rejected while its reservation exists. The
 worker can offer several execution slots for different exercises; this does not
@@ -111,10 +110,9 @@ state, not a durable SQL recovery journal. Do not flush or replace that state
 while writers run. After complete state loss, stop writers and reconcile
 interrupted operations before reopening writes. Asynchronous Redis or Valkey failover can lose ownership records.
 
-## One worker and concurrent exercise slots
+## Worker identities and concurrent exercise slots {#one-worker-and-concurrent-exercise-slots}
 
-Configure exactly one worker identity in `artemis.aiworker.ids`. That worker
-process can handle several exercises concurrently. Set
+Configure one or two distinct worker identities in `artemis.aiworker.ids`. Each process can handle several exercises concurrently. Set
 `artemis.aiworker.max-concurrent-executions=4` on the worker to offer four
 slots (default `1`, maximum `16`). Each execution has its own sandbox, state,
 lease and cancellation identity. A single exercise still permits only one active
@@ -149,9 +147,35 @@ The generic transport does not interpret briefs, tests, quality findings or exer
 The worker selects workload `hyperion-generation`, schema `1`, profile `java-gradle` by default;
 the shipped versioned offline sandbox image is pulled only if missing locally, as with build-agent images. The profile name predates Maven support:
 the same profile and image serve Java exercises built with Gradle or Maven, and the brief names
-the build tool. Only Java is qualified; naming another profile does not add a language implementation. Core admission
+the build tool. Core admission
 and returned evidence must agree on the workload schema, profile, image and execution.
 See [AI Worker operations](/admin/aiworker) for infrastructure configuration.
+
+### Add Python generation
+
+For both languages, configure `artemis.aiworker.ids: [worker-1, worker-python]` on core.
+Keep the Java process on its existing profile and image. Start a separate AI Worker
+process with the same provider and model presets and these environment variables.
+
+```bash
+AI_WORKER_ID=worker-python
+AI_WORKER_PROFILE=python-pytest
+AI_WORKER_SANDBOX_IMAGE=ls1tum/artemis-python-docker:v1.1.0
+```
+
+Use the versioned Python image configured for LocalCI. The example uses the Artemis
+default. Each Python worker verifies the selected image on startup by building a
+known solution and starter offline. A failed check prevents it from advertising
+capacity. A Java process cannot serve Python requests. Exercise generation offers a
+language when a matching worker has a free slot.
+
+Python generation supports the standard non-sequential course project without
+static analysis or auxiliary repositories. The worker runs the LocalCI
+`compileall` and `pytest` phases independently against the solution and starter.
+It resets the same isolated sandbox between builds. Python requires instructor
+review and supports generation only.
+
+### Deployment placement
 
 | Environment | Worker placement                              | Operational requirement                                                                                                                             |
 | ----------- | --------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |

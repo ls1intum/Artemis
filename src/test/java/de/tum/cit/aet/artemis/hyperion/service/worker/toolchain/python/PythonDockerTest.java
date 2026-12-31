@@ -1,0 +1,128 @@
+package de.tum.cit.aet.artemis.hyperion.service.worker.toolchain.python;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import java.io.IOException;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.junit.jupiter.api.parallel.ResourceLock;
+import org.springframework.ai.chat.model.ChatModel;
+import org.springframework.ai.chat.prompt.Prompt;
+
+import com.github.dockerjava.api.DockerClient;
+import com.github.dockerjava.api.exception.NotFoundException;
+
+import de.tum.cit.aet.artemis.aiworker.api.SandboxApi;
+import de.tum.cit.aet.artemis.aiworker.config.DockerConfiguration;
+import de.tum.cit.aet.artemis.aiworker.config.WorkerSandboxConfiguration;
+import de.tum.cit.aet.artemis.aiworker.config.WorkerSettings;
+import de.tum.cit.aet.artemis.aiworker.service.sandbox.DockerSandboxService;
+import de.tum.cit.aet.artemis.aiworker.service.sandbox.SandboxTestPolicy;
+import de.tum.cit.aet.artemis.core.service.llm.LlmClientService;
+import de.tum.cit.aet.artemis.hyperion.protocol.GenerationOutput;
+import de.tum.cit.aet.artemis.hyperion.protocol.WorkspaceFile;
+import de.tum.cit.aet.artemis.hyperion.service.worker.GenerationObserver;
+
+/** Never pulls an image or starts a service. Set AI_WORKER_PYTHON_TEST_IMAGE to a local immutable LocalCI Python image ID. */
+@EnabledIfEnvironmentVariable(named = "AI_WORKER_PYTHON_TEST_IMAGE", matches = "sha256:[a-f0-9]{64}")
+@ResourceLock(SandboxTestPolicy.SANDBOX_RESOURCE)
+class PythonDockerTest {
+
+    private static final String IMAGE = System.getenv("AI_WORKER_PYTHON_TEST_IMAGE");
+
+    private DockerClient docker;
+
+    private DockerSandboxService sandbox;
+
+    @BeforeEach
+    void setup() {
+        docker = new DockerConfiguration().dockerClient();
+        var settings = new WorkerSettings("pytest-" + UUID.randomUUID(), IMAGE, "runc", 512 * 1024 * 1024, 100_000, 64, Duration.ofSeconds(10), Duration.ofSeconds(45),
+                Duration.ofMinutes(2), 1, "hyperion-generation", "python-pytest");
+        sandbox = new DockerSandboxService(docker, new WorkerSandboxConfiguration().sandboxPolicy(settings, docker));
+    }
+
+    @AfterEach
+    void cleanup() throws IOException {
+        sandbox.destroyActiveSessions();
+        docker.close();
+    }
+
+    @Test
+    void qualifiesTheImageAndCorrectsABrokenSolutionInOneOfflineContainer() throws IOException {
+        var clients = mock(LlmClientService.class);
+        new PythonGenerationAdapterService(sandbox, clients).qualifyImage();
+        var assignment = PythonFixture.assignment(IMAGE);
+        var isolated = spy(sandbox.forExecution(assignment.identity().executionId()));
+        var api = mock(SandboxApi.class);
+        when(api.forExecution(assignment.identity().executionId())).thenReturn(isolated);
+        var model = mock(ChatModel.class);
+        when(clients.chatModel("testpreset")).thenReturn(model);
+        when(model.call(any(Prompt.class))).thenReturn(PythonFixture.submission(PythonFixture.SOLUTION.replace("min(12, 2 * stops)", "2 * stops"), "incorrect"),
+                PythonFixture.submission(PythonFixture.SOLUTION, "corrected"));
+        List<String> sessions = new ArrayList<>();
+        doAnswer(call -> {
+            String id = call.getArgument(0);
+            sessions.add(id);
+            var container = docker.inspectContainerCmd(id).exec();
+            assertThat(container.getHostConfig().getNetworkMode()).isEqualTo("none");
+            assertThat(container.getConfig().getUser()).isEqualTo("1000:1000");
+            assertThat(container.getRestartCount()).isZero();
+            return call.callRealMethod();
+        }).when(isolated).resetSession(any());
+        List<GenerationOutput> checkpoints = new ArrayList<>();
+        var result = new PythonGenerationAdapterService(api, clients).generate(assignment, () -> false, mock(GenerationObserver.class), checkpoints::add);
+        assertThat(result.verification().mechanicallyVerified()).as(result.verification().report()).isTrue();
+        assertThat(result.verification().testCount()).isEqualTo(3);
+        assertThat(result.candidate().files()).extracting(WorkspaceFile::path).contains("solution/tickets.py", "template/tickets.py", "tests/behavior/test_exercise.py",
+                "tests/behavior/__init__.py", "tests/structural/__init__.py", "problem-statement.md", "tests/readme.md").doesNotContain("tests/__init__.py", "solution/policy.py");
+        assertThat(result.verifiedDigest()).isEqualTo(result.candidate().sha256());
+        assertThat(result.review().hasBlockingFindings()).isTrue();
+        assertThat(result.usage().modelCalls()).isEqualTo(2);
+        assertThat(checkpoints).singleElement().extracting(GenerationOutput::candidate).isEqualTo(result.candidate());
+        verify(isolated).createSession();
+        verify(isolated, times(3)).resetSession(sessions.getFirst());
+        verify(isolated).destroySession(sessions.getFirst());
+        assertThatExceptionOfType(NotFoundException.class).isThrownBy(() -> docker.inspectContainerCmd(sessions.getFirst()).exec());
+    }
+
+    @Test
+    void rejectsIncorrectImplementationsBadStartersAndMalformedTestsWithoutReusingOldReports() throws IOException {
+        String session = sandbox.createSession();
+        try {
+            var verifier = new PythonVerifier(sandbox, session, () -> false);
+            var valid = PythonFixture.draft(PythonFixture.SOLUTION, PythonFixture.STARTER, PythonFixture.TESTS);
+            assertThat(verifier.verify(valid).mechanicallyVerified()).isTrue();
+            for (String faulty : List.of("def fare(stops): return 6", "def fare(stops): return min(12, 2 * stops)", "def fare(stops): return stops")) {
+                assertThat(verifier.verify(PythonFixture.draft(faulty, PythonFixture.STARTER, PythonFixture.TESTS)).solutionPassed()).isFalse();
+            }
+            for (String starter : List.of("def fare(", PythonFixture.SOLUTION, "def wrong(): pass", "def fare(): return 0", "def fare(stops): return 6")) {
+                var result = verifier.verify(PythonFixture.draft(PythonFixture.SOLUTION, starter, PythonFixture.TESTS));
+                assertThat(result.solutionPassed()).isTrue();
+                assertThat(result.mechanicallyVerified()).isFalse();
+            }
+            for (String tests : List.of(PythonFixture.TESTS + "\ninvalid syntax", PythonFixture.TESTS.replace("def test_cap", "@pytest.mark.skip\ndef test_cap"),
+                    PythonFixture.TESTS.replace("def test_cap()", "def test_cap(missing_fixture)"))) {
+                assertThat(verifier.verify(PythonFixture.draft(PythonFixture.SOLUTION, PythonFixture.STARTER, tests)).mechanicallyVerified()).isFalse();
+            }
+        }
+        finally {
+            sandbox.destroySession(session);
+        }
+    }
+}

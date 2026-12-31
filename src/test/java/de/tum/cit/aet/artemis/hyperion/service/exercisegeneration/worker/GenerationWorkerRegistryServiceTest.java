@@ -33,23 +33,22 @@ class GenerationWorkerRegistryServiceTest {
     @Test
     void missingWorkerIdIsRejected() {
         assertThatIllegalArgumentException().isThrownBy(() -> new GenerationWorkerRegistryService(mock(AiWorkerApi.class), new WorkerMessageCodec(), new MockEnvironment()))
-                .withMessage("Hyperion exercise generation requires exactly one configured AI worker ID");
+                .withMessage("Hyperion exercise generation requires one or two distinct AI worker IDs");
     }
 
     @Test
-    void twoCommaSeparatedWorkerIdsAreRejected() {
+    void twoCommaSeparatedWorkerIdsAreAccepted() {
         var environment = new MockEnvironment().withProperty("artemis.aiworker.ids", "worker-one,worker-two");
 
-        assertThatIllegalArgumentException().isThrownBy(() -> new GenerationWorkerRegistryService(mock(AiWorkerApi.class), new WorkerMessageCodec(), environment))
-                .withMessage("Hyperion exercise generation requires exactly one configured AI worker ID");
+        assertThatCode(() -> new GenerationWorkerRegistryService(mock(AiWorkerApi.class), new WorkerMessageCodec(), environment)).doesNotThrowAnyException();
     }
 
     @Test
-    void twoIndexedWorkerIdsAreRejected() {
-        var environment = new MockEnvironment().withProperty("artemis.aiworker.ids[0]", "worker-one").withProperty("artemis.aiworker.ids[1]", "worker-two");
+    void duplicateWorkerIdsAreRejected() {
+        var environment = new MockEnvironment().withProperty("artemis.aiworker.ids[0]", "worker-one").withProperty("artemis.aiworker.ids[1]", "worker-one");
 
         assertThatIllegalArgumentException().isThrownBy(() -> new GenerationWorkerRegistryService(mock(AiWorkerApi.class), new WorkerMessageCodec(), environment))
-                .withMessage("Hyperion exercise generation requires exactly one configured AI worker ID");
+                .withMessage("Hyperion exercise generation requires one or two distinct AI worker IDs");
     }
 
     @ParameterizedTest

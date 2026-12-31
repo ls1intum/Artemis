@@ -7,6 +7,9 @@ import { ProgrammingExercise, ProgrammingLanguage, ProjectType } from 'app/progr
 const SUPPORTED_PROJECT_TYPES: ReadonlySet<ProjectType> = new Set([ProjectType.PLAIN_GRADLE, ProjectType.GRADLE_GRADLE, ProjectType.PLAIN_MAVEN, ProjectType.MAVEN_MAVEN]);
 
 export function supportsHyperionExerciseGeneration(language: ProgrammingLanguage | undefined, projectType: ProjectType | null | undefined): boolean {
+    if (language === ProgrammingLanguage.PYTHON) {
+        return !projectType;
+    }
     return language === ProgrammingLanguage.JAVA && !!projectType && SUPPORTED_PROJECT_TYPES.has(projectType);
 }
 

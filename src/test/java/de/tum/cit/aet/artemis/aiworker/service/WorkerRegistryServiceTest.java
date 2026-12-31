@@ -51,6 +51,30 @@ class WorkerRegistryServiceTest {
     }
 
     @Test
+    void twoProfilesCanHoldSlotZeroWithoutSharingImageEvidenceOrLeases() {
+        var ids = new AiWorkerProperties(List.of("worker", "python"), Duration.ofSeconds(30), Duration.ofSeconds(45));
+        var workers = new WorkerRegistryService(ids, new WorkerTransport(data, new WorkerMessageCodecApi()), data);
+        var java = new WorkloadCapabilityDTO("hyperion-generation", 1, "java-gradle");
+        var python = new WorkloadCapabilityDTO("hyperion-generation", 1, "python-pytest");
+        workers.recordPresence("worker", heartbeat(incarnation, 1, true).withCapability(java));
+        assertThatThrownBy(() -> workers.claim("other", "resource", python)).isInstanceOf(ServiceUnavailableAlertException.class);
+        String image = "sha256:" + "b".repeat(64);
+        workers.recordPresence("python",
+                event(WorkerCommandDTO.PROTOCOL_VERSION, "python", UUID.randomUUID(), 1, Instant.now(), WorkerEventType.HEARTBEAT, null, true, image, null, null, null)
+                        .withCapability(python));
+        var pythonClaim = workers.claim("python-job", "resource-1", python);
+        var javaClaim = workers.claim("java-job", "resource-2", java);
+        assertThat(javaClaim.identity().workerId()).isEqualTo("worker");
+        assertThat(pythonClaim.identity().workerId()).isEqualTo("python");
+        assertThat(pythonClaim.imageDigest()).isEqualTo(image).isNotEqualTo(javaClaim.imageDigest());
+        assertThat(workers.renew(pythonClaim)).isTrue();
+        workers.release(pythonClaim);
+        assertThat(workers.hasAvailableSlot(python)).isTrue();
+        assertThat(workers.hasAvailableSlot(java)).isFalse();
+        assertThat(workers.renew(javaClaim)).isTrue();
+    }
+
+    @Test
     void requiresReadyWorkerAndExclusiveClaim() {
         registry.recordPresence("worker", heartbeat(incarnation, 1, false));
         assertThat(registry.reachableWorkers()).isEqualTo(1);

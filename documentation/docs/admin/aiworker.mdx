@@ -156,12 +156,13 @@ artemis:
         shutdown-timeout: PT2M
 ```
 
-Leave `image` unset for normal deployments, including local and pull-request Artemis builds.
+Leave `image` unset for the default Java profile, including local and pull-request Artemis builds.
 An override can be a versioned tag, a registry digest or a local SHA-256 image ID.
 Use a new version when changing the toolchain; do not overwrite published version tags.
 The environment-based entry point also accepts `AI_WORKER_ID` and `AI_WORKER_SANDBOX_IMAGE`.
-The workload defaults to `hyperion-generation`, schema `1`, profile `java-gradle`; set
-`artemis.aiworker.workload` and `artemis.aiworker.profile` only for another installed workload. Configure provider access through
+The workload defaults to `hyperion-generation`, schema `1`, profile `java-gradle`.
+For [Python generation](/admin/hyperion-workers#add-python-generation), set
+`artemis.aiworker.profile` to `python-pytest` and select the LocalCI Python image. Configure provider access through
 Spring properties or a protected, read-only configuration mount.
 A mounted Spring configuration can supply the corresponding properties directly.
 
@@ -170,7 +171,6 @@ workloads/profiles with separate worker identities. An identifier does not insta
 implementation: unsupported combinations advertise no usable capacity. This keeps image,
 resource policy and credentials operator-controlled, not selectable by models or jobs.
 
-The shipped workload is `hyperion-generation`, schema `1`, profile `java-gradle`.
 Give the worker the same `artemis.llm` block as core, as described in
 [LLM configuration](/admin/llm-configuration#ai-worker-nodes). Core sends the name of the preset with each run.
 Hyperion generation sends model requests from the worker process directly to the

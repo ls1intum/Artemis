@@ -1,5 +1,5 @@
 import { Service, inject } from '@angular/core';
-import { Observable } from 'rxjs';
+import { Observable, map } from 'rxjs';
 import { WebsocketService } from 'app/foundation/service/websocket.service';
 import { HyperionAuthoringRunApi } from 'app/openapi/api/hyperion-authoring-run-api';
 import { AuthoringRunPage } from 'app/openapi/model/authoring-run-page';
@@ -13,7 +13,7 @@ import {
     HyperionGenerationStatus,
     HyperionMetadataSuggestion,
 } from 'app/hyperion/exercise-generation/hyperion-generation-stream.model';
-import { ProjectType } from 'app/programming/shared/entities/programming-exercise.model';
+import { ProgrammingLanguage, ProjectType } from 'app/programming/shared/entities/programming-exercise.model';
 
 /** Client boundary for whole-exercise generation and adaptation. */
 @Service()
@@ -22,6 +22,12 @@ export class HyperionExerciseGenerationService {
     private readonly history = inject(HyperionAuthoringRunApi);
     private readonly websocketService = inject(WebsocketService);
 
+    getSupportedGenerationLanguages(): Observable<ProgrammingLanguage[]> {
+        return this.api
+            .getSupportedGenerationLanguages()
+            .pipe(map((available) => [ProgrammingLanguage.JAVA, ProgrammingLanguage.PYTHON].filter((language) => available.includes(language))));
+    }
+
     generate(exerciseId: number, request: HyperionGenerationRequest): Observable<HyperionGenerationJobStart> {
         return this.api.generateExercise(exerciseId, request);
     }
@@ -29,7 +35,7 @@ export class HyperionExerciseGenerationService {
     /**
      * Asks for the metadata of the exercise a brief describes. The server answers with usable values even when the model does not, while transport and server-side lookup failures still propagate.
      */
-    suggestMetadata(courseId: number, prompt: string, projectType: ProjectType): Observable<HyperionMetadataSuggestion> {
+    suggestMetadata(courseId: number, prompt: string, projectType: ProjectType | undefined): Observable<HyperionMetadataSuggestion> {
         return this.api.suggestGenerationMetadata(courseId, { prompt, projectType });
     }
 

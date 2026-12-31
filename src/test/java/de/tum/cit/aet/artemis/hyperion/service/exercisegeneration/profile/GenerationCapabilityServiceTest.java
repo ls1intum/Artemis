@@ -25,6 +25,8 @@ import de.tum.cit.aet.artemis.exam.domain.Exam;
 import de.tum.cit.aet.artemis.exam.domain.ExerciseGroup;
 import de.tum.cit.aet.artemis.exercise.domain.DifficultyLevel;
 import de.tum.cit.aet.artemis.hyperion.config.HyperionAgentProperties;
+import de.tum.cit.aet.artemis.hyperion.dto.ExerciseGenerationRequestDTO;
+import de.tum.cit.aet.artemis.hyperion.dto.GenerationMode;
 import de.tum.cit.aet.artemis.hyperion.dto.VariantGenerationRequestDTO;
 import de.tum.cit.aet.artemis.hyperion.protocol.GenerationBuildTool;
 import de.tum.cit.aet.artemis.hyperion.protocol.GenerationToolchain;
@@ -108,6 +110,38 @@ class GenerationCapabilityServiceTest {
         when(workers.hasAvailableGenerationSandboxSlot(GenerationToolchain.JAVA_GRADLE)).thenReturn(true);
         assertThat(service.describe(exercise).capacityAvailable()).isTrue();
         verify(workers).hasAvailableGenerationSandboxSlot(GenerationToolchain.JAVA_GRADLE);
+    }
+
+    @Test
+    void pythonAllowsGenerationOnlyWithCompatibleCapacityAndNoAresPrerequisite() {
+        exercise.setProgrammingLanguage(ProgrammingLanguage.PYTHON);
+        exercise.setProjectType(null);
+        when(workers.hasAvailableGenerationSandboxSlot(GenerationToolchain.JAVA_GRADLE)).thenReturn(true);
+        assertThat(service.describe(exercise).capacityAvailable()).isFalse();
+        when(workers.hasAvailableGenerationSandboxSlot(GenerationToolchain.PYTHON_PYTEST)).thenReturn(true);
+        var capabilities = service.describe(exercise);
+        assertThat(capabilities.capacityAvailable()).isTrue();
+        assertThat(capabilities.canGenerate()).isTrue();
+        assertThat(capabilities.canAdapt()).isFalse();
+        assertThat(capabilities.canCreateVariant()).isFalse();
+        service.requireSupportedConfiguration(exercise);
+        verifyNoInteractions(seeds);
+    }
+
+    @Test
+    void pythonAdaptationAndVariantAdmissionFailBeforeBudgetOrReservation() {
+        exercise.setProgrammingLanguage(ProgrammingLanguage.PYTHON);
+        exercise.setProjectType(null);
+        var exercises = mock(ProgrammingExerciseTestRepository.class);
+        when(exercises.findWithAllParticipationsById(1L)).thenReturn(Optional.of(exercise));
+        var budget = mock(HyperionGenerationBudgetService.class);
+        var profiles = new HyperionEffortProfileService(new HyperionAgentProperties());
+        var admission = new GenerationAdmissionService(exercises, service, jobs, requests, mock(), workers, budget, mock(), profiles);
+        var request = new VariantGenerationRequestDTO(DifficultyLevel.EASY, null, null, null, null);
+        assertThatThrownBy(() -> admission.reserveVariant(new User(), 1L, request)).isInstanceOf(BadRequestAlertException.class).hasMessageContaining("adaptation");
+        var adaptation = new ExerciseGenerationRequestDTO(GenerationMode.ADAPT, "change the domain", null);
+        assertThatThrownBy(() -> admission.start(new User(), 1L, adaptation)).isInstanceOf(BadRequestAlertException.class).hasMessageContaining("adaptation");
+        verifyNoInteractions(budget, workers, jobs, seeds);
     }
 
     @Test

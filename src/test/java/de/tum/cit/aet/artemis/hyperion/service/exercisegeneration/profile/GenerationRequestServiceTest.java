@@ -12,6 +12,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
+import java.util.List;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -19,15 +20,23 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.core.io.ByteArrayResource;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.core.io.Resource;
+
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.dataformat.yaml.YAMLMapper;
 
 import de.tum.cit.aet.artemis.core.service.ResourceLoaderService;
 import de.tum.cit.aet.artemis.hyperion.dto.ExerciseGenerationRequestDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.GenerationMode;
+import de.tum.cit.aet.artemis.hyperion.protocol.GenerationToolchain;
+import de.tum.cit.aet.artemis.hyperion.service.exercisegeneration.worker.GenerationWorkerRegistryService;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseBuildConfig;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingLanguage;
 import de.tum.cit.aet.artemis.programming.domain.ProjectType;
+import de.tum.cit.aet.artemis.programming.dto.BuildPhaseDTO;
+import de.tum.cit.aet.artemis.programming.dto.BuildPlanPhasesDTO;
 
 class GenerationRequestServiceTest {
 
@@ -42,7 +51,9 @@ class GenerationRequestServiceTest {
         when(buildConfigRepository.getProgrammingExerciseBuildConfigElseThrow(org.mockito.ArgumentMatchers.anyLong())).thenReturn(new ProgrammingExerciseBuildConfig());
     }
 
-    private final GenerationRequestService service = new GenerationRequestService(buildConfigRepository, resources);
+    private final GenerationWorkerRegistryService workers = mock();
+
+    private final GenerationRequestService service = new GenerationRequestService(buildConfigRepository, resources, workers);
 
     @Test
     void examEligibilityRejectsEvenFutureUnassignedExams() {
@@ -149,8 +160,57 @@ class GenerationRequestServiceTest {
     }
 
     @Test
-    void unsupportedLanguageScaSequentialAndAuxiliaryConfigurationsStayClosed() {
+    void languagesRequireMatchingWorkerCapacity() {
+        assertThat(service.supportedGenerationLanguages()).isEmpty();
+        when(workers.hasAvailableGenerationSandboxSlot(GenerationToolchain.JAVA_GRADLE)).thenReturn(true);
         assertThat(service.supportedGenerationLanguages()).containsExactly(ProgrammingLanguage.JAVA);
+        when(workers.hasAvailableGenerationSandboxSlot(GenerationToolchain.PYTHON_PYTEST)).thenReturn(true);
+        assertThat(service.supportedGenerationLanguages()).containsExactlyInAnyOrder(ProgrammingLanguage.JAVA, ProgrammingLanguage.PYTHON);
+    }
+
+    @Test
+    void pythonSupportsOnlyDefaultCheckoutAndTheShippedLocalCiPhases() throws Exception {
+        var exercise = exercise();
+        exercise.setProgrammingLanguage(ProgrammingLanguage.PYTHON);
+        exercise.setProjectType(null);
+        var config = new ProgrammingExerciseBuildConfig();
+        when(buildConfigRepository.getProgrammingExerciseBuildConfigElseThrow(42L)).thenReturn(config);
+        assertThat(service.isGenerationSupported(exercise)).isTrue();
+        var yaml = new ClassPathResource("templates/phases/python/default.yaml").getContentAsString(StandardCharsets.UTF_8);
+        var phases = new YAMLMapper().readValue(yaml, new TypeReference<List<BuildPhaseDTO>>() {
+        });
+        String plan = new BuildPlanPhasesDTO(phases, "python").toBuildPlanConfiguration();
+        config.setBuildPlanConfiguration(plan);
+        config.setAssignmentCheckoutPath("/assignment");
+        config.setTestCheckoutPath("/");
+        assertThat(service.isGenerationSupported(exercise)).isTrue();
+        assertThat(LanguageGenerationProfile.toolchainFor(exercise)).isEqualTo(GenerationToolchain.PYTHON_PYTEST);
+        assertThat(LanguageGenerationProfile.namespaceFor(exercise)).isEqualTo("assignment");
+        assertThat(LanguageGenerationProfile.isSupported(exercise, config, true)).isFalse();
+
+        exercise.setStaticCodeAnalysisEnabled(true);
+        assertThat(service.isGenerationSupported(exercise)).isFalse();
+        exercise.setStaticCodeAnalysisEnabled(false);
+        config.setSequentialTestRuns(true);
+        assertThat(service.isGenerationSupported(exercise)).isFalse();
+        config.setSequentialTestRuns(false);
+        config.setCheckoutSolutionRepository(true);
+        assertThat(service.isGenerationSupported(exercise)).isFalse();
+        config.setCheckoutSolutionRepository(false);
+        config.setAssignmentCheckoutPath("/elsewhere");
+        assertThat(service.isGenerationSupported(exercise)).isFalse();
+        config.setAssignmentCheckoutPath("assignment");
+        config.setTestCheckoutPath("/elsewhere");
+        assertThat(service.isGenerationSupported(exercise)).isFalse();
+        config.setTestCheckoutPath("/");
+        config.setBuildPlanConfiguration(plan.replace("pytest", "custom-pytest"));
+        assertThat(service.isGenerationSupported(exercise)).isFalse();
+        config.setBuildPlanConfiguration("{");
+        assertThat(service.isGenerationSupported(exercise)).isFalse();
+    }
+
+    @Test
+    void unsupportedLanguageScaSequentialAndAuxiliaryConfigurationsStayClosed() {
         assertThat(service.isGenerationSupported(null)).isFalse();
         var exercise = exercise();
         exercise.setProgrammingLanguage(ProgrammingLanguage.PYTHON);

@@ -18,7 +18,12 @@ describe('Hyperion generation support', () => {
         expect(supportsHyperionExerciseGeneration(ProgrammingLanguage.JAVA, projectType)).toBe(false);
     });
 
-    it('rejects non-Java or unspecified languages', () => {
+    it('supports the default Python layout without a Java project type', () => {
+        expect(supportsHyperionExerciseGeneration(ProgrammingLanguage.PYTHON, undefined)).toBe(true);
+        expect(supportsHyperionExerciseGeneration(ProgrammingLanguage.PYTHON, null)).toBe(true);
+    });
+
+    it('rejects mismatched or unspecified languages', () => {
         expect(supportsHyperionExerciseGeneration(ProgrammingLanguage.PYTHON, ProjectType.GRADLE_GRADLE)).toBe(false);
         expect(supportsHyperionExerciseGeneration(undefined, ProjectType.GRADLE_GRADLE)).toBe(false);
     });

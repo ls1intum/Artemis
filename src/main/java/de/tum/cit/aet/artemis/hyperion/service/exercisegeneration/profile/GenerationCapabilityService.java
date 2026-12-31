@@ -9,6 +9,7 @@ import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.core.exception.ServiceUnavailableAlertException;
 import de.tum.cit.aet.artemis.hyperion.config.HyperionExerciseGenerationEnabled;
 import de.tum.cit.aet.artemis.hyperion.dto.ExerciseGenerationCapabilitiesDTO;
+import de.tum.cit.aet.artemis.hyperion.protocol.GenerationBuildTool;
 import de.tum.cit.aet.artemis.hyperion.runtime.verification.AresTestHarness;
 import de.tum.cit.aet.artemis.hyperion.service.exercisegeneration.orchestration.GenerationJobService;
 import de.tum.cit.aet.artemis.hyperion.service.exercisegeneration.worker.GenerationSeedService;
@@ -55,8 +56,8 @@ public class GenerationCapabilityService {
         boolean supported = configurationSupported && harnessRestriction == null;
         String restriction = !configurationSupported ? "unsupportedGenerationLanguage" : harnessRestriction != null ? harnessRestriction : mutationRestriction(exercise);
         boolean mutable = supported && restriction == null;
-        boolean variant = supported;
-        return new ExerciseGenerationCapabilitiesDTO(supported, mutable, mutable, variant, jobs.hasActiveJob(exercise.getId()),
+        boolean variant = supported && LanguageGenerationProfile.supportsAdaptation(exercise);
+        return new ExerciseGenerationCapabilitiesDTO(supported, mutable, mutable && variant, variant, jobs.hasActiveJob(exercise.getId()),
                 supported && workers.hasAvailableGenerationSandboxSlot(LanguageGenerationProfile.toolchainFor(exercise)), restriction);
     }
 
@@ -113,6 +114,10 @@ public class GenerationCapabilityService {
 
     @Nullable
     private String harnessRestriction(ProgrammingExercise exercise) {
+        if (LanguageGenerationProfile.buildToolFor(exercise) == GenerationBuildTool.PYTEST) {
+            // Python runs the default LocalCI phases directly. No build scripts or dependencies come from the tests repository.
+            return null;
+        }
         try {
             return AresTestHarness.reasons(LanguageGenerationProfile.buildToolFor(exercise), seeds.readTestHarness(exercise)).isEmpty() ? null : "generationHarnessUnsupported";
         }

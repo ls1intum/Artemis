@@ -714,6 +714,30 @@ class GenerationPersistenceServiceTest {
     }
 
     @Test
+    void persistPythonDraftReplacesTheDefaultTestsRootMarkerAndRetainsBothPackageMarkers() throws Exception {
+        stubSuccessfulCheckoutAndCommits();
+        when(exercise.getProgrammingLanguage()).thenReturn(de.tum.cit.aet.artemis.programming.domain.ProgrammingLanguage.PYTHON);
+        when(exercise.getProjectType()).thenReturn(null);
+        when(repositoryService.getFiles(repository)).thenReturn(Map.of("policy.py", FileType.FILE), Map.of("policy.py", FileType.FILE),
+                Map.of("__init__.py", FileType.FILE, "behavior/__init__.py", FileType.FILE, "structural/__init__.py", FileType.FILE, "behavior/test_policy.py", FileType.FILE));
+        var statement = "[task][Count](test_count)";
+        var tests = Map.of("behavior/__init__.py", "", "structural/__init__.py", "", "behavior/test_exercise.py",
+                "from assignment.counter import count\ndef test_count(): assert count(1) == 2");
+        var outcome = outcomeWith(Map.of("counter.py", "def count(n): raise NotImplementedError"), Map.of("counter.py", "def count(n): return n + 1"), tests, statement);
+
+        var result = service.persist(exercise, user, outcome);
+
+        verify(repositoryService).deleteFile(repository, "__init__.py");
+        verify(repositoryService).deleteFile(repository, "behavior/test_policy.py");
+        verify(repositoryService, Mockito.times(2)).deleteFile(repository, "policy.py");
+        for (String file : tests.keySet()) {
+            verify(repositoryService).createFile(eq(repository), eq(file), any(InputStream.class));
+        }
+        verify(programmingSubmissionService).createSolutionParticipationSubmissionWithTypeTest(1L, "hash-tests");
+        assertThat(result.persistedProblemStatement()).isEqualTo(statement);
+    }
+
+    @Test
     void persist_emptyVerifiedTemplateRemovesOldFiles() throws Exception {
         stubSuccessfulCheckoutAndCommits();
         when(repositoryService.getFiles(repository)).thenReturn(Map.of("src/Old.java", FileType.FILE, "src/old.class", FileType.FILE), Map.of(), Map.of());
