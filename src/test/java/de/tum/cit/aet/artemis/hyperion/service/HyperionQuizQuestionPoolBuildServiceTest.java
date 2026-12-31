@@ -7,7 +7,6 @@ import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyCollection;
-import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -18,6 +17,7 @@ import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.only;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -401,12 +401,11 @@ class HyperionQuizQuestionPoolBuildServiceTest {
         assertThat(plan).isEqualTo(new QuizQuestionPoolPlanDTO(24, 7));
         verify(itemRepository, never()).saveAll(any());
         verify(lectureUnitRepository, never()).saveAll(any());
-        verify(lectureUnitRepository, never()).updateSlideCount(anyLong(), anyLong(), any(), anyInt(), any());
         assertThat(service.settingsOfRunningBuild(5L)).isNull();
     }
 
     @Test
-    void plan_takesTheSlidesOfARecordAndCountsAndStoresThemOnlyWhenTheRecordHasNone() {
+    void plan_takesTheSlidesOfARecordAndCountsThemOnlyWhenTheRecordHasNone() {
         HyperionQuizQuestionPoolBuildService service = service();
         TextUnit counted = textUnit(4L);
         TextUnit uncounted = textUnit(6L);
@@ -424,8 +423,7 @@ class HyperionQuizQuestionPoolBuildServiceTest {
         assertThat(plan).isEqualTo(new QuizQuestionPoolPlanDTO(40, 40));
         verify(materialService, never()).slideCount(counted);
         verify(materialService, never()).slideCount(excluded);
-        verify(lectureUnitRepository).updateSlideCount(eq(5L), eq(6L), eq("fp-1"), eq(9), any(ZonedDateTime.class));
-        verify(lectureUnitRepository, never()).updateSlideCount(eq(5L), eq(4L), any(), anyInt(), any());
+        verify(lectureUnitRepository, only()).findSummariesByCourseId(5L);
         verify(itemRepository, never()).saveAll(any());
     }
 
