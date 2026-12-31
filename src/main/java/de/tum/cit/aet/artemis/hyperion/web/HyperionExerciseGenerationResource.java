@@ -212,8 +212,8 @@ public class HyperionExerciseGenerationResource {
     }
 
     /**
-     * GET programming-exercises/{exerciseId}/generate-exercise/artifacts : returns the current candidate of the caller's most recent run. It is updated after each successful
-     * structured file mutation and remains available when an unsaved run ends. Read-only, bounded, and held only for the lifetime of the run's replay evidence.
+     * GET programming-exercises/{exerciseId}/generate-exercise/artifacts : returns the caller's latest candidate. Live file updates populate it until verification.
+     * During review only another verified checkpoint replaces the draft. Unsaved results remain readable for the lifetime of the run's replay evidence.
      * <p>
      * Owner-only: editor rights in the course are necessary but not sufficient, because this returns the verbatim content of an unreviewed draft rather than a progress narrative.
      *

@@ -11,7 +11,7 @@
     height: var(--title-bar-content-height);
     padding-inline: 0.5rem;
     border: 1px solid var(--border-color);
-    border-radius: 0.25rem;
+    border-radius: var(--radius);
     white-space: nowrap;
 }
 

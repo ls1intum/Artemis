@@ -699,6 +699,10 @@ class ChangedModulesTest(unittest.TestCase):
         path.write_text(path.read_text().replace("artemis.delta.service", "artemis.alpha.service"))
         self.assertEqual(self.selected(), "")
 
+    def test_generated_client_import_keeps_selection(self):
+        self.java(MAIN, "delta/service/DeltaService.java", imports=["iris.service.pyris.client.PyrisHttpClient"])
+        self.assertEqual(self.selected(), "delta")
+
     def test_unresolved_internal_import_falls_back_to_full(self):
         self.java(MAIN, "delta/service/DeltaService.java", imports=["alpha.service.Missing"])
         self.assertEqual(self.selected(), "")

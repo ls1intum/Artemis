@@ -33,7 +33,7 @@
                 <!-- Without the versions, an exercise that pins none cannot be activated, so the reason and its Retry are shown here as well. -->
                 <ng-container [ngTemplateOutlet]="versionsLoadError" />
             } @else {
-                <div class="flex flex-wrap items-start gap-4 rounded-md border border-(--tumaet-ui-border-color) p-4" data-testid="sandbox-card">
+                <div class="flex flex-wrap items-start gap-4 rounded-lg border border-(--tumaet-ui-border-color) p-4" data-testid="sandbox-card">
                     <tumaet-ui-tag [severity]="statusSeverity()" data-testid="sandbox-status-pill">
                         @if (isBusy()) {
                             <fa-icon [icon]="faSpinner" class="me-1 animate-spin" />

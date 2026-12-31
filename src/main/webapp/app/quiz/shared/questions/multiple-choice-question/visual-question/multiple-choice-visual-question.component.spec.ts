@@ -95,6 +95,15 @@ describe('QuizVisualEditorComponent', () => {
         expect(markdown).toBe(expected);
     });
 
+    it('marks an invalid answer option during a re-evaluation', () => {
+        fixture.componentRef.setInput('question', { answerOptions: [{ invalid: true }, { invalid: false }] });
+        fixture.componentRef.setInput('reEvaluationInProgress', true);
+        fixture.detectChanges();
+
+        expect(fixture.nativeElement.querySelector('#answer-option-0-is-invalid')).not.toBeNull();
+        expect(fixture.nativeElement.querySelector('#answer-option-1-is-invalid')).toBeNull();
+    });
+
     it('delete an answer option', () => {
         fixture.detectChanges();
 

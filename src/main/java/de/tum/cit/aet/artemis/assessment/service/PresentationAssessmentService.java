@@ -1,5 +1,6 @@
 package de.tum.cit.aet.artemis.assessment.service;
 
+import static de.tum.cit.aet.artemis.core.config.Constants.PRESENTATION_STUDENT_VIEW_ENABLED;
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 
 import java.time.LocalDate;
@@ -121,6 +122,9 @@ public class PresentationAssessmentService {
      * @return the presentations of the user, earliest first
      */
     public List<StudentPresentationAssessmentDTO> getPresentationsForStudent(long courseId) {
+        if (!PRESENTATION_STUDENT_VIEW_ENABLED) {
+            throw new AccessForbiddenException("Presentations are not available for students yet.");
+        }
         checkPresentationAssessmentsEnabled(courseId);
         return presentationAssessmentInstanceRepository.findAllOfStudentByCourseId(courseId, userRepository.getUserIdElseThrow(), ZonedDateTime.now());
     }

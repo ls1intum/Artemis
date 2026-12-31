@@ -15,5 +15,5 @@
 .display.error {
     color: var(--danger);
     background-color: var(--danger-bg);
-    border-radius: 0.25rem;
+    border-radius: var(--radius);
 }

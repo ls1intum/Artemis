@@ -14,7 +14,7 @@
     overflow: auto;
     background: var(--tumaet-ui-content-background);
     border: 1px solid var(--tumaet-ui-border-color);
-    border-radius: 10px;
+    border-radius: var(--radius);
 }
 
 .left-pane {
