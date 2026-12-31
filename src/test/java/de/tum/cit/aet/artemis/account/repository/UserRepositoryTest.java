@@ -268,6 +268,24 @@ class UserRepositoryTest extends AbstractSpringIntegrationIndependentTest {
     }
 
     @Test
+    void testIsAdminOnThreadThatDoesNotFindApplicationClasses() {
+        User admin = userUtilService.createAndSaveUser(TEST_PREFIX + "admin");
+        admin.setAuthorities(Set.of(Authority.ADMIN_AUTHORITY));
+        admin = userRepository.save(admin);
+
+        // The threads of the common pool have such a class loader when the server runs from its archive.
+        Thread thread = Thread.currentThread();
+        ClassLoader applicationClassLoader = thread.getContextClassLoader();
+        thread.setContextClassLoader(ClassLoader.getPlatformClassLoader());
+        try {
+            assertThat(userRepository.isAdmin(admin.getLogin())).isTrue();
+        }
+        finally {
+            thread.setContextClassLoader(applicationClassLoader);
+        }
+    }
+
+    @Test
     void testFindAllActiveAdminLogins() {
         // Create a super admin user
         userUtilService.addSuperAdmin(TEST_PREFIX);

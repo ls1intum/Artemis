@@ -1598,14 +1598,21 @@ public interface UserRepository extends ArtemisJpaRepository<User, Long>, JpaSpe
             """)
     Set<String> findAllActiveAdminLogins();
 
+    /**
+     * Checks whether an account is an active administrator. Authorization checks also run on threads of the common pool, for example in parallel streams. In the packaged server,
+     * these threads do not find application classes, so the query compares the names of the authorities instead of reading constants with an expression.
+     *
+     * @param login the login of the account
+     * @return whether the account is activated, not deleted and has an administrator role
+     */
     @Query("""
             SELECT EXISTS (
                 FROM User user
+                    JOIN user.authorities authority
                 WHERE user.login = :login
                     AND user.activated = TRUE
                     AND user.deleted = FALSE
-                    AND (:#{T(de.tum.cit.aet.artemis.account.domain.Authority).ADMIN_AUTHORITY} MEMBER OF user.authorities
-                        OR :#{T(de.tum.cit.aet.artemis.account.domain.Authority).SUPER_ADMIN_AUTHORITY} MEMBER OF user.authorities)
+                    AND authority.name IN ('ROLE_ADMIN', 'ROLE_SUPER_ADMIN')
             )
             """)
     boolean isAdmin(@Param("login") String login);
