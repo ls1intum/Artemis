@@ -28,6 +28,7 @@ import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.assessment.repository.ResultRepository;
 import de.tum.cit.aet.artemis.athena.config.AthenaEnabled;
+import de.tum.cit.aet.artemis.athena.dto.AthenaExerciseDTO;
 import de.tum.cit.aet.artemis.athena.dto.ExerciseBaseDTO;
 import de.tum.cit.aet.artemis.athena.dto.ModelingFeedbackDTO;
 import de.tum.cit.aet.artemis.athena.dto.ProgrammingFeedbackDTO;
@@ -267,13 +268,15 @@ public class AthenaFeedbackSuggestionsService {
         SubmissionBaseDTO latestSubmissionDTO = latestSubmission != null ? athenaDTOConverterService.ofSubmission(exercise.getId(), latestSubmission) : null;
         List<CourseCompetencyDTO> competencies = courseCompetencyApi.map(api -> api.findAllByExerciseId(exercise.getId()).stream().map(CourseCompetencyDTO::of).toList())
                 .orElse(null);
-        final RequestDTO request = new RequestDTO(athenaDTOConverterService.ofExercise(exercise), athenaDTOConverterService.ofSubmission(exercise.getId(), submission),
-                buildLearnerProfileDTO(submission, exercise, athenaConfig, !isGraded, user), isGraded, extractSelectedLLMUsage(user, isGraded), latestSubmissionDTO, competencies);
+        final RequestDTO request = new RequestDTO(athenaDTOConverterService.ofExercise(AthenaExerciseDTO.of(exercise)),
+                athenaDTOConverterService.ofSubmission(exercise.getId(), submission), buildLearnerProfileDTO(submission, exercise, athenaConfig, !isGraded, user), isGraded,
+                extractSelectedLLMUsage(user, isGraded), latestSubmissionDTO, competencies);
         final long startNanos = System.nanoTime();
         // stays true if the call to Athena throws, so a failed request is recorded as a failure rather than not at all
         boolean failed = true;
         try {
-            ResponseDTOText response = textAthenaConnector.invokeWithRetry(athenaModuleService.getAthenaModuleUrl(exercise) + "/feedback_suggestions", request, 0);
+            ResponseDTOText response = textAthenaConnector.invokeWithRetry(athenaModuleService.getAthenaModuleUrl(exercise.getExerciseType()) + "/feedback_suggestions", request,
+                    0);
             log.info("Athena responded to '{}' feedback suggestions request: {}", isGraded ? "Graded" : "Non Graded", response.data);
             storeTokenUsage(exercise, submission, response.meta, !isGraded);
             failed = false;
@@ -313,13 +316,14 @@ public class AthenaFeedbackSuggestionsService {
 
         // No learner profile: Athena's programming and modeling modules do not read it, and looking it up would query,
         // or even create, a profile for every submission, including each one processed at the due date.
-        final RequestDTO request = new RequestDTO(athenaDTOConverterService.ofExercise(exercise), athenaDTOConverterService.ofSubmission(exercise.getId(), submission), null,
-                isGraded, extractSelectedLLMUsage(user, isGraded), null, null);
+        final RequestDTO request = new RequestDTO(athenaDTOConverterService.ofExercise(AthenaExerciseDTO.of(exercise)),
+                athenaDTOConverterService.ofSubmission(exercise.getId(), submission), null, isGraded, extractSelectedLLMUsage(user, isGraded), null, null);
         final long startNanos = System.nanoTime();
         // stays true if the call to Athena throws, so a failed request is recorded as a failure rather than not at all
         boolean failed = true;
         try {
-            ResponseDTOProgramming response = programmingAthenaConnector.invokeWithRetry(athenaModuleService.getAthenaModuleUrl(exercise) + "/feedback_suggestions", request, 0);
+            ResponseDTOProgramming response = programmingAthenaConnector
+                    .invokeWithRetry(athenaModuleService.getAthenaModuleUrl(exercise.getExerciseType()) + "/feedback_suggestions", request, 0);
             log.info("Athena responded to '{}' feedback suggestions request: {}", isGraded ? "Graded" : "Non Graded", response.data);
             storeTokenUsage(exercise, submission, response.meta, !isGraded);
             failed = false;
@@ -358,13 +362,14 @@ public class AthenaFeedbackSuggestionsService {
 
         // No learner profile: Athena's programming and modeling modules do not read it, and looking it up would query,
         // or even create, a profile for every submission, including each one processed at the due date.
-        final RequestDTO request = new RequestDTO(athenaDTOConverterService.ofExercise(exercise), athenaDTOConverterService.ofSubmission(exercise.getId(), submission), null,
-                isGraded, extractSelectedLLMUsage(user, isGraded), null, null);
+        final RequestDTO request = new RequestDTO(athenaDTOConverterService.ofExercise(AthenaExerciseDTO.of(exercise)),
+                athenaDTOConverterService.ofSubmission(exercise.getId(), submission), null, isGraded, extractSelectedLLMUsage(user, isGraded), null, null);
         final long startNanos = System.nanoTime();
         // stays true if the call to Athena throws, so a failed request is recorded as a failure rather than not at all
         boolean failed = true;
         try {
-            ResponseDTOModeling response = modelingAthenaConnector.invokeWithRetry(athenaModuleService.getAthenaModuleUrl(exercise) + "/feedback_suggestions", request, 0);
+            ResponseDTOModeling response = modelingAthenaConnector.invokeWithRetry(athenaModuleService.getAthenaModuleUrl(exercise.getExerciseType()) + "/feedback_suggestions",
+                    request, 0);
             log.info("Athena responded to '{}' feedback suggestions request: {}", isGraded ? "Graded" : "Non Graded", response.data);
             storeTokenUsage(exercise, submission, response.meta, !isGraded);
             failed = false;

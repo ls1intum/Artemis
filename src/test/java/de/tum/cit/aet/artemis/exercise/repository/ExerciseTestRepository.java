@@ -28,6 +28,9 @@ public interface ExerciseTestRepository extends ExerciseRepository {
             """)
     Set<Exercise> findAllExercisesByCourseIdWithEagerParticipation(@Param("courseId") Long courseId);
 
+    @EntityGraph(attributePaths = "exerciseVariantGroup")
+    Set<Exercise> findByCourseIdIn(Set<Long> courseIds);
+
     @EntityGraph(attributePaths = "categories")
     List<Exercise> findAllWithCategoriesByCourseId(Long courseId);
 

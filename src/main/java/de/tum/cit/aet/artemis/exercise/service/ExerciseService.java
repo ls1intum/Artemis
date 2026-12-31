@@ -343,22 +343,15 @@ public class ExerciseService {
      * Filter all exercises for a given course based on the user role and course settings
      * Assumes that the exercises are already been loaded (i.e. no proxy)
      *
-     * @param course                      corresponding course: exercises
-     * @param user                        the user entity
-     * @param reloadOnlineCourseExercises this is only necessary when fetching a single course
+     * @param course corresponding course: exercises
+     * @param user   the user entity
      * @return a set of all Exercises for the given course
      */
-    public Set<Exercise> filterExercisesForCourse(Course course, User user, boolean reloadOnlineCourseExercises) {
+    public Set<Exercise> filterExercisesForCourse(Course course, User user) {
         Set<Exercise> exercises = course.getExercises();
         if (authCheckService.isAtLeastTeachingAssistantInCourse(course, user)) {
             // no need to filter for tutors/editors/instructors/admins because they can see all exercises of the course
             return exercises;
-        }
-
-        if (reloadOnlineCourseExercises && course.isOnlineCourse()) {
-            // this case happens rarely, so we can reload the relevant exercises from the database
-            // students in online courses can only see exercises where the lti outcome url exists, otherwise the result cannot be reported later on
-            exercises = exerciseRepository.findByCourseIdWhereLtiResourceLaunchExists(course.getId(), user.getLogin());
         }
 
         // students for this course might not have the right to see it, so we have to

@@ -222,7 +222,7 @@ public class CourseService {
             var exercises = exercisesByCourse.getOrDefault(course.getId(), Set.of());
             exercises.forEach(exercise -> exercise.setCourse(course));
             course.setExercises(exercises);
-            course.setExercises(exerciseService.filterExercisesForCourse(course, user, false));
+            course.setExercises(exerciseService.filterExercisesForCourse(course, user));
             // we do not send actual lectures or exams to the client, not needed
             course.setLectures(Set.of());
             course.setExams(Set.of());

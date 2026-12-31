@@ -58,9 +58,6 @@ public interface ModelingExerciseRepository extends ArtemisJpaRepository<Modelin
     @EntityGraph(type = LOAD, attributePaths = { "categories", "competencyLinks.competency", "exampleParticipations.submissions.results" })
     Optional<ModelingExercise> findWithEagerExampleSubmissionsAndCompetenciesById(Long exerciseId);
 
-    @EntityGraph(type = LOAD, attributePaths = { "competencyLinks.competency" })
-    Optional<ModelingExercise> findWithEagerCompetenciesById(Long exerciseId);
-
     @Query("""
             SELECT modelingExercise
             FROM ModelingExercise modelingExercise
@@ -89,9 +86,6 @@ public interface ModelingExerciseRepository extends ArtemisJpaRepository<Modelin
             WHERE modelingExercise.id = :exerciseId
             """)
     Optional<ModelingExercise> findByIdWithExampleSubmissionsAndResultsAndCompetenciesAndGradingCriteria(@Param("exerciseId") Long exerciseId);
-
-    @EntityGraph(type = LOAD, attributePaths = { "studentParticipations", "studentParticipations.submissions", "studentParticipations.submissions.results" })
-    Optional<ModelingExercise> findWithStudentParticipationsSubmissionsResultsById(Long exerciseId);
 
     @Query("""
             SELECT m
@@ -138,16 +132,6 @@ public interface ModelingExerciseRepository extends ArtemisJpaRepository<Modelin
     @NonNull
     default ModelingExercise findByIdWithExampleSubmissionsAndResultsElseThrow(long exerciseId) {
         return getValueElseThrow(findByIdWithExampleSubmissionsAndResultsAndGradingCriteria(exerciseId), exerciseId);
-    }
-
-    @NonNull
-    default ModelingExercise findByIdWithStudentParticipationsSubmissionsResultsElseThrow(long exerciseId) {
-        return getValueElseThrow(findWithStudentParticipationsSubmissionsResultsById(exerciseId), exerciseId);
-    }
-
-    @NonNull
-    default ModelingExercise findWithEagerCompetenciesByIdElseThrow(long exerciseId) {
-        return getValueElseThrow(findWithEagerCompetenciesById(exerciseId), exerciseId);
     }
 
     @NonNull
