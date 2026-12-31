@@ -192,7 +192,7 @@ class LocalVCSshIntegrationTest extends AbstractProgrammingIntegrationLocalCILoc
         localVCLocalCITestService.createParticipation(programmingExercise, student1Login);
         KeyPair keyPair = setupKeyPairAndAddToUser();
         User user = userTestRepository.getUser();
-        var userKey = userSshPublicKeyRepository.findAllByUserId(user.getId()).getFirst();
+        var userKey = userSshPublicKeyRepository.findByIdElseThrow(userSshPublicKeyRepository.findAllByUserId(user.getId()).getFirst().id());
         userKey.setExpiryDate(ZonedDateTime.now().minusMonths(1L));
         userSshPublicKeyRepository.save(userKey);
 
@@ -640,7 +640,7 @@ class LocalVCSshIntegrationTest extends AbstractProgrammingIntegrationLocalCILoc
         userSshPublicKeyRepository.save(userPublicSshKey);
         var fetchedKey = userSshPublicKeyRepository.findAllByUserId(user.getId());
         assertThat(fetchedKey).isNotEmpty();
-        assertThat(fetchedKey.getFirst().getPublicKey()).isEqualTo(sshPublicKey);
+        assertThat(fetchedKey.getFirst().publicKey()).isEqualTo(sshPublicKey);
         return rsaKeyPair;
     }
 

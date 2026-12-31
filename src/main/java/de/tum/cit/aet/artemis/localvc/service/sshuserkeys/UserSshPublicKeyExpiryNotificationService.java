@@ -23,7 +23,7 @@ import de.tum.cit.aet.artemis.notification.domain.GlobalNotificationType;
 import de.tum.cit.aet.artemis.notification.dto.MailRecipientDTO;
 import de.tum.cit.aet.artemis.notification.service.GlobalNotificationSettingService;
 import de.tum.cit.aet.artemis.notification.service.notifications.MailSendingService;
-import de.tum.cit.aet.artemis.programming.domain.UserSshPublicKey;
+import de.tum.cit.aet.artemis.programming.dto.ExpiredSshKeyDTO;
 import de.tum.cit.aet.artemis.programming.repository.UserSshPublicKeyRepository;
 
 @Profile(PROFILE_CORE_AND_SCHEDULING)
@@ -70,11 +70,11 @@ public class UserSshPublicKeyExpiryNotificationService {
      * @param toDate         the end of the expiry date range
      * @param notifyFunction a function to handle user notification
      */
-    private void notifyUsersForKeyExpiryWindow(ZonedDateTime fromDate, ZonedDateTime toDate, BiConsumer<User, UserSshPublicKey> notifyFunction) {
+    private void notifyUsersForKeyExpiryWindow(ZonedDateTime fromDate, ZonedDateTime toDate, BiConsumer<User, ExpiredSshKeyDTO> notifyFunction) {
         var soonExpiringKeys = userSshPublicKeyRepository.findByExpiryDateBetween(fromDate, toDate);
-        List<User> users = userRepository.findAllByIdIn(soonExpiringKeys.stream().map(UserSshPublicKey::getUserId).toList());
+        List<User> users = userRepository.findAllByIdIn(soonExpiringKeys.stream().map(ExpiredSshKeyDTO::userId).toList());
         Map<Long, User> userMap = users.stream().collect(Collectors.toMap(User::getId, Function.identity()));
-        soonExpiringKeys.forEach(key -> notifyFunction.accept(userMap.get(key.getUserId()), key));
+        soonExpiringKeys.forEach(key -> notifyFunction.accept(userMap.get(key.userId()), key));
     }
 
     /**
@@ -83,13 +83,13 @@ public class UserSshPublicKeyExpiryNotificationService {
      * @param recipient the user to whose account the SSH key was added
      * @param key       the key which was added
      */
-    public void notifyUserAboutExpiredSshKey(User recipient, UserSshPublicKey key) {
+    public void notifyUserAboutExpiredSshKey(User recipient, ExpiredSshKeyDTO key) {
         if (globalNotificationSettingService.isNotificationEnabled(recipient, GlobalNotificationType.SSH_KEY_EXPIRED)) {
             var contextVariables = new HashMap<String, Object>();
 
             contextVariables.put("sshKey", key);
-            if (key.getExpiryDate() != null) {
-                contextVariables.put("expiryDate", key.getExpiryDate().format(DateTimeFormatter.ofPattern("dd.MM.yyyy - HH:mm:ss")));
+            if (key.expiryDate() != null) {
+                contextVariables.put("expiryDate", key.expiryDate().format(DateTimeFormatter.ofPattern("dd.MM.yyyy - HH:mm:ss")));
             }
             else {
                 contextVariables.put("expiryDate", "-");
