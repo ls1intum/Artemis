@@ -651,6 +651,36 @@ class FileIntegrationTest extends AbstractSpringIntegrationIndependentTest {
     @WithMockUser(username = "admin", roles = "ADMIN")
     void testGetLecturePdfAttachmentsMerged_InvalidLectureId() throws Exception {
         request.get("/api/core/files/attachments/lectures/" + 999999999 + "/merge-pdf", HttpStatus.NOT_FOUND, byte[].class);
+        request.put("/api/core/files/attachments/lectures/" + 999999999 + "/merge-pdf/completion", null, HttpStatus.NOT_FOUND);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testCompleteMergedLecturePdfUnits() throws Exception {
+        Lecture lecture = createLectureWithLectureUnits();
+        var externalUnit = (AttachmentVideoUnit) lecture.getLectureUnits().get(2);
+        externalUnit.getAttachment().setLink("https://example.com/external.pdf");
+        attachmentRepo.save(externalUnit.getAttachment());
+        userUtilService.changeUser(TEST_PREFIX + "student1");
+
+        request.get("/api/core/files/attachments/lectures/" + lecture.getId() + "/merge-pdf?markAsCompleted=false", HttpStatus.OK, byte[].class);
+        assertLectureUnitsNotCompleted(lecture);
+
+        request.put("/api/core/files/attachments/lectures/" + lecture.getId() + "/merge-pdf/completion", null, HttpStatus.OK);
+
+        User student = userUtilService.getUserByLogin(TEST_PREFIX + "student1");
+        assertThat(lecture.getLectureUnits()).filteredOn(unit -> lectureUnitCompletionRepository.findByLectureUnitIdAndUserId(unit.getId(), student.getId()).isPresent())
+                .extracting(LectureUnit::getId).containsExactly(lecture.getLectureUnits().getFirst().getId());
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testCompleteMergedLecturePdfUnits_NotInCourse_forbidden() throws Exception {
+        Lecture lecture = createLectureWithLectureUnits();
+        userUtilService.createAndSaveUser(TEST_PREFIX + "outsider");
+        userUtilService.changeUser(TEST_PREFIX + "outsider");
+
+        request.put("/api/core/files/attachments/lectures/" + lecture.getId() + "/merge-pdf/completion", null, HttpStatus.FORBIDDEN);
     }
 
     @Test

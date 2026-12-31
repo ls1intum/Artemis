@@ -310,7 +310,7 @@ test.describe('Retention-aware user deletion', { tag: '@fast' }, () => {
         await requestOk(page, 'post', `api/lecture/lectures/${lecture.id}/lecture-units/${lectureUnit.id}/completion?completed=true`);
         await requestOk(page, 'put', 'api/notification/global-notification-settings/NEW_LOGIN', { data: { enabled: false } });
         await requestOk(page, 'put', `api/notification/courses/${course.id}/setting-preset`, { data: 2 });
-        await requestOk(page, 'get', 'api/calendar/subscription-token');
+        await requestOk(page, 'put', 'api/calendar/subscription-token');
         await requestOk(page, 'post', 'api/core/data-exports');
         await requestOk(page, 'post', 'api/programming/ssh-settings/public-keys', {
             data: {

@@ -82,7 +82,7 @@ export class FeedbackLearnerProfileComponent implements OnInit {
      */
     private async loadProfile(): Promise<void> {
         try {
-            const profile = await firstValueFrom(this.learnerProfileApi.getOrCreateLearnerProfile());
+            const profile = await firstValueFrom(this.learnerProfileApi.getLearnerProfile());
             this.learnerProfile.set(profile);
             this.disabled.set(false);
             this.updateProfileValues(profile);

@@ -280,9 +280,10 @@ public class ConversationMessagingService extends PostingService {
      * @param pageable          requested page and page size
      * @param postContextFilter request object to fetch posts
      * @param viewer            authenticated user and verified staff status for this course
+     * @param markAsRead        whether loading a single conversation without a search text marks it as read
      * @return page of posts that match the given context
      */
-    public Page<PostResponseDTO> getMessages(Pageable pageable, @Valid PostContextFilterDTO postContextFilter, CourseViewerDTO viewer) {
+    public Page<PostResponseDTO> getMessages(Pageable pageable, @Valid PostContextFilterDTO postContextFilter, CourseViewerDTO viewer, boolean markAsRead) {
         long courseId = postContextFilter.courseId();
         List<Long> conversationIds = Arrays.stream(postContextFilter.conversationIds()).boxed().collect(Collectors.toCollection(ArrayList::new));
         boolean requesterIsAtLeastTutor = viewer.staff();
@@ -299,15 +300,8 @@ public class ConversationMessagingService extends PostingService {
         hidePendingIrisRepliesFromStudents(conversationPosts, requesterIsAtLeastTutor);
 
         // This check is needed to avoid resetting the unread count when searching
-        if (postContextFilter.searchText() == null && postContextFilter.conversationIds().length == 1) {
-            Long conversationId = conversationIds.getFirst();
-            var now = ZonedDateTime.now();
-            if (conversationParticipantRepository.updateLastRead(viewer.userId(), conversationId, now) == 0
-                    && !conversationParticipantRepository.createIfAbsent(conversationId, viewer.userId(), false, now, 0L)) {
-                // A concurrent first visit inserted the participant while we waited for the conversation lock.
-                conversationParticipantRepository.updateLastRead(viewer.userId(), conversationId, now);
-            }
-            conversationService.sendConversationsRead(courseId, viewer.userId(), userRepository.getCurrentUserLogin(), List.of(conversationId));
+        if (markAsRead && postContextFilter.searchText() == null && postContextFilter.conversationIds().length == 1) {
+            conversationService.markAsRead(courseId, conversationIds.getFirst(), viewer.userId(), userRepository.getCurrentUserLogin());
         }
 
         var details = findDetails(conversationPosts, viewer.userId(), authorRoles);

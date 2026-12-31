@@ -437,6 +437,8 @@ describe('CourseLectureDetailsComponent', () => {
 
         const downloadAttachmentStub = vi.spyOn(courseLecturesDetailsComponent, 'downloadMergedFiles');
         const downloadStreamStub = vi.spyOn(DownloadUtils, 'downloadStream').mockImplementation(() => {});
+        const completeSpy = vi.spyOn(TestBed.inject(FileService), 'completeUnitsOfMergedFile').mockReturnValue(of(undefined));
+        const reloadSpy = vi.spyOn(courseLecturesDetailsComponent, 'loadData');
         const downloadButton = debugElement.query(By.css('#downloadButton'));
         expect(downloadButton).not.toBeNull();
 
@@ -444,6 +446,8 @@ describe('CourseLectureDetailsComponent', () => {
         await fixture.whenStable();
         expect(downloadAttachmentStub).toHaveBeenCalledTimes(1);
         expect(downloadStreamStub).toHaveBeenCalledWith(null, 'application/pdf', 'Test lecture');
+        expect(completeSpy).toHaveBeenCalledExactlyOnceWith(courseLecturesDetailsComponent.lectureId);
+        expect(reloadSpy).toHaveBeenCalledOnce();
     });
 
     it.each([404, 500])('should show a localized alert when the merged PDF download fails with %s', (status) => {
@@ -453,11 +457,13 @@ describe('CourseLectureDetailsComponent', () => {
         const alertSpy = vi.spyOn(TestBed.inject(AlertService), 'error');
         const downloadSpy = vi.spyOn(DownloadUtils, 'downloadStream').mockImplementation(() => {});
         const reloadSpy = vi.spyOn(courseLecturesDetailsComponent, 'loadData');
+        const completeSpy = vi.spyOn(fileService, 'completeUnitsOfMergedFile');
 
         courseLecturesDetailsComponent.downloadMergedFiles();
 
         expect(alertSpy).toHaveBeenCalledWith('artemisApp.courseOverview.lectureDetails.downloadMergedPdfError');
         expect(downloadSpy).not.toHaveBeenCalled();
+        expect(completeSpy).not.toHaveBeenCalled();
         expect(reloadSpy).not.toHaveBeenCalled();
     });
 

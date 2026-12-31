@@ -1611,6 +1611,17 @@ class CalendarIntegrationTest extends AbstractSpringIntegrationIndependentBatchT
 
         @Test
         @WithMockUser(username = STUDENT_LOGIN, roles = "USER")
+        void shouldCreateTokenOnceWithPutRequest() throws Exception {
+            userUtilService.clearAllTokensAndSetTokenForUser(instructor, "00000000000000000000000000000000");
+
+            String createdToken = request.putWithResponseBody("/api/calendar/subscription-token", null, String.class, HttpStatus.OK);
+
+            assertThat(createdToken).hasSize(32).matches("^[0-9a-f]+$");
+            assertThat(request.putWithResponseBody("/api/calendar/subscription-token", null, String.class, HttpStatus.OK)).isEqualTo(createdToken);
+        }
+
+        @Test
+        @WithMockUser(username = STUDENT_LOGIN, roles = "USER")
         void shouldGenerateNewToken() throws Exception {
             String url = "/api/calendar/subscription-token";
             String actualToken = request.get(url, HttpStatus.OK, String.class);

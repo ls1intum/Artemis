@@ -22,6 +22,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -235,28 +236,46 @@ public class CourseCompetencyResource {
      *
      * @param courseId     the id of the course to which the competency belongs
      * @param competencyId the id of the course competency for which to get the progress
-     * @param refresh      whether to update the student progress or fetch it from the database (default)
      * @return the ResponseEntity with status 200 (OK) and with the competency course performance in the body
      */
     @FeatureUsage(UserFeature.COMPETENCY_PROGRESS)
     @GetMapping("courses/{courseId}/course-competencies/{competencyId}/student-progress")
     @EnforceAtLeastStudentInCourse
     @NullableSuccessBody
-    @Operation(summary = "Get your progress in a course competency", description = "Returns the stored progress of the caller. Set refresh=true to calculate it again first.")
+    @Operation(summary = "Get your progress in a course competency", description = "Returns the stored progress of the caller.")
     @ApiResponse(responseCode = "200", description = "The progress. The response has no body if there is none.")
-    @ApiResponse(responseCode = "400", description = "The competency does not belong to the course, or refresh is not a boolean.", content = @Content)
+    @ApiResponse(responseCode = "400", description = WRONG_COURSE, content = @Content)
     @ApiResponse(responseCode = "403", description = FORBIDDEN, content = @Content)
     @ApiResponse(responseCode = "404", description = COMPETENCY_NOT_FOUND, content = @Content)
-    public ResponseEntity<CompetencyProgressDTO> getCompetencyStudentProgress(@PathVariable long courseId, @PathVariable long competencyId,
-            @RequestParam(defaultValue = "false") boolean refresh) {
+    public ResponseEntity<CompetencyProgressDTO> getCompetencyStudentProgress(@PathVariable long courseId, @PathVariable long competencyId) {
         log.debug("REST request to get student progress for competency: {}", competencyId);
         var competency = courseCompetencyRepository.findByIdElseThrow(competencyId);
         checkCourseForCompetency(courseId, competency);
-        if (refresh) {
-            var progress = competencyProgressService.updateCompetencyProgress(competency, userRepository.getUserWithAuthorities());
-            return ResponseEntity.ok(CompetencyProgressDTO.of(progress));
-        }
         return ResponseEntity.ok(competencyProgressRepository.findStudentProgress(competencyId, userRepository.getUserIdElseThrow()).orElse(null));
+    }
+
+    /**
+     * PUT courses/:courseId/course-competencies/:competencyId/student-progress recalculates and stores the course competency progress for a user
+     *
+     * @param courseId     the id of the course to which the competency belongs
+     * @param competencyId the id of the course competency for which to recalculate the progress
+     * @return the ResponseEntity with status 200 (OK) and with the competency course performance in the body
+     */
+    @FeatureUsage(UserFeature.COMPETENCY_PROGRESS)
+    @PutMapping("courses/{courseId}/course-competencies/{competencyId}/student-progress")
+    @EnforceAtLeastStudentInCourse
+    @NullableSuccessBody
+    @Operation(summary = "Recalculate your progress in a course competency", description = "Calculates the progress of the caller again, stores it and returns it.")
+    @ApiResponse(responseCode = "200", description = "The progress. The response has no body if there is none.")
+    @ApiResponse(responseCode = "400", description = WRONG_COURSE, content = @Content)
+    @ApiResponse(responseCode = "403", description = FORBIDDEN, content = @Content)
+    @ApiResponse(responseCode = "404", description = COMPETENCY_NOT_FOUND, content = @Content)
+    public ResponseEntity<CompetencyProgressDTO> recalculateCompetencyStudentProgress(@PathVariable long courseId, @PathVariable long competencyId) {
+        log.debug("REST request to recalculate student progress for competency: {}", competencyId);
+        var competency = courseCompetencyRepository.findByIdElseThrow(competencyId);
+        checkCourseForCompetency(courseId, competency);
+        var progress = competencyProgressService.updateCompetencyProgress(competency, userRepository.getUserWithAuthorities());
+        return ResponseEntity.ok(CompetencyProgressDTO.of(progress));
     }
 
     /**

@@ -108,10 +108,18 @@ class DataExportResourceIntegrationTest extends AbstractSpringIntegrationIndepen
         dataExport.setUser(userForExport);
         dataExport = dataExportRepository.save(dataExport);
         var dataExportFile = request.getFile("/api/core/data-exports/" + dataExport.getId(), HttpStatus.OK, new LinkedMultiValueMap<>());
-        var dataExportAfterDownload = dataExportRepository.findByIdElseThrow(dataExport.getId());
         assertThat(dataExportFile).isNotNull();
-        assertThat(dataExportAfterDownload.getDataExportState()).isEqualTo(DataExportState.DOWNLOADED);
-        assertThat(dataExportAfterDownload.getDownloadDate()).isNotNull();
+        assertExportNotMarkedAsDownloaded(dataExport);
+
+        request.put("/api/core/data-exports/" + dataExport.getId() + "/mark-as-downloaded", null, HttpStatus.OK);
+
+        assertExportMarkedAsDownloaded(dataExport);
+    }
+
+    private void assertExportMarkedAsDownloaded(DataExport dataExport) {
+        var afterwards = dataExportRepository.findByIdElseThrow(dataExport.getId());
+        assertThat(afterwards.getDataExportState()).isEqualTo(DataExportState.DOWNLOADED);
+        assertThat(afterwards.getDownloadDate()).isNotNull();
     }
 
     private DataExport prepareDataExportForDownload() throws IOException {
@@ -143,7 +151,9 @@ class DataExportResourceIntegrationTest extends AbstractSpringIntegrationIndepen
         dataExport.setUser(user2);
         dataExport = dataExportRepository.save(dataExport);
         request.get("/api/core/data-exports/" + dataExport.getId(), HttpStatus.FORBIDDEN, Resource.class);
+        request.put("/api/core/data-exports/" + dataExport.getId() + "/mark-as-downloaded", null, HttpStatus.FORBIDDEN);
 
+        assertExportNotMarkedAsDownloaded(dataExport);
     }
 
     @Test
@@ -152,13 +162,14 @@ class DataExportResourceIntegrationTest extends AbstractSpringIntegrationIndepen
         var dataExport = initDataExportWithMissingFile();
 
         request.get("/api/core/data-exports/" + dataExport.getId(), HttpStatus.NOT_FOUND, Resource.class);
+        request.put("/api/core/data-exports/" + dataExport.getId() + "/mark-as-downloaded", null, HttpStatus.NOT_FOUND);
 
         assertExportNotMarkedAsDownloaded(dataExport);
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
-    void testDataExportDownload_fileCannotBeOpened_exportUntouched() throws Exception {
+    void testDataExportDownload_fileCannotBeOpened_internalServerError() throws Exception {
         var dataExport = prepareDataExportForDownload();
         var filePath = Path.of(dataExport.getFilePath());
 
@@ -167,8 +178,6 @@ class DataExportResourceIntegrationTest extends AbstractSpringIntegrationIndepen
             files.when(() -> Files.newInputStream(eq(filePath))).thenThrow(new IOException("file vanished"));
             assertThatThrownBy(() -> dataExportService.downloadDataExport(dataExport)).isInstanceOf(InternalServerErrorException.class);
         }
-
-        assertExportNotMarkedAsDownloaded(dataExport);
     }
 
     private DataExport initDataExportWithMissingFile() {
@@ -482,14 +491,18 @@ class DataExportResourceIntegrationTest extends AbstractSpringIntegrationIndepen
         var dataExportFile = request.getFile("/api/admin/data-exports/" + dataExport.getId() + "/download", HttpStatus.OK, new LinkedMultiValueMap<>());
         assertThat(dataExportFile).isNotNull();
 
-        var dataExportAfterDownload = dataExportRepository.findByIdElseThrow(dataExport.getId());
-        assertThat(dataExportAfterDownload.getDataExportState()).isEqualTo(DataExportState.DOWNLOADED);
+        assertExportNotMarkedAsDownloaded(dataExport);
+
+        request.put("/api/admin/data-exports/" + dataExport.getId() + "/mark-as-downloaded", null, HttpStatus.OK);
+
+        assertExportMarkedAsDownloaded(dataExport);
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "admin", roles = "ADMIN")
     void testDownloadDataExportAsAdmin_notFound() throws Exception {
         request.get("/api/admin/data-exports/999999/download", HttpStatus.NOT_FOUND, Resource.class);
+        request.put("/api/admin/data-exports/999999/mark-as-downloaded", null, HttpStatus.NOT_FOUND);
     }
 
     @Test
@@ -498,6 +511,7 @@ class DataExportResourceIntegrationTest extends AbstractSpringIntegrationIndepen
         var dataExport = initDataExportWithMissingFile();
 
         request.get("/api/admin/data-exports/" + dataExport.getId() + "/download", HttpStatus.NOT_FOUND, Resource.class);
+        request.put("/api/admin/data-exports/" + dataExport.getId() + "/mark-as-downloaded", null, HttpStatus.NOT_FOUND);
 
         assertExportNotMarkedAsDownloaded(dataExport);
     }
@@ -512,6 +526,7 @@ class DataExportResourceIntegrationTest extends AbstractSpringIntegrationIndepen
         dataExport = dataExportRepository.save(dataExport);
 
         request.get("/api/admin/data-exports/" + dataExport.getId() + "/download", HttpStatus.FORBIDDEN, Resource.class);
+        request.put("/api/admin/data-exports/" + dataExport.getId() + "/mark-as-downloaded", null, HttpStatus.FORBIDDEN);
     }
 
     @Test
@@ -524,6 +539,7 @@ class DataExportResourceIntegrationTest extends AbstractSpringIntegrationIndepen
         dataExport = dataExportRepository.save(dataExport);
 
         request.get("/api/admin/data-exports/" + dataExport.getId() + "/download", HttpStatus.FORBIDDEN, Resource.class);
+        request.put("/api/admin/data-exports/" + dataExport.getId() + "/mark-as-downloaded", null, HttpStatus.FORBIDDEN);
     }
 
     @Test
@@ -531,6 +547,7 @@ class DataExportResourceIntegrationTest extends AbstractSpringIntegrationIndepen
     void testDownloadDataExportAsStudent_forbidden() throws Exception {
         var dataExport = initDataExport(DataExportState.EMAIL_SENT);
         request.get("/api/admin/data-exports/" + dataExport.getId() + "/download", HttpStatus.FORBIDDEN, Resource.class);
+        request.put("/api/admin/data-exports/" + dataExport.getId() + "/mark-as-downloaded", null, HttpStatus.FORBIDDEN);
     }
 
     @Test

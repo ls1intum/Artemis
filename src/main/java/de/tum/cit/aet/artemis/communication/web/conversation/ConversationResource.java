@@ -221,7 +221,7 @@ public class ConversationResource extends ConversationManagementResource {
      * @param conversationId the id of the conversation
      * @return ResponseEntity with status 200 (Ok)
      */
-    @Operation(summary = "Mark a conversation as read", description = "Marks all messages of the conversation as read for the caller.")
+    @Operation(summary = "Mark a conversation as read", description = "Marks all messages of the conversation as read for the caller. A caller who opens a course-wide channel for the first time joins it.")
     @ApiResponse(responseCode = "200", description = "The response has no body.", content = @Content)
     @ApiResponse(responseCode = "400", description = OTHER_COURSE, content = @Content)
     @ApiResponse(responseCode = "403", description = CONVERSATION_ACCESS, content = @Content)
@@ -236,10 +236,15 @@ public class ConversationResource extends ConversationManagementResource {
         var conversationFromDatabase = this.conversationService.getConversationById(conversationId);
 
         authorizationCheckService.checkHasAtLeastRoleInCourseElseThrow(Role.STUDENT, courseRepository.findByIdElseThrow(courseId), requestingUser);
-        checkConversationMembership(conversationFromDatabase, requestingUser);
+        if (conversationFromDatabase instanceof Channel channel && channel.getIsCourseWide()) {
+            conversationService.checkConversationVisibilityElseThrow(channel, requestingUser);
+        }
+        else {
+            checkConversationMembership(conversationFromDatabase, requestingUser);
+        }
         checkEntityIdMatchesPathIds(conversationFromDatabase, Optional.of(courseId), Optional.of(conversationId));
 
-        conversationService.markAsRead(courseId, conversationId, requestingUser);
+        conversationService.markAsRead(courseId, conversationId, requestingUser.getId(), requestingUser.getLogin());
 
         return ResponseEntity.ok().build();
     }
