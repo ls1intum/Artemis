@@ -36,6 +36,38 @@ public interface ConversationRepository extends ArtemisJpaRepository<Conversatio
     Optional<Conversation> findWithParticipantsById(long conversationId);
 
     /**
+     * What decides whether a user may read a conversation. The caller adds the role of the user in the course.
+     *
+     * @param courseId          the id of the course of the conversation
+     * @param courseWide        whether the conversation is a course-wide channel, which every member of the course may read
+     * @param visibleToStudents false for a channel whose exercise or exam is not visible to students yet, see {@link Channel#isVisibleToStudents()}
+     * @param member            whether the user is a participant of the conversation
+     */
+    record ConversationAccess(Long courseId, boolean courseWide, boolean visibleToStudents, boolean member) {
+    }
+
+    @Query("""
+            SELECT conversation.course.id,
+                COALESCE(channel.isCourseWide, FALSE),
+                CASE WHEN exercise.id IS NOT NULL
+                    THEN CASE WHEN exercise.exerciseGroup IS NULL AND (exercise.releaseDate IS NULL OR exercise.releaseDate < :now) THEN TRUE ELSE FALSE END
+                    ELSE CASE WHEN exam.id IS NULL OR exam.visibleDate < :now THEN TRUE ELSE FALSE END
+                END,
+                CASE WHEN EXISTS (
+                    SELECT 1
+                    FROM ConversationParticipant participant
+                    WHERE participant.conversation.id = conversation.id
+                        AND participant.user.login = :login
+                ) THEN TRUE ELSE FALSE END
+            FROM Conversation conversation
+                LEFT JOIN Channel channel ON channel.id = conversation.id
+                LEFT JOIN channel.exercise exercise
+                LEFT JOIN channel.exam exam
+            WHERE conversation.id = :conversationId
+            """)
+    Optional<ConversationAccess> findAccess(@Param("conversationId") long conversationId, @Param("login") String login, @Param("now") ZonedDateTime now);
+
+    /**
      * Checks whether the conversation belongs to the given course and the user takes part in it, or the conversation is a course-wide channel.
      *
      * @param conversationId the id of the conversation

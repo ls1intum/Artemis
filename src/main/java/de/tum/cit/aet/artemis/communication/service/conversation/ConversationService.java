@@ -46,6 +46,7 @@ import de.tum.cit.aet.artemis.communication.repository.ConversationParticipantRe
 import de.tum.cit.aet.artemis.communication.repository.PostRepository;
 import de.tum.cit.aet.artemis.communication.repository.conversation.ChannelRepository;
 import de.tum.cit.aet.artemis.communication.repository.conversation.ConversationRepository;
+import de.tum.cit.aet.artemis.communication.repository.conversation.ConversationRepository.ConversationAccess;
 import de.tum.cit.aet.artemis.communication.service.WebsocketMessagingService;
 import de.tum.cit.aet.artemis.core.domain.CourseRole;
 import de.tum.cit.aet.artemis.core.dto.CourseViewerDTO;
@@ -105,6 +106,17 @@ public class ConversationService {
      */
     public Conversation getConversationById(Long conversationId) {
         return conversationRepository.findByIdElseThrow(conversationId);
+    }
+
+    /**
+     * Reads what decides whether a user may read a conversation, without loading the conversation.
+     *
+     * @param conversationId the id of the conversation
+     * @param login          the login of the user
+     * @return the facts for the access check
+     */
+    public ConversationAccess getConversationAccessElseThrow(long conversationId, String login) {
+        return conversationRepository.findAccess(conversationId, login, ZonedDateTime.now()).orElseThrow(() -> new EntityNotFoundException("Conversation", conversationId));
     }
 
     /**
