@@ -142,6 +142,37 @@ class BriefScaffoldingGateTest {
         assertThat(BriefScaffoldingGate.checkSpecification(goals, supplied.replace("int max", "long max")).findings()).hasSize(1);
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = { "the method that returns the current value", "current value", "Current value", "Returns the current value" })
+    void explanatoryParenthesesStillRequireTheNamedMember(String explanation) {
+        String brief = "Supply Meter.reading (" + explanation + ").";
+        var goals = new BriefLearningGoals(brief, List.of(new BriefLearningGoals.Goal("G1", brief)),
+                List.of(new SuppliedDeclaration(brief, DeclarationScope.MEMBER, "Meter", "reading")));
+        assertThat(BriefScaffoldingGate.checkSpecification(goals, specification("")).findings()).isEmpty();
+        String missing = specification("").replace("public int reading();", "/** @studentCreates */ public int reading();");
+        assertThat(BriefScaffoldingGate.checkSpecification(goals, missing).findings()).hasSize(1);
+    }
+
+    @Test
+    void spacingCannotHideAnOverloadThatIsMissingOrAssignedToStudents() {
+        String brief = "Supply Meter.reading (String label).";
+        var goals = new BriefLearningGoals(brief, List.of(new BriefLearningGoals.Goal("G1", brief)),
+                List.of(new SuppliedDeclaration(brief, DeclarationScope.MEMBER, "Meter", "reading")));
+        assertThat(BriefScaffoldingGate.checkSpecification(goals, specification("")).findings()).hasSize(1);
+        String spec = specification("/** @studentCreates */ public int reading(String name);");
+        assertThat(BriefScaffoldingGate.checkSpecification(goals, spec).findings()).hasSize(1);
+    }
+
+    @Test
+    void publicDefaultConstructorIsAvailableOnlyIfNoConstructorIsDeclared() {
+        String brief = "Supply Meter().";
+        var goals = new BriefLearningGoals(brief, List.of(new BriefLearningGoals.Goal("G1", brief)),
+                List.of(new SuppliedDeclaration(brief, DeclarationScope.MEMBER, "Meter", "Meter")));
+        assertThat(BriefScaffoldingGate.checkSpecification(goals, specification("")).findings()).isEmpty();
+        assertThat(BriefScaffoldingGate.checkSpecification(goals, specification("public Meter(int initial);")).findings()).hasSize(1);
+        assertThat(BriefScaffoldingGate.checkSpecification(goals, specification("/** @studentCreates */ public Meter();")).findings()).hasSize(1);
+    }
+
     @Test
     void aQuotedSignatureCannotFallBackToAnyOtherOverload() {
         String brief = "Supply Meter(final int initial) and reading().";

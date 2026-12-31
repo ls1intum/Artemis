@@ -10,6 +10,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.MatchResult;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -53,6 +54,8 @@ final class ApprovedStructuralContract {
     private static final Pattern FINAL_MODIFIER = Pattern.compile("^final\\s++");
 
     private static final Pattern PARAMETER_NAME = Pattern.compile("^\\s++" + IDENTIFIER + "(?=,|$)");
+
+    private static final Pattern PARAMETER_START = Pattern.compile("([\\p{javaJavaIdentifierPart}.]++)(?:\\s++(" + IDENTIFIER + "))?+(?=,|<|\\[|$)");
 
     private static final Pattern TYPE_NAME = Pattern.compile("[\\w$.]+");
 
@@ -204,15 +207,44 @@ final class ApprovedStructuralContract {
             return false;
         }
         List<? extends JavaExecutable> members = owner.equals(name) ? type.getConstructors() : type.getMethods().stream().filter(method -> method.getName().equals(name)).toList();
-        List<String> signatures = QUOTED_SIGNATURE.matcher(quote).results().filter(match -> name.equals(match.group(1))).map(match -> match.group(2)).limit(2).toList();
-        // A quote mentioning several overloads still needs semantic review.
+        List<MatchResult> signatures = QUOTED_SIGNATURE.matcher(quote).results().filter(match -> name.equals(match.group(1))).limit(2).toList();
+        // Multiple overloads or explanatory parentheses only establish that the named member must be provided.
         if (signatures.size() != 1) {
             return members.stream().anyMatch(member -> !studentCreates(member));
         }
+        MatchResult signature = signatures.getFirst();
+        if (owner.equals(name) && members.isEmpty() && signature.group(2).isBlank()) {
+            return hasVisibleDefaultConstructor(type);
+        }
         // QDox omits spaces after commas, including inside generic type arguments.
-        String parameters = Arrays.stream(signatures.getFirst().split(",", -1)).map(String::strip).collect(Collectors.joining(","));
+        String parameters = Arrays.stream(signature.group(2).split(",", -1)).map(String::strip).collect(Collectors.joining(","));
         String canonical = canonicalTypeName(parameters, typeNames(), type.getPackageName());
-        return members.stream().anyMatch(member -> !studentCreates(member) && matchesParameters(member, canonical));
+        var matching = members.stream().filter(member -> matchesParameters(member, canonical)).toList();
+        if (!matching.isEmpty()) {
+            return matching.stream().anyMatch(member -> !studentCreates(member));
+        }
+        boolean attached = signature.start(2) == signature.end(1) + 1;
+        return !canonical.isEmpty() && !startsWithParameterType(canonical, attached) && members.stream().anyMatch(member -> !studentCreates(member));
+    }
+
+    private boolean startsWithParameterType(String parameters, boolean attached) {
+        Matcher parameter = PARAMETER_START.matcher(FINAL_MODIFIER.matcher(parameters).replaceFirst(""));
+        if (!parameter.lookingAt()) {
+            return false;
+        }
+        String type = parameter.group(1).replace("...", "");
+        if (type.isEmpty() || type.endsWith(".")) {
+            return false;
+        }
+        if (types.containsKey(type) || Set.of("boolean", "byte", "short", "int", "long", "char", "float", "double").contains(type)) {
+            return true;
+        }
+        // A detached phrase like "reading (Current value)" resembles a named parameter. Check the same implicit packages as canonicalTypeName.
+        if (!attached && parameter.group(2) != null && !type.contains(".")) {
+            ClassLoader platform = ClassLoader.getPlatformClassLoader();
+            return platform.getResource("java/lang/" + type + ".class") != null || platform.getResource("java/util/" + type + ".class") != null;
+        }
+        return Character.isUpperCase(type.codePointAt(type.lastIndexOf('.') + 1));
     }
 
     private boolean matchesParameters(JavaExecutable member, String parameters) {
@@ -529,7 +561,7 @@ final class ApprovedStructuralContract {
                         + exactParameterTypes(constructor.getParameters(), exerciseTypes, exercisePackage) + ":throws="
                         + constructor.getExceptionTypes().stream().map(exception -> canonicalType(exception, exerciseTypes, exercisePackage)).sorted().toList())
                 .forEach(surface::add);
-        if (declaredConstructors.isEmpty() && !type.isInterface() && !type.isEnum() && !type.isRecord() && (type.isPublic() || type.isProtected())) {
+        if (declaredConstructors.isEmpty() && hasVisibleDefaultConstructor(type)) {
             surface.add("constructor:" + (type.isPublic() ? "[public]" : "[protected]") + "[][]:throws=[]");
         }
         type.getFields().stream().filter(JavaField::isEnumConstant).map(field -> "enum:" + field.getName()).forEach(surface::add);
@@ -547,6 +579,10 @@ final class ApprovedStructuralContract {
             return "enum";
         }
         return "class";
+    }
+
+    private static boolean hasVisibleDefaultConstructor(JavaClass type) {
+        return !type.isInterface() && !type.isEnum() && !type.isRecord() && (type.isPublic() || type.isProtected());
     }
 
     private static String superclass(JavaClass type, Set<String> exerciseTypes) {
