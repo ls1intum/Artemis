@@ -23,6 +23,8 @@ import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.domain.participation.ParticipationInterface;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
 import de.tum.cit.aet.artemis.exercise.dto.ExerciseContextDTO;
+import de.tum.cit.aet.artemis.exercise.dto.ParticipationAccessDTO;
+import de.tum.cit.aet.artemis.exercise.dto.ParticipationVisibilityDTO;
 import de.tum.cit.aet.artemis.exercise.dto.StudentParticipationSubmitTargetDTO;
 import de.tum.cit.aet.artemis.exercise.repository.ParticipationRepository;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
@@ -81,7 +83,7 @@ public class ExerciseDateService {
      * @param dueDate        the course exercise deadline, or {@code null} when none is configured
      * @return whether anonymous assessment is active now
      */
-    private boolean isAssessmentAnonymizationActive(boolean examExercise, AssessmentType assessmentType, ZonedDateTime dueDate) {
+    public boolean isAssessmentAnonymizationActive(boolean examExercise, AssessmentType assessmentType, ZonedDateTime dueDate) {
         return examExercise
                 || ((assessmentType == AssessmentType.MANUAL || assessmentType == AssessmentType.SEMI_AUTOMATIC) && dueDate != null && !ZonedDateTime.now().isBefore(dueDate));
     }
@@ -116,12 +118,15 @@ public class ExerciseDateService {
      * @return the latest individual due date, or if not existing the exercise due date.
      */
     public Optional<ZonedDateTime> getLatestIndividualDueDate(Exercise exercise) {
-        if (exercise.getDueDate() == null) {
-            // early exit to avoid database call, same result would be produced
-            // in Optional.ofNullable(exercise.getDueDate()) below
+        return getLatestIndividualDueDate(exercise.getId(), exercise.getDueDate());
+    }
+
+    private Optional<ZonedDateTime> getLatestIndividualDueDate(Long exerciseId, @Nullable ZonedDateTime dueDate) {
+        if (dueDate == null) {
+            // early exit to avoid database call
             return Optional.empty();
         }
-        return participationRepository.findLatestIndividualDueDate(exercise.getId()).or(() -> Optional.ofNullable(exercise.getDueDate()));
+        return participationRepository.findLatestIndividualDueDate(exerciseId).or(() -> Optional.of(dueDate));
     }
 
     /**
@@ -190,16 +195,16 @@ public class ExerciseDateService {
      * @param exercise      the projected exercise
      * @return true if the due date has passed and submissions are no longer possible
      */
-    public boolean isAfterDueDate(ParticipationInterface participation, GitRepositoryAccessDTO exercise) {
+    public boolean isAfterDueDate(ParticipationAccessDTO participation, GitRepositoryAccessDTO exercise) {
         if (exercise.isExamExercise()) {
             ExamDateApi api = examDateApi.orElseThrow(() -> new ExamApiNotPresentException(ExamDateApi.class));
             long examId = exercise.examId();
-            if (participation instanceof StudentParticipation studentParticipation) {
-                return api.isIndividualExerciseWorkingPeriodOver(examId, studentParticipation);
+            if (participation.studentParticipation()) {
+                return api.isIndividualExerciseWorkingPeriodOver(examId, participation.practiceMode(), participation.participantId(), participation.participationId());
             }
             return api.isExamWithGracePeriodOver(examId);
         }
-        ZonedDateTime dueDate = participation.getIndividualDueDate() != null ? participation.getIndividualDueDate() : exercise.dueDate();
+        ZonedDateTime dueDate = participation.individualDueDate() != null ? participation.individualDueDate() : exercise.dueDate();
         return dueDate != null && ZonedDateTime.now().isAfter(dueDate);
     }
 
@@ -263,8 +268,31 @@ public class ExerciseDateService {
      * @return true, if the current time is before the due date.
      */
     public boolean isBeforeLatestDueDate(Exercise exercise) {
+        return isBeforeLatestDueDate(exercise.getId(), exercise.getDueDate());
+    }
+
+    /**
+     * Form of {@link #isBeforeLatestDueDate(Exercise)} for callers that do not hold the exercise.
+     *
+     * @param exerciseId the id of the exercise
+     * @param dueDate    its due date, may be null
+     * @return true if the latest individual due date is in the future or there is no due date
+     */
+    public boolean isBeforeLatestDueDate(Long exerciseId, @Nullable ZonedDateTime dueDate) {
         final ZonedDateTime now = ZonedDateTime.now();
-        return getLatestIndividualDueDate(exercise).map(now::isBefore).orElse(true);
+        return getLatestIndividualDueDate(exerciseId, dueDate).map(now::isBefore).orElse(true);
+    }
+
+    /**
+     * Whether the due date that applies to a participation in a course exercise is still in the future.
+     *
+     * @param participation the participation in a course exercise
+     * @return true if the individual due date, or otherwise the one of the exercise, has not passed or if there is none
+     */
+    public static boolean isBeforeCourseDueDate(ParticipationVisibilityDTO participation) {
+        ZonedDateTime individualDueDate = participation.participation().individualDueDate();
+        ZonedDateTime dueDate = individualDueDate != null ? individualDueDate : participation.dueDate();
+        return dueDate == null || !ZonedDateTime.now().isAfter(dueDate);
     }
 
     /**
@@ -369,19 +397,30 @@ public class ExerciseDateService {
      * @return true if the feedback of tests shown after the due date has to be withheld
      */
     public boolean isAfterDueDateFeedbackHidden(ParticipationInterface participation, AssessmentType assessmentType) {
-        return isBeforeDueDate(participation) || AssessmentType.AUTOMATIC == assessmentType && isBeforeLatestDueDate(participation.getExercise());
+        return isAfterDueDateFeedbackHidden(ParticipationVisibilityDTO.of(participation), assessmentType);
+    }
+
+    /**
+     * Form of {@link #isAfterDueDateFeedbackHidden(ParticipationInterface, AssessmentType)} for callers that do not hold the participation.
+     *
+     * @param participation  the participation in a course exercise
+     * @param assessmentType the assessment type of the result the feedback belongs to
+     * @return true if the feedback of tests shown after the due date has to be withheld
+     */
+    public boolean isAfterDueDateFeedbackHidden(ParticipationVisibilityDTO participation, AssessmentType assessmentType) {
+        return isBeforeCourseDueDate(participation) || AssessmentType.AUTOMATIC == assessmentType && isBeforeLatestDueDate(participation.exerciseId(), participation.dueDate());
     }
 
     /**
      * Decides whether the feedback that is not automatic, i.e. the feedback of an assessor, is still hidden from the owner of a result: for a result with a manual part
      * until the assessment due date has passed.
      *
-     * @param exercise       the exercise the result belongs to
-     * @param assessmentType the assessment type of the result
+     * @param assessmentDueDate the assessment due date of the course exercise the result belongs to
+     * @param assessmentType    the assessment type of the result
      * @return true if the feedback that is not automatic has to be withheld
      */
-    public static boolean isAssessorFeedbackHidden(Exercise exercise, AssessmentType assessmentType) {
-        return assessmentType != null && assessmentType != AssessmentType.AUTOMATIC && !isAfterAssessmentDueDate(exercise);
+    public static boolean isAssessorFeedbackHidden(@Nullable ZonedDateTime assessmentDueDate, AssessmentType assessmentType) {
+        return assessmentType != null && assessmentType != AssessmentType.AUTOMATIC && !isAfterAssessmentDueDate(assessmentDueDate);
     }
 
     /**

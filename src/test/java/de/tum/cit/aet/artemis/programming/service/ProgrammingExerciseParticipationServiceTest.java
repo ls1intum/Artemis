@@ -27,9 +27,9 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import de.tum.cit.aet.artemis.account.test_repository.UserTestRepository;
-import de.tum.cit.aet.artemis.assessment.domain.Result;
+import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.core.service.TempFileUtilService;
-import de.tum.cit.aet.artemis.exercise.domain.Submission;
+import de.tum.cit.aet.artemis.exercise.dto.ParticipationAccessDTO;
 import de.tum.cit.aet.artemis.exercise.test_repository.ParticipationTestRepository;
 import de.tum.cit.aet.artemis.localvc.service.BareGitRepositoryService;
 import de.tum.cit.aet.artemis.localvc.service.GitService;
@@ -38,12 +38,10 @@ import de.tum.cit.aet.artemis.localvc.service.WorkingCopyReplacement;
 import de.tum.cit.aet.artemis.localvc.service.vcs.VersionControlService;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseStudentParticipation;
-import de.tum.cit.aet.artemis.programming.domain.ProgrammingSubmission;
 import de.tum.cit.aet.artemis.programming.domain.Repository;
 import de.tum.cit.aet.artemis.programming.domain.RepositoryType;
 import de.tum.cit.aet.artemis.programming.domain.SolutionProgrammingExerciseParticipation;
 import de.tum.cit.aet.artemis.programming.domain.TemplateProgrammingExerciseParticipation;
-import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseStudentParticipationRepository.EditorParticipation;
 import de.tum.cit.aet.artemis.programming.repository.SolutionProgrammingExerciseParticipationRepository;
 import de.tum.cit.aet.artemis.programming.test_repository.ProgrammingExerciseStudentParticipationTestRepository;
 import de.tum.cit.aet.artemis.programming.test_repository.TemplateProgrammingExerciseParticipationTestRepository;
@@ -107,45 +105,50 @@ class ProgrammingExerciseParticipationServiceTest {
     void fetchParticipationByRepository_forAPushToTheTestRepository_readsTheSolutionParticipation() {
         // The tests belong to the exercise rather than to a participation of their own, so a push to them is recorded
         // against the solution participation, which is what gets rebuilt when the tests change.
-        var solutionParticipation = new SolutionProgrammingExerciseParticipation();
-        when(solutionParticipationRepository.findWithEagerResultsAndSubmissionsByProgrammingExerciseIdElseThrow(EXERCISE_ID)).thenReturn(solutionParticipation);
+        when(solutionParticipationRepository.findIdByExerciseId(EXERCISE_ID)).thenReturn(Optional.of(5L));
 
-        assertThat(participationService.fetchParticipationByRepository(RepositoryType.TESTS.toString(), REPOSITORY_URI, exercise)).isSameAs(solutionParticipation);
+        assertThat(participationService.fetchParticipationByRepository(RepositoryType.TESTS.toString(), REPOSITORY_URI, EXERCISE_ID))
+                .isEqualTo(ParticipationAccessDTO.ofExerciseRepository(5L));
     }
 
     @Test
     void fetchParticipationByRepository_forTheSolutionRepository_readsTheSolutionParticipation() {
-        var solutionParticipation = new SolutionProgrammingExerciseParticipation();
-        when(solutionParticipationRepository.findWithEagerResultsAndSubmissionsByProgrammingExerciseIdElseThrow(EXERCISE_ID)).thenReturn(solutionParticipation);
+        when(solutionParticipationRepository.findIdByExerciseId(EXERCISE_ID)).thenReturn(Optional.of(5L));
 
-        assertThat(participationService.fetchParticipationByRepository(RepositoryType.SOLUTION.toString(), REPOSITORY_URI, exercise)).isSameAs(solutionParticipation);
+        assertThat(participationService.fetchParticipationByRepository(RepositoryType.SOLUTION.toString(), REPOSITORY_URI, EXERCISE_ID))
+                .isEqualTo(ParticipationAccessDTO.ofExerciseRepository(5L));
     }
 
     @Test
     void fetchParticipationByRepository_forTheTemplateRepository_readsItByItsUri() {
-        var templateParticipation = new TemplateProgrammingExerciseParticipation();
-        when(templateParticipationRepository.findByRepositoryUriElseThrow(REPOSITORY_URI)).thenReturn(templateParticipation);
+        when(templateParticipationRepository.findIdByRepositoryUri(REPOSITORY_URI)).thenReturn(Optional.of(6L));
 
-        assertThat(participationService.fetchParticipationByRepository(RepositoryType.TEMPLATE.toString(), REPOSITORY_URI, exercise)).isSameAs(templateParticipation);
+        assertThat(participationService.fetchParticipationByRepository(RepositoryType.TEMPLATE.toString(), REPOSITORY_URI, EXERCISE_ID))
+                .isEqualTo(ParticipationAccessDTO.ofExerciseRepository(6L));
     }
 
     @Test
     void fetchParticipationByRepository_forAStudentRepository_readsThatStudentsParticipation() {
-        var studentParticipation = new ProgrammingExerciseStudentParticipation();
-        when(studentParticipationRepository.findByRepositoryUriElseThrow(REPOSITORY_URI)).thenReturn(studentParticipation);
+        var studentParticipation = new ParticipationAccessDTO(7L, false, null, 1L, "ge12abc", null);
+        when(studentParticipationRepository.findAccessByRepositoryUri(REPOSITORY_URI)).thenReturn(Optional.of(studentParticipation));
 
-        assertThat(participationService.fetchParticipationByRepository("ge12abc", REPOSITORY_URI, exercise)).isSameAs(studentParticipation);
+        assertThat(participationService.fetchParticipationByRepository("ge12abc", REPOSITORY_URI, EXERCISE_ID)).isSameAs(studentParticipation);
     }
 
     @Test
     void fetchParticipationByRepository_stripsTheSuffixGitAppendsWhenItNegotiatesATransfer() {
         // The URI arrives straight from the git request, where it ends in the service being called; looking that up verbatim
         // would find no participation at all.
-        var studentParticipation = new ProgrammingExerciseStudentParticipation();
-        when(studentParticipationRepository.findByRepositoryUriElseThrow(REPOSITORY_URI)).thenReturn(studentParticipation);
+        var studentParticipation = new ParticipationAccessDTO(7L, false, null, 1L, "ge12abc", null);
+        when(studentParticipationRepository.findAccessByRepositoryUri(REPOSITORY_URI)).thenReturn(Optional.of(studentParticipation));
 
-        assertThat(participationService.fetchParticipationByRepository("ge12abc", REPOSITORY_URI + "/git-upload-pack", exercise)).isSameAs(studentParticipation);
-        assertThat(participationService.fetchParticipationByRepository("ge12abc", REPOSITORY_URI + "/git-receive-pack", exercise)).isSameAs(studentParticipation);
+        assertThat(participationService.fetchParticipationByRepository("ge12abc", REPOSITORY_URI + "/git-upload-pack", EXERCISE_ID)).isSameAs(studentParticipation);
+        assertThat(participationService.fetchParticipationByRepository("ge12abc", REPOSITORY_URI + "/git-receive-pack", EXERCISE_ID)).isSameAs(studentParticipation);
+    }
+
+    @Test
+    void fetchParticipationByRepository_withoutAParticipation_throws() {
+        assertThatExceptionOfType(EntityNotFoundException.class).isThrownBy(() -> participationService.fetchParticipationByRepository("ge12abc", REPOSITORY_URI, EXERCISE_ID));
     }
 
     @Test
@@ -209,60 +212,12 @@ class ProgrammingExerciseParticipationServiceTest {
     }
 
     @Test
-    void findStudentParticipationWithLatestSubmission_forAParticipationWithoutASubmission_returnsItWithNoSubmissions() {
-        var participation = participationInitializedAt(1L, ZonedDateTime.now());
-        when(studentParticipationRepository.findEditorParticipationElseThrow(eqId(1L), any())).thenReturn(new EditorParticipation(participation, Optional.empty(), List.of()));
-
-        var result = participationService.findStudentParticipationWithLatestSubmissionResultAndFeedbacksElseThrow(1L);
-
-        assertThat(result.getSubmissions()).isEmpty();
-    }
-
-    @Test
-    void findStudentParticipationWithLatestSubmission_attachesTheLatestResultToTheLatestSubmission() {
-        var participation = participationInitializedAt(1L, ZonedDateTime.now());
-        Submission submission = new ProgrammingSubmission();
-        submission.setId(50L);
-        Result result = new Result();
-        result.setId(90L);
-        when(studentParticipationRepository.findEditorParticipationElseThrow(eqId(1L), any()))
-                .thenReturn(new EditorParticipation(participation, Optional.of(submission), List.of(result)));
-
-        var loaded = participationService.findStudentParticipationWithLatestSubmissionResultAndFeedbacksElseThrow(1L);
-
-        assertThat(loaded.getSubmissions()).containsExactly(submission);
-        assertThat(submission.getResults()).containsExactly(result);
-    }
-
-    @Test
-    void findStudentParticipationWithLatestSubmission_forASubmissionThatHasNoResultYet_leavesTheResultsEmpty() {
-        // A submission whose build is still running has no result, and a null there would break every caller that iterates it.
-        var participation = participationInitializedAt(1L, ZonedDateTime.now());
-        Submission submission = new ProgrammingSubmission();
-        submission.setId(50L);
-        when(studentParticipationRepository.findEditorParticipationElseThrow(eqId(1L), any()))
-                .thenReturn(new EditorParticipation(participation, Optional.of(submission), List.of()));
-
-        var loaded = participationService.findStudentParticipationWithLatestSubmissionResultAndFeedbacksElseThrow(1L);
-
-        assertThat(loaded.getSubmissions()).containsExactly(submission);
-        assertThat(submission.getResults()).isEmpty();
-    }
-
-    @Test
     void retrieveSolutionParticipation_readsTheSolutionParticipationOfTheExercise() {
         var solutionParticipation = new SolutionProgrammingExerciseParticipation();
         when(solutionParticipationRepository.findByProgrammingExerciseIdElseThrow(EXERCISE_ID)).thenReturn(solutionParticipation);
 
         assertThat(participationService.retrieveSolutionParticipation(exercise)).isSameAs(solutionParticipation);
         verify(solutionParticipationRepository).findByProgrammingExerciseIdElseThrow(EXERCISE_ID);
-    }
-
-    /**
-     * The participation id is a primitive on this query, so it needs a matcher of the same primitive type.
-     */
-    private static long eqId(long id) {
-        return org.mockito.ArgumentMatchers.eq(id);
     }
 
     // --- finding participations ------------------------------------------------------------------------------------

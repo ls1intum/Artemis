@@ -50,9 +50,9 @@ import de.tum.cit.aet.artemis.programming.domain.StaffGitToken;
 import de.tum.cit.aet.artemis.programming.domain.StudentGitToken;
 import de.tum.cit.aet.artemis.programming.domain.UserSshPublicKey;
 import de.tum.cit.aet.artemis.programming.repository.StaffGitTokenRepository;
-import de.tum.cit.aet.artemis.programming.repository.StudentGitTokenRepository;
 import de.tum.cit.aet.artemis.programming.repository.UserSshPublicKeyRepository;
 import de.tum.cit.aet.artemis.programming.test_repository.ProgrammingExerciseStudentParticipationTestRepository;
+import de.tum.cit.aet.artemis.programming.test_repository.StudentGitTokenTestRepository;
 import de.tum.cit.aet.artemis.programming.util.ProgrammingExerciseUtilService;
 import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentTest;
 
@@ -121,7 +121,7 @@ class AccountCredentialRevocationIntegrationTest extends AbstractSpringIntegrati
     private ProgrammingExerciseStudentParticipationTestRepository programmingExerciseStudentParticipationRepository;
 
     @Autowired
-    private StudentGitTokenRepository studentGitTokenRepository;
+    private StudentGitTokenTestRepository studentGitTokenRepository;
 
     @Autowired
     private StaffGitTokenRepository staffGitTokenRepository;
@@ -289,7 +289,7 @@ class AccountCredentialRevocationIntegrationTest extends AbstractSpringIntegrati
         // Cleared first: the fixture user is reused across the tests in this class, so a test that deliberately leaves a
         // credential in place would otherwise make a later test see two of them.
         passkeyCredentialCleanupRepository.deleteAllByUserId(user.getId());
-        userSshPublicKeyRepository.deleteAll(userSshPublicKeyRepository.findAllByUserId(user.getId()));
+        userSshPublicKeyRepository.deleteAllByUserId(user.getId());
         studentGitTokenRepository.deleteAllByUserId(user.getId());
         staffGitTokenRepository.deleteAllByUserId(user.getId());
 
@@ -375,11 +375,10 @@ class AccountCredentialRevocationIntegrationTest extends AbstractSpringIntegrati
 
     private void assertSshKeyKept() {
         assertThat(userSshPublicKeyRepository.findAllByUserId(user.getId())).singleElement().satisfies(sshKey -> {
-            assertThat(sshKey.getUserId()).isEqualTo(user.getId());
-            assertThat(sshKey.getLabel()).isEqualTo("Test key");
-            assertThat(sshKey.getPublicKey()).isEqualTo("ssh-ed25519 AAAA-not-a-real-key-" + user.getId());
-            assertThat(sshKey.getKeyHash()).isEqualTo("hash-" + user.getId());
-            assertThat(sshKey.getCreationDate()).isEqualTo(sshKeyCreationDate);
+            assertThat(sshKey.label()).isEqualTo("Test key");
+            assertThat(sshKey.publicKey()).isEqualTo("ssh-ed25519 AAAA-not-a-real-key-" + user.getId());
+            assertThat(sshKey.keyHash()).isEqualTo("hash-" + user.getId());
+            assertThat(sshKey.creationDate()).isEqualTo(sshKeyCreationDate);
         });
     }
 

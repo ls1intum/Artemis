@@ -1916,7 +1916,7 @@ class ProgrammingExerciseParticipationIntegrationTest extends AbstractProgrammin
     private @NonNull String generateRandomRepoUrl(ProgrammingExerciseStudentParticipation participation, boolean valid) {
         String baseRepoPath = participation.getRepositoryUri();
         String repoUrl;
-        Optional<ProgrammingExerciseStudentParticipation> foundParticipation;
+        Optional<Long> foundParticipation;
         do {
             // Generate random segments for the path
             String randomKey = UUID.randomUUID().toString().replace("-", "").substring(0, 6);
@@ -1929,7 +1929,7 @@ class ProgrammingExerciseParticipationIntegrationTest extends AbstractProgrammin
             String repoName = valid ? "%s-%s".formatted(randomKey, randomName) : randomName;
             repoUrl = "%s/%s/%s.git".formatted(basePath, randomKey, repoName);
 
-            foundParticipation = programmingExerciseStudentParticipationRepository.findByRepositoryUri(repoUrl);
+            foundParticipation = programmingExerciseStudentParticipationRepository.findIdByRepositoryUri(repoUrl);
         }
         while (foundParticipation.isPresent());
         return repoUrl;

@@ -112,12 +112,14 @@ public class ExamDateService {
      * carrying it through the whole authorization path - and keeps this date logic reading the entity it was written
      * against.
      *
-     * @param examId               the exam the exercise belongs to
-     * @param studentParticipation the participation to check
+     * @param examId          the exam the exercise belongs to
+     * @param testRun         whether the participation is an instructor test run
+     * @param participantId   the id of the student the participation belongs to
+     * @param participationId the id of the participation, named in the error when no student exam exists
      * @return true if the working period is over
      */
-    public boolean isIndividualExerciseWorkingPeriodOver(long examId, StudentParticipation studentParticipation) {
-        return isIndividualExerciseWorkingPeriodOver(examRepository.findByIdElseThrow(examId), studentParticipation);
+    public boolean isIndividualExerciseWorkingPeriodOver(long examId, boolean testRun, long participantId, long participationId) {
+        return isIndividualExerciseWorkingPeriodOver(examRepository.findByIdElseThrow(examId), testRun, participantId, participationId);
     }
 
     /**

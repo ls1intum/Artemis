@@ -26,12 +26,11 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
 
-import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.localvc.service.GitRepositoryExportService.RepositoryExportContent;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
-import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseStudentParticipation;
 import de.tum.cit.aet.artemis.programming.domain.Repository;
+import de.tum.cit.aet.artemis.programming.dto.StudentRepositoryExportDTO;
 
 /**
  * Unit tests for writing a repository out as a directory or a zip file.
@@ -219,13 +218,8 @@ class GitRepositoryExportServiceExportTest {
 
     // --- the names an export is published under --------------------------------------------------------------------
 
-    private static ProgrammingExerciseStudentParticipation participationOf(String login) {
-        var participation = new ProgrammingExerciseStudentParticipation();
-        participation.setId(42L);
-        var student = new User();
-        student.setLogin(login);
-        participation.setParticipant(student);
-        return participation;
+    private static StudentRepositoryExportDTO participationOf(String login) {
+        return new StudentRepositoryExportDTO(42L, 1L, null, false, null, login, login, null);
     }
 
     @Test
@@ -247,8 +241,7 @@ class GitRepositoryExportServiceExportTest {
 
     @Test
     void theNameOfAnExportOfAParticipationWithoutAParticipantStillIdentifiesTheParticipation() {
-        var participation = new ProgrammingExerciseStudentParticipation();
-        participation.setId(42L);
+        var participation = participationOf(null);
 
         var name = exportService.getStudentRepositoryName(exercise, participation, false);
 
@@ -271,10 +264,9 @@ class GitRepositoryExportServiceExportTest {
         var repository = new Repository(workingCopy.resolve(".git").toString(), repositoryUri());
         ReflectionTestUtils.setField(repository, "localPath", workingCopy);
         var participation = participationOf("ge12abc");
-        participation.setProgrammingExercise(exercise);
         Path exportDirectory = Files.createDirectories(baseDir.resolve("export"));
 
-        Path copied = exportService.getRepositoryWithParticipation(repository, participation, exportDirectory.toString(), false);
+        Path copied = exportService.getRepositoryWithParticipation(repository, exercise, participation, exportDirectory.toString(), false);
 
         assertThat(copied.getFileName().toString()).endsWith("ge12abc");
         assertThat(copied.resolve("Main.java")).content(StandardCharsets.UTF_8).isEqualTo("public class Main {}");
@@ -287,10 +279,9 @@ class GitRepositoryExportServiceExportTest {
         var repository = new Repository(workingCopy.resolve(".git").toString(), repositoryUri());
         ReflectionTestUtils.setField(repository, "localPath", workingCopy);
         var participation = participationOf("ge12abc");
-        participation.setProgrammingExercise(exercise);
         Path exportDirectory = Files.createDirectories(baseDir.resolve("export"));
 
-        Path copied = exportService.getRepositoryWithParticipation(repository, participation, exportDirectory.toString(), true);
+        Path copied = exportService.getRepositoryWithParticipation(repository, exercise, participation, exportDirectory.toString(), true);
 
         assertThat(copied.getFileName().toString()).doesNotContain("ge12abc");
     }

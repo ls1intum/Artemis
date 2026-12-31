@@ -26,7 +26,7 @@ import de.tum.cit.aet.artemis.notification.dto.CourseNotificationRecipientDTO;
 import de.tum.cit.aet.artemis.notification.dto.MailRecipientDTO;
 import de.tum.cit.aet.artemis.notification.service.GlobalNotificationSettingService;
 import de.tum.cit.aet.artemis.notification.service.notifications.MailSendingService;
-import de.tum.cit.aet.artemis.programming.domain.UserSshPublicKey;
+import de.tum.cit.aet.artemis.programming.dto.ExpiredSshKeyDTO;
 import de.tum.cit.aet.artemis.programming.repository.UserSshPublicKeyRepository;
 
 /**
@@ -62,17 +62,13 @@ class UserSshPublicKeyExpiryNotificationServiceTest {
         return new CourseNotificationRecipientDTO(USER_ID, "ge12abc", "ada@example.com", null, "Ada", "Lovelace", false);
     }
 
-    private static UserSshPublicKey expiredKey() {
-        UserSshPublicKey key = new UserSshPublicKey();
-        key.setUserId(USER_ID);
-        key.setLabel("laptop");
-        key.setExpiryDate(EXPIRY_DATE);
-        return key;
+    private static ExpiredSshKeyDTO expiredKey() {
+        return new ExpiredSshKeyDTO(USER_ID, "laptop", "SHA512:hash", EXPIRY_DATE);
     }
 
     @Test
     void notifyUserOnExpiredKey_mailsTheOwnerOfEveryKeyThatExpired() {
-        UserSshPublicKey key = expiredKey();
+        ExpiredSshKeyDTO key = expiredKey();
         when(userSshPublicKeyRepository.findByExpiryDateBetween(any(), any())).thenReturn(List.of(key));
         when(userRepository.findNotificationRecipientsByIdIn(anyList())).thenReturn(List.of(user()));
         when(globalNotificationSettingService.isNotificationEnabled(eq(USER_ID), eq(false), eq(GlobalNotificationType.SSH_KEY_EXPIRED))).thenReturn(true);
@@ -118,8 +114,7 @@ class UserSshPublicKeyExpiryNotificationServiceTest {
     @Test
     void notifyUserAboutExpiredSshKey_forAKeyWithoutAnExpiryDate_rendersAPlaceholder() {
         // A key without an expiry date never expires, but the mail template reads the variable unconditionally, so it has to be there.
-        UserSshPublicKey keyWithoutExpiryDate = expiredKey();
-        keyWithoutExpiryDate.setExpiryDate(null);
+        ExpiredSshKeyDTO keyWithoutExpiryDate = new ExpiredSshKeyDTO(USER_ID, "laptop", "SHA512:hash", null);
         when(globalNotificationSettingService.isNotificationEnabled(eq(USER_ID), eq(false), eq(GlobalNotificationType.SSH_KEY_EXPIRED))).thenReturn(true);
 
         service.notifyUserAboutExpiredSshKey(user(), keyWithoutExpiryDate);

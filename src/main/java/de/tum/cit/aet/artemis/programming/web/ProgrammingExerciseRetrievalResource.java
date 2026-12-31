@@ -5,7 +5,6 @@ import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_LOCALCI;
 
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -20,12 +19,8 @@ import org.springframework.web.bind.annotation.RestController;
 
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
-import de.tum.cit.aet.artemis.assessment.domain.GradingCriterion;
-import de.tum.cit.aet.artemis.assessment.repository.GradingCriterionRepository;
-import de.tum.cit.aet.artemis.communication.repository.conversation.ChannelRepository;
 import de.tum.cit.aet.artemis.core.dto.SearchResultPageDTO;
 import de.tum.cit.aet.artemis.core.dto.pageablesearch.SearchTermPageableSearchDTO;
-import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.artemis.core.security.SecurityUtils;
 import de.tum.cit.aet.artemis.core.security.allowedScopes.AgentScope;
 import de.tum.cit.aet.artemis.core.security.allowedScopes.AllowedScopes;
@@ -40,10 +35,6 @@ import de.tum.cit.aet.artemis.core.service.feature.FeatureToggle;
 import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;
 import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
 import de.tum.cit.aet.artemis.course.repository.CourseRepository;
-import de.tum.cit.aet.artemis.exercise.dto.ExerciseSettingsDTO;
-import de.tum.cit.aet.artemis.exercise.repository.PlagiarismDetectionConfigRepository;
-import de.tum.cit.aet.artemis.exercise.repository.TeamAssignmentConfigRepository;
-import de.tum.cit.aet.artemis.exercise.service.ExerciseService;
 import de.tum.cit.aet.artemis.exercise.service.ParticipationService;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingLanguage;
@@ -52,16 +43,16 @@ import de.tum.cit.aet.artemis.programming.dto.CheckoutDirectoriesDTO;
 import de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseListItemDTO;
 import de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseRepositoriesDTO;
 import de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseResponseDTO;
+import de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseStudentParticipationDTO;
 import de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseTestCaseStateDTO;
 import de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseTheiaConfigDTO;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseBuildConfigRepository;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseRepository;
 import de.tum.cit.aet.artemis.programming.repository.SolutionProgrammingExerciseParticipationRepository;
-import de.tum.cit.aet.artemis.programming.repository.SubmissionPolicyRepository;
 import de.tum.cit.aet.artemis.programming.repository.TemplateProgrammingExerciseParticipationRepository;
+import de.tum.cit.aet.artemis.programming.service.ProgrammingExerciseDetailsService;
 import de.tum.cit.aet.artemis.programming.service.ProgrammingExerciseRepositoryLocationService;
 import de.tum.cit.aet.artemis.programming.service.ProgrammingExerciseService;
-import de.tum.cit.aet.artemis.programming.service.ProgrammingExerciseTaskService;
 import de.tum.cit.aet.artemis.programming.service.RepositoryCheckoutService;
 import de.tum.cit.aet.artemis.programming.service.RepositoryParticipationService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -80,9 +71,7 @@ public class ProgrammingExerciseRetrievalResource {
 
     private final ProgrammingExerciseService programmingExerciseService;
 
-    private final ExerciseService exerciseService;
-
-    private final ProgrammingExerciseTaskService programmingExerciseTaskService;
+    private final ProgrammingExerciseDetailsService programmingExerciseDetailsService;
 
     private final RepositoryCheckoutService repositoryCheckoutService;
 
@@ -94,17 +83,7 @@ public class ProgrammingExerciseRetrievalResource {
 
     private final ProgrammingExerciseBuildConfigRepository programmingExerciseBuildConfigRepository;
 
-    private final TeamAssignmentConfigRepository teamAssignmentConfigRepository;
-
-    private final SubmissionPolicyRepository submissionPolicyRepository;
-
-    private final PlagiarismDetectionConfigRepository plagiarismDetectionConfigRepository;
-
     private final ParticipationService participationService;
-
-    private final GradingCriterionRepository gradingCriterionRepository;
-
-    private final ChannelRepository channelRepository;
 
     private final TemplateProgrammingExerciseParticipationRepository templateProgrammingExerciseParticipationRepository;
 
@@ -116,27 +95,18 @@ public class ProgrammingExerciseRetrievalResource {
 
     public ProgrammingExerciseRetrievalResource(ProgrammingExerciseService programmingExerciseService, ProgrammingExerciseRepository programmingExerciseRepository,
             CourseRepository courseRepository, UserRepository userRepository, ProgrammingExerciseBuildConfigRepository programmingExerciseBuildConfigRepository,
-            ExerciseService exerciseService, ParticipationService participationService, ProgrammingExerciseTaskService programmingExerciseTaskService,
-            GradingCriterionRepository gradingCriterionRepository, ChannelRepository channelRepository,
-            TemplateProgrammingExerciseParticipationRepository templateProgrammingExerciseParticipationRepository,
+            ParticipationService participationService, TemplateProgrammingExerciseParticipationRepository templateProgrammingExerciseParticipationRepository,
             SolutionProgrammingExerciseParticipationRepository solutionProgrammingExerciseParticipationRepository, RepositoryCheckoutService repositoryCheckoutService,
-            RepositoryParticipationService repositoryParticipationService, TeamAssignmentConfigRepository teamAssignmentConfigRepository,
-            PlagiarismDetectionConfigRepository plagiarismDetectionConfigRepository, ProgrammingExerciseRepositoryLocationService programmingExerciseRepositoryLocationService,
-            SubmissionPolicyRepository submissionPolicyRepository) {
-        this.submissionPolicyRepository = submissionPolicyRepository;
+            RepositoryParticipationService repositoryParticipationService, ProgrammingExerciseRepositoryLocationService programmingExerciseRepositoryLocationService,
+            ProgrammingExerciseDetailsService programmingExerciseDetailsService) {
         this.programmingExerciseRepositoryLocationService = programmingExerciseRepositoryLocationService;
-        this.teamAssignmentConfigRepository = teamAssignmentConfigRepository;
-        this.plagiarismDetectionConfigRepository = plagiarismDetectionConfigRepository;
         this.programmingExerciseService = programmingExerciseService;
+        this.programmingExerciseDetailsService = programmingExerciseDetailsService;
         this.programmingExerciseRepository = programmingExerciseRepository;
         this.courseRepository = courseRepository;
         this.userRepository = userRepository;
         this.programmingExerciseBuildConfigRepository = programmingExerciseBuildConfigRepository;
-        this.exerciseService = exerciseService;
         this.participationService = participationService;
-        this.programmingExerciseTaskService = programmingExerciseTaskService;
-        this.gradingCriterionRepository = gradingCriterionRepository;
-        this.channelRepository = channelRepository;
         this.templateProgrammingExerciseParticipationRepository = templateProgrammingExerciseParticipationRepository;
         this.solutionProgrammingExerciseParticipationRepository = solutionProgrammingExerciseParticipationRepository;
         this.repositoryCheckoutService = repositoryCheckoutService;
@@ -195,7 +165,8 @@ public class ProgrammingExerciseRetrievalResource {
             solution and test repositories. Exercises of exams cannot be read with an agent token.""")
     public ResponseEntity<ProgrammingExerciseResponseDTO> getProgrammingExercise(@PathVariable long exerciseId,
             @RequestParam(defaultValue = "false") boolean withPlagiarismDetectionConfig) {
-        return loadProgrammingExerciseDetails(exerciseId, withPlagiarismDetectionConfig, false);
+        log.debug("REST request to get ProgrammingExercise : {}", exerciseId);
+        return ResponseEntity.ok(programmingExerciseDetailsService.loadForManagement(exerciseId, false, withPlagiarismDetectionConfig));
     }
 
     /**
@@ -209,31 +180,8 @@ public class ProgrammingExerciseRetrievalResource {
     @EnforceAtLeastEditorInExercise
     public ResponseEntity<ProgrammingExerciseResponseDTO> getProgrammingExerciseForExam(@PathVariable long exerciseId,
             @RequestParam(defaultValue = "false") boolean withPlagiarismDetectionConfig) {
-        return loadProgrammingExerciseDetails(exerciseId, withPlagiarismDetectionConfig, true);
-    }
-
-    private ResponseEntity<ProgrammingExerciseResponseDTO> loadProgrammingExerciseDetails(long exerciseId, boolean withPlagiarismDetectionConfig, boolean forExam) {
-        log.debug("REST request to get ProgrammingExercise : {}", exerciseId);
-        var programmingExercise = programmingExerciseRepository.findByIdWithTemplateAndSolutionParticipationCategoriesCompetenciesAndVariantGroupElseThrow(exerciseId);
-        if (forExam ? !programmingExercise.isExamExercise() : !programmingExercise.isCourseExercise()) {
-            throw new AccessForbiddenException("The exercise does not belong to the requested course or exam context");
-        }
-        // The response reports these settings, which an exercise does not carry by itself.
-        var settings = new ExerciseSettingsDTO(teamAssignmentConfigRepository.loadFor(programmingExercise),
-                withPlagiarismDetectionConfig ? plagiarismDetectionConfigRepository.loadFor(exerciseId) : null,
-                programmingExercise.isCourseExercise() ? channelRepository.findChannelNameByExerciseId(exerciseId) : null);
-        // Fetch grading criterion into exercise of participation
-        Set<GradingCriterion> gradingCriteria = gradingCriterionRepository.findByExerciseIdWithEagerGradingCriteria(programmingExercise.getId());
-        programmingExercise.setGradingCriteria(gradingCriteria);
-
-        boolean gradingInstructionFeedbackUsed = exerciseService.isGradingInstructionFeedbackUsed(gradingCriteria);
-
-        programmingExerciseTaskService.replaceTestIdsWithNames(programmingExercise);
-
-        var buildConfig = programmingExerciseBuildConfigRepository.getProgrammingExerciseBuildConfigElseThrow(exerciseId);
-        var submissionPolicy = submissionPolicyRepository.findByProgrammingExerciseId(exerciseId);
-        return ResponseEntity.ok()
-                .body(ProgrammingExerciseResponseDTO.ofForManagement(programmingExercise, buildConfig, submissionPolicy, settings, gradingInstructionFeedbackUsed));
+        log.debug("REST request to get exam ProgrammingExercise : {}", exerciseId);
+        return ResponseEntity.ok(programmingExerciseDetailsService.loadForManagement(exerciseId, true, withPlagiarismDetectionConfig));
     }
 
     /**
@@ -262,13 +210,8 @@ public class ProgrammingExerciseRetrievalResource {
     @EnforceAtLeastEditorInExercise
     public ResponseEntity<ProgrammingExerciseResponseDTO> getProgrammingExerciseWithSetupParticipations(@PathVariable long exerciseId) {
         log.debug("REST request to get ProgrammingExercise with setup participations : {}", exerciseId);
-        var programmingExercise = programmingExerciseService.findByIdWithTemplateAndSolutionParticipationAndAuxiliaryReposAndLatestResultFeedbackTestCasesElseThrow(exerciseId);
-        var assignmentParticipations = participationService.findProgrammingParticipationsWithLatestResult(exerciseId, userRepository.getUserIdElseThrow());
-
-        programmingExerciseTaskService.replaceTestIdsWithNames(programmingExercise);
-        return ResponseEntity.ok(
-                ProgrammingExerciseResponseDTO.ofWithFeedback(programmingExercise, programmingExerciseBuildConfigRepository.getProgrammingExerciseBuildConfigElseThrow(exerciseId),
-                        programmingExerciseService.loadFeedbackOfTemplateAndSolutionResults(programmingExercise), assignmentParticipations));
+        var participations = participationService.findProgrammingParticipationsWithLatestResult(exerciseId, userRepository.getUserIdElseThrow());
+        return ResponseEntity.ok(programmingExerciseDetailsService.loadWithLatestResults(exerciseId, participations));
     }
 
     /**
@@ -284,9 +227,7 @@ public class ProgrammingExerciseRetrievalResource {
     public ResponseEntity<ProgrammingExerciseResponseDTO> getProgrammingExerciseWithTemplateAndSolutionParticipation(@PathVariable long exerciseId,
             @RequestParam(defaultValue = "false") boolean withSubmissionResults, @RequestParam(defaultValue = "false") boolean withGradingCriteria) {
         log.debug("REST request to get programming exercise with template and solution participation : {}", exerciseId);
-        final var programmingExercise = programmingExerciseService.loadProgrammingExercise(exerciseId, withSubmissionResults, withGradingCriteria);
-        return ResponseEntity
-                .ok(ProgrammingExerciseResponseDTO.of(programmingExercise, programmingExerciseBuildConfigRepository.getProgrammingExerciseBuildConfigElseThrow(exerciseId)));
+        return ResponseEntity.ok(programmingExerciseDetailsService.loadWithSubmissions(exerciseId, withSubmissionResults, withGradingCriteria));
     }
 
     /**
@@ -300,9 +241,7 @@ public class ProgrammingExerciseRetrievalResource {
     public ResponseEntity<ProgrammingExerciseResponseDTO> getProgrammingExerciseWithAuxiliaryRepository(@PathVariable long exerciseId) {
 
         log.debug("REST request to get programming exercise with auxiliary repositories: {}", exerciseId);
-        final var programmingExercise = programmingExerciseService.loadProgrammingExerciseWithAuxiliaryRepositories(exerciseId);
-        return ResponseEntity
-                .ok(ProgrammingExerciseResponseDTO.of(programmingExercise, programmingExerciseBuildConfigRepository.getProgrammingExerciseBuildConfigElseThrow(exerciseId)));
+        return ResponseEntity.ok(programmingExerciseDetailsService.loadWithAuxiliaryRepositories(exerciseId));
     }
 
     /**
@@ -336,7 +275,7 @@ public class ProgrammingExerciseRetrievalResource {
     public ResponseEntity<SearchResultPageDTO<ProgrammingExerciseListItemDTO>> getAllExercisesOnPage(SearchTermPageableSearchDTO<String> search,
             @RequestParam(defaultValue = "true") boolean isCourseFilter, @RequestParam(defaultValue = "true") boolean isExamFilter) {
         final var user = userRepository.getUserWithAuthorities();
-        return ResponseEntity.ok(toListItemPage(programmingExerciseService.getAllOnPageWithSize(search, isCourseFilter, isExamFilter, user)));
+        return ResponseEntity.ok(programmingExerciseService.getAllOnPageWithSize(search, isCourseFilter, isExamFilter, user));
     }
 
     /**
@@ -356,15 +295,7 @@ public class ProgrammingExerciseRetrievalResource {
             @RequestParam(defaultValue = "true") boolean isCourseFilter, @RequestParam(defaultValue = "true") boolean isExamFilter,
             @RequestParam ProgrammingLanguage programmingLanguage) {
         User user = userRepository.getUserWithAuthorities();
-        return ResponseEntity.ok(toListItemPage(programmingExerciseService.getAllWithSCAOnPageWithSize(search, isCourseFilter, isExamFilter, programmingLanguage, user)));
-    }
-
-    /**
-     * Maps a page of programming exercises onto the slim list-item DTO the import table renders, keeping the page
-     * metadata untouched.
-     */
-    private static SearchResultPageDTO<ProgrammingExerciseListItemDTO> toListItemPage(SearchResultPageDTO<ProgrammingExercise> page) {
-        return new SearchResultPageDTO<>(page.getResultsOnPage().stream().map(ProgrammingExerciseListItemDTO::of).toList(), page.getNumberOfPages());
+        return ResponseEntity.ok(programmingExerciseService.getAllWithSCAOnPageWithSize(search, isCourseFilter, isExamFilter, programmingLanguage, user));
     }
 
     /**

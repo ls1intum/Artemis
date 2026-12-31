@@ -96,7 +96,7 @@ public class SshSettingsTestService {
 
         var storedUserKey = userSshPublicKeyRepository.findAllByUserId(user.getId()).getFirst();
         assertThat(storedUserKey).isNotNull();
-        assertThat(storedUserKey.getPublicKey()).isEqualTo(validKey.publicKey());
+        assertThat(storedUserKey.publicKey()).isEqualTo(validKey.publicKey());
     }
 
     // Test
@@ -208,10 +208,10 @@ public class SshSettingsTestService {
 
         var storedUserKey = userSshPublicKeyRepository.findAllByUserId(user.getId()).getFirst();
         assertThat(storedUserKey).isNotNull();
-        assertThat(storedUserKey.getPublicKey()).isEqualTo(validKey.publicKey());
+        assertThat(storedUserKey.publicKey()).isEqualTo(validKey.publicKey());
 
         // deleting the key should work correctly
-        request.delete(requestPrefix + "public-keys/" + storedUserKey.getId(), HttpStatus.OK);
+        request.delete(requestPrefix + "public-keys/" + storedUserKey.id(), HttpStatus.OK);
         assertThat(userSshPublicKeyRepository.findAllByUserId(user.getId())).isEmpty();
     }
 
