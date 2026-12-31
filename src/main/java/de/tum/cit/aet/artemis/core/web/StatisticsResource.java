@@ -30,6 +30,10 @@ import de.tum.cit.aet.artemis.course.repository.CourseRepository;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.dto.ExerciseManagementStatisticsDTO;
 import de.tum.cit.aet.artemis.exercise.repository.ExerciseRepository;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 
 /**
  * REST controller for managing statistics.
@@ -71,8 +75,16 @@ public class StatisticsResource {
     @GetMapping("management/statistics/data-for-content")
     @EnforceAtLeastStudent
     @ManualConfig
-    public ResponseEntity<List<Integer>> getChartData(@RequestParam SpanType span, @RequestParam Integer periodIndex, @RequestParam GraphType graphType,
-            @RequestParam StatisticsView view, @RequestParam Long entityId) {
+    @Operation(summary = "Get the numbers of a chart of a course or an exercise", description = "The user must be at least a tutor in the course.")
+    @ApiResponse(responseCode = "200", description = "One number for each part of the period, the oldest first.")
+    @ApiResponse(responseCode = "400", description = "A parameter is missing or invalid.", content = @Content)
+    @ApiResponse(responseCode = "403", description = "The user is not at least a tutor in the course.", content = @Content)
+    @ApiResponse(responseCode = "404", description = "The course or the exercise does not exist.", content = @Content)
+    public ResponseEntity<List<Integer>> getChartData(@Parameter(description = "The length of the period.") @RequestParam SpanType span,
+            @Parameter(description = "Which period to look at: 0 is the current one, -1 is the one before it.") @RequestParam Integer periodIndex,
+            @Parameter(description = "What to count.") @RequestParam GraphType graphType,
+            @Parameter(description = "Whether the id names a course or an exercise. ARTEMIS is not supported.") @RequestParam StatisticsView view,
+            @Parameter(description = "The id of the course or the exercise.") @RequestParam Long entityId) {
         var courseId = 0L;
         switch (view) {
             case COURSE -> courseId = entityId;
@@ -107,7 +119,12 @@ public class StatisticsResource {
     @FeatureUsage(UserFeature.EXERCISE_SCORES)
     @GetMapping("management/statistics/exercise-statistics")
     @EnforceAtLeastTutorInExercise
-    public ResponseEntity<ExerciseManagementStatisticsDTO> getExerciseStatistics(@RequestParam Long exerciseId) {
+    @Operation(summary = "Get the scores, participations and posts of an exercise")
+    @ApiResponse(responseCode = "200", description = "The statistics of the exercise.")
+    @ApiResponse(responseCode = "400", description = "The id is missing or invalid.", content = @Content)
+    @ApiResponse(responseCode = "403", description = "The user is not at least a tutor in the course of the exercise.", content = @Content)
+    @ApiResponse(responseCode = "404", description = "The exercise does not exist.", content = @Content)
+    public ResponseEntity<ExerciseManagementStatisticsDTO> getExerciseStatistics(@Parameter(description = "The id of the exercise.") @RequestParam Long exerciseId) {
         Exercise exercise = exerciseRepository.findByIdElseThrow(exerciseId);
         var exerciseManagementStatisticsDTO = statisticsService.getExerciseStatistics(exercise);
         return ResponseEntity.ok(exerciseManagementStatisticsDTO);

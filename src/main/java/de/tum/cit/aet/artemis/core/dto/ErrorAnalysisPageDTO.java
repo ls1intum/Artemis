@@ -2,7 +2,11 @@ package de.tum.cit.aet.artemis.core.dto;
 
 import java.util.List;
 
+import org.jspecify.annotations.Nullable;
+
 import com.fasterxml.jackson.annotation.JsonInclude;
+
+import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
  * One page of the groups of the error analysis, together with the totals over all pages.
@@ -14,5 +18,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
  * @param totalErrors how many errors there are in all groups on all pages
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
-public record ErrorAnalysisPageDTO(List<ErrorGroupDTO> groups, long totalGroups, long totalErrors) {
+public record ErrorAnalysisPageDTO(@Schema(description = "Absent if the page has no groups.") @Nullable List<ErrorGroupDTO> groups,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED, description = "How many groups all pages have.") long totalGroups,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED, description = "How many errors the groups of all pages have.") long totalErrors) {
 }

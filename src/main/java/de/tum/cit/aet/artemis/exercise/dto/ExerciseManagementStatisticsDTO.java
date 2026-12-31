@@ -5,9 +5,15 @@ import java.util.Objects;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 
+import io.swagger.v3.oas.annotations.media.Schema;
+
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
-public record ExerciseManagementStatisticsDTO(double averageScoreOfExercise, double maxPointsOfExercise, int[] scoreDistribution, int numberOfExerciseScores,
-        long numberOfParticipations, long numberOfStudentsOrTeamsInCourse, long numberOfPosts, long numberOfResolvedPosts) {
+public record ExerciseManagementStatisticsDTO(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) double averageScoreOfExercise,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) double maxPointsOfExercise,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED, description = "How many participants have a score in each step of ten percent, the lowest step first.") int[] scoreDistribution,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int numberOfExerciseScores, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) long numberOfParticipations,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) long numberOfStudentsOrTeamsInCourse, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) long numberOfPosts,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) long numberOfResolvedPosts) {
 
     @Override
     public boolean equals(Object other) {

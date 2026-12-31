@@ -2,10 +2,14 @@ package de.tum.cit.aet.artemis.admin.dto;
 
 import java.time.ZonedDateTime;
 
+import org.jspecify.annotations.Nullable;
+
 import com.fasterxml.jackson.annotation.JsonInclude;
 
 import de.tum.cit.aet.artemis.admin.domain.DataExportState;
+import io.swagger.v3.oas.annotations.media.Schema;
 
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
-public record DataExportDTO(Long id, DataExportState dataExportState, ZonedDateTime createdDate, ZonedDateTime nextRequestDate) {
+public record DataExportDTO(@Schema(description = "Only present if the export can be downloaded.") @Nullable Long id, @Nullable DataExportState dataExportState,
+        @Nullable ZonedDateTime createdDate, @Schema(description = "When the user can request the next export.") @Nullable ZonedDateTime nextRequestDate) {
 }
