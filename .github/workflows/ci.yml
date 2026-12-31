@@ -1211,6 +1211,7 @@ jobs:
       - liquibase
       - e2e
       - sonar
+      - buildagent-go
     runs-on: ubuntu-latest
     permissions: {}  # reads only the `needs` context; no checkout, no token scope
     timeout-minutes: 5
@@ -1317,9 +1318,8 @@ jobs:
           NEEDS: ${{ toJSON(needs) }}
           # Everything except these is required (i.e. in all-required-ci-passed's needs).
           # `e2e` is now required (blocks merge on a real, non-flaky regression; known-flaky-only
-          # runs are exonerated); buildagent-go, codeql, coverage-report, security, android and pr-title
-          # remain advisory.
-          ADVISORY: buildagent-go codeql coverage-report security android pr-title
+          # runs are exonerated); codeql, coverage-report, security, android and pr-title remain advisory.
+          ADVISORY: codeql coverage-report security android pr-title
         run: |
           set -Eeuo pipefail
           icon() {

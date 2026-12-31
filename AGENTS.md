@@ -79,6 +79,9 @@ These are Artemis-specific rules. The linked guidelines give reasons and excepti
   `LlmClientService`, without exceptions. A module adds only `llm-preset` keys and registers them as
   `LlmPresetAssignments`; no own URL, API key, model or option keys, no own provider client or HTTP call. A missing
   kind of call goes into `LlmClientService`. [AI pipelines](documentation/docs/developer/ai-pipelines.mdx#connect-a-feature-to-a-language-model)
+- The Docker build agent exists in Java (`buildagent` module) and in Go (`src/buildagent/go`). A PR that adds or
+  changes a feature of the agent, its settings or its messages does so in both, with tests for both. Only the
+  Kubernetes runner exists in Java alone. [Go build agent](src/buildagent/go/README.md)
 
 ### Client
 
