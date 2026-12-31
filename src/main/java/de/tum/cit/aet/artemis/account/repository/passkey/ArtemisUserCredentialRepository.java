@@ -1,7 +1,6 @@
 package de.tum.cit.aet.artemis.account.repository.passkey;
 
 import java.util.List;
-import java.util.Optional;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -19,15 +18,15 @@ import de.tum.cit.aet.artemis.account.domain.PasskeyType;
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.dto.PasskeyDTO;
 import de.tum.cit.aet.artemis.account.repository.PasskeyCredentialsRepository;
-import de.tum.cit.aet.artemis.account.repository.UserRepository;
 import de.tum.cit.aet.artemis.core.domain.converter.BytesConverter;
+import de.tum.cit.aet.artemis.account.repository.PasskeyCredentialsRepository.PasskeyCredentialRow;
 
 /**
  * Repository implementation for managing user credentials in the context of WebAuthn authentication.
  * <p>
  * This class implements the {@link UserCredentialRepository} interface and provides methods to save, delete,
- * and retrieve credential records associated with users. It integrates with the {@link ArtemisPublicKeyCredentialUserEntityRepository},
- * {@link PasskeyCredentialsRepository}, and {@link UserRepository} to manage credential data and user associations.
+ * and retrieve credential records associated with users. It integrates with the {@link ArtemisPublicKeyCredentialUserEntityRepository}
+ * and {@link PasskeyCredentialsRepository} to manage credential data and user associations.
  * </p>
  * <p>
  * Note: The {@code findByUserId} method, which will be called from Spring Security WebAuthn implementation is not fully implemented due to unclear user ID format.
@@ -36,7 +35,6 @@ import de.tum.cit.aet.artemis.core.domain.converter.BytesConverter;
  * @see UserCredentialRepository
  * @see ArtemisPublicKeyCredentialUserEntityRepository
  * @see PasskeyCredentialsRepository
- * @see UserRepository
  */
 @Conditional(PasskeyEnabled.class)
 @Lazy
@@ -49,13 +47,10 @@ public class ArtemisUserCredentialRepository implements UserCredentialRepository
 
     private final PasskeyCredentialsRepository passkeyCredentialsRepository;
 
-    private final UserRepository userRepository;
-
     public ArtemisUserCredentialRepository(ArtemisPublicKeyCredentialUserEntityRepository artemisPublicKeyCredentialUserEntityRepository,
-            PasskeyCredentialsRepository passkeyCredentialsRepository, UserRepository userRepository) {
+            PasskeyCredentialsRepository passkeyCredentialsRepository) {
         this.artemisPublicKeyCredentialUserEntityRepository = artemisPublicKeyCredentialUserEntityRepository;
         this.passkeyCredentialsRepository = passkeyCredentialsRepository;
-        this.userRepository = userRepository;
     }
 
     @Override
@@ -97,7 +92,7 @@ public class ArtemisUserCredentialRepository implements UserCredentialRepository
      */
     @Override
     public CredentialRecord findByCredentialId(Bytes credentialId) {
-        return passkeyCredentialsRepository.findByCredentialId(credentialId.toBase64UrlString()).map(PasskeyCredential::toCredentialRecord).orElseGet(() -> {
+        return passkeyCredentialsRepository.findCredentialByCredentialId(credentialId.toBase64UrlString()).map(PasskeyCredentialRow::toCredentialRecord).orElseGet(() -> {
             log.debug("No credential found for id={}", credentialId.toBase64UrlString());
             return null;
         });
@@ -120,10 +115,7 @@ public class ArtemisUserCredentialRepository implements UserCredentialRepository
     @Override
     public List<CredentialRecord> findByUserId(Bytes userId) {
         try {
-            Optional<User> user = userRepository.findById(BytesConverter.bytesToLong(userId));
-
-            return user.map(passkeyUser -> passkeyCredentialsRepository.findByUser(passkeyUser.getId()).stream().map(PasskeyCredential::toCredentialRecord).toList())
-                    .orElseGet(List::of);
+            return passkeyCredentialsRepository.findCredentialsByUserId(BytesConverter.bytesToLong(userId)).stream().map(PasskeyCredentialRow::toCredentialRecord).toList();
         }
         catch (IllegalArgumentException e) {
             // this will occur on authentication as the userId is set to a random id there
@@ -137,21 +129,11 @@ public class ArtemisUserCredentialRepository implements UserCredentialRepository
     /**
      * Finds all passkey credentials for the given user ID and returns them as DTOs.
      *
-     * <p>
-     * The method performs the following steps:
-     * <ul>
-     * <li>Looks up the {@link User} entity based on the given {@code userId} (converted from {@link Bytes} to {@code long}).</li>
-     * <li>If the user exists, fetches associated {@link PasskeyCredential} entities and maps them to {@link CredentialRecord}.</li>
-     * <li>Converts each {@link CredentialRecord} to a simplified {@link PasskeyDTO} containing only essential metadata.</li>
-     * </ul>
-     *
      * @param userId the user's ID as a {@link Bytes} object (WebAuthn-compatible identifier).
      * @return a list of {@link PasskeyDTO} representing passkey credentials for the user; an empty list if the user is not found.
      */
     public List<PasskeyDTO> findPasskeyDtosByUserId(Bytes userId) {
-        Optional<User> user = userRepository.findById(BytesConverter.bytesToLong(userId));
-
-        return user.map(passkeyUser -> passkeyCredentialsRepository.findByUser(passkeyUser.getId()).stream().map(PasskeyCredential::toDto).toList()).orElseGet(List::of);
+        return passkeyCredentialsRepository.findPasskeysByUserId(BytesConverter.bytesToLong(userId));
     }
 
     /**

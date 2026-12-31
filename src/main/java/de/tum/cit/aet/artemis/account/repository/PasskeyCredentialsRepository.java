@@ -13,20 +13,79 @@ import de.tum.cit.aet.artemis.account.config.PasskeyEnabled;
 import de.tum.cit.aet.artemis.account.domain.PasskeyCredential;
 import de.tum.cit.aet.artemis.account.dto.PasskeyAdminDTO;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
+import de.tum.cit.aet.artemis.account.dto.PasskeyDTO;
+import java.time.Instant;
+import java.util.Set;
+import org.jspecify.annotations.Nullable;
+import org.springframework.security.web.webauthn.api.AuthenticatorTransport;
+import org.springframework.security.web.webauthn.api.Bytes;
+import org.springframework.security.web.webauthn.api.CredentialRecord;
+import org.springframework.security.web.webauthn.api.ImmutableCredentialRecord;
+import org.springframework.security.web.webauthn.api.PublicKeyCose;
+import org.springframework.security.web.webauthn.api.PublicKeyCredentialType;
+import de.tum.cit.aet.artemis.account.domain.PasskeyType;
+import de.tum.cit.aet.artemis.core.domain.converter.BytesConverter;
 
 @Conditional(PasskeyEnabled.class)
 @Lazy
 @Repository
 public interface PasskeyCredentialsRepository extends ArtemisJpaRepository<PasskeyCredential, String> {
 
+    /** The columns of a passkey that the WebAuthn authentication reads. */
+    record PasskeyCredentialRow(long userId, @Nullable String label, PasskeyType credentialType, String credentialId, PublicKeyCose publicKeyCose, long signatureCount,
+            boolean uvInitialized, Set<AuthenticatorTransport> transports, boolean backupEligible, boolean backupState, @Nullable Bytes attestationObject,
+            @Nullable Instant lastUsed, Instant createdDate) {
+
+        /**
+         * @return the credential in the form in which Spring Security verifies it
+         */
+        public CredentialRecord toCredentialRecord() {
+            // @formatter:off
+            return ImmutableCredentialRecord.builder()
+                .userEntityUserId(BytesConverter.longToBytes(userId))
+                .label(label)
+                .credentialType(PublicKeyCredentialType.valueOf(credentialType.label()))
+                .credentialId(Bytes.fromBase64(credentialId))
+                .publicKey(publicKeyCose)
+                .signatureCount(signatureCount)
+                .uvInitialized(uvInitialized)
+                .transports(transports)
+                .backupEligible(backupEligible)
+                .backupState(backupState)
+                .attestationObject(attestationObject)
+                .lastUsed(lastUsed)
+                .created(createdDate)
+                .build();
+            // @formatter:on
+        }
+    }
+
     Optional<PasskeyCredential> findByCredentialId(String credentialId);
 
     @Query("""
-            SELECT credential
+            SELECT credential.user.id, credential.label, credential.credentialType, credential.credentialId, credential.publicKeyCose, credential.signatureCount,
+                credential.uvInitialized, credential.transports, credential.backupEligible, credential.backupState, credential.attestationObject, credential.lastUsed,
+                credential.createdDate
+            FROM PasskeyCredential credential
+            WHERE credential.credentialId = :credentialId
+            """)
+    Optional<PasskeyCredentialRow> findCredentialByCredentialId(@Param("credentialId") String credentialId);
+
+    @Query("""
+            SELECT credential.user.id, credential.label, credential.credentialType, credential.credentialId, credential.publicKeyCose, credential.signatureCount,
+                credential.uvInitialized, credential.transports, credential.backupEligible, credential.backupState, credential.attestationObject, credential.lastUsed,
+                credential.createdDate
             FROM PasskeyCredential credential
             WHERE credential.user.id = :userId
             """)
-    List<PasskeyCredential> findByUser(@Param("userId") long userId);
+    List<PasskeyCredentialRow> findCredentialsByUserId(@Param("userId") long userId);
+
+    @Query("""
+            SELECT credential.credentialId, credential.label, credential.createdDate, credential.lastUsed, credential.isSuperAdminApproved
+            FROM PasskeyCredential credential
+            WHERE credential.user.id = :userId
+            """)
+    List<PasskeyDTO> findPasskeysByUserId(@Param("userId") long userId);
 
     @Query("""
             SELECT COUNT(credential) > 0

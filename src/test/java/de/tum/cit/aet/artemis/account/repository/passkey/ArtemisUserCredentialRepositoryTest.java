@@ -18,8 +18,8 @@ import org.springframework.security.web.webauthn.api.CredentialRecord;
 import de.tum.cit.aet.artemis.account.domain.Authority;
 import de.tum.cit.aet.artemis.account.domain.PasskeyCredential;
 import de.tum.cit.aet.artemis.account.domain.User;
-import de.tum.cit.aet.artemis.account.repository.PasskeyCredentialsRepository;
 import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentTest;
+import de.tum.cit.aet.artemis.account.test_repository.PasskeyCredentialsTestRepository;
 
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class ArtemisUserCredentialRepositoryTest extends AbstractSpringIntegrationIndependentTest {
@@ -30,7 +30,7 @@ class ArtemisUserCredentialRepositoryTest extends AbstractSpringIntegrationIndep
     private ArtemisUserCredentialRepository artemisUserCredentialRepository;
 
     @Autowired
-    private PasskeyCredentialsRepository passkeyCredentialsRepository;
+    private PasskeyCredentialsTestRepository passkeyCredentialsRepository;
 
     private User superAdminUser;
 

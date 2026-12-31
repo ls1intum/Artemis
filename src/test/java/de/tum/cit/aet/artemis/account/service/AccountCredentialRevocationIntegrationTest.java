@@ -55,6 +55,7 @@ import de.tum.cit.aet.artemis.programming.repository.UserSshPublicKeyRepository;
 import de.tum.cit.aet.artemis.programming.test_repository.ProgrammingExerciseStudentParticipationTestRepository;
 import de.tum.cit.aet.artemis.programming.util.ProgrammingExerciseUtilService;
 import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentTest;
+import de.tum.cit.aet.artemis.account.test_repository.PasskeyCredentialsTestRepository;
 
 /**
  * Verifies against a real database that the account lifecycle transitions actually revoke the credentials that can be
@@ -103,7 +104,7 @@ class AccountCredentialRevocationIntegrationTest extends AbstractSpringIntegrati
     private UserSshPublicKeyRepository userSshPublicKeyRepository;
 
     @Autowired
-    private PasskeyCredentialsRepository passkeyCredentialsRepository;
+    private PasskeyCredentialsTestRepository passkeyCredentialsRepository;
 
     @Autowired
     private PasskeyCredentialCleanupRepository passkeyCredentialCleanupRepository;
