@@ -16,6 +16,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -104,9 +105,6 @@ import de.tum.cit.aet.artemis.text.test_repository.TextSubmissionTestRepository;
 @Profile(SPRING_PROFILE_TEST)
 public class ParticipationUtilService {
 
-    @Autowired
-    private ParticipationService participationServiceForEagerResults;
-
     /**
      * Finds a student's participation with its results, and fails the test if there is none.
      * <p>
@@ -119,7 +117,11 @@ public class ParticipationUtilService {
      * @throws EntityNotFoundException if the student has no participation in that exercise
      */
     public StudentParticipation findOneByExerciseAndStudentWithEagerResultsElseThrow(Exercise exercise, User student) {
-        return participationServiceForEagerResults.findOneByExerciseAndStudentAnyStateWithEagerResults(exercise, student)
+        Optional<StudentParticipation> participation = exercise.isTeamMode()
+                ? teamRepo.findOneByExerciseIdAndUserId(exercise.getId(), student.getId())
+                        .flatMap(team -> studentParticipationRepo.findWithEagerResultsByExerciseIdAndTeamId(exercise.getId(), team.getId()))
+                : studentParticipationRepo.findWithEagerResultsByExerciseIdAndStudentIdAndTestRun(exercise.getId(), student.getId(), false);
+        return participation
                 .orElseThrow(() -> new EntityNotFoundException("Could not find a participation to exercise " + exercise.getId() + " and user " + student.getLogin() + "!"));
     }
 

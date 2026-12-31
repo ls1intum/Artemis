@@ -8,6 +8,7 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 import org.hibernate.Hibernate;
+import org.jspecify.annotations.Nullable;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 
@@ -29,13 +30,14 @@ public record CourseWithTeamExercisesDTO(Long id, Set<TeamExerciseDTO> exercises
     /**
      * Projects a course with the exercises a team takes part in.
      *
-     * @param course           the course
-     * @param exercises        the already filtered exercises, each carrying the team and the team's participation
-     * @param submissionCounts the number of submissions by participation
+     * @param course         the course
+     * @param exercises      the already filtered exercises, each carrying the team
+     * @param participations the team's participation by exercise
      * @return the projected course
      */
-    public static CourseWithTeamExercisesDTO of(Course course, Set<Exercise> exercises, Map<Long, Integer> submissionCounts) {
-        return new CourseWithTeamExercisesDTO(course.getId(), exercises.stream().map(exercise -> TeamExerciseDTO.of(exercise, submissionCounts)).collect(Collectors.toSet()));
+    public static CourseWithTeamExercisesDTO of(Course course, Set<Exercise> exercises, Map<Long, TeamParticipationDTO> participations) {
+        return new CourseWithTeamExercisesDTO(course.getId(),
+                exercises.stream().map(exercise -> TeamExerciseDTO.of(exercise, participations.get(exercise.getId()))).collect(Collectors.toSet()));
     }
 
     /**
@@ -54,20 +56,15 @@ public record CourseWithTeamExercisesDTO(Long id, Set<TeamExerciseDTO> exercises
             List<TeamParticipationDTO> studentParticipations) implements Serializable {
 
         /**
-         * Projects an exercise with the team and participation the resource set on it.
+         * Projects an exercise with the team the resource set on it.
          *
-         * @param exercise         the exercise to project
-         * @param submissionCounts the number of submissions by participation
+         * @param exercise      the exercise to project
+         * @param participation the team's participation in the exercise, or null if there is none
          * @return the projected exercise
          */
-        public static TeamExerciseDTO of(Exercise exercise, Map<Long, Integer> submissionCounts) {
-            // Both collections are only mapped when the resource set them; an exercise the team has no participation in
-            // still carries the lazy collection of the entity, and reading it would load every participation of that exercise.
+        public static TeamExerciseDTO of(Exercise exercise, @Nullable TeamParticipationDTO participation) {
             List<TeamDTO> teams = Hibernate.isInitialized(exercise.getTeams()) ? exercise.getTeams().stream().map(TeamDTO::of).toList() : List.of();
-            List<TeamParticipationDTO> participations = Hibernate.isInitialized(exercise.getStudentParticipations())
-                    ? exercise.getStudentParticipations().stream().map(participation -> TeamParticipationDTO.of(participation, submissionCounts.get(participation.getId())))
-                            .toList()
-                    : List.of();
+            List<TeamParticipationDTO> participations = participation == null ? List.of() : List.of(participation);
             return new TeamExerciseDTO(exercise.getId(), exercise.getTitle(), exercise.getType(), exercise.getReleaseDate(), exercise.getDueDate(), teams, participations);
         }
     }

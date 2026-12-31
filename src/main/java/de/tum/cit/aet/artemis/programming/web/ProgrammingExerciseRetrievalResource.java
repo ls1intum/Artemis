@@ -3,7 +3,6 @@ package de.tum.cit.aet.artemis.programming.web;
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_LOCALCI;
 
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -41,12 +40,11 @@ import de.tum.cit.aet.artemis.core.service.feature.FeatureToggle;
 import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;
 import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
 import de.tum.cit.aet.artemis.course.repository.CourseRepository;
-import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
 import de.tum.cit.aet.artemis.exercise.dto.ExerciseSettingsDTO;
 import de.tum.cit.aet.artemis.exercise.repository.PlagiarismDetectionConfigRepository;
-import de.tum.cit.aet.artemis.exercise.repository.StudentParticipationRepository;
 import de.tum.cit.aet.artemis.exercise.repository.TeamAssignmentConfigRepository;
 import de.tum.cit.aet.artemis.exercise.service.ExerciseService;
+import de.tum.cit.aet.artemis.exercise.service.ParticipationService;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingLanguage;
 import de.tum.cit.aet.artemis.programming.dto.AuxiliaryRepositoryDTO;
@@ -102,7 +100,7 @@ public class ProgrammingExerciseRetrievalResource {
 
     private final PlagiarismDetectionConfigRepository plagiarismDetectionConfigRepository;
 
-    private final StudentParticipationRepository studentParticipationRepository;
+    private final ParticipationService participationService;
 
     private final GradingCriterionRepository gradingCriterionRepository;
 
@@ -118,7 +116,7 @@ public class ProgrammingExerciseRetrievalResource {
 
     public ProgrammingExerciseRetrievalResource(ProgrammingExerciseService programmingExerciseService, ProgrammingExerciseRepository programmingExerciseRepository,
             CourseRepository courseRepository, UserRepository userRepository, ProgrammingExerciseBuildConfigRepository programmingExerciseBuildConfigRepository,
-            ExerciseService exerciseService, StudentParticipationRepository studentParticipationRepository, ProgrammingExerciseTaskService programmingExerciseTaskService,
+            ExerciseService exerciseService, ParticipationService participationService, ProgrammingExerciseTaskService programmingExerciseTaskService,
             GradingCriterionRepository gradingCriterionRepository, ChannelRepository channelRepository,
             TemplateProgrammingExerciseParticipationRepository templateProgrammingExerciseParticipationRepository,
             SolutionProgrammingExerciseParticipationRepository solutionProgrammingExerciseParticipationRepository, RepositoryCheckoutService repositoryCheckoutService,
@@ -135,7 +133,7 @@ public class ProgrammingExerciseRetrievalResource {
         this.userRepository = userRepository;
         this.programmingExerciseBuildConfigRepository = programmingExerciseBuildConfigRepository;
         this.exerciseService = exerciseService;
-        this.studentParticipationRepository = studentParticipationRepository;
+        this.participationService = participationService;
         this.programmingExerciseTaskService = programmingExerciseTaskService;
         this.gradingCriterionRepository = gradingCriterionRepository;
         this.channelRepository = channelRepository;
@@ -264,17 +262,13 @@ public class ProgrammingExerciseRetrievalResource {
     @EnforceAtLeastEditorInExercise
     public ResponseEntity<ProgrammingExerciseResponseDTO> getProgrammingExerciseWithSetupParticipations(@PathVariable long exerciseId) {
         log.debug("REST request to get ProgrammingExercise with setup participations : {}", exerciseId);
-        User user = userRepository.getUserWithAuthorities();
         var programmingExercise = programmingExerciseService.findByIdWithTemplateAndSolutionParticipationAndAuxiliaryReposAndLatestResultFeedbackTestCasesElseThrow(exerciseId);
-        var assignmentParticipation = studentParticipationRepository.findByExerciseIdAndStudentIdAndTestRunWithLatestResult(exerciseId, user.getId(), false);
-        Set<StudentParticipation> participations = new HashSet<>();
-        assignmentParticipation.ifPresent(participations::add);
-        programmingExercise.setStudentParticipations(participations);
+        var assignmentParticipations = participationService.findProgrammingParticipationsWithLatestResult(exerciseId, userRepository.getUserIdElseThrow());
 
         programmingExerciseTaskService.replaceTestIdsWithNames(programmingExercise);
         return ResponseEntity.ok(
                 ProgrammingExerciseResponseDTO.ofWithFeedback(programmingExercise, programmingExerciseBuildConfigRepository.getProgrammingExerciseBuildConfigElseThrow(exerciseId),
-                        programmingExerciseService.loadFeedbackOfTemplateAndSolutionResults(programmingExercise)));
+                        programmingExerciseService.loadFeedbackOfTemplateAndSolutionResults(programmingExercise), assignmentParticipations));
     }
 
     /**

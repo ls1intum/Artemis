@@ -1,7 +1,6 @@
 package de.tum.cit.aet.artemis.exercise.dto;
 
 import java.time.ZonedDateTime;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -71,7 +70,7 @@ public record SubmissionResponseDTO(Long id, Boolean submitted, @Nullable Submis
      * @return the submission as the response reports it
      */
     public static SubmissionResponseDTO of(Submission submission) {
-        return of(submission, false, resultsOf(submission));
+        return of(submission, resultsOf(submission));
     }
 
     /**
@@ -82,27 +81,54 @@ public record SubmissionResponseDTO(Long id, Boolean submitted, @Nullable Submis
      * @return the submission as the response reports it
      */
     public static SubmissionResponseDTO of(Submission submission, Map<Long, List<FeedbackItemDTO>> feedbackByResultId) {
-        return of(submission, false,
+        return of(submission,
                 submission.getResults().stream().filter(Objects::nonNull).map(result -> SubmissionResultDTO.of(result, feedbackByResultId.get(result.getId()))).toList());
     }
 
     /**
-     * Maps a submission together with the sibling submissions of its participation.
+     * Maps a selected submission together with all submissions of its participation.
      * <p>
      * The example-submission import table resolves the result it shows over all submissions of the participation, not
      * over the listed submission alone, so that endpoint needs the siblings.
      *
-     * @param submission the submission to map
+     * @param row                 the submission with its participation and results
+     * @param siblings            all submissions of the participation, ordered by id: the client reads the date of the first one to decide whether the participation was in due
+     *                                time
+     * @param resultsBySubmission the results of the siblings by submission id
      * @return the submission as the response reports it
      */
-    public static SubmissionResponseDTO ofWithParticipationSubmissions(Submission submission) {
-        return of(submission, true, resultsOf(submission));
+    public static SubmissionResponseDTO ofWithParticipationSubmissions(SubmissionWithResultsRowDTO row, List<SubmissionDateRowDTO> siblings,
+            Map<Long, List<SubmissionResultRowDTO>> resultsBySubmission) {
+        String submissionExerciseType = row.submission().exerciseType().getValue();
+        List<ParticipationSubmissionDTO> submissions = siblings.stream().map(sibling -> new ParticipationSubmissionDTO(sibling.id(), sibling.submissionDate(),
+                submissionExerciseType, resultsBySubmission.get(sibling.id()).stream().map(SubmissionResultDTO::of).toList())).toList();
+        return of(row, row.participation().participantName(), submissions);
     }
 
-    private static SubmissionResponseDTO of(@NonNull Submission submission, boolean includeParticipationSubmissions, @Nullable List<SubmissionResultDTO> results) {
+    /**
+     * Maps a selected submission without its participant and without the sibling submissions of its participation.
+     *
+     * @param row the submission with its participation and results
+     * @return the submission as the response reports it
+     */
+    public static SubmissionResponseDTO ofWithoutParticipant(SubmissionWithResultsRowDTO row) {
+        return of(row, null, null);
+    }
+
+    private static SubmissionResponseDTO of(SubmissionWithResultsRowDTO row, @Nullable String participantName, @Nullable List<ParticipationSubmissionDTO> submissions) {
+        SubmissionRowDTO submission = row.submission();
+        ParticipationRowDTO participation = row.participation();
+        var participationDTO = new SubmissionParticipationDTO(participation.id(), participation.type(), participation.testRun(), participation.initializationState(),
+                participation.initializationDate(), participation.individualDueDate(), participantName, submissions);
+        return new SubmissionResponseDTO(submission.id(), submission.submitted(), submission.type(), submission.submissionDate(), submission.exerciseType().getValue(),
+                participationDTO, row.results().stream().map(SubmissionResultDTO::of).toList(), submission.buildFailed(), submission.commitHash(), submission.text(),
+                submission.language(), submission.model());
+    }
+
+    private static SubmissionResponseDTO of(@NonNull Submission submission, @Nullable List<SubmissionResultDTO> results) {
         SubmissionParticipationDTO participation = null;
         if (submission.getParticipation() != null && Hibernate.isInitialized(submission.getParticipation())) {
-            participation = SubmissionParticipationDTO.of(submission.getParticipation(), includeParticipationSubmissions);
+            participation = SubmissionParticipationDTO.of(submission.getParticipation());
         }
 
         Boolean buildFailed = null;
@@ -153,17 +179,10 @@ public record SubmissionResponseDTO(Long id, Boolean submitted, @Nullable Submis
     public record SubmissionParticipationDTO(Long id, String type, boolean testRun, @Nullable InitializationState initializationState, @Nullable ZonedDateTime initializationDate,
             @Nullable ZonedDateTime individualDueDate, @Nullable String participantName, @Nullable List<ParticipationSubmissionDTO> submissions) {
 
-        static SubmissionParticipationDTO of(Participation participation, boolean includeSubmissions) {
+        static SubmissionParticipationDTO of(Participation participation) {
             String participantName = participation instanceof StudentParticipation studentParticipation ? studentParticipation.getParticipantName() : null;
-            List<ParticipationSubmissionDTO> submissions = null;
-            if (includeSubmissions && Hibernate.isInitialized(participation.getSubmissions())) {
-                // a hash set would hand the siblings over in an order that can change between two requests, and the client
-                // reads the date of the first sibling to decide whether the participation was in due time
-                submissions = participation.getSubmissions().stream().filter(Objects::nonNull).sorted(Comparator.comparing(Submission::getId, Comparator.nullsLast(Long::compare)))
-                        .map(ParticipationSubmissionDTO::of).toList();
-            }
             return new SubmissionParticipationDTO(participation.getId(), participation.getType(), participation.isTestRun(), participation.getInitializationState(),
-                    participation.getInitializationDate(), participation.getIndividualDueDate(), participantName, submissions);
+                    participation.getInitializationDate(), participation.getIndividualDueDate(), participantName, null);
         }
     }
 
@@ -180,10 +199,6 @@ public record SubmissionResponseDTO(Long id, Boolean submitted, @Nullable Submis
      */
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
     public record ParticipationSubmissionDTO(Long id, @Nullable ZonedDateTime submissionDate, String submissionExerciseType, @Nullable List<SubmissionResultDTO> results) {
-
-        static ParticipationSubmissionDTO of(Submission submission) {
-            return new ParticipationSubmissionDTO(submission.getId(), submission.getSubmissionDate(), submission.getSubmissionExerciseType(), resultsOf(submission));
-        }
     }
 
     /**
@@ -211,6 +226,11 @@ public record SubmissionResponseDTO(Long id, Boolean submitted, @Nullable Submis
     public record SubmissionResultDTO(Long id, @Nullable ZonedDateTime completionDate, @Nullable Boolean successful, @Nullable Double score, @Nullable Boolean rated,
             @Nullable AssessmentType assessmentType, @Nullable Integer correctionRound, @Nullable Boolean hasComplaint, @Nullable Integer testCaseCount,
             @Nullable Integer passedTestCaseCount, @Nullable Integer codeIssueCount, @Nullable UserNameDTO assessor, @Nullable List<SubmissionFeedbackDTO> feedbacks) {
+
+        static SubmissionResultDTO of(SubmissionResultRowDTO result) {
+            return new SubmissionResultDTO(result.id(), result.completionDate(), result.successful(), result.score(), result.rated(), result.assessmentType(),
+                    result.correctionRound(), result.hasComplaint(), result.testCaseCount(), result.passedTestCaseCount(), result.codeIssueCount(), result.assessor(), null);
+        }
 
         static SubmissionResultDTO of(Result result) {
             return of(result, Hibernate.isInitialized(result.getFeedbacks()) ? FeedbackItemDTO.ofStored(result) : null);

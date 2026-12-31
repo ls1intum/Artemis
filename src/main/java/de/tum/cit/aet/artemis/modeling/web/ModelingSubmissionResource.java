@@ -232,7 +232,7 @@ public class ModelingSubmissionResource extends AbstractSubmissionResource {
 
     private List<ModelingSubmissionResponseDTO> getSubmissionList(Long exerciseId, boolean submittedOnly, boolean assessedByMe, int correctionRound, boolean includeParticipant) {
         return getSubmissionsForList(exerciseId, submittedOnly, assessedByMe, correctionRound).stream()
-                .map(submission -> ModelingSubmissionResponseDTO.of((ModelingSubmission) submission, includeParticipant)).toList();
+                .map(submission -> ModelingSubmissionResponseDTO.ofForList(submission, includeParticipant, assessedByMe)).toList();
     }
 
     /**

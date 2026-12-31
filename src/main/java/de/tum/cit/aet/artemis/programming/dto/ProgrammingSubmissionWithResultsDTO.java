@@ -15,6 +15,8 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.assessment.dto.FeedbackItemDTO;
 import de.tum.cit.aet.artemis.exercise.domain.SubmissionType;
+import de.tum.cit.aet.artemis.exercise.dto.SubmissionResultRowDTO;
+import de.tum.cit.aet.artemis.exercise.dto.SubmissionRowDTO;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingSubmission;
 
 /**
@@ -88,5 +90,17 @@ public record ProgrammingSubmissionWithResultsDTO(Long id, String submissionExer
         }
         return new ProgrammingSubmissionWithResultsDTO(submission.getId(), SUBMISSION_EXERCISE_TYPE, submission.getType(), submission.isSubmitted(), submission.getSubmissionDate(),
                 submission.getCommitHash(), submission.isBuildFailed(), results);
+    }
+
+    /**
+     * Maps a selected submission.
+     *
+     * @param submission the selected submission
+     * @param results    the results to nest in the submission
+     * @return the submission with its results
+     */
+    public static ProgrammingSubmissionWithResultsDTO of(SubmissionRowDTO submission, List<SubmissionResultRowDTO> results) {
+        return new ProgrammingSubmissionWithResultsDTO(submission.id(), SUBMISSION_EXERCISE_TYPE, submission.type(), submission.submitted(), submission.submissionDate(),
+                submission.commitHash(), submission.buildFailed(), results.stream().map(ResultResponseDTO::ofNested).toList());
     }
 }

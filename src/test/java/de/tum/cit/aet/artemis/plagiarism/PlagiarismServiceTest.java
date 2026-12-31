@@ -1,11 +1,13 @@
 package de.tum.cit.aet.artemis.plagiarism;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 
@@ -15,12 +17,12 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
 import de.tum.cit.aet.artemis.account.domain.User;
-import de.tum.cit.aet.artemis.account.test_repository.UserTestRepository;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.core.service.AuthorizationCheckService;
 import de.tum.cit.aet.artemis.exercise.domain.Submission;
 import de.tum.cit.aet.artemis.exercise.domain.Team;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
+import de.tum.cit.aet.artemis.exercise.dto.SubmissionParticipantStatusDTO;
 import de.tum.cit.aet.artemis.exercise.test_repository.SubmissionTestRepository;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismComparison;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismResult;
@@ -45,8 +47,6 @@ class PlagiarismServiceTest {
 
     private SubmissionTestRepository submissionRepository;
 
-    private UserTestRepository userRepository;
-
     private PlagiarismResultRepository resultRepository;
 
     private PlagiarismService service;
@@ -57,9 +57,8 @@ class PlagiarismServiceTest {
         plagiarismCaseService = mock(PlagiarismCaseService.class);
         authCheckService = mock(AuthorizationCheckService.class);
         submissionRepository = mock(SubmissionTestRepository.class);
-        userRepository = mock(UserTestRepository.class);
         resultRepository = mock(PlagiarismResultRepository.class);
-        service = new PlagiarismService(comparisonRepository, plagiarismCaseService, authCheckService, submissionRepository, userRepository, resultRepository);
+        service = new PlagiarismService(comparisonRepository, plagiarismCaseService, authCheckService, submissionRepository, resultRepository);
     }
 
     private static Submission submissionWithScore(Double score) {
@@ -137,15 +136,14 @@ class PlagiarismServiceTest {
 
     @Test
     void getNumberOfPotentialPlagiarismCasesForExercise_skipsSubmissionsOfDeletedAndUnknownUsers() {
-        var active = submissionOf(1L, "active", false);
-        var deleted = submissionOf(2L, "deleted", true);
-        var unknown = submissionOf(3L, "unknown", null);
+        when(submissionRepository.findParticipantStatus(anyCollection()))
+                .thenReturn(List.of(new SubmissionParticipantStatusDTO(1L, true), new SubmissionParticipantStatusDTO(2L, false), new SubmissionParticipantStatusDTO(3L, false)));
         var comparison = new PlagiarismComparison();
-        comparison.setSubmissionA(plagiarismSubmission(active));
-        comparison.setSubmissionB(plagiarismSubmission(deleted));
+        comparison.setSubmissionA(plagiarismSubmission(1L));
+        comparison.setSubmissionB(plagiarismSubmission(2L));
         var otherComparison = new PlagiarismComparison();
-        otherComparison.setSubmissionA(plagiarismSubmission(active));
-        otherComparison.setSubmissionB(plagiarismSubmission(unknown));
+        otherComparison.setSubmissionA(plagiarismSubmission(1L));
+        otherComparison.setSubmissionB(plagiarismSubmission(3L));
         var latestResult = new PlagiarismResult();
         latestResult.setId(9L);
         when(resultRepository.findFirstByExerciseIdOrderByLastModifiedDateDesc(EXERCISE_ID)).thenReturn(Optional.of(latestResult));
@@ -154,31 +152,9 @@ class PlagiarismServiceTest {
         assertThat(service.getNumberOfPotentialPlagiarismCasesForExercise(EXERCISE_ID)).as("one plagiarism submission of the active user per comparison").isEqualTo(2);
     }
 
-    /**
-     * Creates a submission of a user with the given login that the repositories return; {@code deleted == null} means the user does not exist (anymore).
-     */
-    private Submission submissionOf(long id, String login, Boolean deleted) {
-        var user = new User();
-        user.setLogin(login);
-        var participation = new StudentParticipation();
-        participation.setParticipant(user);
-        var submission = new TextSubmission();
-        submission.setId(id);
-        submission.setParticipation(participation);
-        when(submissionRepository.findById(id)).thenReturn(Optional.of(submission));
-        if (deleted == null) {
-            when(userRepository.findOneByLogin(login)).thenReturn(Optional.empty());
-        }
-        else {
-            user.setDeleted(deleted);
-            when(userRepository.findOneByLogin(login)).thenReturn(Optional.of(user));
-        }
-        return submission;
-    }
-
-    private static PlagiarismSubmission plagiarismSubmission(Submission submission) {
+    private static PlagiarismSubmission plagiarismSubmission(long submissionId) {
         var plagiarismSubmission = new PlagiarismSubmission();
-        plagiarismSubmission.setSubmissionId(submission.getId());
+        plagiarismSubmission.setSubmissionId(submissionId);
         return plagiarismSubmission;
     }
 }

@@ -9,8 +9,12 @@ import org.jspecify.annotations.Nullable;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 
+import de.tum.cit.aet.artemis.exercise.domain.Submission;
 import de.tum.cit.aet.artemis.exercise.domain.SubmissionType;
 import de.tum.cit.aet.artemis.exercise.domain.participation.Participation;
+import de.tum.cit.aet.artemis.exercise.dto.ParticipationRowDTO;
+import de.tum.cit.aet.artemis.exercise.dto.SubmissionRowDTO;
+import de.tum.cit.aet.artemis.exercise.dto.SubmissionWithResultsRowDTO;
 import de.tum.cit.aet.artemis.fileupload.domain.FileUploadSubmission;
 import io.swagger.v3.oas.annotations.media.Schema;
 
@@ -44,14 +48,21 @@ public record FileUploadSubmissionDTO(Long id, @Nullable Boolean submitted, @Nul
     }
 
     /**
-     * Factory method to map a {@link FileUploadSubmission} to a DTO for listing purposes.
+     * Maps a submission of a submission list. The list does not report the exercise.
      *
-     * @param submission         the file upload submission entity to map
+     * @param row                the submission with its participation and results
      * @param includeParticipant whether to include participant names and identifiers
-     * @return the mapped DTO, or null if the input was null
+     * @return the submission as the list reports it
      */
-    public static @Nullable FileUploadSubmissionDTO ofForList(@Nullable FileUploadSubmission submission, boolean includeParticipant) {
-        return of(submission, true, false, true, null, null, null, null, includeParticipant);
+    public static FileUploadSubmissionDTO ofForList(SubmissionWithResultsRowDTO row, boolean includeParticipant) {
+        SubmissionRowDTO submission = row.submission();
+        ParticipationRowDTO participation = row.participation();
+        var participationDTO = new FileUploadParticipationDTO(participation.id(), participation.initializationState(), participation.initializationDate(),
+                participation.individualDueDate(), participation.presentationScore(), participation.type(), participation.testRun(),
+                includeParticipant ? participation.participantName() : null, includeParticipant ? participation.participantIdentifier() : null, null, null);
+        return new FileUploadSubmissionDTO(submission.id(), submission.submitted(), submission.type(), submission.submissionDate(),
+                Submission.durationInMinutes(participation.initializationDate(), submission.submissionDate()), submission.exerciseType().getValue(), submission.filePath(),
+                participationDTO, row.results().stream().map(FileUploadResultDTO::of).toList());
     }
 
     /**

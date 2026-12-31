@@ -2,21 +2,16 @@ package de.tum.cit.aet.artemis.exercise.dto;
 
 import java.time.ZonedDateTime;
 import java.util.List;
-import java.util.Objects;
 
-import org.hibernate.Hibernate;
 import org.jspecify.annotations.Nullable;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 
 import de.tum.cit.aet.artemis.core.domain.Language;
+import de.tum.cit.aet.artemis.core.util.JsonObjectMapper;
 import de.tum.cit.aet.artemis.exercise.domain.Submission;
 import de.tum.cit.aet.artemis.exercise.domain.SubmissionType;
-import de.tum.cit.aet.artemis.fileupload.domain.FileUploadSubmission;
 import de.tum.cit.aet.artemis.modeling.domain.ModelingSubmission;
-import de.tum.cit.aet.artemis.programming.domain.ProgrammingSubmission;
-import de.tum.cit.aet.artemis.quiz.domain.QuizSubmission;
-import de.tum.cit.aet.artemis.text.domain.TextSubmission;
 
 /**
  * A submission with its results, as the exercise details nest it under a participation and the participation
@@ -53,54 +48,31 @@ public record DetailedSubmissionDTO(Long id, String submissionExerciseType, @Nul
         @Nullable Boolean buildFailed, @Nullable Double scoreInPoints, @Nullable Long quizBatch) {
 
     /**
-     * Maps an already filtered submission.
+     * Maps a selected submission.
      *
-     * @param submission    the submission to map
-     * @param participation the participation to nest, or {@code null} where the submission sits under its participation
-     * @return the submission as the payloads carry it
+     * @param row                the selected submission
+     * @param initializationDate when the participation started
+     * @param participation      the participation to repeat in the submission, or null to leave it out
+     * @param results            the results to report
+     * @return the submission as the participation details report it
      */
-    public static DetailedSubmissionDTO of(Submission submission, @Nullable DetailedParticipationDTO participation) {
-        List<DetailedResultDTO> results = Hibernate.isInitialized(submission.getResults())
-                ? submission.getResults().stream().filter(Objects::nonNull).map(DetailedResultDTO::of).toList()
-                : null;
-        return of(submission, participation, results);
+    public static DetailedSubmissionDTO of(SubmissionDetailRowDTO row, @Nullable ZonedDateTime initializationDate, @Nullable DetailedParticipationDTO participation,
+            List<DetailedResultDTO> results) {
+        SubmissionRowDTO submission = row.submission();
+        return new DetailedSubmissionDTO(submission.id(), submission.exerciseType().getValue(), submission.submitted(), submission.type(), submission.submissionDate(),
+                Submission.durationInMinutes(initializationDate, submission.submissionDate()), isEmpty(submission), results, participation, submission.text(),
+                submission.language(), submission.model(), submission.explanationText(), submission.filePath(), submission.commitHash(), submission.buildFailed(),
+                row.scoreInPoints(), row.quizBatch());
     }
 
-    static DetailedSubmissionDTO of(Submission submission, @Nullable DetailedParticipationDTO participation, @Nullable List<DetailedResultDTO> results) {
-        String text = null;
-        Language language = null;
-        String model = null;
-        String explanationText = null;
-        String filePath = null;
-        String commitHash = null;
-        Boolean buildFailed = null;
-        Double scoreInPoints = null;
-        Long quizBatch = null;
-        switch (submission) {
-            case TextSubmission textSubmission -> {
-                text = textSubmission.getText();
-                language = textSubmission.getLanguage();
-            }
-            case ModelingSubmission modelingSubmission -> {
-                model = modelingSubmission.getModel();
-                explanationText = modelingSubmission.getExplanationText();
-            }
-            case FileUploadSubmission fileUploadSubmission -> filePath = fileUploadSubmission.getFilePath();
-            case ProgrammingSubmission programmingSubmission -> {
-                commitHash = programmingSubmission.getCommitHash();
-                buildFailed = programmingSubmission.isBuildFailed();
-            }
-            case QuizSubmission quizSubmission -> {
-                scoreInPoints = quizSubmission.getScoreInPoints();
-                quizBatch = quizSubmission.getQuizBatch();
-            }
-            // a new type of submission needs a case above
-            default -> throw new IllegalArgumentException("Unsupported submission type: " + submission.getClass().getName());
-        }
-        // the response of a quiz submission has no value for "empty"
-        Boolean empty = submission instanceof QuizSubmission ? null : submission.isEmpty();
-        return new DetailedSubmissionDTO(submission.getId(), submission.getSubmissionExerciseType(), submission.isSubmitted(), submission.getType(), submission.getSubmissionDate(),
-                submission.getDurationInMinutes(), empty, results, participation, text, language, model, explanationText, filePath, commitHash, buildFailed, scoreInPoints,
-                quizBatch);
+    private static @Nullable Boolean isEmpty(SubmissionRowDTO submission) {
+        return switch (submission.exerciseType()) {
+            case TEXT -> submission.text() == null || submission.text().isEmpty();
+            case MODELING -> ModelingSubmission.isEmpty(submission.model(), submission.explanationText(), JsonObjectMapper.get());
+            case FILE_UPLOAD -> submission.filePath() == null;
+            case PROGRAMMING -> false;
+            // the response of a quiz submission has no value for "empty"
+            case QUIZ -> null;
+        };
     }
 }

@@ -2,6 +2,8 @@ package de.tum.cit.aet.artemis.core.dto;
 
 import java.io.Serializable;
 
+import org.jspecify.annotations.Nullable;
+
 import com.fasterxml.jackson.annotation.JsonInclude;
 
 import de.tum.cit.aet.artemis.account.domain.User;
@@ -24,5 +26,18 @@ public record UserNameDTO(Long id, String login, String name) implements Seriali
             return null;
         }
         return new UserNameDTO(user.getId(), user.getLogin(), user.getName());
+    }
+
+    /**
+     * Builds the DTO from selected columns.
+     *
+     * @param id        the user id, null when the query found no user
+     * @param login     the login
+     * @param firstName the first name
+     * @param lastName  the last name
+     * @return the DTO, or null if there is no user
+     */
+    public static UserNameDTO of(@Nullable Long id, @Nullable String login, @Nullable String firstName, @Nullable String lastName) {
+        return id == null ? null : new UserNameDTO(id, login, User.displayName(firstName, lastName, login));
     }
 }

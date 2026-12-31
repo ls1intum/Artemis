@@ -193,21 +193,22 @@ public record ProgrammingExerciseResponseDTO(Long id, String type, String title,
     public static ProgrammingExerciseResponseDTO ofForManagement(ProgrammingExercise exercise, @Nullable ProgrammingExerciseBuildConfig buildConfig,
             @Nullable SubmissionPolicy submissionPolicy, ExerciseSettingsDTO settings, boolean gradingInstructionFeedbackUsed) {
         return of(exercise, UpdateProgrammingExerciseBuildConfigDTO.of(buildConfig), SubmissionPolicyDTO.of(submissionPolicy), settings, gradingInstructionFeedbackUsed, false,
-                null);
+                null, null);
     }
 
     /**
      * Creates a {@link ProgrammingExerciseResponseDTO} whose template and solution results carry all their feedback. The other factories only map their stored feedback, if it
      * is loaded, and not the automatic feedback of the tests and the static code analysis.
      *
-     * @param exercise           the exercise to convert
-     * @param buildConfig        its build configuration
-     * @param feedbackByResultId the feedback items of the results of the template and solution participation by result id
+     * @param exercise              the exercise to convert
+     * @param buildConfig           its build configuration
+     * @param feedbackByResultId    the feedback items of the results of the template and solution participation by result id
+     * @param studentParticipations the student participations to report
      * @return the corresponding DTO
      */
     public static ProgrammingExerciseResponseDTO ofWithFeedback(ProgrammingExercise exercise, ProgrammingExerciseBuildConfig buildConfig,
-            Map<Long, List<FeedbackItemDTO>> feedbackByResultId) {
-        return of(exercise, UpdateProgrammingExerciseBuildConfigDTO.of(buildConfig), null, ExerciseSettingsDTO.NONE, false, false, feedbackByResultId);
+            Map<Long, List<FeedbackItemDTO>> feedbackByResultId, List<ProgrammingExerciseStudentParticipationDTO> studentParticipations) {
+        return of(exercise, UpdateProgrammingExerciseBuildConfigDTO.of(buildConfig), null, ExerciseSettingsDTO.NONE, false, false, feedbackByResultId, studentParticipations);
     }
 
     /**
@@ -235,7 +236,7 @@ public record ProgrammingExerciseResponseDTO(Long id, String type, String title,
      */
     public static ProgrammingExerciseResponseDTO forExport(ProgrammingExercise exercise, @Nullable ProgrammingExerciseBuildConfig buildConfig,
             @Nullable SubmissionPolicy submissionPolicy, ExerciseSettingsDTO settings) {
-        return of(exercise, UpdateProgrammingExerciseBuildConfigDTO.of(buildConfig), SubmissionPolicyDTO.of(submissionPolicy), settings.withoutIds(), false, true, null);
+        return of(exercise, UpdateProgrammingExerciseBuildConfigDTO.of(buildConfig), SubmissionPolicyDTO.of(submissionPolicy), settings.withoutIds(), false, true, null, null);
     }
 
     /**
@@ -247,12 +248,12 @@ public record ProgrammingExerciseResponseDTO(Long id, String type, String title,
      * @return the corresponding DTO, or {@code null} if the input was {@code null}
      */
     public static ProgrammingExerciseResponseDTO ofForStudent(ProgrammingExercise exercise, @Nullable BuildTimeWindow buildTimeWindow) {
-        return of(exercise, UpdateProgrammingExerciseBuildConfigDTO.ofBuildTimeWindow(buildTimeWindow), null, ExerciseSettingsDTO.NONE, false, false, null);
+        return of(exercise, UpdateProgrammingExerciseBuildConfigDTO.ofBuildTimeWindow(buildTimeWindow), null, ExerciseSettingsDTO.NONE, false, false, null, null);
     }
 
     private static ProgrammingExerciseResponseDTO of(ProgrammingExercise exercise, @Nullable UpdateProgrammingExerciseBuildConfigDTO buildConfigDto,
             @Nullable SubmissionPolicyDTO submissionPolicyDto, ExerciseSettingsDTO settings, boolean gradingInstructionFeedbackUsed, boolean forExport,
-            @Nullable Map<Long, List<FeedbackItemDTO>> feedbackByResultId) {
+            @Nullable Map<Long, List<FeedbackItemDTO>> feedbackByResultId, @Nullable List<ProgrammingExerciseStudentParticipationDTO> selectedStudentParticipations) {
         if (exercise == null) {
             return null;
         }
@@ -283,8 +284,8 @@ public record ProgrammingExerciseResponseDTO(Long id, String type, String title,
             auxiliaryRepositories = exercise.getAuxiliaryRepositories().stream().map(AuxiliaryRepositoryDTO::of).toList();
         }
 
-        List<ProgrammingExerciseStudentParticipationDTO> studentParticipations = null;
-        if (exercise.getStudentParticipations() != null && Hibernate.isInitialized(exercise.getStudentParticipations())) {
+        List<ProgrammingExerciseStudentParticipationDTO> studentParticipations = selectedStudentParticipations;
+        if (studentParticipations == null && exercise.getStudentParticipations() != null && Hibernate.isInitialized(exercise.getStudentParticipations())) {
             // The nested exercise is left null on purpose: it is this very exercise (cycle break).
             studentParticipations = exercise.getStudentParticipations().stream().filter(ProgrammingExerciseStudentParticipation.class::isInstance)
                     .map(ProgrammingExerciseStudentParticipation.class::cast).map(ProgrammingExerciseStudentParticipationDTO::of).toList();

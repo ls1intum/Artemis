@@ -1,15 +1,15 @@
 package de.tum.cit.aet.artemis.exam.dto;
 
 import java.time.ZonedDateTime;
+import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
-import java.util.Objects;
+import java.util.stream.Collectors;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 
 import de.tum.cit.aet.artemis.exercise.domain.ExerciseType;
 import de.tum.cit.aet.artemis.exercise.domain.Submission;
-import de.tum.cit.aet.artemis.exercise.domain.participation.Participation;
+import de.tum.cit.aet.artemis.exercise.dto.LockedSubmissionRowDTO;
 
 /**
  * Minimal projection of a submission whose assessment is currently locked by a tutor, used by the exam assessment-locks
@@ -18,8 +18,7 @@ import de.tum.cit.aet.artemis.exercise.domain.participation.Participation;
  * icon and the "open assessment" routing, including the exam exercise group), and the latest result's score/completion date/correction round (the client derives
  * {@code latestResult} from {@code results} via {@code reconnectSubmissions}, so the results are carried as a list).
  * <p>
- * The wire shape deliberately mirrors the subset of the entity {@link Submission} that the table reads, because the same
- * table also renders the untouched course locked-submissions endpoint (which still returns entities).
+ * The wire shape deliberately mirrors the subset of the entity {@link Submission} that the table reads.
  *
  * @param id                     the id of the submission
  * @param submissionDate         when the submission was submitted
@@ -78,25 +77,23 @@ public record LockedExamSubmissionDTO(Long id, ZonedDateTime submissionDate, Str
     }
 
     /**
-     * Converts a locked {@link Submission} into its slim exam-locks projection.
+     * Groups the unfinished assessments by the submission they lock.
      *
-     * @param submission                       the submission whose assessment is locked (with participation, exercise and results loaded)
-     * @param submissionCountByParticipationId batched submission counts per participation id (one query for all rows)
-     * @return the projected DTO
+     * @param rows the unfinished assessments, ordered by submission
+     * @return one entry per locked submission, in the same order
      */
-    public static LockedExamSubmissionDTO of(Submission submission, Map<Long, Integer> submissionCountByParticipationId) {
-        // The locked-submissions query joins participation and exercise, so both are always present; projecting them
-        // without guards lets a future query change fail loudly instead of emitting a DTO the client cannot render.
-        Participation participation = submission.getParticipation();
-        var exercise = participation.getExercise();
-        var exerciseDTO = new LockedSubmissionExerciseDTO(exercise.getId(), exercise.getExerciseType(), exercise.getTitle(),
-                new LockedSubmissionExerciseGroupDTO(exercise.getExerciseGroup().getId()));
-        var participationDTO = new LockedSubmissionParticipationDTO(participation.getId(), exerciseDTO, submissionCountByParticipationId.getOrDefault(participation.getId(), 0));
+    public static List<LockedExamSubmissionDTO> of(List<LockedSubmissionRowDTO> rows) {
+        return rows.stream().collect(Collectors.groupingBy(LockedSubmissionRowDTO::submissionId, LinkedHashMap::new, Collectors.toList())).values().stream()
+                .map(LockedExamSubmissionDTO::ofSubmission).toList();
+    }
 
-        // results can contain null padding slots (correction rounds), so they are filtered defensively
-        List<LockedSubmissionResultDTO> resultDTOs = submission.getResults().stream().filter(Objects::nonNull)
-                .map(result -> new LockedSubmissionResultDTO(result.getId(), result.getScore(), result.getCompletionDate(), result.getCorrectionRound())).toList();
-
-        return new LockedExamSubmissionDTO(submission.getId(), submission.getSubmissionDate(), submission.getSubmissionExerciseType(), participationDTO, resultDTOs);
+    private static LockedExamSubmissionDTO ofSubmission(List<LockedSubmissionRowDTO> assessments) {
+        LockedSubmissionRowDTO submission = assessments.getFirst();
+        var exercise = new LockedSubmissionExerciseDTO(submission.exerciseId(), submission.exerciseType(), submission.exerciseTitle(),
+                new LockedSubmissionExerciseGroupDTO(submission.exerciseGroupId()));
+        var participation = new LockedSubmissionParticipationDTO(submission.participationId(), exercise, Math.toIntExact(submission.submissionCount()));
+        List<LockedSubmissionResultDTO> results = assessments.stream()
+                .map(assessment -> new LockedSubmissionResultDTO(assessment.resultId(), assessment.score(), assessment.completionDate(), assessment.correctionRound())).toList();
+        return new LockedExamSubmissionDTO(submission.submissionId(), submission.submissionDate(), submission.exerciseType().getValue(), participation, results);
     }
 }

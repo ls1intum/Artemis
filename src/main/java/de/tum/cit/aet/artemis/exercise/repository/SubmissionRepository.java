@@ -1,6 +1,8 @@
 package de.tum.cit.aet.artemis.exercise.repository;
 
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
+import static de.tum.cit.aet.artemis.exercise.repository.StudentParticipationRepository.JOIN_PARTICIPATION_ROW;
+import static de.tum.cit.aet.artemis.exercise.repository.StudentParticipationRepository.PARTICIPATION_ROW;
 import static org.springframework.data.jpa.repository.EntityGraph.EntityGraphType.LOAD;
 
 import java.util.Collection;
@@ -17,7 +19,6 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
-import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.assessment.dto.dashboard.ExerciseSubmissionCountsDTO;
 import de.tum.cit.aet.artemis.core.dto.DueDateStat;
 import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
@@ -26,8 +27,16 @@ import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.domain.Submission;
 import de.tum.cit.aet.artemis.exercise.domain.SubmissionType;
 import de.tum.cit.aet.artemis.exercise.domain.participation.Participation;
+import de.tum.cit.aet.artemis.exercise.dto.LockedSubmissionRowDTO;
 import de.tum.cit.aet.artemis.exercise.dto.SubmissionAssessmentContextDTO;
+import de.tum.cit.aet.artemis.exercise.dto.SubmissionDateRowDTO;
+import de.tum.cit.aet.artemis.exercise.dto.SubmissionDetailRowDTO;
 import de.tum.cit.aet.artemis.exercise.dto.SubmissionOwnerDTO;
+import de.tum.cit.aet.artemis.exercise.dto.SubmissionParticipantStatusDTO;
+import de.tum.cit.aet.artemis.exercise.dto.SubmissionResultRowDTO;
+import de.tum.cit.aet.artemis.exercise.dto.SubmissionResultWithAssessorRowDTO;
+import de.tum.cit.aet.artemis.exercise.dto.SubmissionWithParticipationDTO;
+import de.tum.cit.aet.artemis.exercise.dto.SubmissionWithParticipationRowDTO;
 import de.tum.cit.aet.artemis.fileupload.domain.FileUploadExercise;
 import de.tum.cit.aet.artemis.fileupload.domain.FileUploadSubmission;
 import de.tum.cit.aet.artemis.modeling.domain.ModelingExercise;
@@ -46,6 +55,26 @@ import de.tum.cit.aet.artemis.text.domain.TextSubmission;
 @Lazy
 @Repository
 public interface SubmissionRepository extends ArtemisJpaRepository<Submission, Long> {
+
+    /** Constructs the columns of a submission {@code s} whose exercise is joined as {@code e}. */
+    String SUBMISSION_ROW = """
+            new de.tum.cit.aet.artemis.exercise.dto.SubmissionRowDTO(s.id, s.submitted, s.type, s.submissionDate, TYPE(e),
+                s.text, s.language, s.model, s.explanationText, s.filePath, s.commitHash, s.buildFailed)
+            """;
+
+    /** Selects the columns of a result {@code r} and its assessor. */
+    String RESULT_ROW = """
+            new de.tum.cit.aet.artemis.exercise.dto.SubmissionResultRowDTO(
+                r.submission.id, r.id, r.completionDate, r.successful, r.score, r.rated, r.assessmentType, r.correctionRound,
+                r.hasComplaint, r.testCaseCount, r.passedTestCaseCount, r.codeIssueCount, r.exerciseId,
+                assessor.id, assessor.login, assessor.firstName, assessor.lastName, assessor.imageUrl)
+            """;
+
+    /** Selects the results {@code r} with their assessors. */
+    String SELECT_RESULT_ROW = "SELECT " + RESULT_ROW + """
+            FROM Result r
+                LEFT JOIN r.assessor assessor
+            """;
 
     /**
      * Reads who a submission belongs to, without loading the submission entity.
@@ -125,15 +154,6 @@ public interface SubmissionRepository extends ArtemisJpaRepository<Submission, L
     Long countByParticipationId(long participationId);
 
     /**
-     * Get all submissions of a participation and eagerly load results
-     *
-     * @param participationId the id of the participation
-     * @return a list of the participation's submissions
-     */
-    @EntityGraph(type = LOAD, attributePaths = { "results", "results.assessor" })
-    List<Submission> findAllWithResultsAndAssessorByParticipationId(Long participationId);
-
-    /**
      * Get all submissions of a participation and eagerly load results ordered by submission date in ascending order
      *
      * @param participationId the id of the participation
@@ -141,21 +161,6 @@ public interface SubmissionRepository extends ArtemisJpaRepository<Submission, L
      */
     @EntityGraph(type = LOAD, attributePaths = { "results" })
     List<Submission> findAllWithResultsByParticipationIdOrderBySubmissionDateAsc(Long participationId);
-
-    /**
-     * Get all submissions with their results by the submission ids
-     *
-     * @param submissionIds the ids of the submissions which should be retrieved
-     * @return a list of submissions with their results eagerly loaded
-     */
-    @Query("""
-            SELECT DISTINCT s
-            FROM Submission s
-                LEFT JOIN FETCH s.results r
-                LEFT JOIN FETCH r.assessor
-            WHERE s.id IN :submissionIds
-            """)
-    List<Submission> findBySubmissionIdsWithEagerResults(@Param("submissionIds") List<Long> submissionIds);
 
     /**
      * Get the number of currently locked submissions for a specific user in the given course. These are all submissions for which the user started, but has not yet finished the
@@ -244,46 +249,48 @@ public interface SubmissionRepository extends ArtemisJpaRepository<Submission, L
      *
      * @param userId   the id of the user
      * @param courseId the id of the course
-     * @return currently locked submissions for a specific user in the given course
+     * @return the unfinished assessments of the user in the given course together with the submissions they lock, ordered by submission
      */
     @Query("""
-            SELECT DISTINCT submission
-            FROM Submission submission
-                LEFT JOIN FETCH submission.results r
+            SELECT submission.id, submission.submissionDate, participation.id,
+                (SELECT COUNT(other.id) FROM Submission other WHERE other.participation.id = participation.id),
+                exercise.id, TYPE(exercise), exercise.title, exercise.exerciseGroup.id, r.id, r.score, r.completionDate, r.correctionRound
+            FROM Result r
+                JOIN r.submission submission
+                JOIN StudentParticipation participation ON participation.id = submission.participation.id
+                JOIN participation.exercise exercise
             WHERE r.assessor.id = :userId
                 AND r.completionDate IS NULL
-                AND submission.participation.exercise.course.id = :courseId
-                AND TYPE(submission.participation) IN (StudentParticipation, ProgrammingExerciseStudentParticipation)
+                AND exercise.course.id = :courseId
+            ORDER BY submission.id, r.id
             """)
-    List<Submission> getLockedSubmissionsAndResultsByUserIdAndCourseId(@Param("userId") Long userId, @Param("courseId") Long courseId);
+    List<LockedSubmissionRowDTO> findLockedSubmissionsByUserIdAndCourseId(@Param("userId") long userId, @Param("courseId") long courseId);
 
     /**
      * Get all currently locked submissions across the given exercises (used for an exam).
      * These are all submissions for which users started, but did not yet finish the assessment.
      * <p>
-     * Filters the denormalized {@code result.exerciseId} instead of walking submission → participation → exercise →
-     * exercise group → exam, mirroring {@link #countLockedSubmissionsByExerciseIds}. The assessments of examples
-     * have the same exercise id, so they are left out explicitly.
+     * Filters the denormalized {@code result.exerciseId} instead of walking exercise → exercise group → exam, mirroring {@link #countLockedSubmissionsByExerciseIds}.
+     * The assessments of examples have the same exercise id. They do not belong to a student participation, so the join leaves them out.
      *
      * @param exerciseIds the ids of the exam's exercises
-     * @return currently locked submissions across the given exercises, each carrying only its locked results
+     * @return the unfinished assessments of the given exercises together with the submissions they lock, ordered by submission
      */
     @Query("""
-            SELECT DISTINCT s
-            FROM Submission s
-                LEFT JOIN FETCH s.results r
+            SELECT submission.id, submission.submissionDate, participation.id,
+                (SELECT COUNT(other.id) FROM Submission other WHERE other.participation.id = participation.id),
+                exercise.id, TYPE(exercise), exercise.title, exercise.exerciseGroup.id, r.id, r.score, r.completionDate, r.correctionRound
+            FROM Result r
+                JOIN r.submission submission
+                JOIN StudentParticipation participation ON participation.id = submission.participation.id
+                JOIN participation.exercise exercise
             WHERE r.assessor.id IS NOT NULL
                 AND r.assessmentType <> de.tum.cit.aet.artemis.assessment.domain.AssessmentType.AUTOMATIC
                 AND r.completionDate IS NULL
                 AND r.exerciseId IN :exerciseIds
-                AND r.submission.id NOT IN (
-                    SELECT example.id
-                    FROM Submission example
-                    WHERE TYPE(example.participation) = ExampleParticipation
-                        AND example.participation.exercise.id IN :exerciseIds
-                )
+            ORDER BY submission.id, r.id
             """)
-    List<Submission> getLockedSubmissionsAndResultsByExerciseIds(@Param("exerciseIds") Collection<Long> exerciseIds);
+    List<LockedSubmissionRowDTO> findLockedSubmissionsByExerciseIds(@Param("exerciseIds") Collection<Long> exerciseIds);
 
     /**
      * Checks if a submission for the given participation exists.
@@ -395,26 +402,134 @@ public interface SubmissionRepository extends ArtemisJpaRepository<Submission, L
     List<ExerciseSubmissionCountsDTO> countSubmittedParticipationsByExercise(Set<Long> exerciseIds);
 
     /**
-     * Returns submissions for an exercise. Returns only a submission that has a result with a matching assessor. Since the results list may also contain
-     * automatic results but those results do not have an assessor, hibernate simply sets null values for them. Make sure to use a different query if you need
-     * your submission to have all its results set.
+     * Selects the submissions of all participations in an exercise, only with the columns that decide which one is the latest.
      *
-     * @param exerciseId the exercise id we are interested in
-     * @param assessor   the assessor we are interested in
-     * @param <T>        the type of the submission
-     * @return the submissions belonging to the exercise id, which have been assessed by the given assessor
+     * @param exerciseId      the exercise id
+     * @param includeTestRuns whether to include the submissions of test runs
+     * @return one row per submission, ordered by participation
      */
     @Query("""
-            SELECT DISTINCT submission
-            FROM Submission submission
-                LEFT JOIN FETCH submission.results r
-                LEFT JOIN FETCH r.assessor a
-            WHERE submission.participation.exercise.id = :exerciseId
-                AND TYPE(submission.participation) IN (StudentParticipation, ProgrammingExerciseStudentParticipation)
-                AND :assessor = a
-                AND submission.participation.testRun = FALSE
+            SELECT p.id, s.id, s.submissionDate, s.submitted
+            FROM StudentParticipation p
+                JOIN p.submissions s
+            WHERE p.exercise.id = :exerciseId
+                AND (:includeTestRuns = TRUE OR p.testRun = FALSE)
+            ORDER BY p.id, s.id
             """)
-    <T extends Submission> List<T> findAllByParticipationExerciseIdAndResultAssessorIgnoreTestRuns(@Param("exerciseId") Long exerciseId, @Param("assessor") User assessor);
+    List<SubmissionDateRowDTO> findSubmissionDatesByExerciseId(@Param("exerciseId") long exerciseId, @Param("includeTestRuns") boolean includeTestRuns);
+
+    /**
+     * Selects submissions with their content, their participation and its student or team.
+     *
+     * @param submissionIds the ids of submissions of student participations
+     * @return the submissions, ordered by id
+     */
+    @Query("""
+            SELECT new de.tum.cit.aet.artemis.exercise.dto.SubmissionWithParticipationRowDTO(
+            """ + SUBMISSION_ROW + ", " + PARTICIPATION_ROW + """
+            )
+            FROM Submission s
+                JOIN StudentParticipation p ON p.id = s.participation.id
+                JOIN p.exercise e
+            """ + JOIN_PARTICIPATION_ROW + """
+            WHERE s.id IN :submissionIds
+            ORDER BY s.id
+            """)
+    List<SubmissionWithParticipationRowDTO> findRowsWithParticipationByIds(@Param("submissionIds") Collection<Long> submissionIds);
+
+    /**
+     * Selects the submissions of the given participations, only with the columns that decide which one is the latest.
+     *
+     * @param participationIds the participation ids
+     * @return one row per submission, ordered by participation
+     */
+    @Query("""
+            SELECT s.participation.id, s.id, s.submissionDate, s.submitted
+            FROM Submission s
+            WHERE s.participation.id IN :participationIds
+            ORDER BY s.participation.id, s.id
+            """)
+    List<SubmissionDateRowDTO> findSubmissionDatesByParticipationIds(@Param("participationIds") Collection<Long> participationIds);
+
+    /**
+     * Selects all submissions of the given student participations with their content.
+     *
+     * @param participationIds the ids of student participations
+     * @return the submissions, ordered by id
+     */
+    @Query("SELECT new de.tum.cit.aet.artemis.exercise.dto.SubmissionDetailRowDTO(p.id, " + SUBMISSION_ROW + """
+            , s.scoreInPoints, s.quizBatch)
+            FROM Submission s
+                JOIN StudentParticipation p ON p.id = s.participation.id
+                JOIN p.exercise e
+            WHERE p.id IN :participationIds
+            ORDER BY s.id
+            """)
+    List<SubmissionDetailRowDTO> findDetailRowsByParticipationIds(@Param("participationIds") Collection<Long> participationIds);
+
+    /**
+     * Selects all results of the given submissions.
+     *
+     * @param submissionIds the submission ids
+     * @return the results, ordered by id
+     */
+    @Query(SELECT_RESULT_ROW + """
+            WHERE r.submission.id IN :submissionIds
+            ORDER BY r.id
+            """)
+    List<SubmissionResultRowDTO> findResultRowsBySubmissionIds(@Param("submissionIds") Collection<Long> submissionIds);
+
+    /**
+     * Selects all results of the given submissions with everything the submission details report about the assessors.
+     *
+     * @param submissionIds the submission ids
+     * @return the results, ordered by id
+     */
+    @Query("SELECT new de.tum.cit.aet.artemis.exercise.dto.SubmissionResultWithAssessorRowDTO(" + RESULT_ROW + """
+            , new de.tum.cit.aet.artemis.exercise.dto.ParticipantUserDTO(assessor.id, assessor.createdDate, assessor.login, assessor.firstName, assessor.lastName, assessor.email,
+                    assessor.imageUrl, assessor.activated, assessor.langKey, assessor.internal, assessor.isTestUser, assessor.deleted))
+            FROM Result r
+                LEFT JOIN r.assessor assessor
+            WHERE r.submission.id IN :submissionIds
+            ORDER BY r.id
+            """)
+    List<SubmissionResultWithAssessorRowDTO> findResultRowsWithAssessorBySubmissionIds(@Param("submissionIds") Collection<Long> submissionIds);
+
+    /**
+     * Selects the results a tutor has assessed in an exercise, without the assessments of test runs.
+     *
+     * @param exerciseId the exercise id
+     * @param assessorId the id of the assessor
+     * @return the results of the assessor, ordered by id
+     */
+    @Query(SELECT_RESULT_ROW + """
+                JOIN StudentParticipation p ON p.id = r.submission.participation.id
+            WHERE p.exercise.id = :exerciseId
+                AND p.testRun = FALSE
+                AND assessor.id = :assessorId
+            ORDER BY r.id
+            """)
+    List<SubmissionResultRowDTO> findResultRowsByExerciseIdAndAssessorId(@Param("exerciseId") long exerciseId, @Param("assessorId") long assessorId);
+
+    /**
+     * Selects the results of the latest submissions in an exam exercise that either belong to the given assessor or have no assessor, such as the results of builds.
+     * Participations without any submitted submission and test runs are left out.
+     *
+     * @param exerciseId the exercise id
+     * @param assessorId the id of the assessor
+     * @return the results, ordered by id
+     */
+    @Query(SELECT_RESULT_ROW + """
+                JOIN r.submission s
+                JOIN StudentParticipation p ON p.id = s.participation.id
+            WHERE p.exercise.id = :exerciseId
+                AND p.testRun = FALSE
+                AND s.id = (SELECT MAX(latest.id) FROM Submission latest WHERE latest.participation.id = p.id)
+                AND EXISTS (SELECT 1 FROM Submission submitted WHERE submitted.participation.id = p.id AND submitted.submitted = TRUE)
+                AND (assessor.id = :assessorId OR assessor.id IS NULL)
+            ORDER BY r.id
+            """)
+    List<SubmissionResultRowDTO> findExamResultRowsByExerciseIdAndAssessorId(@Param("exerciseId") long exerciseId, @Param("assessorId") long assessorId);
 
     @Query("""
             SELECT DISTINCT submission
@@ -611,4 +726,36 @@ public interface SubmissionRepository extends ArtemisJpaRepository<Submission, L
     @EntityGraph(attributePaths = { "results" })
     List<Submission> findExamSubmissionsByIdIn(Set<Long> ids);
 
+    /**
+     * Checks for each submission whether the user it belongs to still exists. The participant is looked up by login, so the submissions of teams have no user.
+     *
+     * @param submissionIds the submission ids
+     * @return one row per existing submission
+     */
+    @Query("""
+            SELECT s.id, (u.id IS NOT NULL AND u.deleted = FALSE)
+            FROM Submission s
+                LEFT JOIN StudentParticipation p ON p.id = s.participation.id
+                LEFT JOIN p.student student
+                LEFT JOIN p.team team
+                LEFT JOIN User u ON u.login = COALESCE(student.login, team.shortName)
+            WHERE s.id IN :submissionIds
+            """)
+    List<SubmissionParticipantStatusDTO> findParticipantStatus(@Param("submissionIds") Collection<Long> submissionIds);
+
+    /**
+     * Selects a submission with the ids of its participation and exercise.
+     *
+     * @param submissionId the submission id
+     * @return the submission, or empty if it does not exist or does not belong to an exercise
+     */
+    @Query("""
+            SELECT new de.tum.cit.aet.artemis.exercise.dto.SubmissionWithParticipationDTO(s.id,
+                new de.tum.cit.aet.artemis.exercise.dto.ParticipationWithExerciseDTO(p.id, new de.tum.cit.aet.artemis.exercise.dto.ExerciseDTO(e.id, TYPE(e))))
+            FROM Submission s
+                JOIN s.participation p
+                JOIN p.exercise e
+            WHERE s.id = :submissionId
+            """)
+    Optional<SubmissionWithParticipationDTO> findWithParticipationById(@Param("submissionId") long submissionId);
 }

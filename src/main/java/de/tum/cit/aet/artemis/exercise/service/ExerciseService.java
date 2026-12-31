@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import org.apache.commons.lang3.Strings;
@@ -326,11 +327,12 @@ public class ExerciseService {
             throw new IllegalArgumentException("All exercises must be from the same course!");
         }
         Course course = courses.stream().findFirst().get();
-        var participationsOfUserInExercises = studentParticipationRepository.getAllParticipationsOfUserInExercises(user, exercises, false);
+        Map<Long, Exercise> exercisesById = exercises.stream().collect(Collectors.toMap(Exercise::getId, Function.identity()));
+        var participations = DashboardExerciseMapper.groupByExercise(studentParticipationRepository.findDashboardRows(user.getId(), exercisesById), exercisesById);
         boolean isStudent = !authCheckService.isAtLeastTeachingAssistantInCourse(course, user);
         for (Exercise exercise : exercises) {
             // add participation with submission and result to each exercise
-            filterExerciseForCourseDashboard(exercise, participationsOfUserInExercises, isStudent);
+            filterExerciseForCourseDashboard(exercise, participations.get(exercise.getId()), isStudent);
             // remove sensitive information from the exercise for students
             if (isStudent) {
                 exercise.filterSensitiveInformation();

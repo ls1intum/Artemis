@@ -8,7 +8,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 import java.util.stream.Stream;
 
 import jakarta.validation.constraints.Max;
@@ -75,7 +74,6 @@ import de.tum.cit.aet.artemis.exercise.domain.participation.Participation;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
 import de.tum.cit.aet.artemis.exercise.repository.ExerciseRepository;
 import de.tum.cit.aet.artemis.exercise.repository.ParticipationRepository;
-import de.tum.cit.aet.artemis.exercise.repository.StudentParticipationRepository;
 import de.tum.cit.aet.artemis.exercise.service.ParticipationAuthorizationCheckService;
 import de.tum.cit.aet.artemis.exercise.service.ParticipationService;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
@@ -123,15 +121,12 @@ public class ResultResource {
 
     private final ParticipationRepository participationRepository;
 
-    private final StudentParticipationRepository studentParticipationRepository;
-
     private final ProgrammingExerciseRepository programmingExerciseRepository;
 
     public ResultResource(ResultRepository resultRepository, ParticipationService participationService, ResultService resultService,
             ExternalSubmissionEligibilityService externalSubmissionEligibilityService, ExerciseRepository exerciseRepository, AuthorizationCheckService authCheckService,
             ParticipationAuthorizationCheckService participationAuthCheckService, UserRepository userRepository, ParticipationRepository participationRepository,
-            StudentParticipationRepository studentParticipationRepository, ProgrammingExerciseRepository programmingExerciseRepository,
-            ProgrammingFeedbackSynthesizerService programmingFeedbackSynthesizerService) {
+            ProgrammingExerciseRepository programmingExerciseRepository, ProgrammingFeedbackSynthesizerService programmingFeedbackSynthesizerService) {
         this.resultRepository = resultRepository;
         this.participationService = participationService;
         this.resultService = resultService;
@@ -141,7 +136,6 @@ public class ResultResource {
         this.participationAuthCheckService = participationAuthCheckService;
         this.userRepository = userRepository;
         this.participationRepository = participationRepository;
-        this.studentParticipationRepository = studentParticipationRepository;
         this.programmingExerciseRepository = programmingExerciseRepository;
         this.programmingFeedbackSynthesizerService = programmingFeedbackSynthesizerService;
     }
@@ -161,10 +155,8 @@ public class ResultResource {
             @RequestParam(defaultValue = "true") boolean withSubmissions) {
         final Exercise exercise = exerciseRepository.findByIdElseThrow(exerciseId);
 
-        final Set<StudentParticipation> participations = studentParticipationRepository.findByExerciseIdAndTestRunWithEagerSubmissionsResultsAndParticipant(exerciseId, false);
-
         final Course course = exercise.getCourseViaExerciseGroupOrCourseMember();
-        final List<Result> results = resultService.resultsForExercise(participations, withSubmissions);
+        final List<Result> results = resultService.resultsForExercise(exercise, withSubmissions);
         final Map<Long, List<FeedbackItemDTO>> feedbackByResultId = programmingFeedbackSynthesizerService.loadFeedbackItems(results);
         final List<ResultWithPointsPerGradingCriterionDTO> resultsWithPoints = results.stream()
                 .map(result -> resultService.calculatePointsPerGradingCriterion(result, feedbackByResultId.get(result.getId()), course)).toList();

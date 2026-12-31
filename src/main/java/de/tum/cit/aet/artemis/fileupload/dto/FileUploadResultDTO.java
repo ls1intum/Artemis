@@ -13,7 +13,9 @@ import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.assessment.domain.AssessmentNote;
 import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
+import de.tum.cit.aet.artemis.core.util.ServedFileUrl;
 import de.tum.cit.aet.artemis.exercise.domain.Submission;
+import de.tum.cit.aet.artemis.exercise.dto.SubmissionResultRowDTO;
 import de.tum.cit.aet.artemis.fileupload.domain.FileUploadSubmission;
 import io.swagger.v3.oas.annotations.media.Schema;
 
@@ -89,5 +91,20 @@ public record FileUploadResultDTO(@Schema(requiredMode = Schema.RequiredMode.REQ
 
         return new FileUploadResultDTO(result.getId(), result.getCompletionDate(), result.isSuccessful(), result.getScore(), result.isRated(), result.getAssessmentType(),
                 result.getCorrectionRound(), result.hasComplaint(), assessmentNoteDTO, assessorDTO, feedbackDTOs, submissionDTO);
+    }
+
+    /**
+     * Maps a selected result without its feedback.
+     *
+     * @param result the selected result
+     * @return the result nested in its submission
+     */
+    static FileUploadResultDTO of(SubmissionResultRowDTO result) {
+        var assessor = result.assessorId() == null ? null
+                : new FileUploadUserDTO(result.assessorId(), result.assessorLogin(),
+                        User.displayName(result.assessorFirstName(), result.assessorLastName(), result.assessorLogin()), result.assessorFirstName(), result.assessorLastName(),
+                        ServedFileUrl.profilePicture(result.assessorId(), result.assessorImageUrl()));
+        return new FileUploadResultDTO(result.id(), result.completionDate(), result.successful(), result.score(), result.rated(), result.assessmentType(), result.correctionRound(),
+                result.hasComplaint(), null, assessor, null, null);
     }
 }

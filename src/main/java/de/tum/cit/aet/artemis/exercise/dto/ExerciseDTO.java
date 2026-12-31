@@ -23,4 +23,9 @@ public record ExerciseDTO(long id, ExerciseType type) {
     public static ExerciseDTO of(Exercise exercise) {
         return new ExerciseDTO(exercise.getId(), exercise.getExerciseType());
     }
+
+    /** Used by the queries, which select the entity class of the exercise. */
+    public ExerciseDTO(long id, Class<? extends Exercise> exerciseClass) {
+        this(id, ExerciseType.getExerciseTypeFromClass(exerciseClass));
+    }
 }

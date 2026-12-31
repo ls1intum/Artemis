@@ -12,7 +12,11 @@ import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.core.dto.UserNameDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ParticipationDTO;
+import de.tum.cit.aet.artemis.exercise.dto.ParticipationRowDTO;
 import de.tum.cit.aet.artemis.exercise.dto.SubmissionDTO;
+import de.tum.cit.aet.artemis.exercise.dto.SubmissionResultRowDTO;
+import de.tum.cit.aet.artemis.exercise.dto.SubmissionRowDTO;
+import de.tum.cit.aet.artemis.exercise.dto.SubmissionWithResultsRowDTO;
 import de.tum.cit.aet.artemis.exercise.service.ParticipationMapper;
 import de.tum.cit.aet.artemis.exercise.service.SubmissionMapper;
 
@@ -60,5 +64,28 @@ public record ResultDTO(Long id, ZonedDateTime completionDate, Boolean successfu
         // exercise_id = 0 and dies on the foreign-key constraint.
         return new ResultDTO(result.getId(), result.getCompletionDate(), result.isSuccessful(), result.getScore(), result.isRated(), submissionDTO, participationDTO, feedbackDTOs,
                 result.getAssessmentType(), result.getCorrectionRound(), result.hasComplaint(), assessorDTO, assessmentNoteDTO, result.getExerciseId());
+    }
+
+    /**
+     * Maps the results of a listed submission. Each result repeats its submission and participation without their content.
+     *
+     * @param row                     the submission with its results
+     * @param latestWithoutSubmission whether the latest result leaves out the submission and the participation
+     * @return the results in the order of the submission
+     */
+    public static List<ResultDTO> of(SubmissionWithResultsRowDTO row, boolean latestWithoutSubmission) {
+        SubmissionRowDTO submission = row.submission();
+        ParticipationRowDTO participation = row.participation();
+        var participationDTO = new ParticipationDTO(participation.id(), participation.testRun(), participation.type(), participation.initializationState(), null, null);
+        var submissionDTO = new SubmissionDTO(submission.id(), submission.submitted(), submission.type(), submission.submissionDate(), submission.commitHash(),
+                submission.buildFailed(), participationDTO, submission.exerciseType().getValue(), false, null, null);
+        SubmissionResultRowDTO latestResult = row.results().isEmpty() ? null : row.results().getLast();
+        return row.results().stream().map(result -> latestWithoutSubmission && result.equals(latestResult) ? of(result, null, null) : of(result, submissionDTO, participationDTO))
+                .toList();
+    }
+
+    private static ResultDTO of(SubmissionResultRowDTO result, SubmissionDTO submission, ParticipationDTO participation) {
+        return new ResultDTO(result.id(), result.completionDate(), result.successful(), result.score(), result.rated(), submission, participation, null, result.assessmentType(),
+                result.correctionRound(), result.hasComplaint(), result.assessor(), null, result.exerciseId());
     }
 }

@@ -11,6 +11,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Lazy;
+import org.springframework.data.domain.Pageable;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -306,7 +307,7 @@ public class TextSubmissionResource extends AbstractSubmissionResource {
 
     private List<TextSubmissionResponseDTO> getSubmissionList(Long exerciseId, boolean submittedOnly, boolean assessedByMe, int correctionRound, boolean includeParticipant) {
         return getSubmissionsForList(exerciseId, submittedOnly, assessedByMe, correctionRound).stream()
-                .map(submission -> TextSubmissionResponseDTO.of((TextSubmission) submission, includeParticipant)).toList();
+                .map(submission -> TextSubmissionResponseDTO.ofForList(submission, includeParticipant, assessedByMe)).toList();
     }
 
     /**
@@ -415,9 +416,9 @@ public class TextSubmissionResource extends AbstractSubmissionResource {
      * @return true if the student has a graded participation in the exercise and its due date has passed
      */
     private boolean isOwnSubmissionPeriodOver(Exercise exercise, User student) {
-        var ownParticipations = studentParticipationRepository.findByExerciseIdAndStudentId(exercise.getId(), student.getId()).stream()
-                .filter(ownParticipation -> !ownParticipation.isTestRun()).toList();
-        return !ownParticipations.isEmpty() && ownParticipations.stream().allMatch(ownParticipation -> exerciseDateService.isAfterDueDate(ownParticipation, exercise));
+        var ownParticipations = studentParticipationRepository.findLatestSubmitTargetsByExerciseIdAndStudentId(exercise.getId(), student.getId(), Pageable.unpaged()).stream()
+                .filter(ownParticipation -> !ownParticipation.testRun()).toList();
+        return !ownParticipations.isEmpty() && ownParticipations.stream().allMatch(ownParticipation -> exerciseDateService.isAfterDueDate(exercise, ownParticipation, student));
     }
 
     /**
