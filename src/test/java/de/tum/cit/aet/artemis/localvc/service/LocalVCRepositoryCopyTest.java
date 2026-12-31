@@ -72,6 +72,68 @@ class LocalVCRepositoryCopyTest {
     }
 
     @Test
+    void repositoryExistsForAttempt_loginWithPracticePrefix_usesTheSameNumberedSlugAsTheCopy() throws Exception {
+        seedRepository("abc-exercise", "template");
+        seedRepository("abc-practice-student", "previous attempt");
+
+        assertThat(localVCService.repositoryExistsForAttempt(PROJECT_KEY, "practice-student", 0)).isTrue();
+        assertThat(localVCService.repositoryExistsForAttempt(PROJECT_KEY, "practice-student", 1)).isFalse();
+
+        LocalVCRepositoryUri copy = localVCService.copyRepositoryWithoutHistory(PROJECT_KEY, "abc-exercise", DEFAULT_BRANCH, PROJECT_KEY, "practice-student", 1,
+                SetupCommit.UNCHANGED);
+
+        assertThat(copy.repositorySlug()).isEqualTo("abc1-practice-student");
+        assertThat(copy.getRepositoryTypeOrUserName()).isEqualTo("practice-student");
+        assertThat(copy.isPracticeRepository()).isFalse();
+        assertThat(localVCService.repositoryExistsForAttempt(PROJECT_KEY, "practice-student", 1)).isTrue();
+        assertThat(readFileFromBranchHead("abc1-practice-student")).isEqualTo("template");
+        assertThat(readFileFromBranchHead("abc-practice-student")).isEqualTo("previous attempt");
+    }
+
+    @Test
+    void copyRepositoryWithoutHistory_coursePractice_keepsTheUnnumberedPrefixAndLogin() throws Exception {
+        seedRepository("abc-exercise", "template");
+
+        LocalVCRepositoryUri copy = localVCService.copyRepositoryWithoutHistory(PROJECT_KEY, "abc-exercise", DEFAULT_BRANCH, PROJECT_KEY, "practice-practice-student", 0,
+                SetupCommit.UNCHANGED);
+
+        assertThat(copy.repositorySlug()).isEqualTo("abc-practice-practice-student");
+        assertThat(copy.getRepositoryTypeOrUserName()).isEqualTo("practice-student");
+        assertThat(copy.isPracticeRepository()).isTrue();
+    }
+
+    @Test
+    void repositoryExistsForAttempt_emptySkeletonAtLastAttempt_allowsRepairDuringCopy() throws Exception {
+        seedRepository("abc-exercise", "template");
+        Path corrupt = pathFor("abc255-student1");
+        Files.createDirectories(corrupt.resolve("refs").resolve("heads"));
+        Files.createDirectories(corrupt.resolve("objects"));
+
+        assertThat(localVCService.repositoryExistsForAttempt(PROJECT_KEY, "student1", 255)).isFalse();
+        assertThat(corrupt).isDirectory();
+        localVCService.copyRepositoryWithoutHistory(PROJECT_KEY, "abc-exercise", DEFAULT_BRANCH, PROJECT_KEY, "student1", 255, SetupCommit.UNCHANGED);
+
+        assertThat(readFileFromBranchHead("abc255-student1")).isEqualTo("template");
+    }
+
+    @Test
+    void repositoryExistsForAttempt_fileAtDestination_staysOccupied() throws Exception {
+        Path destination = pathFor("abc1-student1");
+        Files.createDirectories(destination.getParent());
+        FileUtils.write(destination.toFile(), "retained data", StandardCharsets.UTF_8);
+
+        assertThat(localVCService.repositoryExistsForAttempt(PROJECT_KEY, "student1", 1)).isTrue();
+    }
+
+    @Test
+    void repositoryExistsForAttempt_damagedRepositoryWithStudentData_staysOccupied() throws Exception {
+        seedRepository("abc1-student1", "previous attempt");
+        Files.delete(pathFor("abc1-student1").resolve(Constants.HEAD));
+
+        assertThat(localVCService.repositoryExistsForAttempt(PROJECT_KEY, "student1", 1)).isTrue();
+    }
+
+    @Test
     void copyRepositoryWithoutHistory_startedTwiceConcurrently_givesBothRequestsTheSameRepository() throws Exception {
         seedRepository("abc-exercise", "template");
         CyclicBarrier bothRequestsReady = new CyclicBarrier(2);
@@ -110,6 +172,7 @@ class LocalVCRepositoryCopyTest {
         Files.createDirectories(unborn);
         Git.init().setDirectory(unborn.toFile()).setBare(true).setInitialBranch(DEFAULT_BRANCH).call().close();
 
+        assertThat(localVCService.repositoryExistsForAttempt(PROJECT_KEY, "student1", 0)).isFalse();
         localVCService.copyRepositoryWithoutHistory(PROJECT_KEY, "abc-exercise", DEFAULT_BRANCH, PROJECT_KEY, "student1", null, SetupCommit.UNCHANGED);
 
         assertThat(readFileFromBranchHead("abc-student1")).as("the broken leftover is replaced by a working copy of the template").isEqualTo("template");
