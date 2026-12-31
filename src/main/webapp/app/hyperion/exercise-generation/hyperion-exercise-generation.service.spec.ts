@@ -81,7 +81,7 @@ describe('HyperionExerciseGenerationService', () => {
     it('reauthorizes retained identities with one bounded read-only batch', () => {
         service.getRunAccess(['authorized', 'revoked']).subscribe((ids) => expect(ids).toEqual(['authorized']));
         const request = httpMock.expectOne('/api/hyperion/authoring-runs/access');
-        expect(request.request.method).toBe('POST');
+        expect(request.request.method).toBe('QUERY');
         expect(request.request.body).toEqual(['authorized', 'revoked']);
         request.flush(['authorized']);
     });

@@ -148,7 +148,8 @@ class ExerciseDetailsWireContractIntegrationTest extends AbstractSpringIntegrati
                     .as("a %s submission carries its visible results", exercise.getType()).isTrue();
             submissions.forEach(submission -> assertStoredValues(submission, exercise));
         }
-        JsonNode textResponse = assertThatDb(() -> getJson("/api/exercise/exercises/" + textExercise.getId() + "/details")).hasBeenCalledAtMostTimes(6);
+        // exercise, categories, access, Athena configuration, participations with submissions, results, plagiarism case
+        JsonNode textResponse = assertThatDb(() -> getJson("/api/exercise/exercises/" + textExercise.getId() + "/details")).hasBeenCalledAtMostTimes(7);
         assertThat(textResponse.at("/plagiarismCaseInfo/id").asLong()).isEqualTo(plagiarismCase.getId());
         assertThat(textResponse.at("/plagiarismCaseInfo/verdict").asString()).isEqualTo(PlagiarismVerdict.WARNING.name());
         assertThat(textResponse.at("/plagiarismCaseInfo/createdByContinuousPlagiarismControl").asBoolean()).isTrue();
