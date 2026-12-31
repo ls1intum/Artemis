@@ -7,12 +7,17 @@ import java.util.Set;
 import java.util.TreeSet;
 import java.util.regex.Pattern;
 
+import org.commonmark.node.FencedCodeBlock;
+import org.commonmark.parser.Parser;
+
 import de.tum.cit.aet.artemis.hyperion.protocol.WorkspaceFile;
 import de.tum.cit.aet.artemis.hyperion.protocol.WorkspaceSnapshot;
 import de.tum.cit.aet.artemis.hyperion.runtime.security.HyperionSecretMaterialPolicy;
 
 /** Complete candidate with the exact set of graded test names linked to the problem statement. */
 record GradedDraft(WorkspaceSnapshot snapshot, Set<String> tests) {
+
+    private static final Parser MARKDOWN = Parser.builder().build();
 
     private static final Pattern TEST = Pattern.compile("test_[a-zA-Z0-9_]{1,120}");
 
@@ -44,10 +49,19 @@ record GradedDraft(WorkspaceSnapshot snapshot, Set<String> tests) {
 
     private static String prose(String value) {
         if (value == null || value.isBlank() || value.contains("[task") || value.contains("<testid>") || value.contains("testsColor(") || value.contains("@startuml")
-                || value.lines().filter(line -> line.stripLeading().startsWith("```")).count() % 2 != 0) {
+                || endsInOpenFence(value.strip())) {
             throw new IllegalArgumentException("Use student-facing Markdown with balanced code fences. Task bindings are added automatically.");
         }
         return value.strip();
+    }
+
+    // An unclosed example would turn the next task binding into literal code in the problem statement.
+    private static boolean endsInOpenFence(String markdown) {
+        var last = MARKDOWN.parse(markdown);
+        while (last.getLastChild() != null) {
+            last = last.getLastChild();
+        }
+        return last instanceof FencedCodeBlock fence && fence.getClosingFenceLength() == null;
     }
 
     static WorkspaceFile source(String path, String content) {
