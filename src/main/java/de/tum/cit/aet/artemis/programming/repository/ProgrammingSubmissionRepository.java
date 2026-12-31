@@ -124,6 +124,13 @@ public interface ProgrammingSubmissionRepository extends ArtemisJpaRepository<Pr
             """)
     Optional<Long> findExerciseIdBySubmissionId(@Param("submissionId") long submissionId);
 
+    @Query("""
+            SELECT submission.participation.id
+            FROM ProgrammingSubmission submission
+            WHERE submission.id = :submissionId
+            """)
+    Optional<Long> findParticipationIdById(@Param("submissionId") long submissionId);
+
     /**
      * Reads the id of the submission's newest result straight from the database, deliberately not from an in-memory collection: a submission loaded by result id carries only
      * that one result, which would make any "is this the newest result" check trivially true.
