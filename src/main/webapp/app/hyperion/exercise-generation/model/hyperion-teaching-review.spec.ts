@@ -177,6 +177,16 @@ describe('teachingReview', () => {
         expect(teachingReview({ ...context, brief }).goals[0].level).toBe('APPLY');
     });
 
+    it('recognizes a learner action beginning with an umlaut', () => {
+        const brief = 'Studierende üben Rekursion.';
+        expect(teachingReview({ ...context, brief }).goals).toMatchObject([{ source: 'brief', text: brief }]);
+    });
+
+    it('does not turn a German request to create an exercise into a learner goal', () => {
+        const brief = 'Erstellen Sie eine Übung über Rekursion.';
+        expect(teachingReview({ ...context, brief }).goals).toEqual([]);
+    });
+
     it('handles inline goals, checking the exact topic even if it is only one word', () => {
         const goals = teachingReview({ ...context, brief: 'Learning objectives: overflow; recursion' }, snapshot).goals;
         expect(goals[0].tasks[0].title).toBe('Implement a bounded stack');

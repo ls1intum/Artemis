@@ -37,7 +37,7 @@ const GOAL_HEADING =
     /^(?:learning (?:goals?|objectives?|outcomes?)|goals?|objectives?|lernziele?|kompetenzen|students should practi[cs]e the following skills|die studierenden sollen folgende fähigkeiten üben)\s*[:.]?$/i;
 const GOAL_PREFIX = /^(?:learning (?:goals?|objectives?|outcomes?)|goals?|objectives?|lernziele?|kompetenzen)\s*:\s*/i;
 const STUDENT_INTENT =
-    /\b(?:students?|learners?|beginners?|they|studierende[nr]?|lernende[nr]?|sie)\b.*?\b(?:should|will|must|can|learn|practi[cs]e|implement|design|choose|write|build|soll(?:en)?|lernen|üben|wählen|implementieren)\b/i;
+    /(?<![\p{L}\p{N}_])(?:students?|learners?|beginners?|they|studierende[nr]?|lernende[nr]?|sie)(?![\p{L}\p{N}_]).*?(?<![\p{L}\p{N}_])(?:should|will|must|can|learn|practi[cs]e|implement|design|choose|write|build|soll(?:en)?|lernen|üben|wählen|implementieren)(?![\p{L}\p{N}_])/iu;
 const PRIOR_KNOWLEDGE = /\b(?:can already|already (?:can|know|understand)|(?:können|wissen|kennen|beherrschen)\b.*?\b(?:schon|bereits))\b/i;
 const VERBS: [CompetencyTaxonomy, RegExp][] = [
     [CompetencyTaxonomy.CREATE, /\b(?:create|design|derive|entwerfen|entwickeln|erstellen|herleiten)\b/i],
@@ -81,7 +81,7 @@ function briefGoals(brief: string): Goal[] {
                     .forEach((goal) => stated.add(goal));
             } else if (STUDENT_INTENT.test(sentence) && !PRIOR_KNOWLEDGE.test(sentence) && !/\b(?:should not|must not|do not|nicht|keine)\b/i.test(sentence)) {
                 stated.add(sentence);
-            } else if (cognitiveLevel(sentence.split(/\s+/)[0]) && !/\b(?:exercise|assignment|task|aufgabe|übung)\b/i.test(sentence)) {
+            } else if (cognitiveLevel(sentence.split(/\s+/)[0]) && !/(?<![\p{L}\p{N}_])(?:exercise|assignment|task|aufgabe|übung)(?![\p{L}\p{N}_])/iu.test(sentence)) {
                 suggestions.add(sentence);
             }
         }
