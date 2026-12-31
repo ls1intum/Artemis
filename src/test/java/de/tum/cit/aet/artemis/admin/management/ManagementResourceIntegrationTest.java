@@ -180,7 +180,7 @@ class ManagementResourceIntegrationTest extends AbstractSpringIntegrationLocalCI
         var auditEvent = auditEvents.getFirst();
         var auditEventsInDb = persistenceAuditEventRepository.findAllWithDataByAuditEventDateBetween(Instant.now().minus(2, ChronoUnit.DAYS), Instant.now(), Pageable.unpaged());
         assertThat(auditEventsInDb.getTotalElements()).isEqualTo(1);
-        assertThat(auditEvent.principal()).isEqualTo(auditEventsInDb.get().findFirst().orElseThrow().getPrincipal());
+        assertThat(auditEvent.principal()).isEqualTo(auditEventsInDb.get().findFirst().orElseThrow().principal());
     }
 
     @Test

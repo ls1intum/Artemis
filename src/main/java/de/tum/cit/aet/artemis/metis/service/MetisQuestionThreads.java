@@ -8,12 +8,16 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import de.tum.cit.aet.artemis.metis.domain.MetisQuestion;
+import de.tum.cit.aet.artemis.metis.dto.MetisQuestionDTO;
 
 /**
  * Helpers over the questions of one comprehension check.
@@ -39,12 +43,26 @@ public final class MetisQuestionThreads {
      * @return the same questions in thread order
      */
     public static List<MetisQuestion> inThreadOrder(Collection<MetisQuestion> questions) {
-        Set<Long> ids = questions.stream().map(MetisQuestion::getId).collect(Collectors.toSet());
-        Map<Long, List<MetisQuestion>> followUpsByParent = questions.stream().filter(question -> question.isFollowUp() && ids.contains(question.getParentQuestionId()))
-                .sorted(BY_ORDER).collect(Collectors.groupingBy(MetisQuestion::getParentQuestionId));
-        List<MetisQuestion> ordered = new ArrayList<>(questions.size());
-        questions.stream().filter(question -> !question.isFollowUp() || !ids.contains(question.getParentQuestionId())).sorted(BY_ORDER)
-                .forEach(question -> appendThread(question, followUpsByParent, ordered));
+        return inThreadOrder(questions, MetisQuestion::getId, MetisQuestion::getParentQuestionId, BY_ORDER);
+    }
+
+    /**
+     * Orders questions that were read as DTOs by thread, see {@link #inThreadOrder(Collection)}.
+     *
+     * @param questions the questions of one check, in any order
+     * @return the same questions in thread order
+     */
+    public static List<MetisQuestionDTO> dtosInThreadOrder(Collection<MetisQuestionDTO> questions) {
+        return inThreadOrder(questions, MetisQuestionDTO::id, MetisQuestionDTO::parentQuestionId, Comparator.comparingInt(MetisQuestionDTO::questionOrder));
+    }
+
+    private static <T> List<T> inThreadOrder(Collection<T> questions, Function<T, Long> idOf, Function<T, @Nullable Long> parentIdOf, Comparator<T> byOrder) {
+        Set<Long> ids = questions.stream().map(idOf).collect(Collectors.toSet());
+        // A main question has no parent, and a follow-up can miss its main question
+        Predicate<T> followsAGivenQuestion = question -> parentIdOf.apply(question) != null && ids.contains(parentIdOf.apply(question));
+        Map<Long, List<T>> followUpsByParent = questions.stream().filter(followsAGivenQuestion).sorted(byOrder).collect(Collectors.groupingBy(parentIdOf));
+        List<T> ordered = new ArrayList<>(questions.size());
+        questions.stream().filter(followsAGivenQuestion.negate()).sorted(byOrder).forEach(question -> appendThread(question, idOf, followUpsByParent, ordered));
         return ordered;
     }
 
@@ -52,13 +70,14 @@ public final class MetisQuestionThreads {
      * Appends a question and, depth first, every question that follows up on it.
      *
      * @param question          the question to append
+     * @param idOf              reads the id of a question
      * @param followUpsByParent the follow-ups of each question, keyed by the id of the question they follow up on, each list in question order
      * @param ordered           the list the thread is appended to
      */
-    private static void appendThread(MetisQuestion question, Map<Long, List<MetisQuestion>> followUpsByParent, List<MetisQuestion> ordered) {
+    private static <T> void appendThread(T question, Function<T, Long> idOf, Map<Long, List<T>> followUpsByParent, List<T> ordered) {
         ordered.add(question);
-        for (MetisQuestion followUp : followUpsByParent.getOrDefault(question.getId(), List.of())) {
-            appendThread(followUp, followUpsByParent, ordered);
+        for (T followUp : followUpsByParent.getOrDefault(idOf.apply(question), List.of())) {
+            appendThread(followUp, idOf, followUpsByParent, ordered);
         }
     }
 

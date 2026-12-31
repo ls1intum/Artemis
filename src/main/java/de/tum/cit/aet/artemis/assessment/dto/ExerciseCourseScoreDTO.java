@@ -37,6 +37,17 @@ public record ExerciseCourseScoreDTO(long id, ExerciseType type, @NotNull Includ
      * @return the corresponding ExerciseCourseScoreDTO
      */
     public static ExerciseCourseScoreDTO from(Exercise exercise) {
+        return from(exercise, exercise.getCourseViaExerciseGroupOrCourseMemberElseThrow().getId());
+    }
+
+    /**
+     * Creates an ExerciseCourseScoreDTO from an exercise that does not carry its course.
+     *
+     * @param exercise the exercise
+     * @param courseId the id of its course
+     * @return the corresponding ExerciseCourseScoreDTO
+     */
+    public static ExerciseCourseScoreDTO from(Exercise exercise, long courseId) {
         ZonedDateTime buildAndTestStudentSubmissionsAfterDueDate = null;
         if (exercise instanceof ProgrammingExercise programmingExercise) {
             buildAndTestStudentSubmissionsAfterDueDate = programmingExercise.getBuildAndTestStudentSubmissionsAfterDueDate();
@@ -44,9 +55,8 @@ public record ExerciseCourseScoreDTO(long id, ExerciseType type, @NotNull Includ
         var variantGroup = exercise.getExerciseVariantGroup();
         Long variantGroupId = variantGroup != null ? variantGroup.getId() : null;
         Double variantGroupMaxPoints = variantGroup != null ? variantGroup.getMaxPoints() : null;
-        var course = exercise.getCourseViaExerciseGroupOrCourseMemberElseThrow();
         return new ExerciseCourseScoreDTO(exercise.getId(), ExerciseType.getExerciseTypeFromClass(exercise.getClass()), exercise.getIncludedInOverallScore(),
                 exercise.getAssessmentType(), exercise.getDueDate(), exercise.getAssessmentDueDate(), buildAndTestStudentSubmissionsAfterDueDate, exercise.getMaxPoints(),
-                exercise.getBonusPoints(), course.getId(), variantGroupId, variantGroupMaxPoints);
+                exercise.getBonusPoints(), courseId, variantGroupId, variantGroupMaxPoints);
     }
 }

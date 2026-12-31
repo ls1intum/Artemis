@@ -11,11 +11,11 @@ import org.springframework.beans.factory.ObjectProvider;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisMessageSender;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisProactiveOutcome;
 import de.tum.cit.aet.artemis.iris.domain.session.IrisChatMode;
-import de.tum.cit.aet.artemis.iris.repository.IrisMessageRepository;
 import de.tum.cit.aet.artemis.iris.repository.IrisProactiveEpisodeRepository;
 import de.tum.cit.aet.artemis.iris.repository.IrisProactiveEpisodeWriteRepositoryImpl;
 import de.tum.cit.aet.artemis.iris.repository.IrisSessionRepository;
 import de.tum.cit.aet.artemis.iris.repository.IrisSessionWriteRepositoryImpl;
+import de.tum.cit.aet.artemis.iris.test_repository.IrisMessageTestRepository;
 
 /**
  * Wires mocked Iris repositories to the REAL implementations of their custom write fragments.
@@ -32,7 +32,7 @@ final class IrisWriteFragments {
     }
 
     /** Attach both write fragments to the given mocks. */
-    static void attachTo(IrisSessionRepository sessions, IrisMessageRepository messages, IrisProactiveEpisodeRepository episodes) {
+    static void attachTo(IrisSessionRepository sessions, IrisMessageTestRepository messages, IrisProactiveEpisodeRepository episodes) {
         var sessionFragment = new IrisSessionWriteRepositoryImpl(providerOf(sessions), messages);
         var episodeFragment = new IrisProactiveEpisodeWriteRepositoryImpl(providerOf(episodes), messages, providerOf(sessions));
 

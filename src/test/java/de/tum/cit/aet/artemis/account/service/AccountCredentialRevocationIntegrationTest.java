@@ -22,11 +22,11 @@ import org.springframework.security.test.context.support.WithMockUser;
 
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.repository.PasskeyCredentialCleanupRepository;
-import de.tum.cit.aet.artemis.account.repository.PasskeyCredentialsRepository;
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
 import de.tum.cit.aet.artemis.account.service.user.PasswordService;
 import de.tum.cit.aet.artemis.account.service.user.UserCreationService;
 import de.tum.cit.aet.artemis.account.service.user.UserService;
+import de.tum.cit.aet.artemis.account.test_repository.PasskeyCredentialsTestRepository;
 import de.tum.cit.aet.artemis.account.util.PasskeyCredentialUtilService;
 import de.tum.cit.aet.artemis.account.util.UserFactory;
 import de.tum.cit.aet.artemis.account.util.UserUtilService;
@@ -103,7 +103,7 @@ class AccountCredentialRevocationIntegrationTest extends AbstractSpringIntegrati
     private UserSshPublicKeyRepository userSshPublicKeyRepository;
 
     @Autowired
-    private PasskeyCredentialsRepository passkeyCredentialsRepository;
+    private PasskeyCredentialsTestRepository passkeyCredentialsRepository;
 
     @Autowired
     private PasskeyCredentialCleanupRepository passkeyCredentialCleanupRepository;

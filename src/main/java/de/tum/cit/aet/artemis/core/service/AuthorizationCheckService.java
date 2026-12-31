@@ -6,6 +6,7 @@ import java.util.Collection;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
@@ -24,6 +25,7 @@ import org.springframework.web.server.ResponseStatusException;
 import de.tum.cit.aet.artemis.account.domain.Authority;
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
+import de.tum.cit.aet.artemis.account.repository.UserRepository.CalendarSubscriber;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.core.config.Constants;
 import de.tum.cit.aet.artemis.core.domain.CourseRole;
@@ -168,7 +170,6 @@ public class AuthorizationCheckService {
 
     /**
      * Authorize a course viewer and determine the visibility of student-only content in one role read.
-     * The supplied user may be the owner of a calendar subscription rather than the current principal.
      *
      * @param courseId the course to access
      * @param user     the viewer
@@ -176,8 +177,27 @@ public class AuthorizationCheckService {
      * @throws AccessForbiddenException if the viewer has no access to the course
      */
     public boolean checkCourseAccessAndIsOnlyStudent(long courseId, User user) {
-        var roles = userCourseRoleRepository.findRolesInCourse(user.getId(), courseId);
-        if (roles.stream().anyMatch(role -> role.isAtLeast(CourseRole.TEACHING_ASSISTANT)) || hasAdminAccess(user)) {
+        return checkCourseAccessAndIsOnlyStudent(courseId, user.getId(), () -> hasAdminAccess(user));
+    }
+
+    /**
+     * Same as {@link #checkCourseAccessAndIsOnlyStudent(long, User)} for the owner of a calendar subscription, who is normally not the current principal.
+     *
+     * @param courseId   the course to access
+     * @param subscriber the owner of the subscription
+     * @return true for a student without staff privileges
+     * @throws AccessForbiddenException if the subscriber has no access to the course
+     */
+    public boolean checkCourseAccessAndIsOnlyStudent(long courseId, CalendarSubscriber subscriber) {
+        return checkCourseAccessAndIsOnlyStudent(courseId, subscriber.id(), () -> {
+            boolean isCurrentUser = SecurityUtils.getCurrentUserLogin().filter(subscriber.login()::equals).isPresent();
+            return isCurrentUser ? isCurrentUserAdminAccessEnabled() : subscriber.administrator();
+        });
+    }
+
+    private boolean checkCourseAccessAndIsOnlyStudent(long courseId, long userId, BooleanSupplier hasAdminAccess) {
+        var roles = userCourseRoleRepository.findRolesInCourse(userId, courseId);
+        if (roles.stream().anyMatch(role -> role.isAtLeast(CourseRole.TEACHING_ASSISTANT)) || hasAdminAccess.getAsBoolean()) {
             return false;
         }
         if (!roles.contains(CourseRole.STUDENT)) {

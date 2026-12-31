@@ -2,6 +2,8 @@ package de.tum.cit.aet.artemis.globalsearch;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -18,6 +20,7 @@ import org.testcontainers.weaviate.WeaviateContainer;
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.core.service.AuthorizationCheckService;
 import de.tum.cit.aet.artemis.course.domain.Course;
+import de.tum.cit.aet.artemis.course.dto.SearchedCourseDTO;
 import de.tum.cit.aet.artemis.course.repository.CourseRepository;
 import de.tum.cit.aet.artemis.globalsearch.config.schema.entityschemas.SearchableEntitySchema;
 import de.tum.cit.aet.artemis.globalsearch.service.SearchableEntityAccessFilterService;
@@ -81,7 +84,7 @@ class TypeTokenizationWeaviateIntegrationTest {
         firstCourse.setId(1L);
         Course secondCourse = new Course();
         secondCourse.setId(2L);
-        when(courseRepository.findAll()).thenReturn(List.of(firstCourse, secondCourse));
+        when(courseRepository.findAllAccessibleCoursesForSearch(anyLong(), eq(true))).thenReturn(List.of(SearchedCourseDTO.of(firstCourse), SearchedCourseDTO.of(secondCourse)));
         var filterService = new SearchableEntityAccessFilterService(authCheckService, courseRepository, Optional.empty());
         User admin = new User();
         admin.setId(1L);

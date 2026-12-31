@@ -25,6 +25,7 @@ import de.tum.cit.aet.artemis.account.util.UserUtilService;
 import de.tum.cit.aet.artemis.assessment.dto.UserNameAndLoginDTO;
 import de.tum.cit.aet.artemis.core.domain.CourseRole;
 import de.tum.cit.aet.artemis.core.dto.UserCourseAccessDTO;
+import de.tum.cit.aet.artemis.core.dto.UserDTO;
 import de.tum.cit.aet.artemis.core.dto.UserPublicInfoDTO;
 import de.tum.cit.aet.artemis.core.util.CourseUtilService;
 import de.tum.cit.aet.artemis.course.domain.Course;
@@ -712,8 +713,8 @@ class UserRepositoryTest extends AbstractSpringIntegrationIndependentTest {
         for (String searchTerm : List.of("max mustermann", "MAX MUSTERMANN", "Max Mustermann", "mustermann", "MUSTERMANN")) {
             assertThat(userRepository.findCourseMemberSuggestions(course.getId(), searchTerm)).as("the course member search has to find the user for '%s'", searchTerm)
                     .extracting(UserNameAndLoginDTO::login).contains(user.getLogin());
-            assertThat(userRepository.searchAllByLoginOrName(PageRequest.of(0, 10), searchTerm)).as("the user search has to find the user for '%s'", searchTerm)
-                    .extracting(User::getLogin).contains(user.getLogin());
+            assertThat(userRepository.searchAllUsersByLoginOrName(PageRequest.of(0, 10), searchTerm)).as("the user search has to find the user for '%s'", searchTerm)
+                    .extracting(UserDTO::getLogin).contains(user.getLogin());
         }
 
         assertThat(userRepository.findCourseMemberSuggestions(course.getId(), TEST_PREFIX.toUpperCase(Locale.ROOT) + "CASESEARCH"))

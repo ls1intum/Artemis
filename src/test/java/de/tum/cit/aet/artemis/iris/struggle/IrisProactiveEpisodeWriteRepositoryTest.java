@@ -27,10 +27,10 @@ import de.tum.cit.aet.artemis.iris.domain.message.IrisMessage;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisProactiveEpisode;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisProactiveOutcome;
 import de.tum.cit.aet.artemis.iris.repository.IrisEpisodeWentTerminalException;
-import de.tum.cit.aet.artemis.iris.repository.IrisMessageRepository;
 import de.tum.cit.aet.artemis.iris.repository.IrisProactiveEpisodeRepository;
 import de.tum.cit.aet.artemis.iris.repository.IrisProactiveEpisodeWriteRepositoryImpl;
 import de.tum.cit.aet.artemis.iris.repository.IrisSessionRepository;
+import de.tum.cit.aet.artemis.iris.test_repository.IrisMessageTestRepository;
 
 /**
  * Unit tests for the append-with-outcome workflow of the proactive episode's write fragment.
@@ -56,7 +56,7 @@ class IrisProactiveEpisodeWriteRepositoryTest {
     private IrisProactiveEpisodeRepository irisProactiveEpisodeRepository;
 
     @Mock
-    private IrisMessageRepository irisMessageRepository;
+    private IrisMessageTestRepository irisMessageRepository;
 
     @Mock
     private IrisSessionRepository irisSessionRepository;

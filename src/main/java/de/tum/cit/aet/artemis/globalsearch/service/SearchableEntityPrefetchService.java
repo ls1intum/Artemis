@@ -75,7 +75,7 @@ public class SearchableEntityPrefetchService {
     private Map<Long, String> resolveCourseNames(List<Map<String, Object>> rawResults, SearchableEntityAccessFilterService.FilterBuildResult filterResult) {
         Map<Long, String> names = new HashMap<>();
         if (filterResult.accessibleCoursesById() != null) {
-            filterResult.accessibleCoursesById().forEach((id, course) -> names.put(id, course.getTitle()));
+            filterResult.accessibleCoursesById().forEach((id, course) -> names.put(id, course.title()));
             return names;
         }
         // Admin path: the filter carries no course map, resolve only the hit courses.

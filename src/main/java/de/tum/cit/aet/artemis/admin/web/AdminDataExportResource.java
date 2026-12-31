@@ -79,10 +79,9 @@ public class AdminDataExportResource {
     @GetMapping("data-exports")
     public ResponseEntity<List<DataExportAdminDTO>> getAllDataExports(Pageable pageable) {
         log.debug("REST request to get data exports as admin, pageable={}", pageable);
-        Page<DataExport> dataExports = dataExportRepository.findAllWithUserOrderByCreatedDateDesc(pageable);
-        List<DataExportAdminDTO> dtos = dataExports.getContent().stream().map(DataExportAdminDTO::of).toList();
+        Page<DataExportAdminDTO> dataExports = dataExportRepository.findAllWithUserOrderByCreatedDateDesc(pageable);
         HttpHeaders headers = PaginationUtil.generatePaginationHttpHeaders(ServletUriComponentsBuilder.fromCurrentRequest(), dataExports);
-        return new ResponseEntity<>(dtos, headers, HttpStatus.OK);
+        return new ResponseEntity<>(dataExports.getContent(), headers, HttpStatus.OK);
     }
 
     /**

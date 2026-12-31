@@ -339,33 +339,6 @@ public class ExerciseService {
         return exercises;
     }
 
-    /**
-     * Filter all exercises for a given course based on the user role and course settings
-     * Assumes that the exercises are already been loaded (i.e. no proxy)
-     *
-     * @param course                      corresponding course: exercises
-     * @param user                        the user entity
-     * @param reloadOnlineCourseExercises this is only necessary when fetching a single course
-     * @return a set of all Exercises for the given course
-     */
-    public Set<Exercise> filterExercisesForCourse(Course course, User user, boolean reloadOnlineCourseExercises) {
-        Set<Exercise> exercises = course.getExercises();
-        if (authCheckService.isAtLeastTeachingAssistantInCourse(course, user)) {
-            // no need to filter for tutors/editors/instructors/admins because they can see all exercises of the course
-            return exercises;
-        }
-
-        if (reloadOnlineCourseExercises && course.isOnlineCourse()) {
-            // this case happens rarely, so we can reload the relevant exercises from the database
-            // students in online courses can only see exercises where the lti outcome url exists, otherwise the result cannot be reported later on
-            exercises = exerciseRepository.findByCourseIdWhereLtiResourceLaunchExists(course.getId(), user.getLogin());
-        }
-
-        // students for this course might not have the right to see it, so we have to
-        // filter out exercises that are not released (or explicitly made visible to students) yet
-        return exercises.stream().filter(Exercise::isVisibleToStudents).collect(Collectors.toSet());
-    }
-
     public void logDeletion(@NonNull Exercise exercise, @NonNull Course course, @NonNull User user) {
         var auditEvent = new AuditEvent(user.getLogin(), Constants.DELETE_EXERCISE, "exercise=" + exercise.getTitle(), "course=" + course.getTitle());
         auditEventRepository.add(auditEvent);

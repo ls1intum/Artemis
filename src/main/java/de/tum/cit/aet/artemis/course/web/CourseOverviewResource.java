@@ -69,6 +69,7 @@ import de.tum.cit.aet.artemis.course.repository.CourseRepository;
 import de.tum.cit.aet.artemis.course.service.CourseAvailableTabsService;
 import de.tum.cit.aet.artemis.course.service.CourseOverviewExerciseService;
 import de.tum.cit.aet.artemis.course.service.CourseService;
+import de.tum.cit.aet.artemis.course.service.CourseService.DashboardCourse;
 import de.tum.cit.aet.artemis.exam.api.ExamRepositoryApi;
 import de.tum.cit.aet.artemis.exam.domain.Exam;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
@@ -184,16 +185,15 @@ public class CourseOverviewResource {
     /**
      * Refuses access to a course, offering enrollment when the user could still enroll in it.
      * <p>
-     * The exceptional path, and the only one that loads the course: the enrollment check needs its organizations and
-     * prerequisites. The alert exception is skipAlert so the client can redirect to the enrollment page rather than
+     * The exceptional path, and the only one that reads the enrollment settings of the course. The alert exception is skipAlert so the client can redirect to the enrollment page
+     * rather than
      * show a plain access error.
      *
      * @param courseId the course being refused
      */
     private void denyAccessOrOfferEnrollment(long courseId) {
-        User user = userRepository.getUserWithAuthoritiesAndOrganizations();
-        Course course = courseRepository.findSingleWithOrganizationsAndPrerequisitesElseThrow(courseId);
-        if (enrollmentService.isUserAllowedToSelfEnrollInCourse(user, course)) {
+        String login = userRepository.getCurrentUserLogin();
+        if (enrollmentService.isUserAllowedToSelfEnrollInCourse(login, courseRepository.findEnrollableCourseElseThrow(courseId, login))) {
             throw new AccessForbiddenAlertException(ErrorConstants.DEFAULT_TYPE, "You don't have access to this course, but you could enroll in it.", ENTITY_NAME,
                     "noAccessButCouldEnroll", true);
         }
@@ -284,9 +284,9 @@ public class CourseOverviewResource {
         long timeNanoStart = System.nanoTime();
         User user = userRepository.getUserWithCourseRolesAndAuthorities();
         log.debug("Request to get all courses user {} has access to with exams, lectures, exercises, participations, submissions and results + calculated scores", user.getLogin());
-        Set<Course> courses = courseService.findAllForDashboardWithExercisesForUser(user);
+        List<DashboardCourse> courses = courseService.findAllForDashboardWithExercisesForUser(user);
         log.debug("courseService.findAllForDashboardWithExercisesForUser done");
-        var courseIds = courses.stream().map(Course::getId).collect(Collectors.toSet());
+        var courseIds = courses.stream().map(course -> course.course().id()).collect(Collectors.toSet());
         Set<Exam> activeExams;
         if (examRepositoryApi.isPresent()) {
             // Allow one extra hour for individual writing time extensions.
@@ -298,15 +298,15 @@ public class CourseOverviewResource {
         }
         Map<Long, Long> unseenCounts = courseIds.isEmpty() ? Map.of()
                 : userCourseNotificationStatusRepository.countUnseenByCourse(user.getId(), courseIds).stream().collect(Collectors.toMap(UnseenCount::courseId, UnseenCount::count));
-        Map<Long, Long> assignedTeamIds = exerciseService.findAssignedTeamIds(courses.stream().flatMap(course -> course.getExercises().stream()).toList(), user.getId());
+        Map<Long, Long> assignedTeamIds = exerciseService.findAssignedTeamIds(courses.stream().flatMap(course -> course.exercises().stream()).toList(), user.getId());
         Set<CourseForDashboardDTO> coursesForDashboard = new HashSet<>();
-        for (Course course : courses) {
+        for (DashboardCourse course : courses) {
             // Passing null here for the grading scale is fine. This only leads to presentation scores not being considered which doesn't matter for the dashboard.
             // Not fetching plagiarism cases before the calculation also affects calculation as plagiarism cases are not considered in the scores, but this is fine for the
             // dashboard.
             // We prefer to have better performance for 99.9% of the users without plagiarism cases over accurate scores for the 0.1% of users with plagiarism cases.
-            CourseForDashboardDTO courseForDashboardDTO = courseScoreCalculationService.getScoresAndParticipationResults(course, null, user.getId(),
-                    unseenCounts.getOrDefault(course.getId(), 0L), assignedTeamIds);
+            CourseForDashboardDTO courseForDashboardDTO = courseScoreCalculationService.getScoresAndParticipationResults(course.course(), course.exercises(), null, user.getId(),
+                    unseenCounts.getOrDefault(course.course().id(), 0L), assignedTeamIds);
             coursesForDashboard.add(courseForDashboardDTO);
         }
         logDuration(courses, user, timeNanoStart, "courses/for-dashboard (multiple courses)");
@@ -314,9 +314,9 @@ public class CourseOverviewResource {
         return ResponseEntity.ok(dto);
     }
 
-    private void logDuration(Collection<Course> courses, User user, long timeNanoStart, String path) {
+    private void logDuration(Collection<DashboardCourse> courses, User user, long timeNanoStart, String path) {
         if (log.isInfoEnabled()) {
-            Set<Exercise> exercises = courses.stream().flatMap(course -> course.getExercises().stream()).collect(Collectors.toSet());
+            Set<Exercise> exercises = courses.stream().flatMap(course -> course.exercises().stream()).collect(Collectors.toSet());
             Map<ExerciseMode, List<Exercise>> exercisesGroupedByExerciseMode = exercises.stream().collect(Collectors.groupingBy(Exercise::getMode));
             int noOfIndividualExercises = Objects.requireNonNullElse(exercisesGroupedByExerciseMode.get(ExerciseMode.INDIVIDUAL), List.of()).size();
             int noOfTeamExercises = Objects.requireNonNullElse(exercisesGroupedByExerciseMode.get(ExerciseMode.TEAM), List.of()).size();

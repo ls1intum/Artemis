@@ -1,7 +1,6 @@
 package de.tum.cit.aet.artemis.admin.repository;
 
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
-import static org.springframework.data.jpa.repository.EntityGraph.EntityGraphType.LOAD;
 
 import java.time.Instant;
 import java.util.Collection;
@@ -15,12 +14,13 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
-import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import de.tum.cit.aet.artemis.admin.domain.PersistentAuditEvent;
+import de.tum.cit.aet.artemis.admin.dto.AuditLogEventDTO;
+import de.tum.cit.aet.artemis.admin.dto.AuditLogEventRowDTO;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 
 /**
@@ -31,11 +31,33 @@ import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 @Repository
 public interface PersistenceAuditEventRepository extends ArtemisJpaRepository<PersistentAuditEvent, Long> {
 
-    @EntityGraph(type = LOAD, attributePaths = { "data" })
-    List<PersistentAuditEvent> findByPrincipalAndAuditEventDateAfterAndAuditEventType(String principle, Instant after, String type);
+    @Query("""
+            SELECT event.id, event.auditEventDate, event.principal, event.auditEventType, KEY(dataEntry), dataEntry
+            FROM PersistentAuditEvent event
+                LEFT JOIN event.data dataEntry
+            WHERE event.principal = :principal
+                AND event.auditEventDate > :after
+                AND event.auditEventType = :type
+            """)
+    List<AuditLogEventRowDTO> findRowsByPrincipalAndAuditEventDateAfterAndAuditEventType(@Param("principal") String principal, @Param("after") Instant after,
+            @Param("type") String type);
 
-    @EntityGraph(type = LOAD, attributePaths = { "data" })
-    List<PersistentAuditEvent> findByPrincipalAndAuditEventDateAfter(String principal, Instant after);
+    default List<AuditLogEventDTO> findByPrincipalAndAuditEventDateAfterAndAuditEventType(String principal, Instant after, String type) {
+        return AuditLogEventDTO.of(findRowsByPrincipalAndAuditEventDateAfterAndAuditEventType(principal, after, type));
+    }
+
+    @Query("""
+            SELECT event.id, event.auditEventDate, event.principal, event.auditEventType, KEY(dataEntry), dataEntry
+            FROM PersistentAuditEvent event
+                LEFT JOIN event.data dataEntry
+            WHERE event.principal = :principal
+                AND event.auditEventDate > :after
+            """)
+    List<AuditLogEventRowDTO> findRowsByPrincipalAndAuditEventDateAfter(@Param("principal") String principal, @Param("after") Instant after);
+
+    default List<AuditLogEventDTO> findByPrincipalAndAuditEventDateAfter(String principal, Instant after) {
+        return AuditLogEventDTO.of(findRowsByPrincipalAndAuditEventDateAfter(principal, after));
+    }
 
     /**
      * Finds a bounded page of expired event ids, oldest first, so pruning can run in batches. Batching matters because
@@ -65,28 +87,43 @@ public interface PersistenceAuditEventRepository extends ArtemisJpaRepository<Pe
             """)
     List<Long> findIdsByAuditEventDateBetween(@Param("fromDate") Instant fromDate, @Param("toDate") Instant toDate, Pageable pageable);
 
-    @EntityGraph(type = LOAD, attributePaths = "data")
-    List<PersistentAuditEvent> findWithDataByIdIn(List<Long> ids);
+    @Query("""
+            SELECT event.id, event.auditEventDate, event.principal, event.auditEventType, KEY(dataEntry), dataEntry
+            FROM PersistentAuditEvent event
+                LEFT JOIN event.data dataEntry
+            WHERE event.id IN :ids
+            """)
+    List<AuditLogEventRowDTO> findRowsByIdIn(@Param("ids") Collection<Long> ids);
+
+    /**
+     * Finds the given events with their data.
+     *
+     * @param ids the ids of the events
+     * @return the events in the order of the ids
+     */
+    default List<AuditLogEventDTO> findWithDataByIdIn(List<Long> ids) {
+        List<AuditLogEventDTO> events = AuditLogEventDTO.of(findRowsByIdIn(ids));
+        events.sort(Comparator.comparing(event -> ids.indexOf(event.id())));
+        return events;
+    }
 
     long countByAuditEventDateBetween(Instant fromDate, Instant toDate);
 
     /**
-     * Retrieves a paginated list of {@link PersistentAuditEvent} entities that have an audit event date between the specified fromDate and toDate.
+     * Retrieves a paginated list of audit events that have an audit event date between the specified fromDate and toDate.
      *
      * @param fromDate the start date of the audit event date range (inclusive).
      * @param toDate   the end date of the audit event date range (inclusive).
      * @param pageable the pagination information.
-     * @return a paginated list of {@link PersistentAuditEvent} entities within the specified date range. If no entities are found, returns an empty page.
+     * @return a paginated list of audit events within the specified date range. If no events are found, returns an empty page.
      */
-    default Page<PersistentAuditEvent> findAllWithDataByAuditEventDateBetween(Instant fromDate, Instant toDate, Pageable pageable) {
+    default Page<AuditLogEventDTO> findAllWithDataByAuditEventDateBetween(Instant fromDate, Instant toDate, Pageable pageable) {
         List<Long> ids = findIdsByAuditEventDateBetween(fromDate, toDate, pageable);
         if (ids.isEmpty()) {
             // a page after the last one is empty, but the total still counts the events before it
             return pageable.isUnpaged() || pageable.getOffset() == 0 ? Page.empty(pageable) : new PageImpl<>(List.of(), pageable, countByAuditEventDateBetween(fromDate, toDate));
         }
-        List<PersistentAuditEvent> result = findWithDataByIdIn(ids);
-        result.sort(Comparator.comparing(event -> ids.indexOf(event.getId())));
-        return new PageImpl<>(result, pageable, countByAuditEventDateBetween(fromDate, toDate));
+        return new PageImpl<>(findWithDataByIdIn(ids), pageable, countByAuditEventDateBetween(fromDate, toDate));
     }
 
     @Query("""
@@ -96,20 +133,18 @@ public interface PersistenceAuditEventRepository extends ArtemisJpaRepository<Pe
     List<Long> findAllIds(Pageable pageable);
 
     /**
-     * Retrieves a paginated list of {@link PersistentAuditEvent} entities.
+     * Retrieves a paginated list of audit events.
      *
      * @param pageable the pagination information.
-     * @return a paginated list of {@link PersistentAuditEvent} entities. If no entities are found, returns an empty page.
+     * @return a paginated list of audit events. If no events are found, returns an empty page.
      */
-    default Page<PersistentAuditEvent> findAllWithData(@NonNull Pageable pageable) {
+    default Page<AuditLogEventDTO> findAllWithData(@NonNull Pageable pageable) {
         List<Long> ids = findAllIds(pageable);
         if (ids.isEmpty()) {
             // a page after the last one is empty, but the total still counts the events before it
             return pageable.isUnpaged() || pageable.getOffset() == 0 ? Page.empty(pageable) : new PageImpl<>(List.of(), pageable, count());
         }
-        List<PersistentAuditEvent> result = findWithDataByIdIn(ids);
-        result.sort(Comparator.comparing(event -> ids.indexOf(event.getId())));
-        return new PageImpl<>(result, pageable, count());
+        return new PageImpl<>(findWithDataByIdIn(ids), pageable, count());
     }
 
     @Query("""
@@ -133,16 +168,14 @@ public interface PersistenceAuditEventRepository extends ArtemisJpaRepository<Pe
      * @param pageable   the pagination information
      * @return a page of events with their data, or an empty page if there are none
      */
-    default Page<PersistentAuditEvent> findAllWithDataByPrincipalInAndAuditEventDateBetween(Collection<String> principals, Instant fromDate, Instant toDate, Pageable pageable) {
+    default Page<AuditLogEventDTO> findAllWithDataByPrincipalInAndAuditEventDateBetween(Collection<String> principals, Instant fromDate, Instant toDate, Pageable pageable) {
         List<Long> ids = findIdsByPrincipalInAndAuditEventDateBetween(principals, fromDate, toDate, pageable);
         if (ids.isEmpty()) {
             // a page after the last one is empty, but the total still counts the events before it
             return pageable.isUnpaged() || pageable.getOffset() == 0 ? Page.empty(pageable)
                     : new PageImpl<>(List.of(), pageable, countByPrincipalInAndAuditEventDateBetween(principals, fromDate, toDate));
         }
-        List<PersistentAuditEvent> result = findWithDataByIdIn(ids);
-        result.sort(Comparator.comparing(event -> ids.indexOf(event.getId())));
-        return new PageImpl<>(result, pageable, countByPrincipalInAndAuditEventDateBetween(principals, fromDate, toDate));
+        return new PageImpl<>(findWithDataByIdIn(ids), pageable, countByPrincipalInAndAuditEventDateBetween(principals, fromDate, toDate));
     }
 
     @Query("""
@@ -161,18 +194,22 @@ public interface PersistenceAuditEventRepository extends ArtemisJpaRepository<Pe
      * @param pageable   the pagination information
      * @return a page of events with their data, or an empty page if there are none
      */
-    default Page<PersistentAuditEvent> findAllWithDataByPrincipalIn(Collection<String> principals, Pageable pageable) {
+    default Page<AuditLogEventDTO> findAllWithDataByPrincipalIn(Collection<String> principals, Pageable pageable) {
         List<Long> ids = findIdsByPrincipalIn(principals, pageable);
         if (ids.isEmpty()) {
             // a page after the last one is empty, but the total still counts the events before it
             return pageable.isUnpaged() || pageable.getOffset() == 0 ? Page.empty(pageable) : new PageImpl<>(List.of(), pageable, countByPrincipalIn(principals));
         }
-        List<PersistentAuditEvent> result = findWithDataByIdIn(ids);
-        result.sort(Comparator.comparing(event -> ids.indexOf(event.getId())));
-        return new PageImpl<>(result, pageable, countByPrincipalIn(principals));
+        return new PageImpl<>(findWithDataByIdIn(ids), pageable, countByPrincipalIn(principals));
     }
 
-    @NonNull
-    @EntityGraph(type = LOAD, attributePaths = { "data" })
-    Optional<PersistentAuditEvent> findById(@NonNull Long auditEventId);
+    /**
+     * Finds one event with its data.
+     *
+     * @param auditEventId the id of the event
+     * @return the event, or empty if there is none with this id in this log
+     */
+    default Optional<AuditLogEventDTO> findWithDataById(long auditEventId) {
+        return findWithDataByIdIn(List.of(auditEventId)).stream().findFirst();
+    }
 }

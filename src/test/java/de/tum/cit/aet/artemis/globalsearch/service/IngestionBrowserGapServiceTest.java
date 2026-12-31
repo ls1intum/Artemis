@@ -26,6 +26,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 
 import de.tum.cit.aet.artemis.core.util.CourseUtilService;
 import de.tum.cit.aet.artemis.course.domain.Course;
+import de.tum.cit.aet.artemis.course.dto.CoveredCourseDTO;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.repository.ExerciseRepository;
 import de.tum.cit.aet.artemis.globalsearch.config.schema.entityschemas.SearchableEntitySchema;
@@ -162,7 +163,7 @@ class IngestionBrowserGapServiceTest extends AbstractSpringIntegrationLocalCILoc
     void namedGapsMatchTheMatrixCountsForTheSameCourse() {
         await().atMost(TIMEOUT).untilAsserted(() -> {
             List<MissingEntityDTO> missing = browserService.loadCourseBrowserData(course).missingEntities();
-            IngestionCoverageDTO coverage = coverageRecomputeService.computeCoverageLive(List.of(course)).getFirst();
+            IngestionCoverageDTO coverage = coverageRecomputeService.computeCoverageLive(List.of(CoveredCourseDTO.of(course))).getFirst();
 
             for (IngestionTypeCountDTO typeCount : coverage.typeCounts()) {
                 long named = missing.stream().filter(entity -> entity.type().equals(typeCount.type())).count();

@@ -17,6 +17,7 @@ import de.tum.cit.aet.artemis.account.domain.PasskeyCredential;
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.dto.PasskeyAdminDTO;
 import de.tum.cit.aet.artemis.account.repository.passkey.ArtemisUserCredentialRepository;
+import de.tum.cit.aet.artemis.account.test_repository.PasskeyCredentialsTestRepository;
 import de.tum.cit.aet.artemis.account.test_repository.UserTestRepository;
 import de.tum.cit.aet.artemis.account.util.UserUtilService;
 import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentTest;
@@ -29,7 +30,7 @@ class PasskeyCredentialsRepositoryTest extends AbstractSpringIntegrationIndepend
     private static final String TEST_PREFIX = "passkeyrepotest";
 
     @Autowired
-    private PasskeyCredentialsRepository passkeyCredentialsRepository;
+    private PasskeyCredentialsTestRepository passkeyCredentialsRepository;
 
     @Autowired
     private ArtemisUserCredentialRepository artemisUserCredentialRepository;

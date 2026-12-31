@@ -28,6 +28,7 @@ import de.tum.cit.aet.artemis.core.service.distributed.api.DistributedDataProvid
 import de.tum.cit.aet.artemis.core.service.distributed.api.lock.DistributedLock;
 import de.tum.cit.aet.artemis.core.service.distributed.api.map.DistributedMap;
 import de.tum.cit.aet.artemis.course.domain.Course;
+import de.tum.cit.aet.artemis.course.dto.CoveredCourseDTO;
 import de.tum.cit.aet.artemis.course.repository.CourseRepository;
 import de.tum.cit.aet.artemis.globalsearch.config.WeaviateEnabled;
 import de.tum.cit.aet.artemis.globalsearch.config.schema.entityschemas.SearchableEntitySchema;
@@ -282,20 +283,20 @@ public class CoverageRecomputeService {
      * @param courses the courses to compute coverage for (typically one page)
      * @return one coverage DTO per course, in the given order, computed at the request time
      */
-    public List<IngestionCoverageDTO> computeCoverageLive(List<Course> courses) {
+    public List<IngestionCoverageDTO> computeCoverageLive(List<CoveredCourseDTO> courses) {
         if (courses.isEmpty()) {
             return List.of();
         }
-        List<Long> courseIds = courses.stream().map(Course::getId).toList();
+        List<Long> courseIds = courses.stream().map(CoveredCourseDTO::id).toList();
         ExpectedSets expected = setLoader.loadExpected(courseIds);
         PresentSets present = setLoader.loadPresent(courseIds);
         ZonedDateTime computedAt = ZonedDateTime.now();
 
         List<IngestionCoverageDTO> result = new ArrayList<>();
-        for (Course course : courses) {
-            CoverageComputation computation = computeTypeCounts(course, expected, present);
-            result.add(new IngestionCoverageDTO(course.getId(), course.getTitle(), course.getStartDate(), isActive(course), course.getSemester(), computation.status(),
-                    computation.gapScore(), computedAt, computation.lastIngestedAt(), computation.counts()));
+        for (CoveredCourseDTO course : courses) {
+            CoverageComputation computation = computeTypeCounts(course.id(), expected, present);
+            result.add(new IngestionCoverageDTO(course.id(), course.title(), course.startDate(), isActive(course), course.semester(), computation.status(), computation.gapScore(),
+                    computedAt, computation.lastIngestedAt(), computation.counts()));
         }
         return result;
     }
@@ -330,7 +331,7 @@ public class CoverageRecomputeService {
         // Trimmed the same way as readStoredCoverage, so a search with incidental leading/trailing whitespace (e.g.
         // pasted from elsewhere) matches the same courses whichever view is currently active.
         Pageable stablePageable = withTieBreaker(pageable, DomainObject_.ID);
-        Page<Course> courses = search == null || search.isBlank() ? courseRepository.findAll(stablePageable)
+        Page<CoveredCourseDTO> courses = search == null || search.isBlank() ? courseRepository.findAllBy(stablePageable)
                 : courseRepository.findByTitleIgnoreCaseContaining(search.trim(), stablePageable);
         return new PageImpl<>(computeCoverageLive(courses.getContent()), pageable, courses.getTotalElements());
     }
@@ -394,8 +395,7 @@ public class CoverageRecomputeService {
         return counts;
     }
 
-    private CoverageComputation computeTypeCounts(Course course, ExpectedSets expected, PresentSets present) {
-        long courseId = course.getId();
+    private CoverageComputation computeTypeCounts(long courseId, ExpectedSets expected, PresentSets present) {
         List<IngestionTypeCountDTO> counts = typeCountsForCourse(courseId, expected, present);
 
         long totalMissing = counts.stream().mapToLong(IngestionTypeCountDTO::missing).sum();
@@ -412,7 +412,7 @@ public class CoverageRecomputeService {
 
     private IngestionCoverageEntry buildEntry(Course course, ExpectedSets expected, PresentSets present, Map<Long, IngestionCoverageEntry> existingByCourseId, Instant computedAt) {
         long courseId = course.getId();
-        CoverageComputation computation = computeTypeCounts(course, expected, present);
+        CoverageComputation computation = computeTypeCounts(courseId, expected, present);
 
         IngestionCoverageEntry entry = existingByCourseId.get(courseId);
         if (entry == null) {
@@ -424,7 +424,7 @@ public class CoverageRecomputeService {
         entry.setStatus(computation.status());
         entry.setCourseTitle(course.getTitle());
         entry.setReleaseDate(course.getStartDate());
-        entry.setActive(isActive(course));
+        entry.setActive(isActive(CoveredCourseDTO.of(course)));
         entry.setSemester(course.getSemester());
         entry.setComputedAt(computedAt.atZone(java.time.ZoneOffset.UTC));
         entry.setLastIngestedAt(computation.lastIngestedAt());
@@ -468,10 +468,10 @@ public class CoverageRecomputeService {
         return totalMissing == 0 && totalOrphaned == 0 ? IngestionCoverageStatus.COMPLETE : IngestionCoverageStatus.INCOMPLETE;
     }
 
-    private static boolean isActive(Course course) {
+    private static boolean isActive(CoveredCourseDTO course) {
         ZonedDateTime now = ZonedDateTime.now();
-        boolean started = course.getStartDate() == null || !course.getStartDate().isAfter(now);
-        boolean notEnded = course.getEndDate() == null || !course.getEndDate().isBefore(now);
+        boolean started = course.startDate() == null || !course.startDate().isAfter(now);
+        boolean notEnded = course.endDate() == null || !course.endDate().isBefore(now);
         return started && notEnded;
     }
 

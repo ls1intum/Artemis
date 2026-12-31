@@ -1021,8 +1021,8 @@ class FileIntegrationTest extends AbstractSpringIntegrationIndependentTest {
                 .andExpect(status().isCreated()).andReturn().getResponse();
         String publicPath = objectMapper.readTree(upload.getContentAsString()).get("path").asString().substring(ARTEMIS_FILE_PATH_PREFIX.length());
         var tracked = fileUploadRepository.findConversationUpload(conversation.getId(), List.of(publicPath)).orElseThrow();
-        assertThat(tracked.getFilename()).isEqualTo("notes.pdf");
-        assertThat(tracked.getEntityId()).isEqualTo(conversation.getId());
+        assertThat(tracked.filename()).isEqualTo("notes.pdf");
+        assertThat(tracked.entityId()).isEqualTo(conversation.getId());
         Path storedFile = FilePathConverter.getMarkdownFilePathForConversation(course.getId(), conversation.getId()).resolve(Path.of(publicPath).getFileName());
         assertThat(storedFile).hasBinaryContent(file.getBytes());
 

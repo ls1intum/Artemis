@@ -17,9 +17,9 @@ import org.springframework.transaction.annotation.Transactional;
 import de.tum.cit.aet.artemis.core.domain.DomainObject;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 import de.tum.cit.aet.artemis.iris.config.IrisEnabled;
-import de.tum.cit.aet.artemis.iris.dao.IrisChatSessionDAO;
 import de.tum.cit.aet.artemis.iris.domain.session.IrisChatMode;
 import de.tum.cit.aet.artemis.iris.domain.session.IrisChatSession;
+import de.tum.cit.aet.artemis.iris.dto.IrisChatSessionDTO;
 
 @Lazy
 @Repository
@@ -78,22 +78,25 @@ public interface IrisChatSessionRepository extends ArtemisJpaRepository<IrisChat
     // -------------------------------------------------------------------------
 
     /**
-     * Finds a list of {@link IrisChatSession} based on the course and user ID. Filters sessions without messages and sorts them by last activity in descending order.
+     * Finds the chat sessions based on the course and user ID. Filters sessions without messages and sorts them by last activity in descending order.
      *
      * @param courseId The ID of the course.
      * @param userId   The ID of the user.
      * @return A list of chat sessions sorted by last activity (most recent message) in descending order.
      */
     @Query("""
-            SELECT new de.tum.cit.aet.artemis.iris.dao.IrisChatSessionDAO(
-                      s,
+            SELECT new de.tum.cit.aet.artemis.iris.dto.IrisChatSessionDTO(
+                      s.id,
                       s.entityId,
                       CASE s.chatMode
                           WHEN de.tum.cit.aet.artemis.iris.domain.session.IrisChatMode.LECTURE_CHAT THEN l.title
                           WHEN de.tum.cit.aet.artemis.iris.domain.session.IrisChatMode.PROGRAMMING_EXERCISE_CHAT THEN e.shortName
                           WHEN de.tum.cit.aet.artemis.iris.domain.session.IrisChatMode.TEXT_EXERCISE_CHAT THEN e.shortName
                           ELSE NULL END,
-                      MAX(m.sentAt)
+                      s.title,
+                      s.creationDate,
+                      MAX(m.sentAt),
+                      s.chatMode
                   )
             FROM IrisChatSession s
                 LEFT JOIN Exercise e ON e.id = s.entityId AND s.chatMode IN (
@@ -105,11 +108,11 @@ public interface IrisChatSessionRepository extends ArtemisJpaRepository<IrisChat
                 AND s.courseId = :courseId
                 AND (m.sender = de.tum.cit.aet.artemis.iris.domain.message.IrisMessageSender.USER
                          OR m.origin = de.tum.cit.aet.artemis.iris.domain.message.IrisMessageOrigin.PROACTIVE_STRUGGLE)
-            GROUP BY s, s.entityId, s.chatMode, e.shortName, l.title
+            GROUP BY s.id, s.entityId, s.title, s.creationDate, s.chatMode, e.shortName, l.title
             HAVING COUNT(m) > 0
             ORDER BY MAX(m.sentAt) DESC
             """)
-    List<IrisChatSessionDAO> findByCourseIdAndUserId(@Param("courseId") long courseId, @Param("userId") long userId);
+    List<IrisChatSessionDTO> findByCourseIdAndUserId(@Param("courseId") long courseId, @Param("userId") long userId);
 
     // -------------------------------------------------------------------------
     // Session lookup by entity (exercise, lecture, or course)

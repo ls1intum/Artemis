@@ -27,7 +27,6 @@ import de.tum.cit.aet.artemis.course.dto.ActiveExamForCourseDashboardDTO;
 import de.tum.cit.aet.artemis.course.dto.CourseAssessmentDashboardDTO;
 import de.tum.cit.aet.artemis.course.dto.CourseDashboardDTO;
 import de.tum.cit.aet.artemis.course.dto.CourseForDashboardDTO;
-import de.tum.cit.aet.artemis.course.dto.CourseForEnrollmentDTO;
 import de.tum.cit.aet.artemis.course.dto.CourseManagementDTO;
 import de.tum.cit.aet.artemis.course.dto.CourseManagementExerciseDTO;
 import de.tum.cit.aet.artemis.course.dto.CourseScoresDTO;
@@ -90,7 +89,9 @@ class CourseDtoSerializationTest {
         ActiveExamForCourseDashboardDTO activeExamDTO = ActiveExamForCourseDashboardDTO.of(exam);
         StudentScoresDTO studentScores = new StudentScoresDTO(80.0, 80.0, 80.0, 80.0, 0.0);
         CourseScoresDTO courseScores = new CourseScoresDTO(100.0, 100.0, 0.0, studentScores);
-        CourseForDashboardDTO courseForDashboardDTO = new CourseForDashboardDTO(CourseDashboardDTO.of(course, Map.of()), courseScores, null, null, null, null, null, Set.of());
+        CourseDashboardDTO dashboardCourse = new CourseDashboardDTO(10L, "Active Exam Course", "aec", null, null, null, null, false, null, null, null, null, null, null, false,
+                null, null, null, null, false, null, null, null, null, 7, 7, 2000, 2000, null, null, null, false);
+        CourseForDashboardDTO courseForDashboardDTO = new CourseForDashboardDTO(dashboardCourse, courseScores, null, null, null, null, null, Set.of());
 
         CoursesForDashboardDTO multiCourseDTO = new CoursesForDashboardDTO(Set.of(courseForDashboardDTO), Set.of(activeExamDTO));
         String json = objectMapper.writeValueAsString(multiCourseDTO);
@@ -315,13 +316,6 @@ class CourseDtoSerializationTest {
         course.setCompetencies(null);
         course.setPrerequisites(null);
 
-        CourseDashboardDTO dashboardDTO = CourseDashboardDTO.of(course, Map.of());
-        assertThat(dashboardDTO.exercises()).isEmpty();
-        assertThat(dashboardDTO.lectures()).isEmpty();
-        assertThat(dashboardDTO.exams()).isEmpty();
-        assertThat(dashboardDTO.competencies()).isEmpty();
-        assertThat(dashboardDTO.prerequisites()).isEmpty();
-
         CourseManagementDTO managementDTO = CourseManagementDTO.of(course);
         assertThat(managementDTO.onlineCourseConfiguration()).isNull();
         assertThat(managementDTO.tutorialGroupsConfiguration()).isNull();
@@ -343,17 +337,9 @@ class CourseDtoSerializationTest {
 
         assertCourseCollectionsUninitialized(course);
 
-        CourseDashboardDTO dashboardDTO = CourseDashboardDTO.of(course, Map.of());
-        assertThat(dashboardDTO.exercises()).isEmpty();
-        assertThat(dashboardDTO.lectures()).isEmpty();
-        assertThat(dashboardDTO.exams()).isEmpty();
-        assertThat(dashboardDTO.competencies()).isEmpty();
-        assertThat(dashboardDTO.prerequisites()).isEmpty();
-
         CourseManagementDTO managementDTO = CourseManagementDTO.of(course);
         assertThat(managementDTO.onlineCourseConfiguration()).isNull();
 
-        assertThat(CourseForEnrollmentDTO.of(course).prerequisites()).isEmpty();
         assertThat(CourseWithOrganizationsDTO.of(course).organizations()).isEmpty();
 
         assertCourseCollectionsUninitialized(course);

@@ -15,7 +15,7 @@ import org.jspecify.annotations.NonNull;
 
 /** Shared identity and event fields of the independently retained audit logs. */
 @MappedSuperclass
-public abstract class AbstractPersistedAuditEvent implements Serializable, PersistedAuditEvent {
+public abstract class AbstractPersistedAuditEvent implements Serializable {
 
     @Serial
     private static final long serialVersionUID = 1L;
@@ -35,7 +35,6 @@ public abstract class AbstractPersistedAuditEvent implements Serializable, Persi
     @Column(name = "event_type")
     private String auditEventType;
 
-    @Override
     public Long getId() {
         return id;
     }
@@ -44,7 +43,6 @@ public abstract class AbstractPersistedAuditEvent implements Serializable, Persi
         this.id = id;
     }
 
-    @Override
     public String getPrincipal() {
         return principal;
     }
@@ -53,7 +51,6 @@ public abstract class AbstractPersistedAuditEvent implements Serializable, Persi
         this.principal = principal;
     }
 
-    @Override
     public Instant getAuditEventDate() {
         return auditEventDate;
     }
@@ -62,7 +59,6 @@ public abstract class AbstractPersistedAuditEvent implements Serializable, Persi
         this.auditEventDate = auditEventDate;
     }
 
-    @Override
     public String getAuditEventType() {
         return auditEventType;
     }

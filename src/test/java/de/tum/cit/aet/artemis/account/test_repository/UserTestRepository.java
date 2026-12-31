@@ -64,6 +64,26 @@ public interface UserTestRepository extends UserRepository {
         return new PageImpl<>(users, pageable, total);
     }
 
+    @Query("""
+            SELECT DISTINCT user
+            FROM User user
+                LEFT JOIN FETCH user.courseRoles
+            WHERE user.id IN :ids
+            ORDER BY user.firstName, user.lastName, user.id
+            """)
+    List<User> findUsersByIdsWithCourseRolesOrdered(@Param("ids") List<Long> ids);
+
+    @Query("""
+            SELECT user
+            FROM User user
+            WHERE user.deleted = FALSE
+                AND (
+                    LOWER(user.login) LIKE CONCAT(LOWER(CAST(:loginOrName AS string)), '%')
+                    OR LOWER(CONCAT(user.firstName, ' ', user.lastName)) LIKE CONCAT('%', LOWER(CAST(:loginOrName AS string)), '%')
+                )
+            """)
+    Page<User> searchAllByLoginOrName(Pageable page, @Param("loginOrName") String loginOrName);
+
     @EntityGraph(type = LOAD, attributePaths = { "learningPaths" })
     Optional<User> findOneWithLearningPathsByLogin(String login);
 

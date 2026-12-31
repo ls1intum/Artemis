@@ -40,6 +40,7 @@ import de.tum.cit.aet.artemis.admin.dto.PlagiarismCasesCleanupCountDTO;
 import de.tum.cit.aet.artemis.admin.dto.PlagiarismComparisonCleanupCountDTO;
 import de.tum.cit.aet.artemis.admin.dto.SubmissionVersionsCleanupCountDTO;
 import de.tum.cit.aet.artemis.admin.repository.CleanupJobExecutionRepository;
+import de.tum.cit.aet.artemis.admin.repository.CleanupJobExecutionRepository.LastExecutionRow;
 import de.tum.cit.aet.artemis.assessment.repository.cleanup.FeedbackCleanupRepository;
 import de.tum.cit.aet.artemis.assessment.repository.cleanup.FeedbackMessageCleanupRepository;
 import de.tum.cit.aet.artemis.assessment.repository.cleanup.LongFeedbackTextCleanupRepository;
@@ -617,10 +618,9 @@ public class DataCleanupService {
      *         the last execution record for each cleanup job type
      */
     public List<CleanupServiceExecutionRecordDTO> getLastExecutions() {
-        return Arrays.stream(CleanupJobType.values()).map(jobType -> {
-            CleanupJobExecution lastExecution = cleanupJobExecutionRepository.findTopByCleanupJobTypeOrderByDeletionTimestampDesc(jobType);
-            return lastExecution != null ? CleanupServiceExecutionRecordDTO.of(lastExecution) : new CleanupServiceExecutionRecordDTO(null, jobType.label());
-        }).toList();
+        Map<CleanupJobType, ZonedDateTime> lastExecutions = cleanupJobExecutionRepository.findLastExecutions().stream()
+                .collect(Collectors.toMap(LastExecutionRow::jobType, LastExecutionRow::executionDate));
+        return Arrays.stream(CleanupJobType.values()).map(jobType -> new CleanupServiceExecutionRecordDTO(lastExecutions.get(jobType), jobType.label())).toList();
     }
 
     private CleanupJobExecution createCleanupJobExecution(CleanupJobType cleanupJobType, ZonedDateTime deleteFrom, ZonedDateTime deleteTo) {
