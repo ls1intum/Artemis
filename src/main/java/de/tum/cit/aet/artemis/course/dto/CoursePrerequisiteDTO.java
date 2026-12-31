@@ -35,4 +35,14 @@ public record CoursePrerequisiteDTO(long id, String title, @Nullable String desc
         return new CoursePrerequisiteDTO(prerequisite.getId(), prerequisite.getTitle(), prerequisite.getDescription(), prerequisite.getTaxonomy(), prerequisite.getSoftDueDate(),
                 prerequisite.getMasteryThreshold(), prerequisite.isOptional(), prerequisite.getType());
     }
+
+    /**
+     * Maps a prerequisite that was read together with the prerequisites of other courses.
+     *
+     * @param row the prerequisite to map
+     * @return the prerequisite summary
+     */
+    public static CoursePrerequisiteDTO of(CoursePrerequisiteRowDTO row) {
+        return new CoursePrerequisiteDTO(row.id(), row.title(), row.description(), row.taxonomy(), row.softDueDate(), row.masteryThreshold(), row.optional(), Prerequisite.TYPE);
+    }
 }

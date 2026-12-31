@@ -38,6 +38,7 @@ import de.tum.cit.aet.artemis.course.dto.CourseForImportDTO;
 import de.tum.cit.aet.artemis.course.dto.CourseImportCandidateDTO;
 import de.tum.cit.aet.artemis.course.dto.CourseLinksDTO;
 import de.tum.cit.aet.artemis.course.dto.CourseWithIdDTO;
+import de.tum.cit.aet.artemis.course.dto.OnlineCourseDTO;
 import de.tum.cit.aet.artemis.course.repository.CourseLinkRepository;
 import de.tum.cit.aet.artemis.course.repository.CourseRepository;
 import de.tum.cit.aet.artemis.exam.api.ExamRepositoryApi;
@@ -243,12 +244,11 @@ public class CourseService {
      * Gets a set of all online courses for a specific LTI platform registration, filtered by the instructor user.
      *
      * @param registrationId the registration ID of the LTI platform to filter courses.
-     * @param user           the User object representing the instructor whose courses are to be fetched.
-     * @return a set of {@link Course} objects where the user is an instructor, related to the specified LTI platform.
+     * @param userId         the id of the instructor whose courses are to be fetched.
+     * @return the courses where the user is an instructor, related to the specified LTI platform.
      */
-    public Set<Course> findAllOnlineCoursesForPlatformForUser(String registrationId, User user) {
-        return courseRepository.findOnlineCoursesWithRegistrationId(registrationId).stream().filter(course -> authCheckService.isInstructorInCourse(course, user))
-                .collect(Collectors.toSet());
+    public Set<OnlineCourseDTO> findAllOnlineCoursesForPlatformForUser(String registrationId, long userId) {
+        return courseRepository.findOnlineCoursesOfInstructor(registrationId, userId).stream().collect(Collectors.toSet());
     }
 
     /**

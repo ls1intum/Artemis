@@ -46,9 +46,12 @@ import de.tum.cit.aet.artemis.account.domain.Organization;
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.domain.User_;
 import de.tum.cit.aet.artemis.account.dto.LeaderboardStaffDTO;
+import de.tum.cit.aet.artemis.account.dto.UserContactDTO;
 import de.tum.cit.aet.artemis.assessment.dto.UserNameAndLoginDTO;
 import de.tum.cit.aet.artemis.communication.domain.ConversationNotificationRecipientSummary;
+import de.tum.cit.aet.artemis.communication.dto.ResponsibleUserDTO;
 import de.tum.cit.aet.artemis.core.domain.CourseRole;
+import de.tum.cit.aet.artemis.core.dto.CourseAccessRightsDTO;
 import de.tum.cit.aet.artemis.core.dto.CourseMemberCountsDTO;
 import de.tum.cit.aet.artemis.core.dto.CourseRoleCountDTO;
 import de.tum.cit.aet.artemis.core.dto.CourseViewerDTO;
@@ -68,13 +71,10 @@ import de.tum.cit.aet.artemis.core.security.Role;
 import de.tum.cit.aet.artemis.core.security.SecurityUtils;
 import de.tum.cit.aet.artemis.core.util.StringUtil;
 import de.tum.cit.aet.artemis.course.domain.Course;
+import de.tum.cit.aet.artemis.course.dto.CourseMemberDTO;
 import de.tum.cit.aet.artemis.exercise.dto.StudentDTO;
 import de.tum.cit.aet.artemis.notification.dto.CourseNotificationRecipientDTO;
 import de.tum.cit.aet.artemis.notification.dto.NotificationSettingsUserDTO;
-import de.tum.cit.aet.artemis.account.dto.UserContactDTO;
-import de.tum.cit.aet.artemis.communication.dto.ResponsibleUserDTO;
-import de.tum.cit.aet.artemis.core.dto.CourseAccessRightsDTO;
-import de.tum.cit.aet.artemis.course.dto.CourseMemberDTO;
 
 /**
  * Spring Data JPA repository for the User entity.<br>
@@ -268,9 +268,6 @@ public interface UserRepository extends ArtemisJpaRepository<User, Long>, JpaSpe
 
     @EntityGraph(type = LOAD, attributePaths = { "courseRoles", "authorities", "organizations" })
     Optional<User> findOneWithCourseRolesAndAuthoritiesAndOrganizationsById(Long id);
-
-    @EntityGraph(type = LOAD, attributePaths = { "courseRoles", "authorities", "organizations" })
-    Optional<User> findOneWithCourseRolesAndAuthoritiesAndOrganizationsByLogin(String login);
 
     @Query("""
             SELECT u
@@ -1358,18 +1355,6 @@ public interface UserRepository extends ArtemisJpaRepository<User, Long>, JpaSpe
     default User getUserWithAuthoritiesAndOrganizations() {
         String currentUserLogin = getCurrentUserLogin();
         return getValueElseThrow(findOneWithAuthoritiesAndOrganizationsByLogin(currentUserLogin));
-    }
-
-    /**
-     * Get the currently logged-in user with authorities, organizations and course roles loaded. Use this for enrollment
-     * paths that both check org membership and perform course-membership authorization checks over many courses.
-     *
-     * @return currently logged-in user with authorities, organizations and course roles
-     */
-    @NonNull
-    default User getUserWithCourseRolesAndAuthoritiesAndOrganizations() {
-        String currentUserLogin = getCurrentUserLogin();
-        return getValueElseThrow(findOneWithCourseRolesAndAuthoritiesAndOrganizationsByLogin(currentUserLogin));
     }
 
     default Optional<User> findUserWithAuthoritiesByRegistrationNumber(String registrationNumber) {

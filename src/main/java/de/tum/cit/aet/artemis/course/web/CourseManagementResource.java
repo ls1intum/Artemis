@@ -122,8 +122,7 @@ public class CourseManagementResource {
     public ResponseEntity<List<CourseManagementDTO>> getCourses(@RequestParam(defaultValue = "false") boolean onlyActive) {
         log.debug("REST request to get all courses the user has access to");
         User user = userRepository.getUserWithAuthorities();
-        List<Course> courses = courseForUserGroupService.getCoursesForTutors(user, onlyActive);
-        return ResponseEntity.ok(courses.stream().map(CourseManagementDTO::of).toList());
+        return ResponseEntity.ok(courseForUserGroupService.getCoursesForTutors(user, onlyActive));
     }
 
     /**

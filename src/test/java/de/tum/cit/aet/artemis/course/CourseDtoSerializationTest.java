@@ -27,7 +27,6 @@ import de.tum.cit.aet.artemis.course.dto.ActiveExamForCourseDashboardDTO;
 import de.tum.cit.aet.artemis.course.dto.CourseAssessmentDashboardDTO;
 import de.tum.cit.aet.artemis.course.dto.CourseDashboardDTO;
 import de.tum.cit.aet.artemis.course.dto.CourseForDashboardDTO;
-import de.tum.cit.aet.artemis.course.dto.CourseForEnrollmentDTO;
 import de.tum.cit.aet.artemis.course.dto.CourseManagementDTO;
 import de.tum.cit.aet.artemis.course.dto.CourseManagementExerciseDTO;
 import de.tum.cit.aet.artemis.course.dto.CourseScoresDTO;
@@ -353,7 +352,6 @@ class CourseDtoSerializationTest {
         CourseManagementDTO managementDTO = CourseManagementDTO.of(course);
         assertThat(managementDTO.onlineCourseConfiguration()).isNull();
 
-        assertThat(CourseForEnrollmentDTO.of(course).prerequisites()).isEmpty();
         assertThat(CourseWithOrganizationsDTO.of(course).organizations()).isEmpty();
 
         assertCourseCollectionsUninitialized(course);

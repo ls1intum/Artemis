@@ -112,13 +112,14 @@ public class PrerequisiteResource {
     @EnforceAtLeastStudent
     public ResponseEntity<List<CourseCompetencyResponseDTO>> getPrerequisitesWithProgress(@PathVariable long courseId) {
         log.debug("REST request to get prerequisites for course with id: {}", courseId);
-        User user = userRepository.getUserWithAuthorities();
+        long userId = userRepository.getUserIdElseThrow();
+        String login = userRepository.getCurrentUserLogin();
         // The registration page shows the prerequisites to users who are not members of the course yet, so the members and the users who may enroll can read them
-        var course = courseRepository.findSingleWithOrganizationsAndPrerequisitesElseThrow(courseId);
-        if (!authorizationCheckService.isAtLeastStudentInCourse(course, user) && !enrollmentService.isUserAllowedToSelfEnrollInCourse(user, course)) {
+        var course = courseRepository.findEnrollableCourseElseThrow(courseId, login);
+        if (!authorizationCheckService.isAtLeastStudentInCourse(courseId) && !enrollmentService.isUserAllowedToSelfEnrollInCourse(login, course)) {
             throw new AccessForbiddenException("Course", courseId);
         }
-        final var prerequisites = prerequisiteService.findPrerequisitesWithProgressForUserByCourseId(courseId, user.getId());
+        final var prerequisites = prerequisiteService.findPrerequisitesWithProgressForUserByCourseId(courseId, userId);
         return ResponseEntity.ok(prerequisites.stream().map(CourseCompetencyResponseDTO::of).toList());
     }
 

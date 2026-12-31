@@ -17,6 +17,8 @@ import jakarta.persistence.OneToMany;
 import jakarta.persistence.OrderBy;
 import jakarta.persistence.Table;
 
+import org.jspecify.annotations.Nullable;
+
 import de.tum.cit.aet.artemis.account.domain.Organization;
 import de.tum.cit.aet.artemis.atlas.domain.competency.Competency;
 import de.tum.cit.aet.artemis.atlas.domain.competency.LearningPath;
@@ -267,8 +269,19 @@ public class Course extends DomainObject {
      * @return true if the current date is within the enrollment period, false otherwise
      */
     public boolean enrollmentIsActive() {
+        return isEnrollmentActive(getEnrollmentStartDate(), getEnrollmentEndDate());
+    }
+
+    /**
+     * Determine whether the current date is within an enrollment period.
+     *
+     * @param enrollmentStartDate the start of the period, or null if it has no start
+     * @param enrollmentEndDate   the end of the period, or null if it has no end
+     * @return true if the enrollment is active, false otherwise
+     */
+    public static boolean isEnrollmentActive(@Nullable ZonedDateTime enrollmentStartDate, @Nullable ZonedDateTime enrollmentEndDate) {
         ZonedDateTime now = ZonedDateTime.now();
-        return (getEnrollmentStartDate() == null || getEnrollmentStartDate().isBefore(now)) && (getEnrollmentEndDate() == null || getEnrollmentEndDate().isAfter(now));
+        return (enrollmentStartDate == null || enrollmentStartDate.isBefore(now)) && (enrollmentEndDate == null || enrollmentEndDate.isAfter(now));
     }
 
     public ZonedDateTime getUnenrollmentEndDate() {

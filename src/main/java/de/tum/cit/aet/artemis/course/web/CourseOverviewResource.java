@@ -184,16 +184,15 @@ public class CourseOverviewResource {
     /**
      * Refuses access to a course, offering enrollment when the user could still enroll in it.
      * <p>
-     * The exceptional path, and the only one that loads the course: the enrollment check needs its organizations and
-     * prerequisites. The alert exception is skipAlert so the client can redirect to the enrollment page rather than
+     * The exceptional path, and the only one that reads the enrollment settings of the course. The alert exception is skipAlert so the client can redirect to the enrollment page
+     * rather than
      * show a plain access error.
      *
      * @param courseId the course being refused
      */
     private void denyAccessOrOfferEnrollment(long courseId) {
-        User user = userRepository.getUserWithAuthoritiesAndOrganizations();
-        Course course = courseRepository.findSingleWithOrganizationsAndPrerequisitesElseThrow(courseId);
-        if (enrollmentService.isUserAllowedToSelfEnrollInCourse(user, course)) {
+        String login = userRepository.getCurrentUserLogin();
+        if (enrollmentService.isUserAllowedToSelfEnrollInCourse(login, courseRepository.findEnrollableCourseElseThrow(courseId, login))) {
             throw new AccessForbiddenAlertException(ErrorConstants.DEFAULT_TYPE, "You don't have access to this course, but you could enroll in it.", ENTITY_NAME,
                     "noAccessButCouldEnroll", true);
         }

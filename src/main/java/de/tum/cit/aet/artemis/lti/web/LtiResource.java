@@ -3,7 +3,6 @@ package de.tum.cit.aet.artemis.lti.web;
 import java.text.ParseException;
 import java.util.Objects;
 import java.util.Set;
-import java.util.stream.Collectors;
 
 import jakarta.validation.Valid;
 
@@ -25,7 +24,6 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.nimbusds.jwt.SignedJWT;
 
-import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
@@ -217,15 +215,8 @@ public class LtiResource {
             throw new BadRequestAlertException("clientId must not be blank", "LTI", "clientIdBlank");
         }
         String registrationId = clientId.trim();
-        // Pre-load the current user's course roles so the per-course isInstructorInCourse check inside
-        // findAllOnlineCoursesForPlatformForUser resolves in memory instead of one EXISTS query per online course.
-        User user = userRepository.getUserWithCourseRolesAndAuthorities();
-        log.debug("REST request to get all online courses the user {} has access to", user.getLogin());
-
-        Set<Course> courses = courseService.findAllOnlineCoursesForPlatformForUser(registrationId, user);
-
-        Set<OnlineCourseDTO> onlineCourseDTOS = courses.stream().map(course -> OnlineCourseDTO.from(course, registrationId)).collect(Collectors.toSet());
-
-        return ResponseEntity.ok(onlineCourseDTOS);
+        long userId = userRepository.getUserIdElseThrow();
+        log.debug("REST request to get all online courses the user {} has access to", userId);
+        return ResponseEntity.ok(courseService.findAllOnlineCoursesForPlatformForUser(registrationId, userId));
     }
 }
