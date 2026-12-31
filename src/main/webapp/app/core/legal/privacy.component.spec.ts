@@ -41,14 +41,15 @@ describe('PrivacyComponent', () => {
         fixture = TestBed.createComponent(PrivacyComponent);
         component = fixture.componentInstance;
         httpMock = TestBed.inject(HttpTestingController);
-        fixture.detectChanges();
     });
 
     afterEach(() => {
+        httpMock.verify();
         vi.restoreAllMocks();
     });
 
     it('should load the text in the current language and ignore a late answer after a language change', () => {
+        fixture.detectChanges();
         const englishRequest = httpMock.expectOne({ method: 'GET', url: '/api/core/public/privacy-statement?language=en' });
         language.next('de');
         const germanRequest = httpMock.expectOne({ method: 'GET', url: '/api/core/public/privacy-statement?language=de' });
@@ -58,13 +59,30 @@ describe('PrivacyComponent', () => {
         expect(component.privacyStatement()).toBe('# Deutscher Text');
     });
 
-    it('should show nothing if the document has no text', () => {
-        httpMock.expectOne('/api/core/public/privacy-statement?language=en').flush({ type: 'PRIVACY_STATEMENT', language: 'ENGLISH' });
+    it.each([true, false])('should show the text, and the link to the data export only to signed-in users (signed in: %s)', (signedIn) => {
+        vi.spyOn(TestBed.inject(AccountService), 'isAuthenticated').mockReturnValue(signedIn);
+        fixture.detectChanges();
+
+        httpMock.expectOne('/api/core/public/privacy-statement?language=en').flush({ type: 'PRIVACY_STATEMENT', language: 'ENGLISH', text: '# English text' });
+
+        expect(component.privacyStatement()).toBe('# English text');
+        expect(fixture.debugElement.queryAll(By.css('a'))).toHaveLength(signedIn ? 1 : 0);
+    });
+
+    it('should empty the page if the document in the new language has no text', () => {
+        fixture.detectChanges();
+        httpMock.expectOne('/api/core/public/privacy-statement?language=en').flush({ type: 'PRIVACY_STATEMENT', language: 'ENGLISH', text: '# English text' });
+        expect(component.privacyStatement()).toBe('# English text');
+
+        language.next('de');
+        httpMock.expectOne('/api/core/public/privacy-statement?language=de').flush({ type: 'PRIVACY_STATEMENT', language: 'GERMAN' });
 
         expect(component.privacyStatement()).toBeUndefined();
     });
 
     it('should retry fragment scrolling after markdown rendering completes', () => {
+        fixture.detectChanges();
+        httpMock.expectOne('/api/core/public/privacy-statement?language=en').flush({ type: 'PRIVACY_STATEMENT', language: 'ENGLISH', text: '# English text' });
         vi.spyOn(window, 'requestAnimationFrame').mockImplementation(() => 0);
         fragmentSubject.next('delayed-fragment');
         const fragment = document.createElement('div');

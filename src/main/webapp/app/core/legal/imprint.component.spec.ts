@@ -39,6 +39,7 @@ describe('ImprintComponent', () => {
     });
 
     afterEach(() => {
+        httpMock.verify();
         vi.restoreAllMocks();
     });
 
@@ -52,13 +53,18 @@ describe('ImprintComponent', () => {
         expect(component.imprint()).toBe('# Deutscher Text');
     });
 
-    it('should show nothing if the document has no text', () => {
-        httpMock.expectOne('/api/core/public/imprint?language=en').flush({ type: 'IMPRINT', language: 'ENGLISH' });
+    it('should empty the page if the document in the new language has no text', () => {
+        httpMock.expectOne('/api/core/public/imprint?language=en').flush({ type: 'IMPRINT', language: 'ENGLISH', text: '# English text' });
+        expect(component.imprint()).toBe('# English text');
+
+        language.next('de');
+        httpMock.expectOne('/api/core/public/imprint?language=de').flush({ type: 'IMPRINT', language: 'GERMAN' });
 
         expect(component.imprint()).toBeUndefined();
     });
 
     it('should retry fragment scrolling after markdown rendering completes', () => {
+        httpMock.expectOne('/api/core/public/imprint?language=en').flush({ type: 'IMPRINT', language: 'ENGLISH', text: '# English text' });
         vi.spyOn(window, 'requestAnimationFrame').mockImplementation(() => 0);
         fragmentSubject.next('delayed-fragment');
         const fragment = document.createElement('div');

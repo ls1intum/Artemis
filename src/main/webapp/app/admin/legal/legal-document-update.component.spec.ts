@@ -8,11 +8,14 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ActivatedRoute, UrlSegment } from '@angular/router';
 import { TranslateService } from '@ngx-translate/core';
+import { By } from '@angular/platform-browser';
+import { MockComponent } from 'ng-mocks';
 
 import { LegalDocumentUpdateComponent } from 'app/admin/legal/legal-document-update.component';
 import { LegalDocumentLanguage } from 'app/admin/legal/legal-document.model';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 import { JhiLanguageHelper } from 'app/core/language/shared/language.helper';
+import { MarkdownEditorMonacoComponent } from 'app/editor/markdown-editor/monaco/markdown-editor-monaco.component';
 
 describe.each([
     { path: 'privacy-statement', type: 'PRIVACY_STATEMENT', translation: 'artemisApp.legal.privacyStatement', title: 'updatePrivacyStatement' },
@@ -35,7 +38,10 @@ describe.each([
                 provideHttpClientTesting(),
             ],
         })
-            .overrideTemplate(LegalDocumentUpdateComponent, '')
+            .overrideComponent(LegalDocumentUpdateComponent, {
+                remove: { imports: [MarkdownEditorMonacoComponent] },
+                add: { imports: [MockComponent(MarkdownEditorMonacoComponent)] },
+            })
             .compileComponents();
 
         fixture = TestBed.createComponent(LegalDocumentUpdateComponent);
@@ -53,8 +59,22 @@ describe.each([
         expectLoad('de').flush({ type, language: 'GERMAN', text: 'Text' });
 
         expect(component.titleKey()).toBe(`${translation}.${title}`);
-        expect(component.legalDocument()?.text).toBe('Text');
+        expect(component.legalDocument()).toEqual({ type, language: 'GERMAN', text: 'Text' });
         expect(component.unsavedChanges()).toBe(false);
+    });
+
+    it('should enable the save button for typed text only after the document has been loaded', () => {
+        const load = expectLoad('de');
+        const saveButton: HTMLButtonElement = fixture.debugElement.query(By.css('[data-testid="save-button"]')).nativeElement;
+
+        fixture.debugElement.query(By.directive(MarkdownEditorMonacoComponent)).triggerEventHandler('markdownChange', 'typed text');
+        fixture.detectChanges();
+        expect(component.currentContentTrimmed()).toBe('typed text');
+        expect(saveButton.disabled).toBe(true);
+
+        load.flush({ type, language: 'GERMAN', text: 'Text' });
+        fixture.detectChanges();
+        expect(saveButton.disabled).toBe(false);
     });
 
     it('should not save before the document has been loaded', () => {
@@ -66,6 +86,18 @@ describe.each([
         httpMock.expectNone({ method: 'PUT' });
         expect(component.isSaving()).toBe(false);
         load.flush({ type, language: 'GERMAN', text: 'Text' });
+    });
+
+    it('should save the German document and take over the answer', () => {
+        expectLoad('de').flush({ type, language: 'GERMAN', text: 'Text' });
+        component.onContentChanged('sent text');
+
+        component.updateLegalDocument();
+
+        const save = httpMock.expectOne({ method: 'PUT', url: `/api/admin/${path}` });
+        expect(save.request.body).toStrictEqual({ type, language: 'GERMAN', text: 'sent text' });
+        save.flush({ type, language: 'GERMAN', text: 'text of the answer' });
+        expect(component.legalDocument()).toEqual({ type, language: 'GERMAN', text: 'text of the answer' });
     });
 
     it('should save the trimmed text in the language of the loaded document', () => {
@@ -84,7 +116,6 @@ describe.each([
         expect(save.request.body).toStrictEqual({ type, language: 'ENGLISH', text: 'new text' });
         expect(component.isSaving()).toBe(true);
         save.flush({ type, language: 'ENGLISH', text: 'new text' });
-        expect(component.legalDocument()?.text).toBe('new text');
         expect(component.unsavedChanges()).toBe(false);
         expect(component.isSaving()).toBe(false);
     });
