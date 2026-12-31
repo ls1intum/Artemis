@@ -812,8 +812,10 @@ public final class Constants {
 
     /**
      * The value of the version field we send with each push notification to the native clients (Android & iOS).
+     * The apps silently discard a version they do not know. Before raising it, {@code artemis.compatible-versions} has to
+     * require app versions that accept the new one.
      */
-    public static final int PUSH_NOTIFICATION_VERSION = 1;
+    public static final int PUSH_NOTIFICATION_VERSION = 2;
 
     /**
      * The directory in the docker container in which the results can be found

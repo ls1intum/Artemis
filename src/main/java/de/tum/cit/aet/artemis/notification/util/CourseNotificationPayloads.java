@@ -61,10 +61,9 @@ public final class CourseNotificationPayloads {
      * The whole notification as one flat map: the payload's components plus the values every notification carries.
      * <p>
      * This is the shape a notification had on the wire before the payload was typed, and it is what the released
-     * mobile clients read. It has two callers on purpose: the push notification body, whose shape is pinned by
-     * {@code PushNotificationDataDTO}'s version, and the deprecated {@code parameters} property of
+     * mobile clients read. It is only used for the deprecated {@code parameters} property of
      * {@link de.tum.cit.aet.artemis.notification.dto.CourseNotificationDTO}, which keeps REST and websocket readable
-     * by clients that have not migrated. Keeping one implementation is what makes those two shapes identical.
+     * by clients that have not migrated.
      *
      * @param payload       the type specific values, absent only for a notification built without one
      * @param courseTitle   the title of the course the notification belongs to

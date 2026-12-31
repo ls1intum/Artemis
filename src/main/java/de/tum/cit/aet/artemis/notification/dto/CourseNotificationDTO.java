@@ -51,8 +51,7 @@ public record CourseNotificationDTO(String notificationType, @Schema(requiredMod
      * <p>
      * TODO: Remove once the clients that read {@code parameters} are out of circulation. The released iOS versions are
      * the ones that do, and ls1intum/artemis-ios#526 is what moves them off it; the web client reads {@code payload}
-     * as of this release, and the Android app never read this shape over REST or websocket, only from the push body,
-     * which is unaffected either way. Target sunset: 2027-03-31.
+     * as of this release, and the Android app never read this shape over REST or websocket. Target sunset: 2027-03-31.
      *
      * @return the payload components and the values every notification carries, by name
      */
