@@ -322,7 +322,7 @@ describe('ExamParticipationService', () => {
             .pipe(take(1))
             .subscribe((resp) => expect(resp).toMatchObject(returnedFromService));
 
-        const req = httpMock.expectOne({ method: 'GET' });
+        const req = httpMock.expectOne({ method: 'POST' });
         req.flush(returnedFromService);
     });
 
