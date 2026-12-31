@@ -211,10 +211,13 @@ public class MarkdownRenderingService {
         // Share one time and byte budget across the page, including repeated formulas in different texts.
         List<Outcome> outcomes = mathRenderingService.render(formulas, darkMode);
         List<String> result = new ArrayList<>();
+        // Each embedded image consumes space even when the renderer reused the same SVG.
+        int remainingBytes = 12 * 1024 * 1024;
         for (int i = 0; i < documents.size(); i++) {
-            var output = new FormulaOutput(locale, issues.get(i));
+            var output = new FormulaOutput(locale, issues.get(i), remainingBytes);
             result.add(
                     IndexedPlaceholders.replaceAll(documents.get(i), marker, PLACEHOLDER_SUFFIX, formulas.size(), index -> output.image(formulas.get(index), outcomes.get(index))));
+            remainingBytes = output.remainingBytes;
         }
         return result;
     }
@@ -277,13 +280,14 @@ public class MarkdownRenderingService {
 
         private final List<FormulaIssue> issues;
 
-        private int remainingBytes = 12 * 1024 * 1024;
+        private int remainingBytes;
 
         private int occurrence;
 
-        private FormulaOutput(Locale locale, List<FormulaIssue> issues) {
+        private FormulaOutput(Locale locale, List<FormulaIssue> issues, int remainingBytes) {
             this.locale = locale;
             this.issues = issues;
+            this.remainingBytes = remainingBytes;
         }
 
         private String image(Formula formula, Outcome outcome) {

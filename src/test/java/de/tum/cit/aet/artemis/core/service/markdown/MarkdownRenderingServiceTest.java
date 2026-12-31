@@ -56,6 +56,17 @@ class MarkdownRenderingServiceTest {
     }
 
     @Test
+    void repeatedFormulaImagesShareThePageLimitAcrossTexts() {
+        // Three identical images occupy exactly 12 MiB after Base64 encoding.
+        answerFormulasWith(new Outcome("<svg>" + " ".repeat(3 * 1024 * 1024 - 11) + "</svg>", 1, 1, 0.2, null));
+
+        var rendered = render("$x$ $x$", "$x$", "$x$", "plain text");
+
+        assertThat(rendered).extracting(RenderedText::complete).containsExactly(true, true, false, true);
+        assertThat(rendered.get(2).html()).contains("$x$").doesNotContain("data:image");
+    }
+
+    @Test
     void shouldShareOneRenderingBudgetAcrossThePage() {
         answerFormulasWith(new Outcome("<svg/>", 1, 1, 0.2, null));
         String manyFormulas = IntStream.range(0, 200).mapToObj(i -> "$x_{" + i + "}$").collect(Collectors.joining(" "));
