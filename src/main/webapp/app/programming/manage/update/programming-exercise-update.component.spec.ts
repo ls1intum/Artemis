@@ -2297,6 +2297,16 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             expect(participationSection()?.valid).toBe(false);
         });
 
+        it.each(['import', 'import-from-file'])('drops the feature bonus limit of a course exercise from an exam %s', async (path) => {
+            const source = getProgrammingExerciseForImport();
+            source.bonusPoints = 0;
+            source.featureBonusPoints = 5;
+            await openExamImport(path, source);
+
+            expect(comp.programmingExercise.featureBonusPoints).toBeUndefined();
+            expect(comp.programmingExercise.bonusPoints).toBe(0);
+        });
+
         it('should reset dates, id and project key', () => {
             const programmingExercise = getProgrammingExerciseForImport();
 
@@ -2773,6 +2783,18 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             expect(precisionReasons()).toEqual([reasonWithField('artemisApp.exercise.form.bonusPoints.precision', { accuracy: 2 })]);
             comp.exerciseState.patch('bonusPoints', 0.13);
             expect(precisionReasons()).toEqual([]);
+        });
+
+        it('validates the feature bonus limit also when the exercise does not count towards the course score', () => {
+            comp.exerciseState.patch('includedInOverallScore', IncludedInOverallScore.NOT_INCLUDED);
+            comp.exerciseState.patch('featureBonusPoints', 10_000);
+            expect(bonusPointReasonKeys()).toEqual(['artemisApp.exercise.form.bonusPoints.customMax']);
+
+            comp.exerciseState.patch('featureBonusPoints', null);
+            expect(bonusPointReasonKeys()).toEqual(['artemisApp.exercise.form.bonusPoints.undefined']);
+
+            comp.exerciseState.patch('featureBonusPoints', 5);
+            expect(bonusPointReasonKeys()).toEqual([]);
         });
 
         it.each([0, 5, 9999])('accepts the bonus points %s of an exercise that is included completely in the course score', (bonusPoints) => {
@@ -4538,6 +4560,20 @@ describe('ProgrammingExerciseUpdateComponent', () => {
                     expect(body.dueDate).toBeUndefined();
                     expect(body.assessmentDueDate).toBeUndefined();
                     expect(comp.programmingExercise.assessmentDueDate).toEqual(assessmentDueDate);
+                });
+
+                it('counts the feature bonus in again when the manual assessment is switched off', async () => {
+                    await openWithDates('edit', false);
+                    comp.exerciseState.update((exercise) => {
+                        exercise.includedInOverallScore = IncludedInOverallScore.INCLUDED_COMPLETELY;
+                        exercise.bonusPoints = 0;
+                        exercise.featureBonusPoints = 5;
+                    });
+                    await update();
+                    fixture.nativeElement.querySelector('#manualAssessmentEnabled').click();
+                    await update();
+                    expect(comp.programmingExercise.assessmentType).toBe(AssessmentType.AUTOMATIC);
+                    expect(sent()).toMatchObject({ bonusPoints: 5, featureBonusPoints: undefined });
                 });
 
                 it.each(cases)('is removed with the manual assessment (%s, simple: %s)', async (path, simple) => {

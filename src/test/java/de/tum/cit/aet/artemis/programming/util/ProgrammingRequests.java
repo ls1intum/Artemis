@@ -53,14 +53,15 @@ public final class ProgrammingRequests {
         var instruction = feedback.getGradingInstruction() == null ? null : new GradingInstructionRefDTO(feedback.getGradingInstruction().getId());
         var testCase = testCaseId == null ? null : new TestCaseRefDTO(testCaseId);
         return new ProgrammingManualFeedbackDTO(feedback.getId(), feedback.getText(), feedback.getDetailText(), feedback.getHasLongFeedbackText(), feedback.getReference(),
-                feedback.getCredits(), feedback.isPositive(), feedback.getType(), feedback.getVisibility(), instruction, testCase, feedback.getSeverity());
+                feedback.getCredits(), feedback.isPositive(), feedback.getType(), feedback.getVisibility(), instruction, testCase, feedback.getSeverity(),
+                feedback.getFeatureBonusPoints());
     }
 
     private static ProgrammingManualFeedbackDTO manualFeedback(ProgrammingAssessmentFeedbackDTO feedback) {
         var instruction = feedback.gradingInstruction() == null ? null : new GradingInstructionRefDTO(feedback.gradingInstruction().id());
         var testCase = feedback.testCase() == null ? null : new TestCaseRefDTO(feedback.testCase().id());
         return new ProgrammingManualFeedbackDTO(feedback.id(), feedback.text(), feedback.detailText(), feedback.hasLongFeedbackText(), feedback.reference(), feedback.credits(),
-                feedback.positive(), feedback.type(), feedback.visibility(), instruction, testCase, feedback.severity());
+                feedback.positive(), feedback.type(), feedback.visibility(), instruction, testCase, feedback.severity(), feedback.featureBonusPoints());
     }
 
     public static List<StaticCodeAnalysisCategoryUpdateDTO> staticCodeAnalysisCategories(ProgrammingExercise exercise) {

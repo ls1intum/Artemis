@@ -25337,6 +25337,9 @@ components:
         studentPoints:
           type: object
           additionalProperties: {$ref: '#/components/schemas/StudentCoursePoints'}
+        featureBonusPoints:
+          type: object
+          additionalProperties: {type: number, format: double}
     CourseGradeScore:
       type: object
       properties:
@@ -25360,6 +25363,9 @@ components:
         studentPoints:
           type: object
           additionalProperties: {$ref: '#/components/schemas/StudentCoursePoints'}
+        featureBonusPoints:
+          type: object
+          additionalProperties: {type: number, format: double}
     CourseGradeOverviewRow:
       type: object
       properties:

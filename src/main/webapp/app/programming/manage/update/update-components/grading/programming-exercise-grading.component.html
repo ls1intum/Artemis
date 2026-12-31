@@ -11,6 +11,36 @@
             </div>
         </div>
     }
+    @let countOut = programmingExercise().featureBonusPoints !== undefined;
+    @let showBonusPoints = countOut || programmingExercise().includedInOverallScore === IncludedInOverallScore.INCLUDED_COMPLETELY;
+    @if (isEditFieldDisplayedRecord().bonusPoints && assessmentType() === AssessmentType.SEMI_AUTOMATIC && !programmingExerciseCreationConfig().isExamMode) {
+        <div class="mb-4">
+            <div class="flex items-center gap-2">
+                <span id="feature-bonus-mode-label" jhiTranslate="artemisApp.assessment.featureBonus.mode"></span>
+                <jhi-help-icon text="artemisApp.assessment.featureBonus.modeHelp" />
+            </div>
+            <tumaet-ui-button-group aria-labelledby="feature-bonus-mode-label">
+                <button
+                    type="button"
+                    tumAetUiButton
+                    [severity]="countOut ? 'secondary' : 'primary'"
+                    [attr.aria-pressed]="!countOut"
+                    (click)="setCountOut(false)"
+                    data-testid="feature-bonus-count-in"
+                    jhiTranslate="artemisApp.assessment.featureBonus.countIn"
+                ></button>
+                <button
+                    type="button"
+                    tumAetUiButton
+                    [severity]="countOut ? 'primary' : 'secondary'"
+                    [attr.aria-pressed]="countOut"
+                    (click)="setCountOut(true)"
+                    data-testid="feature-bonus-count-out"
+                    jhiTranslate="artemisApp.assessment.featureBonus.countOut"
+                ></button>
+            </tumaet-ui-button-group>
+        </div>
+    }
     @let isPenaltyDisplayed = staticCodeAnalysisEnabled() && isEditFieldDisplayedRecord().maxStaticCodeAnalysisPenalty;
     <div class="form-fields mb-4" [class.form-fields-3]="isPenaltyDisplayed">
         @if (isEditFieldDisplayedRecord().points) {
@@ -40,22 +70,22 @@
             </div>
         }
         @if (isEditFieldDisplayedRecord().bonusPoints) {
-            <div class="min-w-0" [hidden]="programmingExercise().includedInOverallScore !== IncludedInOverallScore.INCLUDED_COMPLETELY">
+            <div class="min-w-0" [hidden]="!showBonusPoints">
                 <label class="inline-block mb-[0.1rem]" jhiTranslate="artemisApp.exercise.bonusPoints" for="field_bonusPoints"></label>
-                @if (programmingExercise().includedInOverallScore === IncludedInOverallScore.INCLUDED_COMPLETELY) {
+                @if (showBonusPoints) {
                     <span class="text-state-danger" aria-hidden="true">*</span>
                 }
                 <jhi-points-input
-                    [required]="programmingExercise().includedInOverallScore === IncludedInOverallScore.INCLUDED_COMPLETELY"
+                    [required]="showBonusPoints"
                     fluid
                     [min]="0"
                     [max]="9999"
                     [scoreAccuracy]="scoreAccuracy()"
-                    [previousValue]="originalExercise()?.bonusPoints"
+                    [previousValue]="originalExercise()?.featureBonusPoints ?? originalExercise()?.bonusPoints"
                     name="bonusPoints"
                     inputId="field_bonusPoints"
-                    [ngModel]="programmingExercise().bonusPoints"
-                    (ngModelChange)="programmingExercise().bonusPoints = $event; programmingExerciseChange.emit(programmingExercise())"
+                    [ngModel]="countOut ? programmingExercise().featureBonusPoints : programmingExercise().bonusPoints"
+                    (ngModelChange)="setBonusPoints($event)"
                     #bonusPoints="ngModel"
                 />
                 @if (bonusPoints?.hasError('scorePrecision')) {
@@ -63,7 +93,7 @@
                         <span jhiTranslate="artemisApp.exercise.form.bonusPoints.precision" [translateValues]="{ accuracy: scoreAccuracy() }"></span>
                     </tumaet-ui-message>
                 } @else if (bonusPoints?.invalid && (bonusPoints?.dirty || bonusPoints?.touched) && bonusPoints?.errors) {
-                    <tumaet-ui-message severity="error" class="mt-1" [hidden]="programmingExercise().includedInOverallScore !== IncludedInOverallScore.INCLUDED_COMPLETELY">
+                    <tumaet-ui-message severity="error" class="mt-1" [hidden]="!showBonusPoints">
                         <span jhiTranslate="artemisApp.exercise.bonusPointsError"></span>
                     </tumaet-ui-message>
                 }

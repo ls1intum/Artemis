@@ -19,6 +19,7 @@ import {
     FEEDBACK_SUGGESTION_ADAPTED_IDENTIFIER,
     FEEDBACK_SUGGESTION_IDENTIFIER,
     Feedback,
+    MAX_FEATURE_BONUS_POINTS,
     MAX_MANUAL_CREDITS,
     NON_GRADED_FEEDBACK_SUGGESTION_IDENTIFIER,
     STATIC_CODE_ANALYSIS_FEEDBACK_IDENTIFIER,
@@ -278,7 +279,10 @@ export class UnifiedFeedbackComponent {
 
     readonly displayTitle = computed(() => Feedback.stripSuggestionPrefix(this.feedbackTitle() ?? ''));
 
-    readonly defaultTitlePlaceholder = computed(() => this.artemisTranslatePipe.transform(this.feedbackTypeTitleKeys[this.inferredType()]));
+    protected readonly isFeatureBonus = computed(() => this.feedback()?.featureBonusPoints != undefined);
+    readonly defaultTitlePlaceholder = computed(() =>
+        this.artemisTranslatePipe.transform(this.isFeatureBonus() ? 'artemisApp.assessment.featureBonus.name' : this.feedbackTypeTitleKeys[this.inferredType()]),
+    );
 
     /** Plain method, not computed: see {@link gradingInstructionText} for why this must re-read on every call. */
     canDismissWithoutConfirm(): boolean {
@@ -291,7 +295,9 @@ export class UnifiedFeedbackComponent {
         );
     }
 
-    readonly detailPlaceholder = computed(() => this.artemisTranslatePipe.transform('artemisApp.assessment.feedbackCommentPlaceholder'));
+    readonly detailPlaceholder = computed(() =>
+        this.artemisTranslatePipe.transform(this.isFeatureBonus() ? 'artemisApp.assessment.featureBonus.justification' : 'artemisApp.assessment.feedbackCommentPlaceholder'),
+    );
 
     /** Plain method, not computed: see {@link gradingInstructionText} for why this must re-read on every call. */
     isDetailMissing(): boolean {
@@ -349,6 +355,7 @@ export class UnifiedFeedbackComponent {
 
     protected readonly CREDITS_MIN = -MAX_MANUAL_CREDITS;
     protected readonly CREDITS_MAX = MAX_MANUAL_CREDITS;
+    protected readonly MAX_FEATURE_BONUS_POINTS = MAX_FEATURE_BONUS_POINTS;
 
     /** Step of the arrow keys and buttons of the points input. Typed values are not snapped to it, see {@link onCreditsCommit}. Half a point, or a whole point when the course rounds to whole points: half steps would be rounded away again when the field is left. */
     protected readonly creditsStep = computed(() => (this.scoreAccuracy() === 0 ? 1 : 0.5));
@@ -434,7 +441,7 @@ export class UnifiedFeedbackComponent {
      */
     onCreditsCommit(): void {
         // A stored credit that the tutor did not touch stays as it is, even if it has more decimal places than the course keeps now.
-        if (this.feedback()?.gradingInstruction || !this.creditsEdited) {
+        if (this.isFeatureBonus() || this.feedback()?.gradingInstruction || !this.creditsEdited) {
             return;
         }
         this.creditsEdited = false;

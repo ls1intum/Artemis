@@ -35,12 +35,12 @@ class ExamSummaryFeedbackBuilderTest {
     }
 
     private static FeedbackItemDTO feedback(long id, FeedbackType type, String text, String detailText, String reference) {
-        return new FeedbackItemDTO(id, text, detailText, false, null, reference, 1.0, null, type, null, null, null, null);
+        return new FeedbackItemDTO(id, text, detailText, false, null, reference, 1.0, null, type, null, null, null, null, null);
     }
 
     private static FeedbackItemDTO testFeedback(long id, String name, boolean passed, String message) {
         var testCase = new FeedbackDTO.TestCaseDTO(id * 10, name, null, null, null, null, null, null);
-        return new FeedbackItemDTO(-2 * id, null, message, false, null, null, 1.0, passed, FeedbackType.AUTOMATIC, null, null, null, testCase);
+        return new FeedbackItemDTO(-2 * id, null, message, false, null, null, 1.0, passed, FeedbackType.AUTOMATIC, null, null, null, testCase, null);
     }
 
     private static FeedbackSummaryDTO only(FeedbackItemDTO feedback, References references) {

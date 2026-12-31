@@ -265,6 +265,15 @@ The course's **Decimal places for score calculations** setting applies to both *
 
 <Image src={createFormPointsPrecision} alt="Points and bonus points fields with validation messages for a course allowing one decimal place" size={ImageSize.large} />
 
+**Bonus points mode** appears for course exercises once **Tutors assess submissions manually after the due date** is checked. It decides what the **Bonus points** are used for:
+
+- **Count in**: The bonus points raise the highest score students can reach in the exercise.
+- **Count out**: The bonus points become the limit of a separate feature bonus, which tutors award for features that students built beyond the task. It does not count toward the exercise score, the course score or a grading key.
+
+With **Count out**, tutors find a **Feature bonus** section in the assessment and add an entry with a name, a justification and points for each feature. In a team exercise, every member receives the bonus of the team. The total of each student appears in the [course scores export](/instructor/course-management/exports#export-course-scores), capped at the current limit of each exercise. Changing the limit later therefore also changes the exported totals.
+
+Exam exercises do not support **Count out**. Importing such an exercise into an exam drops the limit and leaves the bonus points at 0.
+
 **Max Static Code Analysis Penalty** appears in advanced mode when static code analysis is enabled. The simple mode shows it only while its value is invalid. It caps how much of the exercise's points can be lost to code quality issues, as a percentage. With 10 points and a maximum penalty of 20%, at most 2 points can be deducted. Empty means 100%.
 
 The other options of this section are shown in advanced mode:

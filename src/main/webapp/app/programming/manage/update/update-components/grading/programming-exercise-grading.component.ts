@@ -20,12 +20,15 @@ import { ImportOptions } from 'app/programming/manage/programming-exercises';
 import { ProgrammingExerciseInputField } from 'app/programming/manage/update/programming-exercise-update.helper';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
+import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
+import { TumAetUiButtonGroupComponent } from '@tumaet/ui-angular/button-group';
 import { TumAetUiInputDirective } from '@tumaet/ui-angular/input';
 import { TumAetUiInputGroupAddonComponent, TumAetUiInputGroupComponent } from '@tumaet/ui-angular/input-group';
 import { TumAetUiMessageComponent } from '@tumaet/ui-angular/message';
 import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
 import { KeyValuePipe } from '@angular/common';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
+import { HelpIconComponent } from 'app/shared-ui/components/help-icon/help-icon.component';
 import { PointsInputComponent } from 'app/shared-ui/tum-aet-ui-integration/points-input/points-input.component';
 import { FormSectionComponent } from 'app/shared-ui/form/form-section/form-section.component';
 
@@ -39,6 +42,9 @@ import { FormSectionComponent } from 'app/shared-ui/form/form-section/form-secti
         IncludedInOverallScorePickerComponent,
         FormsModule,
         FaIconComponent,
+        HelpIconComponent,
+        TumAetUiButtonDirective,
+        TumAetUiButtonGroupComponent,
         TumAetUiInputDirective,
         TumAetUiInputGroupAddonComponent,
         TumAetUiInputGroupComponent,
@@ -99,6 +105,32 @@ export class ProgrammingExerciseGradingComponent implements AfterViewInit {
      */
     prepareForSave(): boolean {
         return this.gradingInstructionsCheck.prepareForSave();
+    }
+
+    setCountOut(countOut: boolean): void {
+        const exercise = this.programmingExercise();
+        if (countOut === (exercise.featureBonusPoints !== undefined)) {
+            return;
+        }
+        if (countOut) {
+            exercise.featureBonusPoints = exercise.bonusPoints ?? 0;
+            exercise.bonusPoints = 0;
+        } else {
+            exercise.bonusPoints = exercise.includedInOverallScore === IncludedInOverallScore.INCLUDED_COMPLETELY ? (exercise.featureBonusPoints ?? 0) : 0;
+            exercise.featureBonusPoints = undefined;
+        }
+        this.programmingExerciseChange.emit(exercise);
+    }
+
+    setBonusPoints(points: number | undefined): void {
+        const exercise = this.programmingExercise();
+        if (exercise.featureBonusPoints !== undefined) {
+            // null keeps Count out for a cleared limit, which blocks saving; undefined would mean Count in.
+            exercise.featureBonusPoints = points ?? null;
+        } else {
+            exercise.bonusPoints = points;
+        }
+        this.programmingExerciseChange.emit(exercise);
     }
 
     onIncludedInOverallScoreChange(includedInOverallScore: IncludedInOverallScore): void {

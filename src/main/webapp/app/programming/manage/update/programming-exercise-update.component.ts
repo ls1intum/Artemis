@@ -23,6 +23,7 @@ import type { ProgrammingExerciseImport } from 'app/programming/api/programming-
 import { TranslateService } from '@ngx-translate/core';
 import { catchError, finalize, map, switchMap, take, tap } from 'rxjs/operators';
 import { ExerciseService } from 'app/exercise/services/exercise.service';
+import { AssessmentType } from 'app/assessment/shared/entities/assessment-type.model';
 import { Exercise, ExerciseMode, ExerciseType, IncludedInOverallScore, ValidationReason, getCourseFromExercise } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
 import { AccountService } from 'app/core/auth/account.service';
@@ -721,6 +722,8 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
                         this.programmingExercise.mode = ExerciseMode.INDIVIDUAL;
                         this.programmingExercise.teamAssignmentConfig = undefined;
                         this.programmingExercise.allowOnlineIde = false;
+                        // Exam exercises have no Count out mode, and the server rejects a limit on them.
+                        this.programmingExercise.featureBonusPoints = undefined;
                         if (this.programmingExercise.includedInOverallScore === IncludedInOverallScore.NOT_INCLUDED) {
                             this.programmingExercise.includedInOverallScore = IncludedInOverallScore.INCLUDED_COMPLETELY;
                         }
@@ -1638,12 +1641,21 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
         return [];
     }
 
+    /** Feature bonus points need a manual assessment, so without it the bonus counts towards the exercise score again. */
+    protected onAssessmentTypeChange(assessmentType: AssessmentType | undefined) {
+        this.exerciseState.patch('assessmentType', assessmentType);
+        if (assessmentType !== AssessmentType.SEMI_AUTOMATIC) {
+            this.exerciseGradingComponent()?.setCountOut(false);
+        }
+    }
+
     private validateExerciseBonusPoints(): ProgrammingFormProblem[] {
-        // The input is hidden and the value reset on save unless the score includes the bonus, so a stale value is not the user's to fix.
-        if (this.programmingExercise.includedInOverallScore !== IncludedInOverallScore.INCLUDED_COMPLETELY) {
+        const featureBonusPoints = this.programmingExercise.featureBonusPoints;
+        // The input is hidden and the value reset on save unless the score includes the bonus or the bonus counts out, so a stale value is not the user's to fix.
+        if (featureBonusPoints === undefined && this.programmingExercise.includedInOverallScore !== IncludedInOverallScore.INCLUDED_COMPLETELY) {
             return [];
         }
-        const bonusPoints = this.programmingExercise.bonusPoints;
+        const bonusPoints = featureBonusPoints === undefined ? this.programmingExercise.bonusPoints : featureBonusPoints;
         if (typeof bonusPoints !== 'number') {
             return [createProblem(PROGRAMMING_FORM_INPUTS.bonusPoints, 'artemisApp.exercise.form.bonusPoints.undefined')];
         }
@@ -1653,7 +1665,7 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
         if (bonusPoints > 9999) {
             return [createProblem(PROGRAMMING_FORM_INPUTS.bonusPoints, 'artemisApp.exercise.form.bonusPoints.customMax')];
         }
-        if (exceedsScorePrecision(bonusPoints, this.scoreAccuracy(), this.isEdit ? this.backupExercise?.bonusPoints : undefined)) {
+        if (exceedsScorePrecision(bonusPoints, this.scoreAccuracy(), this.isEdit ? (this.backupExercise?.featureBonusPoints ?? this.backupExercise?.bonusPoints) : undefined)) {
             return [createProblem(PROGRAMMING_FORM_INPUTS.bonusPoints, 'artemisApp.exercise.form.bonusPoints.precision', { accuracy: this.scoreAccuracy() })];
         }
         return [];

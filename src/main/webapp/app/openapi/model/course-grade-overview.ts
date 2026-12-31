@@ -16,4 +16,5 @@ export interface CourseGradeOverview {
     gradeScores?: Array<CourseGradeOverviewRow>;
     students?: Array<CourseGradeInformationStudent>;
     studentPoints?: { [key: string]: StudentCoursePoints; };
+    featureBonusPoints?: { [key: string]: number; };
 }

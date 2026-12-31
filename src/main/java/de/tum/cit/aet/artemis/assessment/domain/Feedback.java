@@ -72,6 +72,9 @@ public class Feedback extends DomainObject {
     @Column(name = "credits")
     private Double credits;
 
+    @Column(name = "feature_bonus_points")
+    private Double featureBonusPoints;
+
     @Enumerated(EnumType.STRING)
     @Column(name = "severity")
     private FeedbackSeverity severity;
@@ -216,6 +219,14 @@ public class Feedback extends DomainObject {
 
     public void setReference(String reference) {
         this.reference = reference;
+    }
+
+    public Double getFeatureBonusPoints() {
+        return featureBonusPoints;
+    }
+
+    public void setFeatureBonusPoints(Double featureBonusPoints) {
+        this.featureBonusPoints = featureBonusPoints;
     }
 
     public FeedbackSeverity getSeverity() {

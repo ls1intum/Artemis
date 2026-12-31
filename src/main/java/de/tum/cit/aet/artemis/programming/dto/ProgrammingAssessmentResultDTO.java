@@ -82,7 +82,7 @@ public record ProgrammingAssessmentResultDTO(Long id, ZonedDateTime completionDa
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
     public record ProgrammingAssessmentFeedbackDTO(Long id, String text, @JsonSerialize(using = KeepEmptyStringSerializer.class) String detailText, boolean hasLongFeedbackText,
             String reference, Double credits, Boolean positive, FeedbackType type, Visibility visibility, GradingInstructionDTO gradingInstruction, ResultDTO.TestCaseDTO testCase,
-            FeedbackSeverity severity) implements Serializable {
+            FeedbackSeverity severity, Double featureBonusPoints) implements Serializable {
 
         /**
          * Converts a feedback item.
@@ -92,7 +92,7 @@ public record ProgrammingAssessmentResultDTO(Long id, ZonedDateTime completionDa
          */
         public static ProgrammingAssessmentFeedbackDTO of(FeedbackItemDTO item) {
             return new ProgrammingAssessmentFeedbackDTO(item.id(), item.text(), item.detailText(), item.hasLongFeedbackText(), item.reference(), item.credits(), item.positive(),
-                    item.type(), item.visibility(), item.gradingInstruction(), ProgrammingResultMapper.testCase(item.testCase()), item.severity());
+                    item.type(), item.visibility(), item.gradingInstruction(), ProgrammingResultMapper.testCase(item.testCase()), item.severity(), item.featureBonusPoints());
         }
     }
 

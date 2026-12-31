@@ -183,7 +183,7 @@
         [exampleSolutionPublicationDate]="programmingExercise.exampleSolutionPublicationDate"
         (exampleSolutionPublicationDateChange)="exerciseState.patch('exampleSolutionPublicationDate', $event)"
         [assessmentType]="programmingExercise.assessmentType"
-        (assessmentTypeChange)="exerciseState.patch('assessmentType', $event)"
+        (assessmentTypeChange)="onAssessmentTypeChange($event)"
         [releaseTestsWithExampleSolution]="programmingExercise.releaseTestsWithExampleSolution"
         (releaseTestsWithExampleSolutionChange)="exerciseState.patch('releaseTestsWithExampleSolution', $event)"
     />

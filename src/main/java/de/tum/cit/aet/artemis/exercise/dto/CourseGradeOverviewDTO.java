@@ -16,12 +16,14 @@ import io.swagger.v3.oas.annotations.media.Schema;
 /**
  * Inputs for the course scores page. Student details are sent once, independent of the number of exercises.
  *
- * @param gradeScores   grades in the same order as the detailed response, including ties
- * @param students      students with at least one grade
- * @param studentPoints credited totals by student id, including presentation points, variant caps and plagiarism verdicts
+ * @param gradeScores        grades in the same order as the detailed response, including ties
+ * @param students           students with at least one grade
+ * @param studentPoints      credited totals by student id, including presentation points, variant caps and plagiarism verdicts
+ * @param featureBonusPoints separately awarded feature points by student id, which are not part of the credited totals
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
-public record CourseGradeOverviewDTO(List<CourseGradeOverviewRowDTO> gradeScores, Collection<StudentDTO> students, Map<Long, StudentCoursePointsDTO> studentPoints) {
+public record CourseGradeOverviewDTO(List<CourseGradeOverviewRowDTO> gradeScores, Collection<StudentDTO> students, Map<Long, StudentCoursePointsDTO> studentPoints,
+        Map<Long, Double> featureBonusPoints) {
 
     /**
      * The page already knows each exercise's type and only receives rated grades.
@@ -53,6 +55,6 @@ public record CourseGradeOverviewDTO(List<CourseGradeOverviewRowDTO> gradeScores
             }
             grades.add(new CourseGradeOverviewRowDTO(grade.userId(), grade.exerciseId(), grade.score(), presentationScore));
         }
-        return new CourseGradeOverviewDTO(grades, information.students(), information.studentPoints());
+        return new CourseGradeOverviewDTO(grades, information.students(), information.studentPoints(), information.featureBonusPoints());
     }
 }

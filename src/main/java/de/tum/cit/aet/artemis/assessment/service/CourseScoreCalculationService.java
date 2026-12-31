@@ -155,7 +155,8 @@ public class CourseScoreCalculationService {
         var rows = new ArrayList<CourseScoreRowDTO>();
         for (var student : students) {
             long studentId = student.id();
-            var grades = gradesByStudent.get(studentId);
+            // A student who only has feature bonus points has no grades.
+            var grades = gradesByStudent.getOrDefault(studentId, List.of());
             var bestRatedScoreByExercise = CourseScoreCalculator.bestRatedScoreByExercise(grades);
             var presentationScores = grades.stream().filter(grade -> grade.presentationScore() != null)
                     .collect(Collectors.toMap(CourseGradeScoreDTO::participationId, CourseGradeScoreDTO::presentationScore, Math::max));

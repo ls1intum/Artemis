@@ -4,6 +4,7 @@ import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -55,6 +56,7 @@ import de.tum.cit.aet.artemis.exercise.dto.CourseGradeOverviewDTO;
 import de.tum.cit.aet.artemis.exercise.dto.CourseGradeScoreDTO;
 import de.tum.cit.aet.artemis.exercise.dto.StudentDTO;
 import de.tum.cit.aet.artemis.exercise.repository.StudentParticipationRepository;
+import de.tum.cit.aet.artemis.exercise.repository.StudentParticipationRepository.FeatureBonusSum;
 
 @Profile(PROFILE_CORE)
 @Lazy
@@ -183,11 +185,11 @@ public class ParticipantScoreResource {
                         row -> CourseScoreTable.matches(request, row), CourseScoreTable.order(request.sort()), Comparator.comparingLong(row -> row.student().id())));
     }
 
-    private record CourseGrades(Set<CourseGradeScoreDTO> grades, List<CourseScoreRowDTO> rows) {
+    private record CourseGrades(Set<CourseGradeScoreDTO> grades, List<CourseScoreRowDTO> rows, Map<Long, Double> featureBonusPoints) {
 
         CourseGradeInformationDTO details() {
             return new CourseGradeInformationDTO(grades, rows.stream().map(CourseScoreRowDTO::student).toList(),
-                    rows.stream().collect(Collectors.toMap(row -> row.student().id(), CourseScoreRowDTO::points)));
+                    rows.stream().collect(Collectors.toMap(row -> row.student().id(), CourseScoreRowDTO::points)), featureBonusPoints);
         }
     }
 
@@ -198,14 +200,17 @@ public class ParticipantScoreResource {
         Set<CourseGradeScoreDTO> gradeScores = studentParticipationRepository.findGradeScoresForAllExercisesForCourse(courseId).stream()
                 .filter(grade -> !teachingStaffIds.contains(grade.userId())).collect(Collectors.toSet());
         Set<Long> userIds = gradeScores.stream().map(CourseGradeScoreDTO::userId).collect(Collectors.toSet());
+        Map<Long, Double> featureBonusPoints = studentParticipationRepository.findFeatureBonusSumsByCourseId(courseId).stream()
+                .filter(bonus -> !teachingStaffIds.contains(bonus.studentId())).collect(Collectors.toMap(FeatureBonusSum::studentId, FeatureBonusSum::points));
+        userIds.addAll(featureBonusPoints.keySet());
         List<StudentDTO> students = userIds.isEmpty() ? List.of() : userRepository.findAllStudentsByIdIn(userIds);
         log.info("Found {} grade scores, {} students, in {}", gradeScores.size(), students.size(), TimeLogUtil.formatDurationFrom(start));
 
         if (students.isEmpty()) {
-            return new CourseGrades(gradeScores, List.of());
+            return new CourseGrades(gradeScores, List.of(), featureBonusPoints);
         }
         var course = courseRepository.findByIdElseThrow(courseId);
         var gradingScale = gradingScaleRepository.findByCourseId(courseId).orElse(null);
-        return new CourseGrades(gradeScores, courseScoreCalculationService.calculateInstructorCourseScores(course, gradingScale, gradeScores, students));
+        return new CourseGrades(gradeScores, courseScoreCalculationService.calculateInstructorCourseScores(course, gradingScale, gradeScores, students), featureBonusPoints);
     }
 }

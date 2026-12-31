@@ -11,6 +11,8 @@ export class CourseScoresStudentStatistics {
     numberOfParticipatedExercises = 0;
     numberOfSuccessfulExercises = 0;
     overallPoints = 0;
+    /** Separately awarded feature points, which are not part of the overall points. */
+    featureBonusPoints = 0;
     // All points the student achieved, counting every exercise variant in full — i.e. before any variant group's
     // maxPoints cap is applied. Equals overallPoints when no group exceeds its cap.
     overallPointsUncapped = 0;

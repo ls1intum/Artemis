@@ -72,6 +72,8 @@ import { CourseTitleBarActionsDirective } from 'app/course/shared/directives/cou
 import { HelpIconComponent } from 'app/shared-ui/components/help-icon/help-icon.component';
 import { toGradingScale } from 'app/assessment/shared/util/grading-scale-response.util';
 
+const FEATURE_BONUS_POINTS_KEY = 'Feature Bonus Points';
+
 export enum HighlightType {
     AVERAGE = 'average',
     MEDIAN = 'median',
@@ -432,6 +434,7 @@ export class CourseScoresComponent implements OnInit {
             }
 
             this.setStudentPoints(student, information.studentPoints![student.student.id]);
+            student.featureBonusPoints = information.featureBonusPoints?.[student.student.id] ?? 0;
             const plagiarism = !!plagiarismCasesOfStudent && CourseScoresComponent.hasPlagiarismVerdict(plagiarismCasesOfStudent);
             if (plagiarism) {
                 this.resetPointsForPlagiarism(student);
@@ -573,6 +576,11 @@ export class CourseScoresComponent implements OnInit {
             }
             if (gradeScore.presentationScore) {
                 studentStatistic.presentationScore += gradeScore.presentationScore;
+            }
+        }
+        for (const student of information.students ?? []) {
+            if (information.featureBonusPoints?.[student.id] !== undefined && !studentsMap.has(student.id)) {
+                studentsMap.set(student.id, new CourseScoresStudentStatistics(student));
             }
         }
         return studentsMap;
@@ -840,7 +848,7 @@ export class CourseScoresComponent implements OnInit {
         if (this.variantCapReducesPoints()) {
             keys.push(UNCAPPED_COURSE_POINTS_KEY, EXCESS_VARIANT_POINTS_KEY);
         }
-        keys.push(COURSE_OVERALL_POINTS_KEY, COURSE_OVERALL_SCORE_KEY);
+        keys.push(COURSE_OVERALL_POINTS_KEY, COURSE_OVERALL_SCORE_KEY, FEATURE_BONUS_POINTS_KEY);
 
         if (course.presentationScore) {
             keys.push(PRESENTATION_SCORE_KEY);
@@ -866,6 +874,7 @@ export class CourseScoresComponent implements OnInit {
         const course = this.course()!;
 
         rowData.setUserInformation(studentStatistics.student.name, studentStatistics.student.login, studentStatistics.student.email, studentStatistics.student.registrationNumber);
+        rowData.setPoints(FEATURE_BONUS_POINTS_KEY, roundValueSpecifiedByCourseSettings(studentStatistics.featureBonusPoints, course));
 
         for (const exerciseType of this.exerciseTypesWithExercises) {
             const exercisePointsPerType = studentStatistics.sumPointsPerExerciseType.get(exerciseType)!;

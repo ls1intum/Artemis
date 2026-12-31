@@ -933,7 +933,7 @@ class HyperionCodeGenerationExecutionServiceTest {
 
     private static FeedbackItemDTO testFeedback(long id, String testName, boolean passed, String detailText) {
         var testCase = new FeedbackDTO.TestCaseDTO(null, testName, null, null, null, null, null, null);
-        return new FeedbackItemDTO(id, null, detailText, false, null, null, null, passed, FeedbackType.AUTOMATIC, null, null, null, testCase);
+        return new FeedbackItemDTO(id, null, detailText, false, null, null, null, passed, FeedbackType.AUTOMATIC, null, null, null, testCase, null);
     }
 
     @Test

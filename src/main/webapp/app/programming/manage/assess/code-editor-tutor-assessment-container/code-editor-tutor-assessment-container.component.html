@@ -190,6 +190,7 @@
                         [allFeedbacks]="allAssessmentFeedbacks()"
                         [maxPoints]="getTotalMaxPoints(exercise())"
                         [capAutomaticTestSubtotal]="true"
+                        [featureBonusLimit]="exercise().featureBonusPoints ?? undefined"
                         [course]="getCourseFromExercise(exercise())"
                     />
                 }

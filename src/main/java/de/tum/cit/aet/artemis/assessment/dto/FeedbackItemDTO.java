@@ -41,11 +41,12 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
  * @param severity            the severity of an AI feedback issue
  * @param gradingInstruction  the grading instruction that was applied, if it is loaded
  * @param testCase            the test case of automatic test feedback
+ * @param featureBonusPoints  the separately awarded feature bonus points
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
 public record FeedbackItemDTO(@Nullable Long id, @Nullable String text, @Nullable String detailText, boolean hasLongFeedbackText, @Nullable String longText,
         @Nullable String reference, @Nullable Double credits, @Nullable Boolean positive, @Nullable FeedbackType type, @Nullable Visibility visibility,
-        @Nullable FeedbackSeverity severity, @Nullable GradingInstructionDTO gradingInstruction, FeedbackDTO.@Nullable TestCaseDTO testCase) {
+        @Nullable FeedbackSeverity severity, @Nullable GradingInstructionDTO gradingInstruction, FeedbackDTO.@Nullable TestCaseDTO testCase, @Nullable Double featureBonusPoints) {
 
     /**
      * Maps a row of the feedback table. Nothing is loaded for it.
@@ -58,7 +59,7 @@ public record FeedbackItemDTO(@Nullable Long id, @Nullable String text, @Nullabl
         var instruction = feedback.getGradingInstruction();
         return new FeedbackItemDTO(feedback.getId(), feedback.getText(), feedback.getDetailText(), feedback.getHasLongFeedbackText(), longText, feedback.getReference(),
                 feedback.getCredits(), feedback.isPositive(), feedback.getType(), feedback.getVisibility(), feedback.getSeverity(),
-                instruction != null && Hibernate.isInitialized(instruction) ? GradingInstructionDTO.of(instruction) : null, null);
+                instruction != null && Hibernate.isInitialized(instruction) ? GradingInstructionDTO.of(instruction) : null, null, feedback.getFeatureBonusPoints());
     }
 
     /**
@@ -85,7 +86,7 @@ public record FeedbackItemDTO(@Nullable Long id, @Nullable String text, @Nullabl
     public static FeedbackItemDTO ofTestCase(long id, TestCaseFeedback feedback, double credits) {
         var detailText = FeedbackDetailText.of(feedback.getMessageText());
         return new FeedbackItemDTO(id, null, detailText.detailText(), detailText.isLong(), detailText.longText(), null, credits, feedback.isPositive(), FeedbackType.AUTOMATIC,
-                feedback.getVisibility(), null, null, FeedbackDTO.TestCaseDTO.of(feedback.getTestCase()));
+                feedback.getVisibility(), null, null, FeedbackDTO.TestCaseDTO.of(feedback.getTestCase()), null);
     }
 
     /**
@@ -99,7 +100,7 @@ public record FeedbackItemDTO(@Nullable Long id, @Nullable String text, @Nullabl
     public static FeedbackItemDTO ofCodeIssue(long id, ScaFeedback feedback, @Nullable String issue) {
         String text = Feedback.STATIC_CODE_ANALYSIS_FEEDBACK_IDENTIFIER + Objects.requireNonNullElse(feedback.getCategory(), "");
         String reference = feedback.getTool() == null ? null : feedback.getTool().name();
-        return new FeedbackItemDTO(id, text, issue, false, null, reference, feedback.getCredits(), false, FeedbackType.AUTOMATIC, null, null, null, null);
+        return new FeedbackItemDTO(id, text, issue, false, null, reference, feedback.getCredits(), false, FeedbackType.AUTOMATIC, null, null, null, null, null);
     }
 
     /**
@@ -157,7 +158,8 @@ public record FeedbackItemDTO(@Nullable Long id, @Nullable String text, @Nullabl
         }
         var visibleInstruction = new GradingInstructionDTO(gradingInstruction.id(), gradingInstruction.credits(), null, null, gradingInstruction.feedback(),
                 gradingInstruction.usageCount());
-        return new FeedbackItemDTO(id, text, detailText, hasLongFeedbackText, longText, reference, credits, positive, type, visibility, severity, visibleInstruction, testCase);
+        return new FeedbackItemDTO(id, text, detailText, hasLongFeedbackText, longText, reference, credits, positive, type, visibility, severity, visibleInstruction, testCase,
+                featureBonusPoints);
     }
 
     private FeedbackItemDTO withoutTestName() {
@@ -166,6 +168,7 @@ public record FeedbackItemDTO(@Nullable Long id, @Nullable String text, @Nullabl
         }
         var unnamed = new FeedbackDTO.TestCaseDTO(testCase.id(), null, testCase.weight(), testCase.active(), testCase.visibility(), testCase.bonusMultiplier(),
                 testCase.bonusPoints(), testCase.type());
-        return new FeedbackItemDTO(id, text, detailText, hasLongFeedbackText, longText, reference, credits, positive, type, visibility, severity, gradingInstruction, unnamed);
+        return new FeedbackItemDTO(id, text, detailText, hasLongFeedbackText, longText, reference, credits, positive, type, visibility, severity, gradingInstruction, unnamed,
+                featureBonusPoints);
     }
 }

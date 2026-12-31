@@ -92,6 +92,62 @@ describe('ProgrammingExerciseGradingComponent', () => {
         expect(comp).not.toBeNull();
     });
 
+    it('keeps the bonus limit when selecting the active mode again', () => {
+        fixture.componentRef.setInput('assessmentType', AssessmentType.SEMI_AUTOMATIC);
+        exercise.bonusPoints = 5;
+        fixture.detectChanges();
+
+        const countOut = fixture.debugElement.query(By.css('[data-testid="feature-bonus-count-out"]')).nativeElement as HTMLButtonElement;
+        const countIn = fixture.debugElement.query(By.css('[data-testid="feature-bonus-count-in"]')).nativeElement as HTMLButtonElement;
+        countOut.click();
+        countOut.click();
+        fixture.detectChanges();
+
+        expect(countOut.getAttribute('aria-pressed')).toBe('true');
+        expect(exercise.featureBonusPoints).toBe(5);
+        expect(exercise.bonusPoints).toBe(0);
+
+        countIn.click();
+        fixture.detectChanges();
+
+        expect(countIn.getAttribute('aria-pressed')).toBe('true');
+        expect(exercise.featureBonusPoints).toBeUndefined();
+        expect(exercise.bonusPoints).toBe(5);
+    });
+
+    it('edits the bonus limit in Count out mode and the bonus points in Count in mode', () => {
+        exercise.bonusPoints = undefined;
+        exercise.includedInOverallScore = IncludedInOverallScore.INCLUDED_AS_BONUS;
+
+        comp.setCountOut(true);
+        expect(exercise.featureBonusPoints).toBe(0);
+        comp.setBonusPoints(4);
+        expect(exercise.featureBonusPoints).toBe(4);
+        expect(exercise.bonusPoints).toBe(0);
+        comp.setBonusPoints(undefined);
+        expect(exercise.featureBonusPoints).toBeNull();
+
+        // a bonus exercise has no bonus points of its own, so the limit is not carried over
+        comp.setCountOut(false);
+        expect(exercise.featureBonusPoints).toBeUndefined();
+        expect(exercise.bonusPoints).toBe(0);
+        comp.setBonusPoints(2);
+        expect(exercise.bonusPoints).toBe(2);
+    });
+
+    it('shows the mode picker only with manual assessment and keeps the limit without it', () => {
+        exercise.featureBonusPoints = 5;
+        exercise.bonusPoints = 0;
+        const countOut = () => fixture.debugElement.query(By.css('[data-testid="feature-bonus-count-out"]'));
+        fixture.detectChanges();
+        expect(countOut()).toBeNull();
+        expect(exercise.featureBonusPoints).toBe(5);
+
+        fixture.componentRef.setInput('assessmentType', AssessmentType.SEMI_AUTOMATIC);
+        fixture.detectChanges();
+        expect(countOut().nativeElement.getAttribute('aria-pressed')).toBe('true');
+    });
+
     describe('fields that appear after the first render', () => {
         const fieldsValid = () => {
             const field = (name: string) => fixture.debugElement.query(By.css('[name="' + name + '"]'))?.injector.get(NgModel);
@@ -232,6 +288,41 @@ describe('ProgrammingExerciseGradingComponent', () => {
             await fixture.whenStable();
             expect(fixture.debugElement.query(By.css('jhi-points-input[name=bonusPoints]')).injector.get(NgModel).hasError('scorePrecision')).toBe(true);
             expect(fieldsValid()).toBe(false);
+        });
+
+        it('keeps the feature bonus limit empty when it is cleared', async () => {
+            exercise.bonusPoints = 0;
+            exercise.featureBonusPoints = 5;
+            fixture.detectChanges();
+            await fixture.whenStable();
+            fixture.detectChanges();
+            await fixture.whenStable();
+
+            const input = fixture.debugElement.nativeElement.querySelector('#field_bonusPoints');
+            await type(input, '');
+            fixture.detectChanges();
+            await fixture.whenStable();
+            expect(input.value).toBe('');
+            expect(exercise.featureBonusPoints).toBeNull();
+            expect(fieldsValid()).toBe(false);
+
+            await type(input, '0');
+            expect(exercise.featureBonusPoints).toBe(0);
+            expect(fieldsValid()).toBe(true);
+        });
+
+        it('keeps a stored feature bonus limit valid after the course precision is reduced', async () => {
+            exercise.bonusPoints = 0;
+            exercise.featureBonusPoints = 5.5;
+            fixture.componentRef.setInput('originalExercise', { ...exercise } as ProgrammingExercise);
+            fixture.componentRef.setInput('scoreAccuracy', 0);
+            fixture.detectChanges();
+            await fixture.whenStable();
+            const bonusPoints = () => fixture.debugElement.query(By.css('jhi-points-input[name=bonusPoints]')).injector.get(NgModel);
+            expect(bonusPoints().hasError('scorePrecision')).toBe(false);
+
+            await type(fixture.debugElement.nativeElement.querySelector('#field_bonusPoints'), '4.5');
+            expect(bonusPoints().hasError('scorePrecision')).toBe(true);
         });
 
         it('should recalculate the form status when the max points or the bonus points of the first render are edited', async () => {
