@@ -19,11 +19,20 @@ import { LectureUnitLayoutComponent } from '../lecture-unit-layout/lecture-unit-
 import { cloneWith, hydrate } from 'app/foundation/util/deep-clone.util';
 import { competencyLinksToSend } from 'app/lecture/shared/util/generated-lecture.util';
 import { TumLiveUploadComponent } from 'app/lecture/manage/lecture-units/tum-live-upload/tum-live-upload.component';
+import { InteractiveSlidesUploadComponent } from 'app/lecture/manage/lecture-units/interactive-slides-upload/interactive-slides-upload.component';
 
 @Component({
     selector: 'jhi-edit-attachment-video-unit',
     templateUrl: './edit-attachment-video-unit.component.html',
-    imports: [LectureUnitLayoutComponent, AttachmentVideoUnitFormComponent, TumLiveUploadComponent, TumAetUiConfirmDialogComponent, TumAetUiMessageComponent, ArtemisTranslatePipe],
+    imports: [
+        LectureUnitLayoutComponent,
+        AttachmentVideoUnitFormComponent,
+        TumLiveUploadComponent,
+        InteractiveSlidesUploadComponent,
+        TumAetUiConfirmDialogComponent,
+        TumAetUiMessageComponent,
+        ArtemisTranslatePipe,
+    ],
     providers: [TumAetUiConfirmationService],
     host: { '(window:beforeunload)': 'onBeforeUnload($event)' },
     changeDetection: ChangeDetectionStrategy.OnPush,

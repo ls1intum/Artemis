@@ -3,6 +3,7 @@ import { TranslateService } from '@ngx-translate/core';
 import { RecordingRecoveryScope, TumLiveSaveRecoveryComponent } from './tum-live-upload/tum-live-save-recovery.component';
 import { RecordingRedirect, confirmRecordingLeave, createOutcomeIsUnknown, injectRecordingAvailability, unknownCreateDetail } from './tum-live-upload/tum-live-creation';
 import { TumLiveUploadComponent } from 'app/lecture/manage/lecture-units/tum-live-upload/tum-live-upload.component';
+import { InteractiveSlidesUploadComponent } from 'app/lecture/manage/lecture-units/interactive-slides-upload/interactive-slides-upload.component';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -105,6 +106,7 @@ const AUTOSAVE_REQUEST_CONTEXT = () => new HttpContext().set(SKIP_HTTP_ERROR_ALE
         OnlineUnitFormComponent,
         AttachmentVideoUnitFormComponent,
         TumLiveUploadComponent,
+        InteractiveSlidesUploadComponent,
         TumLiveSaveRecoveryComponent,
         CreateExerciseUnitComponent,
         PdfDropZoneComponent,

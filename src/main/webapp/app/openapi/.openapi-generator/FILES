@@ -114,6 +114,8 @@ api/ingestion-browser-api.ts
 api/ingestion-browser-resources.ts
 api/ingestion-coverage-api.ts
 api/ingestion-coverage-resources.ts
+api/interactive-slides-api.ts
+api/interactive-slides-resources.ts
 api/iris-admin-dashboard-api.ts
 api/iris-admin-dashboard-resources.ts
 api/iris-api.ts
@@ -659,6 +661,7 @@ model/ingestion-coverage.ts
 model/ingestion-state.ts
 model/ingestion-type-count.ts
 model/initialization-state.ts
+model/interactive-slides.ts
 model/iris-chat-mode.ts
 model/iris-chat-session-count.ts
 model/iris-chat-session-response.ts

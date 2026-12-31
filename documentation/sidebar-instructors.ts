@@ -74,6 +74,7 @@ const sidebars: SidebarsConfig = {
             items: [
                 'lectures/lectures',
                 'lectures/lecture-series',
+                'lectures/interactive-slides',
             ],
         },
         {
