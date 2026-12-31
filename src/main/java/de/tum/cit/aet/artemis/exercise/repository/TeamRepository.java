@@ -189,7 +189,7 @@ public interface TeamRepository extends ArtemisJpaRepository<Team, Long> {
      */
     default List<TeamResponseDTO> findAllWithRegistrationNumbers(long exerciseId, @Nullable Long teamOwnerId) {
         Map<Long, List<TeamMemberDTO>> studentsByTeam = findStudentsOfTeams(exerciseId, teamOwnerId).stream()
-                .collect(Collectors.groupingBy(TeamStudentDTO::teamId, Collectors.mapping(TeamStudentDTO::student, Collectors.toList())));
+                .collect(Collectors.groupingBy(TeamStudentDTO::teamId, Collectors.mapping(TeamStudentDTO::student, Collectors.toCollection(ArrayList::new))));
         return findResponsesWithoutStudents(exerciseId, teamOwnerId).stream().map(team -> team.withStudents(studentsByTeam.getOrDefault(team.id(), List.of()))).toList();
     }
 

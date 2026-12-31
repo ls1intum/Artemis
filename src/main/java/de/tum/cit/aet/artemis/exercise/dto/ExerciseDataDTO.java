@@ -1,6 +1,7 @@
 package de.tum.cit.aet.artemis.exercise.dto;
 
 import java.time.ZonedDateTime;
+import java.util.HashSet;
 import java.util.Set;
 
 import org.hibernate.Hibernate;
@@ -36,7 +37,7 @@ public record ExerciseDataDTO(ExerciseFieldsDTO fields, @Nullable ExerciseCourse
     public static ExerciseDataDTO of(Exercise exercise, @Nullable CourseAthenaConfigDTO athenaConfig) {
         ExerciseGroup group = Hibernate.isInitialized(exercise.getExerciseGroup()) ? exercise.getExerciseGroup() : null;
         // categories is lazy: copy it, so that no response holds the live Hibernate collection
-        Set<String> categories = exercise.getCategories() != null && Hibernate.isInitialized(exercise.getCategories()) ? Set.copyOf(exercise.getCategories()) : null;
+        Set<String> categories = exercise.getCategories() != null && Hibernate.isInitialized(exercise.getCategories()) ? new HashSet<>(exercise.getCategories()) : null;
         return new ExerciseDataDTO(ExerciseFieldsDTO.of(exercise),
                 exercise.isExamExercise() ? null : ExerciseCourseDTO.of(exercise.getCourseViaExerciseGroupOrCourseMember(), athenaConfig),
                 ExerciseGroupContextDTO.of(group, athenaConfig), ExerciseVariantGroupReferenceDTO.ofNullable(exercise.getExerciseVariantGroup()), categories);

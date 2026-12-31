@@ -4,6 +4,7 @@ import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -145,7 +146,8 @@ public interface ExerciseDataRepository extends Repository<Exercise, Long> {
     }
 
     private ExerciseDataDTO complete(ExerciseDataRowDTO row) {
-        return row.toData(findExerciseGroups(List.of(row)).get(row.exerciseGroupId()), findCategoriesById(row.fields().id()));
+        // A plain hash set keeps the order in which the categories of a loaded exercise are reported.
+        return row.toData(findExerciseGroups(List.of(row)).get(row.exerciseGroupId()), new HashSet<>(findCategoriesById(row.fields().id())));
     }
 
     private Map<Long, ExerciseGroupContextDTO> findExerciseGroups(Collection<ExerciseDataRowDTO> rows) {

@@ -16,7 +16,6 @@ import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
 import de.tum.cit.aet.artemis.core.domain.Language;
-import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 import de.tum.cit.aet.artemis.exercise.domain.SubmissionType;
 import de.tum.cit.aet.artemis.text.config.TextEnabled;
@@ -85,7 +84,7 @@ public interface TextSubmissionRepository extends ArtemisJpaRepository<TextSubmi
     Optional<TextSubmissionRowDTO> findRowById(@Param("submissionId") long submissionId);
 
     default TextSubmissionRowDTO findRowByIdElseThrow(long submissionId) {
-        return findRowById(submissionId).orElseThrow(() -> new EntityNotFoundException("TextSubmission", submissionId));
+        return getArbitraryValueElseThrow(findRowById(submissionId), Long.toString(submissionId));
     }
 
     /**

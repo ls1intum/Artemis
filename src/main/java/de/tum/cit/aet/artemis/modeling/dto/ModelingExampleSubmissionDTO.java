@@ -1,6 +1,7 @@
 package de.tum.cit.aet.artemis.modeling.dto;
 
 import java.io.Serializable;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Set;
@@ -95,8 +96,8 @@ public record ModelingExampleSubmissionDTO(@Schema(requiredMode = Schema.Require
      * @return the example submissions
      */
     public static Set<ModelingExampleSubmissionDTO> ofRows(List<ModelingExampleSubmissionRowDTO> rows, ExerciseDataDTO exercise) {
-        return rows.stream().collect(Collectors.groupingBy(ModelingExampleSubmissionRowDTO::exampleId, LinkedHashMap::new, Collectors.toList())).values().stream()
-                .map(rowsOfExample -> ofExample(rowsOfExample, exercise)).collect(Collectors.toSet());
+        return rows.stream().collect(Collectors.groupingBy(ModelingExampleSubmissionRowDTO::exampleId, LinkedHashMap::new, Collectors.toCollection(ArrayList::new))).values()
+                .stream().map(rowsOfExample -> ofExample(rowsOfExample, exercise)).collect(Collectors.toSet());
     }
 
     private static ModelingExampleSubmissionDTO ofExample(List<ModelingExampleSubmissionRowDTO> rows, ExerciseDataDTO exercise) {
