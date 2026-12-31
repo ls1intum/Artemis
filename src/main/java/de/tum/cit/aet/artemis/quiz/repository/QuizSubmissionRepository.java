@@ -331,8 +331,8 @@ public interface QuizSubmissionRepository extends ArtemisJpaRepository<QuizSubmi
      * @return the latest result and the id of its submission
      */
     @Query("""
-            SELECT r.submission.id,
-                new de.tum.cit.aet.artemis.quiz.dto.result.ResultAfterEvaluationDTO(r.id, r.completionDate, r.successful, r.score, COALESCE(r.rated, FALSE), r.assessmentType)
+            SELECT new de.tum.cit.aet.artemis.quiz.dto.result.ResultOfSubmissionDTO(r.submission.id,
+                new de.tum.cit.aet.artemis.quiz.dto.result.ResultAfterEvaluationDTO(r.id, r.completionDate, r.successful, r.score, COALESCE(r.rated, FALSE), r.assessmentType))
             FROM Result r
             WHERE r.submission.participation.id = :participationId
                 AND (r.rated = TRUE OR :includingUnrated = TRUE)
