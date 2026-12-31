@@ -772,7 +772,7 @@ dependencies {
     annotationProcessor "org.glassfish.jaxb:jaxb-runtime:${jaxb_runtime_version}"
     annotationProcessor "org.springframework.boot:spring-boot-configuration-processor:${spring_boot_version}"
 
-    implementation "org.mnode.ical4j:ical4j:4.5.1"
+    implementation "org.mnode.ical4j:ical4j:4.5.2"
 
 
     // ---- CHECKSTYLE DEPENDENCIES ----
@@ -803,7 +803,7 @@ dependencies {
     }
     testImplementation "org.mockito:mockito-junit-jupiter:${mockito_version}"
 
-    testImplementation "io.github.classgraph:classgraph:6.0.3"
+    testImplementation "io.github.classgraph:classgraph:6.0.4"
     testImplementation "org.awaitility:awaitility:4.4.1"
     testImplementation "org.apache.maven.shared:maven-invoker:3.3.0"
     testImplementation "org.gradle:gradle-tooling-api:9.9.4"
@@ -813,7 +813,7 @@ dependencies {
     testImplementation "org.testcontainers:testcontainers-mysql:${testcontainers_version}"
     testImplementation "com.redis:testcontainers-redis:${testcontainers_redis_version}"
     testImplementation "org.testcontainers:testcontainers-weaviate:${testcontainers_version}"
-    testImplementation "com.icegreen:greenmail-junit5:2.1.18"
+    testImplementation "com.icegreen:greenmail-junit5:2.1.19"
     testImplementation "com.tngtech.archunit:archunit:1.5.1"
     // Follows the argument of a call back to its declared type, which ArchUnit does not know; the version matches the resolved asm.
     testImplementation "org.ow2.asm:asm-analysis:9.11.1"
