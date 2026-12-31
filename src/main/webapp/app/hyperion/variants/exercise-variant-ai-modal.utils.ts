@@ -1,7 +1,9 @@
-import { generationCapabilityBlocker, hasSupportedProgrammingConfiguration } from 'app/hyperion/exercise-generation/hyperion-generation-capabilities';
+import {
+    generationCapabilityBlocker,
+    hasSupportedProgrammingConfiguration,
+    programmingConfigurationBlocker,
+} from 'app/hyperion/exercise-generation/hyperion-generation-capabilities';
 import { ExerciseGenerationCapabilities } from 'app/openapi/model/exercise-generation-capabilities';
-import { ProgrammingExercise } from 'app/programming/shared/entities/programming-exercise.model';
-import { GENERATION_LANGUAGES, supportsHyperionExerciseGeneration } from 'app/hyperion/exercise-generation/hyperion-generation-support';
 import { TumAetUiTagSeverity } from '@tumaet/ui-angular/tag';
 import { DifficultyLevel, Exercise, ExerciseType } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { QuizExercise } from 'app/quiz/shared/entities/quiz-exercise.model';
@@ -31,13 +33,8 @@ export function variantGenerationBlocker(exercise: Exercise | undefined, capabil
     if (!exercise?.id) return prefix + 'saveBeforeVariant';
     if (!exercise.isAtLeastEditor) return prefix + 'requiresEditor';
     if (exercise.type !== ExerciseType.PROGRAMMING) return supportsAiVariantGeneration(exercise) ? undefined : prefix + 'variantUnavailable';
-    const programming = exercise as ProgrammingExercise;
-    if (programming.exerciseGroup) return prefix + 'examExercise';
-    if (!programming.programmingLanguage || !GENERATION_LANGUAGES.includes(programming.programmingLanguage)) return prefix + 'unsupportedLanguage';
-    if (!supportsHyperionExerciseGeneration(programming.programmingLanguage, programming.projectType)) return prefix + 'unsupportedProjectType';
-    if (programming.staticCodeAnalysisEnabled) return prefix + 'staticCodeAnalysis';
-    if (programming.buildConfig?.sequentialTestRuns) return prefix + 'sequentialTestRuns';
-    if (programming.auxiliaryRepositories?.length) return prefix + 'auxiliaryRepositories';
+    const blocker = programmingConfigurationBlocker(exercise);
+    if (blocker) return prefix + blocker;
     if (loading) return prefix + 'capabilitiesLoading';
     if (!capabilities) return prefix + 'capabilitiesUnavailable';
     if (capabilities.canCreateVariant) return undefined;

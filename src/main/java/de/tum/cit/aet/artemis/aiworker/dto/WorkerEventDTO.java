@@ -32,16 +32,20 @@ public record WorkerEventDTO(int protocolVersion, String workerId, UUID incarnat
                 || type == WorkerEventType.ACCOUNTING && payload != null && payload.length() > MAX_ACCOUNTING_PAYLOAD_LENGTH) {
             throw new IllegalArgumentException("Invalid worker event");
         }
-        // Only a heartbeat can advertise other profiles. Execution events attest to exactly one assignment.
-        if (type != WorkerEventType.HEARTBEAT && !capacity.additionalProfiles().isEmpty() || capacity.additionalProfiles().containsKey(capability.profile())
-                || capacity.additionalProfiles().entrySet().stream()
-                        .anyMatch(entry -> !WorkloadCapabilityDTO.CAPABILITY_PATTERN.matcher(entry.getKey()).matches() || !IMAGE_PATTERN.matcher(entry.getValue()).matches())) {
-            throw new IllegalArgumentException("Invalid worker profiles");
-        }
+        validateProfiles(type, capacity, capability);
         if (identity != null && (!workerId.equals(identity.workerId()) || !incarnation.equals(identity.workerIncarnation()))
                 || capacity.executions().stream().anyMatch(id -> !workerId.equals(id.workerId()) || !incarnation.equals(id.workerIncarnation()))
                 || type != WorkerEventType.HEARTBEAT && identity == null || (type == WorkerEventType.CHECKPOINT || type == WorkerEventType.FINISHED) && payload == null) {
             throw new IllegalArgumentException("Worker event identity or payload is inconsistent");
+        }
+    }
+
+    private static void validateProfiles(WorkerEventType type, WorkerCapacityDTO capacity, WorkloadCapabilityDTO capability) {
+        // Only a heartbeat can advertise other profiles. Execution events attest to exactly one assignment.
+        var additional = capacity.additionalProfiles();
+        if (type != WorkerEventType.HEARTBEAT && !additional.isEmpty() || additional.containsKey(capability.profile()) || additional.entrySet().stream()
+                .anyMatch(entry -> !WorkloadCapabilityDTO.CAPABILITY_PATTERN.matcher(entry.getKey()).matches() || !IMAGE_PATTERN.matcher(entry.getValue()).matches())) {
+            throw new IllegalArgumentException("Invalid worker profiles");
         }
     }
 

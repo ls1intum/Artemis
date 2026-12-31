@@ -28,6 +28,8 @@ import de.tum.cit.aet.artemis.hyperion.service.worker.toolchain.javagradle.works
 /** Grades only immutable inputs supplied by the supervisor. No model-supplied commands, reports or working tree are reused. */
 final class DraftVerifier {
 
+    private static final String SOLUTION_PREFIX = "solution/";
+
     private static final String PYTEST = PythonTestHarness.COMPILE + " || exit 65\n" + PythonTestHarness.TEST;
 
     private static final Duration TIMEOUT = Duration.ofSeconds(30);
@@ -58,7 +60,7 @@ final class DraftVerifier {
     VerificationResult verify(GradedDraft draft) {
         boolean solutionPassed = false;
         try {
-            build(draft, "solution/");
+            build(draft, SOLUTION_PREFIX);
             solutionPassed = true;
             List<TestFailureEvidence> failures = build(draft, "template/");
             return new VerificationResult(true, true, true, draft.tests().size(), List.of(), failures);
@@ -72,23 +74,11 @@ final class DraftVerifier {
     }
 
     private List<TestFailureEvidence> build(GradedDraft draft, String role) throws IOException {
-        boolean solution = role.equals("solution/");
+        boolean solution = role.equals(SOLUTION_PREFIX);
         requireActive();
         // resetSession kills children and independently clears every writable mount. Do this even before the first build of a resubmitted draft.
         sandbox.resetSession(session);
-        Map<String, byte[]> files = new LinkedHashMap<>();
-        for (var file : draft.snapshot().files()) {
-            if (buildTool == GenerationBuildTool.DUNE && file.path().startsWith("solution/")) {
-                files.put(file.path(), file.content());
-            }
-            if (file.path().startsWith(role)) {
-                files.put(PythonTestHarness.ASSIGNMENT + "/" + file.path().substring(role.length()), file.content());
-            }
-            else if (file.path().startsWith("tests/")) {
-                files.put(buildTool == GenerationBuildTool.PYTEST ? file.path().substring("tests/".length()) : file.path(), file.content());
-            }
-        }
-        sandbox.replaceWorkspace(session, WorkspaceArchive.buildFilesTarStream(Map.of(), files, Set.of()));
+        sandbox.replaceWorkspace(session, WorkspaceArchive.buildFilesTarStream(Map.of(), buildFiles(draft, role), Set.of()));
         requireActive();
         String command = switch (buildTool) {
             case GCC -> GCC;
@@ -109,6 +99,22 @@ final class DraftVerifier {
             String report = WorkspaceArchive.readTar(tar, "").get("results.xml");
             return checkReport(report, draft.tests(), solution, buildTool);
         }
+    }
+
+    private Map<String, byte[]> buildFiles(GradedDraft draft, String role) {
+        Map<String, byte[]> files = new LinkedHashMap<>();
+        for (var file : draft.snapshot().files()) {
+            if (buildTool == GenerationBuildTool.DUNE && file.path().startsWith(SOLUTION_PREFIX)) {
+                files.put(file.path(), file.content());
+            }
+            if (file.path().startsWith(role)) {
+                files.put(PythonTestHarness.ASSIGNMENT + "/" + file.path().substring(role.length()), file.content());
+            }
+            else if (file.path().startsWith("tests/")) {
+                files.put(buildTool == GenerationBuildTool.PYTEST ? file.path().substring("tests/".length()) : file.path(), file.content());
+            }
+        }
+        return files;
     }
 
     static List<TestFailureEvidence> checkReport(String report, Set<String> expected, boolean solution, GenerationBuildTool buildTool) throws IOException {

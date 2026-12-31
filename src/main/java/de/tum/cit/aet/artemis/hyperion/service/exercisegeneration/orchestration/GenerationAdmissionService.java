@@ -153,8 +153,8 @@ public class GenerationAdmissionService {
         if (!newDestination) {
             jobService.rejectIfActiveJob(exerciseId);
         }
-        if (request.mode() == GenerationMode.GENERATE && (request.prompt() == null || request.prompt().isBlank())
-                && !generationRequestService.isAuthoritativeProblemStatement(exercise)) {
+        String sourceBrief = request.mode() == GenerationMode.GENERATE && request.prompt() != null && !request.prompt().isBlank() ? request.prompt().strip() : null;
+        if (request.mode() == GenerationMode.GENERATE && sourceBrief == null && !generationRequestService.isAuthoritativeProblemStatement(exercise)) {
             throw new BadRequestAlertException("Enter a brief before generating an exercise without a problem statement.", ENTITY_NAME, "generationBriefRequired");
         }
         if (!workerRegistry.hasAvailableGenerationSandboxSlot(LanguageGenerationProfile.toolchainFor(exercise))) {
@@ -169,7 +169,6 @@ public class GenerationAdmissionService {
         }
         // Reserves what this run may spend rather than the fleet-wide worst case, so a course drafting small exercises is not throttled at the largest job's cost.
         HyperionGenerationBudgetService.BudgetReservation budgetReservation = generationBudgetService.reserveGenerationBudget(user.getId(), courseId, settings.maxTokensPerJob());
-        String sourceBrief = request.mode() == GenerationMode.GENERATE && request.prompt() != null && !request.prompt().isBlank() ? request.prompt().strip() : null;
         return new ReservedRun(user, exercise, request, settings, prompt, sourceBrief,
                 new ExerciseGenerationInputDTO(request.prompt(), feedback.feedback(), newDestination ? exerciseId : null), budgetReservation.id());
     }
