@@ -19,14 +19,15 @@ import de.tum.cit.aet.artemis.assessment.domain.Result;
  * @param rated               whether the result counts towards the score
  * @param successful          whether the result is considered successful
  * @param assessmentType      how the result was produced, which decides the badge style
+ * @param hasComplaint        whether the result has a complaint, which the team page marks; null in the course overview
  * @param codeIssueCount      how many static code analysis issues the result reported, shown on programming exercises with
  *                                static code analysis enabled
  * @param testCaseCount       how many test cases ran, which decides whether the result string names tests at all
  * @param passedTestCaseCount how many of them passed, rendered as "x of y passed"
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
-public record ResultOverviewDTO(Long id, ZonedDateTime completionDate, Double score, Boolean rated, Boolean successful, AssessmentType assessmentType, Integer codeIssueCount,
-        Integer testCaseCount, Integer passedTestCaseCount) {
+public record ResultOverviewDTO(Long id, ZonedDateTime completionDate, Double score, Boolean rated, Boolean successful, AssessmentType assessmentType, Boolean hasComplaint,
+        Integer codeIssueCount, Integer testCaseCount, Integer passedTestCaseCount) {
 
     /**
      * Projects a result for the course overview.
@@ -36,6 +37,6 @@ public record ResultOverviewDTO(Long id, ZonedDateTime completionDate, Double sc
      */
     public static ResultOverviewDTO of(Result result) {
         return new ResultOverviewDTO(result.getId(), result.getCompletionDate(), result.getScore(), result.isRated(), result.isSuccessful(), result.getAssessmentType(),
-                result.getCodeIssueCount(), result.getTestCaseCount(), result.getPassedTestCaseCount());
+                result.hasComplaint(), result.getCodeIssueCount(), result.getTestCaseCount(), result.getPassedTestCaseCount());
     }
 }

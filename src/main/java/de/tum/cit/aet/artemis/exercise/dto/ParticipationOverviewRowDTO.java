@@ -47,8 +47,8 @@ public record ParticipationOverviewRowDTO(long exerciseId, long participationId,
 
     public @Nullable ResultOverviewDTO toResultOverviewDTO() {
         return resultId == null ? null
-                : new ResultOverviewDTO(resultId, resultCompletionDate, resultScore, resultRated, resultSuccessful, resultAssessmentType, resultCodeIssueCount, resultTestCaseCount,
-                        resultPassedTestCaseCount);
+                : new ResultOverviewDTO(resultId, resultCompletionDate, resultScore, resultRated, resultSuccessful, resultAssessmentType, null, resultCodeIssueCount,
+                        resultTestCaseCount, resultPassedTestCaseCount);
     }
 
     /**

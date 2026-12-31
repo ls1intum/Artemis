@@ -619,7 +619,9 @@ export class ParticipationComponent implements OnInit, OnDestroy {
         result.testCaseCount = dto.testCaseCount;
         result.passedTestCaseCount = dto.passedTestCaseCount;
         result.codeIssueCount = dto.codeIssueCount;
-        result.correctionRound = dto.correctionRoundResults?.find((roundResult) => roundResult.resultId === dto.resultId)?.correctionRound;
+        const ownRound = dto.correctionRoundResults?.find((roundResult) => roundResult.resultId === dto.resultId);
+        result.correctionRound = ownRound?.correctionRound;
+        result.hasComplaint = ownRound?.hasComplaint;
         return result;
     }
 
