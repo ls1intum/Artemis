@@ -32,6 +32,7 @@ import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.domain.Team;
 import de.tum.cit.aet.artemis.exercise.domain.participation.ParticipationInterface;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
+import de.tum.cit.aet.artemis.exercise.dto.ParticipationVisibilityDTO;
 import de.tum.cit.aet.artemis.exercise.repository.StudentParticipationRepository;
 import de.tum.cit.aet.artemis.exercise.repository.SubmissionRepository;
 import de.tum.cit.aet.artemis.exercise.repository.TeamRepository;
@@ -123,16 +124,27 @@ public class ParticipationAuthorizationCheckService {
         if (participation.isTestRun()) {
             return false;
         }
-        Exercise exercise = participation.getExercise();
-        if (!exercise.isExamExercise() || exercise.isPracticeExamExercise()) {
+        return participation.getExercise().isExamExercise() && shouldHideExamExerciseResults(ParticipationVisibilityDTO.of(participation));
+    }
+
+    /**
+     * Variant of {@link #shouldHideExamExerciseResults(StudentParticipation)} for callers that did not load the participation.
+     *
+     * @param participation the values of a student participation
+     * @return true if the results must be hidden, false otherwise (also for course exercises and test runs)
+     */
+    public boolean shouldHideExamExerciseResults(ParticipationVisibilityDTO participation) {
+        if (participation.testRun() || !participation.examExercise() || !participation.examMode().isReal()) {
             return false;
         }
         StudentExamApi studentExamApiValue = studentExamApi.orElseThrow(() -> new ExamApiNotPresentException(StudentExamApi.class));
         // Exam exercises are individual, so the student exam is resolved by the exercise and the participation's student, as the programming retrieval endpoints have always done.
-        User student = participation.getStudent().orElseThrow(() -> new EntityNotFoundException("Participation with id " + participation.getId() + " does not have a student!"));
+        if (participation.studentId() == null) {
+            throw new EntityNotFoundException("Participation with id " + participation.id() + " does not have a student!");
+        }
         // When no student exam exists for the participation (an inconsistency), hide the results rather than failing the read: a student without a student exam may not see results
         // anyway.
-        return !studentExamApiValue.shouldStudentSeeRealExamResult(participation, student.getId());
+        return !studentExamApiValue.shouldStudentSeeRealExamResult(participation, participation.studentId());
     }
 
     /**
@@ -209,6 +221,24 @@ public class ParticipationAuthorizationCheckService {
         }
         // 2. Check if the user is at least a teaching assistant of the course
         return userRepository.isAtLeastTeachingAssistantInParticipation(userLogin, studentParticipationId) || authCheckService.isCurrentUserAdminAccessEnabled();
+    }
+
+    /**
+     * Checks if the current user is allowed to access the given participation: its owner or a member of its team, or at least a teaching assistant of the course. The template
+     * and the solution of a programming exercise have no owner, and nobody can access an example participation this way.
+     *
+     * @param participation   the values of the participation, null if there is none
+     * @param teachesExercise whether the current user is at least a teaching assistant of the course
+     */
+    public void checkCanAccessParticipationElseThrow(@Nullable ParticipationVisibilityDTO participation, boolean teachesExercise) {
+        if (participation == null) {
+            throw new AccessForbiddenException("participation");
+        }
+        boolean accessible = participation.studentParticipation() || participation.programming();
+        if (!accessible || !teachesExercise && !(participation.studentParticipation()
+                && studentParticipationRepository.isOwnerOfStudentParticipation(userRepository.getCurrentUserLogin(), participation.id()))) {
+            throw new AccessForbiddenException("participation", participation.id());
+        }
     }
 
     /**

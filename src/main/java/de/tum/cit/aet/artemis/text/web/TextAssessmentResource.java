@@ -43,7 +43,9 @@ import de.tum.cit.aet.artemis.assessment.domain.LongFeedbackText;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.assessment.dto.AssessmentUpdateBaseDTO;
 import de.tum.cit.aet.artemis.assessment.dto.FeedbackDTO;
+import de.tum.cit.aet.artemis.assessment.dto.FeedbackItemDTO;
 import de.tum.cit.aet.artemis.assessment.dto.ResultDTO;
+import de.tum.cit.aet.artemis.assessment.dto.StoredFeedbackDTO;
 import de.tum.cit.aet.artemis.assessment.repository.ExampleParticipationRepository;
 import de.tum.cit.aet.artemis.assessment.repository.FeedbackRepository;
 import de.tum.cit.aet.artemis.assessment.repository.GradingCriterionRepository;
@@ -538,20 +540,18 @@ public class TextAssessmentResource extends AssessmentResource {
         final TextExampleResultDTO.ExampleTextSubmissionDTO submissionDTO = new TextExampleResultDTO.ExampleTextSubmissionDTO(submissionId, example.text(), example.language(),
                 blockDTOs);
 
-        final Result result = resultRepository.findByIdWithEagerFeedbacksElseThrow(example.latestResultId());
+        final List<FeedbackItemDTO> feedbackItems = feedbackRepository.findStoredByResultIds(List.of(example.latestResultId())).stream().map(StoredFeedbackDTO::item).toList();
 
         if (Boolean.TRUE.equals(example.usedForTutorial()) && !complete) {
             // Restricted result: the id is null so the client knows it is restricted, and only id/reference/type of the
             // (non-general, referenced) feedbacks are exposed; the submission text/blocks are still included so the tutor can assess.
-            final List<FeedbackDTO> maskedFeedbacks = result.getFeedbacks().stream()
-                    .filter(feedback -> !FeedbackType.MANUAL_UNREFERENCED.equals(feedback.getType()) && StringUtils.hasText(feedback.getReference()))
-                    .map(feedback -> new FeedbackDTO(feedback.getId(), null, null, false, feedback.getReference(), null, null, feedback.getType(), null, null, null, null))
-                    .toList();
+            final List<FeedbackDTO> maskedFeedbacks = feedbackItems.stream()
+                    .filter(feedback -> !FeedbackType.MANUAL_UNREFERENCED.equals(feedback.type()) && StringUtils.hasText(feedback.reference()))
+                    .map(feedback -> new FeedbackDTO(feedback.id(), null, null, false, feedback.reference(), null, null, feedback.type(), null, null, null, null)).toList();
             return ResponseEntity.ok().body(new TextExampleResultDTO(null, maskedFeedbacks, submissionDTO));
         }
 
-        final List<FeedbackDTO> feedbackDTOs = result.getFeedbacks().stream().map(FeedbackDTO::of).toList();
-        return ResponseEntity.ok().body(new TextExampleResultDTO(result.getId(), feedbackDTOs, submissionDTO));
+        return ResponseEntity.ok().body(new TextExampleResultDTO(example.latestResultId(), feedbackItems.stream().map(FeedbackDTO::of).toList(), submissionDTO));
     }
 
     /**

@@ -256,20 +256,21 @@ public class ExamService {
      * @return true if the student should see the result, false otherwise
      */
     public static boolean shouldStudentSeeResult(StudentExam studentExam, StudentParticipation participation) {
-        return shouldStudentSeeResult(studentExam.getExam(), studentExam.isEnded(), studentExam.areResultsPublishedYet(), participation);
+        return shouldStudentSeeResult(studentExam.getExam().isStarted(), studentExam.isEnded(), studentExam.areResultsPublishedYet(),
+                participation instanceof ProgrammingExerciseStudentParticipation);
     }
 
     /**
      * Shared result visibility for loaded exams and the working-period projection.
      *
-     * @param exam          the exam containing the exercise
-     * @param ended         whether the individual attempt has ended, or null when its end is unknown
-     * @param published     whether results have been published for this attempt
-     * @param participation the student's participation
+     * @param examStarted whether the exam containing the exercise has started
+     * @param ended       whether the individual attempt has ended, or null when its end is unknown
+     * @param published   whether results have been published for this attempt
+     * @param programming whether the student participates in a programming exercise
      * @return whether the student may see the result
      */
-    public static boolean shouldStudentSeeResult(Exam exam, Boolean ended, boolean published, StudentParticipation participation) {
-        return published || (exam.isStarted() && Boolean.FALSE.equals(ended) && participation instanceof ProgrammingExerciseStudentParticipation);
+    public static boolean shouldStudentSeeResult(boolean examStarted, Boolean ended, boolean published, boolean programming) {
+        return published || (examStarted && Boolean.FALSE.equals(ended) && programming);
     }
 
     /**

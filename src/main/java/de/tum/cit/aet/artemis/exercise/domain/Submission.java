@@ -97,14 +97,17 @@ public abstract class Submission extends DomainObject implements Comparable<Subm
      * @return duration in minutes or null if it can not be determined
      */
     public Long getDurationInMinutes() {
-        if (this.participation == null || this.participation.getInitializationDate() == null || this.submissionDate == null) {
-            return null;
-        }
+        return this.participation == null ? null : durationInMinutes(this.participation.getInitializationDate(), this.submissionDate);
+    }
 
-        ZonedDateTime initializationDate = this.participation.getInitializationDate();
-        ZonedDateTime submissionDate = this.getSubmissionDate();
-
-        return Duration.between(initializationDate, submissionDate).toMinutes();
+    /**
+     * @param initializationDate when the participation was started
+     * @param submissionDate     when the submission was made
+     * @return duration in minutes or null if one of the dates is missing
+     */
+    @Nullable
+    public static Long durationInMinutes(@Nullable ZonedDateTime initializationDate, @Nullable ZonedDateTime submissionDate) {
+        return initializationDate == null || submissionDate == null ? null : (Long) Duration.between(initializationDate, submissionDate).toMinutes();
     }
 
     /**

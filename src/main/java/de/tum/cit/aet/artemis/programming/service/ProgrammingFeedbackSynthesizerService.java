@@ -12,6 +12,7 @@ import java.util.function.Function;
 
 import org.apache.commons.lang3.StringUtils;
 import org.hibernate.Hibernate;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Lazy;
@@ -29,7 +30,9 @@ import de.tum.cit.aet.artemis.assessment.repository.ScaFeedbackRepository;
 import de.tum.cit.aet.artemis.assessment.repository.TestCaseFeedbackRepository;
 import de.tum.cit.aet.artemis.core.config.Constants;
 import de.tum.cit.aet.artemis.core.util.JsonObjectMapper;
+import de.tum.cit.aet.artemis.exercise.domain.participation.Participation;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
+import de.tum.cit.aet.artemis.programming.domain.SolutionProgrammingExerciseParticipation;
 import de.tum.cit.aet.artemis.programming.dto.StaticCodeAnalysisIssue;
 
 /**
@@ -158,7 +161,7 @@ public class ProgrammingFeedbackSynthesizerService {
                 : scaFeedbackRepository.findWithMessageByResultId(result.getId());
 
         Map<Long, Double> pointsByTestCaseId = testCaseFeedbacks.isEmpty() ? Map.of() : testCasePointsService.calculateTestCasePoints(exercise, isSolutionParticipation);
-        return allItems(result, testCaseFeedbacks, scaFeedbacks, pointsByTestCaseId);
+        return allItems(result.getId(), FeedbackItemDTO.ofStored(result), testCaseFeedbacks, scaFeedbacks, pointsByTestCaseId);
     }
 
     /**
@@ -169,10 +172,25 @@ public class ProgrammingFeedbackSynthesizerService {
      * @return the items by result id; a result whose feedback was not loaded has no entry
      */
     public Map<Long, List<FeedbackItemDTO>> loadFeedbackItems(Collection<Result> results) {
-        List<Result> resultsWithFeedback = results.stream().filter(result -> result != null && result.getId() != null && Hibernate.isInitialized(result.getFeedbacks())).toList();
+        return loadItems(
+                results.stream().filter(result -> result != null && result.getId() != null && Hibernate.isInitialized(result.getFeedbacks())).map(FeedbackSource::of).toList());
+    }
 
-        List<Long> idsToLoad = resultsWithFeedback.stream().filter(result -> exerciseOf(result) != null)
-                .filter(result -> !hasAuthoritativeTestCaseFeedback(result) || !hasAuthoritativeScaFeedback(result)).map(Result::getId).distinct().toList();
+    /**
+     * Variant of {@link #loadFeedbackItems(Collection)} for callers that did not load the results.
+     *
+     * @param participationByResultId the participation, with its exercise, by the id of the result
+     * @param storedItemsByResultId   the items of the feedback table by the id of the result, without an entry for a result that has none
+     * @return the items by result id, with an entry for every result
+     */
+    public Map<Long, List<FeedbackItemDTO>> loadFeedbackItems(Map<Long, ? extends Participation> participationByResultId, Map<Long, List<FeedbackItemDTO>> storedItemsByResultId) {
+        return loadItems(participationByResultId.entrySet().stream()
+                .map(entry -> FeedbackSource.of(entry.getKey(), entry.getValue(), storedItemsByResultId.getOrDefault(entry.getKey(), List.of()))).toList());
+    }
+
+    private Map<Long, List<FeedbackItemDTO>> loadItems(List<FeedbackSource> sources) {
+        List<Long> idsToLoad = sources.stream().filter(source -> source.exercise() != null)
+                .filter(source -> source.knownTestCaseFeedbacks().isEmpty() || source.knownScaFeedbacks().isEmpty()).map(FeedbackSource::resultId).distinct().toList();
         Map<Long, List<TestCaseFeedback>> loadedTestCaseFeedback = loadByResultIdsInChunks(idsToLoad, testCaseFeedbackRepository::findWithTestCaseAndMessageByResultIds,
                 feedback -> feedback.getResult().getId());
         Map<Long, List<ScaFeedback>> loadedScaFeedback = loadByResultIdsInChunks(idsToLoad, scaFeedbackRepository::findWithMessageByResultIds,
@@ -180,26 +198,45 @@ public class ProgrammingFeedbackSynthesizerService {
 
         Map<Long, List<FeedbackItemDTO>> itemsByResultId = new HashMap<>();
         Map<String, Map<Long, Double>> pointsCache = new HashMap<>();
-        for (Result result : resultsWithFeedback) {
-            ProgrammingExercise programmingExercise = exerciseOf(result);
+        for (FeedbackSource source : sources) {
+            ProgrammingExercise programmingExercise = source.exercise();
             if (programmingExercise == null) {
-                itemsByResultId.put(result.getId(), FeedbackItemDTO.ofStored(result));
+                itemsByResultId.put(source.resultId(), source.storedItems());
                 continue;
             }
-            List<TestCaseFeedback> testCaseFeedbacks = hasAuthoritativeTestCaseFeedback(result) ? List.copyOf(result.getTestCaseFeedbacks())
-                    : loadedTestCaseFeedback.getOrDefault(result.getId(), List.of());
-            List<ScaFeedback> scaFeedbacks = hasAuthoritativeScaFeedback(result) ? List.copyOf(result.getScaFeedbacks())
-                    : loadedScaFeedback.getOrDefault(result.getId(), List.of());
-
+            List<TestCaseFeedback> testCaseFeedbacks = source.knownTestCaseFeedbacks().isEmpty() ? loadedTestCaseFeedback.getOrDefault(source.resultId(), List.of())
+                    : source.knownTestCaseFeedbacks();
+            List<ScaFeedback> scaFeedbacks = source.knownScaFeedbacks().isEmpty() ? loadedScaFeedback.getOrDefault(source.resultId(), List.of()) : source.knownScaFeedbacks();
             Map<Long, Double> pointsByTestCaseId = Map.of();
             if (!testCaseFeedbacks.isEmpty()) {
-                boolean isSolutionParticipation = TestCasePointsService.isForSolutionParticipation(result);
-                pointsByTestCaseId = pointsCache.computeIfAbsent(programmingExercise.getId() + "|" + isSolutionParticipation,
-                        key -> testCasePointsService.calculateTestCasePoints(programmingExercise, isSolutionParticipation));
+                pointsByTestCaseId = pointsCache.computeIfAbsent(programmingExercise.getId() + "|" + source.solutionParticipation(),
+                        key -> testCasePointsService.calculateTestCasePoints(programmingExercise, source.solutionParticipation()));
             }
-            itemsByResultId.put(result.getId(), allItems(result, testCaseFeedbacks, scaFeedbacks, pointsByTestCaseId));
+            itemsByResultId.put(source.resultId(), allItems(source.resultId(), source.storedItems(), testCaseFeedbacks, scaFeedbacks, pointsByTestCaseId));
         }
         return itemsByResultId;
+    }
+
+    /**
+     * What is known about the feedback of one result before the automatic feedback is loaded.
+     *
+     * @param exercise               the programming exercise, null for a result that has no automatic feedback in the compact tables
+     * @param knownTestCaseFeedbacks the test feedback that the caller holds, empty if the rows have to be loaded
+     * @param knownScaFeedbacks      the code issues that the caller holds, empty if the rows have to be loaded
+     */
+    private record FeedbackSource(long resultId, @Nullable ProgrammingExercise exercise, boolean solutionParticipation, List<FeedbackItemDTO> storedItems,
+            List<TestCaseFeedback> knownTestCaseFeedbacks, List<ScaFeedback> knownScaFeedbacks) {
+
+        private static FeedbackSource of(Result result) {
+            return new FeedbackSource(result.getId(), exerciseOf(result), TestCasePointsService.isForSolutionParticipation(result), FeedbackItemDTO.ofStored(result),
+                    hasAuthoritativeTestCaseFeedback(result) ? List.copyOf(result.getTestCaseFeedbacks()) : List.of(),
+                    hasAuthoritativeScaFeedback(result) ? List.copyOf(result.getScaFeedbacks()) : List.of());
+        }
+
+        private static FeedbackSource of(long resultId, Participation participation, List<FeedbackItemDTO> storedItems) {
+            return new FeedbackSource(resultId, participation.getExercise() instanceof ProgrammingExercise exercise ? exercise : null,
+                    participation instanceof SolutionProgrammingExerciseParticipation, storedItems, List.of(), List.of());
+        }
     }
 
     /**
@@ -263,15 +300,16 @@ public class ProgrammingFeedbackSynthesizerService {
         return Hibernate.isInitialized(result.getScaFeedbacks()) && !result.getScaFeedbacks().isEmpty();
     }
 
-    private static List<FeedbackItemDTO> allItems(Result result, List<TestCaseFeedback> testCaseFeedbacks, List<ScaFeedback> scaFeedbacks, Map<Long, Double> pointsByTestCaseId) {
+    private static List<FeedbackItemDTO> allItems(long resultId, List<FeedbackItemDTO> storedItems, List<TestCaseFeedback> testCaseFeedbacks, List<ScaFeedback> scaFeedbacks,
+            Map<Long, Double> pointsByTestCaseId) {
         // The id of an item names the row it comes from, so the row has to be saved first. Reaching this with an unsaved row means a caller wants to send a result before
         // saving it - fail with something diagnosable rather than a NullPointerException below.
         if (testCaseFeedbacks.stream().anyMatch(feedback -> feedback.getId() == null) || scaFeedbacks.stream().anyMatch(feedback -> feedback.getId() == null)) {
-            throw new IllegalStateException("The typed automatic feedback of result " + result.getId() + " has to be saved before it can be sent");
+            throw new IllegalStateException("The typed automatic feedback of result " + resultId + " has to be saved before it can be sent");
         }
-        List<FeedbackItemDTO> items = new ArrayList<>(FeedbackItemDTO.ofStored(result));
+        List<FeedbackItemDTO> items = new ArrayList<>(storedItems);
         testCaseFeedbacks.forEach(feedback -> items.add(toItem(feedback, pointsByTestCaseId)));
-        scaFeedbacks.forEach(feedback -> items.add(toItem(feedback, result.getId())));
+        scaFeedbacks.forEach(feedback -> items.add(toItem(feedback, resultId)));
         return List.copyOf(items);
     }
 

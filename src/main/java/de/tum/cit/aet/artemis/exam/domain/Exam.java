@@ -486,6 +486,10 @@ public class Exam extends DomainObject {
      * @return true, if the exam has started, otherwise false; an exam without a start date has not started
      */
     public boolean isStarted() {
+        return isStarted(startDate);
+    }
+
+    public static boolean isStarted(@Nullable ZonedDateTime startDate) {
         return startDate != null && startDate.isBefore(ZonedDateTime.now());
     }
 
@@ -495,10 +499,11 @@ public class Exam extends DomainObject {
      * @return true, if the results are published, false if not published or not set!
      */
     public boolean resultsPublished() {
-        if (publishResultsDate == null) {
-            return false;
-        }
-        return publishResultsDate.isBefore(ZonedDateTime.now());
+        return areResultsPublished(publishResultsDate);
+    }
+
+    public static boolean areResultsPublished(@Nullable ZonedDateTime publishResultsDate) {
+        return publishResultsDate != null && publishResultsDate.isBefore(ZonedDateTime.now());
     }
 
     /**

@@ -611,15 +611,6 @@ public interface StudentExamRepository extends ArtemisJpaRepository<StudentExam,
             """)
     Set<Long> findUserIdsWithExerciseInNewestStudentExam(@Param("examId") long examId, @Param("exerciseId") long exerciseId, @Param("userIds") Collection<Long> userIds);
 
-    @Query("""
-            SELECT se
-            FROM StudentExam se
-                JOIN se.studentParticipations p
-            WHERE se.exam.id = :examId
-                AND p.id = :participationId
-            """)
-    Optional<StudentExam> findByExamIdAndParticipationId(@Param("examId") long examId, @Param("participationId") long participationId);
-
     /**
      * Retrieves the submission status of a student exam.
      * <p>

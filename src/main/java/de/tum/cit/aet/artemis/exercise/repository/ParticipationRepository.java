@@ -22,11 +22,35 @@ import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.domain.participation.Participation;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
 import de.tum.cit.aet.artemis.exercise.dto.ExerciseParticipationCountDTO;
+import de.tum.cit.aet.artemis.exercise.dto.ParticipationVisibilityDTO;
 
 @Profile(PROFILE_CORE)
 @Lazy
 @Repository
 public interface ParticipationRepository extends ArtemisJpaRepository<Participation, Long> {
+
+    /**
+     * Finds what decides who may open the participation and when its results are released.
+     *
+     * @param participationId the id of a participation of any type
+     * @return the values, or empty if the participation does not exist
+     */
+    @Query("""
+            SELECT new de.tum.cit.aet.artemis.exercise.dto.ParticipationVisibilityDTO(p.id,
+                CASE TYPE(p) WHEN StudentParticipation THEN TRUE WHEN ProgrammingExerciseStudentParticipation THEN TRUE ELSE FALSE END,
+                CASE TYPE(p) WHEN ProgrammingExerciseStudentParticipation THEN TRUE WHEN TemplateProgrammingExerciseParticipation THEN TRUE
+                    WHEN SolutionProgrammingExerciseParticipation THEN TRUE ELSE FALSE END,
+                COALESCE(p.testRun, FALSE), p.individualDueDate, TREAT(p AS StudentParticipation).student.id, e.id, COALESCE(course.id, examCourse.id), e.dueDate,
+                e.assessmentDueDate, CASE WHEN exerciseGroup.id IS NULL THEN FALSE ELSE TRUE END, exam.examMode, exam.startDate, exam.publishResultsDate)
+            FROM Participation p
+                JOIN p.exercise e
+                LEFT JOIN e.course course
+                LEFT JOIN e.exerciseGroup exerciseGroup
+                LEFT JOIN exerciseGroup.exam exam
+                LEFT JOIN exam.course examCourse
+            WHERE p.id = :participationId
+            """)
+    Optional<ParticipationVisibilityDTO> findVisibilityById(@Param("participationId") long participationId);
 
     /**
      * Count the number of participations for a given set of exercises.

@@ -116,12 +116,15 @@ public class ExerciseDateService {
      * @return the latest individual due date, or if not existing the exercise due date.
      */
     public Optional<ZonedDateTime> getLatestIndividualDueDate(Exercise exercise) {
-        if (exercise.getDueDate() == null) {
-            // early exit to avoid database call, same result would be produced
-            // in Optional.ofNullable(exercise.getDueDate()) below
+        return getLatestIndividualDueDate(exercise.getId(), exercise.getDueDate());
+    }
+
+    private Optional<ZonedDateTime> getLatestIndividualDueDate(Long exerciseId, @Nullable ZonedDateTime dueDate) {
+        if (dueDate == null) {
+            // early exit to avoid database call, same result would be produced below
             return Optional.empty();
         }
-        return participationRepository.findLatestIndividualDueDate(exercise.getId()).or(() -> Optional.ofNullable(exercise.getDueDate()));
+        return participationRepository.findLatestIndividualDueDate(exerciseId).or(() -> Optional.of(dueDate));
     }
 
     /**
@@ -263,8 +266,12 @@ public class ExerciseDateService {
      * @return true, if the current time is before the due date.
      */
     public boolean isBeforeLatestDueDate(Exercise exercise) {
+        return isBeforeLatestDueDate(exercise.getId(), exercise.getDueDate());
+    }
+
+    private boolean isBeforeLatestDueDate(Long exerciseId, @Nullable ZonedDateTime dueDate) {
         final ZonedDateTime now = ZonedDateTime.now();
-        return getLatestIndividualDueDate(exercise).map(now::isBefore).orElse(true);
+        return getLatestIndividualDueDate(exerciseId, dueDate).map(now::isBefore).orElse(true);
     }
 
     /**
@@ -320,7 +327,7 @@ public class ExerciseDateService {
      * @return true if the assessment due date is in the past or if the exercise has no assessment due date.
      */
     public static boolean isAfterAssessmentDueDate(ExerciseCourseScoreDTO exercise) {
-        return exercise.assessmentDueDate() == null || ZonedDateTime.now().isAfter(exercise.assessmentDueDate());
+        return isAfterAssessmentDueDate(exercise.assessmentDueDate());
     }
 
     /**
@@ -334,7 +341,17 @@ public class ExerciseDateService {
         if (exercise.isExamExercise()) {
             return exercise.getExam().resultsPublished();
         }
-        return exercise.getAssessmentDueDate() == null || ZonedDateTime.now().isAfter(exercise.getAssessmentDueDate());
+        return isAfterAssessmentDueDate(exercise.getAssessmentDueDate());
+    }
+
+    /**
+     * NOTE: not applicable for exam exercises, as the assessment due date is not used there.
+     *
+     * @param assessmentDueDate the assessment due date of a course exercise
+     * @return true if the assessment due date is in the past or if there is none
+     */
+    public static boolean isAfterAssessmentDueDate(@Nullable ZonedDateTime assessmentDueDate) {
+        return assessmentDueDate == null || ZonedDateTime.now().isAfter(assessmentDueDate);
     }
 
     /**
@@ -346,7 +363,23 @@ public class ExerciseDateService {
      * @return true if the feedback of tests shown after the due date has to be withheld
      */
     public boolean isAfterDueDateFeedbackHidden(ParticipationInterface participation, AssessmentType assessmentType) {
-        return isBeforeDueDate(participation) || AssessmentType.AUTOMATIC == assessmentType && isBeforeLatestDueDate(participation.getExercise());
+        var exercise = participation.getExercise();
+        return isAfterDueDateFeedbackHidden(exercise.getId(), exercise.getDueDate(), participation.getIndividualDueDate(), assessmentType);
+    }
+
+    /**
+     * Variant of {@link #isAfterDueDateFeedbackHidden(ParticipationInterface, AssessmentType)} for callers that did not load the participation.
+     *
+     * @param exerciseId        the id of the course exercise
+     * @param dueDate           the due date of the exercise
+     * @param individualDueDate the individual due date of the participation
+     * @param assessmentType    the assessment type of the result the feedback belongs to
+     * @return true if the feedback of tests shown after the due date has to be withheld
+     */
+    public boolean isAfterDueDateFeedbackHidden(long exerciseId, @Nullable ZonedDateTime dueDate, @Nullable ZonedDateTime individualDueDate, AssessmentType assessmentType) {
+        ZonedDateTime ownDueDate = individualDueDate != null ? individualDueDate : dueDate;
+        boolean beforeOwnDueDate = ownDueDate == null || !ZonedDateTime.now().isAfter(ownDueDate);
+        return beforeOwnDueDate || AssessmentType.AUTOMATIC == assessmentType && isBeforeLatestDueDate(exerciseId, dueDate);
     }
 
     /**

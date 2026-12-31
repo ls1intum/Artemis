@@ -64,6 +64,7 @@ import de.tum.cit.aet.artemis.core.service.featureusage.UsageInteraction;
 import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
 import de.tum.cit.aet.artemis.exercise.domain.participation.Participation;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
+import de.tum.cit.aet.artemis.exercise.dto.ParticipationVisibilityDTO;
 import de.tum.cit.aet.artemis.exercise.dto.SubmissionDTO;
 import de.tum.cit.aet.artemis.exercise.repository.ParticipationRepository;
 import de.tum.cit.aet.artemis.exercise.service.ParticipationAuthorizationCheckService;
@@ -307,10 +308,7 @@ public class ProgrammingExerciseParticipationResource {
      * Get the latest result for a given programming exercise participation including its result.
      *
      * @param participationId for which to retrieve the programming exercise participation with latest result and feedbacks.
-     * @param withSubmission  flag determining whether the submission is fetched together with the result. It does not
-     *                            change the response shape: {@code Result.submission} is an eager association, so the
-     *                            submission was on this route's payload for both values of the flag long before the
-     *                            DTOs existed, and the SCORPIO client must keep seeing it
+     * @param withSubmission  has no effect: the response has always contained the submission for both values, and the SCORPIO client must keep seeing it
      * @return the ResponseEntity with status 200 (OK) and the latest result with feedbacks in its body, 404 if the participation can't be found or 403 if the user is not allowed
      *         to access the participation.
      */
@@ -320,10 +318,7 @@ public class ProgrammingExerciseParticipationResource {
     @AllowedTools(ToolTokenType.SCORPIO)
     public ResponseEntity<ProgrammingParticipationLatestResultDTO> getLatestResultWithFeedbacksForProgrammingExerciseParticipation(@PathVariable Long participationId,
             @RequestParam(defaultValue = "false") boolean withSubmission) {
-        // Result.submission and Submission.participation are eager for both fetch variants. Reuse the same participation for authorization and
-        // filtering. Without a visible result we still check existence and permissions before returning an empty response.
-        var result = resultRepository.findLatestVisibleResultWithFeedbacksForParticipation(participationId, withSubmission, ZonedDateTime.now());
-        var participation = result.map(value -> value.getSubmission().getParticipation()).orElseGet(() -> participationRepository.findByIdElseThrow(participationId));
+        var participation = participationRepository.findByIdElseThrow(participationId);
         var viewer = requireParticipationAccess(participation);
 
         // This endpoint also serves text and other student participations (findByIdElseThrow is not restricted to programming), so the exam hiding must apply to every student
@@ -332,10 +327,11 @@ public class ProgrammingExerciseParticipationResource {
             return ResponseEntity.ok(null);
         }
 
-        return result.map(value -> {
-            var visibleFeedback = resultService.loadVisibleFeedback(participation, List.of(value), viewer);
+        return resultRepository.findLatestVisibleByParticipationId(participationId, ZonedDateTime.now()).map(result -> {
+            var visibleFeedback = resultService.loadVisibleFeedback(participation, result, viewer);
             boolean hideParticipant = participation instanceof ProgrammingExerciseStudentParticipation studentParticipation && !canSeeParticipantInformation(studentParticipation);
-            var response = ProgrammingParticipationLatestResultDTO.of(value, visibleFeedback.forResult(value));
+            var response = ProgrammingParticipationLatestResultDTO.of(result, participation, visibleFeedback.feedbackByResultId().get(result.id()),
+                    visibleFeedback.testCountByResultId().get(result.id()));
             if (!visibleFeedback.teachesExercise()) {
                 response = response.withoutStaffContentOfExercise();
             }
@@ -517,8 +513,9 @@ public class ProgrammingExerciseParticipationResource {
         Map<Long, VisibleTestCount> counts = Map.of();
         if (filter && !badges.isEmpty()) {
             var resultIds = badges.stream().map(CommitResult::resultId).toList();
-            boolean hideAutomatic = resultService.shouldHideAfterDueDateFeedback(participation, AssessmentType.AUTOMATIC);
-            boolean hideManual = resultService.shouldHideAfterDueDateFeedback(participation, AssessmentType.MANUAL);
+            var visibility = ParticipationVisibilityDTO.of(participation);
+            boolean hideAutomatic = resultService.shouldHideAfterDueDateFeedback(visibility, AssessmentType.AUTOMATIC);
+            boolean hideManual = resultService.shouldHideAfterDueDateFeedback(visibility, AssessmentType.MANUAL);
             counts = programmingExerciseStudentParticipationRepository.countVisibleTests(resultIds, hideAutomatic, hideManual,
                     Feedback.STATIC_CODE_ANALYSIS_FEEDBACK_IDENTIFIER + "%", Feedback.SUBMISSION_POLICY_FEEDBACK_IDENTIFIER + "%").stream()
                     .collect(Collectors.toMap(VisibleTestCount::resultId, count -> count));

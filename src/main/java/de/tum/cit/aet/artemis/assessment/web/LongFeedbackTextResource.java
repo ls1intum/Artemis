@@ -24,9 +24,7 @@ import de.tum.cit.aet.artemis.core.security.annotations.EnforceAtLeastStudent;
 import de.tum.cit.aet.artemis.core.service.AuthorizationCheckService;
 import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;
 import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
-import de.tum.cit.aet.artemis.exercise.domain.Exercise;
-import de.tum.cit.aet.artemis.exercise.domain.participation.Participation;
-import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
+import de.tum.cit.aet.artemis.exercise.dto.ParticipationVisibilityDTO;
 import de.tum.cit.aet.artemis.exercise.repository.ParticipationRepository;
 import de.tum.cit.aet.artemis.exercise.service.ExerciseDateService;
 import de.tum.cit.aet.artemis.exercise.service.ParticipationAuthorizationCheckService;
@@ -89,9 +87,10 @@ public class LongFeedbackTextResource {
 
         final FeedbackTextAccessDTO longFeedback = longFeedbackTextRepository.findTextWithAccessByFeedbackId(feedbackId)
                 .orElseThrow(() -> new EntityNotFoundException("LongFeedbackText", String.valueOf(feedbackId)));
-        final Participation participation = findParticipation(longFeedback);
-        participationAuthorizationCheckService.checkCanAccessParticipationElseThrow(participation);
-        checkFeedbackIsReleasedElseThrow(feedbackId, longFeedback, participation);
+        final ParticipationVisibilityDTO participation = findParticipation(longFeedback);
+        if (!checkAccessElseThrow(participation)) {
+            checkFeedbackIsReleasedElseThrow(feedbackId, longFeedback, participation);
+        }
 
         return ResponseEntity.ok().contentType(MediaType.TEXT_PLAIN).body(longFeedback.text());
     }
@@ -104,9 +103,10 @@ public class LongFeedbackTextResource {
         long rowId = ProgrammingFeedbackSynthesizerService.rowIdFromSyntheticId(syntheticFeedbackId);
         FeedbackTextAccessDTO feedback = testCaseFeedbackRepository.findTextWithAccessById(rowId)
                 .orElseThrow(() -> new EntityNotFoundException("TestCaseFeedback", syntheticFeedbackId));
-        Participation participation = findParticipation(feedback);
-        participationAuthorizationCheckService.checkCanAccessParticipationElseThrow(participation);
-        checkTestCaseVisibilityElseThrow(feedback, participation, syntheticFeedbackId);
+        ParticipationVisibilityDTO participation = findParticipation(feedback);
+        if (!checkAccessElseThrow(participation)) {
+            checkTestCaseVisibilityElseThrow(feedback, participation, syntheticFeedbackId);
+        }
         String message = feedback.text();
         if (message == null) {
             throw new EntityNotFoundException("TestCaseFeedback message", syntheticFeedbackId);
@@ -125,10 +125,7 @@ public class LongFeedbackTextResource {
      * feedback until the last individual due date has passed, both of which outlast this participation's
      * own due date.
      */
-    private void checkTestCaseVisibilityElseThrow(FeedbackTextAccessDTO feedback, Participation participation, long syntheticFeedbackId) {
-        if (authorizationCheckService.isAtLeastTeachingAssistantForExercise(participation.getExercise())) {
-            return;
-        }
+    private void checkTestCaseVisibilityElseThrow(FeedbackTextAccessDTO feedback, ParticipationVisibilityDTO participation, long syntheticFeedbackId) {
         // the result of an exam exercise is served together with the published results, also when the build finished after the working time
         if (isExamResultNotPublished(participation) || isHiddenByVisibility(feedback, participation)) {
             // 404 (not 403) so that the existence of hidden test feedback is not revealed either
@@ -139,13 +136,23 @@ public class LongFeedbackTextResource {
     /**
      * Whether the participation belongs to an exam exercise whose results the student may not see yet.
      */
-    private boolean isExamResultNotPublished(Participation participation) {
-        return participation.getExercise().isExamExercise() && (!(participation instanceof StudentParticipation studentParticipation)
-                || participationAuthorizationCheckService.shouldHideExamExerciseResults(studentParticipation));
+    private boolean isExamResultNotPublished(ParticipationVisibilityDTO participation) {
+        return participation.examExercise() && (!participation.studentParticipation() || participationAuthorizationCheckService.shouldHideExamExerciseResults(participation));
     }
 
-    private @Nullable Participation findParticipation(FeedbackTextAccessDTO feedback) {
-        return feedback.participationId() == null ? null : participationRepository.findByIdElseThrow(feedback.participationId());
+    private @Nullable ParticipationVisibilityDTO findParticipation(FeedbackTextAccessDTO feedback) {
+        return feedback.participationId() == null ? null
+                : participationRepository.findVisibilityById(feedback.participationId())
+                        .orElseThrow(() -> new EntityNotFoundException("Participation", feedback.participationId()));
+    }
+
+    /**
+     * @return whether the user teaches the course and may therefore read every feedback, no matter whether it is released
+     */
+    private boolean checkAccessElseThrow(@Nullable ParticipationVisibilityDTO participation) {
+        boolean teachesExercise = participation != null && authorizationCheckService.isAtLeastTeachingAssistantInCourse(participation.courseId(), null);
+        participationAuthorizationCheckService.checkCanAccessParticipationElseThrow(participation, teachesExercise);
+        return teachesExercise;
     }
 
     /**
@@ -155,11 +162,7 @@ public class LongFeedbackTextResource {
      * single feedback: feedback that was accepted from an automatic suggestion belongs to a manual assessment and is released with it. Like every read path of a full result, a
      * feedback that is hidden or only visible after the due date is not served before that. Staff members are not restricted.
      */
-    private void checkFeedbackIsReleasedElseThrow(long feedbackId, FeedbackTextAccessDTO feedback, Participation participation) {
-        Exercise exercise = participation.getExercise();
-        if (authorizationCheckService.isAtLeastTeachingAssistantForExercise(exercise)) {
-            return;
-        }
+    private void checkFeedbackIsReleasedElseThrow(long feedbackId, FeedbackTextAccessDTO feedback, ParticipationVisibilityDTO participation) {
         if (isExamResultNotPublished(participation) || isHiddenByVisibility(feedback, participation)) {
             throw new EntityNotFoundException("LongFeedbackText", feedbackId);
         }
@@ -168,13 +171,14 @@ public class LongFeedbackTextResource {
         if (automaticResult) {
             return;
         }
-        boolean assessmentReleased = feedback.completionDate() != null && (exercise.isExamExercise() || ExerciseDateService.isAfterAssessmentDueDate(exercise));
+        boolean assessmentReleased = feedback.completionDate() != null
+                && (participation.examExercise() || ExerciseDateService.isAfterAssessmentDueDate(participation.assessmentDueDate()));
         if (!assessmentReleased) {
             throw new EntityNotFoundException("LongFeedbackText", feedbackId);
         }
     }
 
-    private boolean isHiddenByVisibility(FeedbackTextAccessDTO feedback, Participation participation) {
+    private boolean isHiddenByVisibility(FeedbackTextAccessDTO feedback, ParticipationVisibilityDTO participation) {
         return feedback.isInvisible() || (feedback.isAfterDueDate() && resultService.shouldHideAfterDueDateFeedback(participation, feedback.assessmentType()));
     }
 }
