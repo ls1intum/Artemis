@@ -12,7 +12,6 @@ import { TeamParticipationTableComponent } from 'app/exercise/team/team-particip
 import { Exercise, ExerciseMode, ExerciseType } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { ProgrammingExercise } from 'app/programming/shared/entities/programming-exercise.model';
 import dayjs from 'dayjs/esm';
-import { HttpResponse } from '@angular/common/http';
 import { Course } from 'app/course/shared/entities/course.model';
 import { Submission } from 'app/exercise/shared/entities/submission/submission.model';
 import { AssessmentType } from 'app/assessment/shared/entities/assessment-type.model';
@@ -176,13 +175,13 @@ describe('TeamParticipationTableComponent', () => {
 
     it('should request the explicit staff overview rather than infer it from instructor flags', () => {
         fixture.componentRef.setInput('overviewPurpose', 'staff');
-        const find = vi.spyOn(teamService, 'findCourseWithExercisesAndParticipationsForTeam').mockReturnValue(of(new HttpResponse({ body: { ...course, exercises: [] } })));
+        const find = vi.spyOn(teamService, 'findCourseWithExercisesAndParticipationsForTeam').mockReturnValue(of({ ...course, exercises: [] }));
         comp.loadAll();
         expect(find).toHaveBeenCalledWith(comp.course(), comp.team(), 'staff');
     });
 
     it('should keep the student overview for an instructor using the default student view', () => {
-        const find = vi.spyOn(teamService, 'findCourseWithExercisesAndParticipationsForTeam').mockReturnValue(of(new HttpResponse({ body: { ...course, exercises: [] } })));
+        const find = vi.spyOn(teamService, 'findCourseWithExercisesAndParticipationsForTeam').mockReturnValue(of({ ...course, exercises: [] }));
         comp.loadAll();
         expect(find).toHaveBeenCalledWith(comp.course(), comp.team(), 'student');
     });
@@ -205,7 +204,7 @@ describe('TeamParticipationTableComponent', () => {
     });
 
     beforeEach(async () => {
-        vi.spyOn(teamService, 'findCourseWithExercisesAndParticipationsForTeam').mockReturnValue(of(new HttpResponse({ body: course })));
+        vi.spyOn(teamService, 'findCourseWithExercisesAndParticipationsForTeam').mockReturnValue(of(course));
         fixture.componentRef.setInput('course', course);
         fixture.componentRef.setInput('exercise', exercise4);
         fixture.componentRef.setInput('team', mockTeam);
@@ -340,9 +339,7 @@ describe('TeamParticipationTableComponent', () => {
             studentParticipations: [{ id: 42, team: mockTeam, submissions: [athenaSubmission] }],
         } as Exercise;
 
-        vi.spyOn(teamService, 'findCourseWithExercisesAndParticipationsForTeam').mockReturnValue(
-            of(new HttpResponse({ body: { ...course, exercises: [otherExerciseWithAthenaSubmission, exercise4] } })),
-        );
+        vi.spyOn(teamService, 'findCourseWithExercisesAndParticipationsForTeam').mockReturnValue(of({ ...course, exercises: [otherExerciseWithAthenaSubmission, exercise4] }));
         fixture.componentRef.setInput('exercise', exercise4);
         comp.loadAll();
 

@@ -9,11 +9,16 @@ import { WebsocketService } from 'app/foundation/service/websocket.service';
 import { Course } from 'app/course/shared/entities/course.model';
 
 import { TextExercise } from 'app/text/shared/entities/text-exercise.model';
+import { TextSubmission } from 'app/text/shared/entities/text-submission.model';
 import dayjs from 'dayjs/esm';
 import { Subject } from 'rxjs';
 import { User } from 'app/account/user/user.model';
 import { ConnectionState } from 'app/foundation/service/websocket.service';
-import { Team, TeamAssignmentPayload, TeamImportStrategyType } from 'app/exercise/shared/entities/team/team.model';
+import { Team, TeamAssignmentPayload } from 'app/exercise/shared/entities/team/team.model';
+import { AssessmentQueueTeam } from 'app/exercise/team/team-api.mapper';
+import { TeamApi } from 'app/openapi/api/team-api';
+import { TeamImportStrategyType } from 'app/openapi/model/team-import-strategy-type';
+import { ProgrammingSubmission } from 'app/programming/shared/entities/programming-submission.model';
 import * as DownloadUtil from 'app/foundation/util/download.util';
 
 describe('Team overview service', () => {
@@ -32,35 +37,119 @@ describe('Team overview service', () => {
     });
 
     it.each([0, 1])('loads the team queue without requesting locks for round %s', (round) => {
-        service.findAssessmentQueueTeams(7, round).subscribe((queue) => {
-            expect(queue.map((entry) => entry.submission.id)).toEqual([11, 12]);
-            expect(dayjs.isDayjs(queue[0].submission.submissionDate)).toBe(true);
-            expect(dayjs.isDayjs(queue[0].submission.results?.[0].completionDate)).toBe(true);
-        });
-        const req = http.expectOne((request) => request.url === 'api/exercise/exercises/7/assessment-queue-teams');
-        expect(req.request.method).toBe('GET');
-        expect(req.request.params.get('correction-round')).toBe(String(round));
-        expect(req.request.params.has('lock')).toBe(false);
-        req.flush(
-            [11, 12].map((id) => ({
-                id,
-                participationId: id + 1,
-                shortName: `team-${id}`,
-                submission: { id, submissionDate: '2026-01-01T10:00:00Z', results: [{ completionDate: '2026-01-02T10:00:00Z' }] },
-            })),
-        );
+        let queue: AssessmentQueueTeam[] = [];
+        service.findAssessmentQueueTeams(7, round).subscribe((teams) => (queue = teams));
+        http.expectOne({ method: 'GET', url: `/api/exercise/exercises/7/assessment-queue-teams?correction-round=${round}` }).flush([
+            {
+                id: 11,
+                participationId: 12,
+                shortName: 'pair',
+                submission: {
+                    id: 13,
+                    submitted: true,
+                    type: 'OTHER',
+                    submissionExerciseType: 'programming',
+                    submissionDate: '2026-01-01T10:00:00Z',
+                    participation: {
+                        id: 12,
+                        type: 'programming',
+                        testRun: false,
+                        initializationState: 'INITIALIZED',
+                        initializationDate: '2026-01-03T10:00:00Z',
+                        individualDueDate: '2026-01-04T10:00:00Z',
+                        participantName: 'Pair',
+                    },
+                    results: [{ id: 14, completionDate: '2026-01-02T10:00:00Z', assessmentType: 'SEMI_AUTOMATIC', correctionRound: 0, assessor: { id: 4, login: 'tutor' } }],
+                },
+            },
+            { id: 21, participationId: 22, shortName: 'trio', submission: { id: 23, submissionExerciseType: 'programming' } },
+        ]);
+
+        expect(queue).toHaveLength(2);
+        expect(queue[0]).toMatchObject({ id: 11, participationId: 12, shortName: 'pair' });
+        expect(queue[1]).toMatchObject({ id: 21, participationId: 22, shortName: 'trio', submission: { id: 23 } });
+        // the server leaves out `submitted` if the database has no value
+        expect(queue[1].submission.submitted).toBeUndefined();
+        const submission = queue[0].submission;
+        expect(submission).toBeInstanceOf(ProgrammingSubmission);
+        expect(submission).toMatchObject({ id: 13, submitted: true, type: 'OTHER', submissionExerciseType: 'programming' });
+        expect(submission.submissionDate?.toISOString()).toBe('2026-01-01T10:00:00.000Z');
+        expect(submission.participation).toMatchObject({ id: 12, type: 'programming', testRun: false, initializationState: 'INITIALIZED', participantName: 'Pair' });
+        expect(submission.participation?.initializationDate?.toISOString()).toBe('2026-01-03T10:00:00.000Z');
+        expect(submission.participation?.individualDueDate?.toISOString()).toBe('2026-01-04T10:00:00.000Z');
+        const result = submission.results?.[0];
+        expect(result).toMatchObject({ id: 14, assessmentType: 'SEMI_AUTOMATIC', correctionRound: 0, assessor: { id: 4, login: 'tutor' } });
+        expect(result?.successful).toBeUndefined();
+        expect(result?.completionDate?.toISOString()).toBe('2026-01-02T10:00:00.000Z');
+    });
+
+    it('keeps the language of a text submission in the queue, which the dashboard shows and sorts by', () => {
+        let queue: AssessmentQueueTeam[] = [];
+        service.findAssessmentQueueTeams(7).subscribe((teams) => (queue = teams));
+        http.expectOne('/api/exercise/exercises/7/assessment-queue-teams?correction-round=0').flush([
+            { id: 11, participationId: 12, shortName: 'pair', submission: { id: 13, submitted: true, submissionExerciseType: 'text', language: 'GERMAN' } },
+        ]);
+
+        expect(queue[0].submission).toBeInstanceOf(TextSubmission);
+        expect(queue[0].submission).toMatchObject({ id: 13, submitted: true, language: 'GERMAN' });
     });
 
     it.each(['student', 'staff'] as const)('should request the explicit %s overview and preserve its payload', (purpose) => {
         let received: Course | undefined;
-        service
-            .findCourseWithExercisesAndParticipationsForTeam({ id: 7, isAtLeastInstructor: true }, { shortName: 'team' }, purpose)
-            .subscribe((response) => (received = response.body ?? undefined));
-        const request = http.expectOne((r) => r.method === 'GET');
-        request.flush({ id: 7, exercises: [{ id: 8, studentParticipations: [{ id: 9, submissionCount: 2 }] }] });
-        expect(request.request.url).toBe(`api/exercise/courses/7/teams/team/with-exercises-and-participations${purpose === 'staff' ? '/for-staff' : ''}`);
-        expect(received?.exercises?.[0].studentParticipations?.[0].submissionCount).toBe(2);
+        service.findCourseWithExercisesAndParticipationsForTeam({ id: 7, isAtLeastInstructor: true }, { shortName: 'team' }, purpose).subscribe((course) => (received = course));
+        http.expectOne({ method: 'GET', url: `/api/exercise/courses/7/teams/team/with-exercises-and-participations${purpose === 'staff' ? '/for-staff' : ''}` }).flush({
+            id: 7,
+            exercises: [
+                {
+                    id: 8,
+                    title: 'Sorting',
+                    type: 'text',
+                    releaseDate: '2026-01-01T10:00:00Z',
+                    dueDate: '2026-01-02T10:00:00Z',
+                    teams: [{ id: 10, shortName: 'team', students: [{ id: 3, login: 'alice', name: 'Alice' }] }],
+                    studentParticipations: [
+                        {
+                            id: 9,
+                            type: 'student',
+                            testRun: false,
+                            submissionCount: 2,
+                            initializationState: 'FINISHED',
+                            initializationDate: '2026-01-03T10:00:00Z',
+                            individualDueDate: '2026-01-04T10:00:00Z',
+                            submissions: [
+                                {
+                                    id: 11,
+                                    submitted: true,
+                                    type: 'MANUAL',
+                                    submissionExerciseType: 'text',
+                                    submissionDate: '2026-01-05T10:00:00Z',
+                                    results: [{ id: 12, assessmentType: 'MANUAL', completionDate: '2026-01-06T10:00:00Z' }],
+                                },
+                            ],
+                        },
+                    ],
+                },
+                { id: 13, type: 'programming', teams: [{ id: 14, shortName: 'team' }] },
+            ],
+        });
+
+        const [exercise, exerciseWithoutParticipation] = received?.exercises ?? [];
+        expect(exercise).toMatchObject({ id: 8, title: 'Sorting', type: 'text', teams: [{ id: 10, shortName: 'team', students: [{ id: 3, login: 'alice', name: 'Alice' }] }] });
+        expect(exercise.releaseDate?.toISOString()).toBe('2026-01-01T10:00:00.000Z');
+        expect(exercise.dueDate?.toISOString()).toBe('2026-01-02T10:00:00.000Z');
+        const participation = exercise.studentParticipations?.[0];
+        expect(participation).toMatchObject({ id: 9, type: 'student', submissionCount: 2, initializationState: 'FINISHED' });
+        expect(participation?.initializationDate?.toISOString()).toBe('2026-01-03T10:00:00.000Z');
+        expect(participation?.individualDueDate?.toISOString()).toBe('2026-01-04T10:00:00.000Z');
+        const submission = participation?.submissions?.[0];
+        expect(submission).toMatchObject({ id: 11, submitted: true, type: 'MANUAL', submissionExerciseType: 'text' });
+        expect(submission?.submissionDate?.toISOString()).toBe('2026-01-05T10:00:00.000Z');
+        expect(submission?.results?.[0]).toMatchObject({ id: 12, assessmentType: 'MANUAL' });
+        expect(submission?.results?.[0].completionDate?.toISOString()).toBe('2026-01-06T10:00:00.000Z');
+        // The table shows "not started" only if the participation is missing.
+        expect(exerciseWithoutParticipation.studentParticipations).toBeUndefined();
     });
+
     it.each(['create', 'update'] as const)('sends only student and owner ids when teams %s', (method) => {
         const team: Team = {
             id: 9,
@@ -73,50 +162,62 @@ describe('Team overview service', () => {
             owner: { id: 4, login: 'tutor', internal: true },
         };
         let result: Team | undefined;
-        service[method](Object.assign(new TextExercise(undefined, undefined), { id: 7 }), team).subscribe((response) => (result = response.body ?? undefined));
-        const req = http.expectOne({ method: method === 'create' ? 'POST' : 'PUT', url: `api/exercise/exercises/7/teams${method === 'update' ? '/9' : ''}` });
-        expect(req.request.body).toEqual({ id: 9, name: 'Pair', shortName: 'pair', students: [3], ownerId: 4 });
-        req.flush({ id: 9, name: 'Pair', createdDate: '2026-01-01T10:00:00Z', lastModifiedDate: '2026-01-02T10:00:00Z' });
-        expect(result?.name).toBe('Pair');
+        service[method](Object.assign(new TextExercise(undefined, undefined), { id: 7 }), team).subscribe((savedTeam) => (result = savedTeam));
+        const req = http.expectOne({ method: method === 'create' ? 'POST' : 'PUT', url: `/api/exercise/exercises/7/teams${method === 'update' ? '/9' : ''}` });
+        expect(JSON.parse(JSON.stringify(req.request.body))).toEqual({ id: 9, name: 'Pair', shortName: 'pair', students: [3], ownerId: 4 });
+        req.flush({
+            id: 9,
+            name: 'Pair',
+            shortName: 'pair',
+            createdBy: 'tutor',
+            createdDate: '2026-01-01T10:00:00Z',
+            lastModifiedDate: '2026-01-02T10:00:00Z',
+            owner: { id: 4, login: 'tutor', name: 'Tutor' },
+            students: [{ id: 3, login: 'alice', name: 'Alice', visibleRegistrationNumber: '123' }],
+        });
+        expect(result).toMatchObject({ id: 9, name: 'Pair', shortName: 'pair', createdBy: 'tutor', owner: { id: 4, login: 'tutor', name: 'Tutor' } });
+        expect(result?.students).toMatchObject([{ id: 3, login: 'alice', name: 'Alice', visibleRegistrationNumber: '123' }]);
         expect(result?.createdDate?.toISOString()).toBe('2026-01-01T10:00:00.000Z');
         expect(result?.lastModifiedDate?.toISOString()).toBe('2026-01-02T10:00:00.000Z');
         expect(team.students?.[0].login).toBe('alice');
     });
 
     it('loads a single team with converted dates', () => {
-        service.find(Object.assign(new TextExercise(undefined, undefined), { id: 7 }), 9).subscribe((response) => {
-            expect(response.body?.id).toBe(9);
-            expect(dayjs.isDayjs(response.body?.createdDate)).toBe(true);
-            expect(dayjs.isDayjs(response.body?.lastModifiedDate)).toBe(true);
-        });
-        http.expectOne({ method: 'GET', url: 'api/exercise/exercises/7/teams/9' }).flush({ id: 9, createdDate: '2026-01-01T10:00:00Z', lastModifiedDate: '2026-01-02T10:00:00Z' });
+        let team: Team | undefined;
+        service.find(Object.assign(new TextExercise(undefined, undefined), { id: 7 }), 9).subscribe((loadedTeam) => (team = loadedTeam));
+        http.expectOne({ method: 'GET', url: '/api/exercise/exercises/7/teams/9' }).flush({ id: 9, createdDate: '2026-01-01T10:00:00Z', lastModifiedDate: '2026-01-02T10:00:00Z' });
+        expect(team?.id).toBe(9);
+        expect(dayjs.isDayjs(team?.createdDate)).toBe(true);
+        expect(dayjs.isDayjs(team?.lastModifiedDate)).toBe(true);
     });
 
-    it.each([undefined, 4])('loads teams with optional owner filter %s and converts every date', (ownerId) => {
-        service.findAllByExerciseId(7, ownerId).subscribe((response) => {
-            expect(response.body?.map((team) => team.id)).toEqual([9, 10]);
-            expect(response.body?.every((team) => dayjs.isDayjs(team.createdDate) && dayjs.isDayjs(team.lastModifiedDate))).toBe(true);
-        });
-        const req = http.expectOne((r) => r.url === 'api/exercise/exercises/7/teams');
-        expect(req.request.method).toBe('GET');
-        expect(req.request.params.get('teamOwnerId')).toBe(ownerId === undefined ? null : '4');
-        req.flush([9, 10].map((id) => ({ id, createdDate: '2026-01-01T10:00:00Z', lastModifiedDate: '2026-01-02T10:00:00Z' })));
+    it.each([undefined, 0, 4])('loads teams with optional owner filter %s and converts every date', (ownerId) => {
+        let teams: Team[] = [];
+        service.findAllByExerciseId(7, ownerId).subscribe((loadedTeams) => (teams = loadedTeams));
+        http.expectOne({ method: 'GET', url: `/api/exercise/exercises/7/teams${ownerId ? '?teamOwnerId=4' : ''}` }).flush(
+            [9, 10].map((id) => ({ id, createdDate: '2026-01-01T10:00:00Z', lastModifiedDate: '2026-01-02T10:00:00Z' })),
+        );
+        expect(teams.map((team) => team.id)).toEqual([9, 10]);
+        expect(teams.every((team) => dayjs.isDayjs(team.createdDate) && dayjs.isDayjs(team.lastModifiedDate))).toBe(true);
     });
 
-    it('deletes a selected team and checks short name and course-scoped member search', () => {
-        let deleted = false;
-        service.delete(Object.assign(new TextExercise(undefined, undefined), { id: 7 }), 9).subscribe(() => (deleted = true));
-        http.expectOne({ method: 'DELETE', url: 'api/exercise/exercises/7/teams/9' }).flush(null);
-        expect(deleted).toBe(true);
-        service.existsByShortName({ id: 2 }, 'pair').subscribe((response) => expect(response.body).toBe(true));
-        http.expectOne({ method: 'GET', url: 'api/exercise/courses/2/teams/exists?shortName=pair' }).flush(true);
-        service
-            .searchInCourseForExerciseTeam({ id: 2 }, Object.assign(new TextExercise(undefined, undefined), { id: 7 }), 'alice')
-            .subscribe((response) => expect(response.body?.[0].login).toBe('alice'));
-        http.expectOne({ method: 'GET', url: 'api/exercise/courses/2/exercises/7/team-search-users?loginOrName=alice' }).flush([{ login: 'alice' }]);
+    it('sends special characters in a search text or short name unchanged', () => {
+        const api = TestBed.inject(TeamApi);
+        api.searchTeamInExercise(2, 7, 'a&b+c d').subscribe();
+        api.existsTeamByShortName(2, 'a&b+c d').subscribe();
+        const urls = http.match(() => true).map((req) => new URL(req.request.url, 'http://localhost'));
+        expect(urls.map((url) => url.pathname)).toEqual(['/api/exercise/courses/2/exercises/7/team-search-users', '/api/exercise/courses/2/teams/exists']);
+        expect(urls[0].searchParams.get('loginOrName')).toBe('a&b+c d');
+        expect(urls[1].searchParams.get('shortName')).toBe('a&b+c d');
+    });
+
+    it('sends an empty short name, because the server requires the parameter', () => {
+        TestBed.inject(TeamApi).existsTeamByShortName(2, '').subscribe();
+        http.expectOne({ method: 'GET', url: '/api/exercise/courses/2/teams/exists?shortName=' }).flush(false);
     });
 
     it('imports list members by login or registration number without shipping private user data', () => {
+        let importedTeams: Team[] = [];
         service
             .importTeams(
                 Object.assign(new TextExercise(undefined, undefined), { id: 7 }),
@@ -130,22 +231,24 @@ describe('Team overview service', () => {
                         ],
                     },
                 ],
-                TeamImportStrategyType.CREATE_ONLY,
+                TeamImportStrategyType.CreateOnly,
             )
-            .subscribe((response) => expect(response.body?.[0].id).toBe(9));
-        const req = http.expectOne({ method: 'PUT', url: 'api/exercise/exercises/7/teams/import-from-list?importStrategyType=CREATE_ONLY' });
-        expect(req.request.body).toEqual([{ name: 'Pair', shortName: 'pair', students: [{ login: 'alice' }, { visibleRegistrationNumber: '123' }] }]);
+            .subscribe((teams) => (importedTeams = teams));
+        const req = http.expectOne({ method: 'PUT', url: '/api/exercise/exercises/7/teams/import-from-list?importStrategyType=CREATE_ONLY' });
+        expect(JSON.parse(JSON.stringify(req.request.body))).toEqual([{ name: 'Pair', shortName: 'pair', students: [{ login: 'alice' }, { visibleRegistrationNumber: '123' }] }]);
         req.flush([{ id: 9 }]);
+        expect(importedTeams.map((team) => team.id)).toEqual([9]);
         service
             .importTeamsFromSourceExercise(
                 Object.assign(new TextExercise(undefined, undefined), { id: 7 }),
                 Object.assign(new TextExercise(undefined, undefined), { id: 8 }),
-                TeamImportStrategyType.PURGE_EXISTING,
+                TeamImportStrategyType.PurgeExisting,
             )
-            .subscribe((response) => expect(response.body).toEqual([{ id: 10 }]));
-        const source = http.expectOne({ method: 'PUT', url: 'api/exercise/exercises/7/teams/import-from-exercise?sourceExerciseId=8&importStrategyType=PURGE_EXISTING' });
-        expect(source.request.body).toEqual({});
-        source.flush([{ id: 10 }]);
+            .subscribe((teams) => (importedTeams = teams));
+        const copyRequest = http.expectOne({ method: 'PUT', url: '/api/exercise/exercises/7/teams/import-from-exercise?sourceExerciseId=8&importStrategyType=PURGE_EXISTING' });
+        expect(copyRequest.request.body).toBeNull();
+        copyRequest.flush([{ id: 10 }]);
+        expect(importedTeams.map((team) => team.id)).toEqual([10]);
     });
 
     it('exports a downloadable team roster retaining optional public fields', async () => {

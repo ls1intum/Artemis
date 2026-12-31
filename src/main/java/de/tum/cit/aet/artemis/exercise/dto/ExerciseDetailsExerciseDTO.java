@@ -12,6 +12,7 @@ import de.tum.cit.aet.artemis.programming.domain.submissionpolicy.SubmissionPoli
 import de.tum.cit.aet.artemis.programming.dto.SubmissionPolicyDTO;
 import de.tum.cit.aet.artemis.programming.dto.UpdateProgrammingExerciseBuildConfigDTO;
 import de.tum.cit.aet.artemis.quiz.dto.QuizBatchWithPasswordDTO;
+import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
  * The exercise of the student exercise details page: the exercise as the other exercise pages read it, plus what the
@@ -29,8 +30,9 @@ import de.tum.cit.aet.artemis.quiz.dto.QuizBatchWithPasswordDTO;
  * @param studentParticipations         the participations of the requesting user with their submissions and visible results
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
-public record ExerciseDetailsExerciseDTO(@JsonUnwrapped ExerciseResponseDTO exercise, @Nullable Long studentAssignedTeamId, boolean studentAssignedTeamIdComputed,
-        @Nullable SubmissionPolicyDTO submissionPolicy, @Nullable UpdateProgrammingExerciseBuildConfigDTO buildConfig, @Nullable List<QuizBatchWithPasswordDTO> quizBatches,
+public record ExerciseDetailsExerciseDTO(@JsonUnwrapped ExerciseResponseDTO exercise, @Nullable Long studentAssignedTeamId,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean studentAssignedTeamIdComputed, @Nullable SubmissionPolicyDTO submissionPolicy,
+        @Nullable UpdateProgrammingExerciseBuildConfigDTO buildConfig, @Nullable List<QuizBatchWithPasswordDTO> quizBatches,
         @Nullable List<DetailedParticipationDTO> studentParticipations) {
 
     /**

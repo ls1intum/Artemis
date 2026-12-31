@@ -1,6 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ActivatedRoute } from '@angular/router';
-import { HttpResponse } from '@angular/common/http';
 import { TranslateService } from '@ngx-translate/core';
 import dayjs from 'dayjs/esm';
 import { MockProvider } from 'ng-mocks';
@@ -9,7 +8,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ExampleSolutionComponent } from 'app/exercise/example-solution/example-solution.component';
 import { ExampleSolutionInfo, ExerciseService } from 'app/exercise/services/exercise.service';
-import { Exercise } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { ArtemisMarkdownService } from 'app/foundation/service/markdown.service';
 import { TextExercise } from 'app/text/shared/entities/text-exercise.model';
 import { MockActivatedRoute } from 'test/helpers/mocks/activated-route/mock-activated-route';
@@ -51,7 +49,7 @@ describe('Example Solution Component', () => {
     });
 
     it('should initialize', () => {
-        const exerciseServiceSpy = vi.spyOn(exerciseService, 'getExerciseForExampleSolution').mockReturnValue(of({ body: exercise } as HttpResponse<Exercise>));
+        const exerciseServiceSpy = vi.spyOn(exerciseService, 'getExerciseForExampleSolution').mockReturnValue(of(exercise));
         const exampleSolutionInfo = { programmingExercise: { id: 1, exampleSolutionPublicationDate: dayjs().subtract(1, 'm') } } as ExampleSolutionInfo;
 
         const extractExampleSolutionInfoSpy = vi.spyOn(ExerciseService, 'extractExampleSolutionInfo').mockReturnValue(exampleSolutionInfo);

@@ -44,7 +44,7 @@ import { Course } from 'app/course/shared/entities/course.model';
 import { User } from 'app/account/user/user.model';
 import { AccountService } from 'app/core/auth/account.service';
 import { PresentationAssessmentFormDialogComponent, PresentationAssessmentFormDialogResult } from 'app/presentation/manage/presentation-assessment-form-dialog.component';
-import { ExerciseTitle } from 'app/exercise/shared/entities/exercise/exercise-title.model';
+import { ExerciseTitle } from 'app/openapi/model/exercise-title';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import {
     PresentationAssessmentInstanceFormDialogComponent,
@@ -53,7 +53,7 @@ import {
 import { PresentationAssessmentInstancesTableComponent } from 'app/presentation/manage/presentation-assessment-instances-table.component';
 import { PresentationAssessmentOverviewTableComponent } from 'app/presentation/manage/presentation-assessment-overview-table.component';
 import { PresentationRubricDialogComponent } from 'app/presentation/manage/presentation-rubric-dialog.component';
-import { ExerciseService } from 'app/exercise/services/exercise.service';
+import { ExerciseApi } from 'app/openapi/api/exercise-api';
 import { SidebarComponent } from 'app/course/sidebar/sidebar.component';
 import { CollapseState, SidebarItemShowAlways } from 'app/foundation/types/sidebar';
 import { TranslateService } from '@ngx-translate/core';
@@ -150,7 +150,7 @@ export class PresentationAssessmentManagementComponent implements OnInit {
     private readonly router = inject(Router);
     private readonly presentationAssessmentService = inject(PresentationAssessmentService);
     private readonly alertService = inject(AlertService);
-    private readonly exerciseService = inject(ExerciseService);
+    private readonly exerciseApi = inject(ExerciseApi);
     private readonly translateService = inject(TranslateService);
     private readonly destroyRef = inject(DestroyRef);
     private readonly accountService = inject(AccountService);
@@ -581,7 +581,7 @@ export class PresentationAssessmentManagementComponent implements OnInit {
     /** Loads the exercise titles of the course for the exercise link of a presentation; a response for a previous course is ignored. */
     private loadExercises(courseId: number): void {
         const generation = this.courseContextGeneration;
-        this.exerciseService.getTitlesForCourseForStaff(courseId).subscribe({
+        this.exerciseApi.getExerciseTitlesForStaff(courseId).subscribe({
             next: (exercises) => {
                 if (generation === this.courseContextGeneration) {
                     this.exercises.set(exercises);

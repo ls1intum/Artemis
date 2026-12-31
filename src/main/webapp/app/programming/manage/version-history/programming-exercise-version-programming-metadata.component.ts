@@ -8,7 +8,8 @@ import { TranslateService } from '@ngx-translate/core';
 import { faCopy } from '@fortawesome/free-regular-svg-icons/faCopy';
 import { faEye } from '@fortawesome/free-solid-svg-icons/faEye';
 import { faPenToSquare } from '@fortawesome/free-solid-svg-icons/faPenToSquare';
-import { ProgrammingExerciseSnapshotDTO } from 'app/exercise/synchronization/metadata/exercise-metadata-snapshot.dto';
+import { ProgrammingExerciseBuildConfigSnapshot } from 'app/openapi/model/programming-exercise-build-config-snapshot';
+import { ProgrammingExerciseSnapshot } from 'app/openapi/model/programming-exercise-snapshot';
 import { RepositoryType } from 'app/programming/shared/code-editor/model/code-editor.model';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
@@ -76,7 +77,7 @@ export class ProgrammingExerciseVersionProgrammingMetadataComponent {
     private readonly route = inject(ActivatedRoute);
 
     /** Programming-specific snapshot data. When `undefined`, a "no data" note is shown. */
-    readonly programmingData = input<ProgrammingExerciseSnapshotDTO>();
+    readonly programmingData = input<ProgrammingExerciseSnapshot>();
 
     protected readonly faCopy = faCopy;
     protected readonly faEye = faEye;
@@ -156,7 +157,7 @@ export class ProgrammingExerciseVersionProgrammingMetadataComponent {
 
     /** Build configuration fields (sequential runs, branch, timeout, checkout paths, etc.). */
     readonly buildConfigurationFields = computed<MetadataField[]>(() => {
-        const buildConfig = this.programmingData()?.buildConfig ?? {};
+        const buildConfig: Partial<ProgrammingExerciseBuildConfigSnapshot> = this.programmingData()?.buildConfig ?? {};
 
         return [
             this.toTextField('artemisApp.programmingExercise.sequentialTestRuns.title', booleanLabel(this.translateService, buildConfig.sequentialTestRuns)),

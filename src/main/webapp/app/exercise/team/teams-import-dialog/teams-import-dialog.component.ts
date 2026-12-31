@@ -4,10 +4,11 @@ import { Component, OnDestroy, OnInit, ViewEncapsulation, inject, signal } from 
 import { FormsModule } from '@angular/forms';
 import { TumAetUiDialogConfig, TumAetUiDialogRef } from '@tumaet/ui-angular/dialog';
 import { AlertService } from 'app/foundation/service/alert.service';
-import { HttpErrorResponse, HttpResponse } from '@angular/common/http';
+import { HttpErrorResponse } from '@angular/common/http';
 import { Subject } from 'rxjs';
 import { TeamService } from 'app/exercise/team/team.service';
-import { TeamImportStrategyType as ImportStrategy, Team } from 'app/exercise/shared/entities/team/team.model';
+import { Team } from 'app/exercise/shared/entities/team/team.model';
+import { TeamImportStrategyType as ImportStrategy } from 'app/openapi/model/team-import-strategy-type';
 import { Exercise } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { ActionType } from 'app/shared-ui/delete-dialog/delete-dialog.model';
 import { flatMap } from 'lodash-es';
@@ -72,7 +73,7 @@ export class TeamsImportDialogComponent implements OnInit, OnDestroy {
     readonly loadingSourceTeamsFailed = signal(false);
 
     readonly importStrategy = signal<ImportStrategy | undefined>(undefined);
-    readonly defaultImportStrategy: ImportStrategy = ImportStrategy.CREATE_ONLY;
+    readonly defaultImportStrategy: ImportStrategy = ImportStrategy.CreateOnly;
 
     readonly isImporting = signal(false);
     readonly showImportFromExercise = signal(true);
@@ -119,8 +120,8 @@ export class TeamsImportDialogComponent implements OnInit, OnDestroy {
         this.loadingSourceTeams.set(true);
         this.loadingSourceTeamsFailed.set(false);
         this.teamService.findAllByExerciseId(sourceExercise.id!).subscribe({
-            next: (teamsResponse) => {
-                this.sourceTeams.set(teamsResponse.body!);
+            next: (teams) => {
+                this.sourceTeams.set(teams);
                 this.computeSourceTeamsFreeOfConflicts();
                 this.loadingSourceTeams.set(false);
             },
@@ -210,9 +211,9 @@ export class TeamsImportDialogComponent implements OnInit, OnDestroy {
 
     get numberOfTeamsToBeDeleted() {
         switch (this.importStrategy()) {
-            case ImportStrategy.PURGE_EXISTING:
+            case ImportStrategy.PurgeExisting:
                 return this.teams().length;
-            case ImportStrategy.CREATE_ONLY:
+            case ImportStrategy.CreateOnly:
                 return 0;
             default:
                 return 0;
@@ -221,9 +222,9 @@ export class TeamsImportDialogComponent implements OnInit, OnDestroy {
 
     get numberOfTeamsToBeImported() {
         switch (this.importStrategy()) {
-            case ImportStrategy.PURGE_EXISTING:
+            case ImportStrategy.PurgeExisting:
                 return this.sourceTeams()!.length;
-            case ImportStrategy.CREATE_ONLY:
+            case ImportStrategy.CreateOnly:
                 return this.numberOfConflictFreeSourceTeams;
             default:
                 return 0;
@@ -232,9 +233,9 @@ export class TeamsImportDialogComponent implements OnInit, OnDestroy {
 
     get numberOfTeamsAfterImport() {
         switch (this.importStrategy()) {
-            case ImportStrategy.PURGE_EXISTING:
+            case ImportStrategy.PurgeExisting:
                 return this.sourceTeams()!.length;
-            case ImportStrategy.CREATE_ONLY:
+            case ImportStrategy.CreateOnly:
                 return this.teams().length + this.numberOfConflictFreeSourceTeams;
             default:
                 return 0;
@@ -320,13 +321,13 @@ export class TeamsImportDialogComponent implements OnInit, OnDestroy {
         if (this.showImportFromExercise()) {
             this.isImporting.set(true);
             this.teamService.importTeamsFromSourceExercise(this.exercise(), this.sourceExercise()!, this.importStrategy()!).subscribe({
-                next: (res) => this.onSaveSuccess(res),
+                next: (teams) => this.onSaveSuccess(teams),
                 error: (error) => this.onSaveError(error),
             });
         } else if (this.sourceTeams()) {
             this.resetConflictingSets();
             this.teamService.importTeams(this.exercise(), this.sourceTeams()!, this.importStrategy()!).subscribe({
-                next: (res) => this.onSaveSuccess(res),
+                next: (teams) => this.onSaveSuccess(teams),
                 error: (error) => this.onSaveError(error),
             });
         }
@@ -374,10 +375,10 @@ export class TeamsImportDialogComponent implements OnInit, OnDestroy {
 
     /**
      * Hook to indicate a success on save
-     * @param {HttpResponse<Team[]>} teams - Successfully updated teams
+     * @param teams - All teams of the exercise after the import
      */
-    onSaveSuccess(teams: HttpResponse<Team[]>) {
-        this.dialogRef.close(teams.body ?? undefined);
+    onSaveSuccess(teams: Team[]) {
+        this.dialogRef.close(teams);
         this.isImporting.set(false);
 
         setTimeout(() => {

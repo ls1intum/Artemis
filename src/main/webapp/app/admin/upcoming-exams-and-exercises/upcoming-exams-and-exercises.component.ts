@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
-import { EntityArrayResponseType as ExerciseEntityArrayResponseType, ExerciseService } from 'app/exercise/services/exercise.service';
+import { ExerciseService } from 'app/exercise/services/exercise.service';
 import { Exercise, getIcon, getIconTooltip } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { Exam } from 'app/exam/shared/entities/exam.model';
 import { ExamManagementService } from 'app/exam/manage/services/exam-management.service';
@@ -49,9 +49,7 @@ export class UpcomingExamsAndExercisesComponent implements OnInit {
     protected readonly getIconTooltip = getIconTooltip;
 
     ngOnInit(): void {
-        this.exerciseService.getUpcomingExercises().subscribe((res: ExerciseEntityArrayResponseType) => {
-            this.upcomingExercises.set(res.body ?? []);
-        });
+        this.exerciseService.getUpcomingExercises().subscribe((exercises) => this.upcomingExercises.set(exercises));
 
         this.examManagementService.findAllCurrentAndUpcomingExams().subscribe((exams) => {
             this.upcomingExams.set(exams);

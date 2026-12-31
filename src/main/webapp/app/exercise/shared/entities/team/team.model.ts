@@ -3,11 +3,6 @@ import { StudentParticipation } from 'app/exercise/shared/entities/participation
 import { BaseEntity } from 'app/foundation/model/base-entity';
 import dayjs from 'dayjs/esm';
 
-export enum TeamImportStrategyType {
-    PURGE_EXISTING = 'PURGE_EXISTING',
-    CREATE_ONLY = 'CREATE_ONLY',
-}
-
 export interface OnlineTeamStudent {
     login: string;
     lastTypingDate: dayjs.Dayjs;

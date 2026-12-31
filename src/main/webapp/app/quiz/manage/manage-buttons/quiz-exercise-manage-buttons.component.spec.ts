@@ -4,6 +4,7 @@ import { LocalStorageService } from 'app/foundation/service/local-storage.servic
 import { SessionStorageService } from 'app/foundation/service/session-storage.service';
 import { Observable, Subject, of, throwError } from 'rxjs';
 import { HttpErrorResponse, HttpHeaders, HttpResponse, provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ActivatedRoute, Router, convertToParamMap } from '@angular/router';
 import { TranslateService } from '@ngx-translate/core';
 import { QuizExerciseService } from 'app/quiz/manage/service/quiz-exercise.service';
@@ -19,6 +20,7 @@ import { EventManager } from 'app/foundation/service/event-manager.service';
 import { MockComponent, MockProvider } from 'ng-mocks';
 import { CreateVariantWithAiButtonComponent } from 'app/hyperion/variants/create-variant-with-ai-button.component';
 import { TumAetUiDialogService } from '@tumaet/ui-angular/dialog';
+import { ExerciseApi } from 'app/openapi/api/exercise-api';
 import { QuizExerciseDeletionApi } from 'app/openapi/api/quiz-exercise-deletion-api';
 import { QuizExerciseEvaluationApi } from 'app/openapi/api/quiz-exercise-evaluation-api';
 import { EntityDeletionProgress, EntityDeletionStatus, EntityDeletionType } from 'app/shared-ui/delete-dialog/entity-deletion-progress.model';
@@ -55,6 +57,7 @@ describe('QuizExercise Management Buttons Component', () => {
                 { provide: AccountService, useClass: MockAccountService },
                 { provide: FeatureToggleService, useClass: MockFeatureToggleService },
                 provideHttpClient(),
+                provideHttpClientTesting(),
             ],
         })
             .overrideTemplate(QuizExerciseManageButtonsComponent, '')
@@ -72,18 +75,16 @@ describe('QuizExercise Management Buttons Component', () => {
     });
 
     it('should reset quiz', () => {
-        vi.spyOn(exerciseService, 'reset').mockReturnValue(
-            of(
-                new HttpResponse({
-                    body: undefined,
-                }),
-            ),
-        );
+        const success = vi.spyOn(TestBed.inject(AlertService), 'success');
         fixture.componentRef.setInput('quizExercise', quizExercise);
         comp.ngOnInit();
         comp.resetQuizExercise();
-        expect(exerciseService.reset).toHaveBeenCalledWith(456);
-        expect(exerciseService.reset).toHaveBeenCalledOnce();
+
+        const request = TestBed.inject(HttpTestingController).expectOne({ method: 'DELETE', url: '/api/exercise/exercises/456/reset' });
+        expect(request.request.params.keys()).toEqual([]);
+        expect(request.request.body).toBeNull();
+        request.flush(null);
+        expect(success).toHaveBeenCalledExactlyOnceWith('artemisApp.quizExercise.resetSuccessful', { title: 'Quiz Exercise' });
     });
 
     it('should delete quiz', () => {
@@ -178,14 +179,14 @@ describe('QuizExercise Management Buttons Component', () => {
 
     it('should handle reset quiz exercise error', () => {
         const errorResponse = new HttpErrorResponse({ error: 'Error', status: 500, statusText: 'Server Error' });
-        vi.spyOn(exerciseService, 'reset').mockReturnValue(throwError(() => errorResponse));
+        const reset = vi.spyOn(TestBed.inject(ExerciseApi), 'reset').mockReturnValue(throwError(() => errorResponse));
 
         fixture.componentRef.setInput('quizExercise', quizExercise);
         comp.ngOnInit();
 
         comp.resetQuizExercise();
 
-        expect(exerciseService.reset).toHaveBeenCalledWith(456);
+        expect(reset).toHaveBeenCalledWith(456);
     });
 
     it('should have icons defined', () => {
