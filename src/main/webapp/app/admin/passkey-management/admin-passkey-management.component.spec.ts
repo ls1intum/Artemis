@@ -1,20 +1,21 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { of, throwError } from 'rxjs';
 import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
-import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { AdminPasskeyManagementComponent } from './admin-passkey-management.component';
-import { AdminPasskeyManagementService } from './admin-passkey-management.service';
 import { AlertService } from 'app/foundation/service/alert.service';
-import { AdminPasskeyDTO } from './admin-passkey.dto';
+import { PasskeyApi } from 'app/openapi/api/passkey-api';
+import { PasskeyAdmin } from 'app/openapi/model/passkey-admin';
 import { TranslateService } from '@ngx-translate/core';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 
 describe('AdminPasskeyManagementComponent', () => {
     let component: AdminPasskeyManagementComponent;
     let fixture: ComponentFixture<AdminPasskeyManagementComponent>;
-    let adminPasskeyManagementService: AdminPasskeyManagementService;
+    let passkeyApi: PasskeyApi;
 
-    const mockPasskeys: AdminPasskeyDTO[] = [
+    const mockPasskeys: PasskeyAdmin[] = [
         {
             credentialId: 'cred1',
             label: 'My Passkey 1',
@@ -40,21 +41,14 @@ describe('AdminPasskeyManagementComponent', () => {
     beforeEach(async () => {
         await TestBed.configureTestingModule({
             imports: [AdminPasskeyManagementComponent],
-            providers: [
-                AdminPasskeyManagementService,
-                provideHttpClient(),
-                provideHttpClientTesting(),
-                AlertService,
-                { provide: TranslateService, useClass: MockTranslateService },
-            ],
+            providers: [provideHttpClient(), provideHttpClientTesting(), AlertService, { provide: TranslateService, useClass: MockTranslateService }],
         }).compileComponents();
 
-        // default to an empty resolved promise
-        vi.spyOn(AdminPasskeyManagementService.prototype, 'getAllPasskeys').mockReturnValue(Promise.resolve([]));
+        vi.spyOn(PasskeyApi.prototype, 'getAllPasskeysForAdmin').mockReturnValue(of([]));
 
         fixture = TestBed.createComponent(AdminPasskeyManagementComponent);
         component = fixture.componentInstance;
-        adminPasskeyManagementService = TestBed.inject(AdminPasskeyManagementService);
+        passkeyApi = TestBed.inject(PasskeyApi);
     });
 
     afterEach(() => {
@@ -66,7 +60,7 @@ describe('AdminPasskeyManagementComponent', () => {
     });
 
     it('should load passkeys on init', async () => {
-        const getAllPasskeysSpy = vi.spyOn(adminPasskeyManagementService, 'getAllPasskeys').mockReturnValue(Promise.resolve(mockPasskeys));
+        const getAllPasskeysSpy = vi.spyOn(passkeyApi, 'getAllPasskeysForAdmin').mockReturnValue(of(mockPasskeys));
 
         // let Angular run ngOnInit and resolve async Promises
         fixture.detectChanges();
@@ -83,7 +77,7 @@ describe('AdminPasskeyManagementComponent', () => {
             status: 500,
             statusText: 'Internal Server Error',
         });
-        vi.spyOn(adminPasskeyManagementService, 'getAllPasskeys').mockReturnValue(Promise.reject(errorResponse));
+        vi.spyOn(passkeyApi, 'getAllPasskeysForAdmin').mockReturnValue(throwError(() => errorResponse));
 
         await component.loadPasskeys();
 
@@ -92,27 +86,28 @@ describe('AdminPasskeyManagementComponent', () => {
 
     it('should toggle approval status successfully', async () => {
         const passkey = { ...mockPasskeys[0] };
-        const updatedPasskey = { ...passkey, isSuperAdminApproved: true };
-        vi.spyOn(adminPasskeyManagementService, 'updatePasskeyApproval').mockReturnValue(Promise.resolve(updatedPasskey));
+        const updatedPasskey = { credentialId: 'cred1', created: passkey.created, lastUsed: passkey.created, isSuperAdminApproved: true };
+        vi.spyOn(passkeyApi, 'updatePasskeyApproval').mockReturnValue(of(updatedPasskey));
 
         component.passkeys.set([passkey]);
 
         await component.onApprovalToggle(passkey);
 
-        expect(adminPasskeyManagementService.updatePasskeyApproval).toHaveBeenCalledWith('cred1', true);
+        expect(passkeyApi.updatePasskeyApproval).toHaveBeenCalledWith('cred1', true);
         expect(passkey.isSuperAdminApproved).toBe(true);
     });
 
-    it('should toggle approval status from approved to not approved', async () => {
-        const passkey = { ...mockPasskeys[1] };
-        const updatedPasskey = { ...passkey, isSuperAdminApproved: false };
-        vi.spyOn(adminPasskeyManagementService, 'updatePasskeyApproval').mockReturnValue(Promise.resolve(updatedPasskey));
-
+    it('should toggle approval status from approved to not approved and send it as JSON', async () => {
+        const passkey = { ...mockPasskeys[1], credentialId: 'a_b-1' };
         component.passkeys.set([passkey]);
 
-        await component.onApprovalToggle(passkey);
+        const toggled = component.onApprovalToggle(passkey);
+        const request = TestBed.inject(HttpTestingController).expectOne({ method: 'PUT', url: '/api/account/passkeys/a_b-1/approval' });
+        expect(request.request.serializeBody()).toBe('false');
+        expect(request.request.detectContentTypeHeader()).toBe('application/json');
+        request.flush({ credentialId: 'a_b-1', created: passkey.created, lastUsed: passkey.created, isSuperAdminApproved: false });
+        await toggled;
 
-        expect(adminPasskeyManagementService.updatePasskeyApproval).toHaveBeenCalledWith('cred2', false);
         expect(passkey.isSuperAdminApproved).toBe(false);
     });
 
@@ -123,7 +118,7 @@ describe('AdminPasskeyManagementComponent', () => {
             status: 500,
             statusText: 'Internal Server Error',
         });
-        vi.spyOn(adminPasskeyManagementService, 'updatePasskeyApproval').mockReturnValue(Promise.reject(errorResponse));
+        vi.spyOn(passkeyApi, 'updatePasskeyApproval').mockReturnValue(throwError(() => errorResponse));
 
         component.passkeys.set([passkey]);
         const originalApprovalStatus = passkey.isSuperAdminApproved;
@@ -134,7 +129,7 @@ describe('AdminPasskeyManagementComponent', () => {
     });
 
     it('should display empty state when no passkeys exist', async () => {
-        vi.spyOn(adminPasskeyManagementService, 'getAllPasskeys').mockReturnValue(Promise.resolve([]));
+        vi.spyOn(passkeyApi, 'getAllPasskeysForAdmin').mockReturnValue(of([]));
 
         fixture.detectChanges();
         await fixture.whenStable();
