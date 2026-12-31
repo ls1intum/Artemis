@@ -418,21 +418,6 @@ public interface ExerciseRepository extends ArtemisJpaRepository<Exercise, Long>
             """)
     Set<Exercise> findAllExercisesWithCurrentOrUpcomingAssessmentDueDate(@Param("now") ZonedDateTime now);
 
-    /**
-     * Select Exercise for Course ID WHERE there does exist an LtiResourceLaunch for the current user (-> user has started exercise once using LTI)
-     *
-     * @param courseId the id of the course
-     * @param login    the login of the corresponding user
-     * @return set of exercises
-     */
-    @Query("""
-            SELECT e
-            FROM Exercise e
-            WHERE e.course.id = :courseId
-                AND EXISTS (SELECT l FROM LtiResourceLaunch l WHERE e = l.exercise AND l.user.login = :login)
-            """)
-    Set<Exercise> findByCourseIdWhereLtiResourceLaunchExists(@Param("courseId") Long courseId, @Param("login") String login);
-
     @Query("""
             SELECT DISTINCT c
             FROM Exercise e

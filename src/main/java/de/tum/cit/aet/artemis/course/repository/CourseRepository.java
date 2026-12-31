@@ -45,6 +45,7 @@ import de.tum.cit.aet.artemis.course.domain.CourseInformationSharingConfiguratio
 import de.tum.cit.aet.artemis.course.domain.Course_;
 import de.tum.cit.aet.artemis.course.dto.ActiveCourseDTO;
 import de.tum.cit.aet.artemis.course.dto.CourseContentAvailabilityDTO;
+import de.tum.cit.aet.artemis.course.dto.CourseDashboardDTO;
 import de.tum.cit.aet.artemis.course.dto.CourseForArchiveDTO;
 import de.tum.cit.aet.artemis.course.dto.CourseForOverviewDTO;
 import de.tum.cit.aet.artemis.course.dto.CourseForRoleAssignmentDTO;
@@ -307,26 +308,38 @@ public interface CourseRepository extends ArtemisJpaRepository<Course, Long>, Jp
     }
 
     /**
-     * Returns all courses for the consolidated course dashboard. Active courses are included for every enrolled role;
-     * courses that have not started yet are included only when the user has a management role.
+     * Returns all courses for the consolidated course dashboard, without their exercises. Active courses are included for every enrolled role;
+     * courses that have not started yet are included only when the user has a management role. An administrator sees every course that has not ended.
      *
-     * @param userId the id of the user
-     * @param now    the current time used to determine whether a course is active or has ended
+     * @param userId  the id of the user
+     * @param isAdmin whether administrator access is active
+     * @param now     the current time used to determine whether a course is active or has ended
      * @return the courses visible to the user on the consolidated dashboard
      */
     @Query("""
-            SELECT DISTINCT c
+            SELECT NEW de.tum.cit.aet.artemis.course.dto.CourseDashboardDTO(
+                c.id, c.title, c.shortName, c.description, c.semester, c.startDate, c.endDate, c.testCourse, c.language, c.defaultProgrammingLanguage, c.timeZone,
+                c.color, c.courseIcon, c.enrollmentEnabled, c.unenrollmentEnabled, c.enrollmentStartDate, c.enrollmentEndDate, c.unenrollmentEndDate,
+                c.enrollmentConfirmationMessage, c.onlineCourse, c.courseInformationSharingConfiguration, c.courseInformationSharingMessagingCodeOfConduct,
+                c.maxComplaints, c.maxTeamComplaints, c.maxComplaintTimeDays, c.maxRequestMoreFeedbackTimeDays, c.maxComplaintTextLimit,
+                c.maxComplaintResponseTextLimit, c.presentationScore, c.maxPoints, c.accuracyOfScores, c.learningPathsEnabled)
             FROM Course c
-                JOIN UserCourseRole ucr ON ucr.course = c AND ucr.user.id = :userId
             WHERE c.endDate >= :now
                 AND (
-                    c.startDate <= :now
-                    OR ucr.role IN (de.tum.cit.aet.artemis.core.domain.CourseRole.TEACHING_ASSISTANT,
-                                    de.tum.cit.aet.artemis.core.domain.CourseRole.EDITOR,
-                                    de.tum.cit.aet.artemis.core.domain.CourseRole.INSTRUCTOR)
+                    :isAdmin = TRUE
+                    OR EXISTS (
+                        SELECT ucr FROM UserCourseRole ucr
+                        WHERE ucr.course.id = c.id AND ucr.user.id = :userId
+                            AND (
+                                c.startDate <= :now
+                                OR ucr.role IN (de.tum.cit.aet.artemis.core.domain.CourseRole.TEACHING_ASSISTANT,
+                                                de.tum.cit.aet.artemis.core.domain.CourseRole.EDITOR,
+                                                de.tum.cit.aet.artemis.core.domain.CourseRole.INSTRUCTOR)
+                            )
+                    )
                 )
             """)
-    List<Course> findAllForDashboardWhereUserHasAnyRole(@Param("userId") long userId, @Param("now") ZonedDateTime now);
+    List<CourseDashboardDTO> findDashboardCourses(@Param("userId") long userId, @Param("isAdmin") boolean isAdmin, @Param("now") ZonedDateTime now);
 
     /**
      * Returns the active courses with learning paths enabled in which the given user holds any role. Equivalent to
@@ -386,9 +399,9 @@ public interface CourseRepository extends ArtemisJpaRepository<Course, Long>, Jp
                     )
                     AND NOT EXISTS (
                         SELECT ownOrganization.id
-                        FROM User member
-                            JOIN member.organizations ownOrganization
-                        WHERE member.login = :login
+                        FROM User viewer
+                            JOIN viewer.organizations ownOrganization
+                        WHERE viewer.login = :login
                             AND ownOrganization.id IN (
                                 SELECT courseOrganization.id
                                 FROM Course organizationCourse
@@ -618,19 +631,6 @@ public interface CourseRepository extends ArtemisJpaRepository<Course, Long>, Jp
     List<WeeklyActivity> getActiveStudents(Set<Long> exerciseIds, ZonedDateTime startDate, ZonedDateTime endDate, LocalDate firstMonday);
 
     /**
-     * Get all courses that are not ended yet.
-     *
-     * @param now the current time
-     * @return a list of courses that are not ended yet
-     */
-    @Query("""
-            SELECT c
-            FROM Course c
-            WHERE c.endDate >= :now
-            """)
-    List<Course> findAllNotEnded(@Param("now") ZonedDateTime now);
-
-    /**
      * Management also includes upcoming courses. Only the end date matters for the active filter.
      *
      * @param userId     the requesting user
@@ -737,7 +737,7 @@ public interface CourseRepository extends ArtemisJpaRepository<Course, Long>, Jp
      * @return the enrollment settings of the course
      */
     default EnrollableCourseDTO findEnrollableCourseElseThrow(long courseId, String login) {
-        return findEnrollableCourse(courseId, login).orElseThrow(() -> new EntityNotFoundException("Course", courseId));
+        return getArbitraryValueElseThrow(findEnrollableCourse(courseId, login), String.valueOf(courseId));
     }
 
     /**

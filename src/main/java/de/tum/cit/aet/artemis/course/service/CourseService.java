@@ -4,6 +4,7 @@ import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 
 import java.time.ZonedDateTime;
 import java.util.Collection;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -24,7 +25,6 @@ import org.springframework.stereotype.Service;
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.atlas.api.CompetencyApi;
 import de.tum.cit.aet.artemis.atlas.api.PrerequisitesApi;
-import de.tum.cit.aet.artemis.core.domain.DomainObject;
 import de.tum.cit.aet.artemis.core.dto.SearchResultPageDTO;
 import de.tum.cit.aet.artemis.core.dto.pageablesearch.SearchTermPageableSearchDTO;
 import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
@@ -33,6 +33,7 @@ import de.tum.cit.aet.artemis.core.util.PageUtil;
 import de.tum.cit.aet.artemis.core.util.TimeLogUtil;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.course.domain.CourseRelation;
+import de.tum.cit.aet.artemis.course.dto.CourseDashboardDTO;
 import de.tum.cit.aet.artemis.course.dto.CourseDropdownDTO;
 import de.tum.cit.aet.artemis.course.dto.CourseForImportDTO;
 import de.tum.cit.aet.artemis.course.dto.CourseImportCandidateDTO;
@@ -154,14 +155,23 @@ public class CourseService {
         return CourseRelation.OTHER;
     }
 
-    private void attachDashboardParticipations(Collection<Course> courses, long userId, Set<Long> staffCourseIds) {
-        var exercises = courses.stream().flatMap(course -> course.getExercises().stream()).collect(Collectors.toMap(Exercise::getId, exercise -> exercise));
+    /**
+     * A course on the consolidated dashboard.
+     *
+     * @param course    the columns of the course
+     * @param exercises the exercises that the user sees, with the participations of the user
+     */
+    public record DashboardCourse(CourseDashboardDTO course, Set<Exercise> exercises) {
+    }
+
+    private void attachDashboardParticipations(Collection<DashboardCourse> courses, long userId, Set<Long> staffCourseIds) {
+        var exercises = courses.stream().flatMap(course -> course.exercises().stream()).collect(Collectors.toMap(Exercise::getId, exercise -> exercise));
         var rows = studentParticipationRepository.findDashboardRows(userId, exercises);
         var participationsByExercise = DashboardExerciseMapper.groupByExercise(rows, exercises);
         // the exercises are also filtered for a user without any participation
-        for (Course course : courses) {
-            boolean isStudent = !staffCourseIds.contains(course.getId());
-            for (Exercise exercise : course.getExercises()) {
+        for (DashboardCourse course : courses) {
+            boolean isStudent = !staffCourseIds.contains(course.course().id());
+            for (Exercise exercise : course.exercises()) {
                 // add participation with submission and result to each exercise
                 exerciseService.filterExerciseForCourseDashboard(exercise, participationsByExercise.get(exercise.getId()), isStudent);
                 // remove sensitive information from the exercise for students
@@ -195,22 +205,20 @@ public class CourseService {
      * @param user the user for whom dashboard visibility is evaluated
      * @return the dashboard courses including their exercises
      */
-    public Set<Course> findAllForDashboardWithExercisesForUser(User user) {
+    public List<DashboardCourse> findAllForDashboardWithExercisesForUser(User user) {
         long start = System.nanoTime();
         var now = ZonedDateTime.now();
 
         // Management users must be able to prepare courses before their start date. Students continue to see only active courses.
         // Admins can manage every course, while non-admins only receive future courses in which they hold a management role.
-        var userVisibleCourses = (authCheckService.isCurrentUserAdminAccessEnabled() ? courseRepository.findAllNotEnded(now).stream()
-                : courseRepository.findAllForDashboardWhereUserHasAnyRole(user.getId(), now).stream()).filter(Objects::nonNull).collect(Collectors.toSet());
+        var userVisibleCourses = courseRepository.findDashboardCourses(user.getId(), authCheckService.isCurrentUserAdminAccessEnabled(), now);
 
         if (log.isDebugEnabled()) {
             log.debug("Find user visible courses finished after {}", TimeLogUtil.formatDurationFrom(start));
         }
         long startFindAllExercises = System.nanoTime();
-        var courseIds = userVisibleCourses.stream().map(DomainObject::getId).collect(Collectors.toSet());
-        var staffCourseIds = userVisibleCourses.stream().filter(course -> authCheckService.isAtLeastTeachingAssistantInCourse(course, user)).map(Course::getId)
-                .collect(Collectors.toSet());
+        var courseIds = userVisibleCourses.stream().map(CourseDashboardDTO::id).collect(Collectors.toSet());
+        var staffCourseIds = courseIds.stream().filter(courseId -> authCheckService.isAtLeastTeachingAssistantInCourse(courseId, user)).collect(Collectors.toSet());
         Map<Long, Set<Exercise>> exercisesByCourse = courseIds.isEmpty() ? Map.of()
                 : exerciseScoringRepository.findDashboardExercises(courseIds, staffCourseIds, now).stream()
                         .collect(Collectors.groupingBy(DashboardExerciseRowDTO::courseId, Collectors.mapping(DashboardExerciseMapper::toDashboardExercise, Collectors.toSet())));
@@ -219,22 +227,19 @@ public class CourseService {
             log.debug("Loaded dashboard exercises after {}", TimeLogUtil.formatDurationFrom(startFindAllExercises));
         }
         long startFilterAll = System.nanoTime();
-        var courses = userVisibleCourses.stream().peek(course -> {
-            var exercises = exercisesByCourse.getOrDefault(course.getId(), Set.of());
-            exercises.forEach(exercise -> exercise.setCourse(course));
-            course.setExercises(exercises);
-            course.setExercises(exerciseService.filterExercisesForCourse(course, user, false));
-            // we do not send actual lectures or exams to the client, not needed
-            course.setLectures(Set.of());
-            course.setExams(Set.of());
-        }).collect(Collectors.toSet());
+        // Staff see all exercises of their courses, students only those that are released or explicitly visible to them.
+        var courses = userVisibleCourses.stream().map(course -> {
+            var exercises = exercisesByCourse.getOrDefault(course.id(), Set.of());
+            return new DashboardCourse(course,
+                    staffCourseIds.contains(course.id()) ? exercises : exercises.stream().filter(Exercise::isVisibleToStudents).collect(Collectors.toSet()));
+        }).toList();
 
-        var visibleExercises = courses.stream().flatMap(course -> course.getExercises().stream()).toList();
+        var visibleExercises = courses.stream().flatMap(course -> course.exercises().stream()).toList();
         visibleExercises.stream().filter(QuizExercise.class::isInstance).forEach(Exercise::filterSensitiveInformation);
 
         if (log.isDebugEnabled()) {
-            log.debug("all {} filterExercisesForCourse individually finished together after {}", courses.size(), TimeLogUtil.formatDurationFrom(startFilterAll));
-            log.debug("Filter exercises, lectures, and exams finished after {}", TimeLogUtil.formatDurationFrom(start));
+            log.debug("the exercises of all {} courses filtered together after {}", courses.size(), TimeLogUtil.formatDurationFrom(startFilterAll));
+            log.debug("Filter exercises finished after {}", TimeLogUtil.formatDurationFrom(start));
         }
         attachDashboardParticipations(courses, user.getId(), staffCourseIds);
         return courses;
