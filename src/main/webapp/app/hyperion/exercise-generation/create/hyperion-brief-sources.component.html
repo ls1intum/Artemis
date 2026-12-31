@@ -12,7 +12,7 @@
     />
     @if (source() === 'goals') {
         @if (competencies.isLoading()) {
-            <p class="m-0 text-sm" role="status" jhiTranslate="artemisApp.hyperion.generation.briefSources.loading"></p>
+            <output class="m-0 text-sm" jhiTranslate="artemisApp.hyperion.generation.briefSources.loading"></output>
         } @else if (competencies.error()) {
             <p class="m-0 text-sm" role="alert" jhiTranslate="artemisApp.hyperion.generation.briefSources.failed"></p>
         } @else if (options().length) {
@@ -28,7 +28,7 @@
                 (ngModelChange)="selected.set($event)"
             />
         } @else {
-            <p class="m-0 text-sm" role="status" jhiTranslate="artemisApp.hyperion.generation.briefSources.empty"></p>
+            <output class="m-0 text-sm" jhiTranslate="artemisApp.hyperion.generation.briefSources.empty"></output>
         }
     }
     @if (source() && (source() !== 'goals' || options().length)) {

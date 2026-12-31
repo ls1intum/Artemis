@@ -119,7 +119,7 @@
                 @if (interview() === 'failed') {
                     <span role="alert" class="text-state-danger" data-testid="hyperion-questions-failed" jhiTranslate="artemisApp.hyperion.generation.interview.failed"></span>
                 } @else if (interview() === 'empty') {
-                    <span role="status" data-testid="hyperion-questions-empty" jhiTranslate="artemisApp.hyperion.generation.interview.empty"></span>
+                    <output data-testid="hyperion-questions-empty" jhiTranslate="artemisApp.hyperion.generation.interview.empty"></output>
                 } @else {
                     <span class="text-muted-color" jhiTranslate="artemisApp.hyperion.generation.interview.optional"></span>
                 }
