@@ -22,7 +22,7 @@ import de.tum.cit.aet.artemis.localci.service.BuildPhasesTemplateService;
 import de.tum.cit.aet.artemis.localci.service.DistributedDataAccessService;
 import de.tum.cit.aet.artemis.localci.service.ProgrammingExerciseFeedbackCreationService;
 import de.tum.cit.aet.artemis.localci.service.SharedQueueManagementService;
-import de.tum.cit.aet.artemis.plagiarism.repository.PlagiarismCaseRepository;
+import de.tum.cit.aet.artemis.plagiarism.test_repository.PlagiarismCaseTestRepository;
 import de.tum.cit.aet.artemis.plagiarism.repository.PlagiarismComparisonRepository;
 import de.tum.cit.aet.artemis.programming.repository.AuxiliaryRepositoryRepository;
 import de.tum.cit.aet.artemis.programming.repository.StaticCodeAnalysisCategoryRepository;
@@ -83,7 +83,7 @@ public abstract class AbstractProgrammingIntegrationLocalCILocalVCTest extends A
     protected StudentParticipationTestRepository studentParticipationRepository;
 
     @Autowired
-    protected PlagiarismCaseRepository plagiarismCaseRepository;
+    protected PlagiarismCaseTestRepository plagiarismCaseRepository;
 
     @Autowired
     protected PlagiarismComparisonRepository plagiarismComparisonRepository;
