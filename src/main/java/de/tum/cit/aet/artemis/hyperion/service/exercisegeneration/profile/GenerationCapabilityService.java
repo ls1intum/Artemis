@@ -15,6 +15,7 @@ import de.tum.cit.aet.artemis.hyperion.service.exercisegeneration.orchestration.
 import de.tum.cit.aet.artemis.hyperion.service.exercisegeneration.worker.GenerationSeedService;
 import de.tum.cit.aet.artemis.hyperion.service.exercisegeneration.worker.GenerationWorkerRegistryService;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
+import de.tum.cit.aet.artemis.programming.domain.ProgrammingLanguage;
 import de.tum.cit.aet.artemis.programming.repository.AuxiliaryRepositoryRepository;
 
 /** Shared admission and presentation policy; cloning a released course source does not grant permission to modify it. */
@@ -56,9 +57,17 @@ public class GenerationCapabilityService {
         boolean supported = configurationSupported && harnessRestriction == null;
         String restriction = !configurationSupported ? "unsupportedGenerationLanguage" : harnessRestriction != null ? harnessRestriction : mutationRestriction(exercise);
         boolean mutable = supported && restriction == null;
-        boolean variant = supported && LanguageGenerationProfile.supportsAdaptation(exercise);
-        return new ExerciseGenerationCapabilitiesDTO(supported, mutable, mutable && variant, variant, jobs.hasActiveJob(exercise.getId()),
+        return new ExerciseGenerationCapabilitiesDTO(supported, mutable, mutable && LanguageGenerationProfile.supportsAdaptation(exercise),
+                supported && supportsVariantTests(exercise), jobs.hasActiveJob(exercise.getId()),
                 supported && workers.hasAvailableGenerationSandboxSlot(LanguageGenerationProfile.toolchainFor(exercise)), restriction);
+    }
+
+    /**
+     * @param exercise supported source exercise
+     * @return whether the variant can preserve the original test names and visibility
+     */
+    public boolean supportsVariantTests(ProgrammingExercise exercise) {
+        return exercise.getProgrammingLanguage() == ProgrammingLanguage.JAVA || !seeds.hasIncompatibleVariantTests(exercise);
     }
 
     /**

@@ -1839,6 +1839,21 @@ class GenerationPersistenceServiceTest {
     }
 
     @Test
+    void replacesTheCopiedTitleOnANewPythonVariant() throws Exception {
+        stubSuccessfulCheckoutAndCommits();
+        when(exercise.getProgrammingLanguage()).thenReturn(ProgrammingLanguage.PYTHON);
+        when(exercise.getProjectType()).thenReturn(null);
+        when(participationService.retrieveSolutionParticipation(exercise)).thenReturn(mock(ProgrammingExerciseParticipation.class));
+        exerciseProblemStatement.set("# Bus fares");
+        exerciseTitle.set("Bus fares variant");
+        GenerationOutcome outcome = outcomeWith(Map.of("fare.py", "starter"), Map.of("fare.py", "solution"), Map.of("behavior/test_exercise.py", "tests"), "# Bicycle rental");
+
+        service.persist(exercise, user, outcome, "# Bus fares", "Bus fares variant", "job-1", GenerationMode.ADAPT, () -> true);
+
+        verify(programmingExerciseRepository).updateProblemStatementAndTitleIfUnchanged(1L, "# Bicycle rental", "Bicycle rental", "# Bus fares", "Bus fares variant");
+    }
+
+    @Test
     void persist_adaptWithBlankProblemStatementStillKeepsTheInstructorTitle() throws Exception {
         stubSuccessfulCheckoutAndCommits();
         when(participationService.retrieveSolutionParticipation(exercise)).thenReturn(mock(ProgrammingExerciseParticipation.class));

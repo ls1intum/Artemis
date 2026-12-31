@@ -64,7 +64,7 @@ public class CGenerationAdapterService extends StructuredGenerationAdapter {
 
     @Override
     List<WorkspaceFile> scaffolding(WorkspaceSnapshot seed) {
-        return CAuthoringTools.scaffolding(seed);
+        return CAuthoringTools.projectFiles(seed);
     }
 
     @Override

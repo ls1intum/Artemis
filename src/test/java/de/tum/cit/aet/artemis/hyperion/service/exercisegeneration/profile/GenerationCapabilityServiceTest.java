@@ -113,7 +113,7 @@ class GenerationCapabilityServiceTest {
     }
 
     @Test
-    void pythonAllowsGenerationOnlyWithCompatibleCapacityAndNoAresPrerequisite() {
+    void pythonAllowsGenerationAndVariantsButNotInPlaceAdaptation() {
         exercise.setProgrammingLanguage(ProgrammingLanguage.PYTHON);
         exercise.setProjectType(null);
         when(workers.hasAvailableGenerationSandboxSlot(GenerationToolchain.JAVA_GRADLE)).thenReturn(true);
@@ -123,13 +123,15 @@ class GenerationCapabilityServiceTest {
         assertThat(capabilities.capacityAvailable()).isTrue();
         assertThat(capabilities.canGenerate()).isTrue();
         assertThat(capabilities.canAdapt()).isFalse();
-        assertThat(capabilities.canCreateVariant()).isFalse();
+        assertThat(capabilities.canCreateVariant()).isTrue();
         service.requireSupportedConfiguration(exercise);
-        verifyNoInteractions(seeds);
+        when(seeds.hasIncompatibleVariantTests(exercise)).thenReturn(true);
+        assertThat(service.describe(exercise).canCreateVariant()).isFalse();
+        assertThat(service.describe(exercise).canGenerate()).isTrue();
     }
 
     @Test
-    void pythonAdaptationAndVariantAdmissionFailBeforeBudgetOrReservation() {
+    void pythonInPlaceAdaptationFailsBeforeBudgetButVariantsReachWorkerAdmission() {
         exercise.setProgrammingLanguage(ProgrammingLanguage.PYTHON);
         exercise.setProjectType(null);
         var exercises = mock(ProgrammingExerciseTestRepository.class);
@@ -137,11 +139,15 @@ class GenerationCapabilityServiceTest {
         var budget = mock(HyperionGenerationBudgetService.class);
         var profiles = new HyperionEffortProfileService(new HyperionAgentProperties());
         var admission = new GenerationAdmissionService(exercises, service, jobs, requests, mock(), workers, budget, mock(), profiles);
-        var request = new VariantGenerationRequestDTO(DifficultyLevel.EASY, null, null, null, null);
-        assertThatThrownBy(() -> admission.reserveVariant(new User(), 1L, request)).isInstanceOf(BadRequestAlertException.class).hasMessageContaining("adaptation");
         var adaptation = new ExerciseGenerationRequestDTO(GenerationMode.ADAPT, "change the domain", null);
         assertThatThrownBy(() -> admission.start(new User(), 1L, adaptation)).isInstanceOf(BadRequestAlertException.class).hasMessageContaining("adaptation");
         verifyNoInteractions(budget, workers, jobs, seeds);
+        var request = new VariantGenerationRequestDTO(DifficultyLevel.EASY, null, null, null, null);
+        assertThatThrownBy(() -> admission.reserveVariant(new User(), 1L, request)).hasMessageContaining("free generation slot");
+        verify(workers).hasAvailableGenerationSandboxSlot(GenerationToolchain.PYTHON_PYTEST);
+        when(seeds.hasIncompatibleVariantTests(exercise)).thenReturn(true);
+        assertThatThrownBy(() -> admission.reserveVariant(new User(), 1L, request)).isInstanceOf(BadRequestAlertException.class).hasMessageContaining("visible tests");
+        verifyNoInteractions(budget, jobs);
     }
 
     @Test

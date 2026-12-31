@@ -1,15 +1,18 @@
 package de.tum.cit.aet.artemis.hyperion.service.worker.toolchain.structured;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
-import java.util.regex.Pattern;
 
 import org.commonmark.node.FencedCodeBlock;
 import org.commonmark.parser.Parser;
+import org.springframework.core.io.ClassPathResource;
 
+import de.tum.cit.aet.artemis.hyperion.protocol.GradingContext;
 import de.tum.cit.aet.artemis.hyperion.protocol.WorkspaceFile;
 import de.tum.cit.aet.artemis.hyperion.protocol.WorkspaceSnapshot;
 import de.tum.cit.aet.artemis.hyperion.runtime.security.HyperionSecretMaterialPolicy;
@@ -18,8 +21,6 @@ import de.tum.cit.aet.artemis.hyperion.runtime.security.HyperionSecretMaterialPo
 record GradedDraft(WorkspaceSnapshot snapshot, Set<String> tests) {
 
     private static final Parser MARKDOWN = Parser.builder().build();
-
-    private static final Pattern TEST = Pattern.compile("test_[a-zA-Z0-9_]{1,120}");
 
     private static final HyperionSecretMaterialPolicy SECRETS = new HyperionSecretMaterialPolicy();
 
@@ -34,7 +35,7 @@ record GradedDraft(WorkspaceSnapshot snapshot, Set<String> tests) {
                 throw new IllegalArgumentException("Give each task a unique short title without brackets and at least one test name.");
             }
             for (String name : task.tests()) {
-                if (name == null || !TEST.matcher(name).matches() || !declared.contains(name) || !bound.add(name)) {
+                if (!GradingContext.isStructuredTestName(name) || !declared.contains(name) || !bound.add(name)) {
                     throw new IllegalArgumentException("Use unique test_ names even when ignoring case and bind each one exactly as declared.");
                 }
             }
@@ -62,6 +63,15 @@ record GradedDraft(WorkspaceSnapshot snapshot, Set<String> tests) {
             last = last.getLastChild();
         }
         return last instanceof FencedCodeBlock fence && fence.getClosingFenceLength() == null;
+    }
+
+    static String resource(String name) {
+        try {
+            return new ClassPathResource(name).getContentAsString(StandardCharsets.UTF_8);
+        }
+        catch (IOException failure) {
+            throw new UncheckedIOException(failure);
+        }
     }
 
     static WorkspaceFile source(String path, String content) {

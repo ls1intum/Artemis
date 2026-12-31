@@ -31,6 +31,7 @@ import de.tum.cit.aet.artemis.core.config.ProgrammingLanguageConfiguration;
 import de.tum.cit.aet.artemis.core.service.ResourceLoaderService;
 import de.tum.cit.aet.artemis.hyperion.dto.ExerciseGenerationRequestDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.GenerationMode;
+import de.tum.cit.aet.artemis.hyperion.protocol.GenerationBuildTool;
 import de.tum.cit.aet.artemis.hyperion.protocol.GenerationToolchain;
 import de.tum.cit.aet.artemis.hyperion.service.exercisegeneration.worker.GenerationWorkerRegistryService;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
@@ -170,6 +171,33 @@ class GenerationRequestServiceTest {
         assertThat(service.supportedGenerationLanguages()).containsExactly(ProgrammingLanguage.JAVA);
         when(workers.hasAvailableGenerationSandboxSlot(GenerationToolchain.PYTHON_PYTEST)).thenReturn(true);
         assertThat(service.supportedGenerationLanguages()).containsExactlyInAnyOrder(ProgrammingLanguage.JAVA, ProgrammingLanguage.PYTHON);
+    }
+
+    @Test
+    void ocamlRequiresTheDefaultPlanAndItsSolutionCheckout() throws Exception {
+        var exercise = exercise();
+        exercise.setProgrammingLanguage(ProgrammingLanguage.OCAML);
+        exercise.setProjectType(null);
+        var config = new ProgrammingExerciseBuildConfig();
+        when(buildConfigRepository.getProgrammingExerciseBuildConfigElseThrow(42L)).thenReturn(config);
+        when(images.getImage(ProgrammingLanguage.OCAML, Optional.empty())).thenReturn("dune");
+        when(workers.hasAvailableGenerationSandboxSlot(GenerationToolchain.OCAML_DUNE)).thenReturn(true);
+        assertThat(service.supportedGenerationLanguages()).containsExactly(ProgrammingLanguage.OCAML);
+        assertThat(service.isGenerationSupported(exercise)).isFalse();
+        config.setCheckoutSolutionRepository(true);
+        var yaml = new ClassPathResource("templates/phases/ocaml/default.yaml").getContentAsByteArray();
+        var phases = new YAMLMapper().readValue(yaml, new TypeReference<List<BuildPhaseDTO>>() {
+        });
+        String plan = new BuildPlanPhasesDTO(phases, "dune").toBuildPlanConfiguration();
+        config.setBuildPlanConfiguration(plan);
+        assertThat(service.isGenerationSupported(exercise)).isTrue();
+        assertThat(LanguageGenerationProfile.toolchainFor(exercise)).isEqualTo(GenerationToolchain.OCAML_DUNE);
+        assertThat(LanguageGenerationProfile.buildToolFor(exercise)).isEqualTo(GenerationBuildTool.DUNE);
+        config.setSolutionCheckoutPath("nonstandard");
+        assertThat(service.isGenerationSupported(exercise)).isFalse();
+        config.setSolutionCheckoutPath("solution");
+        config.setBuildPlanConfiguration(plan.replace("run.sh", "custom.sh"));
+        assertThat(service.isGenerationSupported(exercise)).isFalse();
     }
 
     @Test

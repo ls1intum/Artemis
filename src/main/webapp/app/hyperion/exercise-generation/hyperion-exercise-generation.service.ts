@@ -1,3 +1,4 @@
+import { GENERATION_LANGUAGES } from './hyperion-generation-support';
 import { Service, inject } from '@angular/core';
 import { Observable, map } from 'rxjs';
 import { WebsocketService } from 'app/foundation/service/websocket.service';
@@ -23,9 +24,7 @@ export class HyperionExerciseGenerationService {
     private readonly websocketService = inject(WebsocketService);
 
     getSupportedGenerationLanguages(): Observable<ProgrammingLanguage[]> {
-        return this.api
-            .getSupportedGenerationLanguages()
-            .pipe(map((available) => [ProgrammingLanguage.JAVA, ProgrammingLanguage.PYTHON, ProgrammingLanguage.C].filter((language) => available.includes(language))));
+        return this.api.getSupportedGenerationLanguages().pipe(map((available) => GENERATION_LANGUAGES.filter((language) => available.includes(language))));
     }
 
     generate(exerciseId: number, request: HyperionGenerationRequest): Observable<HyperionGenerationJobStart> {

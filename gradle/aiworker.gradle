@@ -50,6 +50,7 @@ tasks.named(aiworker.processResourcesTaskName) {
         include 'logback/message-converters.xml'
         include 'config/application-aiworker.yml', 'banner.txt', 'META-INF/licenses/**'
         include 'prompts/hyperion/critic/**', 'templates/hyperion/**'
+        include 'templates/ocaml/exercise/src/dune', 'templates/ocaml/test/**'
         include 'templates/c/gcc/exercise/Makefile', 'templates/c/gcc/test/testUtils/c/shadow_exec.c'
         include 'templates/phases/java/plain_gradle.yaml', 'templates/phases/java/plain_maven.yaml'
         include 'templates/java/exercise/**', 'templates/java/solution/**', 'templates/java/gradle_gradle/exercise/**'

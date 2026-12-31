@@ -1,7 +1,7 @@
 import { generationCapabilityBlocker, hasSupportedProgrammingConfiguration } from 'app/hyperion/exercise-generation/hyperion-generation-capabilities';
 import { ExerciseGenerationCapabilities } from 'app/openapi/model/exercise-generation-capabilities';
-import { ProgrammingExercise, ProgrammingLanguage } from 'app/programming/shared/entities/programming-exercise.model';
-import { supportsHyperionExerciseGeneration } from 'app/hyperion/exercise-generation/hyperion-generation-support';
+import { ProgrammingExercise } from 'app/programming/shared/entities/programming-exercise.model';
+import { GENERATION_LANGUAGES, supportsHyperionExerciseGeneration } from 'app/hyperion/exercise-generation/hyperion-generation-support';
 import { TumAetUiTagSeverity } from '@tumaet/ui-angular/tag';
 import { DifficultyLevel, Exercise, ExerciseType } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { QuizExercise } from 'app/quiz/shared/entities/quiz-exercise.model';
@@ -17,7 +17,7 @@ export function supportsAiVariantGeneration(exercise: Exercise | undefined): boo
     }
     switch (exercise.type) {
         case ExerciseType.PROGRAMMING:
-            return (exercise as ProgrammingExercise).programmingLanguage === ProgrammingLanguage.JAVA && hasSupportedProgrammingConfiguration(exercise);
+            return hasSupportedProgrammingConfiguration(exercise);
         case ExerciseType.QUIZ:
             return !quizHasDragAndDropQuestions(exercise);
         default:
@@ -33,7 +33,7 @@ export function variantGenerationBlocker(exercise: Exercise | undefined, capabil
     if (exercise.type !== ExerciseType.PROGRAMMING) return supportsAiVariantGeneration(exercise) ? undefined : prefix + 'variantUnavailable';
     const programming = exercise as ProgrammingExercise;
     if (programming.exerciseGroup) return prefix + 'examExercise';
-    if (programming.programmingLanguage !== ProgrammingLanguage.JAVA) return prefix + 'unsupportedLanguage';
+    if (!programming.programmingLanguage || !GENERATION_LANGUAGES.includes(programming.programmingLanguage)) return prefix + 'unsupportedLanguage';
     if (!supportsHyperionExerciseGeneration(programming.programmingLanguage, programming.projectType)) return prefix + 'unsupportedProjectType';
     if (programming.staticCodeAnalysisEnabled) return prefix + 'staticCodeAnalysis';
     if (programming.buildConfig?.sequentialTestRuns) return prefix + 'sequentialTestRuns';
@@ -41,6 +41,7 @@ export function variantGenerationBlocker(exercise: Exercise | undefined, capabil
     if (loading) return prefix + 'capabilitiesLoading';
     if (!capabilities) return prefix + 'capabilitiesUnavailable';
     if (capabilities.canCreateVariant) return undefined;
+    if (capabilities.supported && capabilities.canCreateVariant === false) return prefix + 'variantTestsUnsupported';
     switch (capabilities.restriction) {
         case 'generationHarnessUnsupported':
         case 'generationHarnessUnavailable':

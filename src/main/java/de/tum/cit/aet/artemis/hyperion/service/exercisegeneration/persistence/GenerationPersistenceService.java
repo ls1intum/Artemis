@@ -46,6 +46,7 @@ import de.tum.cit.aet.artemis.hyperion.service.HyperionExerciseTitleSanitizer;
 import de.tum.cit.aet.artemis.hyperion.service.exercisegeneration.orchestration.GenerationLiveSaveService;
 import de.tum.cit.aet.artemis.hyperion.service.exercisegeneration.orchestration.GenerationOutcome;
 import de.tum.cit.aet.artemis.hyperion.service.exercisegeneration.profile.GenerationRequestService;
+import de.tum.cit.aet.artemis.hyperion.service.exercisegeneration.profile.LanguageGenerationProfile;
 import de.tum.cit.aet.artemis.localci.service.ci.ContinuousIntegrationTriggerService;
 import de.tum.cit.aet.artemis.localvc.service.GitService;
 import de.tum.cit.aet.artemis.localvc.service.LocalVCRepositoryUri;
@@ -260,8 +261,10 @@ public class GenerationPersistenceService {
         String producedProblemStatement = outcome.producedProblemStatement();
         String targetTitle = exercise.getTitle();
         boolean shouldSaveProblemStatement = !producedProblemStatement.isBlank() && !producedProblemStatement.equals(exercise.getProblemStatement());
-        // Only from scratch: the brief-derived draft title yields to a valid generated H1. An adapt run keeps the instructor's title.
-        if (mode == GenerationMode.GENERATE && shouldSaveProblemStatement && (exercise.getProblemStatement() == null || exercise.getProblemStatement().isBlank())) {
+        // Structured toolchains admit ADAPT only for a new variant. Its temporary title belongs to the source domain.
+        boolean useGeneratedTitle = mode == GenerationMode.GENERATE ? exercise.getProblemStatement() == null || exercise.getProblemStatement().isBlank()
+                : !LanguageGenerationProfile.supportsAdaptation(current);
+        if (useGeneratedTitle && shouldSaveProblemStatement) {
             String generatedTitle = HyperionExerciseTitleSanitizer.fromProblemStatementHeading(producedProblemStatement);
             if (generatedTitle != null) {
                 targetTitle = generatedTitle;

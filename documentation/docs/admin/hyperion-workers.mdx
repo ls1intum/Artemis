@@ -153,23 +153,24 @@ the build tool. Core admission
 and returned evidence must agree on the workload schema, profile, image and execution.
 See [AI Worker operations](/admin/aiworker) for infrastructure configuration.
 
-### Python and C generation {/* #add-python-generation */}
+### Python, C and OCaml generation {/* #add-python-generation */}
 
-The standard worker checks the LocalCI Python and C images automatically. Use the same ID,
+The standard worker checks the LocalCI Python, C and OCaml images automatically. Use the same ID,
 process and model presets as for Java. No additional settings are required. If you override
-`artemis.continuous-integration.build.images.python.default`, `images.c.default` or
-`images.c.gcc` under the same prefix, provide the same versioned image on core and the worker.
+`artemis.continuous-integration.build.images.python.default`, `images.c.default`,
+`images.c.gcc` or `images.ocaml.default` under the same prefix, provide the same versioned image on core and the worker.
 
 At startup the worker resolves each image to an immutable local ID. It grades a known
 solution and starter offline before offering the language. A failed check leaves other
 qualified languages available. Check the worker log, correct the image and restart the drained
 worker to repeat the check. Instructors see a language when a qualified worker has a free slot.
 
-Both languages support generation for standard non-sequential course projects without
+These languages support new drafts and variants of standard non-sequential course projects without
 static analysis or auxiliary repositories. The worker resets the isolated sandbox
 between solution and starter builds. Python uses the LocalCI `compileall` and `pytest` phases.
 C uses the GCC template and a fixed runner that compiles a C11 console program and compares
-its output with the expected output for each input. Both languages require instructor review.
+its output with the expected output for each input. OCaml uses the standard Dune
+project with solution checkout and OUnit tests. All three require instructor review.
 
 ### Deployment placement
 

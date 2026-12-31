@@ -57,7 +57,7 @@ class CGenerationAdapterTest {
     private static final List<CAuthoringTools.Example> EXAMPLES = List.of(new CAuthoringTools.Example("test_next", "4", "5"), new CAuthoringTools.Example("test_zero", "0", "1"));
 
     private static GradedDraft draft(String solution, String starter, List<CAuthoringTools.Example> examples) throws IOException {
-        var files = CAuthoringTools.scaffolding(PythonFixture.template("c/gcc"));
+        var files = CAuthoringTools.projectFiles(PythonFixture.template("c/gcc"));
         var tasks = List.of(new GradedDraft.Task("Increment", "Print the next integer.", List.of("test_next", "test_zero")));
         return CAuthoringTools.create(files, "Add one. For example, 4 becomes 5.", tasks, solution, starter, examples, new JsonMapper());
     }
@@ -116,7 +116,7 @@ class CGenerationAdapterTest {
         assertThatThrownBy(() -> draft(SOLUTION, STARTER, List.of(EXAMPLES.getFirst(), duplicate))).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> draft(SOLUTION, STARTER, List.of(EXAMPLES.getFirst()))).isInstanceOf(IllegalArgumentException.class);
         var seed = new WorkspaceSnapshot(List.of(new WorkspaceFile("template/extra.c", new byte[0], false)));
-        assertThatThrownBy(() -> CAuthoringTools.scaffolding(seed)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> CAuthoringTools.projectFiles(seed)).isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test

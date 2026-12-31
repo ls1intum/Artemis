@@ -37,6 +37,9 @@ final class DraftVerifier {
     // LocalCI invokes Tests.py from tests/. The harness compiles main.c with the standard shadow source before running the cases.
     private static final String GCC = "gcc -c -Wall assignment/*.c && mkdir test-reports && cd tests || exit 65\npython3 Tests.py";
 
+    // The standard Dune harness links both repositories and reports assertion failures in XML with exit code zero.
+    private static final String DUNE = "cd tests && bash run.sh -s --only compile && bash run.sh -s --only test";
+
     private final GenerationBuildTool buildTool;
 
     private final InteractiveSandbox sandbox;
@@ -63,7 +66,7 @@ final class DraftVerifier {
         catch (IllegalArgumentException rejection) {
             return new VerificationResult(false, solutionPassed, false, 0, List.of(rejection.getMessage()));
         }
-        catch (IOException | UncheckedIOException | JacksonException | WorkspaceArchive.RejectedWorkspaceEntryException malformedReport) {
+        catch (IOException | UncheckedIOException | JacksonException | WorkspaceArchive.RejectedWorkspaceEntryException _) {
             return new VerificationResult(false, solutionPassed, false, 0, List.of("The build did not produce a readable JUnit report."));
         }
     }
@@ -75,21 +78,30 @@ final class DraftVerifier {
         sandbox.resetSession(session);
         Map<String, byte[]> files = new LinkedHashMap<>();
         for (var file : draft.snapshot().files()) {
+            if (buildTool == GenerationBuildTool.DUNE && file.path().startsWith("solution/")) {
+                files.put(file.path(), file.content());
+            }
             if (file.path().startsWith(role)) {
                 files.put(PythonTestHarness.ASSIGNMENT + "/" + file.path().substring(role.length()), file.content());
             }
             else if (file.path().startsWith("tests/")) {
-                files.put(buildTool == GenerationBuildTool.GCC ? file.path() : file.path().substring("tests/".length()), file.content());
+                files.put(buildTool == GenerationBuildTool.PYTEST ? file.path().substring("tests/".length()) : file.path(), file.content());
             }
         }
         sandbox.replaceWorkspace(session, WorkspaceArchive.buildFilesTarStream(Map.of(), files, Set.of()));
         requireActive();
-        var result = sandbox.exec(session, TIMEOUT, "sh", "-c", buildTool == GenerationBuildTool.GCC ? GCC : PYTEST);
+        String command = switch (buildTool) {
+            case GCC -> GCC;
+            case DUNE -> DUNE;
+            case PYTEST -> PYTEST;
+            default -> throw new IllegalArgumentException("Unsupported structured build");
+        };
+        var result = sandbox.exec(session, TIMEOUT, "sh", "-c", command);
         if (result.timedOut()) {
             throw new SandboxUnavailableException("The build timed out");
         }
         requireActive();
-        if (result.exitCode() != (solution ? 0 : 1)) {
+        if (result.exitCode() != (solution || buildTool == GenerationBuildTool.DUNE ? 0 : 1)) {
             String expected = solution ? "The solution must compile and pass all tests." : "The starter must compile, collect the same tests and fail every test.";
             throw new IllegalArgumentException(expected + " Build output: " + diagnostic(result.combinedOutput()));
         }
@@ -112,7 +124,11 @@ final class DraftVerifier {
         if (!unexpected.isEmpty()) {
             throw new IllegalArgumentException((solution ? "Solution failed " : "Starter already passes ") + unexpected.getFirst().name());
         }
-        String testClass = buildTool == GenerationBuildTool.GCC ? "CProgram" : "behavior.test_exercise";
+        String testClass = switch (buildTool) {
+            case GCC -> "CProgram";
+            case DUNE -> "Exercise";
+            default -> "behavior.test_exercise";
+        };
         if (graded.isEmpty() || graded.size() != expected.size() || !graded.stream().map(TestCaseResult::name).collect(Collectors.toSet()).equals(expected)
                 || graded.stream().anyMatch(test -> !testClass.equals(test.testClass()))) {
             throw new IllegalArgumentException("The collected test names must match the statement exactly, without duplicates or parameterization.");
@@ -128,6 +144,9 @@ final class DraftVerifier {
     }
 
     private static boolean expectedFailure(GenerationBuildTool tool, String message) {
+        if (tool == GenerationBuildTool.DUNE) {
+            return message.equals("Not implemented") || message.equals("Output mismatch");
+        }
         if (tool == GenerationBuildTool.GCC) {
             return message.startsWith("Output mismatch");
         }

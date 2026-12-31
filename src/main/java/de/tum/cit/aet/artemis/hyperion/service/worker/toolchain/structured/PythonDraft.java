@@ -19,7 +19,7 @@ final class PythonDraft {
 
     private static final Pattern MODULE = Pattern.compile("[a-z][a-z0-9_]{0,62}");
 
-    private static final Pattern TEST_DEFINITION = Pattern.compile("(?m)^def[ \\t]+(test_[a-zA-Z0-9_]+)[ \\t]*\\(");
+    private static final Pattern TEST_DEFINITION = Pattern.compile("(?m)^def[ \\t]+(test_\\w+)[ \\t]*\\(");
 
     private static final Pattern SOURCE = Pattern.compile("(?:template|solution)/[a-z][a-z0-9_]*\\.py|tests/(?:structural|behavior)/[a-z][a-z0-9_]*\\.py");
 

@@ -76,6 +76,7 @@ describe('HyperionBriefDialogComponent', () => {
     it.each([
         [ProgrammingLanguage.PYTHON, undefined],
         [ProgrammingLanguage.C, ProjectType.GCC],
+        [ProgrammingLanguage.OCAML, undefined],
     ])('offers %s only with a qualified worker and preserves the selection during metadata derivation', async (language, projectType) => {
         expect(document.getElementById(`hyperion-language-${language}`)).toBeNull();
         reopenWith([ProgrammingLanguage.JAVA, language]);
@@ -102,6 +103,7 @@ describe('HyperionBriefDialogComponent', () => {
         expect(draft.programmingLanguage).toBe(language);
         expect(draft.packageName).toBeUndefined();
         expect(draft.projectType).toBe(projectType);
+        expect(draft.buildConfig?.checkoutSolutionRepository).toBe(language === ProgrammingLanguage.OCAML);
         expect(draft.staticCodeAnalysisEnabled).toBe(false);
         expect(draft.releaseDate?.isAfter(dayjs())).toBe(true);
         expect(start).toHaveBeenCalledExactlyOnceWith(42, { mode: 'GENERATE', prompt: BRIEF });

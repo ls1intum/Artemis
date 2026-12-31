@@ -1,8 +1,5 @@
 package de.tum.cit.aet.artemis.hyperion.service.worker.toolchain.structured;
 
-import java.io.IOException;
-import java.io.UncheckedIOException;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
@@ -11,10 +8,10 @@ import java.util.Set;
 
 import org.springframework.ai.tool.annotation.Tool;
 import org.springframework.ai.tool.annotation.ToolParam;
-import org.springframework.core.io.ClassPathResource;
 
 import tools.jackson.databind.json.JsonMapper;
 
+import de.tum.cit.aet.artemis.hyperion.protocol.GradingContext;
 import de.tum.cit.aet.artemis.hyperion.protocol.WorkspaceFile;
 import de.tum.cit.aet.artemis.hyperion.protocol.WorkspaceSnapshot;
 import de.tum.cit.aet.artemis.hyperion.runtime.workspace.BinaryContent;
@@ -43,7 +40,7 @@ final class CAuthoringTools extends DraftAuthoringTools {
 
     static GradedDraft create(List<WorkspaceFile> scaffolding, String introduction, List<GradedDraft.Task> tasks, String solution, String starter, List<Example> cases,
             JsonMapper mapper) {
-        if (cases == null || cases.isEmpty() || cases.size() > 64 || tasks == null || tasks.isEmpty() || tasks.size() > cases.size()) {
+        if (cases == null || cases.isEmpty() || cases.size() > GradingContext.MAX_EXAMPLES || tasks == null || tasks.isEmpty() || tasks.size() > cases.size()) {
             throw new IllegalArgumentException("Supply 1–64 examples and at least one task, each linked to its examples.");
         }
         var names = new LinkedHashSet<String>();
@@ -62,7 +59,7 @@ final class CAuthoringTools extends DraftAuthoringTools {
         return new GradedDraft(new WorkspaceSnapshot(files), Set.copyOf(names));
     }
 
-    static List<WorkspaceFile> scaffolding(WorkspaceSnapshot seed) {
+    static List<WorkspaceFile> projectFiles(WorkspaceSnapshot seed) {
         var retained = new ArrayList<WorkspaceFile>();
         for (var file : seed.files()) {
             if (BinaryContent.isBinary(file.content())) {
@@ -81,21 +78,13 @@ final class CAuthoringTools extends DraftAuthoringTools {
                 }
             }
         }
-        String makefile = resource("templates/c/gcc/exercise/Makefile").replace("helloWorld", "main");
+        String makefile = GradedDraft.resource("templates/c/gcc/exercise/Makefile").replace("helloWorld", "main");
         for (String root : List.of("template", "solution", "tests")) {
             retained.add(GradedDraft.source(root + "/Makefile", makefile));
         }
-        retained.add(GradedDraft.source("tests/testUtils/c/shadow_exec.c", resource("templates/c/gcc/test/testUtils/c/shadow_exec.c")));
-        retained.add(GradedDraft.source("tests/Tests.py", resource("templates/hyperion/c/Tests.py")));
+        retained.add(GradedDraft.source("tests/testUtils/c/shadow_exec.c", GradedDraft.resource("templates/c/gcc/test/testUtils/c/shadow_exec.c")));
+        retained.add(GradedDraft.source("tests/Tests.py", GradedDraft.resource("templates/hyperion/c/Tests.py")));
         return List.copyOf(retained);
     }
 
-    private static String resource(String name) {
-        try {
-            return new ClassPathResource(name).getContentAsString(StandardCharsets.UTF_8);
-        }
-        catch (IOException failure) {
-            throw new UncheckedIOException(failure);
-        }
-    }
 }

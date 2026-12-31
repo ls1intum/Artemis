@@ -4,6 +4,8 @@ artemis:
             images:
                 c:
                     default: "ls1tum/artemis-c-minimal-docker:1.0.0"
+                ocaml:
+                    default: "ls1tum/artemis-ocaml-docker:v1"
                 python:
                     default: "ls1tum/artemis-python-docker:v1.1.0"
     plantuml:

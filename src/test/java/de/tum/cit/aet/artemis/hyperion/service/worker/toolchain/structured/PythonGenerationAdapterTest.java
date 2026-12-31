@@ -34,6 +34,7 @@ import de.tum.cit.aet.artemis.hyperion.protocol.GenerationAssignment;
 import de.tum.cit.aet.artemis.hyperion.protocol.GenerationBuildTool;
 import de.tum.cit.aet.artemis.hyperion.protocol.GenerationOutput;
 import de.tum.cit.aet.artemis.hyperion.protocol.GenerationToolchain;
+import de.tum.cit.aet.artemis.hyperion.protocol.GradingContext;
 import de.tum.cit.aet.artemis.hyperion.protocol.SpecFidelityReport;
 import de.tum.cit.aet.artemis.hyperion.protocol.WorkspaceFile;
 import de.tum.cit.aet.artemis.hyperion.protocol.WorkspaceSnapshot;
@@ -111,6 +112,28 @@ class PythonGenerationAdapterTest {
         verify(environment).destroySession("session");
     }
 
+    @Test
+    void variantIncludesOriginalContractAndPreservesGradedNames() throws IOException {
+        var base = PythonFixture.assignment(IMAGE);
+        var original = PythonFixture.draft(PythonFixture.SOLUTION, PythonFixture.STARTER, PythonFixture.TESTS);
+        var brief = new ExerciseBrief("Variant", "name", "assignment", "Tram tickets", "Switch to rental fees", ExerciseBrief.Mode.ADAPT, null, GenerationToolchain.PYTHON_PYTEST,
+                GenerationBuildTool.PYTEST);
+        var variant = new GenerationAssignment(base.identity(), brief, base.parameters(), original.snapshot(), base.authoringDeadline(), IMAGE,
+                new GradingContext(false, original.tests(), Set.of()));
+        var prompt = StructuredGenerationAdapter.authoringPrompt(variant);
+        assertThat(prompt).contains("Tram tickets", "Switch to rental fees", PythonFixture.TESTS, PythonFixture.SOLUTION, PythonFixture.STARTER).doesNotContain(".gitignore");
+        var hidden = new GenerationAssignment(base.identity(), brief, base.parameters(), original.snapshot(), base.authoringDeadline(), IMAGE,
+                new GradingContext(true, original.tests(), Set.of("test_cap")));
+        assertThatThrownBy(() -> adapter.generate(hidden, () -> false, mock(), mock())).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("hidden tests");
+        verifyNoInteractions(sandbox, clients);
+
+        var tools = new PythonAuthoringTools(List.of(), mock(), mock());
+        tools.preserveTests(Set.of("test_preserve"));
+        var module = new PythonDraft.Module("tickets", PythonFixture.SOLUTION, PythonFixture.STARTER);
+        assertThat(tools.submit(PythonFixture.INTRO, PythonFixture.TASKS, List.of(module), PythonFixture.TESTS)).contains("test_preserve");
+        assertThat(tools.verification().mechanicallyVerified()).isFalse();
+    }
+
     private ChatModel authoringSession(GenerationAssignment assignment) {
         when(sandbox.forExecution(assignment.identity().executionId())).thenReturn(environment);
         when(environment.createSession()).thenReturn("session");
@@ -184,8 +207,8 @@ class PythonGenerationAdapterTest {
                 new ExerciseBrief("Title", "name", "assignment", "", "brief", ExerciseBrief.Mode.GENERATE, python),
                 new ExerciseBrief("Title", "name", "assignment", "", "brief", ExerciseBrief.Mode.ADAPT, null, python, GenerationBuildTool.PYTEST),
                 new ExerciseBrief("Title", "name", "other", "", "brief", ExerciseBrief.Mode.GENERATE, null, python, GenerationBuildTool.PYTEST))) {
-            var invalid = new GenerationAssignment(assignment.identity(), unsupported, assignment.parameters(), assignment.seed(), assignment.authoringDeadline(), IMAGE,
-                    assignment.gradingContext());
+            var invalid = new GenerationAssignment(assignment.identity(), unsupported, assignment.parameters(), new WorkspaceSnapshot(List.of()), assignment.authoringDeadline(),
+                    IMAGE, assignment.gradingContext());
             assertThatThrownBy(() -> adapter.generate(invalid, () -> false, mock(), mock())).isInstanceOf(IllegalArgumentException.class);
         }
         verifyNoInteractions(sandbox, clients);

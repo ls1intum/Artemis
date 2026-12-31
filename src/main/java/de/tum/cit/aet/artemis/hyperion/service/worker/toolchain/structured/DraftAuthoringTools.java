@@ -4,6 +4,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Supplier;
 
 import de.tum.cit.aet.artemis.aiworker.api.SandboxUnavailableException;
@@ -24,6 +25,8 @@ abstract class DraftAuthoringTools implements SubmitVetoAware, TurnAware {
 
     private final GenerationObserver observer;
 
+    private Set<String> requiredTests = Set.of();
+
     private int turn;
 
     private boolean terminated;
@@ -40,11 +43,18 @@ abstract class DraftAuthoringTools implements SubmitVetoAware, TurnAware {
         this.observer = observer;
     }
 
+    final void preserveTests(Set<String> names) {
+        requiredTests = names;
+    }
+
     final String verify(Supplier<GradedDraft> submission) {
         vetoed = true;
         GradedDraft draft;
         try {
             draft = submission.get();
+            if (!draft.tests().containsAll(requiredTests)) {
+                throw new IllegalArgumentException("Keep the graded test names of the source exercise: " + requiredTests);
+            }
         }
         catch (IllegalArgumentException rejection) {
             verification = new VerificationResult(false, false, false, 0, List.of(rejection.getMessage()));

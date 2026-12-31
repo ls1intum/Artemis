@@ -143,8 +143,12 @@ public class GenerationAdmissionService {
             capabilities.requireMutable(exercise);
         }
         capabilities.requireSupportedConfiguration(exercise);
-        if (request.mode() == GenerationMode.ADAPT && !LanguageGenerationProfile.supportsAdaptation(exercise)) {
-            throw new BadRequestAlertException("This configuration does not support adaptation or variants.", ENTITY_NAME, "unsupportedGenerationLanguage");
+        if (newDestination && !capabilities.supportsVariantTests(exercise)) {
+            throw new BadRequestAlertException("Variants require visible tests with supported test_ names. C and OCaml allow up to 64 graded tests.", ENTITY_NAME,
+                    "variantTestsUnsupported");
+        }
+        if (!newDestination && request.mode() == GenerationMode.ADAPT && !LanguageGenerationProfile.supportsAdaptation(exercise)) {
+            throw new BadRequestAlertException("This configuration does not support adaptation in place.", ENTITY_NAME, "unsupportedGenerationLanguage");
         }
         if (!newDestination) {
             jobService.rejectIfActiveJob(exerciseId);

@@ -1,5 +1,7 @@
 import { ProgrammingExercise, ProgrammingLanguage, ProjectType } from 'app/programming/shared/entities/programming-exercise.model';
 
+export const GENERATION_LANGUAGES = [ProgrammingLanguage.JAVA, ProgrammingLanguage.PYTHON, ProgrammingLanguage.C, ProgrammingLanguage.OCAML];
+
 /**
  * The sandbox verifies each exercise with its own build: Gradle for the two Gradle types and Maven for the two Maven types. The
  * dependency variants only differ in whether the sample template ships a third-party dependency. The server stays the authority.
@@ -10,7 +12,7 @@ export function supportsHyperionExerciseGeneration(language: ProgrammingLanguage
     if (language === ProgrammingLanguage.C) {
         return projectType === ProjectType.GCC;
     }
-    if (language === ProgrammingLanguage.PYTHON) {
+    if (language === ProgrammingLanguage.PYTHON || language === ProgrammingLanguage.OCAML) {
         return !projectType;
     }
     return language === ProgrammingLanguage.JAVA && !!projectType && SUPPORTED_PROJECT_TYPES.has(projectType);
