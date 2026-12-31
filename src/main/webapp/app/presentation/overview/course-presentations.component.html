@@ -1,6 +1,6 @@
 <div class="flex horizontal-scroll justify-between">
     @if (sidebarData(); as currentSidebarData) {
-        <div>
+        <div [class.sidebar-collapsed]="isCollapsed()" [inert]="isCollapsed()">
             <jhi-sidebar
                 [itemSelected]="presentationSelected()"
                 [courseId]="courseId()"
@@ -8,15 +8,40 @@
                 [collapseState]="COLLAPSE_STATE"
                 [sidebarItemAlwaysShow]="SHOW_ALWAYS"
                 pageTitle="artemisApp.presentationAssessment.home.title"
-            />
+                [showSidebarToggle]="true"
+                [isSidebarCollapsed]="isCollapsed()"
+                (toggleSidebar)="toggleSidebar()"
+            >
+                <tumaet-ui-select-button
+                    sidebarFilter
+                    class="mt-2 block"
+                    data-testid="student-presentations-filter"
+                    [options]="filterOptions()"
+                    optionLabel="label"
+                    optionValue="value"
+                    size="small"
+                    [allowEmpty]="false"
+                    [ngModel]="filter()"
+                    (ngModelChange)="filter.set($event)"
+                    [attr.aria-label]="'artemisApp.presentationAssessment.status' | artemisTranslate"
+                />
+            </jhi-sidebar>
         </div>
     }
 
-    <div class="content-width content-sidebar-width scrollable-content no-header-bar-height" [hidden]="!presentationSelected() || store.loadFailed()">
+    <div class="content-width scrollable-content no-header-bar-height" [class.content-sidebar-width]="!isCollapsed()" [hidden]="!presentationSelected() || store.loadFailed()">
+        @if (isCollapsed()) {
+            <jhi-course-sidebar-toggle-button class="mb-2 block" [isCollapsed]="true" (toggleSidebar)="toggleSidebar()" />
+        }
         <router-outlet (activate)="presentationSelected.set(true)" (deactivate)="presentationSelected.set(false)" />
     </div>
     @if (store.loadFailed() || (!presentationSelected() && store.presentations())) {
         <div class="w-screen bg-(--module-bg) rounded-lg p-4 flex flex-col" data-testid="student-presentations-placeholder">
+            @if (isCollapsed() && !store.loadFailed()) {
+                <div>
+                    <jhi-course-sidebar-toggle-button [isCollapsed]="true" (toggleSidebar)="toggleSidebar()" />
+                </div>
+            }
             <div class="w-full text-center my-auto" [jhiTranslate]="placeholderKey()"></div>
         </div>
     }

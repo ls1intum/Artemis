@@ -1,12 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { ActivatedRoute, ParamMap, convertToParamMap, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { TranslateService } from '@ngx-translate/core';
 import dayjs from 'dayjs/esm';
 import { MockComponent, MockProvider } from 'ng-mocks';
-import { BehaviorSubject, Observable, of, throwError } from 'rxjs';
+import { BehaviorSubject, Observable, Subject, of, throwError } from 'rxjs';
 
+import { CourseOverviewService } from 'app/course/overview/services/course-overview.service';
+import { CourseTabRefreshService } from 'app/course/overview/services/course-tab-refresh.service';
 import { SidebarComponent } from 'app/course/sidebar/sidebar.component';
 import { PresentationAssessmentApi } from 'app/openapi/api/presentation-assessment-api';
 import { StudentPresentationAssessment } from 'app/openapi/model/student-presentation-assessment';
@@ -23,6 +26,8 @@ describe('CoursePresentationsComponent', () => {
     };
     let getPresentationsForStudent: ReturnType<typeof vi.fn<PresentationAssessmentApi['getPresentationsForStudent']>>;
     let courseParams: BehaviorSubject<ParamMap>;
+    let tabReselections: Subject<void>;
+    let setSidebarCollapseState: ReturnType<typeof vi.fn<CourseOverviewService['setSidebarCollapseState']>>;
 
     function createComponent(response: Observable<StudentPresentationAssessment[]>): ComponentFixture<CoursePresentationsComponent> {
         getPresentationsForStudent = vi.fn<PresentationAssessmentApi['getPresentationsForStudent']>().mockReturnValue(response);
@@ -30,6 +35,8 @@ describe('CoursePresentationsComponent', () => {
             imports: [CoursePresentationsComponent],
             providers: [
                 MockProvider(PresentationAssessmentApi, { getPresentationsForStudent }),
+                MockProvider(CourseTabRefreshService, { reselections: () => tabReselections }),
+                MockProvider(CourseOverviewService, { getSidebarCollapseStateFromStorage: () => false, setSidebarCollapseState }),
                 { provide: TranslateService, useClass: MockTranslateService },
                 { provide: ActivatedRoute, useValue: { parent: { paramMap: courseParams } } },
             ],
@@ -45,6 +52,8 @@ describe('CoursePresentationsComponent', () => {
 
     beforeEach(() => {
         courseParams = new BehaviorSubject(convertToParamMap({ courseId: '5' }));
+        tabReselections = new Subject();
+        setSidebarCollapseState = vi.fn<CourseOverviewService['setSidebarCollapseState']>();
     });
 
     it('should list the presentations of the course with their date and result', () => {
@@ -89,6 +98,7 @@ describe('CoursePresentationsComponent', () => {
                 MockProvider(PresentationAssessmentApi, {
                     getPresentationsForStudent: vi.fn<PresentationAssessmentApi['getPresentationsForStudent']>().mockReturnValue(throwError(() => new Error('failed'))),
                 }),
+                MockProvider(CourseOverviewService, { getSidebarCollapseStateFromStorage: () => false }),
                 { provide: TranslateService, useClass: MockTranslateService },
             ],
         });
@@ -106,5 +116,43 @@ describe('CoursePresentationsComponent', () => {
         fixture.detectChanges();
 
         expect(getPresentationsForStudent).toHaveBeenLastCalledWith(6);
+    });
+
+    it.each([
+        { label: 'artemisApp.presentationAssessment.filter.all', ids: [3, 4] },
+        { label: 'artemisApp.presentationAssessment.pending', ids: [4] },
+        { label: 'artemisApp.presentationAssessment.assessed', ids: [3] },
+    ])('should list the matching presentations after a click on $label', ({ label, ids }) => {
+        const pendingPresentation: StudentPresentationAssessment = { instanceId: 4, presentationAssessment: { id: 2, title: 'Final Pitch', gradingMethod: 'PASS_FAIL' } };
+        const fixture = createComponent(of([presentation, pendingPresentation]));
+        const buttons = Array.from<HTMLButtonElement>(fixture.nativeElement.querySelectorAll('[data-testid="student-presentations-filter"] button'));
+
+        buttons.find((button) => button.textContent?.trim() === label)!.click();
+
+        expect(fixture.componentInstance.sidebarData()!.ungroupedData!.map((card) => card.id)).toEqual(ids);
+    });
+
+    it('should keep the list when selecting the tab again fails to reload it', () => {
+        const fixture = createComponent(of([presentation]));
+        getPresentationsForStudent.mockReturnValue(throwError(() => new Error('failed')));
+
+        tabReselections.next();
+        fixture.detectChanges();
+
+        expect(getPresentationsForStudent).toHaveBeenCalledTimes(2);
+        expect(fixture.componentInstance.sidebarData()!.ungroupedData).toHaveLength(1);
+        expect(placeholderText(fixture)).toContain('artemisApp.presentationAssessment.studentView.selectPresentation');
+    });
+
+    it('should collapse the list, remember it and offer to open it again', () => {
+        const fixture = createComponent(of([presentation]));
+
+        fixture.debugElement.query(By.css('jhi-sidebar')).triggerEventHandler('toggleSidebar');
+        fixture.detectChanges();
+
+        expect(setSidebarCollapseState).toHaveBeenCalledExactlyOnceWith('presentation', true);
+        const toggle = fixture.nativeElement.querySelector('[data-testid="student-presentations-placeholder"] [data-testid="course-sidebar-toggle"]');
+        toggle.click();
+        expect(fixture.componentInstance.isCollapsed()).toBe(false);
     });
 });

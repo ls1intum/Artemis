@@ -21,15 +21,23 @@ export class StudentPresentationsStore {
 
     /** Loads the presentations of the given course and replaces those of a previous one. */
     load(courseId: number): void {
-        this.loadSubscription?.unsubscribe();
         this.presentations.set(undefined);
         this.loadFailed.set(false);
+        this.refresh(courseId);
+    }
+
+    /** Loads the presentations again. The current ones stay visible until the response arrives, and also if it fails. */
+    refresh(courseId: number): void {
+        this.loadSubscription?.unsubscribe();
         this.loadSubscription = this.presentationAssessmentApi
             .getPresentationsForStudent(courseId)
             .pipe(takeUntilDestroyed(this.destroyRef))
             .subscribe({
-                next: (presentations) => this.presentations.set(presentations),
-                error: () => this.loadFailed.set(true),
+                next: (presentations) => {
+                    this.presentations.set(presentations);
+                    this.loadFailed.set(false);
+                },
+                error: () => this.loadFailed.set(!this.presentations()),
             });
     }
 }

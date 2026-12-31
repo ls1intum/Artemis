@@ -1,9 +1,70 @@
 @if (presentation(); as presentation) {
-    <section class="flex flex-col gap-2 rounded-lg bg-(--module-bg) p-4" data-testid="student-presentation-details">
+    <section class="flex flex-col gap-4 rounded-lg bg-(--module-bg) p-4" data-testid="student-presentation-details">
         <header class="flex flex-wrap items-center justify-between gap-2">
             <h2 class="m-0 text-lg font-semibold">{{ presentation.presentationAssessment?.title }}</h2>
             <tumaet-ui-tag severity="info" [value]="resultText()" data-testid="student-presentation-result" />
         </header>
+        <dl class="m-0 grid [&_dt]:text-sm [&_dt]:font-normal [&_dt]:text-muted-color [&_dd]:m-0 grid-cols-1 gap-x-8 gap-y-4 md:grid-cols-2">
+            <div>
+                <dt jhiTranslate="artemisApp.presentationAssessment.presentationDate"></dt>
+                <dd data-testid="student-presentation-date">{{ (presentation.presentationDate | artemisDate: dateFormat()) || '-' }}</dd>
+            </div>
+            <div>
+                <dt jhiTranslate="artemisApp.presentationAssessment.mode.label"></dt>
+                <dd
+                    [jhiTranslate]="
+                        presentation.mode === PresentationAssessmentMode.Online
+                            ? 'artemisApp.presentationAssessment.mode.online'
+                            : 'artemisApp.presentationAssessment.mode.inPerson'
+                    "
+                ></dd>
+            </div>
+            @if (presentation.mode === PresentationAssessmentMode.Online) {
+                <div>
+                    <dt jhiTranslate="artemisApp.presentationAssessment.meetingLink"></dt>
+                    <dd class="wrap-anywhere" data-testid="student-presentation-meeting-link">
+                        @if (presentation.meetingLink; as meetingLink) {
+                            <a [href]="meetingLink" target="_blank" rel="noopener noreferrer">{{ meetingLink }}</a>
+                        } @else {
+                            -
+                        }
+                    </dd>
+                </div>
+            } @else {
+                <div>
+                    <dt jhiTranslate="artemisApp.presentationAssessment.location"></dt>
+                    <dd class="wrap-anywhere" data-testid="student-presentation-location">{{ presentation.location || '-' }}</dd>
+                </div>
+            }
+            @if (presentation.language; as language) {
+                <div>
+                    <dt jhiTranslate="artemisApp.presentationAssessment.language"></dt>
+                    <dd
+                        [jhiTranslate]="
+                            language === 'de' ? 'artemisApp.presentationAssessment.languageOptions.german' : 'artemisApp.presentationAssessment.languageOptions.english'
+                        "
+                    ></dd>
+                </div>
+            }
+            @if (pendingMaxPoints(); as maxPoints) {
+                <div>
+                    <dt jhiTranslate="artemisApp.presentationAssessment.maxPoints"></dt>
+                    <dd data-testid="student-presentation-max-points">{{ maxPoints }}</dd>
+                </div>
+            }
+            @if (presentation.presentationAssessment?.description; as description) {
+                <div class="md:col-span-2">
+                    <dt jhiTranslate="artemisApp.presentationAssessment.description"></dt>
+                    <dd class="whitespace-pre-line wrap-anywhere">{{ description }}</dd>
+                </div>
+            }
+            @if (presentation.remark; as remark) {
+                <div class="md:col-span-2">
+                    <dt jhiTranslate="artemisApp.presentationAssessment.remark"></dt>
+                    <dd class="whitespace-pre-line wrap-anywhere" data-testid="student-presentation-remark">{{ remark }}</dd>
+                </div>
+            }
+        </dl>
     </section>
 } @else if (store.presentations(); as presentations) {
     <p
