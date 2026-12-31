@@ -1,0 +1,20 @@
+diff --git a/lib/minifyHtml.js b/lib/minifyHtml.js
+index 39c73b4..bb2f8a8 100644
+--- a/lib/minifyHtml.js
++++ b/lib/minifyHtml.js
+@@ -7,7 +7,6 @@
+  */
+ Object.defineProperty(exports, "__esModule", { value: true });
+ exports.getHtmlMinifier = getHtmlMinifier;
+-const html_minifier_terser_1 = require("html-minifier-terser");
+ const importFaster_1 = require("./importFaster");
+ // Historical env variable
+ const SkipHtmlMinification = process.env.SKIP_HTML_MINIFICATION === 'true';
+@@ -27,6 +26,7 @@ async function getHtmlMinifier({ type, }) {
+ }
+ // Minify html with https://github.com/DanielRuf/html-minifier-terser
+ async function getTerserMinifier() {
++    const html_minifier_terser_1 = require("html-minifier-terser");
+     return {
+         minify: async function minifyHtmlWithTerser(html) {
+             try {

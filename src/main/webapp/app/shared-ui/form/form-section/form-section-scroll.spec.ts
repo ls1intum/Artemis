@@ -4,7 +4,7 @@ import { TranslateService } from '@ngx-translate/core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 import { FormFoldComponent } from 'app/shared-ui/form/form-section/form-fold.component';
-import { findActiveSection, scrollToFormField, scrollToFormSection } from 'app/shared-ui/form/form-section/form-section-scroll';
+import { getVisibleRange, scrollToFormField, scrollToFormSection } from 'app/shared-ui/form/form-section/form-section-scroll';
 
 @Component({
     template: `<div class="page-scroll-layout__content">
@@ -14,20 +14,33 @@ import { findActiveSection, scrollToFormField, scrollToFormSection } from 'app/s
 })
 class ClosedFoldComponent {}
 
-describe('findActiveSection', () => {
-    const headings = [
-        { title: 'a', top: -300 },
-        { title: 'b', top: 90 },
-        { title: 'c', top: 400 },
-    ];
+describe('getVisibleRange', () => {
+    // Sections of 300, 700, 200, 300 and 500px, of which 800px are visible, so the page scrolls by up to 1200px.
+    const tops = [0, 300, 1000, 1200, 1500];
+    const page = { clientHeight: 800, scrollHeight: 2000 };
 
-    it('takes the last section whose heading passed the top', () => expect(findActiveSection(headings, 60, false)).toBe('b'));
-    it('takes the first section before any heading passed', () => expect(findActiveSection([{ title: 'a', top: 500 }], 60, false)).toBe('a'));
-    it('takes the last section at the end of the page', () => expect(findActiveSection(headings, 60, true)).toBe('c'));
-    it('takes no section without headings', () => expect(findActiveSection([], 60, true)).toBeUndefined());
-    it('counts a heading as passed up to 48px below the top', () => {
-        expect(findActiveSection(headings, 42, false)).toBe('b');
-        expect(findActiveSection(headings, 41, false)).toBe('a');
+    it.each([
+        { scrollTop: 0, start: 0, end: 1 + 500 / 700 },
+        { scrollTop: 150, start: 0.5, end: 1 + 650 / 700 },
+        { scrollTop: 300, start: 1, end: 2.5 },
+        { scrollTop: 1200, start: 3, end: 5 },
+    ])('goes from $start to $end after scrolling by $scrollTop pixels', ({ scrollTop, start, end }) => {
+        const range = getVisibleRange(tops, { ...page, scrollTop });
+        expect(range.start).toBeCloseTo(start);
+        expect(range.end).toBeCloseTo(end);
+    });
+
+    it('assigns what is above the first section to it', () => {
+        expect(getVisibleRange([100, 1600], { ...page, scrollTop: 400 })).toEqual({ start: 0.25, end: 0.75 });
+    });
+
+    it('stays in the page while Safari scrolls beyond its ends', () => {
+        expect(getVisibleRange(tops, { ...page, scrollTop: -50 }).start).toBe(0);
+        expect(getVisibleRange(tops, { ...page, scrollTop: 1250 }).end).toBe(5);
+    });
+
+    it('covers all sections of a page that is too short to scroll', () => {
+        expect(getVisibleRange([0, 200], { clientHeight: 800, scrollHeight: 800, scrollTop: 0 })).toEqual({ start: 0, end: 2 });
     });
 });
 
@@ -66,6 +79,15 @@ describe('scrollToFormSection', () => {
         expect(content.scrollTo).toHaveBeenCalledExactlyOnceWith({ top: 440, behavior: 'smooth' });
         expect(focus).toHaveBeenCalledExactlyOnceWith({ preventScroll: true });
         expect(document.activeElement).toBe(heading);
+    });
+
+    it('jumps instead of scrolling smoothly for users who prefer less motion', () => {
+        vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(prefers-reduced-motion: reduce)' }));
+        const { section } = renderSection(document.body);
+        section.scrollIntoView = vi.fn();
+        scrollToFormSection('some.section');
+        expect(section.scrollIntoView).toHaveBeenCalledExactlyOnceWith({ behavior: 'instant', block: 'start', inline: 'nearest' });
+        vi.unstubAllGlobals();
     });
 
     it('scrolls the section into view when the page has no scroll area', () => {

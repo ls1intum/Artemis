@@ -2,7 +2,7 @@ import { Locator, Page, expect, test } from '@playwright/test';
 import { expectHeight, expectNoHorizontalOverflow, expectNoHorizontalScrollAround, expectNoOverlap, measure } from './layout';
 import { ExerciseFormPage } from './pageobjects/exercises/ExerciseFormPage';
 
-/** A laptop, where the section navigation is a panel beside the form, and a tablet and a phone, where it is a button above it. */
+/** A laptop, a tablet and a phone, where the bar with the sections shows the icons only. */
 const FORM_WIDTHS = [1440, 820, 390];
 
 /**
