@@ -522,6 +522,7 @@ public class CourseUtilService {
 
         var practiceParticipation = ParticipationFactory.generateProgrammingExerciseStudentParticipation(InitializationState.INITIALIZED, programmingExercise, student1);
         practiceParticipation.setPracticeMode(true);
+        practiceParticipation.setAttempt(1);
 
         storeWithResult(ParticipationFactory.generateStudentParticipation(InitializationState.INITIALIZED, modelingExercise, student1),
                 ParticipationFactory.generateModelingSubmission("model1", true), generateResult(true, 10D));

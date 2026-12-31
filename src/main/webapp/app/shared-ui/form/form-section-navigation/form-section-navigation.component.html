@@ -1,47 +1,34 @@
-<nav class="form-section-navigation" [class.open]="open()" [attr.aria-label]="'artemisApp.exercise.form.navigation.label' | artemisTranslate">
-    <button
-        #menuButton
-        type="button"
-        class="form-section-menu"
-        data-testid="form-section-menu"
-        aria-controls="form-section-list"
-        [attr.aria-expanded]="open()"
-        (click)="open.set(!open())"
-    >
-        @if (activeSection(); as section) {
-            <span class="form-section-menu-title" [jhiTranslate]="section.title"></span>
-        }
-        <span
-            class="form-section-menu-info text-muted-color"
-            jhiTranslate="artemisApp.exercise.form.navigation.position"
-            [translateValues]="{ current: activeIndex() + 1, total: sections().length }"
-        ></span>
-        @if (invalidCount(); as count) {
-            <span class="form-section-menu-info font-medium text-state-danger" jhiTranslate="artemisApp.exercise.form.navigation.toFix" [translateValues]="{ count }"></span>
-        }
-        <fa-icon class="form-section-menu-arrow" [icon]="faChevronDown" />
-    </button>
-    <ul class="form-section-list" id="form-section-list">
+<nav [attr.aria-label]="'artemisApp.exercise.form.navigation.label' | artemisTranslate">
+    <ul #list class="form-section-list" [style.--visible-start]="visibleRange().start" [style.--visible-end]="visibleRange().end">
         @for (section of sections(); track section.title; let index = $index) {
-            <li>
+            <li [style.--index]="index">
                 <button
                     type="button"
                     class="form-section-link"
                     data-testid="form-section-link"
-                    [class.active]="index === activeIndex()"
-                    [attr.aria-current]="index === activeIndex() ? 'true' : undefined"
+                    [class.active]="section.title === clickedTitle()"
+                    [class.in-view]="inView()[index]"
+                    [class.complete]="section.valid && !section.empty"
+                    [attr.aria-current]="section.title === clickedTitle() ? 'true' : undefined"
+                    [tumAetUiTooltip]="iconsOnly() ? (section.title | artemisTranslate) : undefined"
+                    [tumAetUiTooltipDescribesHost]="false"
+                    tumAetUiTooltipPlacement="bottom"
                     (click)="goTo(section)"
                 >
+                    <fa-icon [icon]="icons()[index]" [fixedWidth]="true" />
                     <span class="form-section-link-title" [jhiTranslate]="section.title"></span>
-                    @if (!section.valid) {
-                        <fa-icon class="form-section-link-invalid text-state-danger" [icon]="faCircleExclamation" />
-                        <span class="sr-only" jhiTranslate="artemisApp.exercise.form.navigation.needsAttention"></span>
-                    } @else if (section.empty) {
-                        <span class="sr-only" jhiTranslate="artemisApp.exercise.form.navigation.empty"></span>
-                    } @else {
-                        <fa-icon class="text-state-success" [icon]="faCheck" />
-                        <span class="sr-only" jhiTranslate="artemisApp.exercise.form.navigation.complete"></span>
-                    }
+                    <span class="form-section-link-status">
+                        @if (!section.valid) {
+                            <fa-icon class="form-section-link-invalid text-state-danger" [icon]="faCircleExclamation" />
+                            <span class="sr-only" jhiTranslate="artemisApp.exercise.form.navigation.needsAttention"></span>
+                        } @else if (section.empty) {
+                            <span class="sr-only" jhiTranslate="artemisApp.exercise.form.navigation.empty"></span>
+                        } @else {
+                            <fa-icon class="text-state-success" [icon]="faCheck" />
+                            <span class="sr-only" jhiTranslate="artemisApp.exercise.form.navigation.complete"></span>
+                        }
+                    </span>
+                    <span class="form-section-link-line" data-testid="form-section-line"></span>
                 </button>
             </li>
         }
