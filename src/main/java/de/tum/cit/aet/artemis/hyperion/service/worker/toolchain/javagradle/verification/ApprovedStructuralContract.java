@@ -21,6 +21,7 @@ import com.thoughtworks.qdox.model.JavaAnnotatedElement;
 import com.thoughtworks.qdox.model.JavaAnnotation;
 import com.thoughtworks.qdox.model.JavaClass;
 import com.thoughtworks.qdox.model.JavaConstructor;
+import com.thoughtworks.qdox.model.JavaExecutable;
 import com.thoughtworks.qdox.model.JavaField;
 import com.thoughtworks.qdox.model.JavaMethod;
 import com.thoughtworks.qdox.model.JavaParameter;
@@ -187,16 +188,29 @@ final class ApprovedStructuralContract {
                 || type.getConstructors().stream().anyMatch(ApprovedStructuralContract::studentCreates)).map(JavaClass::getSimpleName).collect(Collectors.toSet());
     }
 
-    /** A name alone cannot identify an overload. A supplied overload leaves that decision to the semantic review. */
-    boolean suppliesMember(String owner, String name) {
+    /** Match a quoted signature before considering name-only evidence. Parameter names are not part of Java overload identity. */
+    boolean suppliesMember(String owner, String name, String quote) {
         JavaClass type = types.get(owner);
         if (type == null) {
             return false;
         }
-        if (owner.equals(name)) {
-            return type.getConstructors().stream().anyMatch(constructor -> !studentCreates(constructor));
+        List<? extends JavaExecutable> members = owner.equals(name) ? type.getConstructors() : type.getMethods().stream().filter(method -> method.getName().equals(name)).toList();
+        Matcher signature = Pattern.compile("(?<![\\p{javaJavaIdentifierPart}])" + Pattern.quote(name) + "\\s*\\(([^()]*)\\)").matcher(quote);
+        if (signature.find()) {
+            String parameters = signature.group(1).trim();
+            // A quote mentioning several overloads still needs semantic review.
+            if (!signature.find()) {
+                return members.stream().anyMatch(member -> !studentCreates(member) && matchesParameters(member, parameters));
+            }
         }
-        return type.getMethods().stream().anyMatch(method -> method.getName().equals(name) && !studentCreates(method));
+        return members.stream().anyMatch(member -> !studentCreates(member));
+    }
+
+    private static boolean matchesParameters(JavaExecutable member, String parameters) {
+        String pattern = member.getParameters().stream()
+                .map(parameter -> "(?:final\\s+)?" + Pattern.quote(parameter.getType().getGenericValue()) + "(?:\\s+\\p{javaJavaIdentifierStart}\\p{javaJavaIdentifierPart}*)?")
+                .collect(Collectors.joining("\\s*,\\s*"));
+        return parameters.matches(pattern);
     }
 
     Set<String> learnerTestOwners(Set<String> writableTypes) {

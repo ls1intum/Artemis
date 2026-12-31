@@ -95,6 +95,38 @@ class BriefScaffoldingGateTest {
     }
 
     @Test
+    void theExplicitlySuppliedOverloadMustBeTheOnePresentInTheStarter() {
+        String brief = "Supply Meter(int initial). Students create Meter().";
+        var goals = new BriefLearningGoals(brief, List.of(new BriefLearningGoals.Goal("G1", "Students create Meter().")),
+                List.of(new SuppliedDeclaration("Supply Meter(int initial).", DeclarationScope.MEMBER, "Meter", "Meter")));
+        String supplied = "public Meter(int start); /** @studentCreates */ public Meter();";
+        String reversed = "/** @studentCreates */ public Meter(int start); public Meter();";
+        assertThat(BriefScaffoldingGate.checkSpecification(goals, specification(supplied)).findings()).isEmpty();
+        assertThat(BriefScaffoldingGate.checkSpecification(goals, specification(reversed)).findings()).singleElement().asString().contains("Meter(int initial)");
+    }
+
+    @Test
+    void aQuotedSignatureCannotFallBackToAnyOtherOverload() {
+        String brief = "Supply Meter(final int initial) and reading().";
+        var goals = new BriefLearningGoals(brief, List.of(new BriefLearningGoals.Goal("G1", brief)),
+                List.of(new SuppliedDeclaration(brief, DeclarationScope.MEMBER, "Meter", "Meter"), new SuppliedDeclaration(brief, DeclarationScope.MEMBER, "Meter", "reading")));
+        assertThat(BriefScaffoldingGate.checkSpecification(goals, specification("public Meter(int start);")).findings()).isEmpty();
+        String wrong = specification("public Meter(); /** @studentCreates */ public Meter(int start);").replace("reading()", "reading(int index)");
+        assertThat(BriefScaffoldingGate.checkSpecification(goals, wrong).findings()).hasSize(2);
+    }
+
+    @Test
+    void aNamedOverloadCanUseTypeOnlyParameters() {
+        String brief = "Supply reading(String). Students add reading(int).";
+        var goals = new BriefLearningGoals(brief, List.of(new BriefLearningGoals.Goal("G1", "Students add reading(int).")),
+                List.of(new SuppliedDeclaration("Supply reading(String).", DeclarationScope.MEMBER, "Meter", "reading")));
+        String supplied = specification("/** @studentCreates */ public int reading(int index);").replace("reading()", "reading(String label)");
+        String reversed = specification("public int reading(int index);").replace("public int reading();", "/** @studentCreates */ public int reading(String label);");
+        assertThat(BriefScaffoldingGate.checkSpecification(goals, supplied).findings()).isEmpty();
+        assertThat(BriefScaffoldingGate.checkSpecification(goals, reversed).findings()).singleElement().asString().contains("reading(String)");
+    }
+
+    @Test
     void aSuppliedConstructorMayCoexistWithALearnerCreatedOverload() {
         String brief = "Supply the Meter constructor. Add an overload.";
         var goals = new BriefLearningGoals(brief, List.of(new BriefLearningGoals.Goal("G1", "Add an overload.")),

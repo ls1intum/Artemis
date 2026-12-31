@@ -118,7 +118,7 @@ public final class BriefScaffoldingGate {
             Set<String> targets = owner == null ? contract.typeNames() : Set.of(owner);
             boolean present = switch (declaration.scope()) {
                 case TYPE -> starterTypes.contains(owner);
-                case MEMBER -> targets.stream().filter(starterTypes::contains).anyMatch(type -> contract.suppliesMember(type, declaration.member()));
+                case MEMBER -> targets.stream().filter(starterTypes::contains).anyMatch(type -> contract.suppliesMember(type, declaration.member(), declaration.quote()));
                 case PUBLIC_API -> starterTypes.containsAll(targets) && targets.stream().noneMatch(markedOwners::contains);
             };
             if (!present) {
