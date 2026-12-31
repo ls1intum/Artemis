@@ -3,17 +3,19 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { CreateAgentTokenDialogComponent } from './create-agent-token-dialog.component';
 import { provideHttpClient } from '@angular/common/http';
-import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TranslateService } from '@ngx-translate/core';
 import { AgentTokenSettingsComponent } from 'app/account/user/settings/credentials/agent-token-settings/agent-token-settings.component';
-import { AgentTokenApiService } from 'app/account/user/settings/credentials/agent-token-settings/services/agent-token-api.service';
-import { AgentTokenDTO } from 'app/account/user/settings/credentials/agent-token-settings/dto/agent-token.dto';
 import { AlertService } from 'app/foundation/service/alert.service';
+import { AgentToken } from 'app/openapi/model/agent-token';
 import { CopyToClipboardButtonComponent } from 'app/shared-ui/components/buttons/copy-to-clipboard-button/copy-to-clipboard-button.component';
 import { MockAlertService } from 'test/helpers/mocks/service/mock-alert.service';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 
-const existingToken: AgentTokenDTO = {
+const TOKENS_URL = '/api/account/agent-tokens';
+const SCOPES_REQUEST = { method: 'GET', url: '/api/account/agent-token-scopes' };
+
+const existingToken: AgentToken = {
     id: 1,
     name: 'existing',
     tokenPrefix: 'art_pat_Zz9Y',
@@ -26,7 +28,7 @@ describe('AgentTokenSettingsComponent', () => {
     let fixture: ComponentFixture<AgentTokenSettingsComponent>;
     let component: AgentTokenSettingsComponent;
     let creationDialog: CreateAgentTokenDialogComponent;
-    let api: AgentTokenApiService;
+    let httpMock: HttpTestingController;
     let alertService: AlertService;
 
     beforeEach(async () => {
@@ -39,28 +41,32 @@ describe('AgentTokenSettingsComponent', () => {
             ],
         }).compileComponents();
 
-        api = TestBed.inject(AgentTokenApiService);
+        httpMock = TestBed.inject(HttpTestingController);
         alertService = TestBed.inject(AlertService);
         vi.spyOn(alertService, 'success');
         vi.spyOn(alertService, 'error');
-        vi.spyOn(api, 'getTokens').mockResolvedValue([existingToken]);
-        vi.spyOn(api, 'getScopes').mockResolvedValue(['courses:read', 'competencies:write']);
 
         fixture = TestBed.createComponent(AgentTokenSettingsComponent);
         component = fixture.componentInstance;
         fixture.detectChanges();
-        await fixture.whenStable();
+        httpMock.expectOne(SCOPES_REQUEST).flush(['courses:read', 'competencies:write']);
+        await answerTokens([existingToken]);
         creationDialog = fixture.debugElement.query(By.directive(CreateAgentTokenDialogComponent)).componentInstance;
     });
 
     afterEach(() => {
+        httpMock.verify();
         vi.restoreAllMocks();
     });
+
+    async function answerTokens(tokens: AgentToken[]) {
+        httpMock.expectOne({ method: 'GET', url: TOKENS_URL }).flush(tokens);
+        await fixture.whenStable();
+    }
 
     it('loads tokens and scopes when the components mount', () => {
         fixture.detectChanges();
         expect((fixture.nativeElement as HTMLElement).querySelector('[data-testid="agent-token-row"]')?.textContent).toContain(existingToken.name);
-        expect(api.getScopes).toHaveBeenCalledOnce();
     });
 
     it('only allows creating a token with a name, a scope and a lifetime', async () => {
@@ -88,7 +94,6 @@ describe('AgentTokenSettingsComponent', () => {
 
     it('creates a token, shows its secret once and resets the form', async () => {
         const created = { token: { ...existingToken, id: 2, name: 'agent' }, secret: 'art_pat_the_secret' };
-        const createSpy = vi.spyOn(api, 'createToken').mockResolvedValue(created);
         component.creating.set(true);
         fixture.detectChanges();
         await fixture.whenStable();
@@ -96,13 +101,14 @@ describe('AgentTokenSettingsComponent', () => {
         creationDialog.setScopeSelected('competencies:write', true);
         creationDialog.onLifetimeInput('14');
 
-        await creationDialog.createToken();
+        const creation = creationDialog.createToken();
+        const creationRequest = httpMock.expectOne({ method: 'POST', url: TOKENS_URL });
+        expect(creationRequest.request.body).toEqual({ name: 'agent', scopes: ['competencies:write'], expiresInDays: 14 });
+        creationRequest.flush(created, { status: 201, statusText: 'Created' });
+        await creation;
+        fixture.detectChanges();
+        await answerTokens([existingToken, created.token]);
 
-        await fixture.whenStable();
-
-        expect(api.getTokens).toHaveBeenCalledTimes(2);
-        expect(api.getScopes).toHaveBeenCalledOnce();
-        expect(createSpy).toHaveBeenCalledWith({ name: 'agent', scopes: ['competencies:write'], expiresInDays: 14 });
         expect(component.creating()).toBe(true);
         fixture.detectChanges();
         const secret = document.querySelector('[data-testid="agent-token-secret"] code');
@@ -118,14 +124,15 @@ describe('AgentTokenSettingsComponent', () => {
     });
 
     it('keeps the form open after a failed creation without showing a local error alert', async () => {
-        vi.spyOn(api, 'createToken').mockRejectedValue(new Error('400'));
         component.creating.set(true);
         fixture.detectChanges();
         await fixture.whenStable();
         creationDialog.tokenName.set('agent');
         creationDialog.setScopeSelected('competencies:write', true);
 
-        await creationDialog.createToken();
+        const creation = creationDialog.createToken();
+        httpMock.expectOne({ method: 'POST', url: TOKENS_URL }).flush(null, { status: 400, statusText: 'Bad Request' });
+        await creation;
 
         expect(alertService.error).not.toHaveBeenCalled();
         expect(component.creating()).toBe(true);
@@ -133,10 +140,10 @@ describe('AgentTokenSettingsComponent', () => {
     });
 
     it('shows a refresh message when loading scopes fails', async () => {
-        vi.mocked(api.getScopes).mockRejectedValue(new Error('Scope lookup failed'));
         creationDialog.scopesResource.reload();
         component.creating.set(true);
         fixture.detectChanges();
+        httpMock.expectOne(SCOPES_REQUEST).flush(null, { status: 500, statusText: 'Server Error' });
         await fixture.whenStable();
         fixture.detectChanges();
 
@@ -145,23 +152,21 @@ describe('AgentTokenSettingsComponent', () => {
     });
 
     it('revokes a token and reloads the list', async () => {
-        const revokeSpy = vi.spyOn(api, 'revokeToken').mockResolvedValue();
-        vi.mocked(api.getTokens).mockResolvedValue([]);
+        const revocation = component.revokeToken(1);
+        httpMock.expectOne({ method: 'DELETE', url: `${TOKENS_URL}/1` }).flush(null, { status: 204, statusText: 'No Content' });
+        await revocation;
+        fixture.detectChanges();
+        await answerTokens([]);
 
-        await component.revokeToken(1);
-        await fixture.whenStable();
-
-        expect(api.getScopes).toHaveBeenCalledOnce();
-        expect(revokeSpy).toHaveBeenCalledWith(1);
         fixture.detectChanges();
         expect((fixture.nativeElement as HTMLElement).querySelector('[data-testid="agent-token-row"]')).toBeNull();
         expect(alertService.success).toHaveBeenCalledWith('artemisApp.userSettings.agentTokens.revokeSuccess');
     });
 
     it('reports a failed revocation', async () => {
-        vi.spyOn(api, 'revokeToken').mockRejectedValue(new Error('404'));
-
-        await component.revokeToken(1);
+        const revocation = component.revokeToken(1);
+        httpMock.expectOne({ method: 'DELETE', url: `${TOKENS_URL}/1` }).flush(null, { status: 404, statusText: 'Not Found' });
+        await revocation;
 
         expect(alertService.error).toHaveBeenCalledWith('artemisApp.userSettings.agentTokens.revokeFailure');
     });

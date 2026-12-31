@@ -1,7 +1,7 @@
 import { EventEmitter, Service, inject } from '@angular/core';
 import { Subject } from 'rxjs';
 import { TranslateService } from '@ngx-translate/core';
-import { CredentialRevocationChoice } from 'app/account/password/password.service';
+import { CredentialRevocationChoice } from 'app/openapi/model/credential-revocation-choice';
 import { ActionType } from 'app/shared-ui/delete-dialog/delete-dialog.model';
 import { DeleteDialogService } from 'app/shared-ui/delete-dialog/service/delete-dialog.service';
 import { ButtonType } from 'app/shared-ui/components/buttons/button/button.component';

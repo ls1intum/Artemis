@@ -849,30 +849,8 @@ describe('AccountService', () => {
         it('should delete user VCS access token', () => {
             accountService.deleteUserVcsAccessToken().subscribe(() => {});
 
-            const req = httpMock.expectOne({ method: 'DELETE', url: 'api/account/user-vcs-access-token' });
+            const req = httpMock.expectOne({ method: 'DELETE', url: '/api/account/user-vcs-access-token' });
             req.flush(null);
-        });
-
-        it('should get student git token for a participation', () => {
-            const participationId = 1;
-            const token = 'vcs-token';
-
-            accountService.getStudentGitToken(participationId).subscribe((response) => {
-                expect(response.body).toEqual(token);
-            });
-
-            const req = httpMock.expectOne({ method: 'GET', url: `api/account/student-git-token?participationId=${participationId}` });
-            req.flush(token);
-        });
-
-        it('should create student git token for a participation', () => {
-            const participationId = 1;
-            const token = 'vcs-token';
-
-            accountService.createStudentGitToken(participationId).subscribe(() => {});
-
-            const req = httpMock.expectOne({ method: 'PUT', url: `api/account/student-git-token?participationId=${participationId}` });
-            req.flush(token);
         });
     });
 
@@ -1318,19 +1296,6 @@ describe('AccountService', () => {
         it('should return isUserLoggedInWithApprovedPasskey as true when both conditions are true', () => {
             accountService.userIdentity.set({ id: 1, loggedInWithPasskey: true, passkeySuperAdminApproved: true } as User);
             expect(accountService.isUserLoggedInWithApprovedPasskey()).toBe(true);
-        });
-    });
-
-    describe('test getToolToken', () => {
-        it('should get tool token', () => {
-            const expectedToken = 'test-tool-token';
-
-            accountService.getToolToken('vscode').subscribe((token) => {
-                expect(token).toBe(expectedToken);
-            });
-
-            const req = httpMock.expectOne({ method: 'POST', url: 'api/account/tool-token?tool=vscode' });
-            req.flush(expectedToken);
         });
     });
 

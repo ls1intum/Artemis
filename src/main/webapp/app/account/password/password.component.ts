@@ -5,7 +5,8 @@ import { User } from 'app/account/user/user.model';
 import { AccountService } from 'app/core/auth/account.service';
 
 import { CredentialRevocationConfirmationService } from 'app/account/shared/credential-revocation-confirmation.service';
-import { CredentialRevocationChoice, PasswordService } from './password.service';
+import { AccountApi } from 'app/openapi/api/account-api';
+import { CredentialRevocationChoice } from 'app/openapi/model/credential-revocation-choice';
 import { FormControl, FormGroup, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
 import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from 'app/app.constants';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
@@ -51,7 +52,7 @@ interface PasswordForm {
     changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class PasswordComponent implements OnInit {
-    private readonly passwordService = inject(PasswordService);
+    private readonly accountApi = inject(AccountApi);
     private readonly credentialRevocationConfirmationService = inject(CredentialRevocationConfirmationService);
     private readonly accountService = inject(AccountService);
 
@@ -170,7 +171,7 @@ export class PasswordComponent implements OnInit {
             return;
         }
 
-        this.passwordService.changePassword(newPassword.value, currentPassword.value, revocationChoice).subscribe({
+        this.accountApi.changePassword({ currentPassword: currentPassword.value, newPassword: newPassword.value, revokeCredentials: revocationChoice }).subscribe({
             next: () => this.success.set(true),
             error: () => this.error.set(true),
         });

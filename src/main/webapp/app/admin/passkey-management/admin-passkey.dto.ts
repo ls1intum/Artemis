@@ -1,5 +1,5 @@
 /**
- * Similar to {@link PasskeyDTO} but with additional user information for admin views.
+ * Similar to {@link Passkey} but with additional user information for admin views.
  */
 export interface AdminPasskeyDTO {
     /**

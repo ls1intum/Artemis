@@ -1,6 +1,6 @@
 import { Service } from '@angular/core';
 import { AdminPasskeyDTO } from './admin-passkey.dto';
-import { PasskeyDTO } from 'app/account/user/settings/credentials/passkey-settings/dto/passkey.dto';
+import { Passkey } from 'app/openapi/model/passkey';
 import { BaseApiHttpService } from 'app/foundation/service/base-api-http.service';
 
 @Service()
@@ -19,7 +19,7 @@ export class AdminPasskeyManagementService extends BaseApiHttpService {
      * @param credentialId The credential ID of the passkey
      * @param isSuperAdminApproved The new approval status
      */
-    async updatePasskeyApproval(credentialId: string, isSuperAdminApproved: boolean): Promise<PasskeyDTO> {
-        return await this.put<PasskeyDTO>(`${this.resourceUrl}/${credentialId}/approval`, isSuperAdminApproved);
+    async updatePasskeyApproval(credentialId: string, isSuperAdminApproved: boolean): Promise<Passkey> {
+        return await this.put<Passkey>(`${this.resourceUrl}/${credentialId}/approval`, isSuperAdminApproved);
     }
 }

@@ -1,5 +1,5 @@
 import { Service, Signal, computed, effect, inject, signal, untracked } from '@angular/core';
-import { HttpClient, HttpContext, HttpParams, HttpResponse } from '@angular/common/http';
+import { HttpClient, HttpContext, HttpResponse } from '@angular/common/http';
 import { SessionStorageService } from 'app/foundation/service/session-storage.service';
 import { BehaviorSubject, Observable, lastValueFrom, of } from 'rxjs';
 import { catchError, distinctUntilChanged, map, tap } from 'rxjs/operators';
@@ -450,7 +450,7 @@ export class AccountService implements IAccountService {
      * Sends a request to the server to revoke the user's deprecated personal VCS access token
      */
     deleteUserVcsAccessToken(): Observable<void> {
-        return this.http.delete<void>('api/account/user-vcs-access-token').pipe(
+        return this.accountApi.deleteVcsAccessToken().pipe(
             tap(() => {
                 const user = this.userIdentity();
                 if (user) {
@@ -458,36 +458,6 @@ export class AccountService implements IAccountService {
                 }
             }),
         );
-    }
-
-    /**
-     * Sends a request to the server to obtain the student git token for a specific participation.
-     * Students can use this git token to clone the repository belonging to their participation.
-     *
-     * @param participationId The participation for which the student git token is requested
-     */
-    getStudentGitToken(participationId: number): Observable<HttpResponse<string>> {
-        const params = new HttpParams().set('participationId', participationId);
-        return this.http.get<string>('api/account/student-git-token', {
-            observe: 'response',
-            params,
-            responseType: 'text' as 'json',
-        });
-    }
-
-    /**
-     * Sends a request to the server to create a student git token for a specific participation.
-     * Students can use this git token to clone the repository belonging to their participation.
-     *
-     * @param participationId The participation for which the student git token should be created
-     */
-    createStudentGitToken(participationId: number): Observable<HttpResponse<string>> {
-        const params = new HttpParams().set('participationId', participationId);
-        return this.http.put<string>('api/account/student-git-token', null, {
-            observe: 'response',
-            params,
-            responseType: 'text' as 'json',
-        });
     }
 
     /**
@@ -542,17 +512,6 @@ export class AccountService implements IAccountService {
             updatedUserIdentity.selectedLLMUsage = accepted;
             updatedUserIdentity.selectedLLMUsageTimestamp = timestamp;
             return updatedUserIdentity;
-        });
-    }
-
-    /**
-     * Trades the current cookie for a new Tool-specific bearer token which is able to authenticate the user.
-     * The Cookie stays valid, a new bearer token is generated on every call with a validity of max 1d.
-     */
-    getToolToken(tool: string): Observable<string> {
-        return this.http.post<string>('api/account/tool-token', null, {
-            params: { tool: tool },
-            responseType: 'text' as 'json',
         });
     }
 }
