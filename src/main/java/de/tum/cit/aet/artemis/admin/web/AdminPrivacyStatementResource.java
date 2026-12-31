@@ -20,6 +20,10 @@ import de.tum.cit.aet.artemis.core.domain.Language;
 import de.tum.cit.aet.artemis.core.security.annotations.EnforceAdmin;
 import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;
 import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 
 /**
  * REST controller for editing the Privacy Statement as an admin.
@@ -47,7 +51,13 @@ public class AdminPrivacyStatementResource {
      * @return the ResponseEntity with status 200 (OK) and with body the privacy statement
      */
     @GetMapping("privacy-statement-for-update")
-    public ResponseEntity<PrivacyStatementDTO> getPrivacyStatementForUpdate(@RequestParam("language") String language) {
+    @Operation(summary = "Get the privacy statement for editing", description = "Unlike the public endpoint, it never returns the privacy statement in the other language.")
+    @ApiResponse(responseCode = "200", description = "The privacy statement, without a text if there is none in this language.")
+    @ApiResponse(responseCode = "400", description = "The language is missing or not supported.", content = @Content)
+    @ApiResponse(responseCode = "403", description = "The caller is not an administrator.", content = @Content)
+    @ApiResponse(responseCode = "500", description = "The file of the privacy statement cannot be read.", content = @Content)
+    public ResponseEntity<PrivacyStatementDTO> getPrivacyStatementForUpdate(
+            @Parameter(description = "The short name of the language, en or de.") @RequestParam("language") String language) {
         if (!Language.isValidShortName(language)) {
             throw new BadRequestException("Language not supported");
         }
@@ -61,6 +71,11 @@ public class AdminPrivacyStatementResource {
      * @return the ResponseEntity with status 200 (OK) and with body the updated privacy statement
      */
     @PutMapping("privacy-statement")
+    @Operation(summary = "Save the privacy statement", description = "Replaces the whole text in the language of the body, or creates it if there is none.")
+    @ApiResponse(responseCode = "200", description = "The saved privacy statement.")
+    @ApiResponse(responseCode = "400", description = "The text is blank, or the body is missing or names an unknown type or language.", content = @Content)
+    @ApiResponse(responseCode = "403", description = "The caller is not an administrator.", content = @Content)
+    @ApiResponse(responseCode = "500", description = "The file of the privacy statement cannot be written.", content = @Content)
     public ResponseEntity<PrivacyStatementDTO> updatePrivacyStatement(@RequestBody PrivacyStatementDTO privacyStatement) {
         return ResponseEntity.ok(legalDocumentService.updatePrivacyStatement(privacyStatement));
     }
