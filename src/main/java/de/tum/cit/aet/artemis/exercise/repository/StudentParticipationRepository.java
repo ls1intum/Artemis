@@ -844,14 +844,14 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
     Optional<ParticipationContextDTO> findContextById(@Param("participationId") long participationId);
 
     /**
-     * Like {@link #findContextById}, for the student participation of a submission.
+     * Like {@link #findContextById}, for the student participation of a submission. A join with the submission would come after more joins than PostgreSQL reorders, so
+     * that it reads all participations first.
      *
      * @param submissionId the id of the submission
      * @return the participation with its exercise, empty if the submission does not exist or belongs to another kind of participation
      */
     @Query(SELECT_CONTEXT + """
-                JOIN Submission s ON s.participation.id = p.id
-            WHERE s.id = :submissionId
+            WHERE p.id = (SELECT s.participation.id FROM Submission s WHERE s.id = :submissionId)
             """)
     Optional<ParticipationContextDTO> findContextBySubmissionId(@Param("submissionId") long submissionId);
 

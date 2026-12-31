@@ -74,8 +74,7 @@ public class TextExercisePlagiarismResource {
         log.debug("REST request to get the latest plagiarism result for the text exercise with id: {}", exerciseId);
         PlagiarismResultApi api = plagiarismResultApi.orElseThrow(() -> new PlagiarismApiNotPresentException(PlagiarismResultApi.class));
 
-        TextExercise textExercise = textExerciseRepository.findByIdWithStudentParticipationsAndSubmissionsElseThrow(exerciseId);
-        return ResponseEntity.ok(api.findLatestResult(textExercise.getId()).orElse(null));
+        return ResponseEntity.ok(api.findLatestResult(exerciseId).orElse(null));
     }
 
     /**

@@ -80,8 +80,7 @@ public class ProgrammingExercisePlagiarismResource {
         log.debug("REST request to get the latest plagiarism result for the programming exercise with id: {}", exerciseId);
         PlagiarismResultApi api = plagiarismResultApi.orElseThrow(() -> new PlagiarismApiNotPresentException(PlagiarismResultApi.class));
 
-        ProgrammingExercise programmingExercise = programmingExerciseRepository.findByIdElseThrow(exerciseId);
-        return ResponseEntity.ok(api.findLatestResult(programmingExercise.getId()).orElse(null));
+        return ResponseEntity.ok(api.findLatestResult(exerciseId).orElse(null));
     }
 
     /**
