@@ -113,7 +113,7 @@ export class LegalDocumentUpdateComponent implements OnInit {
         this.languageHelper.updateTitle(this.titleKey());
 
         this.getLegalDocumentForUpdate(this.legalDocumentType, this.DEFAULT_LANGUAGE).subscribe((document) => {
-            this.legalDocument.set(document);
+            this.setLoadedDocument(document);
         });
     }
 
@@ -123,6 +123,13 @@ export class LegalDocumentUpdateComponent implements OnInit {
         } else {
             return this.adminImprintApi.getImprintForUpdate(language);
         }
+    }
+
+    private setLoadedDocument(document: LegalDocument) {
+        this.legalDocument.set(document);
+        // the editor reports the loaded text only after a delay, a save before that must not send the old content
+        this.currentContentTrimmed.set(document.text?.trim() ?? '');
+        this.unsavedChanges.set(false);
     }
 
     updateLegalDocument() {
@@ -161,8 +168,7 @@ export class LegalDocumentUpdateComponent implements OnInit {
         } else {
             this.currentLanguage.set(legalDocumentLanguage);
             this.getLegalDocumentForUpdate(this.legalDocumentType, legalDocumentLanguage).subscribe((document) => {
-                this.legalDocument.set(document);
-                this.unsavedChanges.set(false);
+                this.setLoadedDocument(document);
             });
         }
     }

@@ -77,6 +77,37 @@ describe.each([
         expect(saveButton.disabled).toBe(false);
     });
 
+    it('should save the loaded text if the save button is pressed right after the first load', () => {
+        const editor = fixture.debugElement.query(By.directive(MarkdownEditorMonacoComponent));
+        const saveButton: HTMLButtonElement = fixture.debugElement.query(By.css('[data-testid="save-button"]')).nativeElement;
+        const load = expectLoad('de');
+        editor.triggerEventHandler('markdownChange', 'typed text');
+        load.flush({ type, language: 'GERMAN', text: 'German text' });
+        fixture.detectChanges();
+
+        saveButton.click();
+
+        const save = httpMock.expectOne({ method: 'PUT', url: `/api/admin/${path}` });
+        expect(save.request.body).toStrictEqual({ type, language: 'GERMAN', text: 'German text' });
+        save.flush({ type, language: 'GERMAN', text: 'German text' });
+    });
+
+    it('should save the loaded text if the save button is pressed right after a language change', () => {
+        const editor = fixture.debugElement.query(By.directive(MarkdownEditorMonacoComponent));
+        const saveButton: HTMLButtonElement = fixture.debugElement.query(By.css('[data-testid="save-button"]')).nativeElement;
+        expectLoad('de').flush({ type, language: 'GERMAN', text: 'German text' });
+        editor.triggerEventHandler('markdownChange', 'German text');
+        component.onLanguageChange(LegalDocumentLanguage.ENGLISH);
+        expectLoad('en').flush({ type, language: 'ENGLISH', text: 'English text' });
+        fixture.detectChanges();
+
+        saveButton.click();
+
+        const save = httpMock.expectOne({ method: 'PUT', url: `/api/admin/${path}` });
+        expect(save.request.body).toStrictEqual({ type, language: 'ENGLISH', text: 'English text' });
+        save.flush({ type, language: 'ENGLISH', text: 'English text' });
+    });
+
     it('should not save before the document has been loaded', () => {
         const load = expectLoad('de');
         component.onContentChanged('typed too early');
