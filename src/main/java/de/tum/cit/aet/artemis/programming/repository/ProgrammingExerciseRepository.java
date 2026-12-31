@@ -925,20 +925,24 @@ public interface ProgrammingExerciseRepository extends DynamicSpecificationRepos
             """)
     Optional<ProgrammingExercise> findWithEagerCourseAndExamById(@Param("exerciseId") long exerciseId);
 
+    /** What a list of generation runs shows of an exercise and needs to check the access to it. */
+    record ExerciseTitleAndCourse(long exerciseId, String title, long courseId) {
+    }
+
     /**
-     * Loads authorization context for a bounded set of destinations in one query, without participation or repository data.
+     * Resolves authorization-relevant destinations for a bounded history page in one query.
      *
      * @param exerciseIds destination ids
      * @return the titles of the exercises with the course that owns each of them, directly or through its exam
      */
     @Query("""
-            SELECT pe
+            SELECT new de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseRepository$ExerciseTitleAndCourse(pe.id, pe.title, COALESCE(pe.course.id, e.course.id))
             FROM ProgrammingExercise pe
                 LEFT JOIN pe.exerciseGroup eg
                 LEFT JOIN eg.exam e
             WHERE pe.id IN :exerciseIds
             """)
-    List<ProgrammingExercise> findAllWithEagerCourseAndExamByIdIn(@Param("exerciseIds") Set<Long> exerciseIds);
+    List<ExerciseTitleAndCourse> findTitlesAndCoursesByIdIn(@Param("exerciseIds") Set<Long> exerciseIds);
 
     /**
      * In distinction to other exercise types, students can have multiple submissions in a programming exercise.
