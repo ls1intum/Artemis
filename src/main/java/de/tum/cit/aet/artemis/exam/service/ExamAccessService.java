@@ -27,6 +27,7 @@ import de.tum.cit.aet.artemis.exam.config.ExamEnabled;
 import de.tum.cit.aet.artemis.exam.domain.Exam;
 import de.tum.cit.aet.artemis.exam.domain.ExerciseGroup;
 import de.tum.cit.aet.artemis.exam.domain.StudentExam;
+import de.tum.cit.aet.artemis.exam.dto.ExamContentScheduleDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamScoreAccessDTO;
 import de.tum.cit.aet.artemis.exam.repository.ExamRepository;
 import de.tum.cit.aet.artemis.exam.repository.StudentExamRepository;
@@ -160,11 +161,11 @@ public class ExamAccessService {
         if (studentParticipation.isTestRun()) {
             return;
         }
-        checkExamContentStartedElseThrow(exam);
+        checkExamContentStartedElseThrow(exam.getStartDate());
     }
 
-    private static void checkExamContentStartedElseThrow(Exam exam) {
-        if (exam.getStartDate() == null || ZonedDateTime.now().plusMinutes(EXAM_START_WAIT_TIME_MINUTES).isBefore(exam.getStartDate())) {
+    private static void checkExamContentStartedElseThrow(@Nullable ZonedDateTime examStartDate) {
+        if (examStartDate == null || ZonedDateTime.now().plusMinutes(EXAM_START_WAIT_TIME_MINUTES).isBefore(examStartDate)) {
             throw new AccessForbiddenException("The exam content is not available yet");
         }
     }
@@ -417,38 +418,36 @@ public class ExamAccessService {
      * Teaching assistants and above always may. Students need the exercise in their own student exam and the exam content must already be available to them,
      * which is the case from {@code EXAM_START_WAIT_TIME_MINUTES} minutes before the exam start. After handing in, the summary must be published.
      *
-     * @param exercise the exam exercise
-     * @param user     the current user, loaded with its course roles so that the role checks need no query
+     * @param exerciseId the id of the exam exercise
+     * @param user       the current user, loaded with its course roles so that the role checks need no query
      */
-    public void checkExamContentAvailableForStudentElseThrow(Exercise exercise, User user) {
-        if (!exercise.isExamExercise()) {
-            throw new ConflictException("Given exercise does not belong to an exam", "Exercise", "notExamExercise");
-        }
-        Exam exam = exercise.getExerciseGroup().getExam();
-        if (authorizationCheckService.isAtLeastTeachingAssistantInCourse(exam.getCourse(), user)) {
+    public void checkExamContentAvailableForStudentElseThrow(long exerciseId, User user) {
+        ExamContentScheduleDTO exam = examRepository.findContentScheduleByExerciseId(exerciseId)
+                .orElseThrow(() -> new ConflictException("Given exercise does not belong to an exam", "Exercise", "notExamExercise"));
+        if (authorizationCheckService.isAtLeastTeachingAssistantInCourse(exam.courseId(), user)) {
             return;
         }
-        if (!authorizationCheckService.isAtLeastStudentInCourse(exam.getCourse(), user)) {
+        if (!authorizationCheckService.isAtLeastStudentInCourse(exam.courseId(), user)) {
             throw new AccessForbiddenException("You are not allowed to access this exam!");
         }
         // only the exercises of the own student exam are readable, other variants of the same exercise group are not
-        List<Boolean> submittedFlags = studentExamRepository.findSubmittedFlagsOfAttemptsContainingExercise(exam.getId(), user.getId(), exercise.getId());
+        List<Boolean> submittedFlags = studentExamRepository.findSubmittedFlagsOfAttemptsContainingExercise(exam.examId(), user.getId(), exerciseId);
         if (submittedFlags.isEmpty()) {
             throw new AccessForbiddenException("You are not allowed to access this exercise of the exam!");
         }
         // like the conduction, the content of an attempt that was handed in or whose time is over is only available once the summary is published
-        if (!exam.isExamSummaryPublished() && (submittedFlags.stream().allMatch(Boolean.TRUE::equals) || isWorkingTimeOfEveryAttemptOver(exam, user, exercise))) {
+        if (!exam.isExamSummaryPublished() && (submittedFlags.stream().allMatch(Boolean.TRUE::equals) || isWorkingTimeOfEveryAttemptOver(exam, user, exerciseId))) {
             throw new AccessForbiddenException("The exam content is not available after submission or after the end of the exam until the summary is published");
         }
-        checkExamContentStartedElseThrow(exam);
+        checkExamContentStartedElseThrow(exam.startDate());
     }
 
-    private boolean isWorkingTimeOfEveryAttemptOver(Exam exam, User user, Exercise exercise) {
+    private boolean isWorkingTimeOfEveryAttemptOver(ExamContentScheduleDTO exam, User user, long exerciseId) {
         // the summary of an exam that is not a real one always counts as published, so the end of an attempt follows from the start of the exam and its working time
         ZonedDateTime now = ZonedDateTime.now();
-        int gracePeriod = exam.getGracePeriod() == null ? 0 : exam.getGracePeriod();
-        return studentExamRepository.findWorkingTimesOfAttemptsContainingExercise(exam.getId(), user.getId(), exercise.getId()).stream()
-                .allMatch(workingTime -> workingTime != null && now.isAfter(exam.getStartDate().plusSeconds((long) workingTime + gracePeriod)));
+        int gracePeriod = exam.gracePeriod() == null ? 0 : exam.gracePeriod();
+        return studentExamRepository.findWorkingTimesOfAttemptsContainingExercise(exam.examId(), user.getId(), exerciseId).stream()
+                .allMatch(workingTime -> workingTime != null && now.isAfter(exam.startDate().plusSeconds((long) workingTime + gracePeriod)));
     }
 
     /**

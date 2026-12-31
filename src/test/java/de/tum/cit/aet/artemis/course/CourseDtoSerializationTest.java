@@ -87,7 +87,8 @@ class CourseDtoSerializationTest {
         exam.setExamMaxPoints(80);
         exam.setCourse(course);
 
-        ActiveExamForCourseDashboardDTO activeExamDTO = ActiveExamForCourseDashboardDTO.of(exam);
+        ActiveExamForCourseDashboardDTO activeExamDTO = new ActiveExamForCourseDashboardDTO(exam.getId(), exam.getTitle(), exam.getStartDate(), exam.getEndDate(),
+                exam.getExamMode(), exam.getExamMaxPoints(), new ActiveExamForCourseDashboardDTO.ActiveExamCourseReferenceDTO(course.getId(), course.getTitle()));
         StudentScoresDTO studentScores = new StudentScoresDTO(80.0, 80.0, 80.0, 80.0, 0.0);
         CourseScoresDTO courseScores = new CourseScoresDTO(100.0, 100.0, 0.0, studentScores);
         CourseForDashboardDTO courseForDashboardDTO = new CourseForDashboardDTO(CourseDashboardDTO.of(course, Map.of()), courseScores, null, null, null, null, null, Set.of());

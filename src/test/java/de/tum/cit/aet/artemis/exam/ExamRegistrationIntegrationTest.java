@@ -2,12 +2,14 @@ package de.tum.cit.aet.artemis.exam;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.within;
 import static org.awaitility.Awaitility.await;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.verify;
 
 import java.time.ZonedDateTime;
+import java.time.temporal.ChronoUnit;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
@@ -64,6 +66,7 @@ import de.tum.cit.aet.artemis.exam.util.ExamFactory;
 import de.tum.cit.aet.artemis.exam.util.ExamUtilService;
 import de.tum.cit.aet.artemis.exercise.domain.InitializationState;
 import de.tum.cit.aet.artemis.exercise.participation.util.ParticipationFactory;
+import de.tum.cit.aet.artemis.exercise.service.ExerciseDateService;
 import de.tum.cit.aet.artemis.exercise.test_repository.StudentParticipationTestRepository;
 import de.tum.cit.aet.artemis.exercise.util.AsyncDeletionTestUtilService;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
@@ -107,6 +110,9 @@ class ExamRegistrationIntegrationTest extends AbstractSpringIntegrationLocalCILo
 
     @Autowired
     private ExamSubmissionService examSubmissionService;
+
+    @Autowired
+    private ExerciseDateService exerciseDateService;
 
     @Autowired
     private TextExerciseUtilService textExerciseUtilService;
@@ -567,7 +573,9 @@ class ExamRegistrationIntegrationTest extends AbstractSpringIntegrationLocalCILo
         var participation = studentParticipationRepository.findByStudentIdAndIndividualExercisesWithEagerLatestSubmissionResultIgnoreTestRuns(student1.getId(), List.of(exercise))
                 .getFirst();
         assertThat(participation.findLatestSubmission().orElseThrow().getLatestResult().getScore()).isZero();
-        assertThat(studentExamRepository.findStudentExam(exercise, participation)).contains(legacy);
+        assertThat(studentExamRepository.findByExerciseIdAndUserId(exercise.getId(), student1.getId())).contains(legacy);
+        assertThat(exerciseDateService.getIndividualDueDate(exercise, participation)).isCloseTo(exam.getStartDate().plusSeconds(legacy.getWorkingTime()),
+                within(1, ChronoUnit.SECONDS));
 
         examRegistrationService.unregisterStudentFromExam(exam, false, student1);
         assertThat(studentExamRepository.existsById(legacy.getId())).isFalse();

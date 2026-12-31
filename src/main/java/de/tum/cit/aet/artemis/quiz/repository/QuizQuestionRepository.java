@@ -17,7 +17,6 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
-import de.tum.cit.aet.artemis.quiz.domain.QuizExercise;
 import de.tum.cit.aet.artemis.quiz.domain.QuizQuestion;
 import de.tum.cit.aet.artemis.quiz.dto.QuizPictureDTO;
 
@@ -36,18 +35,6 @@ public interface QuizQuestionRepository extends ArtemisJpaRepository<QuizQuestio
             ORDER BY question.exercise.id, question.sortOrder, question.id
             """)
     List<QuizQuestion> findAllByExerciseIds(@Param("exerciseIds") Set<Long> exerciseIds);
-
-    @Query("""
-            SELECT e
-            FROM DragAndDropQuestion q
-                JOIN q.exercise e
-                JOIN FETCH e.exerciseGroup g
-                JOIN FETCH g.exam exam
-                JOIN FETCH exam.course
-            WHERE q.id = :questionId
-                AND g.id = :exerciseGroupId
-            """)
-    Optional<QuizExercise> findExamQuizForPicture(long questionId, long exerciseGroupId);
 
     @Query("""
             SELECT q
@@ -100,7 +87,7 @@ public interface QuizQuestionRepository extends ArtemisJpaRepository<QuizQuestio
     }
 
     @Query("""
-            SELECT e.course.id, e.exerciseGroup.id, e.releaseDate, q.backgroundFilePath, q.content
+            SELECT e.id, e.course.id, e.exerciseGroup.id, e.releaseDate, q.backgroundFilePath, q.content
             FROM DragAndDropQuestion q
                 JOIN q.exercise e
             WHERE q.id = :questionId

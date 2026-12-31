@@ -499,8 +499,9 @@ public class TutorialGroupService {
         return tutorialGroups.stream().map(tutorialGroup -> {
             boolean isUserTutor = keepTutorFlag && user.getId().equals(tutorialGroup.tutorId());
             boolean revealPrivateInformation = revealStaffOverview && (isAdminOrInstructor || isUserTutor);
-            return summarize(tutorialGroup, sessionsByGroup.getOrDefault(tutorialGroup.id(), List.of()), tutorialGroup.channelId() == null ? null : channelsById.get(tutorialGroup.channelId()), course.getTitle(),
-                    registrationsByGroup.get(tutorialGroup.id()), isUserTutor, revealStaffOverview, revealPrivateInformation);
+            return summarize(tutorialGroup, sessionsByGroup.getOrDefault(tutorialGroup.id(), List.of()),
+                    tutorialGroup.channelId() == null ? null : channelsById.get(tutorialGroup.channelId()), course.getTitle(), registrationsByGroup.get(tutorialGroup.id()),
+                    isUserTutor, revealStaffOverview, revealPrivateInformation);
         }).toList();
     }
 

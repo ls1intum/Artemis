@@ -1,6 +1,7 @@
 package de.tum.cit.aet.artemis.exam.test_repository;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 
 import org.jspecify.annotations.NonNull;
@@ -84,5 +85,21 @@ public interface StudentExamTestRepository extends StudentExamRepository {
     @NonNull
     default Integer findMaxWorkingTimeByExamIdElseThrow(Long examId) {
         return getArbitraryValueElseThrow(findMaxWorkingTimeByExamId(examId), Long.toString(examId));
+    }
+
+    @Query("""
+            SELECT DISTINCT se
+            FROM StudentExam se
+                LEFT JOIN FETCH se.exercises e
+            WHERE (se.testRun = FALSE OR (se.testRun IS NULL AND se.examMode = de.tum.cit.aet.artemis.exam.domain.ExamMode.REAL))
+                AND e.id = :exerciseId
+                AND se.user.id = :userId
+            """)
+    Optional<StudentExam> findByExerciseIdAndUserId(@Param("exerciseId") long exerciseId, @Param("userId") long userId);
+
+    Optional<StudentExam> findFirstByExamIdAndUserIdOrderByCreatedDateDesc(long examId, long userId);
+
+    default StudentExam findOneByExamIdAndUserIdElseThrow(long examId, long userId) {
+        return getValueElseThrow(findFirstByExamIdAndUserIdOrderByCreatedDateDesc(examId, userId));
     }
 }

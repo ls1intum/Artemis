@@ -71,7 +71,7 @@ import de.tum.cit.aet.artemis.course.repository.CourseRepository;
 import de.tum.cit.aet.artemis.exam.api.ExamAccessApi;
 import de.tum.cit.aet.artemis.exam.api.ExamUserApi;
 import de.tum.cit.aet.artemis.exam.config.ExamApiNotPresentException;
-import de.tum.cit.aet.artemis.exam.domain.ExamUser;
+import de.tum.cit.aet.artemis.exam.dto.ExamUserFilesDTO;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
 import de.tum.cit.aet.artemis.fileupload.api.FileUploadApi;
 import de.tum.cit.aet.artemis.fileupload.domain.FileUploadExercise;
@@ -264,9 +264,7 @@ public class FileResource {
     private String quizPicture(long questionId, @Nullable Long itemId) {
         var picture = quizQuestionRepository.findPictureByQuestionId(questionId).orElseThrow(() -> new EntityNotFoundException("QuizQuestion", questionId));
         if (picture.exerciseGroupId() != null) {
-            var quiz = quizQuestionRepository.findExamQuizForPicture(questionId, picture.exerciseGroupId())
-                    .orElseThrow(() -> new EntityNotFoundException("QuizQuestion", questionId));
-            examAccessApi.orElseThrow(() -> new ExamApiNotPresentException(ExamAccessApi.class)).checkExamContentAvailableForStudentElseThrow(quiz,
+            examAccessApi.orElseThrow(() -> new ExamApiNotPresentException(ExamAccessApi.class)).checkExamContentAvailableForStudentElseThrow(picture.exerciseId(),
                     userRepository.getUserWithCourseRolesAndAuthorities());
         }
         else {
@@ -421,10 +419,10 @@ public class FileResource {
         log.debug("REST request to get signature for exam user : {}", examUserId);
         ExamUserApi api = examUserApi.orElseThrow(() -> new ExamApiNotPresentException(ExamUserApi.class));
 
-        ExamUser examUser = api.findByIdElseThrow(examUserId);
-        authorizationCheckService.checkHasAtLeastRoleInCourseElseThrow(Role.TEACHING_ASSISTANT, api.findCourseByExamUserIdElseThrow(examUserId), null);
+        ExamUserFilesDTO examUser = api.findFilesByIdElseThrow(examUserId);
+        authorizationCheckService.checkIsAtLeastRoleInCourseElseThrow(Role.TEACHING_ASSISTANT, examUser.courseId());
 
-        return buildFileResponse(new FileSystemLocation.ExamUserSignature(examUser.getSigningImagePath()).path(), 30);
+        return buildFileResponse(new FileSystemLocation.ExamUserSignature(examUser.signingImagePath()).path(), 30);
     }
 
     /**
@@ -441,10 +439,10 @@ public class FileResource {
         log.debug("REST request to get image for exam user : {}", examUserId);
         ExamUserApi api = examUserApi.orElseThrow(() -> new ExamApiNotPresentException(ExamUserApi.class));
 
-        ExamUser examUser = api.findByIdElseThrow(examUserId);
-        authorizationCheckService.checkHasAtLeastRoleInCourseElseThrow(Role.TEACHING_ASSISTANT, api.findCourseByExamUserIdElseThrow(examUserId), null);
+        ExamUserFilesDTO examUser = api.findFilesByIdElseThrow(examUserId);
+        authorizationCheckService.checkIsAtLeastRoleInCourseElseThrow(Role.TEACHING_ASSISTANT, examUser.courseId());
 
-        return buildFileResponse(new FileSystemLocation.ExamUserImage(examUserId, examUser.getStudentImagePath()).path(), 30);
+        return buildFileResponse(new FileSystemLocation.ExamUserImage(examUserId, examUser.studentImagePath()).path(), 30);
     }
 
     /**

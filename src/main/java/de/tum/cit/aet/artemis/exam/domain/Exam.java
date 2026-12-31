@@ -510,11 +510,24 @@ public class Exam extends DomainObject {
      * @return true if the exam summary may be shown to students, false otherwise
      */
     public boolean isExamSummaryPublished() {
+        return isExamSummaryPublished(examMode, examSummaryPublicationDate, publishResultsDate);
+    }
+
+    /**
+     * Scalar form of {@link #isExamSummaryPublished()} for callers that read the exam as a projection.
+     *
+     * @param examMode                   the exam mode
+     * @param examSummaryPublicationDate the configured publication date of the summary, may be null
+     * @param publishResultsDate         the publication date of the results, may be null
+     * @return true if the exam summary may be shown to students, false otherwise
+     */
+    public static boolean isExamSummaryPublished(ExamMode examMode, @Nullable ZonedDateTime examSummaryPublicationDate, @Nullable ZonedDateTime publishResultsDate) {
         // practice exams are self-service practice with no shift concern; their summary is always available
         if (!examMode.isReal() || examSummaryPublicationDate == null) {
             return true;
         }
-        return examSummaryPublicationDate.isBefore(ZonedDateTime.now()) || resultsPublished();
+        ZonedDateTime now = ZonedDateTime.now();
+        return examSummaryPublicationDate.isBefore(now) || publishResultsDate != null && publishResultsDate.isBefore(now);
     }
 
     /**

@@ -114,6 +114,7 @@ import de.tum.cit.aet.artemis.exam.domain.ExamMode;
 import de.tum.cit.aet.artemis.exam.domain.ExamUser;
 import de.tum.cit.aet.artemis.exam.domain.ExerciseGroup;
 import de.tum.cit.aet.artemis.exam.domain.StudentExam;
+import de.tum.cit.aet.artemis.exam.domain.event.ExamLiveEvent;
 import de.tum.cit.aet.artemis.exam.dto.CreateTestRunDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamChecklistDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamDTO;
@@ -139,6 +140,7 @@ import de.tum.cit.aet.artemis.exam.dto.submit.SubmitExamSubmissionDTO;
 import de.tum.cit.aet.artemis.exam.dto.submit.SubmitStudentExamDTO;
 import de.tum.cit.aet.artemis.exam.dto.submit.TextExamSubmissionDTO;
 import de.tum.cit.aet.artemis.exam.dto.summary.StudentExamForSummaryDTO;
+import de.tum.cit.aet.artemis.exam.repository.ExamLiveEventHistoryRow;
 import de.tum.cit.aet.artemis.exam.repository.ExamSessionRepository;
 import de.tum.cit.aet.artemis.exam.repository.ExamUserRepository;
 import de.tum.cit.aet.artemis.exam.service.ExamLiveEventsService;
@@ -604,6 +606,12 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
                         get("/api/exam/courses/" + course1.getId() + "/exams/" + exam2.getId() + "/student-exams/live-events").param("studentExamId", writing.getId().toString()))
                 .andExpect(status().isOk()).andExpect(jsonPath("$[0].eventType").value("problemStatementUpdate")).andReturn().getResponse().getContentAsString();
         assertValid(LIVE_EVENTS_RESPONSE, request.getObjectMapper().readTree(liveEvents));
+
+        // every kind of event is read with exactly the values that were sent
+        examLiveEventsService.createAndSendWorkingTimeUpdateEvent(writing, 3 * 3600, 2 * 3600, true);
+        examLiveEventsService.createAndSendExamAttendanceCheckEvent(writing, "Attendance check");
+        assertThat(examLiveEventRepository.findHistoryWithTiming(writing.getId())).extracting(ExamLiveEventHistoryRow::event).hasSize(3)
+                .containsExactlyElementsOf(examLiveEventRepository.findAllByStudentExamId(writing.getId()).stream().map(ExamLiveEvent::asDTO).toList());
     }
 
     @Test

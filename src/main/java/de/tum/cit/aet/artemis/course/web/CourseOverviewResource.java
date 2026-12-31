@@ -70,7 +70,6 @@ import de.tum.cit.aet.artemis.course.service.CourseAvailableTabsService;
 import de.tum.cit.aet.artemis.course.service.CourseOverviewExerciseService;
 import de.tum.cit.aet.artemis.course.service.CourseService;
 import de.tum.cit.aet.artemis.exam.api.ExamRepositoryApi;
-import de.tum.cit.aet.artemis.exam.domain.Exam;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.domain.ExerciseMode;
 import de.tum.cit.aet.artemis.exercise.repository.TeamRepository;
@@ -287,7 +286,7 @@ public class CourseOverviewResource {
         Set<Course> courses = courseService.findAllForDashboardWithExercisesForUser(user);
         log.debug("courseService.findAllForDashboardWithExercisesForUser done");
         var courseIds = courses.stream().map(Course::getId).collect(Collectors.toSet());
-        Set<Exam> activeExams;
+        Set<ActiveExamForCourseDashboardDTO> activeExams;
         if (examRepositoryApi.isPresent()) {
             // Allow one extra hour for individual writing time extensions.
             var now = ZonedDateTime.now(ZoneId.systemDefault());
@@ -310,7 +309,7 @@ public class CourseOverviewResource {
             coursesForDashboard.add(courseForDashboardDTO);
         }
         logDuration(courses, user, timeNanoStart, "courses/for-dashboard (multiple courses)");
-        final var dto = new CoursesForDashboardDTO(coursesForDashboard, activeExams.stream().map(ActiveExamForCourseDashboardDTO::of).collect(Collectors.toSet()));
+        final var dto = new CoursesForDashboardDTO(coursesForDashboard, activeExams);
         return ResponseEntity.ok(dto);
     }
 

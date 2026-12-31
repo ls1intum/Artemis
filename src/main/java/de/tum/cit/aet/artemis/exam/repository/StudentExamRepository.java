@@ -37,11 +37,13 @@ import de.tum.cit.aet.artemis.exam.dto.AssignedExamExerciseTimingDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamConductionCountsDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamScoreAssignmentDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamStudentDTO;
+import de.tum.cit.aet.artemis.exam.dto.StudentExamAccessDTO;
 import de.tum.cit.aet.artemis.exam.dto.StudentExamDTO;
 import de.tum.cit.aet.artemis.exam.dto.StudentExamDTO.PracticeAttemptDTO;
 import de.tum.cit.aet.artemis.exam.dto.StudentExamExerciseStartDTO;
 import de.tum.cit.aet.artemis.exam.dto.StudentExamSubmissionGateDTO;
 import de.tum.cit.aet.artemis.exam.dto.StudentExamWorkingPeriodDTO;
+import de.tum.cit.aet.artemis.exam.dto.StudentExamWritingTimeDTO;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
 
@@ -503,7 +505,40 @@ public interface StudentExamRepository extends ArtemisJpaRepository<StudentExam,
             """)
     List<StudentExamExerciseStartDTO> findExerciseStartDataByExamId(@Param("examId") long examId);
 
-    Optional<StudentExam> findFirstByExamIdAndUserIdOrderByCreatedDateDesc(long examId, long userId);
+    /**
+     * Reads what decides whether a user may read a student exam.
+     *
+     * @param studentExamId the id of the student exam
+     * @return the values, or empty if the student exam does not exist
+     */
+    @Query("""
+            SELECT new de.tum.cit.aet.artemis.exam.dto.StudentExamAccessDTO(se.id, se.user.id, se.testRun, se.submitted, se.startedDate, se.workingTime,
+                new de.tum.cit.aet.artemis.exam.dto.ExamContentScheduleDTO(exam.id, exam.course.id, exam.examMode, exam.startDate, exam.gracePeriod,
+                    exam.examSummaryPublicationDate, exam.publishResultsDate))
+            FROM StudentExam se
+                JOIN se.exam exam
+            WHERE se.id = :studentExamId
+            """)
+    Optional<StudentExamAccessDTO> findAccessById(@Param("studentExamId") long studentExamId);
+
+    /**
+     * Reads what decides whether a user may read their latest student exam of an exam, including test runs.
+     *
+     * @param examId the id of the exam
+     * @param userId the id of the user
+     * @return the values of the latest student exam, or empty if the user has none
+     */
+    @Query("""
+            SELECT new de.tum.cit.aet.artemis.exam.dto.StudentExamAccessDTO(se.id, se.user.id, se.testRun, se.submitted, se.startedDate, se.workingTime,
+                new de.tum.cit.aet.artemis.exam.dto.ExamContentScheduleDTO(exam.id, exam.course.id, exam.examMode, exam.startDate, exam.gracePeriod,
+                    exam.examSummaryPublicationDate, exam.publishResultsDate))
+            FROM StudentExam se
+                JOIN se.exam exam
+            WHERE exam.id = :examId AND se.user.id = :userId
+            ORDER BY se.createdDate DESC
+            LIMIT 1
+            """)
+    Optional<StudentExamAccessDTO> findLatestAccessByExamIdAndUserId(@Param("examId") long examId, @Param("userId") long userId);
 
     /**
      * What deciding a student's exam working period needs, for their newest student exam in an exam.
@@ -584,18 +619,6 @@ public interface StudentExamRepository extends ArtemisJpaRepository<StudentExam,
                 AND p.id = :participationId
             """)
     Optional<StudentExam> findByExamIdAndParticipationId(@Param("examId") long examId, @Param("participationId") long participationId);
-
-    /**
-     * Return the StudentExam for the given examId and userId, if possible. For practice exams, the latest Student Exam is returned.
-     *
-     * @param examId id of the exam
-     * @param userId id of the user
-     * @return the student exam
-     * @throws EntityNotFoundException if no student exams could be found
-     */
-    default StudentExam findOneByExamIdAndUserIdElseThrow(long examId, long userId) {
-        return getValueElseThrow(this.findFirstByExamIdAndUserIdOrderByCreatedDateDesc(examId, userId));
-    }
 
     /**
      * Retrieves the submission status of a student exam.
@@ -725,15 +748,22 @@ public interface StudentExamRepository extends ArtemisJpaRepository<StudentExam,
             """)
     boolean existsAttemptStartedBetween(@Param("examId") long examId, @Param("from") ZonedDateTime from, @Param("to") ZonedDateTime to);
 
+    /**
+     * Reads the exam start and the individual working time that together give the individual end of an exam exercise for a student.
+     *
+     * @param exerciseId the id of the exam exercise
+     * @param userId     the id of the student
+     * @return the values, or empty if no student exam of the student contains the exercise
+     */
     @Query("""
-            SELECT DISTINCT se
+            SELECT new de.tum.cit.aet.artemis.exam.dto.StudentExamWritingTimeDTO(se.exam.startDate, se.workingTime)
             FROM StudentExam se
-                LEFT JOIN FETCH se.exercises e
+                JOIN se.exercises e
             WHERE (se.testRun = FALSE OR (se.testRun IS NULL AND se.examMode = de.tum.cit.aet.artemis.exam.domain.ExamMode.REAL))
                 AND e.id = :exerciseId
                 AND se.user.id = :userId
             """)
-    Optional<StudentExam> findByExerciseIdAndUserId(@Param("exerciseId") Long exerciseId, @Param("userId") Long userId);
+    Optional<StudentExamWritingTimeDTO> findWritingTimeByExerciseIdAndUserId(@Param("exerciseId") long exerciseId, @Param("userId") long userId);
 
     @Query("""
             SELECT se.submitted, se.testRun, se.started, se.startedDate, se.workingTime
@@ -950,21 +980,6 @@ public interface StudentExamRepository extends ArtemisJpaRepository<StudentExam,
             WHERE se.exam.id = :examId AND se.testRun IS NOT TRUE
             """)
     void deleteAllByExamId(@Param("examId") long examId);
-
-    /**
-     * Return the StudentExam of the participation's user, if possible
-     *
-     * @param exercise      that is possibly part of an exam
-     * @param participation the participation of the student
-     * @return an optional StudentExam, which is empty if the exercise is not part of an exam or the student exam hasn't been created
-     */
-    default Optional<StudentExam> findStudentExam(Exercise exercise, StudentParticipation participation) {
-        if (exercise.isExamExercise()) {
-            var examUser = getArbitraryValueElseThrow(participation.getStudent());
-            return findByExerciseIdAndUserId(exercise.getId(), examUser.getId());
-        }
-        return Optional.empty();
-    }
 
     /**
      * Get one student exam by id with exercises.

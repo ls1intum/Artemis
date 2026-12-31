@@ -15,9 +15,9 @@ import org.springframework.stereotype.Controller;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.exam.config.ExamEnabled;
 import de.tum.cit.aet.artemis.exam.domain.StudentExam;
+import de.tum.cit.aet.artemis.exam.dto.StudentExamWritingTimeDTO;
 import de.tum.cit.aet.artemis.exam.repository.StudentExamRepository;
 import de.tum.cit.aet.artemis.exam.service.ExamService;
-import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
 
 @Conditional(ExamEnabled.class)
@@ -31,8 +31,15 @@ public class StudentExamApi extends AbstractExamApi {
         this.studentExamRepository = studentExamRepository;
     }
 
-    public Optional<StudentExam> findStudentExam(Exercise exercise, StudentParticipation participation) {
-        return studentExamRepository.findStudentExam(exercise, participation);
+    /**
+     * Finds the end of the individual working time of the student in the exam of an exercise, counted from the start of the exam.
+     *
+     * @param exerciseId the id of the exam exercise
+     * @param studentId  the id of the student
+     * @return the end, or empty if no student exam of the student contains the exercise
+     */
+    public Optional<ZonedDateTime> findIndividualEndDate(long exerciseId, long studentId) {
+        return studentExamRepository.findWritingTimeByExerciseIdAndUserId(exerciseId, studentId).map(StudentExamWritingTimeDTO::endDate);
     }
 
     /**
