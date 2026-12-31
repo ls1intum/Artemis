@@ -120,6 +120,17 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
                 LEFT JOIN examGroup.exam exam
                 JOIN Course c ON c.id = COALESCE(e.course.id, exam.course.id)
             """ + JOIN_PARTICIPATION_ROW;
+    /**
+     * Selects the student participation a submission belongs to.
+     *
+     * @param submissionId the id of the submission
+     * @return the participation, or empty if the submission belongs to an example or to the template or solution of an exercise
+     */
+    @Query(SELECT_EXERCISE_PARTICIPATION_ROW + """
+                JOIN Submission s ON s.participation.id = p.id
+            WHERE s.id = :submissionId
+            """)
+    Optional<ExerciseParticipationRowDTO> findRowBySubmissionId(@Param("submissionId") long submissionId);
 
     /**
      * Converts List<[participationId, submissionCount]> into Map<participationId -> submissionCount>

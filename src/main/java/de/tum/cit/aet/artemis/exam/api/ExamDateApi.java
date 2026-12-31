@@ -70,6 +70,10 @@ public class ExamDateApi extends AbstractExamApi {
         return examDateService.getLatestIndividualExamEndDate(examId);
     }
 
+    public ZonedDateTime getLatestIndividualExamEndDate(long examId, ZonedDateTime startDate, ZonedDateTime endDate) {
+        return examDateService.getLatestIndividualExamEndDate(examId, startDate, endDate);
+    }
+
     public ZonedDateTime getLatestIndividualExamEndDate(Exam exam) {
         return examDateService.getLatestIndividualExamEndDate(exam);
     }

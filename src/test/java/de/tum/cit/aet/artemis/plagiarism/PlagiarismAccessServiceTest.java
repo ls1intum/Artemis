@@ -73,8 +73,8 @@ class PlagiarismAccessServiceTest {
         Submission submission = new TextSubmission();
         submission.setId(COMPARED_ID);
 
-        assertThat(service.wasUserNotifiedByInstructor(EXERCISE_ID, submission, "student1")).isTrue();
-        assertThat(service.wasUserNotifiedByInstructor(OTHER_EXERCISE_ID, submission, "student1")).isFalse();
+        assertThat(service.wasUserNotifiedByInstructor(EXERCISE_ID, submission.getId(), "student1")).isTrue();
+        assertThat(service.wasUserNotifiedByInstructor(OTHER_EXERCISE_ID, submission.getId(), "student1")).isFalse();
     }
 
     @Test
@@ -182,13 +182,13 @@ class PlagiarismAccessServiceTest {
         submission.setId(COMPARED_ID);
 
         givenComparisons(comparisonOf("student1", "student2", caseWithPost(), null));
-        assertThat(service.wasUserNotifiedByInstructor(EXERCISE_ID, submission, "student1")).as("a post notifies the student").isTrue();
-        assertThat(service.wasUserNotifiedByInstructor(EXERCISE_ID, submission, "student2")).as("the case of another student does not notify").isFalse();
+        assertThat(service.wasUserNotifiedByInstructor(EXERCISE_ID, submission.getId(), "student1")).as("a post notifies the student").isTrue();
+        assertThat(service.wasUserNotifiedByInstructor(EXERCISE_ID, submission.getId(), "student2")).as("the case of another student does not notify").isFalse();
 
         givenComparisons(comparisonOf("student1", "student2", caseWithVerdict(), null));
-        assertThat(service.wasUserNotifiedByInstructor(EXERCISE_ID, submission, "student1")).as("a verdict notifies the student").isTrue();
+        assertThat(service.wasUserNotifiedByInstructor(EXERCISE_ID, submission.getId(), "student1")).as("a verdict notifies the student").isTrue();
 
         givenComparisons(comparisonOf("student1", "student2", new PlagiarismCase(), null));
-        assertThat(service.wasUserNotifiedByInstructor(EXERCISE_ID, submission, "student1")).as("a case without post and verdict does not notify").isFalse();
+        assertThat(service.wasUserNotifiedByInstructor(EXERCISE_ID, submission.getId(), "student1")).as("a case without post and verdict does not notify").isFalse();
     }
 }

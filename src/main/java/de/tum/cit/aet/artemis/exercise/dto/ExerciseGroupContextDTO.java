@@ -2,6 +2,7 @@ package de.tum.cit.aet.artemis.exercise.dto;
 
 import java.time.ZonedDateTime;
 
+import org.hibernate.Hibernate;
 import org.jspecify.annotations.Nullable;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
@@ -72,6 +73,25 @@ public record ExerciseGroupContextDTO(long id, @Nullable String title, @Nullable
             @Nullable String confirmationEndText, @Nullable String examiner, @Nullable String moduleNumber, @Nullable String courseName, @Nullable String examArchivePath,
             @Nullable ExerciseCourseDTO course) {
 
+        /** Maps the columns of a query, which reads the course together with the exercise. */
+        public ExamContextDTO(long id, String title, ExamMode examMode, boolean examWithAttendanceCheck, Integer numberOfCorrectionRoundsInExam, Integer numberOfExercisesInExam,
+                ZonedDateTime visibleDate, ZonedDateTime startDate, ZonedDateTime endDate, ZonedDateTime publishResultsDate, ZonedDateTime examStudentReviewStart,
+                ZonedDateTime examStudentReviewEnd, ZonedDateTime examSummaryPublicationDate, ZonedDateTime exampleSolutionPublicationDate, Integer gracePeriod, int workingTime,
+                Integer examMaxPoints, Boolean randomizeExerciseOrder, String startText, String endText, String confirmationStartText, String confirmationEndText, String examiner,
+                String moduleNumber, String courseName, String examArchivePath) {
+            this(id, title, examMode, examWithAttendanceCheck, Integer.valueOf(numberOfCorrectionRoundsInExam == null ? 1 : numberOfCorrectionRoundsInExam),
+                    numberOfExercisesInExam, visibleDate, startDate, endDate, publishResultsDate, examStudentReviewStart, examStudentReviewEnd, examSummaryPublicationDate,
+                    exampleSolutionPublicationDate, gracePeriod, workingTime, examMaxPoints == null ? 0 : examMaxPoints, randomizeExerciseOrder, startText, endText,
+                    confirmationStartText, confirmationEndText, examiner, moduleNumber, courseName, examArchivePath, null);
+        }
+
+        private ExamContextDTO withCourse(ExerciseCourseDTO newCourse) {
+            return new ExamContextDTO(id, title, examMode, examWithAttendanceCheck, numberOfCorrectionRoundsInExam, numberOfExercisesInExam, visibleDate, startDate, endDate,
+                    publishResultsDate, examStudentReviewStart, examStudentReviewEnd, examSummaryPublicationDate, exampleSolutionPublicationDate, gracePeriod, workingTime,
+                    examMaxPoints, randomizeExerciseOrder, startText, endText, confirmationStartText, confirmationEndText, examiner, moduleNumber, courseName, examArchivePath,
+                    newCourse);
+        }
+
         /**
          * Maps an exam to the context the exercise pages read.
          *
@@ -85,8 +105,18 @@ public record ExerciseGroupContextDTO(long id, @Nullable String title, @Nullable
                     exam.getExamStudentReviewStart(), exam.getExamStudentReviewEnd(), exam.getExamSummaryPublicationDate(), exam.getExampleSolutionPublicationDate(),
                     exam.getGracePeriod(), exam.getWorkingTime(), exam.getExamMaxPoints(), exam.getRandomizeExerciseOrder(), exam.getStartText(), exam.getEndText(),
                     exam.getConfirmationStartText(), exam.getConfirmationEndText(), exam.getExaminer(), exam.getModuleNumber(), exam.getCourseName(), exam.getExamArchivePath(),
-                    ExerciseCourseDTO.of(exam.getCourse(), athenaConfig));
+                    Hibernate.isInitialized(exam.getCourse()) ? ExerciseCourseDTO.of(exam.getCourse(), athenaConfig) : null);
         }
+    }
+
+    /**
+     * Adds the course of the exam, which queries read together with the exercise.
+     *
+     * @param course the course of the exam
+     * @return the same exercise group context with the course
+     */
+    public ExerciseGroupContextDTO withCourse(ExerciseCourseDTO course) {
+        return new ExerciseGroupContextDTO(id, title, isMandatory, exam.withCourse(course));
     }
 
     /**

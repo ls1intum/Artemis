@@ -38,6 +38,7 @@ import de.tum.cit.aet.artemis.core.util.ResponseUtil;
 import de.tum.cit.aet.artemis.core.web.annotation.QueryMapping;
 import de.tum.cit.aet.artemis.course.repository.CourseRepository;
 import de.tum.cit.aet.artemis.exam.api.ExerciseGroupApi;
+import de.tum.cit.aet.artemis.exercise.dto.ExerciseDataDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ExerciseSettingsDTO;
 import de.tum.cit.aet.artemis.exercise.dto.SubmissionExportOptionsDTO;
 import de.tum.cit.aet.artemis.exercise.service.ExerciseConfigurationService;
@@ -192,7 +193,8 @@ public class TextExerciseExportImportResource {
     public ResponseEntity<Resource> exportTextExercise(@PathVariable long exerciseId) {
         TextExercise textExercise = textExerciseRepository.findWithCompetenciesCategoriesAndGradingCriteriaByIdElseThrow(exerciseId);
         try {
-            return ResponseUtil.ok(textExerciseWithSubmissionsExportService.exportExerciseForDownload(textExercise));
+            return ResponseUtil.ok(textExerciseWithSubmissionsExportService.exportExerciseForDownload(ExerciseDataDTO.of(textExercise, null),
+                    settings -> TextExerciseResponseDTO.forExport(textExercise, settings)));
         }
         catch (IOException e) {
             log.error("Error while exporting text exercise with id {} for instructor", exerciseId, e);

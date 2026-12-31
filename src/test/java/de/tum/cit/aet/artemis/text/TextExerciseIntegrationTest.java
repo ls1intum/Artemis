@@ -93,6 +93,7 @@ import de.tum.cit.aet.artemis.exercise.domain.SubmissionType;
 import de.tum.cit.aet.artemis.exercise.domain.Team;
 import de.tum.cit.aet.artemis.exercise.domain.TeamAssignmentConfig;
 import de.tum.cit.aet.artemis.exercise.domain.participation.Participation;
+import de.tum.cit.aet.artemis.exercise.dto.ExerciseDataDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ExerciseSettingsDTO;
 import de.tum.cit.aet.artemis.exercise.dto.StudentParticipationDTO;
 import de.tum.cit.aet.artemis.exercise.dto.TeamAssignmentConfigDTO;
@@ -247,7 +248,7 @@ class TextExerciseIntegrationTest extends AbstractSpringIntegrationIndependentTe
         assertThatNoException().as("toString on a DTO built from an exercise without fetched categories").isThrownBy(responseDTO::toString);
         assertThat(responseDTO.categories()).as("uninitialized categories map to null instead of a live collection").isNull();
 
-        TextExerciseListItemDTO listItemDTO = TextExerciseListItemDTO.of(detached);
+        TextExerciseListItemDTO listItemDTO = TextExerciseListItemDTO.forSearch(ExerciseDataDTO.of(detached, null));
         assertThatNoException().as("toString on a list-item DTO built from an exercise without fetched categories").isThrownBy(listItemDTO::toString);
         assertThat(listItemDTO.categories()).as("uninitialized categories map to null instead of a live collection").isNull();
 
@@ -389,7 +390,7 @@ class TextExerciseIntegrationTest extends AbstractSpringIntegrationIndependentTe
         assertThat(response.teamAssignmentConfig().minTeamSize()).as("min team size was persisted").isEqualTo(2);
         assertThat(response.teamAssignmentConfig().maxTeamSize()).as("max team size was persisted").isEqualTo(5);
 
-        TextExercise reloaded = textExerciseRepository.findWithEagerCategoriesAndCompetenciesById(response.id()).orElseThrow();
+        TextExercise reloaded = textExerciseRepository.findById(response.id()).orElseThrow();
         assertThat(reloaded.getMode()).as("team mode was persisted on the entity").isEqualTo(ExerciseMode.TEAM);
         TeamAssignmentConfig storedConfig = exerciseUtilService.teamAssignmentConfigOf(response.id());
         assertThat(storedConfig.getMinTeamSize()).as("min team size was stored").isEqualTo(2);
@@ -1983,13 +1984,13 @@ class TextExerciseIntegrationTest extends AbstractSpringIntegrationIndependentTe
         assertThat(importedExercise.getMode()).isEqualTo(ExerciseMode.TEAM);
         assertThat(importedConfig.getMinTeamSize()).isEqualTo(teamAssignmentConfig.getMinTeamSize());
         assertThat(importedConfig.getMaxTeamSize()).isEqualTo(teamAssignmentConfig.getMaxTeamSize());
-        assertThat(teamRepository.findAllByExerciseIdWithEagerStudents(importedExercise, null)).isEmpty();
+        assertThat(teamRepository.findAllByExerciseId(importedExercise.getId())).isEmpty();
 
         sourceExercise = textExerciseRepository.findById(sourceExercise.getId()).orElseThrow();
         assertThat(sourceExercise.getCourseViaExerciseGroupOrCourseMember().getId()).isEqualTo(course1.getId());
         assertThat(sourceExercise.getMode()).isEqualTo(ExerciseMode.INDIVIDUAL);
         assertThat(teamAssignmentConfigRepository.findByExerciseId(sourceExercise.getId())).as("the import stores no team settings for the source").isEmpty();
-        assertThat(teamRepository.findAllByExerciseIdWithEagerStudents(sourceExercise, null)).isEmpty();
+        assertThat(teamRepository.findAllByExerciseId(sourceExercise.getId())).isEmpty();
     }
 
     @Test
@@ -2026,12 +2027,12 @@ class TextExerciseIntegrationTest extends AbstractSpringIntegrationIndependentTe
         assertThat(importedExercise.getMode()).isEqualTo(ExerciseMode.INDIVIDUAL);
         assertThat(importedDto.teamAssignmentConfig()).isNull();
         assertThat(exerciseUtilService.teamAssignmentConfigOf(importedDto.id()).getMaxTeamSize()).as("an individual exercise does not take over the team sizes").isEqualTo(1);
-        assertThat(teamRepository.findAllByExerciseIdWithEagerStudents(importedExercise, null)).isEmpty();
+        assertThat(teamRepository.findAllByExerciseId(importedExercise.getId())).isEmpty();
 
         sourceExercise = textExerciseRepository.findById(sourceExercise.getId()).orElseThrow();
         assertThat(sourceExercise.getCourseViaExerciseGroupOrCourseMember().getId()).isEqualTo(course1.getId());
         assertThat(sourceExercise.getMode()).isEqualTo(ExerciseMode.TEAM);
-        assertThat(teamRepository.findAllByExerciseIdWithEagerStudents(sourceExercise, null)).hasSize(1);
+        assertThat(teamRepository.findAllByExerciseId(sourceExercise.getId())).hasSize(1);
     }
 
     @Test

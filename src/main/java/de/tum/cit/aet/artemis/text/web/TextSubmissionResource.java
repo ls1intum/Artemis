@@ -3,6 +3,7 @@ package de.tum.cit.aet.artemis.text.web;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.BooleanSupplier;
 
 import jakarta.validation.Valid;
 
@@ -26,10 +27,10 @@ import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
 import de.tum.cit.aet.artemis.assessment.domain.GradingCriterion;
 import de.tum.cit.aet.artemis.assessment.repository.GradingCriterionRepository;
+import de.tum.cit.aet.artemis.core.dto.UserNameDTO;
 import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
-import de.tum.cit.aet.artemis.core.security.Role;
 import de.tum.cit.aet.artemis.core.security.annotations.EnforceAtLeastStudent;
 import de.tum.cit.aet.artemis.core.security.annotations.ManualConfig;
 import de.tum.cit.aet.artemis.core.security.annotations.enforceRoleInExercise.EnforceAtLeastInstructorInExercise;
@@ -42,13 +43,18 @@ import de.tum.cit.aet.artemis.course.repository.CourseAthenaConfigRepository;
 import de.tum.cit.aet.artemis.exam.api.ExamSubmissionApi;
 import de.tum.cit.aet.artemis.exam.config.ExamApiNotPresentException;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
-import de.tum.cit.aet.artemis.exercise.domain.Submission;
-import de.tum.cit.aet.artemis.exercise.domain.participation.Participation;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
+import de.tum.cit.aet.artemis.exercise.dto.ExerciseDataDTO;
+import de.tum.cit.aet.artemis.exercise.dto.ExerciseParticipationRowDTO;
+import de.tum.cit.aet.artemis.exercise.dto.ParticipationRowDTO;
+import de.tum.cit.aet.artemis.exercise.dto.StudentParticipationDTO;
 import de.tum.cit.aet.artemis.exercise.dto.StudentParticipationSubmitTargetDTO;
+import de.tum.cit.aet.artemis.exercise.dto.TeamDTO;
+import de.tum.cit.aet.artemis.exercise.repository.ExerciseDataRepository;
 import de.tum.cit.aet.artemis.exercise.repository.ExerciseRepository;
 import de.tum.cit.aet.artemis.exercise.repository.StudentParticipationRepository;
 import de.tum.cit.aet.artemis.exercise.repository.SubmissionRepository;
+import de.tum.cit.aet.artemis.exercise.repository.TeamRepository;
 import de.tum.cit.aet.artemis.exercise.service.ExerciseDateService;
 import de.tum.cit.aet.artemis.exercise.web.AbstractSubmissionResource;
 import de.tum.cit.aet.artemis.plagiarism.api.PlagiarismAccessApi;
@@ -108,11 +114,15 @@ public class TextSubmissionResource extends AbstractSubmissionResource {
 
     private final CourseAthenaConfigRepository courseAthenaConfigRepository;
 
+    private final ExerciseDataRepository exerciseDataRepository;
+
+    private final TeamRepository teamRepository;
+
     public TextSubmissionResource(SubmissionRepository submissionRepository, TextSubmissionRepository textSubmissionRepository, ExerciseRepository exerciseRepository,
             TextExerciseRepository textExerciseRepository, AuthorizationCheckService authCheckService, TextSubmissionService textSubmissionService, UserRepository userRepository,
             StudentParticipationRepository studentParticipationRepository, GradingCriterionRepository gradingCriterionRepository, TextAssessmentService textAssessmentService,
             Optional<ExamSubmissionApi> examSubmissionApi, Optional<PlagiarismAccessApi> plagiarismAccessApi, ExerciseDateService exerciseDateService,
-            CourseAthenaConfigRepository courseAthenaConfigRepository) {
+            CourseAthenaConfigRepository courseAthenaConfigRepository, ExerciseDataRepository exerciseDataRepository, TeamRepository teamRepository) {
         super(submissionRepository, authCheckService, userRepository, exerciseRepository, textSubmissionService, studentParticipationRepository);
         this.textSubmissionRepository = textSubmissionRepository;
         this.exerciseRepository = exerciseRepository;
@@ -126,6 +136,8 @@ public class TextSubmissionResource extends AbstractSubmissionResource {
         this.plagiarismAccessApi = plagiarismAccessApi;
         this.exerciseDateService = exerciseDateService;
         this.courseAthenaConfigRepository = courseAthenaConfigRepository;
+        this.exerciseDataRepository = exerciseDataRepository;
+        this.teamRepository = teamRepository;
     }
 
     /**
@@ -243,13 +255,13 @@ public class TextSubmissionResource extends AbstractSubmissionResource {
     @EnforceAtLeastStudent
     public ResponseEntity<TextSubmissionResponseDTO> getTextSubmissionWithResults(@PathVariable long submissionId) {
         log.debug("REST request to get text submission: {}", submissionId);
-        var textSubmission = textSubmissionRepository.findWithEagerResultsAssessorByIdElseThrow(submissionId);
-        var participation = textSubmission.getParticipation();
+        var textSubmission = textSubmissionRepository.findRowByIdElseThrow(submissionId);
+        var participation = studentParticipationRepository.findRowBySubmissionId(submissionId)
+                .orElseThrow(() -> new AccessForbiddenException("The user is not the owner of the submission."));
 
-        checkSubmissionAccessForStudent(textSubmission, participation);
-        checkPotentialPlagiarismCaseForStudent(textSubmission);
-        anonymizeSubmissionForStudent(textSubmission);
-        return ResponseEntity.ok(TextSubmissionResponseDTO.of(textSubmission));
+        checkSubmissionAccessForStudent(submissionId, participation);
+        checkPotentialPlagiarismCaseForStudent(submissionId, participation.exerciseId());
+        return ResponseEntity.ok(TextSubmissionResponseDTO.ofAnonymous(textSubmission));
     }
 
     /**
@@ -262,15 +274,26 @@ public class TextSubmissionResource extends AbstractSubmissionResource {
     @EnforceAtLeastStudent
     @ManualConfig
     public ResponseEntity<TextSubmissionResponseDTO> getTextSubmissionForStaff(@PathVariable long submissionId) {
-        var submission = textSubmissionRepository.findWithEagerResultsAssessorByIdElseThrow(submissionId);
-        if (!(submission.getParticipation() instanceof StudentParticipation participation)) {
-            throw new EntityNotFoundException("Student participation", "of text submission " + submissionId);
+        var submission = textSubmissionRepository.findRowByIdElseThrow(submissionId);
+        var exerciseParticipation = studentParticipationRepository.findRowBySubmissionId(submissionId)
+                .orElseThrow(() -> new EntityNotFoundException("Student participation", "of text submission " + submissionId));
+        ParticipationRowDTO participation = exerciseParticipation.participation();
+        var exercise = exerciseDataRepository.findByIdElseThrow(exerciseParticipation.exerciseId());
+        long courseId = exercise.courseOrExamCourse().id();
+        if (!authCheckService.isAtLeastTeachingAssistantInExercise(exercise.fields().id())) {
+            throw new AccessForbiddenException("Course", courseId);
         }
-        authCheckService.checkHasAtLeastRoleForExerciseElseThrow(Role.TEACHING_ASSISTANT, participation.getExercise(), null);
+
         // Tutors must not see the student behind a submission (double-blind); instructors and the owner may.
-        User user = userRepository.getUser();
-        boolean includeStudent = authCheckService.isAtLeastInstructorForExercise(participation.getExercise(), user) || authCheckService.isOwnerOfParticipation(participation, user);
-        return ResponseEntity.ok(TextSubmissionResponseDTO.of(submission, includeStudent));
+        boolean includeStudent = true;
+        TeamDTO team = participation.team();
+        if (!authCheckService.isAtLeastInstructorInExercise(exercise.fields().id())) {
+            List<UserNameDTO> teamMembers = findTeamMembers(participation);
+            includeStudent = isOwnedBy(participation, teamMembers, userRepository.getUser().getLogin());
+            team = team == null || !includeStudent ? null : new TeamDTO(team.id(), team.name(), team.shortName(), teamMembers);
+        }
+        var participationDTO = StudentParticipationDTO.of(participation, includeStudent).withExerciseAndTeam(exercise.toParticipationExerciseDTO(), team);
+        return ResponseEntity.ok(TextSubmissionResponseDTO.of(submission, participationDTO, submissionRepository.findResultRowsBySubmissionIds(List.of(submissionId))));
     }
 
     /**
@@ -382,28 +405,39 @@ public class TextSubmissionResource extends AbstractSubmissionResource {
      * submission was compared with it in a plagiarism case they were notified about, like for programming exercises.
      * Throws an AccessForbiddenException otherwise.
      *
-     * @param textSubmission the submission to check
-     * @param participation  the participation of the submission
+     * @param submissionId          the id of the submission to check
+     * @param exerciseParticipation the participation of the submission
      */
-    private void checkSubmissionAccessForStudent(TextSubmission textSubmission, Participation participation) {
-        if (!(participation instanceof StudentParticipation studentParticipation)) {
-            throw new AccessForbiddenException("The user is not the owner of the submission.");
-        }
+    private void checkSubmissionAccessForStudent(long submissionId, ExerciseParticipationRowDTO exerciseParticipation) {
+        ParticipationRowDTO participation = exerciseParticipation.participation();
+        var exercise = exerciseDataRepository.findByIdElseThrow(exerciseParticipation.exerciseId());
+        long participantId = participation.studentId() != null ? participation.studentId() : participation.teamId();
+        BooleanSupplier afterDueDate = () -> exerciseDateService.isAfterDueDate(exercise, participation.id(), participation.testRun(), participation.individualDueDate(),
+                participantId);
         User student = userRepository.getUser();
-        if (!studentParticipation.isOwnedBy(student) && !hasAccessToComparedSubmission(textSubmission, participation, student)) {
+        if (!isOwnedBy(participation, findTeamMembers(participation), student.getLogin()) && !hasAccessToComparedSubmission(submissionId, exercise, student, afterDueDate)) {
             throw new AccessForbiddenException("The user is not the owner of the submission.");
         }
 
-        var afterDueDate = exerciseDateService.isAfterDueDate(participation);
-        if (!afterDueDate) {
+        if (!afterDueDate.getAsBoolean()) {
             throw new AccessForbiddenException("The submission period for this exercise is not over yet.");
         }
     }
 
-    private boolean hasAccessToComparedSubmission(TextSubmission textSubmission, Participation participation, User student) {
-        var exercise = participation.getExercise();
-        return authCheckService.isAtLeastStudentInCourse(exercise.getCourseViaExerciseGroupOrCourseMemberElseThrow(), student)
-                && plagiarismAccessApi.map(api -> api.hasAccessToComparedSubmission(exercise.getId(), textSubmission.getId(), student.getLogin(), participation)).orElse(false)
+    private List<UserNameDTO> findTeamMembers(ParticipationRowDTO participation) {
+        return participation.teamId() == null ? List.of()
+                : teamRepository.findMembersByTeamIds(List.of(participation.teamId())).stream()
+                        .map(member -> UserNameDTO.of(member.userId(), member.login(), member.firstName(), member.lastName())).toList();
+    }
+
+    private static boolean isOwnedBy(ParticipationRowDTO participation, List<UserNameDTO> teamMembers, String login) {
+        return participation.studentId() != null ? participation.studentLogin().equals(login) : teamMembers.stream().anyMatch(member -> member.login().equals(login));
+    }
+
+    private boolean hasAccessToComparedSubmission(long submissionId, ExerciseDataDTO exercise, User student, BooleanSupplier afterDueDate) {
+        long exerciseId = exercise.fields().id();
+        return authCheckService.isAtLeastStudentInCourse(exercise.courseOrExamCourse().id(), student)
+                && plagiarismAccessApi.map(api -> api.hasAccessToComparedSubmission(exerciseId, submissionId, student.getLogin(), afterDueDate)).orElse(false)
                 && isOwnSubmissionPeriodOver(exercise, student);
     }
 
@@ -415,35 +449,25 @@ public class TextSubmissionResource extends AbstractSubmissionResource {
      * @param student  the student who requests the compared submission
      * @return true if the student has a graded participation in the exercise and its due date has passed
      */
-    private boolean isOwnSubmissionPeriodOver(Exercise exercise, User student) {
-        var ownParticipations = studentParticipationRepository.findLatestSubmitTargetsByExerciseIdAndStudentId(exercise.getId(), student.getId(), Pageable.unpaged()).stream()
+    private boolean isOwnSubmissionPeriodOver(ExerciseDataDTO exercise, User student) {
+        var ownParticipations = studentParticipationRepository.findLatestSubmitTargetsByExerciseIdAndStudentId(exercise.fields().id(), student.getId(), Pageable.unpaged()).stream()
                 .filter(ownParticipation -> !ownParticipation.testRun()).toList();
-        return !ownParticipations.isEmpty() && ownParticipations.stream().allMatch(ownParticipation -> exerciseDateService.isAfterDueDate(exercise, ownParticipation, student));
+        return !ownParticipations.isEmpty() && ownParticipations.stream().allMatch(ownParticipation -> exerciseDateService.isAfterDueDate(exercise, ownParticipation.id(),
+                ownParticipation.testRun(), ownParticipation.individualDueDate(), student.getId()));
     }
 
     /**
      * Checks if the student has been notified about a plagiarism case.
      * Throws an AccessForbiddenException if the student has not been notified.
      *
-     * @param textSubmission the text submission to check
+     * @param submissionId the id of the text submission to check
+     * @param exerciseId   the id of the exercise of the submission
      */
-    private void checkPotentialPlagiarismCaseForStudent(TextSubmission textSubmission) {
+    private void checkPotentialPlagiarismCaseForStudent(long submissionId, long exerciseId) {
         plagiarismAccessApi.ifPresent(api -> {
-            boolean wasNotified = api.wasUserNotifiedByInstructor(textSubmission.getParticipation().getExercise().getId(), textSubmission, userRepository.getUser().getLogin());
-            if (!wasNotified) {
+            if (!api.wasUserNotifiedByInstructor(exerciseId, submissionId, userRepository.getUser().getLogin())) {
                 throw new AccessForbiddenException("The user has not yet been notified about a plagiarism case.");
             }
         });
-    }
-
-    /**
-     * Anonymizes the submission for the student by removing sensitive-considered information.
-     *
-     * @param submission the submission to anonymize
-     */
-    private void anonymizeSubmissionForStudent(Submission submission) {
-        submission.setParticipation(null);
-        submission.setResults(null);
-        submission.setSubmissionDate(null);
     }
 }

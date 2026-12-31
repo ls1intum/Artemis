@@ -9,6 +9,7 @@ import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Function;
 
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
@@ -23,6 +24,8 @@ import de.tum.cit.aet.artemis.core.service.ZipFileService;
 import de.tum.cit.aet.artemis.core.util.FilePathConverter;
 import de.tum.cit.aet.artemis.core.util.FileUtil;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
+import de.tum.cit.aet.artemis.exercise.dto.ExerciseDataDTO;
+import de.tum.cit.aet.artemis.exercise.dto.ExerciseFieldsDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ExerciseSettingsDTO;
 import de.tum.cit.aet.artemis.exercise.dto.SubmissionExportOptionsDTO;
 import de.tum.cit.aet.artemis.exercise.repository.PlagiarismDetectionConfigRepository;
@@ -50,23 +53,25 @@ public abstract class ExerciseWithSubmissionsExportService extends ExerciseMater
      * Exports the exercise definition for download by an instructor: the problem statement with its embedded files and
      * the exercise details, in the same layout as in a course archive, but without any submissions.
      *
-     * @param exercise the exercise to export, with the associations its details should contain already loaded
+     * @param exercise the exercise to export
+     * @param details  the content of the exercise details file, which also reports the given settings that are stored outside the exercise
      * @return the path to the zip file, which is deleted again after a few minutes
      * @throws IOException if the export is incomplete, for example because an embedded file is missing, or the zip file could not be created
      */
-    public Path exportExerciseForDownload(Exercise exercise) throws IOException {
+    public Path exportExerciseForDownload(ExerciseDataDTO exercise, Function<ExerciseSettingsDTO, Record> details) throws IOException {
+        ExerciseFieldsDTO fields = exercise.fields();
         Path exportDir = fileService.createTemporaryDirectory(FilePathConverter.getTempFilePath(), "exercise-export-", 5);
         List<Path> pathsToBeZipped = new ArrayList<>();
         List<String> exportErrors = new ArrayList<>();
-        exportProblemStatementAndEmbeddedFilesAndExerciseDetails(exercise, exportErrors, exportDir, pathsToBeZipped);
+        exportProblemStatementAndEmbeddedFilesAndExerciseDetails(fields.id(), fields.title(), fields.mode(), fields.problemStatement(), details, exportErrors, exportDir,
+                pathsToBeZipped);
         // An exercise without a problem statement has nothing to export there, which the archive reports but is complete for a download.
         // Any other error leaves out a part the import needs, so the instructor gets an error instead of a file that does not work.
-        if (exercise.getProblemStatement() != null && !exportErrors.isEmpty()) {
+        if (fields.problemStatement() != null && !exportErrors.isEmpty()) {
             throw new IOException(String.join(" ", exportErrors));
         }
         var timestamp = ZonedDateTime.now(ZoneOffset.UTC).format(DateTimeFormatter.ofPattern("yyyyMMdd-Hmss"));
-        String zipFileName = exercise.getCourseViaExerciseGroupOrCourseMemberElseThrow().getShortName() + "-" + exercise.getTitle() + "-" + exercise.getId() + "-" + timestamp
-                + ".zip";
+        String zipFileName = exercise.courseOrExamCourse().shortName() + "-" + fields.title() + "-" + fields.id() + "-" + timestamp + ".zip";
         Path zipFilePath = exportDir.resolve(FileUtil.sanitizeFilename(zipFileName));
         zipFileService.createTemporaryZipFile(zipFilePath, pathsToBeZipped, 5);
         return zipFilePath;

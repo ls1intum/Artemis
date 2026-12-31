@@ -78,6 +78,18 @@ public interface SubmissionRepository extends ArtemisJpaRepository<Submission, L
             """;
 
     /**
+     * Selects all results of the given submissions.
+     *
+     * @param submissionIds the submission ids
+     * @return the results, ordered by id
+     */
+    @Query(SELECT_RESULT_ROW + """
+            WHERE r.submission.id IN :submissionIds
+            ORDER BY r.id
+            """)
+    List<SubmissionResultRowDTO> findResultRowsBySubmissionIds(@Param("submissionIds") Collection<Long> submissionIds);
+
+    /**
      * Reads who a submission belongs to, without loading the submission entity.
      * <p>
      * Returns a row whenever the submission exists, so an empty result means "no such submission". Both fields are null
@@ -501,18 +513,6 @@ public interface SubmissionRepository extends ArtemisJpaRepository<Submission, L
             WHERE s.id = :submissionId
             """)
     Optional<SubmissionRowDTO> findRowById(@Param("submissionId") long submissionId);
-
-    /**
-     * Selects all results of the given submissions.
-     *
-     * @param submissionIds the submission ids
-     * @return the results, ordered by id
-     */
-    @Query(SELECT_RESULT_ROW + """
-            WHERE r.submission.id IN :submissionIds
-            ORDER BY r.id
-            """)
-    List<SubmissionResultRowDTO> findResultRowsBySubmissionIds(@Param("submissionIds") Collection<Long> submissionIds);
 
     /**
      * Selects all results of the given submissions with everything the submission details report about the assessors.

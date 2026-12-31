@@ -227,6 +227,16 @@ public record StudentParticipationDTO(Long id, @Nullable InitializationState ini
     }
 
     /**
+     * @param newExercise the exercise to report
+     * @param newTeam     the team to report
+     * @return the same participation with the given exercise and team
+     */
+    public StudentParticipationDTO withExerciseAndTeam(@Nullable ParticipationExerciseDTO newExercise, @Nullable TeamDTO newTeam) {
+        return new StudentParticipationDTO(id, initializationState, initializationDate, individualDueDate, presentationScore, testRun, type, participantName, participantIdentifier,
+                student, newTeam, newExercise, submissions, repositoryUri, buildPlanId, branch);
+    }
+
+    /**
      * Removes participant information, including repository identifiers that contain the student login or team name.
      *
      * @return an anonymous participation response

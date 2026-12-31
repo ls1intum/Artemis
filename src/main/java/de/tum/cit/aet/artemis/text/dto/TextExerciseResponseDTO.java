@@ -14,7 +14,6 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
 import de.tum.cit.aet.artemis.assessment.domain.GradingCriterion;
 import de.tum.cit.aet.artemis.assessment.dto.GradingCriterionDTO;
-import de.tum.cit.aet.artemis.atlas.domain.competency.CompetencyExerciseLink;
 import de.tum.cit.aet.artemis.course.dto.CourseAthenaConfigDTO;
 import de.tum.cit.aet.artemis.course.dto.CourseForQuizExerciseDTO;
 import de.tum.cit.aet.artemis.course.dto.CourseManagementExerciseDTO;
@@ -23,6 +22,8 @@ import de.tum.cit.aet.artemis.exercise.domain.ExerciseMode;
 import de.tum.cit.aet.artemis.exercise.domain.ExerciseType;
 import de.tum.cit.aet.artemis.exercise.domain.IncludedInOverallScore;
 import de.tum.cit.aet.artemis.exercise.dto.ExerciseContextDTO;
+import de.tum.cit.aet.artemis.exercise.dto.ExerciseDataDTO;
+import de.tum.cit.aet.artemis.exercise.dto.ExerciseFieldsDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ExerciseResponseContextDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ExerciseRowDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ExerciseSettingsDTO;
@@ -69,7 +70,7 @@ public record TextExerciseResponseDTO(@Schema(requiredMode = Schema.RequiredMode
      * @return the corresponding DTO, or {@code null} if the input was {@code null}
      */
     public static TextExerciseResponseDTO of(TextExercise exercise, ExerciseSettingsDTO settings) {
-        return of(exercise, settings, null, false, false);
+        return of(exercise, settings, null, false);
     }
 
     /**
@@ -80,7 +81,7 @@ public record TextExerciseResponseDTO(@Schema(requiredMode = Schema.RequiredMode
      * @return the corresponding DTO
      */
     public static TextExerciseResponseDTO ofForAssessment(TextExercise exercise, @Nullable CourseAthenaConfigDTO athenaConfig) {
-        return of(exercise, ExerciseSettingsDTO.NONE, athenaConfig, false, false);
+        return of(exercise, ExerciseSettingsDTO.NONE, athenaConfig, false);
     }
 
     /**
@@ -88,11 +89,15 @@ public record TextExerciseResponseDTO(@Schema(requiredMode = Schema.RequiredMode
      *
      * @param exercise                       the text exercise to convert
      * @param settings                       its settings that are stored outside the exercise
+     * @param gradingCriteria                its grading criteria
+     * @param competencyLinks                its links to competencies
+     * @param exampleSubmissions             its example submissions
      * @param gradingInstructionFeedbackUsed whether feedback already refers to one of its grading instructions
      * @return the corresponding DTO
      */
-    public static TextExerciseResponseDTO ofForManagement(TextExercise exercise, ExerciseSettingsDTO settings, boolean gradingInstructionFeedbackUsed) {
-        return of(exercise, settings, null, gradingInstructionFeedbackUsed, false);
+    public static TextExerciseResponseDTO ofForManagement(ExerciseDataDTO exercise, ExerciseSettingsDTO settings, List<GradingCriterionDTO> gradingCriteria,
+            Set<CompetencyLinkDTO> competencyLinks, Set<ExampleSubmissionDTO> exampleSubmissions, boolean gradingInstructionFeedbackUsed) {
+        return of(exercise, settings, null, gradingCriteria, competencyLinks, exampleSubmissions, gradingInstructionFeedbackUsed);
     }
 
     /**
@@ -105,62 +110,47 @@ public record TextExerciseResponseDTO(@Schema(requiredMode = Schema.RequiredMode
      * @return the corresponding DTO, or {@code null} if the input was {@code null}
      */
     public static TextExerciseResponseDTO forExport(TextExercise exercise, ExerciseSettingsDTO settings) {
-        return of(exercise, settings.withoutIds(), null, false, true);
+        return of(exercise, settings.withoutIds(), null, true);
     }
 
-    private static TextExerciseResponseDTO of(TextExercise exercise, ExerciseSettingsDTO settings, @Nullable CourseAthenaConfigDTO athenaConfig,
-            boolean gradingInstructionFeedbackUsed, boolean forExport) {
+    private static TextExerciseResponseDTO of(TextExercise exercise, ExerciseSettingsDTO settings, @Nullable CourseAthenaConfigDTO athenaConfig, boolean forExport) {
         if (exercise == null) {
             return null;
         }
 
-        var context = ExerciseResponseContextDTO.of(exercise, athenaConfig, TextExerciseExamGroupDTO::of);
-
-        List<GradingCriterionDTO> gradingCriterionDTOs;
+        List<GradingCriterionDTO> gradingCriterionDTOs = null;
         Set<GradingCriterion> criteria = exercise.getGradingCriteria();
         if (criteria != null && Hibernate.isInitialized(criteria)) {
             gradingCriterionDTOs = GradingCriterionDTO.ofAll(criteria);
-        }
-        else {
-            gradingCriterionDTOs = null;
-        }
-
-        Set<CompetencyLinkDTO> competencyLinkDTOs;
-        Set<CompetencyExerciseLink> competencyLinks = exercise.getCompetencyLinks();
-        if (competencyLinks != null && Hibernate.isInitialized(competencyLinks)) {
-            competencyLinkDTOs = competencyLinks.isEmpty() ? Set.of() : competencyLinks.stream().map(CompetencyLinkDTO::of).collect(Collectors.toSet());
-        }
-        else {
-            competencyLinkDTOs = null;
+            if (forExport) {
+                gradingCriterionDTOs = gradingCriterionDTOs.stream().map(GradingCriterionDTO::withoutIds).toList();
+            }
         }
 
-        if (forExport) {
-            gradingCriterionDTOs = gradingCriterionDTOs == null ? null : gradingCriterionDTOs.stream().map(GradingCriterionDTO::withoutIds).toList();
-        }
-
-        // Only populated on the single-exercise detail endpoint, which explicitly loads example submissions; null/omitted elsewhere.
+        // Only populated where the example submissions were loaded; null/omitted elsewhere.
         Set<ExampleSubmissionDTO> exampleSubmissionDTOs = Hibernate.isInitialized(exercise.getExampleParticipations())
                 ? exercise.getExampleParticipations().stream().map(ExampleSubmissionDTO::of).collect(Collectors.toSet())
                 : null;
 
+        return of(ExerciseDataDTO.of(exercise, athenaConfig), settings, athenaConfig, gradingCriterionDTOs, CompetencyLinkDTO.ofAllIfInitialized(exercise.getCompetencyLinks()),
+                exampleSubmissionDTOs, false);
+    }
+
+    private static TextExerciseResponseDTO of(ExerciseDataDTO exercise, ExerciseSettingsDTO settings, @Nullable CourseAthenaConfigDTO athenaConfig,
+            @Nullable List<GradingCriterionDTO> gradingCriteria, @Nullable Set<CompetencyLinkDTO> competencyLinks, @Nullable Set<ExampleSubmissionDTO> exampleSubmissions,
+            boolean gradingInstructionFeedbackUsed) {
+        ExerciseFieldsDTO fields = exercise.fields();
+        var context = ExerciseResponseContextDTO.of(exercise, TextExerciseExamGroupDTO::of);
         // The exercise edit form renders its timeline as read-only "locked to group" pickers when the exercise belongs to a
         // variant group, so the group reference has to travel with the exercise.
-        ExerciseVariantGroupReferenceDTO exerciseVariantGroupDTO = ExerciseVariantGroupReferenceDTO.ofNullable(exercise.getExerciseVariantGroup());
-
-        // categories is a LAZY @ElementCollection: never store the live Hibernate collection in the record. The
-        // dev-profile LoggingAspect calls toString() on the DTO after the loading session closed, which throws
-        // LazyInitializationException (500) for load paths that do not fetch categories, e.g. the text editor endpoint.
-        Set<String> categories = exercise.getCategories() != null && Hibernate.isInitialized(exercise.getCategories()) ? Set.copyOf(exercise.getCategories()) : null;
-
-        return new TextExerciseResponseDTO(exercise.getId(), exercise.getTitle(), exercise.getShortName(), exercise.getType(), exercise.getExerciseType(), exercise.getDifficulty(),
-                exercise.getMode(), exercise.getMaxPoints(), exercise.getBonusPoints(), exercise.getIncludedInOverallScore(), exercise.getReleaseDate(), exercise.getStartDate(),
-                exercise.getDueDate(), exercise.getAssessmentDueDate(), exercise.getExampleSolutionPublicationDate(), exercise.getAssessmentType(),
-                exercise.getSecondCorrectionEnabled(), exercise.getPresentationScoreEnabled(), exercise.getProblemStatement(), exercise.getExampleSolution(),
-                exercise.getGradingInstructions(), categories, settings.channelName(), exercise.getAllowComplaintsForAutomaticAssessments(),
+        return new TextExerciseResponseDTO(fields.id(), fields.title(), fields.shortName(), fields.type().getValue(), fields.type(), fields.difficulty(), fields.mode(),
+                fields.maxPoints(), fields.bonusPoints(), fields.includedInOverallScore(), fields.releaseDate(), fields.startDate(), fields.dueDate(), fields.assessmentDueDate(),
+                fields.exampleSolutionPublicationDate(), fields.assessmentType(), fields.secondCorrectionEnabled(), fields.presentationScoreEnabled(), fields.problemStatement(),
+                fields.exampleSolution(), fields.gradingInstructions(), exercise.categories(), settings.channelName(), fields.allowComplaintsForAutomaticAssessments(),
                 athenaConfig == null ? null : athenaConfig.formativeFeedbackEnabled(), context.courseId(), context.courseAccuracyOfScores(), context.course(),
-                context.exerciseGroupId(), context.examId(), context.examPublishResultsDate(), settings.teamAssignmentConfig(), gradingCriterionDTOs, competencyLinkDTOs,
-                settings.plagiarismDetectionConfig(), gradingInstructionFeedbackUsed, exampleSubmissionDTOs, exercise.getMode() == ExerciseMode.TEAM, context.exerciseGroup(),
-                exerciseVariantGroupDTO);
+                context.exerciseGroupId(), context.examId(), context.examPublishResultsDate(), settings.teamAssignmentConfig(), gradingCriteria, competencyLinks,
+                settings.plagiarismDetectionConfig(), gradingInstructionFeedbackUsed, exampleSubmissions, fields.isTeamMode(), context.exerciseGroup(),
+                exercise.exerciseVariantGroup());
     }
 
     /**

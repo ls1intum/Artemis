@@ -7,13 +7,11 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
-import org.hibernate.Hibernate;
 import org.jspecify.annotations.Nullable;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 
-import de.tum.cit.aet.artemis.course.domain.Course;
-import de.tum.cit.aet.artemis.exercise.domain.Exercise;
+import de.tum.cit.aet.artemis.exercise.domain.Team;
 
 /**
  * The exercises of a course a given team takes part in, together with that team's participation per exercise.
@@ -30,14 +28,15 @@ public record CourseWithTeamExercisesDTO(Long id, Set<TeamExerciseDTO> exercises
     /**
      * Projects a course with the exercises a team takes part in.
      *
-     * @param course         the course
-     * @param exercises      the already filtered exercises, each carrying the team
+     * @param courseId       the id of the course
+     * @param exercises      the already filtered exercises
+     * @param teams          the team by exercise
      * @param participations the team's participation by exercise
      * @return the projected course
      */
-    public static CourseWithTeamExercisesDTO of(Course course, Set<Exercise> exercises, Map<Long, TeamParticipationDTO> participations) {
-        return new CourseWithTeamExercisesDTO(course.getId(),
-                exercises.stream().map(exercise -> TeamExerciseDTO.of(exercise, participations.get(exercise.getId()))).collect(Collectors.toSet()));
+    public static CourseWithTeamExercisesDTO of(long courseId, List<TeamExerciseRowDTO> exercises, Map<Long, Team> teams, Map<Long, TeamParticipationDTO> participations) {
+        return new CourseWithTeamExercisesDTO(courseId,
+                exercises.stream().map(exercise -> TeamExerciseDTO.of(exercise, teams.get(exercise.id()), participations.get(exercise.id()))).collect(Collectors.toSet()));
     }
 
     /**
@@ -55,17 +54,9 @@ public record CourseWithTeamExercisesDTO(Long id, Set<TeamExerciseDTO> exercises
     public record TeamExerciseDTO(Long id, String title, String type, ZonedDateTime releaseDate, ZonedDateTime dueDate, List<TeamDTO> teams,
             List<TeamParticipationDTO> studentParticipations) implements Serializable {
 
-        /**
-         * Projects an exercise with the team the resource set on it.
-         *
-         * @param exercise      the exercise to project
-         * @param participation the team's participation in the exercise, or null if there is none
-         * @return the projected exercise
-         */
-        public static TeamExerciseDTO of(Exercise exercise, @Nullable TeamParticipationDTO participation) {
-            List<TeamDTO> teams = Hibernate.isInitialized(exercise.getTeams()) ? exercise.getTeams().stream().map(TeamDTO::of).toList() : List.of();
-            List<TeamParticipationDTO> participations = participation == null ? List.of() : List.of(participation);
-            return new TeamExerciseDTO(exercise.getId(), exercise.getTitle(), exercise.getType(), exercise.getReleaseDate(), exercise.getDueDate(), teams, participations);
+        private static TeamExerciseDTO of(TeamExerciseRowDTO exercise, Team team, @Nullable TeamParticipationDTO participation) {
+            return new TeamExerciseDTO(exercise.id(), exercise.title(), exercise.type().getValue(), exercise.releaseDate(), exercise.dueDate(), List.of(TeamDTO.of(team)),
+                    participation == null ? List.of() : List.of(participation));
         }
     }
 }

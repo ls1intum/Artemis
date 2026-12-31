@@ -89,10 +89,7 @@ public class ExerciseReviewResource {
     @EnforceAtLeastEditorInExercise
     public ResponseEntity<List<CommentThreadDTO>> getThreads(@PathVariable long exerciseId) {
         log.debug("REST request to get exercise review threads for exercise {}", exerciseId);
-        List<CommentThreadDTO> threads = exerciseReviewService.findThreadsWithCommentsByExerciseId(exerciseId).stream()
-                .sorted(Comparator.comparing(CommentThread::getId, Comparator.nullsLast(Comparator.naturalOrder())))
-                .map(thread -> new CommentThreadDTO(thread, CommentDTO.fromThread(thread))).toList();
-        return ResponseEntity.ok(threads);
+        return ResponseEntity.ok(exerciseReviewService.findThreadsWithCommentsByExerciseId(exerciseId));
     }
 
     /**

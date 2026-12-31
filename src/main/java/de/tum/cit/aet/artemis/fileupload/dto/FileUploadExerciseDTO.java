@@ -3,7 +3,6 @@ package de.tum.cit.aet.artemis.fileupload.dto;
 import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.Set;
-import java.util.stream.Collectors;
 
 import org.hibernate.Hibernate;
 import org.jspecify.annotations.Nullable;
@@ -13,14 +12,15 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
 import de.tum.cit.aet.artemis.assessment.domain.GradingCriterion;
 import de.tum.cit.aet.artemis.assessment.dto.GradingCriterionDTO;
-import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.course.domain.CourseInformationSharingConfiguration;
 import de.tum.cit.aet.artemis.course.dto.CourseManagementExerciseDTO;
-import de.tum.cit.aet.artemis.exam.domain.Exam;
-import de.tum.cit.aet.artemis.exam.domain.ExerciseGroup;
 import de.tum.cit.aet.artemis.exercise.domain.DifficultyLevel;
 import de.tum.cit.aet.artemis.exercise.domain.ExerciseMode;
 import de.tum.cit.aet.artemis.exercise.domain.IncludedInOverallScore;
+import de.tum.cit.aet.artemis.exercise.dto.ExerciseCourseDTO;
+import de.tum.cit.aet.artemis.exercise.dto.ExerciseDataDTO;
+import de.tum.cit.aet.artemis.exercise.dto.ExerciseFieldsDTO;
+import de.tum.cit.aet.artemis.exercise.dto.ExerciseGroupContextDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ExerciseSettingsDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ExerciseVariantGroupReferenceDTO;
 import de.tum.cit.aet.artemis.fileupload.domain.FileUploadExercise;
@@ -96,7 +96,7 @@ public record FileUploadExerciseDTO(@Schema(requiredMode = Schema.RequiredMode.R
      * @return the full response DTO
      */
     public static FileUploadExerciseDTO of(FileUploadExercise exercise, ExerciseSettingsDTO settings) {
-        return map(exercise, settings, false, true, true, false);
+        return map(exercise, settings, false, false);
     }
 
     /**
@@ -108,7 +108,7 @@ public record FileUploadExerciseDTO(@Schema(requiredMode = Schema.RequiredMode.R
      * @return the full response DTO
      */
     public static FileUploadExerciseDTO ofForManagement(FileUploadExercise exercise, ExerciseSettingsDTO settings, boolean gradingInstructionFeedbackUsed) {
-        return map(exercise, settings, gradingInstructionFeedbackUsed, true, true, false);
+        return map(exercise, settings, gradingInstructionFeedbackUsed, false);
     }
 
     /**
@@ -122,7 +122,19 @@ public record FileUploadExerciseDTO(@Schema(requiredMode = Schema.RequiredMode.R
      * @return the export response DTO
      */
     public static FileUploadExerciseDTO forExport(FileUploadExercise exercise, ExerciseSettingsDTO settings) {
-        return map(exercise, settings.withoutIds(), false, true, true, true);
+        return map(exercise, settings.withoutIds(), false, true);
+    }
+
+    /**
+     * Maps the record written into the file of a single exported exercise, see {@link #forExport(FileUploadExercise, ExerciseSettingsDTO)}.
+     *
+     * @param exercise        the exercise to export
+     * @param settings        its settings that are stored outside the exercise
+     * @param gradingCriteria its grading criteria
+     * @return the export response DTO
+     */
+    public static FileUploadExerciseDTO forExport(ExerciseDataDTO exercise, ExerciseSettingsDTO settings, List<GradingCriterionDTO> gradingCriteria) {
+        return map(exercise.withoutExerciseVariantGroup(), settings.withoutIds(), false, true, gradingCriteria.stream().map(GradingCriterionDTO::withoutIds).toList(), null);
     }
 
     /**
@@ -131,8 +143,8 @@ public record FileUploadExerciseDTO(@Schema(requiredMode = Schema.RequiredMode.R
      * @param exercise the search result to map
      * @return the lean search response DTO
      */
-    public static FileUploadExerciseDTO forSearch(FileUploadExercise exercise) {
-        return map(exercise, ExerciseSettingsDTO.NONE, false, true, false, false);
+    public static FileUploadExerciseDTO forSearch(ExerciseDataDTO exercise) {
+        return map(exercise, ExerciseSettingsDTO.NONE, false, true, null, null);
     }
 
     /**
@@ -143,34 +155,34 @@ public record FileUploadExerciseDTO(@Schema(requiredMode = Schema.RequiredMode.R
      * @return the lean course-list response DTO
      */
     public static FileUploadExerciseDTO forCourseList(FileUploadExercise exercise) {
-        return map(exercise, ExerciseSettingsDTO.NONE, false, false, false, false);
+        return map(ExerciseDataDTO.of(exercise, null), ExerciseSettingsDTO.NONE, false, false, null, null);
     }
 
-    private static FileUploadExerciseDTO map(FileUploadExercise exercise, ExerciseSettingsDTO settings, boolean gradingInstructionFeedbackUsed, boolean includeContext,
-            boolean includeInitializedAssociations, boolean forExport) {
-        Set<String> categories = initialized(exercise.getCategories()) ? Set.copyOf(exercise.getCategories()) : null;
-        FileUploadTeamAssignmentConfigDTO teamAssignmentConfig = settings.teamAssignmentConfig() == null ? null
-                : FileUploadTeamAssignmentConfigDTO.of(settings.teamAssignmentConfig());
-        List<GradingCriterionDTO> gradingCriteria = includeInitializedAssociations ? mapGradingCriteria(exercise.getGradingCriteria()) : null;
+    private static FileUploadExerciseDTO map(FileUploadExercise exercise, ExerciseSettingsDTO settings, boolean gradingInstructionFeedbackUsed, boolean forExport) {
+        List<GradingCriterionDTO> gradingCriteria = mapGradingCriteria(exercise.getGradingCriteria());
         if (forExport && gradingCriteria != null) {
             gradingCriteria = gradingCriteria.stream().map(GradingCriterionDTO::withoutIds).toList();
         }
-        Set<CompetencyLinkDTO> competencyLinks = includeInitializedAssociations && initialized(exercise.getCompetencyLinks())
-                ? exercise.getCompetencyLinks().stream().map(CompetencyLinkDTO::of).collect(Collectors.toSet())
-                : null;
+        return map(ExerciseDataDTO.of(exercise, null), settings, gradingInstructionFeedbackUsed, true, gradingCriteria,
+                CompetencyLinkDTO.ofAllIfInitialized(exercise.getCompetencyLinks()));
+    }
+
+    private static FileUploadExerciseDTO map(ExerciseDataDTO exercise, ExerciseSettingsDTO settings, boolean gradingInstructionFeedbackUsed, boolean includeContext,
+            @Nullable List<GradingCriterionDTO> gradingCriteria, @Nullable Set<CompetencyLinkDTO> competencyLinks) {
+        ExerciseFieldsDTO fields = exercise.fields();
+        FileUploadTeamAssignmentConfigDTO teamAssignmentConfig = settings.teamAssignmentConfig() == null ? null
+                : FileUploadTeamAssignmentConfigDTO.of(settings.teamAssignmentConfig());
         FileUploadPlagiarismDetectionConfigDTO plagiarismDetectionConfig = settings.plagiarismDetectionConfig() == null ? null
                 : FileUploadPlagiarismDetectionConfigDTO.of(settings.plagiarismDetectionConfig());
-        FileUploadExerciseCourseDTO course = includeContext && exercise.isCourseExercise() ? FileUploadExerciseCourseDTO.of(exercise.getCourseViaExerciseGroupOrCourseMember())
-                : null;
-        FileUploadExerciseExamGroupDTO exerciseGroup = includeContext && exercise.isExamExercise() ? FileUploadExerciseExamGroupDTO.of(exercise.getExerciseGroup()) : null;
-        ExerciseVariantGroupReferenceDTO exerciseVariantGroup = ExerciseVariantGroupReferenceDTO.ofNullable(exercise.getExerciseVariantGroup());
+        FileUploadExerciseCourseDTO course = includeContext && exercise.isCourseExercise() ? FileUploadExerciseCourseDTO.of(exercise.course()) : null;
+        FileUploadExerciseExamGroupDTO exerciseGroup = includeContext && exercise.isExamExercise() ? FileUploadExerciseExamGroupDTO.of(exercise.exerciseGroup()) : null;
 
-        return new FileUploadExerciseDTO(exercise.getId(), "file-upload", exercise.getTitle(), settings.channelName(), exercise.getShortName(), exercise.getProblemStatement(),
-                categories, exercise.getDifficulty(), exercise.getMaxPoints(), exercise.getBonusPoints(), exercise.getIncludedInOverallScore(), exercise.getAssessmentType(),
-                exercise.getMode(), exercise.isTeamMode(), teamAssignmentConfig, exercise.getAllowComplaintsForAutomaticAssessments(), exercise.getPresentationScoreEnabled(),
-                exercise.getSecondCorrectionEnabled(), exercise.getGradingInstructions(), exercise.getReleaseDate(), exercise.getStartDate(), exercise.getDueDate(),
-                exercise.getAssessmentDueDate(), exercise.getExampleSolutionPublicationDate(), exercise.getExampleSolution(), exercise.getFilePattern(),
-                gradingInstructionFeedbackUsed, course, exerciseGroup, exerciseVariantGroup, gradingCriteria, competencyLinks, plagiarismDetectionConfig);
+        return new FileUploadExerciseDTO(fields.id(), "file-upload", fields.title(), settings.channelName(), fields.shortName(), fields.problemStatement(), exercise.categories(),
+                fields.difficulty(), fields.maxPoints(), fields.bonusPoints(), fields.includedInOverallScore(), fields.assessmentType(), fields.mode(), fields.isTeamMode(),
+                teamAssignmentConfig, fields.allowComplaintsForAutomaticAssessments(), fields.presentationScoreEnabled(), fields.secondCorrectionEnabled(),
+                fields.gradingInstructions(), fields.releaseDate(), fields.startDate(), fields.dueDate(), fields.assessmentDueDate(), fields.exampleSolutionPublicationDate(),
+                fields.exampleSolution(), fields.filePattern(), gradingInstructionFeedbackUsed, course, exerciseGroup, exercise.exerciseVariantGroup(), gradingCriteria,
+                competencyLinks, plagiarismDetectionConfig);
     }
 
     private static List<GradingCriterionDTO> mapGradingCriteria(@Nullable Set<GradingCriterion> gradingCriteria) {
@@ -207,9 +219,9 @@ public record FileUploadExerciseDTO(@Schema(requiredMode = Schema.RequiredMode.R
          * @param course the course to map
          * @return the minimal course context
          */
-        public static FileUploadExerciseCourseDTO of(Course course) {
-            return new FileUploadExerciseCourseDTO(course.getId(), course.getTitle(), course.getShortName(), course.isTestCourse(), course.getPresentationScore(),
-                    course.getCourseInformationSharingConfiguration(), course.getAccuracyOfScores());
+        public static FileUploadExerciseCourseDTO of(ExerciseCourseDTO course) {
+            return new FileUploadExerciseCourseDTO(course.id(), course.title(), course.shortName(), course.testCourse(), course.presentationScore(),
+                    course.courseInformationSharingConfiguration(), course.accuracyOfScores());
         }
     }
 
@@ -228,8 +240,8 @@ public record FileUploadExerciseDTO(@Schema(requiredMode = Schema.RequiredMode.R
          * @param exerciseGroup the exercise group to map
          * @return the minimal exercise-group context
          */
-        public static FileUploadExerciseExamGroupDTO of(ExerciseGroup exerciseGroup) {
-            return new FileUploadExerciseExamGroupDTO(exerciseGroup.getId(), exerciseGroup.getExam() == null ? null : FileUploadExerciseExamDTO.of(exerciseGroup.getExam()));
+        public static FileUploadExerciseExamGroupDTO of(ExerciseGroupContextDTO exerciseGroup) {
+            return new FileUploadExerciseExamGroupDTO(exerciseGroup.id(), exerciseGroup.exam() == null ? null : FileUploadExerciseExamDTO.of(exerciseGroup.exam()));
         }
     }
 
@@ -255,9 +267,9 @@ public record FileUploadExerciseDTO(@Schema(requiredMode = Schema.RequiredMode.R
          * @param exam the exam to map
          * @return the minimal exam context
          */
-        public static FileUploadExerciseExamDTO of(Exam exam) {
-            return new FileUploadExerciseExamDTO(exam.getId(), exam.getTitle(), exam.getCourse() == null ? null : FileUploadExerciseCourseDTO.of(exam.getCourse()),
-                    exam.getStartDate(), exam.getEndDate(), exam.getExampleSolutionPublicationDate(), exam.getNumberOfCorrectionRoundsInExam());
+        public static FileUploadExerciseExamDTO of(ExerciseGroupContextDTO.ExamContextDTO exam) {
+            return new FileUploadExerciseExamDTO(exam.id(), exam.title(), exam.course() == null ? null : FileUploadExerciseCourseDTO.of(exam.course()), exam.startDate(),
+                    exam.endDate(), exam.exampleSolutionPublicationDate(), exam.numberOfCorrectionRoundsInExam());
         }
     }
 }

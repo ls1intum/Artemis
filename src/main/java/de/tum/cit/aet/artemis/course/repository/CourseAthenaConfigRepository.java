@@ -5,6 +5,7 @@ import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 import java.util.Optional;
 
 import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
 import org.springframework.data.jpa.repository.Modifying;
@@ -70,7 +71,17 @@ public interface CourseAthenaConfigRepository extends ArtemisJpaRepository<Cours
      */
     default CourseAthenaConfigDTO findConfigForExercise(@NonNull Exercise exercise) {
         Course course = exercise.getCourseViaExerciseGroupOrCourseMember();
-        return course == null ? CourseAthenaConfigDTO.DISABLED : findConfigOrDisabled(course.getId());
+        return findConfigForExerciseOfCourse(course == null ? null : course.getId());
+    }
+
+    /**
+     * The Athena settings for an exercise of which only the id of its course is known, see {@link #findConfigForExercise(Exercise)}.
+     *
+     * @param courseId the id of the course the exercise belongs to, directly or through its exam
+     * @return the settings, switched off if the exercise has no course
+     */
+    default CourseAthenaConfigDTO findConfigForExerciseOfCourse(@Nullable Long courseId) {
+        return courseId == null ? CourseAthenaConfigDTO.DISABLED : findConfigOrDisabled(courseId);
     }
 
     /**

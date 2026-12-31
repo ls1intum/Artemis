@@ -186,11 +186,15 @@ public abstract class BaseExercise extends ExerciseTimeline {
         if (isExamExercise()) {
             return false;
         }
-        ZonedDateTime releaseDate = getReleaseDate();
-        if (releaseDate == null) {  // no release date means the exercise is visible to students for course exercises
-            return true;
-        }
-        return releaseDate.isBefore(ZonedDateTime.now());
+        return isReleased(getReleaseDate());
+    }
+
+    /**
+     * @param releaseDate the release date of a course exercise
+     * @return true if students can see the course exercise, which is also the case without a release date
+     */
+    public static boolean isReleased(@Nullable ZonedDateTime releaseDate) {
+        return releaseDate == null || releaseDate.isBefore(ZonedDateTime.now());
     }
 
     public abstract boolean isExamExercise();

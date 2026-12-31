@@ -3,7 +3,6 @@ package de.tum.cit.aet.artemis.atlas.service;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 
 import org.springframework.ai.tool.ToolCallbackProvider;
 import org.springframework.ai.tool.annotation.Tool;
@@ -21,7 +20,6 @@ import de.tum.cit.aet.artemis.atlas.config.AtlasToolSurface;
 import de.tum.cit.aet.artemis.atlas.dto.atlasAgent.AtlasAgentExerciseDTO;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.course.repository.CourseRepository;
-import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.repository.ExerciseRepository;
 
 /**
@@ -112,10 +110,9 @@ public class AtlasAgentToolsService {
             return toJson(Map.of("error", "Course not found with ID: " + courseId));
         }
 
-        Set<Exercise> exercises = exerciseRepository.findByCourseIdIn(Set.of(courseId));
-        List<AtlasAgentExerciseDTO> exerciseList = exercises.stream()
-                .map(exercise -> new AtlasAgentExerciseDTO(exercise.getId(), exercise.getTitle(), exercise.getType(), exercise.getMaxPoints(),
-                        exercise.getReleaseDate() != null ? exercise.getReleaseDate().toString() : null, exercise.getDueDate() != null ? exercise.getDueDate().toString() : null))
+        List<AtlasAgentExerciseDTO> exerciseList = exerciseRepository.findListingByCourseId(courseId).stream()
+                .map(exercise -> new AtlasAgentExerciseDTO(exercise.id(), exercise.title(), exercise.type().getValue(), exercise.maxPoints(),
+                        exercise.releaseDate() != null ? exercise.releaseDate().toString() : null, exercise.dueDate() != null ? exercise.dueDate().toString() : null))
                 .toList();
 
         record Response(Long courseId, List<AtlasAgentExerciseDTO> exercises) {

@@ -7,6 +7,7 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Service;
 
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
+import de.tum.cit.aet.artemis.exercise.domain.ExerciseMode;
 import de.tum.cit.aet.artemis.exercise.dto.ExerciseSettingsDTO;
 import de.tum.cit.aet.artemis.exercise.dto.TeamAssignmentConfigDTO;
 import de.tum.cit.aet.artemis.exercise.repository.ExerciseDefaultConfigurationsRepository;
@@ -96,6 +97,17 @@ public class ExerciseConfigurationService {
      * @return the team settings of a team exercise and the plagiarism detection settings, without a channel name
      */
     public ExerciseSettingsDTO loadConfigurations(Exercise exercise) {
-        return new ExerciseSettingsDTO(teamAssignmentConfigRepository.loadFor(exercise), plagiarismDetectionConfigRepository.loadFor(exercise.getId()), null);
+        return loadConfigurations(exercise.getId(), exercise.getMode());
+    }
+
+    /**
+     * Form of {@link #loadConfigurations(Exercise)} for a caller that does not hold the exercise.
+     *
+     * @param exerciseId the id of the stored exercise
+     * @param mode       the mode of the exercise
+     * @return the team settings of a team exercise and the plagiarism detection settings, without a channel name
+     */
+    public ExerciseSettingsDTO loadConfigurations(Long exerciseId, ExerciseMode mode) {
+        return new ExerciseSettingsDTO(teamAssignmentConfigRepository.loadFor(exerciseId, mode), plagiarismDetectionConfigRepository.loadFor(exerciseId), null);
     }
 }

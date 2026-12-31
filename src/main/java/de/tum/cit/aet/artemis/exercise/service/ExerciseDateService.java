@@ -23,6 +23,7 @@ import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.domain.participation.ParticipationInterface;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
 import de.tum.cit.aet.artemis.exercise.dto.ExerciseContextDTO;
+import de.tum.cit.aet.artemis.exercise.dto.ExerciseDataDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ParticipationAccessDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ParticipationVisibilityDTO;
 import de.tum.cit.aet.artemis.exercise.dto.StudentParticipationSubmitTargetDTO;
@@ -232,6 +233,25 @@ public class ExerciseDateService {
             return api.isIndividualExerciseWorkingPeriodOver(exercise.getExam(), target.testRun(), student.getId(), target.id());
         }
         return getDueDate(exercise, target).map(ZonedDateTime.now()::isAfter).orElse(false);
+    }
+
+    /**
+     * Whether submissions are no longer possible, for a caller that loads neither the exercise nor the participation.
+     *
+     * @param exercise          the exercise the submission belongs to
+     * @param participationId   the id of the participation
+     * @param testRun           whether the participation is a test run
+     * @param individualDueDate the individual due date of the participation, null when the due date of the exercise applies
+     * @param participantId     the id of the student or team the participation belongs to
+     * @return true if the due date has passed and submissions are no longer possible
+     */
+    public boolean isAfterDueDate(ExerciseDataDTO exercise, long participationId, boolean testRun, @Nullable ZonedDateTime individualDueDate, long participantId) {
+        if (exercise.isExamExercise()) {
+            ExamDateApi api = examDateApi.orElseThrow(() -> new ExamApiNotPresentException(ExamDateApi.class));
+            return api.isIndividualExerciseWorkingPeriodOver(exercise.exerciseGroup().exam().id(), testRun, participantId, participationId);
+        }
+        ZonedDateTime dueDate = individualDueDate != null ? individualDueDate : exercise.fields().dueDate();
+        return dueDate != null && ZonedDateTime.now().isAfter(dueDate);
     }
 
     /**

@@ -5,9 +5,11 @@ import static de.tum.cit.aet.artemis.core.config.Constants.EXAM_START_WAIT_TIME_
 import java.time.ZonedDateTime;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
 import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
@@ -69,7 +71,7 @@ public class ExamDateService {
 
     private boolean isExamWithGracePeriodOver(long examId, ExamScheduleDTO schedule) {
         var now = ZonedDateTime.now();
-        return getLatestIndividualExamEndDate(examId, schedule).plusSeconds(schedule.gracePeriod()).isBefore(now);
+        return getLatestIndividualExamEndDate(examId, schedule.startDate(), schedule.endDate()).plusSeconds(schedule.gracePeriod()).isBefore(now);
     }
 
     /**
@@ -87,7 +89,7 @@ public class ExamDateService {
         ExamScheduleDTO schedule = examGroup.schedule();
         if (!schedule.examMode().isReal()) {
             long participantId = participation.studentId() != null ? participation.studentId() : participation.teamId();
-            return isIndividualExerciseWorkingPeriodOver(examGroup.examId(), schedule, participation.testRun(), participantId, participation.id());
+            return isIndividualExerciseWorkingPeriodOver(examGroup.examId(), () -> schedule, participation.testRun(), participantId, participation.id());
         }
         return isExamWithGracePeriodOver(examGroup.examId(), schedule);
     }
@@ -105,12 +107,8 @@ public class ExamDateService {
     }
 
     /**
-     * Whether the student's working period is over, for a caller that holds only the exam's id.
-     * <p>
-     * The git request path authorizes a push against a projection of the exercise, so it never loads the exam. Reading
-     * the exam here, once and only for an exam exercise that actually reaches the write check, is cheaper than
-     * carrying it through the whole authorization path - and keeps this date logic reading the entity it was written
-     * against.
+     * Form of {@link #isIndividualExerciseWorkingPeriodOver(Exam, StudentParticipation)} for callers that load neither the exam nor the participation, such as the git request
+     * path. The dates of the exam are only read when the working period needs them.
      *
      * @param examId          the exam the exercise belongs to
      * @param testRun         whether the participation is an instructor test run
@@ -119,7 +117,8 @@ public class ExamDateService {
      * @return true if the working period is over
      */
     public boolean isIndividualExerciseWorkingPeriodOver(long examId, boolean testRun, long participantId, long participationId) {
-        return isIndividualExerciseWorkingPeriodOver(examRepository.findByIdElseThrow(examId), testRun, participantId, participationId);
+        return isIndividualExerciseWorkingPeriodOver(examId, () -> examRepository.findScheduleById(examId).orElseThrow(() -> new EntityNotFoundException("Exam", examId)), testRun,
+                participantId, participationId);
     }
 
     /**
@@ -133,10 +132,10 @@ public class ExamDateService {
      * @return true if the working period is over, false otherwise
      */
     public boolean isIndividualExerciseWorkingPeriodOver(Exam exam, boolean testRun, long participantId, long participationId) {
-        return isIndividualExerciseWorkingPeriodOver(exam.getId(), ExamScheduleDTO.of(exam), testRun, participantId, participationId);
+        return isIndividualExerciseWorkingPeriodOver(exam.getId(), () -> ExamScheduleDTO.of(exam), testRun, participantId, participationId);
     }
 
-    private boolean isIndividualExerciseWorkingPeriodOver(long examId, ExamScheduleDTO schedule, boolean testRun, long participantId, long participationId) {
+    private boolean isIndividualExerciseWorkingPeriodOver(long examId, Supplier<ExamScheduleDTO> schedule, boolean testRun, long participantId, long participationId) {
         if (testRun) {
             return false;
         }
@@ -148,7 +147,7 @@ public class ExamDateService {
         Optional<StudentExamWorkingPeriodDTO> workingPeriod = studentExamRepository.findNewestWorkingPeriodByExamIdAndUserId(examId, participantId);
 
         if (workingPeriod.isPresent()) {
-            return workingPeriod.get().isWorkingPeriodOver(schedule);
+            return workingPeriod.get().isWorkingPeriodOver(schedule.get());
         }
 
         throw new IllegalStateException("No student exam found for student participation " + participationId);
@@ -179,12 +178,20 @@ public class ExamDateService {
      */
     @NonNull
     public ZonedDateTime getLatestIndividualExamEndDate(Exam exam) {
-        return getLatestIndividualExamEndDate(exam.getId(), ExamScheduleDTO.of(exam));
+        return getLatestIndividualExamEndDate(exam.getId(), exam.getStartDate(), exam.getEndDate());
     }
 
-    private ZonedDateTime getLatestIndividualExamEndDate(long examId, ExamScheduleDTO schedule) {
-        var maxWorkingTime = studentExamRepository.findMaxWorkingTimeByExamId(examId);
-        return maxWorkingTime.map(timeInSeconds -> schedule.startDate().plusSeconds(timeInSeconds)).orElse(schedule.endDate());
+    /**
+     * Form of {@link #getLatestIndividualExamEndDate(Exam)} for callers that did not load the exam.
+     *
+     * @param examId    the id of the exam
+     * @param startDate the start date of the exam
+     * @param endDate   the end date of the exam
+     * @return the latest end date or the exam end date if no student exams are found
+     */
+    @Nullable
+    public ZonedDateTime getLatestIndividualExamEndDate(long examId, @Nullable ZonedDateTime startDate, @Nullable ZonedDateTime endDate) {
+        return studentExamRepository.findMaxWorkingTimeByExamId(examId).map(timeInSeconds -> startDate.plusSeconds(timeInSeconds)).orElse(endDate);
     }
 
     /**

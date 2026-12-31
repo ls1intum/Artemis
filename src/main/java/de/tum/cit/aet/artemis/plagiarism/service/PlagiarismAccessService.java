@@ -5,6 +5,7 @@ import static java.util.function.Predicate.isEqual;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.BooleanSupplier;
 
 import org.jspecify.annotations.Nullable;
 import org.springframework.context.annotation.Conditional;
@@ -12,7 +13,6 @@ import org.springframework.context.annotation.Lazy;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 
-import de.tum.cit.aet.artemis.exercise.domain.Submission;
 import de.tum.cit.aet.artemis.exercise.domain.participation.Participation;
 import de.tum.cit.aet.artemis.exercise.service.ExerciseDateService;
 import de.tum.cit.aet.artemis.plagiarism.config.PlagiarismEnabled;
@@ -77,7 +77,7 @@ public class PlagiarismAccessService {
      */
     public boolean hasAccessToSubmission(Long exerciseId, Long submissionId, String userLogin, Participation participation) {
         var submissions = plagiarismComparisonRepository.findComparedSubmissions(exerciseId, submissionId);
-        return wasUserNotifiedByInstructor(userLogin, submissions) && isOwnSubmissionOrIsAfterExerciseDueDate(submissionId, userLogin, submissions, participation);
+        return wasUserNotifiedByInstructor(userLogin, submissions) && isOwnSubmissionOrIsAfterExerciseDueDate(submissionId, userLogin, submissions, () -> exerciseDateService.isAfterDueDate(participation));
     }
 
     /**
@@ -85,36 +85,36 @@ public class PlagiarismAccessService {
      * communicated by a post, as the comparison view requires: a verdict alone, which older cases can carry without a post, does not reveal the work of another student.
      * Only a confirmed comparison reveals it, so a denied comparison that is still linked to a case grants no access.
      *
-     * @param exerciseId    the id of the exercise the submission belongs to, only comparisons of this exercise are considered.
-     * @param submissionId  the id of the submission of the other student.
-     * @param userLogin     the user login of the student asking to see the submission.
-     * @param participation the participation of the submission.
+     * @param exerciseId   the id of the exercise the submission belongs to, only comparisons of this exercise are considered.
+     * @param submissionId the id of the submission of the other student.
+     * @param userLogin    the user login of the student asking to see the submission.
+     * @param afterDueDate whether the due date of the participation of the submission has passed, only evaluated for the submission of another student.
      * @return true if the student has access to the submission
      */
-    public boolean hasAccessToComparedSubmission(Long exerciseId, Long submissionId, String userLogin, Participation participation) {
+    public boolean hasAccessToComparedSubmission(Long exerciseId, Long submissionId, String userLogin, BooleanSupplier afterDueDate) {
         var submissions = plagiarismComparisonRepository.findComparedSubmissions(exerciseId, submissionId);
         boolean isConfirmedAndCommunicated = submissions.stream()
                 .anyMatch(submission -> submission.status() == PlagiarismStatus.CONFIRMED && submission.caseCommunicated() && userLogin.equals(submission.studentLogin()));
-        return isConfirmedAndCommunicated && isOwnSubmissionOrIsAfterExerciseDueDate(submissionId, userLogin, submissions, participation);
+        return isConfirmedAndCommunicated && isOwnSubmissionOrIsAfterExerciseDueDate(submissionId, userLogin, submissions, afterDueDate);
     }
 
-    private boolean isOwnSubmissionOrIsAfterExerciseDueDate(Long submissionId, String userLogin, List<ComparedSubmissionDTO> submissions, Participation participation) {
+    private boolean isOwnSubmissionOrIsAfterExerciseDueDate(Long submissionId, String userLogin, List<ComparedSubmissionDTO> submissions, BooleanSupplier afterDueDate) {
         var isOwnSubmission = submissions.stream().filter(submission -> submission.submissionId() == submissionId).findFirst().map(ComparedSubmissionDTO::studentLogin)
                 .filter(isEqual(userLogin)).isPresent();
-        return isOwnSubmission || exerciseDateService.isAfterDueDate(participation);
+        return isOwnSubmission || afterDueDate.getAsBoolean();
     }
 
     /**
      * Checks whether the student with the given user login is involved in a plagiarism case which contains the given submissionId and the student is notified by the instructor.
      *
-     * @param exerciseId the id of the exercise the submission belongs to, only comparisons of this exercise are considered
-     * @param submission the submission to check
-     * @param userLogin  the user login of the student
+     * @param exerciseId   the id of the exercise the submission belongs to, only comparisons of this exercise are considered
+     * @param submissionId the id of the submission to check
+     * @param userLogin    the user login of the student
      * @return true if the student with user login owns one of the submissions in a PlagiarismComparison of the exercise which contains the given submissionId and is notified by
      *         the instructor, otherwise false
      */
-    public boolean wasUserNotifiedByInstructor(Long exerciseId, Submission submission, String userLogin) {
-        var submissions = plagiarismComparisonRepository.findComparedSubmissions(exerciseId, submission.getId());
+    public boolean wasUserNotifiedByInstructor(Long exerciseId, Long submissionId, String userLogin) {
+        var submissions = plagiarismComparisonRepository.findComparedSubmissions(exerciseId, submissionId);
         return wasUserNotifiedByInstructor(userLogin, submissions);
     }
 

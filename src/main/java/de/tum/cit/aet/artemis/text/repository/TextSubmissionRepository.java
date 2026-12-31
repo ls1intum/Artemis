@@ -20,6 +20,7 @@ import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 import de.tum.cit.aet.artemis.exercise.domain.SubmissionType;
 import de.tum.cit.aet.artemis.text.config.TextEnabled;
 import de.tum.cit.aet.artemis.text.domain.TextSubmission;
+import de.tum.cit.aet.artemis.text.dto.TextSubmissionRowDTO;
 
 /**
  * Spring Data JPA repository for the TextSubmission entity.
@@ -75,18 +76,15 @@ public interface TextSubmissionRepository extends ArtemisJpaRepository<TextSubmi
     @EntityGraph(type = LOAD, attributePaths = { "results.feedbacks", "results.assessor", "results.assessmentNote", "participation.exercise" })
     Optional<TextSubmission> findWithEagerParticipationExerciseResultAssessorAssessmentNoteById(long submissionId);
 
-    /**
-     * Load text submission with eager Results
-     *
-     * @param submissionId the submissionId
-     * @return optional text submission
-     */
-    @EntityGraph(type = LOAD, attributePaths = { "results.assessor" })
-    Optional<TextSubmission> findWithEagerResultsAssessorById(long submissionId);
+    @Query("""
+            SELECT new de.tum.cit.aet.artemis.text.dto.TextSubmissionRowDTO(s.id, s.text, s.language, s.submitted, s.submissionDate, s.type)
+            FROM TextSubmission s
+            WHERE s.id = :submissionId
+            """)
+    Optional<TextSubmissionRowDTO> findRowById(@Param("submissionId") long submissionId);
 
-    @NonNull
-    default TextSubmission findWithEagerResultsAssessorByIdElseThrow(long submissionId) {
-        return getValueElseThrow(findWithEagerResultsAssessorById(submissionId), submissionId);
+    default TextSubmissionRowDTO findRowByIdElseThrow(long submissionId) {
+        return getArbitraryValueElseThrow(findRowById(submissionId), Long.toString(submissionId));
     }
 
     /**

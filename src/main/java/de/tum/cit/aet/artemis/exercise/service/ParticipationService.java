@@ -56,6 +56,7 @@ import de.tum.cit.aet.artemis.exercise.dto.DetailedParticipationDTO;
 import de.tum.cit.aet.artemis.exercise.dto.DetailedResultDTO;
 import de.tum.cit.aet.artemis.exercise.dto.DetailedSubmissionDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ExerciseAttemptIdDTO;
+import de.tum.cit.aet.artemis.exercise.dto.ExerciseFieldsDTO;
 import de.tum.cit.aet.artemis.exercise.dto.LatestSubmissionRowDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ParticipantTeamDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ParticipationDueDateUpdateDTO;
@@ -1166,8 +1167,8 @@ public class ParticipationService {
      * @param studentId the id of student
      * @return the list of exercise participations belonging to exercise and student
      */
-    public List<DetailedParticipationDTO> findStudentDetails(Exercise exercise, Long studentId) {
-        List<StudentDetailRowDTO> rows = studentParticipationRepository.findDetailRowsByExerciseIdAndStudentId(exercise.getId(), studentId, exercise.isTeamMode());
+    public List<DetailedParticipationDTO> findStudentDetails(ExerciseFieldsDTO exercise, Long studentId) {
+        List<StudentDetailRowDTO> rows = studentParticipationRepository.findDetailRowsByExerciseIdAndStudentId(exercise.id(), studentId, exercise.isTeamMode());
         Set<Long> submissionIds = rows.stream().map(StudentDetailRowDTO::submissionId).filter(Objects::nonNull).collect(Collectors.toSet());
         Map<Long, List<DetailedResultDTO>> results = visibleResults(exercise, submissionIds).stream()
                 .collect(Collectors.groupingBy(VisibleResult::submissionId, Collectors.mapping(VisibleResult::result, Collectors.toUnmodifiableList())));
@@ -1217,16 +1218,16 @@ public class ParticipationService {
     }
 
     // Match Exercise.filterResultsForStudents and the quiz and programming overrides. Never select assessors.
-    private List<VisibleResult> visibleResults(Exercise exercise, Set<Long> submissionIds) {
+    private List<VisibleResult> visibleResults(ExerciseFieldsDTO exercise, Set<Long> submissionIds) {
         if (submissionIds.isEmpty()) {
             return List.of();
         }
-        if (exercise instanceof QuizExercise quiz) {
-            return quiz.shouldFilterForStudents() ? List.of() : studentParticipationRepository.findVisibleResults(submissionIds, true, false, false, false);
+        if (exercise.type() == ExerciseType.QUIZ) {
+            return QuizExercise.isQuizEnded(exercise.dueDate()) ? studentParticipationRepository.findVisibleResults(submissionIds, true, false, false, false) : List.of();
         }
-        boolean completed = ExerciseDateService.isAfterAssessmentDueDate(exercise);
-        boolean automatic = !completed && exercise instanceof ProgrammingExercise;
-        boolean athena = !completed && (exercise instanceof TextExercise || exercise instanceof ModelingExercise);
+        boolean completed = ExerciseDateService.isAfterAssessmentDueDate(exercise.assessmentDueDate());
+        boolean automatic = !completed && exercise.type() == ExerciseType.PROGRAMMING;
+        boolean athena = !completed && (exercise.type() == ExerciseType.TEXT || exercise.type() == ExerciseType.MODELING);
         return completed || automatic || athena ? studentParticipationRepository.findVisibleResults(submissionIds, false, completed, automatic, athena) : List.of();
     }
 

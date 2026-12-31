@@ -23,6 +23,8 @@ import tools.jackson.databind.json.JsonMapper;
 
 import de.tum.cit.aet.artemis.atlas.config.AtlasToolSurface;
 import de.tum.cit.aet.artemis.core.test_repository.CourseTestRepository;
+import de.tum.cit.aet.artemis.exercise.domain.ExerciseType;
+import de.tum.cit.aet.artemis.exercise.dto.ExerciseListingDTO;
 import de.tum.cit.aet.artemis.exercise.repository.ExerciseTestRepository;
 
 @ExtendWith(MockitoExtension.class)
@@ -186,18 +188,10 @@ class AtlasAgentToolsServiceTest {
         course.setId(1L);
         course.setDescription("Algorithms");
         when(courseRepository.findById(1L)).thenReturn(java.util.Optional.of(course));
-        var dated = new de.tum.cit.aet.artemis.text.domain.TextExercise();
-        dated.setId(2L);
-        dated.setTitle("Sorting");
-        dated.setMaxPoints(10.0);
         var release = java.time.ZonedDateTime.parse("2026-01-01T12:00:00Z");
-        dated.setReleaseDate(release);
-        dated.setDueDate(release.plusDays(1));
-        var undated = new de.tum.cit.aet.artemis.text.domain.TextExercise();
-        undated.setId(3L);
-        undated.setTitle("Optional reading");
-        undated.setMaxPoints(5.0);
-        when(exerciseRepository.findByCourseIdIn(java.util.Set.of(1L))).thenReturn(new java.util.LinkedHashSet<>(java.util.List.of(dated, undated)));
+        var dated = new ExerciseListingDTO(2L, "Sorting", ExerciseType.TEXT, 10.0, release, release.plusDays(1));
+        var undated = new ExerciseListingDTO(3L, "Optional reading", ExerciseType.TEXT, 5.0, null, null);
+        when(exerciseRepository.findListingByCourseId(1L)).thenReturn(java.util.List.of(dated, undated));
         var listing = mapper.readTree(toolsService.getExercisesListed(1L));
         assertThat(listing.get("courseId").asLong()).isEqualTo(1L);
         assertThat(listing.get("exercises")).hasSize(2);
