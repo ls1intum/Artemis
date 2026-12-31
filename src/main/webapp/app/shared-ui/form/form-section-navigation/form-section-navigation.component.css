@@ -1,73 +1,37 @@
-/* The panel beside the form. Below the width in the container query underneath it is a button that opens the list. */
+/* The bar above the form. It is not part of what scrolls, so it is always visible. */
 :host {
-    display: flex;
+    display: block;
     flex: none;
-    width: 208px;
-}
-
-.form-section-navigation {
-    flex: 1;
-    min-width: 0;
-    overflow-y: auto;
-    padding: 8px;
-    background: var(--module-bg);
-    border-radius: var(--radius);
-}
-
-.form-section-menu {
-    display: none;
-    align-items: center;
-    gap: 10px;
-    width: 100%;
-    height: 44px;
-    padding: 0 14px;
-    border: 0;
-    border-radius: var(--radius-lg);
-    background: transparent;
-    color: var(--body-color);
-    text-align: start;
-    cursor: pointer;
-}
-
-.form-section-menu-title {
-    min-width: 0;
-    overflow: hidden;
-    font-weight: 500;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-.form-section-menu-info {
-    flex: none;
-}
-
-.form-section-menu-arrow {
-    margin-inline-start: auto;
-    font-size: var(--text-xs);
 }
 
 .form-section-list {
     display: flex;
-    flex-direction: column;
-    gap: 2px;
+    overflow: hidden;
     margin: 0;
-    padding: 0;
+    padding: 0 10px;
+    background: var(--module-bg);
+    border-radius: var(--radius);
     list-style: none;
 }
 
+/* A title never shrinks: the bar shows the icons only as soon as one does not fit. */
+.form-section-list > li {
+    flex: 1 0 auto;
+}
+
 .form-section-link {
+    position: relative;
     display: flex;
     align-items: center;
-    justify-content: space-between;
     gap: 8px;
     width: 100%;
-    min-height: 36px;
-    padding: 0 12px;
+    height: 44px;
+    padding: 0 10px 8px;
     border: 0;
     border-radius: var(--radius-lg);
     background: transparent;
-    color: var(--body-color);
-    text-align: start;
+    color: var(--text-body-secondary);
+    white-space: nowrap;
     cursor: pointer;
 }
 
@@ -75,68 +39,90 @@
     background: var(--raised-bg);
 }
 
-.form-section-link.active {
-    background: var(--primary-bg);
-    color: var(--tumaet-ui-accent-color);
-    font-weight: 500;
+.form-section-link.in-view {
+    color: var(--body-color);
 }
 
-.form-section-menu:focus-visible,
+/* Not bold, because a wider title would move the other sections. */
+.form-section-link.active {
+    color: var(--tumaet-ui-accent-color);
+}
+
 .form-section-link:focus-visible {
     outline: 2px solid var(--tumaet-ui-focus-color);
     outline-offset: -2px;
 }
 
-.form-section-link-title {
-    min-width: 0;
-    overflow-wrap: anywhere;
-}
-
-.form-section-link fa-icon {
+/* As wide without a sign as with one, so that the bar does not move while the user fills in the form. */
+.form-section-link-status {
     flex: none;
+    width: 14px;
     font-size: var(--text-xs);
 }
 
-.form-section-link .form-section-link-invalid {
-    font-size: var(--text-lg);
+.form-section-link-status .form-section-link-invalid {
+    font-size: var(--text-sm);
 }
 
-@container form-page (max-width: 56rem) {
-    :host {
-        position: relative;
+/* The line below the section. Its blue part is the visible part of the section and follows the scroll position without a transition. */
+.form-section-link-line {
+    position: absolute;
+    inset: auto 10px 6px;
+    height: 3px;
+    background: var(--border-color);
+    border-radius: 9999px;
+}
 
-        /* Above the form, whose editors and bars have a stacking order of their own. */
-        z-index: 20;
-        width: auto;
-    }
+.form-section-link-line::before {
+    position: absolute;
+    inset: 0;
+    left: calc(100% * clamp(0, var(--visible-start) - var(--index), 1));
+    right: calc(100% * clamp(0, var(--index) + 1 - var(--visible-end), 1));
+    background: color-mix(in srgb, var(--primary) 50%, var(--border-color));
+    border-radius: inherit;
+    content: '';
+}
 
-    .form-section-navigation {
-        overflow: visible;
-        padding: 0;
-    }
+.complete .form-section-link-line {
+    background: var(--success);
+}
 
-    .form-section-menu {
-        display: flex;
-    }
+.complete .form-section-link-line::before {
+    content: none;
+}
 
-    .form-section-list {
-        position: absolute;
-        inset: calc(100% - 2px) 8px auto;
-        display: none;
-        max-height: 60vh;
-        overflow-y: auto;
-        padding: 8px;
-        background: var(--tumaet-ui-overlay-background);
-        border: 1px solid var(--border-color);
-        border-radius: var(--radius-lg);
-        box-shadow: 0 8px 24px color-mix(in srgb, var(--shadow-color) 20%, transparent);
-    }
+.icons-only {
+    padding: 0 4px;
+}
 
-    .open .form-section-list {
-        display: flex;
-    }
+.icons-only > li {
+    flex: 1 1 0;
+    min-width: 0;
+}
 
-    .form-section-link {
-        min-height: 44px;
-    }
+/* The icon is a little left of the middle, so that the sign at its corner has room in the narrowest bar as well. */
+.icons-only .form-section-link {
+    justify-content: center;
+    padding-inline: 0 8px;
+}
+
+.icons-only .form-section-link-line {
+    inset-inline: 2px;
+}
+
+/* Still there for screen readers and for measuring whether it fits again. */
+.icons-only .form-section-link-title {
+    position: absolute;
+    clip-path: inset(50%);
+}
+
+/* The sign is at the corner of the icon. */
+.icons-only .form-section-link-status {
+    position: absolute;
+    top: 4px;
+    left: calc(50% + 4px);
+}
+
+.icons-only .form-section-link-status .form-section-link-invalid {
+    font-size: var(--text-xs);
 }
