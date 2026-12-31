@@ -166,6 +166,10 @@ public class AdminUserResource {
      * @throws BadRequestAlertException 400 (Bad Request) if the login or email is already in use
      */
     @PostMapping("users")
+    @Operation(summary = "Create a user", description = "The user is activated at once. The server generates a password for an internal user if the request has none.")
+    @ApiResponse(responseCode = "201", description = "The new user.")
+    @ApiResponse(responseCode = "400", description = "A value is not valid, the login or the email is already used, the login is reserved, or the request has an ID.", content = @Content)
+    @ApiResponse(responseCode = "403", description = "The caller is not an administrator, the server requires a sign-in with an approved passkey, the user would be an administrator and the caller is not a super administrator, or the password is longer than 72 bytes.", content = @Content)
     public ResponseEntity<UserDTO> createUser(@Valid @RequestBody ManagedUserVM userToBeCreated) throws URISyntaxException, AccessForbiddenAlertException {
         this.userService.checkUsernameAndPasswordValidityElseThrow(userToBeCreated.getLogin(), userToBeCreated.getPassword());
 
@@ -252,6 +256,11 @@ public class AdminUserResource {
      * @throws LoginAlreadyUsedException 400 (Bad Request) if the login is already in use
      */
     @PutMapping("users")
+    @Operation(summary = "Update a user", description = "Replaces the values of the user. The password stays as it is if the request has none.")
+    @ApiResponse(responseCode = "200", description = "The updated user.")
+    @ApiResponse(responseCode = "400", description = "A value is not valid, the login or the email is already used, the login is reserved, an organization does not exist, the user is the Iris bot, or the default administrator would no longer be a super administrator.", content = @Content)
+    @ApiResponse(responseCode = "403", description = "The caller is not an administrator, the server requires a sign-in with an approved passkey, the user is or would become an administrator and the caller is not a super administrator, or the password is longer than 72 bytes.", content = @Content)
+    @ApiResponse(responseCode = "404", description = "The user does not exist.", content = @Content)
     public ResponseEntity<UserDTO> updateUser(@Valid @RequestBody ManagedUserVM managedUserVM) throws AccessForbiddenAlertException {
         this.userService.checkUsernameAndPasswordValidityElseThrow(managedUserVM.getLogin(), managedUserVM.getPassword());
         log.debug("REST request to update User : {}", managedUserVM);
