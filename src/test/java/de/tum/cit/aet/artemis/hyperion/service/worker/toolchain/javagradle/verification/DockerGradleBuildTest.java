@@ -702,6 +702,14 @@ class DockerGradleBuildTest {
                 .satisfies(outcome -> assertThat(outcome.disposition()).as(outcome.diagnostic()).isEqualTo(ContractWitnessOutcome.Disposition.REFERENCE_PASSED_STARTER_FAILED));
         var invalid = new ContractWitness("R1", "broken", "@Test void broken() { missingMethod(); }", "malformed");
         var wrong = new ContractWitness("R1", "wrong", "@Test void wrong() { assertEquals(2, ScoreCalculator.countPassing(new int[]{50})); }", "incorrect expectation");
+        var malformed = new SemanticMutant("R1", path, original, mutant.mutantSource(), invalid);
+        var mistaken = new SemanticMutant("R1", path, original, mutant.mutantSource(), wrong);
+        var mixed = verifier.evaluateSemanticMutants(sandbox, session, exercise, seed.testsSeedSnapshot(), solution, SeededStructuralTests.EMPTY,
+                List.of(malformed, mutant, mistaken), restore);
+        assertThat(mixed).as(mixed.toString()).extracting(SemanticMutantOutcome::disposition).containsExactly(SemanticMutantOutcome.Disposition.INCONCLUSIVE,
+                SemanticMutantOutcome.Disposition.SURVIVED_GRADED_SUITE, SemanticMutantOutcome.Disposition.REFERENCE_TEST_FAILED);
+        assertCandidateRestored(session, seed);
+
         var lower = new ContractWitness("R1", "lower", "@Test void lower() { assertEquals(0, ScoreCalculator.countPassing(new int[]{49})); }", "passes below fifty");
         var example = new ContractWitness("R1", "worked", "@Test void worked() { assertEquals(1, ScoreCalculator.countPassing(new int[]{50})); }", "missed boundary",
                 "One score passes.");

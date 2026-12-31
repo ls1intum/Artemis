@@ -18,8 +18,11 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executors;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 import java.util.regex.Pattern;
 
 import org.jspecify.annotations.Nullable;
@@ -578,9 +581,19 @@ public class SpecFidelityCritic {
         if (cancelled.getAsBoolean()) {
             return reviewUnavailable(adaptationChanges, "The full-artifact review was cancelled before both review passes completed.");
         }
-        List<SpecFidelityReport.Finding> contractFindings = callReviewerSafely(CriticVerdictParser.ReviewPass.CONTRACT, CONTRACT_REVIEW_SYSTEM_PROMPT_TEMPLATE, userPrompt,
-                adaptationChanges != null, contractGroundingSource, authoritativeSource, repairableDownstreamSource, downstreamEvidenceByArtifact,
-                problemStatement == null ? "" : problemStatement, expectExampleChecks, expectApiChecks, expectTestChecks, false, templateStatuses, usageSink, cancelled);
+        String initialPrompt = userPrompt;
+        Supplier<List<SpecFidelityReport.Finding>> reviewOracle = () -> callReviewerSafely(CriticVerdictParser.ReviewPass.ORACLE, ORACLE_REVIEW_SYSTEM_PROMPT_TEMPLATE,
+                initialPrompt, false, authoritativeSource, authoritativeSource, authoritativeSource, Map.of(), "", false, false, false, expectTestChecks, templateStatuses,
+                usageSink, cancelled);
+        List<SpecFidelityReport.Finding> contractFindings;
+        CompletableFuture<List<SpecFidelityReport.Finding>> parallelOracle;
+        // Only the two independent initial calls overlap. Join before any correction or budget decision.
+        try (var tasks = Executors.newVirtualThreadPerTaskExecutor()) {
+            parallelOracle = reviewer.canReviewConcurrently(usageSink) ? CompletableFuture.supplyAsync(reviewOracle, tasks) : null;
+            contractFindings = callReviewerSafely(CriticVerdictParser.ReviewPass.CONTRACT, CONTRACT_REVIEW_SYSTEM_PROMPT_TEMPLATE, userPrompt, adaptationChanges != null,
+                    contractGroundingSource, authoritativeSource, repairableDownstreamSource, downstreamEvidenceByArtifact, problemStatement == null ? "" : problemStatement,
+                    expectExampleChecks, expectApiChecks, expectTestChecks, false, templateStatuses, usageSink, cancelled);
+        }
         if (cancelled.getAsBoolean()) {
             return reviewUnavailable(adaptationChanges, "The full-artifact review was cancelled before both review passes completed.");
         }
@@ -597,8 +610,7 @@ public class SpecFidelityCritic {
         if (cancelled.getAsBoolean()) {
             return reviewUnavailable(adaptationChanges, "The full-artifact review was cancelled before both review passes completed.");
         }
-        List<SpecFidelityReport.Finding> oracleFindings = callReviewerSafely(CriticVerdictParser.ReviewPass.ORACLE, ORACLE_REVIEW_SYSTEM_PROMPT_TEMPLATE, userPrompt, false,
-                authoritativeSource, authoritativeSource, authoritativeSource, Map.of(), "", false, false, false, expectTestChecks, templateStatuses, usageSink, cancelled);
+        List<SpecFidelityReport.Finding> oracleFindings = parallelOracle == null ? reviewOracle.get() : parallelOracle.join();
         if (cancelled.getAsBoolean()) {
             return reviewUnavailable(adaptationChanges, "The full-artifact review was cancelled before both review passes completed.");
         }

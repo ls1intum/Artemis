@@ -15,6 +15,8 @@ import static org.mockito.Mockito.when;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -24,6 +26,7 @@ import de.tum.cit.aet.artemis.hyperion.protocol.GenerationBuildTool;
 import de.tum.cit.aet.artemis.hyperion.protocol.SpecFidelityReport;
 import de.tum.cit.aet.artemis.hyperion.service.worker.toolchain.javagradle.GenerationInput;
 import de.tum.cit.aet.artemis.hyperion.service.worker.toolchain.javagradle.RepositoryRole;
+import de.tum.cit.aet.artemis.hyperion.service.worker.toolchain.javagradle.WorkerUsageRecorder;
 import de.tum.cit.aet.artemis.hyperion.service.worker.toolchain.javagradle.critic.ContractWitness;
 import de.tum.cit.aet.artemis.hyperion.service.worker.toolchain.javagradle.critic.SemanticMutant;
 import de.tum.cit.aet.artemis.hyperion.service.worker.toolchain.javagradle.critic.SpecFidelityCritic;
@@ -66,6 +69,29 @@ class ExecutableProbeCompilationTest {
         when(critic.authorSemanticMutants(anyString(), anyMap(), anyList(), anyList(), any(), any())).thenReturn(List.of(MUTANT));
         when(verifier.evaluateSemanticMutants(any(), anyString(), any(), anyMap(), anyMap(), any(), eq(List.of(MUTANT)), any()))
                 .thenReturn(List.of(new SemanticMutantOutcome(MUTANT, Disposition.INCONCLUSIVE, DIAGNOSTIC)));
+    }
+
+    @Test
+    void witnessAuthoringOverlapsMutationChecksAndFinishesBeforeWitnessExecution() {
+        var started = new CountDownLatch(2);
+        var usage = new WorkerUsageRecorder(1_000_000, 1, ignored -> {
+        });
+        var worker = new ExecutableEvidenceLedger(verifier, critic, mock(InteractiveSandbox.class), "s",
+                new GenerationInput(1, "example", "Return one", false, Set.of(), Set.of(), GenerationBuildTool.GRADLE), usage, () -> false, ignored -> {
+                });
+        when(critic.authorContractWitnesses(anyString(), anyString(), anyString(), anyString(), any(), any())).thenAnswer(invocation -> {
+            started.countDown();
+            assertThat(started.await(5, TimeUnit.SECONDS)).isTrue();
+            return List.of(REPAIRED);
+        });
+        when(verifier.evaluateSemanticMutants(any(), anyString(), any(), anyMap(), anyMap(), any(), eq(List.of(MUTANT)), any())).thenAnswer(invocation -> {
+            started.countDown();
+            assertThat(started.await(5, TimeUnit.SECONDS)).isTrue();
+            return List.of(new SemanticMutantOutcome(MUTANT, Disposition.KILLED_BY_GRADED_SUITE));
+        });
+        worker.review(SpecFidelityReport.empty(), FILES, FILES, null, SPEC, "Returns one.", SeededStructuralTests.EMPTY, () -> {
+        });
+        verify(verifier).evaluateContractWitnesses(any(), anyString(), any(), anyMap(), any(), eq(List.of(REPAIRED)), any());
     }
 
     private SpecFidelityReport review() {

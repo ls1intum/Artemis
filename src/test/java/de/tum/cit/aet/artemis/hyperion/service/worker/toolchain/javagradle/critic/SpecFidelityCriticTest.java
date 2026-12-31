@@ -20,6 +20,8 @@ import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
@@ -50,14 +52,17 @@ import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import de.tum.cit.aet.artemis.aiworker.api.LlmChatOptions;
+import de.tum.cit.aet.artemis.hyperion.protocol.ProviderUsageUpdate;
 import de.tum.cit.aet.artemis.hyperion.protocol.SpecFidelityReport;
 import de.tum.cit.aet.artemis.hyperion.protocol.SpecFidelityReport.Kind;
 import de.tum.cit.aet.artemis.hyperion.runtime.agent.HyperionGenerationSettings;
 import de.tum.cit.aet.artemis.hyperion.runtime.agent.ProviderFailureCooldown;
 import de.tum.cit.aet.artemis.hyperion.runtime.agent.ProviderUsageSink;
+import de.tum.cit.aet.artemis.hyperion.runtime.agent.ProviderUsageTransport;
 import de.tum.cit.aet.artemis.hyperion.runtime.security.HyperionSecretMaterialPolicy;
 import de.tum.cit.aet.artemis.hyperion.service.worker.toolchain.javagradle.PromptTemplates;
 import de.tum.cit.aet.artemis.hyperion.service.worker.toolchain.javagradle.RepositoryRole;
+import de.tum.cit.aet.artemis.hyperion.service.worker.toolchain.javagradle.WorkerUsageRecorder;
 import de.tum.cit.aet.artemis.hyperion.service.worker.toolchain.javagradle.verification.AgentVerifyReport;
 import de.tum.cit.aet.artemis.hyperion.service.worker.toolchain.javagradle.verification.ContractWitnessOutcome;
 
@@ -340,6 +345,41 @@ class SpecFidelityCriticTest {
 
     private SpecFidelityCritic criticReturning(ChatResponse response) {
         return criticScripted(response).critic();
+    }
+
+    @Test
+    void independentReviewsOverlapAndAccountForBothResponses() {
+        var started = new CountDownLatch(2);
+        var calls = new AtomicInteger();
+        var model = mock(ChatModel.class);
+        when(model.getOptions()).thenReturn(ChatOptions.builder().build());
+        when(model.call(any(Prompt.class))).thenAnswer(invocation -> {
+            int id = calls.incrementAndGet();
+            started.countDown();
+            assertThat(started.await(5, TimeUnit.SECONDS)).isTrue();
+            var usage = new ProviderUsageUpdate.Call("model", "request-" + id, 100, 20, 0L, null);
+            return new ChatResponse(jsonResponse("{\"findings\":[]}").getResults(), ProviderUsageTransport.restore(usage, null).getMetadata());
+        });
+        var usage = new WorkerUsageRecorder(1_000_000, 1, ignored -> {
+        });
+        var report = critique(new SpecFidelityCritic(ChatClient.create(model), objectMapper), "Return one.", "A clean problem statement.", List.of("test_x"), usage);
+        assertThat(report.findings()).isEmpty();
+        assertThat(usage.snapshot().providerRequestIds()).containsExactlyInAnyOrder("request-1", "request-2");
+        assertThat(usage.snapshot().inputTokens()).isEqualTo(200);
+    }
+
+    @Test
+    void aTightWorkerBudgetStopsBeforeTheSecondReview() {
+        var model = mock(ChatModel.class);
+        when(model.getOptions()).thenReturn(ChatOptions.builder().build());
+        var call = new ProviderUsageUpdate.Call("model", "last", 100, 20, 0L, null);
+        when(model.call(any(Prompt.class))).thenReturn(new ChatResponse(jsonResponse("{\"findings\":[]}").getResults(), ProviderUsageTransport.restore(call, null).getMetadata()));
+        var usage = new WorkerUsageRecorder(120, 1, ignored -> {
+        });
+        var report = new SpecFidelityCritic(ChatClient.create(model), objectMapper).critique("Return one.", "A clean problem statement.", List.of("test_x"),
+                minimalArtifacts(List.of("test_x")), usage, usage::shouldStopAuthoring, null, null, null, null);
+        verify(model).call(any(Prompt.class));
+        assertThat(report.findings()).extracting(SpecFidelityReport.Finding::kind).contains(Kind.QUALITY_REVIEW_UNAVAILABLE);
     }
 
     private record ScriptedCritic(SpecFidelityCritic critic, ChatModel model) {

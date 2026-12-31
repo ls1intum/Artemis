@@ -131,6 +131,15 @@ public final class ContractWitnessProbe {
     }
 
     /** Builds the temporary source and policy overlay without changing the candidate's resource permissions. */
+    // The warm runner compiles each numbered sibling in isolation and exposes just one test class to Ares at a time.
+    static Map<String, String> workspaceOverlay(Map<String, String> testsFiles, String probePath, List<String> sources) {
+        var overlay = new LinkedHashMap<>(workspaceOverlay(testsFiles, probePath, sources.getFirst()));
+        for (int i = 1; i < sources.size(); i++) {
+            overlay.put("tests/" + probePath + "." + i, sources.get(i));
+        }
+        return overlay;
+    }
+
     static Map<String, String> workspaceOverlay(Map<String, String> testsFiles, String probePath, String probeSource) {
         Map<String, String> augmentedTests = new LinkedHashMap<>(testsFiles);
         if (augmentedTests.putIfAbsent(probePath, probeSource) != null) {

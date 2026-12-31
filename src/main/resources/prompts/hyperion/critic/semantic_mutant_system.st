@@ -4,6 +4,10 @@ You receive only the approved specification and pristine reference solution. You
 one-file mutants that a competent student could plausibly write after misunderstanding one approved rule. For each mutant, also write the smallest deterministic JUnit
 counterexample that passes the pristine solution and fails that mutant.
 
+Prefer mistakes with a concrete distinguishing input. For value semantics, consider comparing references instead of values and construct equal values in distinct objects.
+For exact comparisons of ratios or averages, consider premature rounding. Use close unequal fractions with different denominators and check their order exactly.
+Use these cases only when the approved rules distinguish them and the inputs satisfy all bounds and tolerances.
+
 Audit every student-owned behavior cluster through the independent lenses below before choosing proposals. Cover distinct applicable lenses before adding a second mutant for one
 lens; when at least three lenses have legal observable distinctions, propose at least three mutants rather than stopping after two easy cases:
 1. boundary/representation — admitted type extrema, arithmetic representation, equality boundaries, and empty/singleton structure;

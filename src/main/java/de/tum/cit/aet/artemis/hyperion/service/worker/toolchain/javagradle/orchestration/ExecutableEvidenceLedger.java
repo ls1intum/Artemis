@@ -7,8 +7,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executors;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
 import org.jspecify.annotations.Nullable;
@@ -19,6 +22,7 @@ import de.tum.cit.aet.artemis.hyperion.protocol.SpecFidelityReport;
 import de.tum.cit.aet.artemis.hyperion.protocol.VerificationResult;
 import de.tum.cit.aet.artemis.hyperion.service.worker.toolchain.javagradle.GenerationInput;
 import de.tum.cit.aet.artemis.hyperion.service.worker.toolchain.javagradle.RepositoryRole;
+import de.tum.cit.aet.artemis.hyperion.service.worker.toolchain.javagradle.WorkerUsageRecorder;
 import de.tum.cit.aet.artemis.hyperion.service.worker.toolchain.javagradle.critic.ContractWitness;
 import de.tum.cit.aet.artemis.hyperion.service.worker.toolchain.javagradle.critic.SemanticMutant;
 import de.tum.cit.aet.artemis.hyperion.service.worker.toolchain.javagradle.critic.SpecFidelityCritic;
@@ -345,8 +349,16 @@ final class ExecutableEvidenceLedger {
                         GenerationReviewSupport.withPriorSemanticMutants(report.findings(),
                                 java.util.stream.Stream.concat(authoredPendingMutants.stream(), withoutVerdict.stream()).distinct().toList()),
                         semanticMutantHistory, usageSink, cancelled).stream().filter(candidate -> !applicablePendingMutants.contains(candidate)).limit(freshCapacity).toList();
-        List<SemanticMutantOutcome> freshMutantOutcomes = freshMutantCandidates.isEmpty() ? List.of()
-                : verifier.evaluateSemanticMutants(sandbox, sessionId, exercise, testsFiles, solutionFiles, seededStructuralTests, freshMutantCandidates, restoreCandidate);
+        // Witness authoring reads the captured draft only. All workspace access stays on this thread.
+        Supplier<List<ContractWitness>> authorWitnesses = () -> specFidelityCritic.authorContractWitnesses(specDocumentSnapshot, statement,
+                GenerationReviewSupport.renderArtifactSources(testsFiles), GenerationReviewSupport.renderArtifactSources(solutionFiles), usageSink, cancelled);
+        CompletableFuture<List<ContractWitness>> earlyWitnesses;
+        List<SemanticMutantOutcome> freshMutantOutcomes;
+        try (var tasks = Executors.newVirtualThreadPerTaskExecutor()) {
+            earlyWitnesses = !freshMutantCandidates.isEmpty() && usageSink instanceof WorkerUsageRecorder ? CompletableFuture.supplyAsync(authorWitnesses, tasks) : null;
+            freshMutantOutcomes = freshMutantCandidates.isEmpty() ? List.of()
+                    : verifier.evaluateSemanticMutants(sandbox, sessionId, exercise, testsFiles, solutionFiles, seededStructuralTests, freshMutantCandidates, restoreCandidate);
+        }
         freshMutantOutcomes = adjudicateMutantContracts(specDocumentSnapshot, freshMutantOutcomes, List.of());
         // Retain completed evidence before an optional compiler-feedback call can fail.
         List<SemanticMutantOutcome> initialFreshOutcomes = freshMutantOutcomes;
@@ -363,8 +375,7 @@ final class ExecutableEvidenceLedger {
         Set<String> pendingReferenceAdjudicationNames = referenceWitnessesAwaitingAdjudication.stream().map(ContractWitness::testName).collect(Collectors.toSet());
         Set<String> pendingAdoptionAdjudicationNames = positiveWitnessesAwaitingAdjudication.stream().map(ContractWitness::testName).collect(Collectors.toSet());
         Set<String> approvedAdoptionNames = contractWitnessesPendingAdoption.stream().map(ContractWitness::testName).collect(Collectors.toSet());
-        List<ContractWitness> proposed = specFidelityCritic.authorContractWitnesses(specDocumentSnapshot, statement, GenerationReviewSupport.renderArtifactSources(testsFiles),
-                GenerationReviewSupport.renderArtifactSources(solutionFiles), usageSink, cancelled);
+        List<ContractWitness> proposed = earlyWitnesses == null ? authorWitnesses.get() : earlyWitnesses.join();
         List<ContractWitness> candidates = ReferenceWitnessEvidence.candidates(referenceWitnessesAwaitingPass, referenceWitnessesAwaitingAdjudication,
                 positiveWitnessesAwaitingAdjudication, contractWitnessesPendingAdoption, ContractWitnessProbe.novelProposals(testsFiles, proposed));
         Set<String> mutatedRules = validatedMutants.stream().map(SemanticMutant::ruleId).collect(Collectors.toUnmodifiableSet());

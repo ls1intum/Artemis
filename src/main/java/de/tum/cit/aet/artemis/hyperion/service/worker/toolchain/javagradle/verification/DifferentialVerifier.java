@@ -677,12 +677,6 @@ public class DifferentialVerifier {
      */
     public List<ContractWitnessOutcome> evaluateContractWitnesses(InteractiveSandbox sandbox, String sessionId, GenerationInput exercise, Map<String, String> producedTestsFiles,
             SeededStructuralTests seededStructuralTests, List<ContractWitness> candidates, Runnable restoreCandidate) {
-        if (candidates.isEmpty()) {
-            return List.of();
-        }
-        if (producedTestsFiles.isEmpty()) {
-            return ContractWitnessEvaluator.inconclusive(candidates, "No executable Java test host was available.");
-        }
         return ContractWitnessEvaluator.evaluate(sandbox, sessionId, exercise.id(), producedTestsFiles, candidates, restoreCandidate,
                 feedback != null && feedback.activeFor(sessionId), size -> runProbe(sandbox, sessionId, exercise, seededStructuralTests, RepositoryRole.SOLUTION, size),
                 size -> runProbe(sandbox, sessionId, exercise, seededStructuralTests, RepositoryRole.TEMPLATE, size));
@@ -709,7 +703,10 @@ public class DifferentialVerifier {
         }
         try {
             List<SemanticMutantOutcome> outcomes = SemanticMutantExecution.evaluate(producedTestsFiles, producedSolutionFiles, candidates,
-                    (mutant, probe) -> runSemanticMutantProbe(sandbox, sessionId, exercise, seededStructuralTests, mutant, probe, restoreCandidate));
+                    (mutant, probe) -> runSemanticMutantProbe(sandbox, sessionId, exercise, seededStructuralTests, mutant, probe, restoreCandidate, 1),
+                    feedback != null && feedback.activeFor(sessionId)
+                            ? (probes, size) -> runSemanticMutantProbe(sandbox, sessionId, exercise, seededStructuralTests, null, probes, restoreCandidate, size)
+                            : null);
             Map<SemanticMutantOutcome.Disposition, Long> counts = outcomes.stream().collect(Collectors.groupingBy(SemanticMutantOutcome::disposition, Collectors.counting()));
             log.info("Semantic-mutant probe for exercise {}: {} proposal outcomes {}", exercise.id(), outcomes.size(), counts);
             return outcomes;
@@ -742,7 +739,7 @@ public class DifferentialVerifier {
             return List.of();
         }
         return SemanticMutantExecution.recheck(producedSolutionFiles, provenMutants,
-                (mutant, probe) -> runSemanticMutantProbe(sandbox, sessionId, exercise, seededStructuralTests, mutant, probe, restoreCandidate));
+                (mutant, probe) -> runSemanticMutantProbe(sandbox, sessionId, exercise, seededStructuralTests, mutant, probe, restoreCandidate, 1));
     }
 
     /**
@@ -787,7 +784,7 @@ public class DifferentialVerifier {
                         log.warn("Output-only probe for exercise {} skipped {}: {}", exercise.id(), target.simpleName(), OutputOnlyMainProbe.skipReason(capture));
                     }
                     return transcript;
-                }, (mutant, probe) -> runSemanticMutantProbe(sandbox, sessionId, exercise, seededStructuralTests, mutant, probe, restoreCandidate), completed);
+                }, (mutant, probe) -> runSemanticMutantProbe(sandbox, sessionId, exercise, seededStructuralTests, mutant, probe, restoreCandidate, 1), completed);
         if (!outcomes.isEmpty() && log.isInfoEnabled()) {
             log.info("Output-only probe for exercise {}: {}", exercise.id(),
                     outcomes.stream().map(outcome -> outcome.mutant().ruleId() + "=" + outcome.disposition()).collect(Collectors.joining(", ")));
@@ -837,13 +834,13 @@ public class DifferentialVerifier {
         // An adaptation may omit its plan; the saved credit of the exercise then decides for both probes, so a zero-weight diagnostic cannot stand in for graded credit.
         Predicate<String> graded = OutputOnlyMainProbe.gradedTest(testPlanJson, exercise.baselineGradedTestNames());
         List<SemanticMutantOutcome> outcomes = SemanticMutantExecution.recheck(producedSolutionFiles, probes, graded,
-                (mutant, overlay) -> runSemanticMutantProbe(sandbox, sessionId, exercise, seededStructuralTests, mutant, overlay, restoreCandidate), outcome -> {
+                (mutant, overlay) -> runSemanticMutantProbe(sandbox, sessionId, exercise, seededStructuralTests, mutant, overlay, restoreCandidate, 1), outcome -> {
                     studentTestAssessmentHistory.record(sessionId, outcome);
                     completed.accept(outcome);
                 });
         List<SemanticMutantOutcome> allOutcomes = new ArrayList<>(outcomes);
         List<SemanticMutantOutcome> alwaysFailing = AlwaysFailingStudentTestProbe.evaluate(producedTemplateFiles, producedSolutionFiles, graded,
-                (mutant, overlay) -> runSemanticMutantProbe(sandbox, sessionId, exercise, seededStructuralTests, mutant, overlay, restoreCandidate));
+                (mutant, overlay) -> runSemanticMutantProbe(sandbox, sessionId, exercise, seededStructuralTests, mutant, overlay, restoreCandidate, 1));
         alwaysFailing.forEach(outcome -> {
             studentTestAssessmentHistory.record(sessionId, outcome);
             completed.accept(outcome);
@@ -874,7 +871,7 @@ public class DifferentialVerifier {
             return List.of();
         }
         return OutputOnlyMainProbe.recheck(producedTestsFiles, producedSolutionFiles, testPlanJson, probes,
-                (mutant, probe) -> runSemanticMutantProbe(sandbox, sessionId, exercise, seededStructuralTests, mutant, probe, restoreCandidate));
+                (mutant, probe) -> runSemanticMutantProbe(sandbox, sessionId, exercise, seededStructuralTests, mutant, probe, restoreCandidate, 1));
     }
 
     /**
@@ -898,16 +895,16 @@ public class DifferentialVerifier {
             return List.of();
         }
         return OutputOnlyMainProbe.resolveStale(producedSolutionFiles, testPlanJson, staleProbes,
-                (mutant, probe) -> runSemanticMutantProbe(sandbox, sessionId, exercise, seededStructuralTests, mutant, probe, restoreCandidate));
+                (mutant, probe) -> runSemanticMutantProbe(sandbox, sessionId, exercise, seededStructuralTests, mutant, probe, restoreCandidate, 1));
     }
 
     private BuildSummary runSemanticMutantProbe(InteractiveSandbox sandbox, String sessionId, GenerationInput exercise, SeededStructuralTests seededStructuralTests,
-            @Nullable SemanticMutant mutant, @Nullable Map<String, String> counterexampleProbe, Runnable restoreCandidate) {
+            @Nullable SemanticMutant mutant, @Nullable Map<String, String> counterexampleProbe, Runnable restoreCandidate, int size) {
         if (stopVerification.getAsBoolean()) {
             return BuildSummary.STOPPED;
         }
         return SemanticMutantWorkspaceProbe.run(sandbox, sessionId, mutant, counterexampleProbe, restoreCandidate,
-                () -> runProbe(sandbox, sessionId, exercise, seededStructuralTests, RepositoryRole.SOLUTION, 1));
+                () -> runProbe(sandbox, sessionId, exercise, seededStructuralTests, RepositoryRole.SOLUTION, size));
     }
 
     private BuildSummary runProbe(InteractiveSandbox sandbox, String sessionId, GenerationInput exercise, SeededStructuralTests seeded, RepositoryRole role, int size) {

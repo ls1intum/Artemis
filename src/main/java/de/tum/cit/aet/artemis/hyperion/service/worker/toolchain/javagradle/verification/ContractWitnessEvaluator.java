@@ -28,6 +28,12 @@ final class ContractWitnessEvaluator {
 
     static List<ContractWitnessOutcome> evaluate(InteractiveSandbox sandbox, String sessionId, Long exerciseId, Map<String, String> producedTestsFiles,
             List<ContractWitness> candidates, Runnable restoreCandidate, boolean batch, IntFunction<BuildSummary> solutionBuild, IntFunction<BuildSummary> templateBuild) {
+        if (candidates.isEmpty()) {
+            return List.of();
+        }
+        if (producedTestsFiles.isEmpty()) {
+            return inconclusive(candidates, "No executable Java test host was available.");
+        }
         Set<String> duplicateNames = candidates.stream().collect(Collectors.groupingBy(ContractWitness::testName, Collectors.counting())).entrySet().stream()
                 .filter(entry -> entry.getValue() > 1).map(Map.Entry::getKey).collect(Collectors.toSet());
         List<ContractWitnessOutcome> outcomes = new ArrayList<>();
@@ -137,11 +143,8 @@ final class ContractWitnessEvaluator {
     }
 
     private static void install(InteractiveSandbox sandbox, String sessionId, Map<String, String> tests, String path, String host, List<ContractWitness> probes) {
-        String source = ContractWitnessProbe.buildProbeSource(host, List.of(probes.getFirst()));
-        Map<String, String> overlay = new LinkedHashMap<>(ContractWitnessProbe.workspaceOverlay(tests, path, source));
-        for (int i = 1; i < probes.size(); i++) {
-            overlay.put("tests/" + path + "." + i, ContractWitnessProbe.buildProbeSource(host, List.of(probes.get(i))));
-        }
+        var sources = probes.stream().map(probe -> ContractWitnessProbe.buildProbeSource(host, List.of(probe))).toList();
+        var overlay = ContractWitnessProbe.workspaceOverlay(tests, path, sources);
         sandbox.copyIn(sessionId, GenerationWorkspace.WORKSPACE, WorkspaceArchive.buildWorkspaceTarStream(overlay, Map.of()));
     }
 
