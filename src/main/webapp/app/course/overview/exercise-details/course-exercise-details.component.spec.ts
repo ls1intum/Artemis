@@ -55,7 +55,6 @@ import { LtiInitializerComponent } from 'app/course/overview/exercise-details/lt
 import { ModelingEditorComponent } from 'app/modeling/shared/modeling-editor/modeling-editor.component';
 import { TextExercise } from 'app/text/shared/entities/text-exercise.model';
 import { MockCourseManagementService } from 'test/helpers/mocks/service/mock-course-management.service';
-import { ArtemisMarkdownService } from 'app/foundation/service/markdown.service';
 import { DiscussionSectionComponent } from 'app/communication/shared/discussion-section/discussion-section.component';
 import { ProgrammingExercise } from 'app/programming/shared/entities/programming-exercise.model';
 import { SubmissionPolicyService } from 'app/programming/manage/services/submission-policy.service';
@@ -481,14 +480,12 @@ describe('CourseExerciseDetailsComponent', () => {
         const exampleSolutionInfo = {} as ExampleSolutionInfo;
         const exerciseServiceSpy = vi.spyOn(ExerciseService, 'extractExampleSolutionInfo').mockReturnValue(exampleSolutionInfo);
 
-        const artemisMarkdown = TestBed.inject(ArtemisMarkdownService);
-
         expect(comp.exampleSolutionInfo()).toBeUndefined();
         const newExercise = { ...textExercise };
         comp.showIfExampleSolutionPresent(newExercise);
         expect(comp.exampleSolutionInfo()).toBe(exampleSolutionInfo);
         expect(exerciseServiceSpy).toHaveBeenCalledOnce();
-        expect(exerciseServiceSpy).toHaveBeenCalledWith(newExercise, artemisMarkdown);
+        expect(exerciseServiceSpy).toHaveBeenCalledWith(newExercise);
     });
 
     it('should sort results by completion date in ascending order', () => {

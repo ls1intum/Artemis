@@ -37,7 +37,7 @@ import { EditorViewingPurpose, ExerciseSubmission } from 'app/exercise/shared/ex
 import { ModelingAssessmentPanelDirective } from 'app/modeling/manage/assess/modeling-assessment-panel.directive';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
-import { MarkdownDirective } from 'app/foundation/directives/markdown.directive';
+import { ProblemStatementDirective } from 'app/exercise/shared/problem-statement.directive';
 import { UnifiedFeedbackComponent } from 'app/shared/components/unified-feedback/unified-feedback.component';
 import { GeneralFeedbackComponent } from 'app/exercise/general-feedback/general-feedback.component';
 import { FeedbackBottomPanelComponent } from 'app/exercise/feedback-bottom-panel/feedback-bottom-panel.component';
@@ -71,7 +71,7 @@ const FEEDBACK_PREVIEW_HIGHLIGHT = 'var(--apollon-interactive-selection)';
         ModelingAssessmentComponent,
         TranslateDirective,
         RatingComponent,
-        MarkdownDirective,
+        ProblemStatementDirective,
         ArtemisTranslatePipe,
         ModelingAssessmentPanelDirective,
         UnifiedFeedbackComponent,

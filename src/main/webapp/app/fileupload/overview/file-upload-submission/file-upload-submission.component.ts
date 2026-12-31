@@ -35,7 +35,7 @@ import { GeneralFeedbackComponent } from 'app/exercise/general-feedback/general-
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { ArtemisTimeAgoPipe } from 'app/foundation/pipes/artemis-time-ago.pipe';
-import { MarkdownDirective } from 'app/foundation/directives/markdown.directive';
+import { ProblemStatementDirective } from 'app/exercise/shared/problem-statement.directive';
 import { FileService } from 'app/foundation/service/file.service';
 import { BehaviorSubject, EMPTY, Observable, catchError, filter, firstValueFrom, map, skip, startWith, switchMap, take } from 'rxjs';
 import { AssessmentSubmissionPanelComponent } from 'app/assessment/manage/assessment-submission-panel/assessment-submission-panel.component';
@@ -60,7 +60,7 @@ import { TumAetUiTagComponent } from '@tumaet/ui-angular/tag';
         UpperCasePipe,
         ArtemisTranslatePipe,
         ArtemisTimeAgoPipe,
-        MarkdownDirective,
+        ProblemStatementDirective,
         NgTemplateOutlet,
         AssessmentSubmissionPanelComponent,
     ],

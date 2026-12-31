@@ -3,7 +3,6 @@ import { ShortAnswerQuestion } from 'app/quiz/shared/entities/short-answer-quest
 import { ShortAnswerMapping } from 'app/quiz/shared/entities/short-answer-mapping.model';
 import { ShortAnswerSpot } from 'app/quiz/shared/entities/short-answer-spot.model';
 import { ShortAnswerSolution } from 'app/quiz/shared/entities/short-answer-solution.model';
-import { htmlForMarkdown } from 'app/foundation/util/markdown.conversion.util';
 import { deepClone } from 'app/foundation/util/deep-clone.util';
 
 @Service()
@@ -384,45 +383,15 @@ export class ShortAnswerQuestionUtil {
     }
 
     /**
-     * We transform now the different text parts of the question text to HTML.
-     * 1. We iterate through every line of the question text.
-     * 2. We iterate through every element of each line of the question text and set each element with the new HTML.
-     * @param textParts
-     * @returns {string[][]}
+     * Splits the question text like {@link divideQuestionTextIntoTextParts}, ready to be rendered part by part. A line that starts with inline code
+     * keeps the indentation inside the code: its spaces become non-breaking spaces, because the browser would drop them.
+     * @param questionText the Markdown of the question
+     * @returns for every line its Markdown parts and spots
      */
-    transformTextPartsIntoHTML(textParts: string[][]): string[][] {
-        const formattedTextParts = textParts.map((textPart) => textPart.map((element) => htmlForMarkdown(element.trim())));
-        return this.addIndentationToTextParts(textParts, formattedTextParts);
-    }
-
-    /**
-     * @function addIndentationToTextParts
-     * @desc Formats the first word of each line with the indentation it originally had.
-     * @param originalTextParts {string[][]} the text parts without html formatting
-     * @param formattedTextParts {string[][]} the text parts with html formatting
-     */
-    addIndentationToTextParts(originalTextParts: string[][], formattedTextParts: string[][]): string[][] {
-        for (let i = 0; i < formattedTextParts.length; i++) {
-            const element = formattedTextParts[i][0];
-            let firstWord: string;
-            // check if first word is a spot (first array element will be an empty string)
-            if (originalTextParts[i].length > 1) {
-                firstWord =
-                    formattedTextParts[i][0] === '' && originalTextParts[i][1].startsWith('[-spot')
-                        ? this.getFirstWord(originalTextParts[i][1])
-                        : this.getFirstWord(originalTextParts[i][0]);
-            } else {
-                firstWord = this.getFirstWord(originalTextParts[i][0]);
-            }
-            if (firstWord === '') {
-                continue;
-            }
-
-            const firstWordIndex = element.indexOf(firstWord);
-            const whitespace = '&nbsp;'.repeat(this.getIndentation(originalTextParts[i][0]).length);
-            formattedTextParts[i][0] = [element.substring(0, firstWordIndex), whitespace, element.substring(firstWordIndex).trim()].join('');
-        }
-        return formattedTextParts;
+    getMarkdownTextParts(questionText: string): string[][] {
+        return this.divideQuestionTextIntoTextParts(questionText).map((parts) =>
+            parts.map((part, index) => (index === 0 ? part.replace(/^` +/, (start) => start.replaceAll(' ', '\u00a0')) : part)),
+        );
     }
 
     /**
@@ -444,28 +413,6 @@ export class ShortAnswerQuestionUtil {
             index++;
         }
         return indentation;
-    }
-
-    /**
-     * @function getFirstWord
-     * @desc Returns the first word in a text.
-     * @param text {string} for which the first word is returned
-     */
-    getFirstWord(text: string): string {
-        if (!text) {
-            return '';
-        }
-        const words = text
-            .trim()
-            .split(' ')
-            .filter((word) => word !== '');
-        if (words.length === 0) {
-            return '';
-        } else if (words[0] === '`') {
-            return words[1];
-        } else {
-            return words[0].startsWith('`') ? words[0].substring(1) : words[0];
-        }
     }
 
     prepareShortAnswerQuestion(question: ShortAnswerQuestion): void {

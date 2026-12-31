@@ -10,7 +10,7 @@
     <h4 class="question-title-display">
         <span>{{ questionIndex() }})</span> {{ question().title }}
     </h4>
-    <p [innerHTML]="renderedQuestion().text"></p>
+    <p [jhiMarkdown]="question().text"></p>
     @if (question().invalid) {
         <span class="text-state-danger" jhiTranslate="artemisApp.quizQuestion.invalidText"></span>
     }
@@ -21,20 +21,24 @@
     }
     @if (question().hint || (question().explanation && showResult())) {
         <div class="hint">
-            <ng-template #renderedHint>
-                <div [innerHTML]="renderedQuestion().hint"></div>
-            </ng-template>
             @if (question().hint) {
+                <!-- Rendered with the question, so that the tooltip has its content and its size when it opens -->
+                <div #hint hidden [jhiMarkdown]="question().hint"></div>
+                <ng-template #renderedHint>
+                    <div [innerHTML]="hint.innerHTML | safeHtml"></div>
+                </ng-template>
                 <span [tumAetUiTooltip]="renderedHint" tumAetUiTooltipPlacement="right">
                     <fa-icon [icon]="faQuestionCircle" />
                     <span jhiTranslate="artemisApp.quizQuestion.hint"></span>
                 </span>
             }
             <br />
-            <ng-template #renderedExplanation>
-                <div [innerHTML]="renderedQuestion().explanation"></div>
-            </ng-template>
             @if (question().explanation && showResult()) {
+                <!-- Rendered with the question, so that the tooltip has its content and its size when it opens -->
+                <div #explanation hidden [jhiMarkdown]="question().explanation"></div>
+                <ng-template #renderedExplanation>
+                    <div [innerHTML]="explanation.innerHTML | safeHtml"></div>
+                </ng-template>
                 <span [tumAetUiTooltip]="renderedExplanation" tumAetUiTooltipPlacement="right">
                     <fa-icon [icon]="faExclamationCircle" />
                     <span jhiTranslate="artemisApp.quizQuestion.explanation"></span>
@@ -82,12 +86,14 @@
                     (keyup.space)="$event.target === $event.currentTarget ? keyboardAction70.click() : undefined"
                 >
                     <div class="content">
-                        <div class="text" [innerHTML]="renderedAnswerText(i)"></div>
+                        <div class="text" [jhiMarkdown]="answerOption.text"></div>
                         <div class="hint">
-                            <ng-template #renderedAnswerOptionsHint>
-                                <div [innerHTML]="renderedAnswerHint(i)"></div>
-                            </ng-template>
                             @if (answerOption.hint) {
+                                <!-- Rendered with the question, so that the tooltip has its content and its size when it opens -->
+                                <div #answerHint hidden [jhiMarkdown]="answerOption.hint"></div>
+                                <ng-template #renderedAnswerOptionsHint>
+                                    <div [innerHTML]="answerHint.innerHTML | safeHtml"></div>
+                                </ng-template>
                                 <span [tumAetUiTooltip]="renderedAnswerOptionsHint" tumAetUiTooltipPlacement="right">
                                     <fa-icon [icon]="faQuestionCircle" />
                                     <span jhiTranslate="artemisApp.quizQuestion.hint"></span>
@@ -122,21 +128,25 @@
             @for (answerOption of question().answerOptions; track answerOption; let i = $index) {
                 <tr class="answer-option" id="answer-option-{{ i }}">
                     <td class="content">
-                        <div class="text" [innerHTML]="renderedQuestion().renderedSubElements![i].text"></div>
+                        <div class="text" [jhiMarkdown]="answerOption.text"></div>
                         <div class="hint">
-                            <ng-template #renderedAnswerOptionsHint2>
-                                <div [innerHTML]="renderedQuestion().renderedSubElements![i].hint"></div>
-                            </ng-template>
                             @if (answerOption.hint) {
+                                <!-- Rendered with the question, so that the tooltip has its content and its size when it opens -->
+                                <div #answerHint hidden [jhiMarkdown]="answerOption.hint"></div>
+                                <ng-template #renderedAnswerOptionsHint2>
+                                    <div [innerHTML]="answerHint.innerHTML | safeHtml"></div>
+                                </ng-template>
                                 <span [tumAetUiTooltip]="renderedAnswerOptionsHint2" tumAetUiTooltipPlacement="right">
                                     <fa-icon [icon]="faQuestionCircle" />
                                     <span jhiTranslate="artemisApp.quizQuestion.hint"></span>
                                 </span>
                             }
-                            <ng-template #renderedAnswerOptionsExplanation>
-                                <div [innerHTML]="renderedQuestion().renderedSubElements![i].explanation"></div>
-                            </ng-template>
                             @if (answerOption.explanation) {
+                                <!-- Rendered with the question, so that the tooltip has its content and its size when it opens -->
+                                <div #answerExplanation hidden [jhiMarkdown]="answerOption.explanation"></div>
+                                <ng-template #renderedAnswerOptionsExplanation>
+                                    <div [innerHTML]="answerExplanation.innerHTML | safeHtml"></div>
+                                </ng-template>
                                 <span [tumAetUiTooltip]="renderedAnswerOptionsExplanation" tumAetUiTooltipPlacement="right">
                                     <fa-icon [icon]="faExclamationCircle" />
                                     <span jhiTranslate="artemisApp.quizQuestion.explanation"></span>

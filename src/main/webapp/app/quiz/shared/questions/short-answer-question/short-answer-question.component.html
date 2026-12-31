@@ -17,7 +17,7 @@
                     @for (element of textPart; track element; let j = $index) {
                         <div class="short-answer-question-display__element">
                             @if (!shortAnswerQuestionUtil.isInputField(element)) {
-                                <div [innerHTML]="element"></div>
+                                <div [jhiMarkdown]="element"></div>
                             }
                             @if (shortAnswerQuestionUtil.isInputField(element)) {
                                 <div class="short-answer-question-container" id="sa-question-container-A">
@@ -48,7 +48,7 @@
                     @for (element of textPart; track element) {
                         <div class="short-answer-question-display__element">
                             @if (!shortAnswerQuestionUtil.isInputField(element)) {
-                                <div [innerHTML]="element"></div>
+                                <div [jhiMarkdown]="element"></div>
                             }
                             @if (shortAnswerQuestionUtil.isInputField(element)) {
                                 <div
@@ -79,20 +79,24 @@
     }
     @if (shortAnswerQuestion().hint || (shortAnswerQuestion().explanation && showResult())) {
         <div class="hint">
-            <ng-template #renderedHint>
-                <div [innerHTML]="renderedQuestion().hint"></div>
-            </ng-template>
             @if (shortAnswerQuestion().hint) {
+                <!-- Rendered with the question, so that the tooltip has its content and its size when it opens -->
+                <div #hint hidden [jhiMarkdown]="shortAnswerQuestion().hint"></div>
+                <ng-template #renderedHint>
+                    <div [innerHTML]="hint.innerHTML | safeHtml"></div>
+                </ng-template>
                 <span [tumAetUiTooltip]="renderedHint" tumAetUiTooltipPlacement="right">
                     <fa-icon [icon]="farQuestionCircle" />
                     <span jhiTranslate="artemisApp.quizQuestion.hint"></span>
                 </span>
             }
             <br />
-            <ng-template #renderedExplanation>
-                <div [innerHTML]="renderedQuestion().explanation"></div>
-            </ng-template>
             @if (shortAnswerQuestion().explanation && showResult()) {
+                <!-- Rendered with the question, so that the tooltip has its content and its size when it opens -->
+                <div #explanation hidden [jhiMarkdown]="shortAnswerQuestion().explanation"></div>
+                <ng-template #renderedExplanation>
+                    <div [innerHTML]="explanation.innerHTML | safeHtml"></div>
+                </ng-template>
                 <span [tumAetUiTooltip]="renderedExplanation" tumAetUiTooltipPlacement="right">
                     <fa-icon [icon]="faExclamationCircle" />
                     <span jhiTranslate="artemisApp.quizQuestion.explanation"></span>

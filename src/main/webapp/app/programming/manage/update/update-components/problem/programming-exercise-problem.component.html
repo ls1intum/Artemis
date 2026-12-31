@@ -107,6 +107,7 @@
             }
             @if (programmingExerciseCreationConfig().isImportFromExistingExercise && programmingExercise()?.templateParticipation) {
                 <jhi-programming-exercise-instructions
+                    statementSource="preview"
                     [exercise]="programmingExercise()!"
                     [participation]="programmingExercise()!.templateParticipation!"
                     [personalParticipation]="false"

@@ -60,16 +60,15 @@ describe('TextUnitComponent', () => {
         expect(component).toBeTruthy();
     });
 
-    it('should convert markdown to html', () => {
+    it('should convert markdown to html', async () => {
         fixture.detectChanges();
         const lectureUnitToggleButton = fixture.debugElement.query(By.css('#lecture-unit-toggle-button'));
         lectureUnitToggleButton.nativeElement.click();
 
-        fixture.detectChanges();
-
-        const markdown = fixture.debugElement.query(By.css('.markdown-preview'));
-        expect(markdown).not.toBeNull();
-        expect(markdown.nativeElement.innerHTML).toEqual(exampleHtml);
+        await vi.waitFor(() => {
+            fixture.detectChanges();
+            expect(fixture.nativeElement.querySelector('.markdown-preview')?.innerHTML).toBe(exampleHtml);
+        }, 5000);
     });
 
     it('should open the text unit on its own page on isolated view click', () => {

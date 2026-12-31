@@ -10,13 +10,13 @@ import { ParticipationService } from 'app/exercise/participation/participation.s
 import { ProgrammingExerciseInstructionComponent } from 'app/programming/shared/instructions-render/programming-exercise-instruction.component';
 import { ExerciseStatementStylesDirective } from 'app/foundation/directives/exercise-statement-styles.directive';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
-import { MarkdownDirective } from 'app/foundation/directives/markdown.directive';
+import { ProblemStatementDirective } from 'app/exercise/shared/problem-statement.directive';
 
 @Component({
     selector: 'jhi-problem-statement',
     templateUrl: './problem-statement.component.html',
     styleUrls: ['../../course-overview/course-overview.css'],
-    imports: [ExerciseStatementStylesDirective, ProgrammingExerciseInstructionComponent, TranslateDirective, MarkdownDirective, NgClass],
+    imports: [ExerciseStatementStylesDirective, ProgrammingExerciseInstructionComponent, TranslateDirective, ProblemStatementDirective, NgClass],
 })
 export class ProblemStatementComponent implements OnInit {
     private route = inject(ActivatedRoute);

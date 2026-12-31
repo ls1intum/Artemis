@@ -1,4 +1,4 @@
-package de.tum.cit.aet.artemis.exercise.service;
+package de.tum.cit.aet.artemis.core.service.markdown;
 
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 
@@ -11,6 +11,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CompletionException;
 import java.util.function.LongSupplier;
 
 import org.jspecify.annotations.Nullable;
@@ -26,9 +27,10 @@ import org.springframework.web.client.RestClientException;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
 
-import de.tum.cit.aet.artemis.exercise.service.MathFormulaExtractor.Formula;
+import de.tum.cit.aet.artemis.core.service.markdown.MathFormulaExtractor.Formula;
+import de.tum.cit.aet.artemis.core.util.InFlightRequests;
 
-/** Shares one private, request-local renderer between HTML and the PDF writer. Only LaTeX bodies leave Artemis. */
+/** Shares one private renderer between HTML and the PDF writer. Only LaTeX bodies leave Artemis. */
 @Lazy
 @Service
 @Profile(PROFILE_CORE)
@@ -49,6 +51,8 @@ public class MathRenderingService {
     private final JsonMapper mapper;
 
     private final String url;
+
+    private final InFlightRequests<String, Map<Integer, Outcome>> requests = new InFlightRequests<>();
 
     public MathRenderingService(@Qualifier("mathRendererRestClient") RestClient client, JsonMapper mapper,
             @Value("${artemis.math-renderer.url:http://localhost:8077}") String url) {
@@ -134,7 +138,7 @@ public class MathRenderingService {
                     unique.put(new Formula(item.source(), item.display()), outcome);
                 }
             }
-            catch (RestClientException | JacksonException | IllegalArgumentException invalid) {
+            catch (RestClientException | JacksonException | IllegalArgumentException | CompletionException invalid) {
                 // A failed batch is not evidence that the author wrote invalid LaTeX.
                 break;
             }
@@ -143,11 +147,16 @@ public class MathRenderingService {
     }
 
     private Map<Integer, Outcome> renderBatch(List<Input> batch, boolean darkMode) {
-        byte[] request = mapper.writeValueAsBytes(Map.of("theme", darkMode ? "dark" : "light", "items", batch));
-        if (request.length > 1024 * 1024) {
+        String request = mapper.writeValueAsString(Map.of("theme", darkMode ? "dark" : "light", "items", batch));
+        if (request.getBytes(StandardCharsets.UTF_8).length > 1024 * 1024) {
             throw new IllegalArgumentException("Oversized math request");
         }
-        Response response = client.post().uri(url + "/v1/render").contentType(MediaType.APPLICATION_JSON).body(request).exchange((req, res) -> {
+        // The images depend on nothing but the request, so readers who open the same statement at the same time share one call.
+        return requests.join(request, () -> readOutcomes(requestImages(request), batch));
+    }
+
+    private String requestImages(String request) {
+        return client.post().uri(url + "/v1/render").contentType(MediaType.APPLICATION_JSON).body(request).exchange((req, res) -> {
             if (res.getStatusCode().value() != 200 || !MediaType.APPLICATION_JSON.isCompatibleWith(res.getHeaders().getContentType())) {
                 throw new IOException("Math service unavailable");
             }
@@ -155,8 +164,12 @@ public class MathRenderingService {
             if (body.length > MAX_BATCH_BYTES) {
                 throw new IOException("Oversized math response");
             }
-            return mapper.readValue(body, Response.class);
+            return new String(body, StandardCharsets.UTF_8);
         });
+    }
+
+    private Map<Integer, Outcome> readOutcomes(String body, List<Input> batch) {
+        Response response = mapper.readValue(body, Response.class);
         if (response == null || !VERSION.equals(response.rendererVersion()) || response.items() == null || response.items().size() != batch.size()) {
             throw new IllegalArgumentException("Invalid math response");
         }

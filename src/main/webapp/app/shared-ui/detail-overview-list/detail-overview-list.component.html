@@ -53,11 +53,13 @@
                     }
                     @case (DetailType.Markdown) {
                         <dd id="detail-value-{{ detail.title }}">
-                            @if (detail.data.innerHtml) {
+                            @if (detail.data.markdown) {
+                                <div class="p-4 border border-(--tumaet-ui-border-color) markdown-preview" [jhiMarkdown]="detail.data.markdown"></div>
+                            } @else if (detail.data.problemStatement) {
                                 <div
                                     class="p-4 border border-(--tumaet-ui-border-color) markdown-preview"
-                                    [jhiExerciseStatement]="detail.data.isExerciseStatement ?? false"
-                                    [innerHTML]="detail.data.innerHtml"
+                                    jhiExerciseStatement
+                                    [jhiProblemStatement]="detail.data.problemStatement"
                                 ></div>
                             } @else {
                                 <ng-container *ngTemplateOutlet="noData" />

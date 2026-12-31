@@ -175,7 +175,7 @@ class ProblemStatementRenderingIntegrationTest extends AbstractSpringIntegration
         assertThat(result.html()).contains("<h1>Hello</h1>");
         assertThat(result.html()).contains("<strong>bold</strong>");
         assertThat(result.html()).contains("artemis-problem-statement");
-        assertThat(result.rendererVersion()).isEqualTo("1.0.0");
+        assertThat(result.rendererVersion()).isEqualTo("1.1.0");
         assertThat(result.contentHash()).isNotBlank();
         assertThat(result.interactiveScript()).isNotNull();
     }
@@ -682,10 +682,10 @@ class ProblemStatementRenderingIntegrationTest extends AbstractSpringIntegration
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void shouldLimitPlantUmlDiagrams() throws Exception {
         StringBuilder markdown = new StringBuilder();
-        for (int i = 0; i < 11; i++) {
+        for (int i = 0; i < 51; i++) {
             String source = "@startuml\n!pragma layout smetana\nclass C" + i + "\n@enduml";
             markdown.append(source).append("\n\n");
-            if (i < 10) {
+            if (i < 50) {
                 expectDiagram(source, false);
             }
         }
@@ -841,7 +841,7 @@ class ProblemStatementRenderingIntegrationTest extends AbstractSpringIntegration
         RenderedProblemStatementDTO result1 = request.postWithResponseBody(POST_URL, body1, RenderedProblemStatementDTO.class, HttpStatus.OK);
         RenderedProblemStatementDTO result2 = request.postWithResponseBody(POST_URL, body2, RenderedProblemStatementDTO.class, HttpStatus.OK);
 
-        assertThat(result1.rendererVersion()).isEqualTo("1.0.0");
+        assertThat(result1.rendererVersion()).isEqualTo("1.1.0");
         assertThat(result2.rendererVersion()).isEqualTo(result1.rendererVersion());
     }
 

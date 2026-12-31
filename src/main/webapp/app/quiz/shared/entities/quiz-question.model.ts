@@ -1,5 +1,4 @@
 import { BaseEntity } from 'app/foundation/model/base-entity';
-import { SafeHtml } from '@angular/platform-browser';
 import { QuizExercise } from 'app/quiz/shared/entities/quiz-exercise.model';
 import { CanBecomeInvalid, DropLocation } from 'app/quiz/shared/entities/drop-location.model';
 import { DragAndDropQuestion } from 'app/quiz/shared/entities/drag-and-drop-question.model';
@@ -26,14 +25,6 @@ export interface ExerciseHintExplanationInterface {
     text?: string;
     hint?: string;
     explanation?: string;
-}
-
-/** Instantiated and populated after construction (fields assigned once markdown is rendered), hence the definite-assignment (!) markers. */
-export class RenderedQuizQuestionMarkDownElement {
-    text!: SafeHtml; // assigned after construction once the markdown is rendered
-    hint!: SafeHtml; // assigned after construction once the markdown is rendered
-    explanation!: SafeHtml; // assigned after construction once the markdown is rendered
-    renderedSubElements: RenderedQuizQuestionMarkDownElement[] = [];
 }
 
 /** Abstract base extended by concrete question types and deserialized from server data; fields are populated after construction. */

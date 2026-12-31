@@ -1,4 +1,3 @@
-import { SafeHtml } from '@angular/platform-browser';
 import { DetailOverviewSection, DetailType } from 'app/shared-ui/detail-overview-list/detail-overview-list.component';
 import { Detail } from 'app/shared-ui/detail-overview-list/detail.model';
 import { Exercise, ExerciseType, IncludedInOverallScore, getExerciseCompetencies } from 'app/exercise/shared/entities/exercise/exercise.model';
@@ -67,14 +66,14 @@ export function getExerciseModeDetailSection(exercise: Exercise): DetailOverview
     };
 }
 
-export function getExerciseProblemDetailSection(formattedProblemStatement: SafeHtml | null, exercise: Exercise): DetailOverviewSection {
+export function getExerciseProblemDetailSection(exercise: Exercise): DetailOverviewSection {
     const competencies = getExerciseCompetencies(exercise);
     const hasCompetencies = competencies.length > 0;
     const details: Detail[] = [
         {
             title: hasCompetencies ? 'artemisApp.exercise.problemStatement' : undefined,
             type: DetailType.Markdown,
-            data: { innerHtml: formattedProblemStatement, isExerciseStatement: true },
+            data: { problemStatement: exercise.problemStatement },
         },
     ];
 
@@ -114,12 +113,12 @@ export function getExerciseGradingDefaultDetails(exercise: Exercise): Detail[] {
     ];
 }
 
-export function getExerciseGradingInstructionsCriteriaDetails(exercise: Exercise, formattedGradingInstructions: SafeHtml | null): Detail[] {
+export function getExerciseGradingInstructionsCriteriaDetails(exercise: Exercise): Detail[] {
     return [
         !!exercise.gradingInstructions && {
             type: DetailType.Markdown,
             title: 'artemisApp.exercise.assessmentInstructions',
-            data: { innerHtml: formattedGradingInstructions },
+            data: { markdown: exercise.gradingInstructions },
         },
         exercise.gradingCriteria && {
             type: DetailType.GradingCriteria,
@@ -129,14 +128,14 @@ export function getExerciseGradingInstructionsCriteriaDetails(exercise: Exercise
     ];
 }
 
-export function getExerciseMarkdownSolution(exercise: Exercise, formattedExampleSolution: SafeHtml | null): DetailOverviewSection {
+export function getExerciseMarkdownSolution(exercise: Exercise, exampleSolution: string | undefined): DetailOverviewSection {
     return {
         headline: 'artemisApp.exercise.sections.solution',
         details: [
             {
                 title: 'artemisApp.exercise.sections.solution',
                 type: DetailType.Markdown,
-                data: { innerHtml: formattedExampleSolution },
+                data: { markdown: exampleSolution },
             },
             {
                 title: 'artemisApp.exercise.exampleSolutionPublicationDate',

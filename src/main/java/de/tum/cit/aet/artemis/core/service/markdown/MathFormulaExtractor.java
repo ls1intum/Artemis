@@ -1,8 +1,20 @@
-package de.tum.cit.aet.artemis.exercise.service;
+package de.tum.cit.aet.artemis.core.service.markdown;
 
+import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+
+import org.commonmark.ext.gfm.tables.TableCell;
+import org.commonmark.ext.gfm.tables.TablesExtension;
+import org.commonmark.node.Heading;
+import org.commonmark.node.HtmlBlock;
+import org.commonmark.node.Node;
+import org.commonmark.node.Paragraph;
+import org.commonmark.node.SourceSpan;
+import org.commonmark.parser.IncludeSourceSpans;
+import org.commonmark.parser.Parser;
 
 /**
  * Extracts LaTeX math formulas from markdown and restores them as KaTeX-renderable placeholders.
@@ -19,9 +31,13 @@ import java.util.regex.Pattern;
  */
 public final class MathFormulaExtractor {
 
-    static final String PLACEHOLDER_PREFIX = "\u0000MATH_";
+    public static final String PLACEHOLDER_PREFIX = "\u0000MATH_";
 
-    static final String PLACEHOLDER_SUFFIX = "\u0000";
+    public static final String PLACEHOLDER_SUFFIX = "\u0000";
+
+    private static final Pattern BLANK_LINES = Pattern.compile("(?>\\R)\\s*\\R");
+
+    private static final Parser BLOCK_PARSER = Parser.builder().extensions(List.of(TablesExtension.create())).includeSourceSpans(IncludeSourceSpans.BLOCKS_AND_INLINES).build();
 
     /** Parsed formula held between extraction and restoration. */
     public record Formula(String latex, boolean displayMode) {
@@ -74,45 +90,21 @@ public final class MathFormulaExtractor {
      * @return markdown with formulas replaced by placeholders
      */
     public static String extract(String markdown, List<Formula> formulas) {
-        String text = extractDisplayMath(markdown, formulas);
-        StringBuilder result = new StringBuilder(text.length());
-        int copied = 0;
-        int open = -1;
-        for (int i = 0; i < text.length(); i++) {
-            char current = text.charAt(i);
-            if (current == '\n' || current == '\r' || current == '\0') {
-                open = -1;
-            }
-            else if (current == '\\' && i + 1 < text.length() && (text.charAt(i + 1) == '$' || text.charAt(i + 1) == '\\')) {
-                i++;
-            }
-            else if (current == '$') {
-                if (text.startsWith("$$", i)) {
-                    open = -1;
-                    i++;
-                }
-                else if (open >= 0 && !Character.isWhitespace(text.charAt(i - 1)) && (i + 1 == text.length() || !Character.isDigit(text.charAt(i + 1)))) {
-                    result.append(text, copied, open).append(PLACEHOLDER_PREFIX).append(formulas.size()).append(PLACEHOLDER_SUFFIX);
-                    formulas.add(new Formula(text.substring(open + 1, i), false));
-                    copied = i + 1;
-                    open = -1;
-                }
-                else {
-                    open = i + 1 < text.length() && !Character.isWhitespace(text.charAt(i + 1)) ? i : -1;
-                }
-            }
-        }
-        return result.append(text, copied, text.length()).toString();
+        return extractInlineMath(extractDisplayMath(markdown, formulas), formulas);
     }
 
     /**
-     * Scan each line once. A display can span consecutive nonblank lines. Its opening delimiter must start
-     * the first line and its closing delimiter must end the last. A new complete display supersedes an
-     * unmatched opening delimiter. Copy untouched spans directly to retain CR, LF and CRLF.
+     * Scan each line once. A display can span several lines, also inside a list or a quote. Its opening delimiter must start
+     * the content of the first line and its closing delimiter must end the last. Blank lines end the search, unless the opening
+     * delimiter stands alone on its line. A new complete display supersedes an unmatched opening delimiter. Copy untouched spans
+     * directly to retain CR, LF and CRLF.
      */
     private static String extractDisplayMath(String markdown, List<Formula> formulas) {
         StringBuilder result = new StringBuilder(markdown.length());
+        StringBuilder latex = new StringBuilder();
         int open = -1;
+        boolean alone = false;
+        boolean quoted = false;
         int copied = 0;
         int start = 0;
         while (start < markdown.length()) {
@@ -120,28 +112,161 @@ public final class MathFormulaExtractor {
             if (end < 0) {
                 end = markdown.length();
             }
-            String line = markdown.substring(start, end);
-            if (line.isBlank()) {
+            int next = Math.min(markdown.length(), end + (markdown.startsWith("\r\n", end) ? 2 : 1));
+            int content = contentStart(markdown, start, end, true);
+            String line = markdown.substring(content, end).stripTrailing();
+            if (line.isEmpty() && !alone) {
                 open = -1;
             }
-            if (line.startsWith("$$") && (open < 0 || line.length() > 2)) {
-                open = start;
+            boolean opens = line.startsWith("$$") && (open < 0 || line.length() > 2);
+            if (opens) {
+                open = content;
+                alone = line.length() == 2;
+                quoted = markdown.substring(start, content).indexOf('>') >= 0;
+                latex.setLength(0);
             }
-            int closing = line.indexOf("$$", open == start ? 2 : 0);
-            if (open >= 0 && closing >= 0) {
-                if (closing + 2 == line.length()) {
-                    String latex = markdown.substring(open + 2, end - 2).strip();
-                    if (!latex.isEmpty()) {
-                        result.append(markdown, copied, open).append(PLACEHOLDER_PREFIX).append(formulas.size()).append(PLACEHOLDER_SUFFIX);
-                        formulas.add(new Formula(latex, true));
-                        copied = end;
-                    }
+            else {
+                // A line of the formula may itself start with a minus or a plus, which is no list marker here.
+                content = quoted ? contentStart(markdown, start, end, false) : start;
+                line = markdown.substring(content, end).stripTrailing();
+            }
+            if (open >= 0) {
+                int from = opens ? 2 : 0;
+                int closing = line.indexOf("$$", from);
+                if (closing < 0) {
+                    latex.append(line, from, line.length()).append(markdown, end, next);
                 }
-                open = -1;
+                else {
+                    String body = latex.append(line, from, closing).toString().strip();
+                    if (closing + 2 == line.length() && !body.isEmpty()) {
+                        result.append(markdown, copied, open).append(PLACEHOLDER_PREFIX).append(formulas.size()).append(PLACEHOLDER_SUFFIX);
+                        formulas.add(new Formula(BLANK_LINES.matcher(body).replaceAll("\n"), true));
+                        copied = content + line.length();
+                    }
+                    open = -1;
+                    alone = false;
+                }
             }
-            start = end + (markdown.startsWith("\r\n", end) ? 2 : 1);
+            start = next;
         }
         return result.append(markdown, copied, markdown.length()).toString();
+    }
+
+    /**
+     * Skips indentation and quote markers, and optionally list markers, at the start of a line.
+     *
+     * @return the index of the first character of the content, at most {@code end}
+     */
+    private static int contentStart(String text, int start, int end, boolean skipListMarkers) {
+        int position = start;
+        while (position < end) {
+            char current = text.charAt(position);
+            if (current == ' ' || current == '\t' || current == '>') {
+                position++;
+                continue;
+            }
+            int marker = position;
+            while (marker < end && marker - position < 9 && text.charAt(marker) >= '0' && text.charAt(marker) <= '9') {
+                marker++;
+            }
+            boolean ordered = marker > position && marker < end && (text.charAt(marker) == '.' || text.charAt(marker) == ')');
+            boolean bullet = marker == position && (current == '-' || current == '*' || current == '+');
+            if (!skipListMarkers || !(ordered || bullet) || marker + 1 >= end || (text.charAt(marker + 1) != ' ' && text.charAt(marker + 1) != '\t')) {
+                break;
+            }
+            position = marker + 1;
+        }
+        return position;
+    }
+
+    /**
+     * Extracts the formulas inside a line of text. Each paragraph, heading, table cell and HTML block is searched on its own, so that a formula can continue on the next line of a
+     * quote, but two prices in different table cells or list items never form a formula.
+     */
+    private static String extractInlineMath(String markdown, List<Formula> formulas) {
+        if (markdown.indexOf('$') < 0) {
+            return markdown;
+        }
+        StringBuilder result = new StringBuilder(markdown.length());
+        int copied = 0;
+        var pending = new ArrayDeque<Node>();
+        pending.push(BLOCK_PARSER.parse(markdown));
+        while (!pending.isEmpty()) {
+            Node node = pending.pop();
+            if (node instanceof Paragraph || node instanceof Heading || node instanceof TableCell || node instanceof HtmlBlock) {
+                copied = extractInlineMath(markdown, node.getSourceSpans(), formulas, result, copied);
+            }
+            else {
+                for (Node child = node.getLastChild(); child != null; child = child.getPrevious()) {
+                    pending.push(child);
+                }
+            }
+        }
+        return result.append(markdown, copied, markdown.length()).toString();
+    }
+
+    private static int extractInlineMath(String markdown, List<SourceSpan> lines, List<Formula> formulas, StringBuilder result, int copied) {
+        // The text of the block without the markers of the lists and quotes around it, and where each character comes from.
+        StringBuilder text = new StringBuilder();
+        List<Integer> origins = new ArrayList<>();
+        for (SourceSpan line : lines) {
+            if (!text.isEmpty()) {
+                text.append('\n');
+                origins.add(line.getInputIndex());
+            }
+            for (int i = 0; i < line.getLength(); i++) {
+                text.append(markdown.charAt(line.getInputIndex() + i));
+                origins.add(line.getInputIndex() + i);
+            }
+        }
+        int position = 0;
+        while (position < text.length()) {
+            char current = text.charAt(position);
+            if (current == '\\') {
+                position += 2;
+                continue;
+            }
+            if (current != '$') {
+                position++;
+                continue;
+            }
+            boolean display = position + 1 < text.length() && text.charAt(position + 1) == '$';
+            int width = display ? 2 : 1;
+            int bodyStart = position + width;
+            int closing = closingDelimiter(text, bodyStart, display);
+            boolean valid = closing > bodyStart && !text.substring(bodyStart, closing).isBlank()
+                    && (display || (!isWordCharacter(text, position - 1) && !isWordCharacter(text, closing + 1)));
+            if (!valid) {
+                position = bodyStart;
+                continue;
+            }
+            result.append(markdown, copied, origins.get(position)).append(PLACEHOLDER_PREFIX).append(formulas.size()).append(PLACEHOLDER_SUFFIX);
+            formulas.add(new Formula(text.substring(bodyStart, closing).strip(), display));
+            position = closing + width;
+            copied = origins.get(position - 1) + 1;
+        }
+        return copied;
+    }
+
+    /** @return the index of the next delimiter that is not escaped, or {@code -1} if there is none before the end of the block or the next placeholder */
+    private static int closingDelimiter(StringBuilder text, int from, boolean display) {
+        for (int i = from; i < text.length() && text.charAt(i) != '\0'; i++) {
+            if (text.charAt(i) == '\\') {
+                i++;
+            }
+            else if (text.charAt(i) == '$' && (!display || (i + 1 < text.length() && text.charAt(i + 1) == '$'))) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    private static boolean isWordCharacter(StringBuilder text, int index) {
+        if (index < 0 || index >= text.length()) {
+            return false;
+        }
+        char character = text.charAt(index);
+        return character == '_' || (character >= '0' && character <= '9') || (character >= 'a' && character <= 'z') || (character >= 'A' && character <= 'Z');
     }
 
     /**

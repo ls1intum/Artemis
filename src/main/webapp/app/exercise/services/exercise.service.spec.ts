@@ -16,9 +16,7 @@ import { MockRouter } from 'test/helpers/mocks/mock-router';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 import { ModelingExercise } from 'app/modeling/shared/entities/modeling-exercise.model';
 import { FileUploadExercise } from 'app/fileupload/shared/entities/file-upload-exercise.model';
-import { ArtemisMarkdownService } from 'app/foundation/service/markdown.service';
 import { MockProvider } from 'ng-mocks';
-import { SafeHtml } from '@angular/platform-browser';
 import { ExerciseCategory } from 'app/exercise/shared/entities/exercise/exercise-category.model';
 
 import { AccountService } from 'app/core/auth/account.service';
@@ -33,7 +31,6 @@ import { ExerciseTitle } from 'app/exercise/shared/entities/exercise/exercise-ti
 describe('Exercise Service', () => {
     let service: ExerciseService;
     let httpMock: HttpTestingController;
-    let artemisMarkdown: ArtemisMarkdownService;
     let exercise: Exercise;
     let currentDate: dayjs.Dayjs;
 
@@ -76,7 +73,6 @@ describe('Exercise Service', () => {
                 LocalStorageService,
                 SessionStorageService,
                 { provide: TranslateService, useClass: MockTranslateService },
-                MockProvider(ArtemisMarkdownService),
                 MockProvider(AccountService),
                 MockProvider(EntityTitleService),
                 MockProvider(ProfileService),
@@ -84,7 +80,6 @@ describe('Exercise Service', () => {
         });
         service = TestBed.inject(ExerciseService);
         httpMock = TestBed.inject(HttpTestingController);
-        artemisMarkdown = TestBed.inject(ArtemisMarkdownService);
         currentDate = dayjs();
 
         exercise = new TextExercise(undefined, undefined);
@@ -373,13 +368,13 @@ describe('Exercise Service', () => {
     });
 
     it('should fill & empty example modeling solution', () => {
-        let exampleSolutionInfo = ExerciseService.extractExampleSolutionInfo({ ...modelingExercise, exampleSolutionPublicationDate: dayjs().subtract(1, 'm') }, artemisMarkdown);
+        let exampleSolutionInfo = ExerciseService.extractExampleSolutionInfo({ ...modelingExercise, exampleSolutionPublicationDate: dayjs().subtract(1, 'm') });
         expect(exampleSolutionInfo.exampleSolution).toBeUndefined();
         expect(exampleSolutionInfo.exampleSolutionUML).toEqual(JSON.parse(modelingExercise.exampleSolutionModel!));
         expect(exampleSolutionInfo.programmingExercise).toBeUndefined();
         expect(exampleSolutionInfo.exampleSolutionPublished).toBe(true);
 
-        exampleSolutionInfo = ExerciseService.extractExampleSolutionInfo({ ...exercise }, artemisMarkdown);
+        exampleSolutionInfo = ExerciseService.extractExampleSolutionInfo({ ...exercise });
         expect(exampleSolutionInfo.exampleSolution).toBeUndefined();
         expect(exampleSolutionInfo.exampleSolutionUML).toBeUndefined();
         expect(exampleSolutionInfo.programmingExercise).toBeUndefined();
@@ -387,17 +382,13 @@ describe('Exercise Service', () => {
     });
 
     it('should fill & empty example text solution', () => {
-        const artemisMarkdownSpy = vi.spyOn(artemisMarkdown, 'safeHtmlForMarkdown').mockReturnValue({} as SafeHtml);
-
-        let exampleSolutionInfo = ExerciseService.extractExampleSolutionInfo({ ...textExercise, exampleSolutionPublicationDate: dayjs().subtract(1, 'm') }, artemisMarkdown);
-        expect(exampleSolutionInfo.exampleSolution).toBeDefined();
+        let exampleSolutionInfo = ExerciseService.extractExampleSolutionInfo({ ...textExercise, exampleSolutionPublicationDate: dayjs().subtract(1, 'm') });
+        expect(exampleSolutionInfo.exampleSolution).toBe(textExercise.exampleSolution);
         expect(exampleSolutionInfo.exampleSolutionUML).toBeUndefined();
         expect(exampleSolutionInfo.programmingExercise).toBeUndefined();
         expect(exampleSolutionInfo.exampleSolutionPublished).toBe(true);
-        expect(artemisMarkdownSpy).toHaveBeenCalledOnce();
-        expect(artemisMarkdownSpy).toHaveBeenCalledWith(textExercise.exampleSolution);
 
-        exampleSolutionInfo = ExerciseService.extractExampleSolutionInfo({ ...exercise }, artemisMarkdown);
+        exampleSolutionInfo = ExerciseService.extractExampleSolutionInfo({ ...exercise });
         expect(exampleSolutionInfo.exampleSolution).toBeUndefined();
         expect(exampleSolutionInfo.exampleSolutionUML).toBeUndefined();
         expect(exampleSolutionInfo.programmingExercise).toBeUndefined();
@@ -405,17 +396,13 @@ describe('Exercise Service', () => {
     });
 
     it('should fill & empty example file upload solution', () => {
-        const artemisMarkdownSpy = vi.spyOn(artemisMarkdown, 'safeHtmlForMarkdown').mockReturnValue({} as SafeHtml);
-
-        let exampleSolutionInfo = ExerciseService.extractExampleSolutionInfo({ ...fileUploadExercise, exampleSolutionPublicationDate: dayjs().subtract(1, 'm') }, artemisMarkdown);
-        expect(exampleSolutionInfo.exampleSolution).toBeDefined();
+        let exampleSolutionInfo = ExerciseService.extractExampleSolutionInfo({ ...fileUploadExercise, exampleSolutionPublicationDate: dayjs().subtract(1, 'm') });
+        expect(exampleSolutionInfo.exampleSolution).toBe(fileUploadExercise.exampleSolution);
         expect(exampleSolutionInfo.exampleSolutionUML).toBeUndefined();
         expect(exampleSolutionInfo.programmingExercise).toBeUndefined();
         expect(exampleSolutionInfo.exampleSolutionPublished).toBe(true);
-        expect(artemisMarkdownSpy).toHaveBeenCalledOnce();
-        expect(artemisMarkdownSpy).toHaveBeenCalledWith(fileUploadExercise.exampleSolution);
 
-        exampleSolutionInfo = ExerciseService.extractExampleSolutionInfo({ ...exercise }, artemisMarkdown);
+        exampleSolutionInfo = ExerciseService.extractExampleSolutionInfo({ ...exercise });
         expect(exampleSolutionInfo.exampleSolution).toBeUndefined();
         expect(exampleSolutionInfo.exampleSolutionUML).toBeUndefined();
         expect(exampleSolutionInfo.programmingExercise).toBeUndefined();
@@ -423,17 +410,17 @@ describe('Exercise Service', () => {
     });
 
     it('should fill & empty example programming exercise solution', () => {
-        let exampleSolutionInfo = ExerciseService.extractExampleSolutionInfo({ ...programmingExercise, exampleSolutionPublicationDate: dayjs().subtract(1, 'm') }, artemisMarkdown);
+        let exampleSolutionInfo = ExerciseService.extractExampleSolutionInfo({ ...programmingExercise, exampleSolutionPublicationDate: dayjs().subtract(1, 'm') });
         expect(exampleSolutionInfo.exampleSolution).toBeUndefined();
         expect(exampleSolutionInfo.exampleSolutionUML).toBeUndefined();
         expect(exampleSolutionInfo.exampleSolutionPublished).toBe(true);
 
-        exampleSolutionInfo = ExerciseService.extractExampleSolutionInfo({ ...programmingExercise, exampleSolutionPublicationDate: dayjs().add(1, 'm') }, artemisMarkdown);
+        exampleSolutionInfo = ExerciseService.extractExampleSolutionInfo({ ...programmingExercise, exampleSolutionPublicationDate: dayjs().add(1, 'm') });
         expect(exampleSolutionInfo.exampleSolution).toBeUndefined();
         expect(exampleSolutionInfo.exampleSolutionUML).toBeUndefined();
         expect(exampleSolutionInfo.exampleSolutionPublished).toBe(false);
 
-        exampleSolutionInfo = ExerciseService.extractExampleSolutionInfo({ ...exercise }, artemisMarkdown);
+        exampleSolutionInfo = ExerciseService.extractExampleSolutionInfo({ ...exercise });
         expect(exampleSolutionInfo.exampleSolution).toBeUndefined();
         expect(exampleSolutionInfo.exampleSolutionUML).toBeUndefined();
         expect(exampleSolutionInfo.programmingExercise).toBeUndefined();

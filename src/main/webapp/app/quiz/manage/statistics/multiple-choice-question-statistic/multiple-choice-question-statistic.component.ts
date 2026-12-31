@@ -1,7 +1,6 @@
-import { Component, inject, signal } from '@angular/core';
-import { SafeHtml } from '@angular/platform-browser';
+import { Component } from '@angular/core';
 import { QuizStatisticUtil } from 'app/quiz/shared/service/quiz-statistic-util.service';
-import { ArtemisMarkdownService } from 'app/foundation/service/markdown.service';
+import { MarkdownDirective } from 'app/foundation/directives/markdown.directive';
 import { MultipleChoiceQuestionStatistic } from 'app/quiz/shared/entities/multiple-choice-question-statistic.model';
 import { MultipleChoiceQuestion } from 'app/quiz/shared/entities/multiple-choice-question.model';
 import { QuizQuestionStatisticResponse } from 'app/quiz/manage/statistics/quiz-statistics-response.model';
@@ -21,30 +20,22 @@ import { QuizStatisticBarComponent, QuizStatisticBarState } from 'app/quiz/manag
     selector: 'jhi-multiple-choice-question-statistic',
     templateUrl: './multiple-choice-question-statistic.component.html',
     providers: [QuizStatisticUtil],
-    imports: [TranslateDirective, QuizStatisticBarComponent, TumAetUiButtonDirective, FaIconComponent, QuizStatisticsFooterComponent, ArtemisTranslatePipe],
+    imports: [TranslateDirective, QuizStatisticBarComponent, TumAetUiButtonDirective, FaIconComponent, QuizStatisticsFooterComponent, ArtemisTranslatePipe, MarkdownDirective],
 })
 export class MultipleChoiceQuestionStatisticComponent extends QuestionStatisticComponent {
-    private artemisMarkdown = inject(ArtemisMarkdownService);
     declare question: MultipleChoiceQuestion;
-
-    readonly answerTextRendered = signal<SafeHtml[]>(undefined!);
 
     // Icons
     faSync = faSync;
     faCheckCircle = faCheckCircle;
     faTimesCircle = faTimesCircle;
 
-    loadQuiz(quiz: QuizQuestionStatisticResponse, refresh: boolean) {
+    loadQuiz(quiz: QuizQuestionStatisticResponse, _refresh: boolean) {
         const updatedQuestion = super.loadQuizCommon(quiz);
         if (!updatedQuestion) {
             return;
         }
 
-        // render the texts only at the opening (not if the websocket refreshed the data)
-        if (!refresh) {
-            this.questionTextRendered = this.artemisMarkdown.safeHtmlForMarkdown(this.question.text);
-            this.answerTextRendered.set(this.question.answerOptions!.map((answer) => this.artemisMarkdown.safeHtmlForMarkdown(answer.text)));
-        }
         this.loadData();
     }
 

@@ -1,10 +1,11 @@
 import { Component, ViewEncapsulation, computed, effect, inject, input, output, signal, viewChild } from '@angular/core';
-import { ArtemisMarkdownService } from 'app/foundation/service/markdown.service';
+import { MarkdownDirective } from 'app/foundation/directives/markdown.directive';
+import { SafeHtmlPipe } from 'app/foundation/pipes/safe-html.pipe';
 import { DragAndDropQuestionUtil } from 'app/quiz/shared/service/drag-and-drop-question-util.service';
 import { ImageComponent } from 'app/shared-ui/image/image.component';
 import { DragAndDropQuestion } from 'app/quiz/shared/entities/drag-and-drop-question.model';
 import { DragAndDropMapping } from 'app/quiz/shared/entities/drag-and-drop-mapping.model';
-import { QuizQuestion, RenderedQuizQuestionMarkDownElement } from 'app/quiz/shared/entities/quiz-question.model';
+import { QuizQuestion } from 'app/quiz/shared/entities/quiz-question.model';
 import { DropLocation } from 'app/quiz/shared/entities/drop-location.model';
 import { faExclamationCircle } from '@fortawesome/free-solid-svg-icons/faExclamationCircle';
 import { faExclamationTriangle } from '@fortawesome/free-solid-svg-icons/faExclamationTriangle';
@@ -43,10 +44,11 @@ enum MappingResult {
         CdkDropList,
         DragItemComponent,
         TumAetUiButtonComponent,
+        MarkdownDirective,
+        SafeHtmlPipe,
     ],
 })
 export class DragAndDropQuestionComponent {
-    private artemisMarkdown = inject(ArtemisMarkdownService);
     private dragAndDropQuestionUtil = inject(DragAndDropQuestionUtil);
 
     protected readonly faSpinner = faSpinner;
@@ -83,7 +85,6 @@ export class DragAndDropQuestionComponent {
     mappingsChange = output<DragAndDropMapping[]>();
 
     showingSampleSolution = signal(false);
-    readonly renderedQuestion = signal<RenderedQuizQuestionMarkDownElement>(undefined!);
     sampleSolutionMappings = new Array<DragAndDropMapping>();
     readonly dropAllowed = signal(false);
     readonly correctAnswer = signal<number>(undefined!);
@@ -110,29 +111,12 @@ export class DragAndDropQuestionComponent {
         });
 
         effect(() => {
-            const question = this.dragAndDropQuestion();
-            if (!question) {
-                return;
-            }
-            this.watchCollection();
-        });
-
-        effect(() => {
             const q = this.dragAndDropQuestion();
             this.mappings();
             if (!q) return;
 
             this.evaluateDropLocations();
         });
-    }
-
-    watchCollection() {
-        // update html for text, hint and explanation for the question
-        const renderedQuestion = new RenderedQuizQuestionMarkDownElement();
-        renderedQuestion.text = this.artemisMarkdown.safeHtmlForMarkdown(this.dragAndDropQuestion().text);
-        renderedQuestion.hint = this.artemisMarkdown.safeHtmlForMarkdown(this.dragAndDropQuestion().hint);
-        renderedQuestion.explanation = this.artemisMarkdown.safeHtmlForMarkdown(this.dragAndDropQuestion().explanation);
-        this.renderedQuestion.set(renderedQuestion);
     }
 
     /**

@@ -10,7 +10,7 @@
     (onCollapse)="toggleCollapse($event)"
     (onShowIsolated)="handleIsolatedView()"
 >
-    @if (formattedContent()) {
-        <div class="markdown-preview" id="printContent" [innerHtml]="formattedContent()"></div>
+    @if (lectureUnit().content) {
+        <div class="markdown-preview" id="printContent" [jhiMarkdown]="lectureUnit().content"></div>
     }
 </jhi-lecture-unit-card>

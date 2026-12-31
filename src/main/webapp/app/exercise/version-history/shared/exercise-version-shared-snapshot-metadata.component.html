@@ -58,18 +58,29 @@
 
     <section class="metadata-section metadata-section--problem">
         <h4 jhiTranslate="artemisApp.programmingExercise.wizardMode.detailedSteps.problemStepTitle"></h4>
-        @if (problemStatement(); as problemStatement) {
-            <div jhiExerciseStatement class="markdown-block markdown-block--problem markdown-preview" [innerHTML]="problemStatement"></div>
+        @if (snapshot().problemStatement?.trim()) {
+            <div
+                jhiExerciseStatement
+                class="markdown-block markdown-block--problem markdown-preview"
+                [jhiProblemStatement]="snapshot().problemStatement"
+                [browserExtensions]="extensions"
+                (renderedByBrowser)="insertDiagrams()"
+            ></div>
         } @else {
             <span class="metadata-row__value">-</span>
         }
     </section>
 
-    @if (gradingInstructions(); as gradingInstructions) {
+    @if (snapshot().gradingInstructions?.trim()) {
         <hr class="my-4" />
         <section class="metadata-section">
             <h4 jhiTranslate="artemisApp.programmingExercise.wizardMode.detailedSteps.gradingStepTitle"></h4>
-            <div class="markdown-block markdown-preview" [innerHTML]="gradingInstructions"></div>
+            <div
+                class="markdown-block markdown-preview"
+                [jhiProblemStatement]="snapshot().gradingInstructions"
+                [browserExtensions]="extensions"
+                (renderedByBrowser)="insertDiagrams()"
+            ></div>
         </section>
     }
 </tumaet-ui-panel>

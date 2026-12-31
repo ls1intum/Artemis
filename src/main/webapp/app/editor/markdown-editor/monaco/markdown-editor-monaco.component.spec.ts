@@ -1,3 +1,5 @@
+import { of } from 'rxjs';
+import { ProblemStatementRenderService } from 'app/exercise/services/problem-statement-render.service';
 import { Component } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
@@ -164,6 +166,38 @@ describe('MarkdownEditorMonacoComponent', () => {
         fixture.detectChanges();
         comp.onTabChange(TAB_PREVIEW);
         expect(emitSpy).toHaveBeenCalledOnce();
+    });
+
+    it('immediately replaces the previous preview with escaped current text while waiting for the server', () => {
+        vi.spyOn(TestBed.inject(ProblemStatementRenderService), 'enabled').mockReturnValue(true);
+        fixture.componentRef.setInput('statementPreviewRenderer', TestBed.inject(ProblemStatementRenderService));
+        fixture.detectChanges();
+        comp.defaultPreviewHtml.set('Old preview');
+        vi.spyOn(comp.monacoEditor()!, 'getText').mockReturnValue('<b>New draft</b>');
+        comp.onTabChange(TAB_PREVIEW);
+        expect(comp.defaultPreviewHtml()).toBe('<pre class="statement-source">&lt;b&gt;New draft&lt;/b&gt;</pre>');
+    });
+
+    it('keeps the formatted preview while the server renders the same text again', () => {
+        vi.useFakeTimers();
+        try {
+            const renderer = TestBed.inject(ProblemStatementRenderService);
+            vi.spyOn(renderer, 'enabled').mockReturnValue(true);
+            vi.spyOn(renderer, 'render').mockReturnValue(of('<b>Formatted</b>'));
+            fixture.componentRef.setInput('statementPreviewRenderer', renderer);
+            fixture.detectChanges();
+            comp.onTabChange(TAB_PREVIEW);
+            comp.setMarkdown('**Draft**');
+            comp.parseMarkdown();
+            vi.advanceTimersByTime(600);
+            const formatted = comp.defaultPreviewHtml();
+            expect((formatted as { changingThisBreaksApplicationSecurity: string }).changingThisBreaksApplicationSecurity).toBe('<b>Formatted</b>');
+
+            comp.parseMarkdown();
+            expect(comp.defaultPreviewHtml()).toBe(formatted);
+        } finally {
+            vi.useRealTimers();
+        }
     });
 
     it('should preview the live Monaco value before the debounced text change emits', () => {
@@ -921,7 +955,7 @@ describe('MarkdownEditorMonacoComponent', () => {
             fixture.detectChanges();
             expect(fixture.nativeElement.querySelector('[artemis-exercise-statement]')).toBeNull();
 
-            fixture.componentRef.setInput('exerciseStatementPreview', true);
+            fixture.componentRef.setInput('statementPreviewRenderer', TestBed.inject(ProblemStatementRenderService));
             fixture.detectChanges();
 
             const styledElements = fixture.nativeElement.querySelectorAll('[artemis-exercise-statement]');

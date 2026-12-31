@@ -15,7 +15,6 @@ import { ExamDetailComponent } from 'app/exam/manage/exams/detail/exam-detail.co
 import { HasAnyAuthorityDirective } from 'app/foundation/auth/has-any-authority.directive';
 import { ProgressBarComponent } from 'app/exercise/dashboards/tutor-participation-graph/progress-bar/progress-bar.component';
 import { FeatureToggleLinkDirective } from 'app/foundation/feature-toggle/feature-toggle-link.directive';
-import { ArtemisMarkdownService } from 'app/foundation/service/markdown.service';
 import { ArtemisDatePipe } from 'app/foundation/pipes/artemis-date.pipe';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { MockComponent, MockDirective, MockPipe, MockProvider } from 'ng-mocks';
@@ -64,7 +63,6 @@ describe('ExamDetailComponent', () => {
     let examApi: ExamApi;
     let router: Router;
 
-    const exampleHTML = '<h1>Sample Markdown</h1>';
     const exam = new Exam();
 
     beforeEach(async () => {
@@ -112,9 +110,6 @@ describe('ExamDetailComponent', () => {
                     },
                 },
                 { provide: AccountService, useClass: MockAccountService },
-                MockProvider(ArtemisMarkdownService, {
-                    safeHtmlForMarkdown: () => exampleHTML,
-                }),
                 MockProvider(AlertService),
                 { provide: WebsocketService, useClass: MockWebsocketService },
                 { provide: TranslateService, useClass: MockTranslateService },
@@ -145,6 +140,7 @@ describe('ExamDetailComponent', () => {
         exam.examMode = ExamMode.REAL;
         exam.examiner = undefined;
         exam.gracePeriod = undefined;
+        exam.startText = 'Welcome to the **exam**';
         component.exam.set(exam);
     });
 
@@ -157,6 +153,13 @@ describe('ExamDetailComponent', () => {
         expect(component).not.toBeNull();
         expect(component.examDetailSections()).toBeDefined();
         expect(fixture.debugElement.nativeElement.innerHTML).toContain(exam.title!);
+    });
+
+    it('should render the texts of the exam', async () => {
+        await vi.waitFor(() => {
+            fixture.detectChanges();
+            expect(fixture.nativeElement.querySelector('.markdown-preview strong')?.textContent).toBe('exam');
+        }, 5000);
     });
 
     it('should correctly route to bonus', async () => {
@@ -503,7 +506,7 @@ describe('ExamDetailComponent', () => {
         expect(byTitle('artemisApp.examManagement.gracePeriod')['text']).toBe(180);
         expect(byTitle('artemisApp.examManagement.examStudents.registeredStudents')['text']).toBe(3);
         expect(byTitle('artemisApp.exam.course')['routerLink']).toEqual(['/course-management', 1]);
-        expect(byTitle('artemisApp.examManagement.startText')['innerHtml']).toBe(exampleHTML);
+        expect(byTitle('artemisApp.examManagement.startText')['markdown']).toBe(exam.startText);
     });
 
     it('should show the progress of an exam deletion that is already running when an instructor opens the page', () => {

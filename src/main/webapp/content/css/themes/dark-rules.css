@@ -80,3 +80,8 @@
 :where([data-theme='dark']) .hljs-selector-id {
     font-weight: bold;
 }
+
+/* The server draws the formulas of the public legal pages for the light theme, because their HTML comes with the text. */
+[data-theme='dark'] :is(jhi-imprint, jhi-privacy) .artemis-math {
+    filter: invert(1) hue-rotate(180deg);
+}

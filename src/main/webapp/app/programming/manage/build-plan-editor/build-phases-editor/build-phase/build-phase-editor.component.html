@@ -136,7 +136,7 @@
             <jhi-help-icon text="artemisApp.programmingExercise.buildPhasesEditor.scriptHelp" />
         </div>
         @if (readonly()) {
-            <div class="markdown-preview border! border-solid border-(--border-color)" data-testid="readonly-script" [innerHTML]="readonlyScriptHtml()"></div>
+            <div class="markdown-preview border! border-solid border-(--border-color)" data-testid="readonly-script" [jhiMarkdown]="readonlyScriptMarkdown()"></div>
         } @else {
             <jhi-monaco-editor-fit-text data-testid="script-editor" [text]="phase().script" (textChange)="updateScript($event)" />
         }

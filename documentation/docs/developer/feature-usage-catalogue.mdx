@@ -22,7 +22,7 @@ system, and neither of the last two counts as use. The interaction follows from 
 `@UsageInteraction` overrides it; every override is listed at the end. See
 [Feature Usage Analysis](/developer/feature-usage) for how the tracking works.
 
-Currently 20 product areas, 156 features, 1253 REST endpoints in 32 modules, and 84 interaction overrides.
+Currently 20 product areas, 156 features, 1254 REST endpoints in 32 modules, and 85 interaction overrides.
 
 ## Courses
 
@@ -172,6 +172,7 @@ Currently 20 product areas, 156 features, 1253 REST endpoints in 32 modules, and
 |--------|----------|--------:|------:|----------:|-------:|
 | core | `AdminFileResource` | 1 | 0 | 0 | 0 |
 | core | `FileResource` | 1 | 0 | 1 | 0 |
+| core | `MarkdownRenderingResource` | 0 | 0 | 1 | 0 |
 
 ## Exercises
 
@@ -1607,6 +1608,7 @@ The endpoints whose calls do not count the way their HTTP verb suggests, grouped
 * `GET api/programming/programming-exercises/{exerciseId}/selected-build-runs/{selectedBuildRunId}` (`PROGRAMMING_REEVALUATION`)
 * `GET api/tutorialgroup/tutorial-groups/{tutorialGroupId}/title` (`TUTORIAL_GROUPS`)
 * `PATCH api/communication/courses/{courseId}/conversations/{conversationId}/mark-as-read` (`CONVERSATION_ORGANIZATION`)
+* `POST api/core/markdown/render` (`MARKDOWN_UPLOADS`)
 * `POST api/core/public/client-errors` (`MONITORING`)
 * `POST api/core/public/email-allowed` (`REGISTRATION_PASSWORD`)
 * `POST api/iris/chat/sessions/current` (`IRIS_CHAT`)

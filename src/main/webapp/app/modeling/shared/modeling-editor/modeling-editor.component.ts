@@ -26,6 +26,7 @@ import { faQuestionCircle } from '@fortawesome/free-regular-svg-icons/faQuestion
 import { ModelingComponent } from 'app/modeling/shared/modeling/modeling.component';
 import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
 import { ExerciseStatementStylesDirective } from 'app/foundation/directives/exercise-statement-styles.directive';
+import { ProblemStatementDirective } from 'app/exercise/shared/problem-statement.directive';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { ModelingExplanationEditorComponent } from '../modeling-explanation-editor/modeling-explanation-editor.component';
@@ -67,6 +68,7 @@ type ApollonEditorE2eHostElement = HTMLElement & { __apollonEditor?: ApollonEdit
         FaIconComponent,
         ModelingExplanationEditorComponent,
         MarkdownDirective,
+        ProblemStatementDirective,
         ModelingEditorHelpComponent,
         ApollonRailDisclosureComponent,
     ],

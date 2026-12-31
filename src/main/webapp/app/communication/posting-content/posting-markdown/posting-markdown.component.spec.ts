@@ -7,6 +7,7 @@ import { TumAetUiDialogService } from '@tumaet/ui-angular/dialog';
 import { PostingContentPart, ReferenceType } from 'app/communication/communication.util';
 import { PostingMarkdownComponent, postingReferencePlaceholder } from 'app/communication/posting-content/posting-markdown/posting-markdown.component';
 import { AccountService } from 'app/core/auth/account.service';
+import { MarkdownRenderService } from 'app/foundation/service/markdown-render.service';
 import { FileService } from 'app/foundation/service/file.service';
 import { MockAccountService } from 'test/helpers/mocks/service/mock-account.service';
 import { MockFileService } from 'test/helpers/mocks/service/mock-file.service';
@@ -63,6 +64,18 @@ describe('PostingMarkdownComponent', () => {
         expect(items[0].querySelector('a.reference')).not.toBeNull();
         expect(items[1].textContent).toContain('later');
         expect(items[1].querySelector('a.reference')).not.toBeNull();
+    });
+
+    it('keeps the size of the formulas that the server has drawn', async () => {
+        const image = 'width:1.5em;height:auto;max-width:none;vertical-align:bottom';
+        const html = `<p><span class="artemis-math" style="font-size:1.21em;display:block;text-align:center;overflow-x:auto"><img alt="x" src="data:image/svg+xml;base64,PHN2Zy8+" style="${image}"></span></p>`;
+        vi.spyOn(TestBed.inject(MarkdownRenderService), 'render').mockResolvedValue(html);
+
+        fixture.componentRef.setInput('markdown', '$$x$$');
+        await vi.waitFor(() => {
+            fixture.detectChanges();
+            expect(view().querySelector('img')?.getAttribute('style')).toBe(image);
+        }, 5000);
     });
 
     it('keeps a list and its line breaks together around references', async () => {

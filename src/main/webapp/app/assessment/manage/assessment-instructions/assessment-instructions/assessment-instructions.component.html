@@ -1,10 +1,10 @@
 @let gradingCriteriaValue = this.gradingCriteria();
-@let gradingInstructionsValue = this.gradingInstructions();
+@let gradingInstructionsValue = exercise().gradingInstructions;
 @if (showAssessmentInstructions() && (gradingInstructionsValue || (gradingCriteriaValue && gradingCriteriaValue.length > 0))) {
     <div [class]="embeddedInEditorChrome() ? '' : 'border border-(--border-color) p-2'">
         @if (gradingInstructionsValue) {
             <jhi-expandable-section headerKey="artemisApp.assessmentInstructions.assessmentInstructions">
-                <p class="markdown-preview" [innerHTML]="gradingInstructionsValue"></p>
+                <p class="markdown-preview" [jhiMarkdown]="gradingInstructionsValue"></p>
             </jhi-expandable-section>
         }
         @if (gradingCriteriaValue && gradingCriteriaValue.length > 0) {
@@ -48,7 +48,7 @@
             />
         }
         @default {
-            <p jhiExerciseStatement class="markdown-preview" [innerHTML]="problemStatement()"></p>
+            <p jhiExerciseStatement class="markdown-preview" [jhiProblemStatement]="exercise().problemStatement"></p>
         }
     }
 </jhi-expandable-section>
@@ -76,7 +76,7 @@
                 }
             }
             @if (sampleSolutionExplanationValue) {
-                <p class="markdown-preview" [innerHTML]="sampleSolutionExplanationValue!"></p>
+                <p class="markdown-preview" [jhiMarkdown]="sampleSolutionExplanationValue"></p>
             }
         }
     }

@@ -51,7 +51,6 @@ import { ArtemisNavigationUtilService, getLinkToSubmissionAssessment } from 'app
 import { MockTranslateValuesDirective } from 'test/helpers/mocks/directive/mock-translate-values.directive';
 import { MockProfileService } from 'test/helpers/mocks/service/mock-profile.service';
 import { SortService } from 'app/foundation/service/sort.service';
-import { ArtemisMarkdownService } from 'app/foundation/service/markdown.service';
 import { AccountService } from 'app/core/auth/account.service';
 import { TranslateService } from '@ngx-translate/core';
 import { AlertService } from 'app/foundation/service/alert.service';
@@ -245,7 +244,6 @@ describe('ExerciseAssessmentDashboardComponent', () => {
         { provide: ProfileService, useClass: MockProfileService },
         MockProvider(ExerciseService),
         MockProvider(AlertService),
-        MockProvider(ArtemisMarkdownService),
         MockProvider(ComplaintService),
         MockProvider(ArtemisDatePipe),
         MockProvider(SortService),

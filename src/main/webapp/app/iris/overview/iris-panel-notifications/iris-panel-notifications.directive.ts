@@ -8,6 +8,7 @@ import { getMcqData, getMcqSetData, getTextContent } from 'app/iris/shared/entit
 import { TranslateService } from '@ngx-translate/core';
 import { removeCitationBlocks } from 'app/iris/overview/citation-text/iris-citation-text.util';
 import { htmlForMarkdown } from 'app/foundation/util/markdown.conversion.util';
+import { replaceFormulasByText } from 'app/foundation/util/formula-text.util';
 
 /** How long the preview bubble stays before it disappears on its own. */
 const PREVIEW_DURATION_MS = 7000;
@@ -104,15 +105,7 @@ export class IrisPanelNotificationsDirective {
     private textParts(markdown: string): PanelNoticePart[] {
         // DOMParser builds an inert document, so images in the message are not loaded.
         const rendered = new DOMParser().parseFromString(htmlForMarkdown(removeCitationBlocks(markdown)), 'text/html');
-        // KaTeX renders each formula twice, visually and for screen readers. The sanitizer drops the annotation element of the latter but keeps
-        // its TeX source as a bare text node of the math element; that source is the readable short form.
-        rendered.querySelectorAll('.katex').forEach((formula) => {
-            const texSource = Array.from(formula.querySelector('math')?.childNodes ?? [])
-                .filter((node) => node.nodeType === Node.TEXT_NODE)
-                .map((node) => node.textContent)
-                .join('');
-            formula.replaceWith(texSource);
-        });
+        replaceFormulasByText(rendered);
         // Markdown puts a line break between blocks, so the text of the whole message keeps them apart; every labelled block, also one
         // inside a list, is swapped for its label key between two marks, and splitting there leaves label keys at the odd positions.
         rendered.querySelectorAll('pre, table').forEach((block) => block.replaceWith(`${LABEL_MARK}${BLOCK_LABELS[block.tagName]}${LABEL_MARK}`));

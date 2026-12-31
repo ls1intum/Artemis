@@ -1,4 +1,4 @@
-package de.tum.cit.aet.artemis.exercise.service;
+package de.tum.cit.aet.artemis.core.service.markdown;
 
 /**
  * Minimal HTML escaping helpers used by the problem-statement rendering pipeline.

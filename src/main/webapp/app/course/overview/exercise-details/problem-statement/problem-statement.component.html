@@ -5,6 +5,7 @@
             [exercise]="programmingExercise()!"
             [participation]="participation()!"
             [personalParticipation]="true"
+            statementSource="saved"
         />
     </div>
 } @else {
@@ -14,7 +15,7 @@
                 @if (exercise()?.exerciseGroup) {
                     <h3 jhiTranslate="artemisApp.courseOverview.exerciseDetails.problemStatement"></h3>
                 }
-                <p jhiExerciseStatement [jhiMarkdown]="exercise()!.problemStatement!"></p>
+                <p jhiExerciseStatement [savedExerciseId]="exercise()?.exerciseGroup ? undefined : exercise()?.id" [jhiProblemStatement]="exercise()!.problemStatement!"></p>
             </div>
         </div>
     }

@@ -3,7 +3,7 @@ import { Component, ViewEncapsulation, inject, signal } from '@angular/core';
 import { DragItemComponent } from 'app/quiz/shared/questions/drag-and-drop-question/drag-item/drag-item.component';
 import { QuizStatisticUtil } from 'app/quiz/shared/service/quiz-statistic-util.service';
 import { DragAndDropQuestionUtil } from 'app/quiz/shared/service/drag-and-drop-question-util.service';
-import { ArtemisMarkdownService } from 'app/foundation/service/markdown.service';
+import { MarkdownDirective } from 'app/foundation/directives/markdown.directive';
 import { DragAndDropQuestion } from 'app/quiz/shared/entities/drag-and-drop-question.model';
 import { DragAndDropQuestionStatistic } from 'app/quiz/shared/entities/drag-and-drop-question-statistic.model';
 import { DropLocation } from 'app/quiz/shared/entities/drop-location.model';
@@ -20,11 +20,10 @@ import { addPublicFilePrefix } from 'app/app.constants';
     providers: [QuizStatisticUtil, DragAndDropQuestionUtil],
     styleUrls: ['../quiz-point-statistic/quiz-point-statistic.component.css', './drag-and-drop-question-statistic.component.css'],
     encapsulation: ViewEncapsulation.None,
-    imports: [QuestionStatisticsChartComponent, TranslateDirective, ImageComponent, DragItemComponent, QuizStatisticsFooterComponent],
+    imports: [QuestionStatisticsChartComponent, TranslateDirective, ImageComponent, DragItemComponent, QuizStatisticsFooterComponent, MarkdownDirective],
 })
 export class DragAndDropQuestionStatisticComponent extends QuestionStatisticComponent {
     private dragAndDropQuestionUtil = inject(DragAndDropQuestionUtil);
-    private artemisMarkdown = inject(ArtemisMarkdownService);
 
     protected readonly addPublicFilePrefix = addPublicFilePrefix;
 
@@ -32,14 +31,10 @@ export class DragAndDropQuestionStatisticComponent extends QuestionStatisticComp
 
     readonly rows = signal<QuestionStatisticRow[]>([]);
 
-    loadQuiz(quiz: QuizQuestionStatisticResponse, refresh: boolean) {
+    loadQuiz(quiz: QuizQuestionStatisticResponse, _refresh: boolean) {
         const updatedQuestion = super.loadQuizCommon(quiz);
         if (!updatedQuestion) {
             return;
-        }
-        // render the text only at the opening (not if the websocket refreshed the data)
-        if (!refresh) {
-            this.questionTextRendered = this.artemisMarkdown.safeHtmlForMarkdown(this.question.text);
         }
         this.loadLayout();
         this.loadData();

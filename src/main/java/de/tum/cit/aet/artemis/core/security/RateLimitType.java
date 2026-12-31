@@ -82,13 +82,13 @@ public enum RateLimitType {
     OIDC_AUTHORIZATION(60),
 
     /**
-     * Rate limit for the stateless problem-statement rendering endpoint.
-     * The endpoint does PlantUML rendering and HTML sanitization, which are comparatively expensive,
-     * so the rate limit exists to bound abuse from authenticated clients.
+     * Rate limit for rendering problem statements and the other Markdown texts of the web app.
+     * A page sends all its texts in one request, and a new message or a changed preview needs one more, so the limit
+     * leaves room for quick navigation and only bounds abuse from authenticated clients.
      * <p>
-     * Default: 30 requests per minute per client.
+     * Default: 300 requests per minute per client.
      */
-    PROBLEM_STATEMENT_RENDERING(30),
+    PROBLEM_STATEMENT_RENDERING(300),
 
     /**
      * Rate limit for the build agent clone-token check on the git https path.

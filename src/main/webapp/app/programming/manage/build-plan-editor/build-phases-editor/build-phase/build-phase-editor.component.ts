@@ -28,7 +28,7 @@ import { HelpIconComponent } from 'app/shared-ui/components/help-icon/help-icon.
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { getCurrentLocaleSignal } from 'app/foundation/util/global.utils';
-import { ArtemisMarkdownService } from 'app/foundation/service/markdown.service';
+import { MarkdownDirective } from 'app/foundation/directives/markdown.directive';
 import { cloneWith } from 'app/foundation/util/deep-clone.util';
 
 @Component({
@@ -38,6 +38,7 @@ import { cloneWith } from 'app/foundation/util/deep-clone.util';
         FaIconComponent,
         MonacoEditorFitTextComponent,
         HelpIconComponent,
+        MarkdownDirective,
         TranslateDirective,
         ArtemisTranslatePipe,
         TumAetUiButtonDirective,
@@ -80,7 +81,6 @@ import { cloneWith } from 'app/foundation/util/deep-clone.util';
  */
 export class BuildPhaseEditorComponent {
     private readonly translateService = inject(TranslateService);
-    private readonly artemisMarkdownService = inject(ArtemisMarkdownService);
     private readonly currentLocale = getCurrentLocaleSignal(this.translateService);
 
     protected readonly faPlus = faPlus;
@@ -134,7 +134,7 @@ export class BuildPhaseEditorComponent {
 
     readonly shouldShowNameValidationError = computed(() => !this.isNameValid());
     readonly shouldShowExamModeWarning = computed(() => this.isExamMode() && hasExpectedTestsBeforeDueDate(this.phase()));
-    readonly readonlyScriptHtml = computed(() => this.artemisMarkdownService.safeHtmlForMarkdown(`\`\`\`bash\n${this.phase().script}\n\`\`\``));
+    readonly readonlyScriptMarkdown = computed(() => `\`\`\`bash\n${this.phase().script}\n\`\`\``);
 
     readonly conditionOptions = computed(() => {
         this.currentLocale();

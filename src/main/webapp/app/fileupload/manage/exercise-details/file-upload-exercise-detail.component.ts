@@ -20,7 +20,6 @@ import {
     getExerciseModeDetailSection,
     getExerciseProblemDetailSection,
 } from 'app/exercise/util/utils';
-import { ArtemisMarkdownService } from 'app/foundation/service/markdown.service';
 import { ExerciseDetailHeaderComponent } from 'app/exercise/detail/exercise-detail-header.component';
 import { DetailOverviewListComponent } from 'app/shared-ui/detail-overview-list/detail-overview-list.component';
 import { map } from 'rxjs/operators';
@@ -46,7 +45,6 @@ export class FileUploadExerciseDetailComponent {
     private route = inject(ActivatedRoute);
     private alertService = inject(AlertService);
     private statisticsService = inject(StatisticsService);
-    private artemisMarkdown = inject(ArtemisMarkdownService);
     private destroyRef = inject(DestroyRef);
 
     readonly documentationType: DocumentationType = 'FileUpload';
@@ -67,20 +65,16 @@ export class FileUploadExerciseDetailComponent {
         return this.isExamExercise() ? exercise.exerciseGroup?.exam?.course : exercise.course;
     });
 
-    formattedProblemStatement = computed(() => this.artemisMarkdown.safeHtmlForMarkdown(this.fileUploadExercise()?.problemStatement));
-    formattedExampleSolution = computed(() => this.artemisMarkdown.safeHtmlForMarkdown(this.fileUploadExercise()?.exampleSolution));
-    formattedGradingInstructions = computed(() => this.artemisMarkdown.safeHtmlForMarkdown(this.fileUploadExercise()?.gradingInstructions));
-
     exerciseDetailSections = computed(() => {
         const exercise = this.fileUploadExercise();
         if (!exercise) return [];
 
         const generalSection = getExerciseGeneralDetailsSection(exercise);
         const modeSection = getExerciseModeDetailSection(exercise);
-        const problemSection = getExerciseProblemDetailSection(this.formattedProblemStatement(), exercise);
-        const solutionSection = getExerciseMarkdownSolution(exercise, this.formattedExampleSolution());
+        const problemSection = getExerciseProblemDetailSection(exercise);
+        const solutionSection = getExerciseMarkdownSolution(exercise, exercise.exampleSolution);
         const defaultGradingDetails = getExerciseGradingDefaultDetails(exercise);
-        const gradingInstructionsCriteriaDetails = getExerciseGradingInstructionsCriteriaDetails(exercise, this.formattedGradingInstructions());
+        const gradingInstructionsCriteriaDetails = getExerciseGradingInstructionsCriteriaDetails(exercise);
 
         return [
             generalSection,

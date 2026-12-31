@@ -34,7 +34,10 @@ describe('HyperionArtifactsComponent', () => {
         fixture.componentRef.setInput('specDocument', '# Stack contract\n\nPreserve existing operations.');
         fixture.detectChanges();
         await fixture.whenStable();
-        expect(active()?.textContent).toContain('Stack contract');
+        await vi.waitFor(() => {
+            fixture.detectChanges();
+            expect(active()?.textContent).toContain('Stack contract');
+        }, 5000);
         expect(active()?.textContent).toContain('Preserve existing operations.');
         http.expectNone(url);
     });
@@ -63,7 +66,10 @@ describe('HyperionArtifactsComponent', () => {
         fixture.detectChanges();
         await fixture.whenStable();
         expect(host().querySelector('[data-testid="hyperion-artifacts-tab-spec"]')?.textContent).toContain('variantSpecTitle');
-        expect(active()?.textContent).toContain('Variant contract');
+        await vi.waitFor(() => {
+            fixture.detectChanges();
+            expect(active()?.textContent).toContain('Variant contract');
+        }, 5000);
     });
     it('lists the problem statement with the other files, with no content controls or repository fetches', async () => {
         fixture.componentRef.setInput('files', [

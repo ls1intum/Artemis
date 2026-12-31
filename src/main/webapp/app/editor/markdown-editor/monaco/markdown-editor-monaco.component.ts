@@ -55,7 +55,10 @@ import { CdkDrag, CdkDragMove, Point } from '@angular/cdk/drag-drop';
 import { TextEditorDomainAction } from 'app/editor/monaco-editor/model/actions/text-editor-domain-action.model';
 import { TextEditorDomainActionWithOptions } from 'app/editor/monaco-editor/model/actions/text-editor-domain-action-with-options.model';
 import { MonacoEditorOptionPreset } from 'app/editor/monaco-editor/model/monaco-editor-option-preset.model';
-import { SafeHtml } from '@angular/platform-browser';
+import { Subscription, from, of, switchMap, timer } from 'rxjs';
+import { MarkdownRenderService } from 'app/foundation/service/markdown-render.service';
+import type { ProblemStatementRenderService } from 'app/exercise/services/problem-statement-render.service';
+import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
 import { ActivatedRouteSnapshot, Router } from '@angular/router';
 import { ArtemisMarkdownService } from 'app/foundation/service/markdown.service';
 import { parseMarkdownForDomainActions } from 'app/editor/markdown-editor/monaco/markdown-editor-parsing.helper';
@@ -148,10 +151,12 @@ const TAB_VISUAL_ID = 'editor_visual';
     ],
 })
 export class MarkdownEditorMonacoComponent implements AfterContentInit, AfterViewInit, OnDestroy {
+    private readonly statementSanitizer = inject(DomSanitizer);
     private readonly alertService = inject(AlertService);
     private readonly translateService = inject(TranslateService);
     private readonly fileUploaderService = inject(FileUploaderService);
     private readonly artemisMarkdown = inject(ArtemisMarkdownService);
+    private readonly markdownRenderer = inject(MarkdownRenderService);
     protected readonly artemisIntelligenceService = inject(ArtemisIntelligenceService); // used in template
     private readonly viewContainerRef = inject(ViewContainerRef);
     private readonly exerciseReviewCommentService = inject(ExerciseReviewCommentService);
@@ -195,7 +200,8 @@ export class MarkdownEditorMonacoComponent implements AfterContentInit, AfterVie
     readonly showPreviewButton = input<boolean>(true);
     readonly showVisualButton = input<boolean>(false);
     readonly showDefaultPreview = input<boolean>(true);
-    readonly exerciseStatementPreview = input(false);
+    /** Only exercise forms supply this service. Other Markdown editors need no rendering dependencies. */
+    readonly statementPreviewRenderer = input<ProblemStatementRenderService>();
     readonly useDefaultMarkdownEditorOptions = input<boolean>(true);
     readonly showEditButton = input<boolean>(true);
 
@@ -294,6 +300,8 @@ export class MarkdownEditorMonacoComponent implements AfterContentInit, AfterVie
     /** Emits when user selects lines in the editor (includes selectedText, position, and column info for inline refinement) */
     readonly onSelectionChange = output<EditorSelectionWithPosition | undefined>();
 
+    private previewSubscription?: Subscription;
+    private previewedMarkdown?: string;
     readonly defaultPreviewHtml = signal<SafeHtml | undefined>(undefined);
     /** The id of the currently active tab. */
     readonly activeTab = signal<string>(TAB_EDIT_ID);
@@ -678,6 +686,7 @@ export class MarkdownEditorMonacoComponent implements AfterContentInit, AfterVie
     };
 
     ngOnDestroy(): void {
+        this.previewSubscription?.unsubscribe();
         this.resizeObserver?.disconnect();
         this.selectionChangeDisposable?.dispose();
         this.scrollChangeDisposable?.dispose();
@@ -898,9 +907,24 @@ export class MarkdownEditorMonacoComponent implements AfterContentInit, AfterVie
 
     parseMarkdown(domainActionsToCheck: TextEditorDomainAction[] = this.domainActions()): void {
         const markdown = this.currentMarkdown();
+        this.previewSubscription?.unsubscribe();
         if (this.showDefaultPreview()) {
-            this.defaultPreviewHtml.set(this.artemisMarkdown.safeHtmlForMarkdown(markdown));
-            this.onDefaultPreviewHtmlChanged.emit(this.defaultPreviewHtml());
+            const renderer = this.statementPreviewRenderer();
+            const serverPreview = markdown && (renderer ?? this.markdownRenderer).enabled();
+            // The formatted preview of the same text stays until the server answers. The class shows a new text as Markdown only if that takes long.
+            if (serverPreview && markdown !== this.previewedMarkdown) {
+                const pending = document.createElement('pre');
+                pending.className = 'statement-source';
+                pending.textContent = markdown;
+                this.defaultPreviewHtml.set(pending.outerHTML);
+            }
+            const render = serverPreview ? timer(600).pipe(switchMap(() => (renderer ? renderer.render(markdown) : from(this.markdownRenderer.render(markdown))))) : of(undefined);
+            this.previewSubscription = render.subscribe((html) => {
+                // The services sanitize the HTML of the server with DOMPurify.
+                this.defaultPreviewHtml.set(html === undefined ? this.artemisMarkdown.safeHtmlForMarkdown(markdown) : this.statementSanitizer.bypassSecurityTrustHtml(html)); // NOSONAR // nosemgrep
+                this.previewedMarkdown = markdown;
+                this.onDefaultPreviewHtmlChanged.emit(this.defaultPreviewHtml());
+            });
         }
         if (domainActionsToCheck.length && markdown) {
             this.textWithDomainActionsFound.emit(parseMarkdownForDomainActions(markdown, domainActionsToCheck));

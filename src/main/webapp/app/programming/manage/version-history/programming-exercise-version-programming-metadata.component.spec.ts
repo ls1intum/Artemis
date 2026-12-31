@@ -54,6 +54,14 @@ describe('ProgrammingExerciseVersionProgrammingMetadataComponent', () => {
         expect(text).toContain('PROG');
     });
 
+    it('should show the build script as a code block', async () => {
+        fixture.componentRef.setInput('programmingData', { programmingLanguage: 'JAVA', buildConfig: { buildScript: './gradlew test' } });
+        await vi.waitFor(() => {
+            fixture.detectChanges();
+            expect(fixture.nativeElement.querySelector('.markdown-preview pre code')?.textContent?.trim()).toBe('./gradlew test');
+        }, 5000);
+    });
+
     it('should pre-compute commit link for course route in repositoryFields', () => {
         const commitField = component.repositoryFields().find((f) => f.kind === 'commit' && f.fullCommitHash === 'abc12345deadbeef');
         expect(commitField).toBeDefined();

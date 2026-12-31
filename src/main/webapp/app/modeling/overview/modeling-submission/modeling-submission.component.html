@@ -169,7 +169,12 @@
             <span right-header id="problem-statement" jhiTranslate="artemisApp.modelingSubmission.problemStatement"></span>
             <p right-body class="mb-4! markdown-preview">
                 @if (modelingExercise()!.problemStatement) {
-                    <span jhiExerciseStatement [jhiMarkdown]="modelingExercise()!.problemStatement!"></span>
+                    <span
+                        jhiExerciseStatement
+                        [savedExerciseId]="modelingExercise()?.exerciseGroup ? undefined : modelingExercise()?.id"
+                        [liveExamId]="modelingExercise()?.exerciseGroup && !isExamSummary() ? modelingExercise()?.id : undefined"
+                        [jhiProblemStatement]="modelingExercise()!.problemStatement!"
+                    ></span>
                 }
             </p>
         </jhi-resizeable-container>

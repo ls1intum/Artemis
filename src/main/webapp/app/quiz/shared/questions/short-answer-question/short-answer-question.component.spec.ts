@@ -11,7 +11,6 @@ import { ShortAnswerMapping } from 'app/quiz/shared/entities/short-answer-mappin
 import { ShortAnswerSolution } from 'app/quiz/shared/entities/short-answer-solution.model';
 import { ShortAnswerSubmittedText } from 'app/quiz/shared/entities/short-answer-submitted-text.model';
 import { FontAwesomeModule } from '@fortawesome/angular-fontawesome';
-import { SafeHtml } from '@angular/platform-browser';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 
 const question = new ShortAnswerQuestion();
@@ -48,10 +47,7 @@ describe('ShortAnswerQuestionComponent', () => {
         vi.restoreAllMocks();
     });
 
-    it('should initialize', () => {
-        const extractSafeHtmlText = (safeHtml: SafeHtml) => {
-            return 'changingThisBreaksApplicationSecurity' in safeHtml ? safeHtml.changingThisBreaksApplicationSecurity : '';
-        };
+    it('should initialize', async () => {
         const alternativeQuestion = new ShortAnswerQuestion();
         alternativeQuestion.id = 10;
         const text = 'Please explain this question about stuff';
@@ -65,13 +61,37 @@ describe('ShortAnswerQuestionComponent', () => {
         fixture.componentRef.setInput('question', alternativeQuestion);
         fixture.detectChanges();
 
-        expect(component.textParts()).toStrictEqual([[`<p>${text}</p>`]]);
+        expect(component.textParts()).toStrictEqual([[text]]);
         expect(component.shortAnswerQuestion()).toStrictEqual(alternativeQuestion);
-        expect(extractSafeHtmlText(component.renderedQuestion().text)).toBe(`<p>${text}</p>`);
-        expect(extractSafeHtmlText(component.renderedQuestion().hint)).toBe(`<p>${hint}</p>`);
-        expect(extractSafeHtmlText(component.renderedQuestion().explanation)).toBe(`<p>${explanation}</p>`);
+        await vi.waitFor(() => {
+            fixture.detectChanges();
+            const html = [...fixture.nativeElement.querySelectorAll('.short-answer-question-display__element > div, .hint > div')].map((element: HTMLElement) => element.innerHTML);
+            expect(html).toEqual([`<p>${text}</p>`, `<p>${hint}</p>`, `<p>${explanation}</p>`]);
+        }, 5000);
         expect(hideSampleSolutionSpy).toHaveBeenCalled();
         expect(component.showingSampleSolution()).toBeFalsy();
+    });
+
+    it.each([false, true])('should render the text parts around the input fields when showResult is %s', async (showResult) => {
+        const spot = new ShortAnswerSpot();
+        spot.spotNr = 1;
+        const questionWithSpot = new ShortAnswerQuestion();
+        questionWithSpot.id = 10;
+        questionWithSpot.text = 'First line\n`  a` [-spot 1] **b**';
+        questionWithSpot.spots = [spot];
+        fixture.componentRef.setInput('question', questionWithSpot);
+        fixture.componentRef.setInput('showResult', showResult);
+
+        await vi.waitFor(() => {
+            fixture.detectChanges();
+            const lines: HTMLElement[] = [...fixture.nativeElement.querySelectorAll('.short-answer-question-display')];
+            const content = lines.map((line) =>
+                [...line.querySelectorAll('.short-answer-question-display__element')].map((part) => (part.querySelector('input') ? 'input' : part.firstElementChild!.innerHTML)),
+            );
+            expect(content).toEqual([['<p>First line</p>'], ['<p><code>&nbsp;&nbsp;a</code></p>', 'input', '<p><strong>b</strong></p>']]);
+        }, 5000);
+        // The answers are read by these ids
+        expect(fixture.nativeElement.querySelector('#solution-1-1-10') !== null).toBe(!showResult);
     });
 
     it('should set submitted texts', () => {

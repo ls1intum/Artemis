@@ -1,4 +1,4 @@
-package de.tum.cit.aet.artemis.notification.service.notifications;
+package de.tum.cit.aet.artemis.core.service.markdown;
 
 import java.util.Map;
 

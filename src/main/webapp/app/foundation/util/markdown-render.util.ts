@@ -34,34 +34,11 @@ export async function renderMarkdownToHtml(
     allowedHtmlTags?: string[],
     allowedHtmlAttributes?: string[],
     lineBreaks = false,
+    allowHtml = true,
 ): Promise<string> {
     if (!markdownText) {
         return '';
     }
     const { htmlForMarkdown } = await loadMarkdownModule();
-    return htmlForMarkdown(markdownText, extensions, allowedHtmlTags, allowedHtmlAttributes, lineBreaks);
-}
-
-/**
- * Asynchronously converts posting markdown to sanitized HTML, mirroring
- * `ArtemisMarkdownService.safeHtmlForPostingMarkdown`: the first paragraph before (or after) a reference
- * gets the `inline-paragraph` class so it does not introduce unintended line breaks.
- */
-export async function renderPostingMarkdownToHtml(
-    markdownText?: string,
-    contentBeforeReference = true,
-    allowedHtmlTags?: string[],
-    allowedHtmlAttributes?: string[],
-): Promise<string> {
-    if (!markdownText) {
-        return '';
-    }
-    const { htmlForMarkdown } = await loadMarkdownModule();
-    const convertedString = htmlForMarkdown(markdownText, [], allowedHtmlTags, allowedHtmlAttributes, true);
-    const paragraphPosition = contentBeforeReference ? convertedString.lastIndexOf('<p>') : convertedString.indexOf('<p>');
-    if (paragraphPosition === -1) {
-        // No paragraph to tag (e.g. fenced-code-only content) — return the rendered HTML unchanged.
-        return convertedString;
-    }
-    return convertedString.slice(0, paragraphPosition) + convertedString.slice(paragraphPosition).replace('<p>', '<p class="inline-paragraph">');
+    return htmlForMarkdown(markdownText, extensions, allowedHtmlTags, allowedHtmlAttributes, lineBreaks, allowHtml);
 }

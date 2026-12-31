@@ -7,7 +7,6 @@
                 "noInconsistencies": "Keine neuen Inkonsistenzen gefunden",
                 "inconsistenciesFoundAlert": "Es wurden neue Inkonsistenzen in der Programmieraufgabe gefunden",
                 "checkFailedAlert": "Es gab einen Fehler bei der Konsistenzprüfung",
-                "issueHeading": "Konsistenzfehler gefunden",
                 "navigationFailed": "Es konnte nicht zur Inkonsistenz gesprungen werden",
                 "prevIssue": "Vorheriges Problem",
                 "nextIssue": "Nächstes Problem",

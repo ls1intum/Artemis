@@ -396,6 +396,9 @@ public class ArtemisConfigHelper {
         if (isApollonEnabled(environment)) {
             enabledFeatures.add(Constants.MODULE_FEATURE_APOLLON);
         }
+        if (environment.getProperty(Constants.HTML_MATH_PROPERTY_NAME, Boolean.class, false)) {
+            enabledFeatures.add(Constants.MODULE_FEATURE_SERVER_STATEMENTS);
+        }
         if (isExamPdfEnabled(environment)) {
             enabledFeatures.add(Constants.MODULE_FEATURE_EXAM_PDF);
         }

@@ -7,10 +7,10 @@ import { TumAetUiTableLayoutComponent } from '@tumaet/ui-angular/table-layout';
 import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
 import { Component, DestroyRef, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { SafeHtml } from '@angular/platform-browser';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { CourseManagementService } from 'app/course/manage/services/course-management.service';
 import { ExerciseStatementStylesDirective } from 'app/foundation/directives/exercise-statement-styles.directive';
+import { ProblemStatementDirective } from 'app/exercise/shared/problem-statement.directive';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { User } from 'app/account/user/user.model';
 import { HttpErrorResponse, HttpResponse } from '@angular/common/http';
@@ -18,7 +18,7 @@ import { ModelingEditorComponent } from 'app/modeling/shared/modeling-editor/mod
 import { ProgrammingExerciseInstructionComponent } from 'app/programming/shared/instructions-render/programming-exercise-instruction.component';
 import { TextSubmissionService } from 'app/text/overview/service/text-submission.service';
 import { ExampleSubmission } from 'app/assessment/shared/entities/example-submission.model';
-import { ArtemisMarkdownService } from 'app/foundation/service/markdown.service';
+import { MarkdownDirective } from 'app/foundation/directives/markdown.directive';
 import { TextExercise } from 'app/text/shared/entities/text-exercise.model';
 import { ModelingExercise } from 'app/modeling/shared/entities/modeling-exercise.model';
 import { UMLModel, importDiagram } from '@tumaet/apollon/model';
@@ -105,6 +105,7 @@ const tutorParticipationStatusByApiStatus: Record<TutorParticipationStatusEnum, 
     providers: [CourseManagementService],
     imports: [
         ExerciseStatementStylesDirective,
+        ProblemStatementDirective,
         AssessmentProgressComponent,
         HeaderExercisePageWithDetailsComponent,
         SecondCorrectionEnableButtonComponent,
@@ -122,6 +123,7 @@ const tutorParticipationStatusByApiStatus: Record<TutorParticipationStatusEnum, 
         StructuredGradingInstructionsAssessmentLayoutComponent,
         TumAetUiTooltipDirective,
         TumAetUiMessageComponent,
+        MarkdownDirective,
         LanguageTableCellComponent,
         ResultComponent,
         AssessmentWarningComponent,
@@ -147,7 +149,6 @@ export class ExerciseAssessmentDashboardComponent implements OnInit, OnDestroy {
     private textSubmissionService = inject(TextSubmissionService);
     private modelingSubmissionService = inject(ModelingSubmissionService);
     private fileUploadSubmissionService = inject(FileUploadSubmissionService);
-    private artemisMarkdown = inject(ArtemisMarkdownService);
     private router = inject(Router);
     private programmingSubmissionService = inject(ProgrammingSubmissionService);
     private sortService = inject(SortService);
@@ -206,9 +207,7 @@ export class ExerciseAssessmentDashboardComponent implements OnInit, OnDestroy {
     readonly secondCorrectionEnabled = signal(false);
     readonly numberOfCorrectionRoundsEnabled = computed(() => (this.secondCorrectionEnabled() ? 2 : 1));
 
-    readonly formattedGradingInstructions = signal<SafeHtml | undefined>(undefined);
-    readonly formattedProblemStatement = signal<SafeHtml | undefined>(undefined);
-    readonly formattedSampleSolution = signal<SafeHtml | undefined>(undefined);
+    readonly sampleSolution = signal<string | undefined>(undefined);
 
     // helper variables to display information message about why no new assessments are possible anymore.
     // Computed synchronously in calculateAssessmentProgressInformation alongside statsForDashboard.set(), so they render on that signal's CD tick.
@@ -455,25 +454,23 @@ export class ExerciseAssessmentDashboardComponent implements OnInit, OnDestroy {
                 const exercise = res.body!;
                 this.exercise.set(exercise);
                 this.secondCorrectionEnabled.set(exercise.secondCorrectionEnabled);
-                this.formattedGradingInstructions.set(this.artemisMarkdown.safeHtmlForMarkdown(exercise.gradingInstructions));
-                this.formattedProblemStatement.set(this.artemisMarkdown.safeHtmlForMarkdown(exercise.problemStatement));
 
                 switch (exercise.type) {
                     case ExerciseType.TEXT:
                         const textExercise = exercise as TextExercise;
-                        this.formattedSampleSolution.set(this.artemisMarkdown.safeHtmlForMarkdown(textExercise.exampleSolution));
+                        this.sampleSolution.set(textExercise.exampleSolution);
                         break;
                     case ExerciseType.MODELING:
                         const modelingExercise = exercise as ModelingExercise;
                         this.modelingExercise.set(modelingExercise);
                         if (modelingExercise.exampleSolutionModel) {
-                            this.formattedSampleSolution.set(this.artemisMarkdown.safeHtmlForMarkdown(modelingExercise.exampleSolutionExplanation));
+                            this.sampleSolution.set(modelingExercise.exampleSolutionExplanation);
                             this.exampleSolutionModel.set(importDiagram(parseJson(modelingExercise.exampleSolutionModel)));
                         }
                         break;
                     case ExerciseType.FILE_UPLOAD:
                         const fileUploadExercise = exercise as FileUploadExercise;
-                        this.formattedSampleSolution.set(this.artemisMarkdown.safeHtmlForMarkdown(fileUploadExercise.exampleSolution));
+                        this.sampleSolution.set(fileUploadExercise.exampleSolution);
                         break;
                     case ExerciseType.PROGRAMMING:
                         this.programmingExercise.set(exercise);

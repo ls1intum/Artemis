@@ -7,9 +7,11 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.time.ZonedDateTime;
+import java.util.List;
 
 import org.aspectj.lang.ProceedingJoinPoint;
 import org.aspectj.lang.Signature;
+import org.aspectj.lang.annotation.Pointcut;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -18,6 +20,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.slf4j.LoggerFactory;
+import org.springframework.aop.aspectj.AspectJExpressionPointcut;
 import org.springframework.mock.env.MockEnvironment;
 
 import ch.qos.logback.classic.Level;
@@ -26,7 +29,12 @@ import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.filter.Filter;
 import ch.qos.logback.core.read.ListAppender;
 import ch.qos.logback.core.spi.FilterReply;
+import de.tum.cit.aet.artemis.admin.service.LegalDocumentService;
 import de.tum.cit.aet.artemis.core.exception.RateLimitExceededException;
+import de.tum.cit.aet.artemis.core.service.markdown.MarkdownRenderingService;
+import de.tum.cit.aet.artemis.core.service.markdown.MathRenderingService;
+import de.tum.cit.aet.artemis.core.web.MarkdownRenderingResource;
+import de.tum.cit.aet.artemis.exercise.service.ProblemStatementRenderingService;
 import de.tum.cit.aet.artemis.localvc.exception.LocalVCAuthException;
 import de.tum.cit.aet.artemis.programming.domain.BuildTimeWindow;
 import de.tum.cit.aet.artemis.programming.exception.BuildOutsideTimeWindowException;
@@ -61,6 +69,16 @@ class LoggingAspectTest {
         logger.detachAppender(appender);
         appender.stop();
         logger.setLevel(originalLevel);
+    }
+
+    @Test
+    void renderedTextsAreNotLogged() throws NoSuchMethodException {
+        var pointcut = new AspectJExpressionPointcut();
+        pointcut.setExpression(LoggingAspect.class.getMethod("notARenderingBean").getAnnotation(Pointcut.class).value());
+
+        assertThat(List.of(MarkdownRenderingService.class, MarkdownRenderingResource.class, MathRenderingService.class, ProblemStatementRenderingService.class))
+                .noneMatch(pointcut::matches);
+        assertThat(pointcut.matches(LegalDocumentService.class)).isTrue();
     }
 
     @ParameterizedTest

@@ -1,6 +1,5 @@
 import { isExamExerciseRoute } from 'app/exercise/util/exercise-detail-route-context';
 import { Component, OnDestroy, OnInit, inject, signal } from '@angular/core';
-import { SafeHtml } from '@angular/platform-browser';
 import { ActivatedRoute } from '@angular/router';
 import { HttpResponse } from '@angular/common/http';
 import { NonProgrammingExerciseDetailCommonActionsComponent } from 'app/exercise/exercise-detail-common-actions/non-programming-exercise-detail-common-actions.component';
@@ -8,7 +7,6 @@ import { ExerciseDetailStatisticsComponent } from 'app/exercise/statistics/exerc
 import { Subscription } from 'rxjs';
 import { TextExercise } from 'app/text/shared/entities/text-exercise.model';
 import { TextExerciseService } from '../text-exercise/service/text-exercise.service';
-import { ArtemisMarkdownService } from 'app/foundation/service/markdown.service';
 import { AssessmentType } from 'app/assessment/shared/entities/assessment-type.model';
 import { ExerciseManagementStatisticsDto } from 'app/exercise/statistics/exercise-management-statistics-dto';
 import { StatisticsService } from 'app/exercise/statistics-graph/service/statistics.service';
@@ -44,7 +42,6 @@ import { AtlasOrchestrationTriggerComponent } from 'app/atlas/manage/orchestrati
 export class TextExerciseDetailComponent implements OnInit, OnDestroy {
     private route = inject(ActivatedRoute);
     private eventManager = inject(EventManager);
-    private artemisMarkdownService = inject(ArtemisMarkdownService);
     private textExerciseService = inject(TextExerciseService);
     private statisticsService = inject(StatisticsService);
 
@@ -57,9 +54,6 @@ export class TextExerciseDetailComponent implements OnInit, OnDestroy {
     readonly textExercise = signal<TextExercise>(undefined!);
     readonly course = signal<Course | undefined>(undefined);
     readonly isExamExercise = signal<boolean>(false);
-    formattedProblemStatement: SafeHtml | null = null;
-    formattedExampleSolution: SafeHtml | null = null;
-    formattedGradingInstructions: SafeHtml | null = null;
 
     readonly doughnutStats = signal<ExerciseManagementStatisticsDto>(undefined!);
     readonly detailOverviewSections = signal<DetailOverviewSection[]>([]);
@@ -88,9 +82,6 @@ export class TextExerciseDetailComponent implements OnInit, OnDestroy {
                 this.isExamExercise.set(!!this.textExercise().exerciseGroup);
                 this.course.set(this.isExamExercise() ? this.textExercise().exerciseGroup?.exam?.course : this.textExercise().course);
 
-                this.formattedGradingInstructions = this.artemisMarkdownService.safeHtmlForMarkdown(this.textExercise().gradingInstructions);
-                this.formattedProblemStatement = this.artemisMarkdownService.safeHtmlForMarkdown(this.textExercise().problemStatement);
-                this.formattedExampleSolution = this.artemisMarkdownService.safeHtmlForMarkdown(this.textExercise().exampleSolution);
                 this.detailOverviewSections.set(this.getExerciseDetailSections());
             },
         );
@@ -103,10 +94,10 @@ export class TextExerciseDetailComponent implements OnInit, OnDestroy {
         const exercise = this.textExercise();
         const generalSection = getExerciseGeneralDetailsSection(exercise);
         const modeSection = getExerciseModeDetailSection(exercise);
-        const problemSection = getExerciseProblemDetailSection(this.formattedProblemStatement, this.textExercise());
-        const solutionSection = getExerciseMarkdownSolution(exercise, this.formattedExampleSolution);
+        const problemSection = getExerciseProblemDetailSection(exercise);
+        const solutionSection = getExerciseMarkdownSolution(exercise, exercise.exampleSolution);
         const defaultGradingDetails = getExerciseGradingDefaultDetails(exercise);
-        const gradingInstructionsCriteriaDetails = getExerciseGradingInstructionsCriteriaDetails(exercise, this.formattedGradingInstructions);
+        const gradingInstructionsCriteriaDetails = getExerciseGradingInstructionsCriteriaDetails(exercise);
         return [
             generalSection,
             modeSection,

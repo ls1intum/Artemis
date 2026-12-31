@@ -4,23 +4,30 @@ import { ActivatedRoute } from '@angular/router';
 import { Exercise } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { ExampleSolutionInfo, ExerciseService } from 'app/exercise/services/exercise.service';
 import { ExerciseStatementStylesDirective } from 'app/foundation/directives/exercise-statement-styles.directive';
-import { ArtemisMarkdownService } from 'app/foundation/service/markdown.service';
+import { MarkdownDirective } from 'app/foundation/directives/markdown.directive';
 import { HeaderExercisePageWithDetailsComponent } from '../exercise-headers/with-details/header-exercise-page-with-details.component';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { ModelingEditorComponent } from '../../modeling/shared/modeling-editor/modeling-editor.component';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
-import { MarkdownDirective } from 'app/foundation/directives/markdown.directive';
+import { ProblemStatementDirective } from 'app/exercise/shared/problem-statement.directive';
 
 @Component({
     selector: 'jhi-example-solution',
     host: { '[attr.aria-busy]': '!exercise() || (!!exampleSolutionInfo()?.exampleSolutionUML && !!exampleSolutionInfo()?.modelingExercise && !exampleDiagram())' },
     templateUrl: './example-solution.component.html',
-    imports: [ExerciseStatementStylesDirective, HeaderExercisePageWithDetailsComponent, TranslateDirective, ModelingEditorComponent, ArtemisTranslatePipe, MarkdownDirective],
+    imports: [
+        ExerciseStatementStylesDirective,
+        HeaderExercisePageWithDetailsComponent,
+        TranslateDirective,
+        ModelingEditorComponent,
+        ArtemisTranslatePipe,
+        MarkdownDirective,
+        ProblemStatementDirective,
+    ],
 })
 export class ExampleSolutionComponent implements OnInit {
     private exerciseService = inject(ExerciseService);
     private route = inject(ActivatedRoute);
-    private artemisMarkdown = inject(ArtemisMarkdownService);
 
     private displayedExerciseId?: number;
     public readonly exercise = signal<Exercise | undefined>(undefined);
@@ -48,7 +55,7 @@ export class ExampleSolutionComponent implements OnInit {
         this.exerciseService.getExerciseForExampleSolution(this.displayedExerciseId!).subscribe((exerciseResponse: HttpResponse<Exercise>) => {
             const newExercise = exerciseResponse.body!;
             this.exercise.set(newExercise);
-            this.exampleSolutionInfo.set(ExerciseService.extractExampleSolutionInfo(newExercise, this.artemisMarkdown));
+            this.exampleSolutionInfo.set(ExerciseService.extractExampleSolutionInfo(newExercise));
         });
     }
 }

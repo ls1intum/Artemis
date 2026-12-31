@@ -1,3 +1,4 @@
+import { ProblemStatementRenderService } from 'app/exercise/services/problem-statement-render.service';
 import { CourseTitleBarTitleDirective } from 'app/course/shared/directives/course-title-bar-title.directive';
 import { CourseTitleBarActionsDirective } from 'app/course/shared/directives/course-title-bar-actions.directive';
 import { EditorModeSwitchComponent } from 'app/shared-ui/form/editor-mode-switch/editor-mode-switch.component';
@@ -104,6 +105,7 @@ function normalizedExtension(extension: string): string {
     ],
 })
 export class FileUploadExerciseUpdateComponent implements OnInit {
+    protected readonly statementPreviewRenderer = inject(ProblemStatementRenderService);
     private readonly fileUploadExerciseService = inject(FileUploadExerciseService);
     private readonly modalService = inject(TumAetUiDialogService);
     private readonly popupService = inject(ExerciseUpdateWarningService);

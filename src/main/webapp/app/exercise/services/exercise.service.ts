@@ -18,8 +18,6 @@ import { InitializationState } from 'app/exercise/shared/entities/participation/
 import { ModelingExercise } from 'app/modeling/shared/entities/modeling-exercise.model';
 import { TextExercise } from 'app/text/shared/entities/text-exercise.model';
 import { FileUploadExercise } from 'app/fileupload/shared/entities/file-upload-exercise.model';
-import type { ArtemisMarkdownService } from 'app/foundation/service/markdown.service';
-import { SafeHtml } from '@angular/platform-browser';
 import { PlagiarismCaseInfo } from 'app/plagiarism/shared/entities/PlagiarismCaseInfo';
 import { EntityTitleService, EntityType } from 'app/core/navbar/entity-title.service';
 import { ExerciseDeletionSummaryDTO } from 'app/exercise/shared/entities/exercise-deletion-summary.model';
@@ -34,7 +32,8 @@ export type EntityResponseType = HttpResponse<Exercise>;
 export type EntityArrayResponseType = HttpResponse<Exercise[]>;
 export type ExampleSolutionInfo = {
     modelingExercise?: ModelingExercise;
-    exampleSolution?: SafeHtml;
+    /** The example solution as Markdown. */
+    exampleSolution?: string;
     exampleSolutionUML?: UMLModel;
     programmingExercise?: ProgrammingExercise;
     exampleSolutionPublished: boolean;
@@ -639,24 +638,18 @@ export class ExerciseService {
     }
 
     /**
-     * Returns an ExampleSolutionInfo object containing the processed example solution and related fields
-     * if exampleSolution exists on the exercise. The example solution is processed (parsed, sanitized, etc.)
-     * depending on the exercise type.
+     * Returns an ExampleSolutionInfo object containing the example solution and related fields
+     * if exampleSolution exists on the exercise.
      *
      * @param exercise Exercise model that may have an exampleSolution.
-     * @param artemisMarkdown An ArtemisMarkdownService instance so we don't need to include it in the same bundle with ExerciseService when compiling.
      */
-    static extractExampleSolutionInfo(exercise: Exercise, artemisMarkdown: ArtemisMarkdownService): ExampleSolutionInfo {
-        // ArtemisMarkdownService is expected as a parameter as opposed to a dependency in the constructor because doing
-        // that increased initial bundle size from 2.31 MB to 3.75 MB and caused production build to fail with error since
-        // it exceeded maximum budget.
-
+    static extractExampleSolutionInfo(exercise: Exercise): ExampleSolutionInfo {
         if (!ExerciseService.isExampleSolutionPublished(exercise)) {
             return { exampleSolutionPublished: false };
         }
 
         let modelingExercise: ModelingExercise | undefined = undefined;
-        let exampleSolution: SafeHtml | undefined = undefined;
+        let exampleSolution: string | undefined = undefined;
         let exampleSolutionUML: UMLModel | undefined = undefined;
         let programmingExercise: ProgrammingExercise | undefined = undefined;
 
@@ -669,10 +662,7 @@ export class ExerciseService {
                 break;
             case ExerciseType.TEXT:
             case ExerciseType.FILE_UPLOAD:
-                const textOrFileUploadExercise = exercise as TextExercise & FileUploadExercise;
-                if (textOrFileUploadExercise.exampleSolution) {
-                    exampleSolution = artemisMarkdown.safeHtmlForMarkdown(textOrFileUploadExercise.exampleSolution);
-                }
+                exampleSolution = (exercise as TextExercise | FileUploadExercise).exampleSolution;
                 break;
             case ExerciseType.PROGRAMMING:
                 programmingExercise = exercise;

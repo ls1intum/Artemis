@@ -20,11 +20,11 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 import de.tum.cit.aet.artemis.core.exception.ServiceUnavailableException;
+import de.tum.cit.aet.artemis.core.service.markdown.MathFormulaExtractor.Formula;
+import de.tum.cit.aet.artemis.core.service.markdown.MathRenderingService;
+import de.tum.cit.aet.artemis.core.service.markdown.MathRenderingService.Outcome;
 import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryDocumentDTO;
 import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryDocumentDTO.MetaDTO;
-import de.tum.cit.aet.artemis.exercise.service.MathFormulaExtractor.Formula;
-import de.tum.cit.aet.artemis.exercise.service.MathRenderingService;
-import de.tum.cit.aet.artemis.exercise.service.MathRenderingService.Outcome;
 import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentTest;
 
 /**

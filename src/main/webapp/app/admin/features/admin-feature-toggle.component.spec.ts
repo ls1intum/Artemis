@@ -23,6 +23,7 @@ import {
     MODULE_FEATURE_IRIS,
     MODULE_FEATURE_METIS,
     MODULE_FEATURE_PASSKEY_REQUIRE_ADMIN,
+    MODULE_FEATURE_SERVER_STATEMENTS,
     PROFILE_JENKINS,
 } from 'app/app.constants';
 
@@ -156,7 +157,7 @@ describe('AdminFeatureToggleComponentTest', () => {
             expect(comp.featureToggles()).toHaveLength(0);
             // Profile and module features load independently and must still be populated despite the toggle failure.
             expect(comp.profileFeatures()).toHaveLength(3);
-            expect(comp.moduleFeatures()).toHaveLength(24);
+            expect(comp.moduleFeatures()).toHaveLength(25);
         });
 
         it.each([
@@ -234,7 +235,7 @@ describe('AdminFeatureToggleComponentTest', () => {
         it('ngOnInit should load module features', () => {
             expect(comp.moduleFeatures()).toHaveLength(0);
             comp.ngOnInit();
-            expect(comp.moduleFeatures()).toHaveLength(24);
+            expect(comp.moduleFeatures()).toHaveLength(25);
         });
 
         it('should set isActive based on active module features', () => {
@@ -263,6 +264,14 @@ describe('AdminFeatureToggleComponentTest', () => {
 
             const metis = modules.find((m) => m.feature === MODULE_FEATURE_METIS);
             expect(metis?.documentationLink).toBe('https://docs.artemis.tum.de/admin/metis');
+        });
+
+        it('shows the statement rendering setting and links to the deployment guide', () => {
+            vi.spyOn(mockProfileService, 'isModuleFeatureActive').mockImplementation((feature) => feature === MODULE_FEATURE_SERVER_STATEMENTS);
+            comp.ngOnInit();
+            const card = comp.moduleFeatures().find((module) => module.feature === MODULE_FEATURE_SERVER_STATEMENTS);
+            expect(card?.isActive).toBe(true);
+            expect(card?.documentationLink).toContain('#math-renderer');
         });
 
         it('should include the passkey admin requirement module feature', () => {

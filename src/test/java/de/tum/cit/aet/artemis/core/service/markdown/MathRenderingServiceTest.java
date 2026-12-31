@@ -1,8 +1,9 @@
-package de.tum.cit.aet.artemis.exercise.service;
+package de.tum.cit.aet.artemis.core.service.markdown;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.content;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withServiceUnavailable;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
 import java.util.List;
@@ -17,8 +18,8 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
 
+import de.tum.cit.aet.artemis.core.service.markdown.MathFormulaExtractor.Formula;
 import de.tum.cit.aet.artemis.core.util.JsonObjectMapper;
-import de.tum.cit.aet.artemis.exercise.service.MathFormulaExtractor.Formula;
 
 class MathRenderingServiceTest {
 
@@ -54,6 +55,21 @@ class MathRenderingServiceTest {
         assertThat(results.getFirst().svg()).contains("<path");
         assertThat(results.get(1).error()).isEqualTo("UNSUPPORTED_COMMAND");
         assertThat(results.getLast()).isEqualTo(results.getFirst());
+        server.verify();
+    }
+
+    @Test
+    void render_asksTheServiceAgainAfterAFailure() {
+        server.expect(requestTo("http://math:8080/v1/render")).andRespond(withServiceUnavailable());
+        server.expect(requestTo("http://math:8080/v1/render"))
+                .andRespond(withSuccess(
+                        """
+                                {"rendererVersion":"ratex-0.1.16+fonts.1+svg.1","items":[{"id":0,"svg":"<svg xmlns='http://www.w3.org/2000/svg'><path d='M1 0L2 3'/></svg>","widthEm":1,"heightEm":1,"depthEm":0.2}]}
+                                """,
+                        MediaType.APPLICATION_JSON));
+
+        assertThat(service.render(List.of(X), false).getFirst().error()).isEqualTo("UNAVAILABLE");
+        assertThat(service.render(List.of(X), false).getFirst().svg()).contains("<path");
         server.verify();
     }
 

@@ -187,47 +187,29 @@ describe('ShortAnswerQuestionUtil', () => {
         addMappingToQuestionAndCheckMisleadingMapping(spot, solution4, true);
     });
 
-    it('should split the question text into text parts and transform to html', () => {
+    it('should split the question text into Markdown parts', () => {
         const textPart1 = 'This is a short answer question';
         const textPart2 = '**with highlighted markdown**';
         const textPart3 = '[-spot 1] test test2';
         const textPart4 = '[-spot 2] test3';
         shortAnswerQuestion.text = textPart1 + '\n' + textPart2 + '\n' + textPart3 + '\n' + textPart4;
-        const textParts = service.divideQuestionTextIntoTextParts(shortAnswerQuestion.text!);
+        const textParts = service.getMarkdownTextParts(shortAnswerQuestion.text!);
         expect(textParts[0][0]).toContain(textPart1);
         expect(textParts[1][0]).toContain(textPart2);
         expect(textParts[2][0]).toBe('[-spot 1]');
         expect(textParts[2][1]).toBe('test test2');
         expect(textParts[3][0]).toBe('[-spot 2]');
         expect(textParts[3][1]).toBe('test3');
-
-        const textPartsInHTML = service.transformTextPartsIntoHTML(textParts);
-        expect(textPartsInHTML[0][0]).toContain(`<p>${textPart1}</p>`);
-        expect(textPartsInHTML[1][0]).toContain(`<p><strong>${textPart2.split('**').join('')}</strong></p>`);
-        expect(textPartsInHTML[2][0]).toContain(`<p>[-spot 1]</p>`);
-        expect(textPartsInHTML[2][1]).toContain(`<p>test test2</p>`);
-        expect(textPartsInHTML[3][0]).toContain(`<p>[-spot 2]</p>`);
-        expect(textPartsInHTML[3][1]).toContain(`<p>test3</p>`);
     });
 
-    it('should transform text parts to html correctly', () => {
-        const originalTextParts1 = [['random text'], ['    some more text', '[-spot 1]'], ['last paragraph']];
-        const formattedTextParts1 = [['<p>random text</p>'], ['<p>&nbsp;&nbsp;&nbsp;&nbsp;some more text</p>', '<p>[-spot 1]</p>'], ['<p>last paragraph</p>']];
-        expect(service.transformTextPartsIntoHTML(originalTextParts1)).toEqual(formattedTextParts1);
-        const originalTextParts2 = [['`random code`'], ['`    some more code`', '[-spot 1]'], ['`last code paragraph`']];
-        const formattedTextParts2 = [
-            ['<p><code>random code</code></p>'],
-            ['<p><code>    &nbsp;&nbsp;&nbsp;&nbsp;some more code</code></p>', '<p>[-spot 1]</p>'],
-            ['<p><code>last code paragraph</code></p>'],
-        ];
-        expect(service.transformTextPartsIntoHTML(originalTextParts2)).toEqual(formattedTextParts2);
-        const originalTextParts3 = [['`random code`'], ['    [-spot 1]', '`some more code`', '[-spot 1]'], ['`last code paragraph`']];
-        const formattedTextParts3 = [
-            ['<p><code>random code</code></p>'],
-            ['<p>&nbsp;&nbsp;&nbsp;&nbsp;[-spot 1]</p>', '<p><code>some more code</code></p>', '<p>[-spot 1]</p>'],
-            ['<p><code>last code paragraph</code></p>'],
-        ];
-        expect(service.transformTextPartsIntoHTML(originalTextParts3)).toEqual(formattedTextParts3);
+    it('should keep the indentation of a line that starts with inline code', () => {
+        const text = '`random code`\n`    some more code` [-spot 1] `  code`\n    [-spot 2] text';
+        expect(service.getMarkdownTextParts(text)).toEqual([['`random code`'], ['`\u00a0\u00a0\u00a0\u00a0some more code`', '[-spot 1]', '`  code`'], ['[-spot 2]', 'text']]);
+    });
+
+    it('should keep a code block as one part with its indentation', () => {
+        const codeBlock = '```java\nvoid run() {\n    stop();\n}\n```';
+        expect(service.getMarkdownTextParts('Text\n' + codeBlock + '\n[-spot 1]')).toEqual([['Text'], [codeBlock], ['[-spot 1]']]);
     });
 
     it('should return the correct indentation', () => {
@@ -237,14 +219,5 @@ describe('ShortAnswerQuestionUtil', () => {
         expect(service.getIndentation(sentence1)).toBe('    ');
         expect(service.getIndentation(sentence2)).toBe('  ');
         expect(service.getIndentation(sentence3)).toBe('');
-    });
-
-    it('should return first word of a sentence', () => {
-        const sentence1 = '         this is a test';
-        const sentence2 = '    `another test`';
-        const sentence3 = '';
-        expect(service.getFirstWord(sentence1)).toBe('this');
-        expect(service.getFirstWord(sentence2)).toBe('another');
-        expect(service.getFirstWord(sentence3)).toBe('');
     });
 });

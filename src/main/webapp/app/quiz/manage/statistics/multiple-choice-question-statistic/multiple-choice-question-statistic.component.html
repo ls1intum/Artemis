@@ -18,13 +18,13 @@
                             >, {{ participants }} <span jhiTranslate="artemisApp.showStatistic.participants"></span
                         ></span>
                     </div>
-                    <div class="markdown-preview" [innerHTML]="questionTextRendered"></div>
+                    <div class="markdown-preview" [jhiMarkdown]="question.text"></div>
                     <ol class="m-0 list-none p-0">
                         @for (answer of question.answerOptions; track answer; let i = $index) {
                             <li class="border-border grid grid-cols-1 items-center gap-x-6 gap-y-1 border-t py-2 md:grid-cols-2">
                                 <div class="flex min-w-0 gap-2">
                                     <strong>{{ getLetter(i) }}</strong>
-                                    <span class="min-w-0 grow [&_p]:m-0" [innerHTML]="answerTextRendered()[i]"></span>
+                                    <span class="min-w-0 grow [&_p]:m-0" [jhiMarkdown]="answer.text"></span>
                                     @if (answer.invalid) {
                                         <span class="text-state-danger" jhiTranslate="artemisApp.showStatistic.invalid"></span>
                                     } @else if (showSolution) {

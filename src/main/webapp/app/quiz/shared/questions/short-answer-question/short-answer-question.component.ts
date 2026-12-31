@@ -1,10 +1,11 @@
 import { Component, ViewEncapsulation, computed, effect, inject, input, output, signal } from '@angular/core';
-import { ArtemisMarkdownService } from 'app/foundation/service/markdown.service';
+import { MarkdownDirective } from 'app/foundation/directives/markdown.directive';
+import { SafeHtmlPipe } from 'app/foundation/pipes/safe-html.pipe';
 import { ShortAnswerQuestionUtil } from 'app/quiz/shared/service/short-answer-question-util.service';
 import { ShortAnswerSolution } from 'app/quiz/shared/entities/short-answer-solution.model';
 import { ShortAnswerQuestion } from 'app/quiz/shared/entities/short-answer-question.model';
 import { ShortAnswerSubmittedText } from 'app/quiz/shared/entities/short-answer-submitted-text.model';
-import { QuizQuestion, RenderedQuizQuestionMarkDownElement } from 'app/quiz/shared/entities/quiz-question.model';
+import { QuizQuestion } from 'app/quiz/shared/entities/quiz-question.model';
 import { faExclamationCircle } from '@fortawesome/free-solid-svg-icons/faExclamationCircle';
 import { faQuestionCircle } from '@fortawesome/free-regular-svg-icons/faQuestionCircle';
 import { MAX_QUIZ_SHORT_ANSWER_TEXT_LENGTH } from 'app/foundation/constants/input.constants';
@@ -22,10 +23,19 @@ import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pip
     providers: [ShortAnswerQuestionUtil],
     styleUrls: ['./short-answer-question.component.css', '../../../overview/participation/quiz-participation.css'],
     encapsulation: ViewEncapsulation.None,
-    imports: [NgClass, TumAetUiTooltipDirective, TumAetUiButtonComponent, TranslateDirective, FaIconComponent, QuizScoringInfoStudentModalComponent, ArtemisTranslatePipe],
+    imports: [
+        NgClass,
+        TumAetUiTooltipDirective,
+        TumAetUiButtonComponent,
+        TranslateDirective,
+        FaIconComponent,
+        QuizScoringInfoStudentModalComponent,
+        ArtemisTranslatePipe,
+        MarkdownDirective,
+        SafeHtmlPipe,
+    ],
 })
 export class ShortAnswerQuestionComponent {
-    private readonly artemisMarkdown = inject(ArtemisMarkdownService);
     readonly shortAnswerQuestionUtil = inject(ShortAnswerQuestionUtil);
 
     protected readonly faExclamationCircle = faExclamationCircle;
@@ -62,35 +72,13 @@ export class ShortAnswerQuestionComponent {
                 this.showSampleSolution();
             }
         });
-        effect(() => {
-            const question = this.shortAnswerQuestion();
-            if (!question) {
-                return;
-            }
-            this.watchCollection();
-        });
     }
 
     showingSampleSolution = signal(false);
 
-    readonly renderedQuestion = signal<RenderedQuizQuestionMarkDownElement>(undefined!);
     sampleSolutions: ShortAnswerSolution[] = [];
-    readonly textParts = signal<string[][]>(undefined!);
-
-    /**
-     * Update html for text, hint and explanation for the question and every answer option
-     */
-    watchCollection() {
-        const renderedQuestion = new RenderedQuizQuestionMarkDownElement();
-
-        const textParts = this.shortAnswerQuestionUtil.divideQuestionTextIntoTextParts(this.shortAnswerQuestion().text!);
-        this.textParts.set(this.shortAnswerQuestionUtil.transformTextPartsIntoHTML(textParts));
-
-        renderedQuestion.text = this.artemisMarkdown.safeHtmlForMarkdown(this.shortAnswerQuestion().text);
-        renderedQuestion.hint = this.artemisMarkdown.safeHtmlForMarkdown(this.shortAnswerQuestion().hint);
-        renderedQuestion.explanation = this.artemisMarkdown.safeHtmlForMarkdown(this.shortAnswerQuestion().explanation);
-        this.renderedQuestion.set(renderedQuestion);
-    }
+    /** The question text as lines of Markdown parts and spots. */
+    readonly textParts = computed(() => this.shortAnswerQuestionUtil.getMarkdownTextParts(this.shortAnswerQuestion()?.text ?? ''));
 
     /**
      * When students type in their answers and the focus gets away from the input spot, the answers are

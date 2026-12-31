@@ -1,3 +1,4 @@
+import { ProblemStatementRenderService } from 'app/exercise/services/problem-statement-render.service';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { TitleBarTestComponent } from 'test/helpers/title-bar-test.component';
@@ -127,6 +128,8 @@ class StubModelingEditorComponent {
 
 @Component({ selector: 'jhi-markdown-editor-monaco', template: '' })
 class StubMarkdownEditorMonacoComponent {
+    readonly statementPreviewRenderer = input<ProblemStatementRenderService>();
+    readonly framed = input(false);
     markdown = input<string>('');
     domainActions = input<unknown[]>([]);
     initialEditorHeight = input<number>();
@@ -1388,7 +1391,9 @@ describe('ModelingExerciseUpdateComponent', () => {
             expect(sectionOf('problem')?.empty).toBe(true);
             expect(sectionOf('solution')?.empty).toBe(true);
 
-            fixture.debugElement.query(By.directive(StubMarkdownEditorMonacoComponent)).triggerEventHandler('markdownChange', 'A problem');
+            const problemEditor = fixture.debugElement.query(By.directive(StubMarkdownEditorMonacoComponent));
+            expect(problemEditor.componentInstance.statementPreviewRenderer()).toBe(TestBed.inject(ProblemStatementRenderService));
+            problemEditor.triggerEventHandler('markdownChange', 'A problem');
             fixture.debugElement.query(By.directive(StubModelingMarkdownExplanationEditorComponent)).triggerEventHandler('markdownChange', 'An explanation');
             expect(sectionOf('problem')?.empty).toBe(false);
             // The explanation alone does not make a solution; the diagram is missing.

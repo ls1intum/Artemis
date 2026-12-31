@@ -274,6 +274,25 @@ export default defineConfig({
             ...productionTypeScript,
             rules: { 'localRules/no-component-ref-set-input': 'error' },
         },
+        // The server renders all Markdown except that of Iris. Only the files listed here may use the renderer of the browser. The files of Iris always use
+        // it, because an answer changes several times per second while it is written. The others use it only if the server cannot render a text.
+        {
+            files: ['src/main/webapp/app/**/*.ts'],
+            excludeFiles: [
+                '**/*.spec.ts',
+                'src/main/webapp/app/foundation/util/markdown-render.util.ts',
+                'src/main/webapp/app/foundation/service/markdown.service.ts',
+                'src/main/webapp/app/foundation/service/markdown-render.service.ts',
+                'src/main/webapp/app/exercise/shared/problem-statement.directive.ts',
+                'src/main/webapp/app/programming/shared/instructions-render/programming-exercise-instruction.component.ts',
+                'src/main/webapp/app/exam/overview/exercises/exam-problem-statement/exam-problem-statement.component.ts',
+                'src/main/webapp/app/exam/overview/exercises/exam-exercise-update-highlighter/exam-exercise-update-highlighter.component.ts',
+                'src/main/webapp/app/editor/markdown-editor/monaco/markdown-editor-monaco.component.ts',
+                'src/main/webapp/app/iris/overview/citation-text/iris-citation-text.component.ts',
+                'src/main/webapp/app/iris/overview/iris-panel-notifications/iris-panel-notifications.directive.ts',
+            ],
+            rules: { 'localRules/no-browser-markdown-renderer': 'error' },
+        },
         // The three text sizes in TypeScript. ESLint checks the templates and stylelint the stylesheets. The landing page has its own
         // sizes. Rationale: documentation/docs/developer/guidelines/client-colors-and-sizes.mdx.
         {

@@ -2,6 +2,8 @@ import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
 import { Component, TemplateRef, ViewEncapsulation, computed, inject, input } from '@angular/core';
 import { isEmpty } from 'lodash-es';
 import { ExerciseStatementStylesDirective } from 'app/foundation/directives/exercise-statement-styles.directive';
+import { MarkdownDirective } from 'app/foundation/directives/markdown.directive';
+import { ProblemStatementDirective } from 'app/exercise/shared/problem-statement.directive';
 import { FeatureToggle } from 'app/foundation/feature-toggle/feature-toggle.service';
 import { ButtonSize } from 'app/shared-ui/components/buttons/button/button.component';
 import { ApollonConversionApi } from 'app/openapi/api/apollon-conversion-api';
@@ -60,6 +62,8 @@ export enum DetailType {
     encapsulation: ViewEncapsulation.None,
     imports: [
         ExerciseStatementStylesDirective,
+        ProblemStatementDirective,
+        MarkdownDirective,
         TumAetUiButtonDirective,
         NgOptimizedImage,
         DetailOverviewNavigationBarComponent,

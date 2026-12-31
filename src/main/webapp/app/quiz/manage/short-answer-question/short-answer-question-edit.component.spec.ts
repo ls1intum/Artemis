@@ -508,7 +508,6 @@ describe('ShortAnswerQuestionEditComponent', () => {
         const textParts = [['text part 0'], ['text part 1']];
         const shortAnswerQuestionUtil = TestBed.inject(ShortAnswerQuestionUtil);
         vi.spyOn(shortAnswerQuestionUtil, 'divideQuestionTextIntoTextParts').mockReturnValue(textParts);
-        vi.spyOn(shortAnswerQuestionUtil, 'transformTextPartsIntoHTML').mockReturnValue(textParts);
 
         const node = {} as Node;
 
@@ -545,6 +544,7 @@ describe('ShortAnswerQuestionEditComponent', () => {
                     parentElement: {
                         id: '0-0-0-0',
                         firstElementChild: document.createElement('span'),
+                        innerHTML: '',
                     },
                 },
             },
@@ -614,7 +614,7 @@ describe('ShortAnswerQuestionEditComponent', () => {
         expect(component.textParts()).toHaveLength(1);
         const firstElement = component.textParts().pop();
         expect(firstElement).toHaveLength(1);
-        expect(firstElement).toEqual(['<p>This is the text of a question</p>']);
+        expect(firstElement).toEqual(['This is the text of a question']);
     });
 
     it('switches between the text and the visual editor', async () => {

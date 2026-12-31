@@ -173,7 +173,7 @@
                 @if (exercise().problemStatement && exercise().problemStatement!.length > 0) {
                     <jhi-info-panel [panelHeader]="'artemisApp.exerciseAssessmentDashboard.problemStatement' | artemisTranslate">
                         @if (exercise().type !== ExerciseType.PROGRAMMING) {
-                            <div [innerHTML]="formattedProblemStatement()" jhiExerciseStatement class="no-bottom-space"></div>
+                            <div [jhiProblemStatement]="exercise().problemStatement" jhiExerciseStatement class="no-bottom-space"></div>
                         } @else {
                             <!-- Programming exercises have a couple of custom render modules, so we load the instructions component here.-->
                             <jhi-programming-exercise-instructions
@@ -185,9 +185,9 @@
                     </jhi-info-panel>
                 }
 
-                @if ((exercise().type === ExerciseType.TEXT || exercise().type === ExerciseType.FILE_UPLOAD) && formattedSampleSolution()) {
+                @if ((exercise().type === ExerciseType.TEXT || exercise().type === ExerciseType.FILE_UPLOAD) && sampleSolution()) {
                     <jhi-info-panel [panelHeader]="'artemisApp.exerciseAssessmentDashboard.exampleSolution' | artemisTranslate">
-                        <div [innerHTML]="formattedSampleSolution()" class="no-bottom-space"></div>
+                        <div [jhiMarkdown]="sampleSolution()" class="no-bottom-space"></div>
                     </jhi-info-panel>
                 }
 
@@ -203,7 +203,7 @@
 
                 @if (exercise().type === ExerciseType.MODELING && modelingExercise().exampleSolutionExplanation) {
                     <jhi-info-panel [panelHeader]="'artemisApp.exerciseAssessmentDashboard.exampleSolutionExplanation' | artemisTranslate">
-                        <div [innerHTML]="formattedSampleSolution()" class="no-bottom-space"></div>
+                        <div [jhiMarkdown]="sampleSolution()" class="no-bottom-space"></div>
                     </jhi-info-panel>
                 }
 
@@ -224,7 +224,7 @@
 
                 @if (exercise().gradingInstructions && exercise().gradingInstructions!.length > 0) {
                     <jhi-info-panel [panelHeader]="'artemisApp.exerciseAssessmentDashboard.gradingInstructions' | artemisTranslate">
-                        <div [innerHTML]="formattedGradingInstructions()" class="no-bottom-space"></div>
+                        <div [jhiMarkdown]="exercise().gradingInstructions" class="no-bottom-space"></div>
                     </jhi-info-panel>
                 }
 

@@ -39,6 +39,7 @@ import { faTrash } from '@fortawesome/free-solid-svg-icons/faTrash';
 import { faUndo } from '@fortawesome/free-solid-svg-icons/faUndo';
 import { faUnlink } from '@fortawesome/free-solid-svg-icons/faUnlink';
 import { MAX_QUIZ_QUESTION_LENGTH_THRESHOLD, MAX_QUIZ_QUESTION_POINTS, MAX_QUIZ_SHORT_ANSWER_TEXT_LENGTH } from 'app/foundation/constants/input.constants';
+import { MarkdownDirective } from 'app/foundation/directives/markdown.directive';
 import { MarkdownEditorHeight, MarkdownEditorMonacoComponent } from 'app/editor/markdown-editor/monaco/markdown-editor-monaco.component';
 import { BoldAction } from 'app/editor/monaco-editor/model/actions/bold.action';
 import { ItalicAction } from 'app/editor/monaco-editor/model/actions/italic.action';
@@ -91,6 +92,7 @@ import { deepClone } from 'app/foundation/util/deep-clone.util';
         TumAetUiCheckboxComponent,
         TumAetUiInputDirective,
         PointsInputComponent,
+        MarkdownDirective,
     ],
 })
 export class ShortAnswerQuestionEditComponent implements OnInit, AfterViewInit, QuizQuestionEdit {
@@ -464,8 +466,7 @@ export class ShortAnswerQuestionEditComponent implements OnInit, AfterViewInit, 
         const startOfRange = markdownForHtml(htmlContent).length - selection.toString().length;
         const endOfRange = startOfRange + selection.toString().length;
 
-        const markedTextHTML = this.textParts()[row][column];
-        const markedText = markdownForHtml(markedTextHTML!).substring(startOfRange, endOfRange);
+        const markedText = markdownForHtml(selection.focusNode!.parentNode!.parentElement!.innerHTML).substring(startOfRange, endOfRange);
 
         const currentSpotNumber = this.numberOfSpot;
 
@@ -481,12 +482,11 @@ export class ShortAnswerQuestionEditComponent implements OnInit, AfterViewInit, 
         const textOfSelectedRow = this.textParts()[row][column];
         this.textParts()[row][column] = textOfSelectedRow?.substring(0, startOfRange) + '[-spot ' + currentSpotNumber + ']' + textOfSelectedRow?.substring(endOfRange);
 
-        // recreation of question text from array and update textParts and parse textParts to html
+        // recreation of question text from array and update textParts
         this.shortAnswerQuestion.text = this.textParts()
             .map((textPart) => textPart.join(' '))
             .join('\n');
-        const textParts = this.shortAnswerQuestionUtil.divideQuestionTextIntoTextParts(this.shortAnswerQuestion.text);
-        this.textParts.set(this.shortAnswerQuestionUtil.transformTextPartsIntoHTML(textParts));
+        this.textParts.set(this.shortAnswerQuestionUtil.getMarkdownTextParts(this.shortAnswerQuestion.text));
         this.setQuestionEditorValue(this.generateMarkdown());
         this.addOptionToSpot(currentSpotNumber, markedText);
         this.parseMarkdown(monaco.getText());
@@ -676,8 +676,7 @@ export class ShortAnswerQuestionEditComponent implements OnInit, AfterViewInit, 
      */
     togglePreview(): void {
         this.showVisualMode.update((visual) => !visual);
-        const textParts = this.shortAnswerQuestionUtil.divideQuestionTextIntoTextParts(this.shortAnswerQuestion.text!);
-        this.textParts.set(this.shortAnswerQuestionUtil.transformTextPartsIntoHTML(textParts));
+        this.textParts.set(this.shortAnswerQuestionUtil.getMarkdownTextParts(this.shortAnswerQuestion.text!));
 
         this.setQuestionEditorValue(this.generateMarkdown());
     }

@@ -2,7 +2,6 @@ import { HyperionRunLinkComponent } from 'app/hyperion/exercise-generation/run/h
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, DestroyRef, OnDestroy, OnInit, computed, inject, signal, viewChild } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { SafeHtml } from '@angular/platform-browser';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { faChartBar } from '@fortawesome/free-solid-svg-icons/faChartBar';
@@ -66,7 +65,6 @@ import { MetisExerciseConfigDTO } from 'app/metis/shared/entities/metis.model';
 import { MetisService } from 'app/metis/shared/services/metis.service';
 import { AlertService, AlertType } from 'app/foundation/service/alert.service';
 import { EventManager } from 'app/foundation/service/event-manager.service';
-import { ArtemisMarkdownService } from 'app/foundation/service/markdown.service';
 import { StatisticsService } from 'app/exercise/statistics-graph/service/statistics.service';
 import dayjs from 'dayjs/esm';
 import { getBuildTimeWindow } from 'app/programming/shared/utils/build-time-window.utils';
@@ -123,7 +121,6 @@ export class ProgrammingExerciseDetailComponent implements OnInit, OnDestroy {
     private entityDeletionService = inject(EntityDeletionService);
     private deimosService = inject(DeimosService);
 
-    private artemisMarkdown = inject(ArtemisMarkdownService);
     private alertService = inject(AlertService);
     private programmingExerciseSubmissionPolicyService = inject(SubmissionPolicyService);
     private eventManager = inject(EventManager);
@@ -207,7 +204,6 @@ export class ProgrammingExerciseDetailComponent implements OnInit, OnDestroy {
 
     courseId!: number; // set in handleRouteData() from the loaded exercise before any read
     readonly doughnutStats = signal<ExerciseManagementStatisticsDto>(undefined!);
-    formattedGradingInstructions!: SafeHtml; // set in handleRouteData() from the loaded exercise before any read
     readonly localCIEnabled = signal(true);
     readonly plagiarismEnabled = signal(false);
 
@@ -296,7 +292,6 @@ export class ProgrammingExerciseDetailComponent implements OnInit, OnDestroy {
         this.canAccessParticipationsAndScores.set((this.programmingExercise()?.isAtLeastTutor && !this.isExamExercise()) || !!this.programmingExercise()?.isAtLeastInstructor);
         this.courseId = this.isExamExercise() ? this.programmingExercise().exerciseGroup!.exam!.course!.id! : this.programmingExercise().course!.id!;
         this.isAdmin = this.accountService.isAdmin();
-        this.formattedGradingInstructions = this.artemisMarkdown.safeHtmlForMarkdown(this.programmingExercise().gradingInstructions);
 
         if (!this.isExamExercise()) {
             this.baseResource.set(`/course-management/${this.courseId}/programming-exercises/${exerciseId}/`);
@@ -668,7 +663,7 @@ export class ProgrammingExerciseDetailComponent implements OnInit, OnDestroy {
                         type: DetailType.Markdown,
                         title: 'artemisApp.programmingExercise.script',
                         titleHelpText: 'artemisApp.programmingExercise.revertToTemplateBuildPlan',
-                        data: { innerHtml: this.artemisMarkdown.safeHtmlForMarkdown('```bash\n' + exercise.buildConfig?.buildScript + '\n```') },
+                        data: { markdown: '```bash\n' + exercise.buildConfig?.buildScript + '\n```' },
                     },
                 this.localCIEnabled() &&
                     !!buildContainers.length && {
@@ -782,7 +777,7 @@ export class ProgrammingExerciseDetailComponent implements OnInit, OnDestroy {
                     data: { boolean: exercise.releaseTestsWithExampleSolution },
                 },
 
-                { type: DetailType.Markdown, title: 'artemisApp.exercise.assessmentInstructions', data: { innerHtml: this.formattedGradingInstructions } },
+                { type: DetailType.Markdown, title: 'artemisApp.exercise.assessmentInstructions', data: { markdown: exercise.gradingInstructions } },
                 exercise.gradingCriteria && {
                     type: DetailType.GradingCriteria,
                     title: 'artemisApp.exercise.structuredAssessmentInstructions',

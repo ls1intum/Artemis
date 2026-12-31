@@ -1,3 +1,4 @@
+import { ProblemStatementRenderService } from 'app/exercise/services/problem-statement-render.service';
 import { CourseExerciseGeneralSettingsComponent } from 'app/exercise/course-exercise-editor/course-exercise-general-settings.component';
 /**
  * Vitest tests for TextExerciseUpdateComponent.
@@ -100,6 +101,8 @@ import { ExerciseGroupDateNoticeComponent } from 'app/exercise/exercise-group-da
 // Mock component to replace MarkdownEditorMonacoComponent without importing the real one
 @Component({ selector: 'jhi-markdown-editor-monaco', template: '', standalone: true })
 class MockMarkdownEditorMonacoComponent {
+    readonly statementPreviewRenderer = input<ProblemStatementRenderService>();
+    readonly framed = input(false);
     markdown = input<string>('');
     domainActions = input<unknown[]>([]);
     markdownChange = output<string>();
@@ -1428,6 +1431,8 @@ describe('TextExercise Management Update Component', () => {
             expect(sectionOf('problem')?.empty).toBe(true);
 
             const editors = fixture.debugElement.queryAll(By.directive(MockMarkdownEditorMonacoComponent));
+            expect(editors[0].componentInstance.statementPreviewRenderer()).toBe(TestBed.inject(ProblemStatementRenderService));
+            expect(editors[1].componentInstance.statementPreviewRenderer()).toBeUndefined();
             editors[0].triggerEventHandler('markdownChange', 'A problem');
             editors[1].triggerEventHandler('markdownChange', 'A solution');
 

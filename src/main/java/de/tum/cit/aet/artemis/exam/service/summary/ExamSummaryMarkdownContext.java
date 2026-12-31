@@ -4,8 +4,8 @@ import java.util.Map;
 
 import org.jspecify.annotations.Nullable;
 
+import de.tum.cit.aet.artemis.core.service.markdown.MathFormulaExtractor.Formula;
 import de.tum.cit.aet.artemis.exercise.dto.TestFeedbackInputDTO;
-import de.tum.cit.aet.artemis.exercise.service.MathFormulaExtractor.Formula;
 
 /**
  * What a markdown text of the document needs besides its source.

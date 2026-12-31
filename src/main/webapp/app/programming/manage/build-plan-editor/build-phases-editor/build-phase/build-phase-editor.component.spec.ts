@@ -365,6 +365,14 @@ describe('BuildPhaseEditorComponent', () => {
         });
     });
 
+    it('should show the script as a code block if the phase is read-only', async () => {
+        fixture.componentRef.setInput('readonly', true);
+        await vi.waitFor(() => {
+            fixture.detectChanges();
+            expect(fixture.nativeElement.querySelector('[data-testid="readonly-script"] pre code')?.textContent?.trim()).toBe(initialPhase.script);
+        }, 5000);
+    });
+
     describe('expected tests before due date warning', () => {
         const warningKey = 'artemisApp.programmingExercise.buildPhasesEditor.expectedTestsBeforeDueDateWarning';
         const getTranslateKeys = () => fixture.debugElement.queryAll(By.directive(TranslateDirective)).map((element) => element.injector.get(TranslateDirective).jhiTranslate());

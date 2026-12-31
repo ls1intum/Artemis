@@ -39,13 +39,8 @@
         <span right-header jhiTranslate="artemisApp.exercise.problemStatement"></span>
         <!-- problem statement update & difference highlighter -->
         <ng-container right-body>
-            @if (exercise()) {
-                <jhi-exam-exercise-update-highlighter [exercise]="exercise()" (problemStatementUpdateEvent)="updateProblemStatement($event)" />
-            }
-            @if (problemStatementHtml()) {
-                <p class="markdown-preview mb-4">
-                    <span jhiExerciseStatement [innerHTML]="problemStatementHtml()"></span>
-                </p>
+            @if (exercise() && !examTimeline()) {
+                <jhi-exam-problem-statement [exercise]="exercise()" />
             }
         </ng-container>
         <!--endregion-->

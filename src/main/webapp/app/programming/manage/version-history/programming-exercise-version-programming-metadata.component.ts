@@ -3,7 +3,6 @@ import { TumAetUiPanelComponent } from '@tumaet/ui-angular/panel';
 import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
-import { SafeHtml } from '@angular/platform-browser';
 import { TranslateService } from '@ngx-translate/core';
 import { faCopy } from '@fortawesome/free-regular-svg-icons/faCopy';
 import { faEye } from '@fortawesome/free-solid-svg-icons/faEye';
@@ -12,7 +11,7 @@ import { ProgrammingExerciseSnapshotDTO } from 'app/exercise/synchronization/met
 import { RepositoryType } from 'app/programming/shared/code-editor/model/code-editor.model';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
-import { ArtemisMarkdownService } from 'app/foundation/service/markdown.service';
+import { MarkdownDirective } from 'app/foundation/directives/markdown.directive';
 import { parseJson } from 'app/foundation/util/json.util';
 import { findParamInRouteHierarchy } from 'app/foundation/util/navigation.utils';
 import { booleanLabel } from 'app/exercise/version-history/shared/version-history.utils';
@@ -67,11 +66,20 @@ interface MetadataField {
     selector: 'jhi-programming-exercise-version-programming-metadata',
     templateUrl: './programming-exercise-version-programming-metadata.component.html',
     styleUrls: ['./programming-exercise-version-programming-metadata.component.css'],
-    imports: [TumAetUiButtonDirective, TumAetUiPanelComponent, TumAetUiTooltipDirective, RouterLink, CdkCopyToClipboard, FaIconComponent, TranslateDirective, ArtemisTranslatePipe],
+    imports: [
+        TumAetUiButtonDirective,
+        TumAetUiPanelComponent,
+        TumAetUiTooltipDirective,
+        RouterLink,
+        CdkCopyToClipboard,
+        FaIconComponent,
+        MarkdownDirective,
+        TranslateDirective,
+        ArtemisTranslatePipe,
+    ],
     changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class ProgrammingExerciseVersionProgrammingMetadataComponent {
-    private readonly markdownService = inject(ArtemisMarkdownService);
     private readonly translateService = inject(TranslateService);
     private readonly route = inject(ActivatedRoute);
 
@@ -187,10 +195,10 @@ export class ProgrammingExerciseVersionProgrammingMetadataComponent {
     /** Pretty-printed JSON of the build plan configuration, or `undefined` if absent. */
     readonly formattedBuildPlanConfiguration = computed(() => this.formatJson(this.programmingData()?.buildConfig?.buildPlanConfiguration));
 
-    /** Build script rendered as syntax-highlighted HTML inside a bash code fence. */
-    readonly buildScript = computed<SafeHtml | undefined>(() => {
+    /** Build script as a Markdown code block. */
+    readonly buildScript = computed<string | undefined>(() => {
         const script = this.programmingData()?.buildConfig?.buildScript;
-        return this.markdownService.safeHtmlForMarkdown(script ? `\`\`\`bash\n${script}\n\`\`\`` : undefined) ?? undefined;
+        return script ? `\`\`\`bash\n${script}\n\`\`\`` : undefined;
     });
 
     /** Whether any programming-specific data is available. */

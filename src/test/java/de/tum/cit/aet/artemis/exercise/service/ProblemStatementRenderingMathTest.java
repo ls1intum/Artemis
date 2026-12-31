@@ -1,6 +1,7 @@
 package de.tum.cit.aet.artemis.exercise.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -14,12 +15,15 @@ import org.jsoup.Jsoup;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.support.StaticMessageSource;
 
+import de.tum.cit.aet.artemis.core.exception.ServiceUnavailableException;
 import de.tum.cit.aet.artemis.core.service.FileService;
+import de.tum.cit.aet.artemis.core.service.markdown.MarkdownRenderingService;
+import de.tum.cit.aet.artemis.core.service.markdown.MathFormulaExtractor.Formula;
+import de.tum.cit.aet.artemis.core.service.markdown.MathRenderingService;
+import de.tum.cit.aet.artemis.core.service.markdown.MathRenderingService.Outcome;
 import de.tum.cit.aet.artemis.core.util.JsonObjectMapper;
 import de.tum.cit.aet.artemis.exercise.domain.MathMode;
 import de.tum.cit.aet.artemis.exercise.dto.TestFeedbackInputDTO;
-import de.tum.cit.aet.artemis.exercise.service.MathFormulaExtractor.Formula;
-import de.tum.cit.aet.artemis.exercise.service.MathRenderingService.Outcome;
 import de.tum.cit.aet.artemis.programming.service.PlantUmlService;
 
 class ProblemStatementRenderingMathTest {
@@ -31,13 +35,50 @@ class ProblemStatementRenderingMathTest {
     private final StaticMessageSource messages = new StaticMessageSource();
 
     private final ProblemStatementRenderingService service = new ProblemStatementRenderingService(diagrams, JsonObjectMapper.get(), messages, mock(FileService.class),
-            "https://artemis.example.org", "", math, true);
+            "https://artemis.example.org", "", new MarkdownRenderingService(math, messages, "https://artemis.example.org", ""), true);
 
     @Test
     void omittedModePreservesLegacyOutputAndRestoresCode() {
         var result = service.render("$$x + `example`$$", null, null, Locale.ENGLISH, false, false, false, false, null);
         assertThat(result.mathMode()).isEqualTo(MathMode.LEGACY);
         assertThat(result.html()).contains("example").doesNotContain("CODE_BLOCK_", "data:image/svg");
+    }
+
+    @Test
+    void render_keepsTheFormattingOfTheMarkdownEditor() {
+        String source = """
+                ~~old~~ <ins>new</ins> <u>line</u> <font color="red">red</font> see https://example.org/a_b_c
+
+                ---
+
+                > [!WARNING] Read this
+                > Body
+
+                <img src="/api/core/files/markdown/a.png" width="300" onerror="bad()">
+
+                <details><summary>Hint</summary>
+
+                **Text**
+
+                </details>
+
+                <video controls src="https://example.org/v.mp4" onplay="bad()"></video>
+                """;
+
+        var body = Jsoup.parse(service.render(source, null, null, Locale.ENGLISH, false, false, false, false, MathMode.SERVER_SVG).html());
+
+        assertThat(body.select("del").text()).isEqualTo("old");
+        assertThat(body.select("ins").text()).isEqualTo("new");
+        assertThat(body.select("u").text()).isEqualTo("line");
+        assertThat(body.select("font[color=red]").text()).isEqualTo("red");
+        assertThat(body.select("a").attr("href")).isEqualTo("https://example.org/a_b_c");
+        assertThat(body.select("hr")).hasSize(1);
+        assertThat(body.select(".markdown-alert-warning > .markdown-alert-title").text()).isEqualTo("Read this");
+        assertThat(body.select("img[width=300]").attr("src")).isEqualTo("https://artemis.example.org/api/core/files/markdown/a.png");
+        assertThat(body.select("details > summary").text()).isEqualTo("Hint");
+        assertThat(body.select("details strong").text()).isEqualTo("Text");
+        assertThat(body.select("video[controls]").attr("src")).isEqualTo("https://example.org/v.mp4");
+        assertThat(body.html()).doesNotContain("bad()");
     }
 
     @Test
@@ -77,8 +118,8 @@ class ProblemStatementRenderingMathTest {
         when(math.render(formulas, true)).thenReturn(List.of(new Outcome("<svg/>", 1.25, 2, 0.3, null), new Outcome(null, 0, 0, 0, "UNSUPPORTED_COMMAND")));
         String source = "Read $\\frac{1}{2}$ and $\\unknown{<b>}$ with `$code$`.\n\n<span data-formula=\"0\"></span>";
         var result = service.render(source, null, null, Locale.ENGLISH, true, false, true, false, MathMode.SERVER_SVG);
-        assertThat(result.html()).containsOnlyOnce("data:image/svg+xml;base64,").contains("vertical-align:-0.3em", "$\\unknown{&lt;b&gt;}$", "$code$").doesNotContain("katex",
-                "<script");
+        assertThat(result.html()).containsOnlyOnce("data:image/svg+xml;base64,").contains("font-size:1.21em;", "vertical-align:-0.3em", "$\\unknown{&lt;b&gt;}$", "$code$")
+                .doesNotContain("katex", "<script");
         assertThat(result.mathDiagnostics().getFirst().code()).isEqualTo("UNSUPPORTED_COMMAND");
         assertThat(result.contentHash()).isEqualTo(service.render(source, null, null, Locale.ENGLISH, true, false, true, false, MathMode.SERVER_SVG).contentHash());
     }
@@ -89,5 +130,14 @@ class ProblemStatementRenderingMathTest {
         var result = service.render("$x$", null, null, Locale.ENGLISH, false, false, false, false, MathMode.SERVER_SVG);
         assertThat(result.html()).contains("$x$");
         assertThat(result.mathDiagnostics().getFirst().code()).isEqualTo("UNAVAILABLE");
+    }
+
+    @Test
+    void temporaryDiagramFailureDoesNotProduceACacheableWebStatement() {
+        String source = "@startuml\nclass Example\n@enduml";
+        when(diagrams.generateSvg(source, false)).thenThrow(new IllegalStateException("Renderer unavailable"));
+
+        assertThatThrownBy(() -> service.render(source, null, null, Locale.ENGLISH, false, false, false, false, MathMode.SERVER_SVG))
+                .isInstanceOf(ServiceUnavailableException.class);
     }
 }

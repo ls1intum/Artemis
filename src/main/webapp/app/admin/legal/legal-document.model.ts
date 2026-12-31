@@ -20,6 +20,8 @@ export enum LegalDocumentType {
 export class LegalDocument {
     language: LegalDocumentLanguage;
     text?: string;
+    /** The rendered text, which the server sends to readers. */
+    html?: string;
     type: LegalDocumentType;
     constructor(type: LegalDocumentType, language: LegalDocumentLanguage) {
         this.type = type;

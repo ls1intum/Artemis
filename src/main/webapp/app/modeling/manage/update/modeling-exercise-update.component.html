@@ -64,7 +64,7 @@
                         class="markdown-editor background-editor-color"
                         [framed]="true"
                         [domainActions]="domainActionsProblemStatement"
-                        [exerciseStatementPreview]="true"
+                        [statementPreviewRenderer]="statementPreviewRenderer"
                         [markdown]="modelingExercise.problemStatement"
                         (markdownChange)="exerciseState.patch('problemStatement', $event)"
                     />

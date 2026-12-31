@@ -11,6 +11,7 @@ import org.springframework.stereotype.Service;
 
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.core.service.PlantUmlClientService;
+import de.tum.cit.aet.artemis.core.util.InFlightRequests;
 
 @Profile(PROFILE_CORE)
 @Lazy
@@ -27,6 +28,11 @@ public class PlantUmlService {
     private static final Pattern UNSUPPORTED_DIRECTIVE_AFTER_COMMENT_END = Pattern.compile("(?i)'/[\\s\\p{Z}\\uFEFF]*!(?!(?:theme|pragma)\\b)");
 
     private final PlantUmlClientService client;
+
+    private final InFlightRequests<SvgRequest, String> svgRequests = new InFlightRequests<>();
+
+    private record SvgRequest(String source, boolean dark) {
+    }
 
     public PlantUmlService(PlantUmlClientService client) {
         this.client = client;
@@ -46,7 +52,7 @@ public class PlantUmlService {
     }
 
     /**
-     * Generates an SVG diagram, cached per node by source and theme.
+     * Generates an SVG diagram, cached per node by source and theme. Readers who open the same new diagram together share one request to the renderer.
      *
      * @param plantUml     PlantUML source
      * @param useDarkTheme whether the dark theme should be used
@@ -55,7 +61,7 @@ public class PlantUmlService {
     @Cacheable(value = "plantUmlSvg", unless = "#result == null || #result.isEmpty() || #result.contains('Syntax Error') || #result.contains('Cannot load')")
     public String generateSvg(String plantUml, boolean useDarkTheme) {
         validateDirectives(plantUml);
-        return client.renderSvg(plantUml, useDarkTheme);
+        return svgRequests.join(new SvgRequest(plantUml, useDarkTheme), () -> client.renderSvg(plantUml, useDarkTheme));
     }
 
     /**

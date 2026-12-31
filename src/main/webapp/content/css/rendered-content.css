@@ -356,3 +356,14 @@ jhi-iris-base-chatbot .interim-message .bubble-left p:last-child {
 .iris-answer-text p:last-child {
     margin-bottom: 0;
 }
+
+/* The Markdown of a problem statement while the server renders it. It takes its space at once and shows only if the server needs more than a second. */
+.statement-source {
+    animation: statement-source-hidden 0s 1s backwards;
+}
+
+@keyframes statement-source-hidden {
+    from {
+        visibility: hidden;
+    }
+}

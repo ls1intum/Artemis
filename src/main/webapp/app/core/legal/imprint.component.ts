@@ -3,13 +3,14 @@ import { Component, DestroyRef, OnInit, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { JhiLanguageHelper } from 'app/core/language/shared/language.helper';
 import { LegalDocumentLanguage } from 'app/admin/legal/legal-document.model';
+import type { Imprint } from 'app/admin/legal/imprint.model';
 import { LegalDocumentService } from 'app/core/legal/legal-document.service';
 import { MarkdownDirective } from 'app/foundation/directives/markdown.directive';
 import { switchMap } from 'rxjs';
 
 @Component({
     selector: 'jhi-imprint',
-    template: ` <div class="markdown-preview" [jhiMarkdown]="imprint()" (markdownRendered)="onMarkdownRendered()"></div> `,
+    template: ` <div class="markdown-preview" [jhiMarkdown]="imprint()?.text" [markdownHtml]="imprint()?.html" (markdownRendered)="onMarkdownRendered()"></div> `,
     imports: [MarkdownDirective],
 })
 export class ImprintComponent extends LegalDocumentFragmentDirective implements OnInit {
@@ -17,7 +18,7 @@ export class ImprintComponent extends LegalDocumentFragmentDirective implements 
     private readonly languageHelper = inject(JhiLanguageHelper);
     private readonly destroyRef = inject(DestroyRef);
 
-    readonly imprint = signal<string | undefined>(undefined);
+    readonly imprint = signal<Imprint | undefined>(undefined);
 
     /**
      * On init get the Imprint statement file from the Artemis server and set up a subscription to fetch the file again if the language was changed.
@@ -29,6 +30,6 @@ export class ImprintComponent extends LegalDocumentFragmentDirective implements 
                 switchMap((lang) => this.legalDocumentService.getImprint(lang as LegalDocumentLanguage)),
                 takeUntilDestroyed(this.destroyRef),
             )
-            .subscribe((imprint) => this.imprint.set(imprint.text));
+            .subscribe((imprint) => this.imprint.set(imprint));
     }
 }

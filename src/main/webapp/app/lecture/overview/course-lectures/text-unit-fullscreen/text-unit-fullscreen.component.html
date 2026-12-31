@@ -36,11 +36,11 @@
                 <span class="sr-only" jhiTranslate="loading"></span>
             </div>
         } @else if (textUnit()) {
-            @if (formattedContent()) {
+            @if (textUnit()?.content) {
                 <div
                     class="markdown-preview text-unit-fullscreen-content mx-auto w-full max-w-4xl"
                     data-testid="text-unit-fullscreen-content"
-                    [innerHtml]="formattedContent()"
+                    [jhiMarkdown]="textUnit()?.content"
                 ></div>
             }
         } @else {

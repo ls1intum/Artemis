@@ -949,7 +949,9 @@ class ArchitectureTest extends AbstractArchitectureTest {
                 "IrisGlobalSearchResourceTest", "IngestionCoverageResourceTest", "PyrisInternalIngestionWorkerResourceTest", "GlobalSearchResourceCandidateTest",
                 "FaqImportResourceTest", "AthenaSecretHandlingTest", "SharingSupportResourceTest", "ExerciseSharingResourceCallBackUrlTest", "AdminSystemNotificationResourceTest",
                 // Compares the OpenAPI description of the complaint list with the parameters of its handlers, and calls none of them.
-                "ComplaintQueryOpenApiCustomizerTest" };
+                "ComplaintQueryOpenApiCustomizerTest",
+                // Checks that the logging leaves out the class of the resource, and calls none of its methods.
+                "LoggingAspectTest" };
         // Resource unit tests exercise validation and ownership checks directly. Their nested parameterized cases belong to the same test, not production code.
         final var resourceBehaviourTests = new String[] { "ParticipationResourceGenerationGuardTest", "ProgrammingExerciseCreationResourceMutationGuardTest",
                 "ProgrammingExerciseDeletionResourceMutationGuardTest", "ProgrammingExerciseBuildConfigResourceMutationGuardTest", "ProgrammingExercisePartialUpdateResourceTest",

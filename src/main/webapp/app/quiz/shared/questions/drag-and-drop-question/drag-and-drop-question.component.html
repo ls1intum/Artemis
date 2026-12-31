@@ -30,31 +30,35 @@
         <h4 class="question-title-display">
             <span>{{ questionIndex() }})</span> {{ dragAndDropQuestion().title }}
         </h4>
-        <p [innerHTML]="renderedQuestion().text"></p>
+        <p [jhiMarkdown]="dragAndDropQuestion().text"></p>
         @if (dragAndDropQuestion().invalid) {
             <span class="text-state-danger" jhiTranslate="artemisApp.quizQuestion.invalidText"></span>
         }
         @if (dragAndDropQuestion().hint || (dragAndDropQuestion().explanation && showResult())) {
             <div class="hint">
                 @if (dragAndDropQuestion().hint) {
+                    <!-- Rendered with the question, so that the tooltip has its content and its size when it opens -->
+                    <div #hint hidden [jhiMarkdown]="dragAndDropQuestion().hint"></div>
+                    <ng-template #renderedHint>
+                        <div [innerHTML]="hint.innerHTML | safeHtml"></div>
+                    </ng-template>
                     <span [tumAetUiTooltip]="renderedHint" tumAetUiTooltipPlacement="right">
                         <fa-icon [icon]="faQuestionCircle" />
                         <span jhiTranslate="artemisApp.quizQuestion.hint"></span>
                     </span>
                 }
-                <ng-template #renderedHint>
-                    <div [innerHTML]="renderedQuestion().hint"></div>
-                </ng-template>
                 <br />
                 @if (dragAndDropQuestion().explanation && showResult()) {
+                    <!-- Rendered with the question, so that the tooltip has its content and its size when it opens -->
+                    <div #explanation hidden [jhiMarkdown]="dragAndDropQuestion().explanation"></div>
+                    <ng-template #renderedExplanation>
+                        <div [innerHTML]="explanation.innerHTML | safeHtml"></div>
+                    </ng-template>
                     <span [tumAetUiTooltip]="renderedExplanation" tumAetUiTooltipPlacement="right">
                         <fa-icon [icon]="faExclamationCircle" />
                         <span jhiTranslate="artemisApp.quizQuestion.explanation"></span>
                     </span>
                 }
-                <ng-template #renderedExplanation>
-                    <div [innerHTML]="renderedQuestion().explanation"></div>
-                </ng-template>
             </div>
         }
         @if (!showResult() || forceSampleSolution()) {

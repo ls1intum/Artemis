@@ -136,7 +136,7 @@ describe('QuizExercise Short Answer Question Statistic Component', () => {
             expect(generateLettersSpy).toHaveBeenCalledTimes(2);
             expect(loadLayoutSpy).toHaveBeenCalledTimes(2);
             expect(loadDataSpy).toHaveBeenCalledTimes(2);
-            expect(comp.questionTextRendered).toEqual({ changingThisBreaksApplicationSecurity: '<p>Test Question</p>' });
+            expect(comp.textParts()).toEqual([['Test Question']]);
             expect(comp.sampleSolutions).toEqual([shortAnswerSolution]);
         });
     });

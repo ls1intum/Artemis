@@ -1,4 +1,4 @@
-package de.tum.cit.aet.artemis.exercise.service;
+package de.tum.cit.aet.artemis.core.service.markdown;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -6,8 +6,10 @@ import java.util.ArrayList;
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
-import de.tum.cit.aet.artemis.exercise.service.MathFormulaExtractor.Formula;
+import de.tum.cit.aet.artemis.core.service.markdown.MathFormulaExtractor.Formula;
 
 /**
  * Unit tests for {@link MathFormulaExtractor}, covering the delimiter cases that decide whether a line is display math.
@@ -50,10 +52,9 @@ class MathFormulaExtractorTest {
         StringBuilder result = new StringBuilder();
         List<Formula> formulas = extract("$$a$$b$$", result);
 
-        // Two formulas on one line are the inline convention's business, not display math's, and applyCompatibility runs
-        // first in the renderer. On its own, this line carries no formula that either pattern accepts.
-        assertThat(formulas).isEmpty();
-        assertThat(result.toString()).isEqualTo("$$a$$b$$");
+        // The line is not a single display formula. Like in the web app, the first pair is a formula inside the text.
+        assertThat(formulas).containsExactly(new Formula("a", true));
+        assertThat(result.toString()).endsWith("b$$");
     }
 
     @Test
@@ -98,15 +99,43 @@ class MathFormulaExtractorTest {
     }
 
     @Test
+    void shouldRemoveThousandsOfBlankLinesInsideAFormula() {
+        assertThat(extract("$$\na\n" + "  \n".repeat(30_000) + "b\n$$")).containsExactly(new Formula("a\nb", true));
+    }
+
+    @Test
     void shouldNotHangOnAnUnclosedFormulaWithThousandsOfDollarSigns() {
         StringBuilder result = new StringBuilder();
         String markdown = "$$" + "a$".repeat(5_000);
 
         List<Formula> formulas = extract(markdown, result);
 
-        // Every pair of dollar signs around a letter is a valid inline formula, so this input is inline math throughout.
-        assertThat(formulas).isNotEmpty().noneMatch(Formula::displayMode);
-        assertThat(result.toString()).doesNotContain("$a$");
+        // A formula does not start directly after a letter, so the text stays as written.
+        assertThat(formulas).isEmpty();
+        assertThat(result.toString()).isEqualTo(markdown);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "- a\n\n  $$\n  x\n  $$", "1. a\n\n    $$\n    x\n    $$\n2. b", "- $$\n  x\n  $$", "> $$\n> x\n> $$", "> - a\n>\n>   $$\n>   x\n>   $$",
+            "  $$\n  x\n  $$", "$$ \nx\n$$ ", "$$\n\nx\n\n$$", "text\n$$\nx\n$$\nmore", "text $$\nx\n$$ more", "- a\r\n\r\n  $$\r\n  x\r\n  $$" })
+    void shouldExtractADisplayFormulaWhereverItStands(String markdown) {
+        assertThat(extract(markdown)).containsExactly(new Formula("x", true));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "a $x + y$ b", "a $x +\ny$ b", "> a $x +\n> y$ b", "- a $x +\n  y$ b", "| a |\n|---|\n| $x + y$ |", "($x + y$)", "a $ x + y $ b", "<div>$x + y$</div>",
+            "## $x + y$" })
+    void shouldExtractAnInlineFormulaWhereverItStands(String markdown) {
+        assertThat(extract(markdown)).singleElement().satisfies(formula -> {
+            assertThat(formula.displayMode()).isFalse();
+            assertThat(formula.latex()).isIn("x + y", "x +\ny");
+        });
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "Pay $5 and $6", "| 5 $ | 6 $ |\n|---|---|\n| 7 $ | 8 $ |", "- costs $ a\n- costs $ b", "a $x\n\ny$ b", "US$5 and US$6", "\\$x\\$" })
+    void shouldLeaveDollarSignsOfThePlainTextAlone(String markdown) {
+        assertThat(extract(markdown)).isEmpty();
     }
 
     // --- Inline convention ---
