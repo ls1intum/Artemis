@@ -29,8 +29,9 @@ artemis:
         ids: [worker-1]
 ```
 
-Core and worker connect to the same Redis or Valkey store. Worker IDs must match the configured pool. A missing capable worker returns `503 generationCapacityUnavailable`;
-starting a supervisor process is not evidence that generation is available.
+Set `artemis.aiworker.ids` to one or two distinct worker IDs, one per worker process. Each process must use its configured ID.
+Core and workers connect to the same Redis or Valkey store. If no worker can run the request, core returns `503 generationCapacityUnavailable`.
+Starting a supervisor process alone does not make generation available.
 
 Generation and adaptation accept mutable Java exercises built with Gradle
 (`PLAIN_GRADLE` or `GRADLE_GRADLE`) or Maven (`PLAIN_MAVEN` or `MAVEN_MAVEN`)
