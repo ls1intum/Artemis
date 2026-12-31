@@ -41,6 +41,7 @@ import de.tum.cit.aet.artemis.core.domain.FileUploadEntityType;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.core.exception.InternalServerErrorException;
 import de.tum.cit.aet.artemis.core.repository.FileUploadRepository;
+import de.tum.cit.aet.artemis.core.repository.FileUploadRepository.FileUploadRow;
 import de.tum.cit.aet.artemis.core.service.distributed.local.LocalDataProviderService;
 import de.tum.cit.aet.artemis.core.service.file.FileUploadService;
 import de.tum.cit.aet.artemis.core.util.FilePathConverter;
@@ -370,7 +371,7 @@ class FileUploadServiceTest {
     @Test
     void looksUpOriginalDownloadNameAcrossUriPrefixes() {
         String path = "courses/11/conversations/22/upload.pdf";
-        FileUpload legacy = new FileUpload("/api/files/" + path, "original.pdf", 22L, FileUploadEntityType.CONVERSATION);
+        var legacy = new FileUploadRow(1L, "/api/files/" + path, "original.pdf", 22L, FileUploadEntityType.CONVERSATION);
         when(fileUploadRepository.findConversationUpload(22L, List.of(path, ARTEMIS_FILE_PATH_PREFIX + path, "/api/files/" + path))).thenReturn(Optional.of(legacy));
         assertThat(fileUploadService.conversationDownloadName(11, 22, "upload.pdf")).contains("original.pdf");
         assertThat(fileUploadService.conversationDownloadName(11, 22, "untracked.pdf")).isEmpty();
@@ -378,10 +379,8 @@ class FileUploadServiceTest {
 
     @Test
     void retriesUnsuccessfulDeletionAndDiscardsMetadataForAlreadyMissingFiles() throws IOException {
-        var retry = new FileUpload("courses/11/conversations/22/upload.pdf", "file.pdf", 22L, FileUploadEntityType.CONVERSATION);
-        retry.setId(1L);
-        var missing = new FileUpload("courses/11/conversations/22/missing.pdf", "file.pdf", 22L, FileUploadEntityType.CONVERSATION);
-        missing.setId(2L);
+        var retry = new FileUploadRow(1L, "courses/11/conversations/22/upload.pdf", "file.pdf", 22L, FileUploadEntityType.CONVERSATION);
+        var missing = new FileUploadRow(2L, "courses/11/conversations/22/missing.pdf", "file.pdf", 22L, FileUploadEntityType.CONVERSATION);
         // A non-empty directory at the file location makes deletion fail on every supported OS.
         Path child = Files.createFile(Files.createDirectory(directory.resolve("upload.pdf")).resolve("child"));
         try (var locations = mockStatic(FilePathConverter.class)) {
@@ -399,8 +398,7 @@ class FileUploadServiceTest {
 
     @Test
     void discardsOrphanedMetadataWithAnInvalidUri() {
-        var upload = new FileUpload("/invalid/path", "file.pdf", 22L, FileUploadEntityType.CONVERSATION);
-        upload.setId(1L);
+        var upload = new FileUploadRow(1L, "/invalid/path", "file.pdf", 22L, FileUploadEntityType.CONVERSATION);
         fileUploadService.deleteFileUploads(List.of(upload));
         verify(fileUploadRepository).deleteAllByIdInBatch(List.of(1L));
     }

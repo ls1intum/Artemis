@@ -35,6 +35,7 @@ import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.core.exception.InternalServerErrorException;
 import de.tum.cit.aet.artemis.core.repository.FileUploadRepository;
+import de.tum.cit.aet.artemis.core.repository.FileUploadRepository.FileUploadRow;
 import de.tum.cit.aet.artemis.core.service.FileService;
 import de.tum.cit.aet.artemis.core.service.TempFileUtilService;
 import de.tum.cit.aet.artemis.core.service.distributed.api.DistributedDataProvider;
@@ -420,10 +421,10 @@ public class FileUploadService {
      * @return the original filename, when upload metadata is available
      */
     public Optional<String> conversationDownloadName(long courseId, long conversationId, String filename) {
-        return findConversationUpload(new ConversationFile(courseId, conversationId, filename)).map(FileUpload::getFilename);
+        return findConversationUpload(new ConversationFile(courseId, conversationId, filename)).map(FileUploadRow::filename);
     }
 
-    private Optional<FileUpload> findConversationUpload(ConversationFile file) {
+    private Optional<FileUploadRow> findConversationUpload(ConversationFile file) {
         return fileUploadRepository.findConversationUpload(file.conversationId(), file.storedUris());
     }
 
@@ -432,25 +433,25 @@ public class FileUploadService {
      *
      * @param fileUploads the orphaned uploads
      */
-    public void deleteFileUploads(List<FileUpload> fileUploads) {
+    public void deleteFileUploads(List<FileUploadRow> fileUploads) {
         List<Long> completed = new ArrayList<>();
         for (var upload : fileUploads) {
             try {
-                var file = ConversationFile.ofStoredUri(upload.getPath(), upload.getEntityId());
-                boolean unassigned = upload.getEntityId() == null || upload.getEntityType() == null;
+                var file = ConversationFile.ofStoredUri(upload.path(), upload.entityId());
+                boolean unassigned = upload.entityId() == null || upload.entityType() == null;
                 // Older rows can name the same file under different API prefixes. Expiring an unassigned row only retires its metadata if a conversation still owns the file.
-                if (!unassigned || findConversationUpload(file).filter(owner -> owner.getEntityId() != null && owner.getEntityType() != null).isEmpty()) {
+                if (!unassigned || findConversationUpload(file).filter(owner -> owner.entityId() != null && owner.entityType() != null).isEmpty()) {
                     Files.deleteIfExists(file.path());
                 }
             }
             catch (IOException e) {
-                log.warn("Could not delete orphaned upload {}, keeping its metadata for retry", upload.getId(), e);
+                log.warn("Could not delete orphaned upload {}, keeping its metadata for retry", upload.id(), e);
                 continue;
             }
             catch (IllegalArgumentException e) {
-                log.warn("Discarding orphaned metadata for invalid upload URI {}", upload.getPath(), e);
+                log.warn("Discarding orphaned metadata for invalid upload URI {}", upload.path(), e);
             }
-            completed.add(upload.getId());
+            completed.add(upload.id());
         }
         completed.stream().gather(Gatherers.windowFixed(500)).forEach(fileUploadRepository::deleteAllByIdInBatch);
     }
