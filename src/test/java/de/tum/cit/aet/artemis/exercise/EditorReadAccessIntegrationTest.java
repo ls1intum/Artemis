@@ -446,7 +446,7 @@ class EditorReadAccessIntegrationTest extends AbstractSpringIntegrationIndepende
             studentExam.setSubmitted(true);
             studentExam.setSubmissionDate(base.minusMinutes(70));
         }
-        studentExamRepository.save(studentExam);
+        studentExamRepository.saveWithStartAndHandIn(studentExam);
         return exam.getExerciseGroups().getFirst();
     }
 

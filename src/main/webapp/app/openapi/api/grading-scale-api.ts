@@ -103,9 +103,9 @@ export class GradingScaleApi {
      * @param courseId
      * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
      */
-    getGradingScaleForCourse(courseId: number, options?: import('./request-options').RequestOptions): Observable<GradingScale> {
+    getGradingScaleForCourse(courseId: number, options?: import('./request-options').RequestOptions): Observable<(GradingScale) | null> {
         const url = `${this.basePath}/api/assessment/courses/${courseId}/grading-scale`;
-        return this.http.get<GradingScale>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
+        return this.http.get<(GradingScale) | null>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 
     /**
@@ -115,9 +115,9 @@ export class GradingScaleApi {
      * @param examId
      * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
      */
-    getGradingScaleForExam(courseId: number, examId: number, options?: import('./request-options').RequestOptions): Observable<GradingScale> {
+    getGradingScaleForExam(courseId: number, examId: number, options?: import('./request-options').RequestOptions): Observable<(GradingScale) | null> {
         const url = `${this.basePath}/api/assessment/courses/${courseId}/exams/${examId}/grading-scale`;
-        return this.http.get<GradingScale>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
+        return this.http.get<(GradingScale) | null>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 
     /**

@@ -561,7 +561,7 @@ class ExamParticipationIntegrationTest extends AbstractSpringIntegrationJenkinsL
             studentExam.setSubmitted(true);
             studentExam.setSubmissionDate(ZonedDateTime.now().minusMinutes(1));
         });
-        studentExamRepository.saveAll(managedStudentExams);
+        managedStudentExams.forEach(studentExamRepository::saveWithStartAndHandIn);
 
         log.debug("testGetStatsForExamAssessmentDashboard: step 5 done");
 
@@ -876,7 +876,7 @@ class ExamParticipationIntegrationTest extends AbstractSpringIntegrationJenkinsL
             studentExam.setSubmitted(true);
             studentExam.setSubmissionDate(ZonedDateTime.now().minusMinutes(1));
         });
-        studentExamRepository.saveAll(savedStudentExams);
+        savedStudentExams.forEach(studentExamRepository::saveWithStartAndHandIn);
 
         // Fetch the created participations and assign them to the exercises
         int participationCounter = 0;

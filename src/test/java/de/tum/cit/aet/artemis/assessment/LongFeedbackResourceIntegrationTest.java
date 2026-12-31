@@ -27,6 +27,7 @@ import de.tum.cit.aet.artemis.exam.domain.Exam;
 import de.tum.cit.aet.artemis.exam.domain.ExamMode;
 import de.tum.cit.aet.artemis.exam.domain.StudentExam;
 import de.tum.cit.aet.artemis.exam.test_repository.ExamTestRepository;
+import de.tum.cit.aet.artemis.exam.test_repository.StudentExamTestRepository;
 import de.tum.cit.aet.artemis.exam.util.ExamUtilService;
 import de.tum.cit.aet.artemis.exercise.domain.Submission;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
@@ -72,6 +73,9 @@ class LongFeedbackResourceIntegrationTest extends AbstractSpringIntegrationIndep
 
     @Autowired
     private ExamUtilService examUtilService;
+
+    @Autowired
+    private StudentExamTestRepository studentExamRepository;
 
     @Autowired
     private ExamTestRepository examRepository;
@@ -490,7 +494,8 @@ class LongFeedbackResourceIntegrationTest extends AbstractSpringIntegrationIndep
         StudentParticipation participation = participationUtilService.createAndSaveParticipationForExercise(examTextExercise, TEST_PREFIX + "student1");
         studentExam.setSubmitted(submitted);
         studentExam.setStudentParticipations(Set.of(participation));
-        examUtilService.addExerciseToStudentExam(studentExam, examTextExercise);
+        studentExam.addExercise(examTextExercise);
+        studentExamRepository.saveWithStartAndHandIn(studentExam);
 
         Submission submission = participationUtilService.addSubmission(participation, new TextSubmission());
         Result result = participationUtilService.addResultToSubmission(assessmentType, ZonedDateTime.now(), submission);

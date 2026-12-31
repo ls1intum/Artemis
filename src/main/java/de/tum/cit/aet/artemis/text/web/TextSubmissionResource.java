@@ -26,6 +26,7 @@ import org.springframework.web.bind.annotation.RestController;
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
 import de.tum.cit.aet.artemis.assessment.repository.GradingCriterionRepository;
+import de.tum.cit.aet.artemis.core.config.openapi.NullableSuccessBody;
 import de.tum.cit.aet.artemis.core.dto.UserNameDTO;
 import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
@@ -343,6 +344,7 @@ public class TextSubmissionResource extends AbstractSubmissionResource {
     @FeatureUsage(UserFeature.MANUAL_ASSESSMENT)
     @GetMapping("exercises/{exerciseId}/text-submission-without-assessment")
     @EnforceAtLeastTutorInExercise
+    @NullableSuccessBody
     public ResponseEntity<TextSubmissionWithoutAssessmentDTO> getTextSubmissionWithoutAssessment(@PathVariable Long exerciseId,
             @RequestParam(value = "correction-round", defaultValue = "0") int correctionRound) {
         log.debug("REST request to get a text submission without assessment");
@@ -362,6 +364,7 @@ public class TextSubmissionResource extends AbstractSubmissionResource {
     @FeatureUsage(UserFeature.MANUAL_ASSESSMENT)
     @PostMapping("exercises/{exerciseId}/text-submission-without-assessment/lock")
     @EnforceAtLeastTutorInExercise
+    @NullableSuccessBody
     public ResponseEntity<TextSubmissionWithoutAssessmentDTO> lockTextSubmissionWithoutAssessment(@PathVariable Long exerciseId,
             @RequestParam(value = "correction-round", defaultValue = "0") int correctionRound) {
         log.debug("REST request to lock a text submission without assessment");

@@ -162,7 +162,7 @@ class ExamSummaryDocumentServiceIntegrationTest extends AbstractSpringIntegratio
         StudentExam studentExam = examUtilService.addStudentExamWithUser(exam, student);
         studentExam.setSubmitted(submitted);
         studentExam.addExercise(textExercise);
-        return studentExamRepository.save(studentExam);
+        return studentExamRepository.saveWithStartAndHandIn(studentExam);
     }
 
     private StudentExam reload(StudentExam studentExam) {

@@ -197,7 +197,7 @@ class GenerationOrchestrationServiceTest {
         deliveries.add(checkpoint);
         deliveries.add(event(2, WorkerEvent.Type.FINISHED, output(true, "draft")));
         assertThat(run(() -> false).isMechanicallyVerified()).isTrue();
-        verify(jobs).retainUnsavedArtifacts(eq(42L), eq("job"), eq("editor"), any());
+        verify(jobs).retainArtifacts(eq(42L), eq("job"), eq("editor"), any());
         verify(progress, times(2)).accept("progress");
     }
 
@@ -215,7 +215,7 @@ class GenerationOrchestrationServiceTest {
     void unverifiedCheckpointCannotBecomeFallbackAfterDisconnect() {
         deliveries.add(event(1, WorkerEvent.Type.CHECKPOINT, output(false, "draft")));
         assertThat(run(() -> false).isMechanicallyVerified()).isFalse();
-        verify(jobs, never()).retainUnsavedArtifacts(eq(42L), eq("job"), eq("editor"), any());
+        verify(jobs, never()).retainArtifacts(eq(42L), eq("job"), eq("editor"), any());
         verify(workers).release(claim);
     }
 
@@ -241,7 +241,7 @@ class GenerationOrchestrationServiceTest {
     void mismatchedEffortAttestationIsRejectedBeforeRetention() {
         deliveries.add(event(1, WorkerEvent.Type.FINISHED, output(true, "unassigned")));
         assertThat(run(() -> false).isMechanicallyVerified()).isFalse();
-        verify(jobs, never()).retainUnsavedArtifacts(org.mockito.ArgumentMatchers.anyLong(), any(), any(), any());
+        verify(jobs, never()).retainArtifacts(org.mockito.ArgumentMatchers.anyLong(), any(), any(), any());
         verify(workers).release(claim);
     }
 
@@ -352,7 +352,7 @@ class GenerationOrchestrationServiceTest {
         assertThat(outcome.hasCapturedArtifacts()).isFalse();
         assertThat(outcome.errorMessage()).contains("rejected");
         verify(usage, never()).markUncertain();
-        verify(jobs, never()).retainUnsavedArtifacts(org.mockito.ArgumentMatchers.anyLong(), any(), any(), any());
+        verify(jobs, never()).retainArtifacts(org.mockito.ArgumentMatchers.anyLong(), any(), any(), any());
         verify(workers).release(claim);
     }
 

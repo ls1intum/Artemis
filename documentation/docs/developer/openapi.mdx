@@ -193,12 +193,13 @@ Callbacks, worker claims and heartbeats go in the opposite direction. Artemis de
 
 ## Check of the Test Responses
 
-Server tests send most requests through `RequestUtilService`. It compares every successful JSON response with the schema of its endpoint in the committed `config/openapi/openapi.yaml`, and a test fails if they differ. No extra code is needed in the test. Endpoints that are not part of the specification are skipped.
+Server tests send most requests through `RequestUtilService`. It compares every successful JSON response with the schema of its endpoint in the committed `config/openapi/openapi.yaml`, and a test fails if they differ. A successful response without a body also fails, unless the specification documents it. No extra code is needed in the test. Endpoints that are not part of the specification are skipped.
 
 Typical causes of a failure are:
 
 - The DTO has changed, but the specification is still the old one. Generate the specification and the client again.
 - A value is declared as required, but the response does not contain it. `@JsonInclude(NON_EMPTY)` also leaves out empty strings and empty collections. Declare the component as `@Nullable`, so that the generated client treats it as optional, and generate again.
+- The handler answers without a body, for example because nothing matches. Annotate it with `@NullableSuccessBody` if it answers with `200`, or document the `204` with `@ApiResponse(responseCode = "204", description = "...", content = @Content)`. Generate again, and the client method returns `T | null`.
 - Two DTOs of a `oneOf` accept the same JSON. Give each DTO its own value of the type property with `@Schema(allowableValues = "...")`.
 
 ## The Agent API Specification

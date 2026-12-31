@@ -214,7 +214,7 @@ class ExamRegistrationIntegrationTest extends AbstractSpringIntegrationLocalCILo
         var other = ExamFactory.generateStudentExamForPracticeExam(practice);
         other.setUser(userUtilService.getUserByLogin(TEST_PREFIX + "student2"));
         other.setSubmitted(true);
-        studentExamRepository.saveAll(List.of(previous, latest, testRun, unfinished, other));
+        List.of(previous, latest, testRun, unfinished, other).forEach(studentExamRepository::saveWithStartAndHandIn);
 
         var bulk = studentExamRepository.findAllWithoutTestRunsWithExercisesByExamId(practice.getId()).stream()
                 .filter(attempt -> student1.equals(attempt.getUser()) && Boolean.TRUE.equals(attempt.isSubmitted())).toList();
@@ -235,7 +235,7 @@ class ExamRegistrationIntegrationTest extends AbstractSpringIntegrationLocalCILo
         legacy.setExam(practice);
         legacy.setUser(student1);
         legacy.setSubmitted(false);
-        studentExamRepository.saveAll(List.of(active, legacy));
+        List.of(active, legacy).forEach(studentExamRepository::saveWithStartAndHandIn);
 
         assertThat(studentExamRepository.findStudentExamsForPracticeExamsByUserIdAndExamId(student1.getId(), practice.getId())).containsExactly(active);
         assertThat(examSubmissionService.findSubmissionGateForUser(student1, practice, exercise.getId())).hasValueSatisfying(gate -> {
@@ -282,7 +282,7 @@ class ExamRegistrationIntegrationTest extends AbstractSpringIntegrationLocalCILo
         var other = ExamFactory.generateStudentExamForPracticeExam(exam);
         other.setUser(student1);
         other.setSubmitted(false);
-        studentExamRepository.saveAll(List.of(first, open, other));
+        List.of(first, open, other).forEach(studentExamRepository::saveWithStartAndHandIn);
 
         assertThat(examSubmissionService.findSubmissionGateForUser(student1, exam, exercise.getId())).hasValueSatisfying(gate -> {
             assertThat(gate.studentExamId()).isEqualTo(open.getId());
@@ -519,7 +519,7 @@ class ExamRegistrationIntegrationTest extends AbstractSpringIntegrationLocalCILo
         active.setSubmitted(false);
         active.addExercise(exercise);
         var participation = studentParticipationRepository.save(ParticipationFactory.generateStudentParticipation(InitializationState.INITIALIZED, exercise, student1));
-        studentExamRepository.saveAll(List.of(closed, active));
+        List.of(closed, active).forEach(studentExamRepository::saveWithStartAndHandIn);
         assertThat(examSubmissionService.isAllowedToSubmitDuringExam(exercise, student1, false)).isFalse();
 
         closed.setStudentParticipations(Set.of(participation));
@@ -543,7 +543,7 @@ class ExamRegistrationIntegrationTest extends AbstractSpringIntegrationLocalCILo
         expired.setSubmitted(false);
         expired.setWorkingTime(60);
         expired.addExercise(exercise);
-        studentExamRepository.saveAll(List.of(active, expired));
+        List.of(active, expired).forEach(studentExamRepository::saveWithStartAndHandIn);
 
         assertThat(examSubmissionService.isAllowedToSubmitDuringExam(exercise, student1, false)).isTrue();
         assertThat(examSubmissionService.findSubmissionGateForUser(student1, exam, exercise.getId()))
@@ -558,7 +558,7 @@ class ExamRegistrationIntegrationTest extends AbstractSpringIntegrationLocalCILo
         var attempt = studentExamRepository.findByExamIdAndUserId(exam.getId(), student1.getId()).orElseThrow();
         attempt.setSubmitted(false);
         attempt.setExercises(List.of(exercise));
-        studentExamRepository.save(attempt);
+        studentExamRepository.saveWithStartAndHandIn(attempt);
         var participation = ParticipationFactory.generateProgrammingExerciseStudentParticipation(InitializationState.INITIALIZED, exercise, student1);
         studentParticipationRepository.save(participation);
 
@@ -576,7 +576,7 @@ class ExamRegistrationIntegrationTest extends AbstractSpringIntegrationLocalCILo
         var attempt = studentExamRepository.findByExamIdAndUserId(exam.getId(), student1.getId()).orElseThrow();
         attempt.setSubmitted(true);
         attempt.setExercises(List.of(exercise));
-        studentExamRepository.save(attempt);
+        studentExamRepository.saveWithStartAndHandIn(attempt);
         // Preparation can stop after the participation and submission were saved, before linking them to the attempt.
         var participation = ParticipationFactory.generateStudentParticipation(InitializationState.INITIALIZED, exercise, student1);
         studentParticipationRepository.save(participation);
@@ -629,7 +629,7 @@ class ExamRegistrationIntegrationTest extends AbstractSpringIntegrationLocalCILo
         attempt.setSubmitted(submitted);
         attempt.setExercises(List.of(exercise));
         attempt.setStudentParticipations(Set.of(participation));
-        studentExamRepository.save(attempt);
+        studentExamRepository.saveWithStartAndHandIn(attempt);
     }
 
     @Test

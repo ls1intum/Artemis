@@ -1,7 +1,9 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { HttpErrorResponse, HttpResponse, provideHttpClient } from '@angular/common/http';
-import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { Router, provideRouter } from '@angular/router';
+import { SKIP_HTTP_ERROR_ALERT } from 'app/core/interceptor/errorhandler.interceptor';
+import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
 import { TranslateService } from '@ngx-translate/core';
 import dayjs from 'dayjs/esm';
 import { Subject, of, throwError } from 'rxjs';
@@ -45,6 +47,7 @@ describe('HyperionBriefDialogComponent', () => {
             imports: [HyperionBriefDialogComponent],
             providers: [
                 provideRouter([]),
+                { provide: ProfileService, useValue: { isModuleFeatureActive: () => true } },
                 provideHttpClient(),
                 provideHttpClientTesting(),
                 { provide: TranslateService, useClass: MockTranslateService },
@@ -103,6 +106,197 @@ describe('HyperionBriefDialogComponent', () => {
         expect(query('hyperion-brief-suggest')).toBeNull();
         expect(document.body.querySelector('tumaet-ui-select-button')).toBeNull();
         expect(suggestMetadataSpy).not.toHaveBeenCalled();
+    });
+
+    describe('optional brief questions', () => {
+        const url = '/api/hyperion/courses/7/programming-exercises/generation/brief-questions';
+        const questions = [
+            { question: 'What should students practise?', recommendation: 'Practise protecting invariants.' },
+            { question: 'Which code should be provided?', recommendation: 'Supply the method signatures.' },
+            { question: 'Which cases should the tests check?', recommendation: 'Check stack underflow.' },
+        ];
+
+        function ask(brief = BRIEF) {
+            component.brief.set(brief);
+            fixture.detectChanges();
+            query('hyperion-clarify-brief')!.querySelector('button')!.click();
+            fixture.detectChanges();
+            return TestBed.inject(HttpTestingController).expectOne(url);
+        }
+
+        function click(id: string) {
+            (query(id) as HTMLButtonElement).click();
+            fixture.detectChanges();
+        }
+
+        function edit(field: HTMLTextAreaElement, value: string) {
+            field.value = value;
+            field.dispatchEvent(new Event('input'));
+            fixture.detectChanges();
+        }
+
+        it('offers questions only for a non-blank idea and makes no extra call on direct generation', () => {
+            component.brief.set('   ');
+            fixture.detectChanges();
+            expect(query('hyperion-clarify-brief')!.querySelector('button')!.disabled).toBe(true);
+            setupSucceeds();
+            vi.spyOn(generationService, 'generate').mockReturnValue(of({ jobId: 'direct' }));
+            component.brief.set(BRIEF);
+            fixture.detectChanges();
+            component.generate();
+            TestBed.inject(HttpTestingController).expectNone(url);
+        });
+
+        it('lets an instructor keep, edit or skip suggestions, then review and edit the full brief before starting', async () => {
+            setupSucceeds();
+            const start = vi.spyOn(generationService, 'generate').mockReturnValue(of({ jobId: 'clarified' }));
+            const request = ask('Build a stack.');
+            expect(request.request.method).toBe('POST');
+            expect(request.request.body).toEqual({ prompt: 'Build a stack.' });
+            expect(request.request.context.get(SKIP_HTTP_ERROR_ALERT)).toBe(true);
+            expect(query('hyperion-questions-loading')).not.toBeNull();
+            expect(query('hyperion-brief-generate')).toBeNull();
+            request.flush(questions);
+            fixture.detectChanges();
+            await fixture.whenStable();
+            const first = query('hyperion-answer-0') as HTMLTextAreaElement;
+            const second = query('hyperion-answer-1') as HTMLTextAreaElement;
+            expect(first.value).toBe(questions[0].recommendation);
+            expect(first.labels![0].textContent).toContain(questions[0].question);
+            expect(document.activeElement).toBe(first);
+            edit(second, 'Supply only the class declaration.');
+            click('hyperion-skip-1');
+            await fixture.whenStable();
+            expect(second.disabled).toBe(true);
+            click('hyperion-skip-1');
+            await fixture.whenStable();
+            expect(second.value).toBe('Supply only the class declaration.');
+            click('hyperion-skip-2');
+            click('hyperion-apply-answers');
+            await fixture.whenStable();
+            const field = query('hyperion-brief-input') as HTMLTextAreaElement;
+            expect(document.activeElement).toBe(field);
+            expect(field.value).toBe(
+                'Build a stack.\n\nWhat should students practise?\nPractise protecting invariants.\n\nWhich code should be provided?\nSupply only the class declaration.',
+            );
+            expect(field.readOnly).toBe(false);
+            expect(suggestMetadataSpy).not.toHaveBeenCalled();
+            expect(programmingExerciseService.automaticSetup).not.toHaveBeenCalled();
+            expect(start).not.toHaveBeenCalled();
+
+            const final = field.value + ' Verify that a rejected push preserves the stack.';
+            edit(field, final);
+            component.generate();
+            expect(suggestMetadataSpy).toHaveBeenCalledExactlyOnceWith(COURSE_ID, final, ProjectType.GRADLE_GRADLE);
+            expect(start).toHaveBeenCalledExactlyOnceWith(42, { mode: 'GENERATE', prompt: final });
+        });
+
+        it('keeps the original and prevents an accidental start while deciding what to include', () => {
+            const request = ask();
+            component.generate();
+            request.flush(questions);
+            fixture.detectChanges();
+            component.generate();
+            expect(suggestMetadataSpy).not.toHaveBeenCalled();
+            click('hyperion-keep-brief');
+            expect(component.brief()).toBe(BRIEF);
+            expect(component.canGenerate()).toBe(true);
+        });
+
+        it('keeps the question with a short answer and counts both against the length limit without clipping', () => {
+            const question = 'Should students design their own public API?';
+            const addition = '\n\n' + question + '\nYes';
+            const original = 'a'.repeat(8000 - addition.length);
+            ask(original).flush([{ question, recommendation: 'Supply the method signatures.' }]);
+            fixture.detectChanges();
+            expect(query('hyperion-answers-too-long')).not.toBeNull();
+            expect((query('hyperion-apply-answers') as HTMLButtonElement).disabled).toBe(true);
+            const first = query('hyperion-answer-0') as HTMLTextAreaElement;
+            edit(first, '   ');
+            expect((query('hyperion-apply-answers') as HTMLButtonElement).disabled).toBe(true);
+            edit(first, 'Yes!');
+            expect(query('hyperion-answers-too-long')).not.toBeNull();
+            edit(first, 'Yes');
+            click('hyperion-apply-answers');
+            expect(component.brief()).toBe(original + addition);
+        });
+
+        it.each(['cancel', 'close', 'course', 'brief'])('cancels the request and ignores late answers on %s', (action) => {
+            const request = ask();
+            if (action === 'cancel') {
+                click('hyperion-keep-brief');
+            } else if (action === 'close') {
+                component.close();
+                fixture.detectChanges();
+                component.visible.set(true);
+            } else if (action === 'course') {
+                fixture.componentRef.setInput('courseId', COURSE_ID + 1);
+            } else {
+                component.brief.set('An unrelated exercise');
+            }
+            fixture.detectChanges();
+            expect(request.cancelled).toBe(true);
+            expect(query('hyperion-questions-loading')).toBeNull();
+            expect(suggestMetadataSpy).not.toHaveBeenCalled();
+        });
+
+        it.each(['failed', 'empty'])('preserves the original and allows direct generation after a %s response', (outcome) => {
+            const request = ask();
+            if (outcome === 'failed') {
+                request.flush({}, { status: 503, statusText: 'Unavailable' });
+            } else {
+                request.flush([]);
+            }
+            fixture.detectChanges();
+            expect(query('hyperion-questions-' + outcome)).not.toBeNull();
+            expect(component.brief()).toBe(BRIEF);
+            expect(component.canGenerate()).toBe(true);
+            expect(suggestMetadataSpy).not.toHaveBeenCalled();
+            component.brief.set(BRIEF + '!');
+            fixture.detectChanges();
+            expect(query('hyperion-questions-' + outcome)).toBeNull();
+        });
+    });
+
+    it('lets a keyboard user insert an example and sends the edited text on both start attempts', async () => {
+        setupSucceeds();
+        const start = vi
+            .spyOn(generationService, 'generate')
+            .mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 503 })))
+            .mockReturnValueOnce(of({ jobId: 'retry-job' }));
+        await fixture.whenStable();
+        const trigger = query('hyperion-brief-source')!.querySelector('button')!;
+        trigger.focus();
+        for (const key of ['End', 'Enter']) {
+            trigger.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
+            fixture.detectChanges();
+        }
+        const insert = query('hyperion-brief-insert')!.querySelector('button')!;
+        insert.focus();
+        insert.click();
+        fixture.detectChanges();
+        await fixture.whenStable();
+        const textarea = query('hyperion-brief-input') as HTMLTextAreaElement;
+        expect(document.activeElement).toBe(textarea);
+        expect(textarea.value).toContain('routes.text');
+        const edited = textarea.value + ' Include a disconnected station.';
+        textarea.value = edited;
+        textarea.dispatchEvent(new Event('input'));
+        component.generate();
+        component.retryStart();
+        expect(suggestMetadataSpy).toHaveBeenCalledExactlyOnceWith(COURSE_ID, edited, ProjectType.GRADLE_GRADLE);
+        expect(start).toHaveBeenCalledTimes(2);
+        for (const [, request] of start.mock.calls) {
+            expect(request.prompt).toBe(edited);
+        }
+    });
+
+    it('clears the brief when navigating to a different course', () => {
+        component.brief.set(BRIEF);
+        fixture.componentRef.setInput('courseId', COURSE_ID + 1);
+        fixture.detectChanges();
+        expect(component.brief()).toBe('');
+        expect(component.canGenerate()).toBe(false);
     });
 
     it('shows validation only after leaving the brief and never starts invalid input', () => {

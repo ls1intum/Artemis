@@ -6,15 +6,20 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.assertj.core.api.Assertions.within;
 import static org.awaitility.Awaitility.await;
+import static org.mockito.AdditionalAnswers.delegatesTo;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeastOnce;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.springframework.http.HttpStatus.CREATED;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -23,6 +28,7 @@ import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.time.temporal.ChronoUnit;
@@ -49,9 +55,13 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.security.test.context.support.WithMockUser;
+import org.springframework.test.util.AopTestUtils;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
 
@@ -111,7 +121,9 @@ import de.tum.cit.aet.artemis.exam.dto.StudentExamDTO;
 import de.tum.cit.aet.artemis.exam.dto.StudentExamForConductionDTO;
 import de.tum.cit.aet.artemis.exam.dto.SuspiciousExamSessionsDTO;
 import de.tum.cit.aet.artemis.exam.dto.UpcomingExamDTO;
+import de.tum.cit.aet.artemis.exam.repository.ExamRepository;
 import de.tum.cit.aet.artemis.exam.repository.ExamUserRepository;
+import de.tum.cit.aet.artemis.exam.service.ExamArchiveService;
 import de.tum.cit.aet.artemis.exam.service.ExamDateService;
 import de.tum.cit.aet.artemis.exam.service.ExamService;
 import de.tum.cit.aet.artemis.exam.test_repository.ExamLiveEventTestRepository;
@@ -172,6 +184,10 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
     private static final String TEST_PREFIX = "examint";
 
     @Autowired
+    @Qualifier("examResource")
+    private Object examResource;
+
+    @Autowired
     private AsyncDeletionTestUtilService asyncDeletionTestUtilService;
 
     @Autowired
@@ -206,6 +222,9 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
 
     @Autowired
     private ExamDateService examDateService;
+
+    @Autowired
+    private ExamArchiveService examArchiveService;
 
     @Autowired
     private StudentExamTestRepository studentExamRepository;
@@ -1441,7 +1460,7 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
     private StudentExam addStartedAttempt(Exam exam, ZonedDateTime startedDate) {
         StudentExam attempt = examUtilService.addStudentExamForPracticeExam(exam, TEST_PREFIX + "student1");
         attempt.setStartedAndStartDate(startedDate);
-        return studentExamRepository.save(attempt);
+        return studentExamRepository.saveWithStartAndHandIn(attempt);
     }
 
     @Test
@@ -1539,6 +1558,140 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
 
         StudentExam updatedStudentExam = studentExamRepository.findByIdElseThrow(studentExam.getId());
         assertThat(updatedStudentExam.getWorkingTime()).isEqualTo(studentExam.getWorkingTime() + workingTimeChange);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testUpdateStudentExams_keepsStartAndHandInAfterTheStudentExamsWereLoaded() {
+        StudentExam regular = examUtilService.addStudentExamWithUserAndWorkingTime(exam1, student1, 3000);
+        StudentExam extended = examUtilService.addStudentExamWithUserAndWorkingTime(exam1, TEST_PREFIX + "student2", 4500);
+        // the last change was made by somebody else
+        studentExamRepository.updateWorkingTime(regular.getId(), 3000, "other", Instant.now());
+        Exam loadedExam = examRepository.findOneWithEagerExercisesGroupsAndStudentExams(exam1.getId());
+        ZonedDateTime submissionDate = now().truncatedTo(ChronoUnit.SECONDS);
+        for (StudentExam studentExam : List.of(regular, extended)) {
+            studentExamRepository.startStudentExam(studentExam.getId(), submissionDate.minusMinutes(10));
+            studentExamRepository.submitStudentExam(studentExam.getId(), submissionDate);
+        }
+
+        examService.updateStudentExamsAndRescheduleExercises(loadedExam, 3000, 3);
+
+        // 4500 * 3003 / 3000 is 4504.5, which the database has to round up as well
+        Map<Long, Integer> expectedWorkingTimes = Map.of(regular.getId(), 3003, extended.getId(), 4505);
+        assertThat(loadedExam.getStudentExams()).hasSize(2)
+                .allSatisfy(studentExam -> assertThat(studentExam.getWorkingTime()).isEqualTo(expectedWorkingTimes.get(studentExam.getId())));
+        assertThat(studentExamRepository.findByExamId(exam1.getId())).hasSize(2).allSatisfy(studentExam -> {
+            assertThat(studentExam.getLastModifiedBy()).isEqualTo(TEST_PREFIX + "instructor1");
+            assertThat(studentExam.getWorkingTime()).isEqualTo(expectedWorkingTimes.get(studentExam.getId()));
+            assertThat(studentExam.isStarted()).isTrue();
+            assertThat(studentExam.getStartedDate().toInstant()).isEqualTo(submissionDate.minusMinutes(10).toInstant());
+            assertThat(studentExam.isSubmitted()).isTrue();
+            assertThat(studentExam.getSubmissionDate().toInstant()).isEqualTo(submissionDate.toInstant());
+        });
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testUpdateStudentExams_tellsStudentsTheStoredWorkingTime() {
+        Exam exam = examUtilService.addExam(course1, now().minusMinutes(20), now().minusMinutes(10), now().plusMinutes(50));
+        StudentExam studentExam = examUtilService.addStudentExamWithUserAndWorkingTime(exam, student1, 3600);
+        Exam loadedExam = examRepository.findOneWithEagerExercisesGroupsAndStudentExams(exam.getId());
+        // the student gets more time after the student exams were loaded
+        studentExamRepository.updateWorkingTime(studentExam.getId(), 5400, TEST_PREFIX + "instructor1", Instant.now());
+
+        examService.updateStudentExamsAndRescheduleExercises(loadedExam, 3600, 300);
+
+        assertThat(studentExamRepository.findByIdElseThrow(studentExam.getId()).getWorkingTime()).isEqualTo(5850);
+        assertThat(examLiveEventRepository.findAllByStudentExamId(studentExam.getId())).singleElement().isInstanceOfSatisfying(WorkingTimeUpdateEvent.class, event -> {
+            assertThat(event.getOldWorkingTime()).isEqualTo(5400);
+            assertThat(event.getNewWorkingTime()).isEqualTo(5850);
+        });
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testUpdateEndDateAndWorkingTime_onlyOneOfTwoOverlappingChangesIsStored() {
+        Exam loadedExam = examRepository.findByIdElseThrow(exam1.getId());
+        ZonedDateTime newEndDate = loadedExam.getEndDate().plusSeconds(300);
+        int newWorkingTime = loadedExam.getWorkingTime() + 300;
+        Exam changedMeanwhile = examRepository.findByIdElseThrow(exam1.getId());
+        changedMeanwhile.setExaminer("New examiner");
+        examRepository.save(changedMeanwhile);
+
+        assertThat(examRepository.updateEndDateAndWorkingTime(exam1.getId(), newEndDate, newWorkingTime, loadedExam.getEndDate(), loadedExam.getWorkingTime(),
+                loadedExam.getWorkingTime())).isOne();
+        assertThat(examRepository.updateEndDateAndWorkingTime(exam1.getId(), newEndDate, newWorkingTime, loadedExam.getEndDate(), loadedExam.getWorkingTime(),
+                loadedExam.getWorkingTime())).isZero();
+
+        Exam updatedExam = examRepository.findByIdElseThrow(exam1.getId());
+        assertThat(updatedExam.getEndDate().toInstant()).isEqualTo(newEndDate.toInstant());
+        assertThat(updatedExam.getWorkingTime()).isEqualTo(newWorkingTime);
+        assertThat(updatedExam.getExaminer()).isEqualTo("New examiner");
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = { true, false })
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testUpdateExamWorkingTime_conflictIfAWorkingTimeChangedAfterTheChecks(boolean studentGetsMoreTime) throws Exception {
+        Exam exam = examUtilService.addExam(course1, now().plusMinutes(10), now().plusMinutes(20), now().plusMinutes(80));
+        exam.setWorkingTime(3600);
+        exam.setExamSummaryPublicationDate(exam.getStartDate().plusSeconds(5400));
+        examRepository.save(exam);
+        StudentExam studentExam = examUtilService.addStudentExamWithUserAndWorkingTime(exam, student1, 3600);
+        // a long test run is not part of the checks and must not hide that the student got more time
+        StudentExam testRun = examUtilService.addStudentExamWithUserAndWorkingTime(exam, TEST_PREFIX + "instructor1", 7200);
+        testRun.setTestRun(true);
+        studentExamRepository.save(testRun);
+        Exam storedExam = examRepository.findByIdElseThrow(exam.getId());
+
+        // 4800 seconds are allowed, but the extension of the exam to 4200 seconds would turn them into 5600 seconds, after the publication of the summary
+        Runnable changeByAnotherRequest = studentGetsMoreTime ? () -> studentExamRepository.updateWorkingTime(studentExam.getId(), 4800, TEST_PREFIX + "instructor1", Instant.now())
+                : () -> examRepository.updateEndDateAndWorkingTime(exam.getId(), storedExam.getEndDate().plusSeconds(60), 3660, storedExam.getEndDate(), 3600, 3600);
+        ExamRepository changingRepository = mock(ExamRepository.class, delegatesTo(examRepository));
+        doAnswer(invocation -> {
+            changeByAnotherRequest.run();
+            return examRepository.updateEndDateAndWorkingTime(invocation.getArgument(0), invocation.getArgument(1), invocation.getArgument(2), invocation.getArgument(3),
+                    invocation.getArgument(4), invocation.getArgument(5));
+        }).when(changingRepository).updateEndDateAndWorkingTime(eq(exam.getId()), any(), anyInt(), any(), anyInt(), anyInt());
+
+        Object resource = AopTestUtils.getUltimateTargetObject(examResource);
+        Object originalRepository = ReflectionTestUtils.getField(resource, "examRepository");
+        try {
+            ReflectionTestUtils.setField(resource, "examRepository", changingRepository);
+            request.performMvcRequest(
+                    patch("/api/exam/courses/" + course1.getId() + "/exams/" + exam.getId() + "/working-time").contentType(MediaType.APPLICATION_JSON).content("600"))
+                    .andExpect(status().isConflict()).andExpect(jsonPath("$.errorKey").value("examWorkingTimeChanged"));
+        }
+        finally {
+            ReflectionTestUtils.setField(resource, "examRepository", originalRepository);
+        }
+
+        // only the change of the other request is stored
+        assertThat(examRepository.findByIdElseThrow(exam.getId()).getWorkingTime()).isEqualTo(studentGetsMoreTime ? 3600 : 3660);
+        assertThat(studentExamRepository.findByIdElseThrow(studentExam.getId()).getWorkingTime()).isEqualTo(studentGetsMoreTime ? 4800 : 3600);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testUpdateStudentExams_doesNotRescaleAnAttemptCreatedAfterTheChange() {
+        StudentExam existing = examUtilService.addStudentExamWithUserAndWorkingTime(exam1, student1, 3600);
+        Exam loadedExam = examRepository.findOneWithEagerExercisesGroupsAndStudentExams(exam1.getId());
+        StudentExam createdMeanwhile = examUtilService.addStudentExamWithUserAndWorkingTime(exam1, TEST_PREFIX + "student2", 3900);
+
+        examService.updateStudentExamsAndRescheduleExercises(loadedExam, 3600, 300);
+
+        assertThat(studentExamRepository.findByIdElseThrow(existing.getId()).getWorkingTime()).isEqualTo(3900);
+        assertThat(studentExamRepository.findByIdElseThrow(createdMeanwhile.getId()).getWorkingTime()).isEqualTo(3900);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testUpdateStudentExams_originalDurationOfZero() {
+        StudentExam studentExam = examUtilService.addStudentExamWithUserAndWorkingTime(exam1, student1, 0);
+
+        examService.updateStudentExamsAndRescheduleExercises(examRepository.findOneWithEagerExercisesGroupsAndStudentExams(exam1.getId()), 0, 600);
+
+        assertThat(studentExamRepository.findByIdElseThrow(studentExam.getId()).getWorkingTime()).isEqualTo(600);
     }
 
     @Test
@@ -2542,7 +2695,7 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
         started.setTestRun(false);
         started.setStartedAndStartDate(now());
         started.setSubmitted(true);
-        studentExamRepository.save(started);
+        studentExamRepository.saveWithStartAndHandIn(started);
         StudentExam testRun = ExamFactory.generateExamTestRun(exam1);
         testRun.setUser(student1);
         testRun.setStartedAndStartDate(now());
@@ -2841,6 +2994,28 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
         var updatedExam = examRepository.findById(examId).orElseThrow();
         assertThat(updatedExam.getExamArchivePath()).isNotEmpty();
         return course;
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testArchiveExam_keepsChangesOfTheExamAndTheArchivePath() throws Exception {
+        var course = courseUtilService.createEnrolledCourseWithExamExercisesAndSubmissions(TEST_PREFIX);
+        long examId = examRepository.findByCourseId(course.getId()).stream().findFirst().orElseThrow().getId();
+        Exam examToArchive = examRepository.findOneWithEagerExercisesGroupsAndStudentExams(examId);
+        // an instructor edits the exam while the archive is created
+        Exam examInEditor = examRepository.findByIdElseThrow(examId);
+        examInEditor.setExaminer("New examiner");
+        examRepository.save(examInEditor);
+
+        examArchiveService.archiveExam(examToArchive);
+        await().atMost(Duration.ofSeconds(30)).until(() -> examRepository.findByIdElseThrow(examId).getExamArchivePath() != null);
+
+        Exam archivedExam = examRepository.findByIdElseThrow(examId);
+        assertThat(archivedExam.getExaminer()).isEqualTo("New examiner");
+        // the editor still holds the exam without the archive path
+        assertThat(examInEditor.getExamArchivePath()).isNull();
+        examRepository.save(examInEditor);
+        assertThat(examRepository.findByIdElseThrow(examId).getExamArchivePath()).isEqualTo(archivedExam.getExamArchivePath());
     }
 
     @Test
@@ -3300,9 +3475,8 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
 
     void testHasExamArchivePath(String examArchivePath, boolean expectExamArchivePath, HttpStatus expectedStatus) throws Exception {
         Exam exam = ExamFactory.generateExam(course1);
-        exam.setExamArchivePath(examArchivePath);
-
-        examRepository.save(exam);
+        exam = examRepository.save(exam);
+        examRepository.updateExamArchivePath(exam.getId(), examArchivePath);
 
         final ExamDTO receivedExam = request.get("/api/exam/courses/" + course1.getId() + "/exams/" + exam.getId(), expectedStatus, ExamDTO.class);
         if (expectedStatus == HttpStatus.OK) {

@@ -1343,9 +1343,9 @@ class LocalVCFetchAndPushIntegrationTest extends AbstractProgrammingIntegrationL
 
             // Set started date for the student exams (simulating that students have started the exam)
             studentExam1.setStartedAndStartDate(now.minusMinutes(30));
-            studentExamRepository.save(studentExam1);
+            studentExamRepository.saveWithStartAndHandIn(studentExam1);
             studentExam2.setStartedAndStartDate(now.minusMinutes(30));
-            studentExamRepository.save(studentExam2);
+            studentExamRepository.saveWithStartAndHandIn(studentExam2);
 
             // Start exercises to create student participation repositories and wait for completion
             ExamPrepareExercisesTestUtil.prepareExerciseStart(request, exam, course);
@@ -1467,7 +1467,7 @@ class LocalVCFetchAndPushIntegrationTest extends AbstractProgrammingIntegrationL
 
             // Update student exam
             studentExam1.setSubmitted(true);
-            studentExamRepository.save(studentExam1);
+            studentExamRepository.saveWithStartAndHandIn(studentExam1);
 
             // Participation was created in setup by start-exercises
             String student1RepoSlug = examProjectKey.toLowerCase(Locale.ROOT) + "-" + student1.getLogin();
@@ -1504,7 +1504,7 @@ class LocalVCFetchAndPushIntegrationTest extends AbstractProgrammingIntegrationL
 
             // Update student exam to reflect the exam hasn't started
             studentExam1.setStartedAndStartDate(null);
-            studentExamRepository.save(studentExam1);
+            studentExamRepository.saveWithStartAndHandIn(studentExam1);
 
             // Participation was created in setup by start-exercises
             String student1RepoSlug = examProjectKey.toLowerCase(Locale.ROOT) + "-" + student1.getLogin();
@@ -1554,7 +1554,7 @@ class LocalVCFetchAndPushIntegrationTest extends AbstractProgrammingIntegrationL
             studentExam1.setWorkingTime(7500); // 125 minutes (extends 5 minutes beyond now)
             studentExam1.setStartedAndStartDate(now.minusHours(2)); // Started when exam started
             studentExam1.setSubmitted(false);
-            studentExamRepository.save(studentExam1);
+            studentExamRepository.saveWithStartAndHandIn(studentExam1);
 
             // Participation was created in setup by start-exercises
             String student1RepoSlug = examProjectKey.toLowerCase(Locale.ROOT) + "-" + student1.getLogin();
@@ -1597,7 +1597,7 @@ class LocalVCFetchAndPushIntegrationTest extends AbstractProgrammingIntegrationL
             // Update student exam - submitted
             studentExam1.setStartedAndStartDate(now.minusHours(2));
             studentExam1.setSubmitted(true);
-            studentExamRepository.save(studentExam1);
+            studentExamRepository.saveWithStartAndHandIn(studentExam1);
 
             // Participation was created in setup by start-exercises
             String student1RepoSlug = examProjectKey.toLowerCase(Locale.ROOT) + "-" + student1.getLogin();

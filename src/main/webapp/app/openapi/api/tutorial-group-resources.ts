@@ -147,8 +147,8 @@ export function getTutorialGroupResource(courseId: Signal<number | undefined> | 
  * @param courseId
  * @param tutorialGroupId
  */
-export function getTutorialGroupScheduleResource(courseId: Signal<number | undefined> | number, tutorialGroupId: Signal<number | undefined> | number): HttpResourceRef<TutorialGroupSchedule | undefined> {
-    return httpResource<TutorialGroupSchedule>(() => {
+export function getTutorialGroupScheduleResource(courseId: Signal<number | undefined> | number, tutorialGroupId: Signal<number | undefined> | number): HttpResourceRef<(TutorialGroupSchedule) | null | undefined> {
+    return httpResource<(TutorialGroupSchedule) | null>(() => {
         const courseIdValue = typeof courseId === 'function' ? courseId() : courseId;
         if (courseIdValue === undefined) {
             return undefined;

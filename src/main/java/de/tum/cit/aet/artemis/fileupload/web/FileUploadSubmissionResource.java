@@ -330,6 +330,7 @@ public class FileUploadSubmissionResource extends AbstractSubmissionResource {
     @FeatureUsage(UserFeature.MANUAL_ASSESSMENT)
     @PostMapping("exercises/{exerciseId}/file-upload-submission-without-assessment/lock")
     @EnforceAtLeastTutorInExercise
+    @NullableSuccessBody
     public ResponseEntity<FileUploadSubmissionDTO> lockFileUploadSubmissionWithoutAssessment(@PathVariable Long exerciseId,
             @RequestParam(value = "correction-round", defaultValue = "0") int correctionRound) {
         log.debug("REST request to lock a file upload submission without assessment");

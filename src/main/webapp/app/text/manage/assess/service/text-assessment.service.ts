@@ -159,7 +159,7 @@ export class TextAssessmentService {
             purpose === 'editor'
                 ? this.textAssessmentApi.getExampleResultForEditor(exerciseId, submissionId)
                 : this.textAssessmentApi.getExampleResultForTutor(exerciseId, submissionId);
-        return request.pipe(map((response?: TextExampleResult | null) => (response ? toResult(response) : undefined)));
+        return request.pipe(map((response) => (response ? toResult(response) : undefined)));
     }
 
     /**

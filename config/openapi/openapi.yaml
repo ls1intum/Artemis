@@ -3679,7 +3679,10 @@ paths:
           description: OK
           content:
             application/json:
-              schema: {$ref: '#/components/schemas/GradingScale'}
+              schema:
+                oneOf:
+                - {$ref: '#/components/schemas/GradingScale'}
+                - {type: 'null'}
     put:
       tags: [grading-scale]
       operationId: GradingScale_updateGradingScaleForCourse
@@ -3746,7 +3749,10 @@ paths:
           description: OK
           content:
             application/json:
-              schema: {$ref: '#/components/schemas/GradingScale'}
+              schema:
+                oneOf:
+                - {$ref: '#/components/schemas/GradingScale'}
+                - {type: 'null'}
     put:
       tags: [grading-scale]
       operationId: GradingScale_updateGradingScaleForExam
@@ -4056,7 +4062,10 @@ paths:
           description: OK
           content:
             application/json:
-              schema: {$ref: '#/components/schemas/TutorialGroupConfiguration'}
+              schema:
+                oneOf:
+                - {$ref: '#/components/schemas/TutorialGroupConfiguration'}
+                - {type: 'null'}
     post:
       tags: [tutorial-groups-configuration]
       operationId: TutorialGroupsConfiguration_create
@@ -4203,7 +4212,10 @@ paths:
           description: OK
           content:
             application/json:
-              schema: {$ref: '#/components/schemas/TextSubmissionWithoutAssessment'}
+              schema:
+                oneOf:
+                - {$ref: '#/components/schemas/TextSubmissionWithoutAssessment'}
+                - {type: 'null'}
   /api/sandbox/programming-exercises/{exerciseId}/configuration/resume-processing:
     post:
       tags: [sandbox]
@@ -4655,7 +4667,10 @@ paths:
           description: OK
           content:
             application/json:
-              schema: {$ref: '#/components/schemas/ModelingSubmissionResponse'}
+              schema:
+                oneOf:
+                - {$ref: '#/components/schemas/ModelingSubmissionResponse'}
+                - {type: 'null'}
   /api/metis/exercises/{exerciseId}/questions/{questionId}/regenerate:
     post:
       tags: [metis-question-review]
@@ -4873,7 +4888,10 @@ paths:
           description: OK
           content:
             application/json:
-              schema: {$ref: '#/components/schemas/CompetencyProgress'}
+              schema:
+                oneOf:
+                - {$ref: '#/components/schemas/CompetencyProgress'}
+                - {type: 'null'}
   /api/lecture/lectures/{lectureId}/exercise-units:
     get:
       tags: [exercise-unit]
@@ -5592,6 +5610,28 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ExerciseGenerationMetadataSuggestionResponse'}
+  /api/hyperion/courses/{courseId}/programming-exercises/generation/brief-questions:
+    post:
+      tags: [hyperion-exercise-generation]
+      operationId: HyperionExerciseGeneration_suggestBriefQuestions
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ExerciseBriefRequest'}
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/ExerciseBriefQuestion'}
   /api/hyperion/courses/{courseId}/problem-statements/rewrite:
     post:
       tags: [hyperion-problem-statement]
@@ -5964,7 +6004,10 @@ paths:
           description: OK
           content:
             application/json:
-              schema: {$ref: '#/components/schemas/FileUploadSubmission'}
+              schema:
+                oneOf:
+                - {$ref: '#/components/schemas/FileUploadSubmission'}
+                - {type: 'null'}
   /api/exam/rooms/admin/upload:
     post:
       tags: [admin-exam-room-management]
@@ -8281,7 +8324,9 @@ paths:
                 oneOf:
                 - type: array
                   items: {$ref: '#/components/schemas/Complaint'}
-                - {$ref: '#/components/schemas/Complaint'}
+                - oneOf:
+                  - {$ref: '#/components/schemas/Complaint'}
+                  - {type: 'null'}
     post:
       tags: [complaint]
       operationId: Complaint_createComplaint
@@ -8672,10 +8717,11 @@ paths:
         schema: {type: integer, format: int64}
       responses:
         '200':
-          description: OK
+          description: The schedule of the tutorial group.
           content:
             application/json:
               schema: {$ref: '#/components/schemas/TutorialGroupSchedule'}
+        '204': {description: The tutorial group has no schedule.}
   /api/tutorialgroup/courses/{courseId}/tutorial-groups/{tutorialGroupId}/registered-students:
     get:
       tags: [tutorial-group]
@@ -8958,7 +9004,10 @@ paths:
           description: OK
           content:
             application/json:
-              schema: {$ref: '#/components/schemas/PlagiarismResult'}
+              schema:
+                oneOf:
+                - {$ref: '#/components/schemas/PlagiarismResult'}
+                - {type: 'null'}
   /api/text/text-exercises/{exerciseId}/for-exam:
     get:
       tags: [text-exercise]
@@ -9070,7 +9119,10 @@ paths:
           description: OK
           content:
             application/json:
-              schema: {$ref: '#/components/schemas/TextSubmissionWithoutAssessment'}
+              schema:
+                oneOf:
+                - {$ref: '#/components/schemas/TextSubmissionWithoutAssessment'}
+                - {type: 'null'}
   /api/text/exercises/{exerciseId}/submissions/{submissionId}/example-result:
     get:
       tags: [text-assessment]
@@ -9089,7 +9141,10 @@ paths:
           description: OK
           content:
             application/json:
-              schema: {$ref: '#/components/schemas/TextExampleResult'}
+              schema:
+                oneOf:
+                - {$ref: '#/components/schemas/TextExampleResult'}
+                - {type: 'null'}
   /api/text/exercises/{exerciseId}/submissions/{submissionId}/example-result/for-editor:
     get:
       tags: [text-assessment]
@@ -9108,7 +9163,10 @@ paths:
           description: OK
           content:
             application/json:
-              schema: {$ref: '#/components/schemas/TextExampleResult'}
+              schema:
+                oneOf:
+                - {$ref: '#/components/schemas/TextExampleResult'}
+                - {type: 'null'}
   /api/text/courses/{courseId}/text-exercises:
     get:
       tags: [text-exercise]
@@ -10031,7 +10089,10 @@ paths:
           description: OK
           content:
             application/json:
-              schema: {$ref: '#/components/schemas/ModelingSubmissionResponse'}
+              schema:
+                oneOf:
+                - {$ref: '#/components/schemas/ModelingSubmissionResponse'}
+                - {type: 'null'}
   /api/modeling/courses/{courseId}/modeling-exercises:
     get:
       tags: [modeling-exercise]
@@ -10883,10 +10944,11 @@ paths:
         schema: {type: integer, format: int64}
       responses:
         '200':
-          description: OK
+          description: The status of the run with the events so far.
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ExerciseGenerationStatus'}
+        '204': {description: The caller has no run to show for this exercise.}
   /api/hyperion/programming-exercises/{exerciseId}/generate-exercise/artifacts:
     get:
       tags: [hyperion-exercise-generation]
@@ -14706,7 +14768,10 @@ paths:
           description: OK
           content:
             application/json:
-              schema: {$ref: '#/components/schemas/Grade'}
+              schema:
+                oneOf:
+                - {$ref: '#/components/schemas/Grade'}
+                - {type: 'null'}
   /api/assessment/courses/{courseId}/grading-scale/grade-steps:
     get:
       tags: [grade-step]
@@ -14721,7 +14786,10 @@ paths:
           description: OK
           content:
             application/json:
-              schema: {$ref: '#/components/schemas/GradeSteps'}
+              schema:
+                oneOf:
+                - {$ref: '#/components/schemas/GradeSteps'}
+                - {type: 'null'}
   /api/assessment/courses/{courseId}/grade-scores:
     get:
       tags: [participant-score]
@@ -14774,7 +14842,10 @@ paths:
           description: OK
           content:
             application/json:
-              schema: {$ref: '#/components/schemas/Grade'}
+              schema:
+                oneOf:
+                - {$ref: '#/components/schemas/Grade'}
+                - {type: 'null'}
   /api/assessment/courses/{courseId}/exams/{examId}/grading-scale/grade-steps:
     get:
       tags: [grade-step]
@@ -14883,7 +14954,10 @@ paths:
           description: OK
           content:
             application/json:
-              schema: {$ref: '#/components/schemas/Complaint'}
+              schema:
+                oneOf:
+                - {$ref: '#/components/schemas/Complaint'}
+                - {type: 'null'}
   /api/aiworker/admin/workers:
     get:
       tags: [admin-ai-worker]
@@ -20657,6 +20731,17 @@ components:
         difficulty: {$ref: '#/components/schemas/DifficultyLevel'}
         maxPoints: {type: number, format: double}
       required: [difficulty, maxPoints, packageName, shortName, title]
+    ExerciseBriefRequest:
+      type: object
+      properties:
+        prompt: {type: string, maxLength: 8000, minLength: 0}
+      required: [prompt]
+    ExerciseBriefQuestion:
+      type: object
+      properties:
+        question: {type: string, maxLength: 180}
+        recommendation: {type: string, maxLength: 300}
+      required: [question, recommendation]
     ProblemStatementRewriteRequest:
       type: object
       description: Request to rewrite a problem statement
@@ -23957,6 +24042,10 @@ components:
         files:
           type: array
           items: {$ref: '#/components/schemas/ExerciseGenerationRetainedFile'}
+        savedExerciseVersionId: {type: integer, format: int64}
+        assessedTests:
+          type: object
+          additionalProperties: {type: string}
         empty: {type: boolean}
       required: [completeness, files, jobId]
     ExerciseGenerationRetainedFile:

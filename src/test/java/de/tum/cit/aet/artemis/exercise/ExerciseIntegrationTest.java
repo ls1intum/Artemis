@@ -578,7 +578,7 @@ class ExerciseIntegrationTest extends AbstractSpringIntegrationIndependentBatchT
         exam.setExaminer("Prof. Krusche");
         exam.setModuleNumber("IN0001");
         exam.setCourseName("Introduction to Software Engineering");
-        exam.setExamArchivePath("Exam_archive.zip");
+        examRepository.updateExamArchivePath(exam.getId(), "Exam_archive.zip");
         // Fixed and distinct, in the order the exam expects them, so a swapped or off-by-one mapping shows up.
         exam.setPublishResultsDate(ZonedDateTime.parse("2023-10-01T11:18:00Z"));
         exam.setExamStudentReviewStart(ZonedDateTime.parse("2023-10-02T12:19:00Z"));

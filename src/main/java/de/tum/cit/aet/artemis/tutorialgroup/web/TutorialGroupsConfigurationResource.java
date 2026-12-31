@@ -26,6 +26,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import de.tum.cit.aet.artemis.core.config.openapi.NullableSuccessBody;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.core.security.Role;
@@ -73,11 +74,12 @@ public class TutorialGroupsConfigurationResource {
      * GET /courses/:courseId/tutorial-groups-configuration/: gets the tutorial groups configuration of the course with the specified id
      *
      * @param courseId the id of the course to which the tutorial groups configuration belongs
-     * @return ResponseEntity with status 200 (OK) and with body the tutorial groups configuration
+     * @return ResponseEntity with status 200 (OK) and with body the tutorial groups configuration, or with an empty body if the course has none
      */
     @FeatureUsage(UserFeature.TUTORIAL_GROUPS)
     @GetMapping({ "courses/{courseId}/tutorial-groups-configurations", "courses/{courseId}/tutorial-groups-configuration" })
     @EnforceAtLeastStudent
+    @NullableSuccessBody
     public ResponseEntity<TutorialGroupConfigurationDTO> getOneOfCourse(@PathVariable Long courseId) {
         log.debug("REST request to get tutorial groups configuration of course: {}", courseId);
         var course = courseRepository.findByIdElseThrow(courseId);

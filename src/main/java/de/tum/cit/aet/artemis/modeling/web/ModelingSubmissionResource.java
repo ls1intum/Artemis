@@ -26,6 +26,7 @@ import org.springframework.web.bind.annotation.RestController;
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
 import de.tum.cit.aet.artemis.assessment.repository.GradingCriterionRepository;
+import de.tum.cit.aet.artemis.core.config.openapi.NullableSuccessBody;
 import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
@@ -343,6 +344,7 @@ public class ModelingSubmissionResource extends AbstractSubmissionResource {
     @FeatureUsage(UserFeature.MANUAL_ASSESSMENT)
     @GetMapping("exercises/{exerciseId}/modeling-submission-without-assessment")
     @EnforceAtLeastTutorInExercise
+    @NullableSuccessBody
     public ResponseEntity<ModelingSubmissionResponseDTO> getModelingSubmissionWithoutAssessment(@PathVariable Long exerciseId,
             @RequestParam(value = "correction-round", defaultValue = "0") int correctionRound) {
         log.debug("REST request to get a modeling submission without assessment");
@@ -361,6 +363,7 @@ public class ModelingSubmissionResource extends AbstractSubmissionResource {
     @FeatureUsage(UserFeature.MANUAL_ASSESSMENT)
     @PostMapping("exercises/{exerciseId}/modeling-submission-without-assessment/lock")
     @EnforceAtLeastTutorInExercise
+    @NullableSuccessBody
     public ResponseEntity<ModelingSubmissionResponseDTO> lockModelingSubmissionWithoutAssessment(@PathVariable Long exerciseId,
             @RequestParam(value = "correction-round", defaultValue = "0") int correctionRound) {
         log.debug("REST request to lock a modeling submission without assessment");
