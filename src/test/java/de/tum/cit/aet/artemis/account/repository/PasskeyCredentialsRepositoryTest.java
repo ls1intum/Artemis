@@ -118,4 +118,19 @@ class PasskeyCredentialsRepositoryTest extends AbstractSpringIntegrationIndepend
         assertThat(dto.userLogin()).isEqualTo(adminUser.getLogin());
         assertThat(dto.userName()).contains(adminUser.getFirstName()).contains(adminUser.getLastName());
     }
+
+    @Test
+    void testLabelApprovalAndLoginDoNotOverwriteEachOther() {
+        PasskeyCredential passkey = createAndSavePasskey(regularUser, "old label", false, artemisUserCredentialRepository, passkeyCredentialsRepository);
+
+        assertThat(passkeyCredentialsRepository.updateLabel(passkey.getId(), "new label", "owner", Instant.now())).isOne();
+        assertThat(passkeyCredentialsRepository.updateSuperAdminApproval(passkey.getId(), true, "approver", Instant.now())).isOne();
+        assertThat(passkeyCredentialsRepository.updateAfterLogin(passkey.getId(), 7, Instant.now())).isOne();
+
+        PasskeyCredential updated = passkeyCredentialsRepository.findByCredentialId(passkey.getCredentialId()).orElseThrow();
+        assertThat(updated.getLabel()).isEqualTo("new label");
+        assertThat(updated.isSuperAdminApproved()).isTrue();
+        assertThat(updated.getSignatureCount()).isEqualTo(7);
+        assertThat(updated.getLastModifiedBy()).isEqualTo("approver");
+    }
 }

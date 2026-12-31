@@ -7,11 +7,14 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Set;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
 import de.tum.cit.aet.artemis.communication.domain.conversation.Channel;
 import de.tum.cit.aet.artemis.communication.dto.ChannelIdAndNameDTO;
@@ -245,4 +248,58 @@ public interface ChannelRepository extends ArtemisJpaRepository<Channel, Long> {
                 AND (channel.exercise IS NOT NULL OR channel.lecture IS NOT NULL OR channel.exam IS NOT NULL)
             """)
     Set<ChannelSubTypeReferenceDatesDTO> findSubTypeReferenceDates(@Param("channelIds") Collection<Long> channelIds);
+
+    /**
+     * Writes the name, description and topic of a channel and no other column, so that a change of another setting since the channel was read is kept.
+     *
+     * @param channelId   the channel
+     * @param name        the new name, or null to keep the stored one
+     * @param description the new description, or null to keep the stored one
+     * @param topic       the new topic, or null to keep the stored one
+     * @return the number of updated rows, 0 if the channel no longer exists
+     */
+    @Transactional // ok because of modifying query
+    @Modifying
+    @Query("""
+            UPDATE Channel channel
+            SET channel.name = COALESCE(:name, channel.name),
+                channel.description = COALESCE(:description, channel.description),
+                channel.topic = COALESCE(:topic, channel.topic)
+            WHERE channel.id = :channelId
+            """)
+    int updateNameDescriptionAndTopic(@Param("channelId") long channelId, @Param("name") @Nullable String name, @Param("description") @Nullable String description,
+            @Param("topic") @Nullable String topic);
+
+    /**
+     * Archives or unarchives a channel without writing any other column.
+     *
+     * @param channelId  the channel
+     * @param isArchived the new state
+     * @return the number of updated rows, 0 if the channel already has this state or no longer exists
+     */
+    @Transactional // ok because of modifying query
+    @Modifying
+    @Query("""
+            UPDATE Channel channel
+            SET channel.isArchived = :isArchived
+            WHERE channel.id = :channelId
+                AND channel.isArchived <> :isArchived
+            """)
+    int updateIsArchived(@Param("channelId") long channelId, @Param("isArchived") boolean isArchived);
+
+    /**
+     * Makes a channel public or private without writing any other column.
+     *
+     * @param channelId the channel
+     * @param isPublic  the new state
+     * @return the number of updated rows, 0 if the channel no longer exists
+     */
+    @Transactional // ok because of modifying query
+    @Modifying
+    @Query("""
+            UPDATE Channel channel
+            SET channel.isPublic = :isPublic
+            WHERE channel.id = :channelId
+            """)
+    int updateIsPublic(@Param("channelId") long channelId, @Param("isPublic") boolean isPublic);
 }

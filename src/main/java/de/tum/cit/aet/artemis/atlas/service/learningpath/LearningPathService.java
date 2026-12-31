@@ -40,6 +40,7 @@ import de.tum.cit.aet.artemis.core.dto.SearchResultPageDTO;
 import de.tum.cit.aet.artemis.core.dto.pageablesearch.SearchTermPageableSearchDTO;
 import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.artemis.core.exception.ConflictException;
+import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.core.util.PageUtil;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.course.repository.CourseRepository;
@@ -114,7 +115,9 @@ public class LearningPathService {
     public void enableLearningPathsForCourse(@NonNull Course course) {
         course.setLearningPathsEnabled(true);
         generateLearningPaths(course);
-        courseRepository.save(course);
+        if (courseRepository.enableLearningPaths(course.getId()) == 0) {
+            throw new EntityNotFoundException("Course", course.getId());
+        }
         log.debug("Enabled learning paths for course (id={})", course.getId());
     }
 
