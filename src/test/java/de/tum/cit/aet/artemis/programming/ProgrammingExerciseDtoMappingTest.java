@@ -60,6 +60,8 @@ import de.tum.cit.aet.artemis.programming.domain.submissionpolicy.SubmissionPena
 import de.tum.cit.aet.artemis.programming.domain.submissionpolicy.SubmissionPolicy;
 import de.tum.cit.aet.artemis.programming.dto.CreateProgrammingExerciseDTO;
 import de.tum.cit.aet.artemis.programming.dto.ImportProgrammingExerciseRequestDTO;
+import de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseDetailsDTO;
+import de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseRelationsDTO;
 import de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseRequestDTO;
 import de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseResponseDTO;
 import de.tum.cit.aet.artemis.programming.dto.ProgrammingParticipationLatestResultDTO;
@@ -455,7 +457,8 @@ class ProgrammingExerciseDtoMappingTest {
         var settings = new ExerciseSettingsDTO(new TeamAssignmentConfigDTO(1L, 2, 4), PlagiarismDetectionConfigDTO.of(plagiarismDetectionConfig), null);
 
         ProgrammingExerciseResponseDTO response = ProgrammingExerciseResponseDTO.of(exercise, buildConfig, submissionPolicy, settings);
-        ProgrammingExerciseResponseDTO exported = ProgrammingExerciseResponseDTO.forExport(exercise, buildConfig, submissionPolicy, settings);
+        ProgrammingExerciseResponseDTO exported = ProgrammingExerciseResponseDTO.forExport(ProgrammingExerciseDetailsDTO.of(exercise), ProgrammingExerciseRelationsDTO.of(exercise),
+                buildConfig, submissionPolicy, settings);
 
         // the response keeps the ids: the client edits a stored exercise through them
         assertThat(response.teamAssignmentConfig().id()).isEqualTo(1L);

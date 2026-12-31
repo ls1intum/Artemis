@@ -146,7 +146,7 @@ class ExercisePlagiarismDetectionConfigLoadProfileTest extends AbstractSpringInt
     void theFindersThatUsedToFetchTheConfigurationNoLongerReadIt() throws Exception {
         assertThat(readsTheTable(() -> programmingExerciseRepository.findForUpdateByIdElseThrow(programmingExerciseId))).isFalse();
         assertThat(readsTheTable(() -> programmingExerciseRepository.findByIdForImportElseThrow(programmingExerciseId))).isFalse();
-        assertThat(readsTheTable(() -> programmingExerciseRepository.findByIdWithGradingCriteriaAndCategoriesElseThrow(programmingExerciseId))).isFalse();
+        assertThat(readsTheTable(() -> programmingExerciseRepository.findDetailsById(programmingExerciseId))).isFalse();
         assertThat(readsTheTable(() -> textExerciseRepository.findWithEagerCategoriesAndCompetenciesById(textExerciseId))).isFalse();
         assertThat(readsTheTable(() -> textExerciseRepository.findForVersioningById(textExerciseId))).isFalse();
     }

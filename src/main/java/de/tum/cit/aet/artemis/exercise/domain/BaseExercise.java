@@ -13,6 +13,8 @@ import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.MappedSuperclass;
 
+import org.jspecify.annotations.Nullable;
+
 import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.core.util.StringUtil;
@@ -200,12 +202,23 @@ public abstract class BaseExercise extends ExerciseTimeline {
      * @return the sanitized exercise title
      **/
     public String getSanitizedExerciseTitle() {
+        return sanitizeExerciseTitle(getId(), title);
+    }
+
+    /**
+     * Derives the title for a filename like {@link #getSanitizedExerciseTitle()}, for a caller that does not hold the exercise.
+     *
+     * @param exerciseId the id of the exercise, may be null
+     * @param title      its title, may be null
+     * @return the sanitized exercise title
+     */
+    public static String sanitizeExerciseTitle(@Nullable Long exerciseId, @Nullable String title) {
         String sanitizedTitle = title == null ? "" : StringUtil.sanitizeStringForFileName(title);
         if (sanitizedTitle.isBlank()) {
             // The title may sanitize to an empty string when it consists only of non-ASCII letters (e.g. "テスト"),
             // because sanitizeStringForFileName reduces the input to ASCII. Fall back to a stable, unique name so that
             // exercise export directories derived from the title cannot collide.
-            return getId() != null ? "exercise_" + getId() : "exercise";
+            return exerciseId != null ? "exercise_" + exerciseId : "exercise";
         }
         return sanitizedTitle;
     }

@@ -5,6 +5,7 @@ import static org.mockito.Mockito.mock;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.List;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -22,6 +23,7 @@ import de.tum.cit.aet.artemis.exercise.repository.TeamAssignmentConfigRepository
 import de.tum.cit.aet.artemis.localvc.service.GitRepositoryExportService;
 import de.tum.cit.aet.artemis.localvc.service.GitService;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
+import de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseExportDTO;
 import de.tum.cit.aet.artemis.programming.repository.AuxiliaryRepositoryRepository;
 import de.tum.cit.aet.artemis.programming.repository.BuildPlanRepository;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseBuildConfigRepository;
@@ -89,7 +91,7 @@ class ProgrammingExerciseExportServiceCourseTest {
         exercise.setTitle("Orphan");
         // the repository lookups find nothing (mock default), so only the archive name remains to be derived
 
-        assertThatThrownBy(() -> exportService.exportProgrammingExerciseRepositories(exercise, false, true, outputDir, new ArrayList<>(), new ArrayList<>()))
-                .isInstanceOf(IllegalStateException.class).hasMessageContaining("4711");
+        assertThatThrownBy(() -> exportService.exportProgrammingExerciseRepositories(ProgrammingExerciseExportDTO.of(exercise), _ -> List.of(), true, outputDir, new ArrayList<>(),
+                new ArrayList<>())).isInstanceOf(IllegalStateException.class).hasMessageContaining("4711");
     }
 }

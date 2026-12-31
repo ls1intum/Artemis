@@ -61,6 +61,7 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseStudentParticipation;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingSubmission;
 import de.tum.cit.aet.artemis.programming.dto.ImportProgrammingExerciseRequestDTO;
+import de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseExportDTO;
 import de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseRequestDTO;
 import de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseResetOptionsDTO;
 import de.tum.cit.aet.artemis.programming.dto.StudentRepositoryExportDTO;
@@ -103,6 +104,9 @@ class ProgrammingExerciseExportServiceTest extends AbstractSpringIntegrationLoca
 
     @Autowired
     private ProgrammingExerciseExportService programmingExerciseExportService;
+
+    @Autowired
+    private ProgrammingExerciseDetailsService programmingExerciseDetailsService;
 
     @Autowired
     private TemplateProgrammingExerciseParticipationTestRepository templateParticipationTestRepository;
@@ -293,8 +297,8 @@ class ProgrammingExerciseExportServiceTest extends AbstractSpringIntegrationLoca
         List<String> exportErrors = new ArrayList<>();
         List<ArchivalReportEntry> reportData = new ArrayList<>();
 
-        List<Path> exportedRepositories = programmingExerciseExportService.exportProgrammingExerciseRepositories(programmingExercise, false, false, outputDir, exportErrors,
-                reportData);
+        List<Path> exportedRepositories = programmingExerciseExportService.exportProgrammingExerciseRepositories(ProgrammingExerciseExportDTO.of(programmingExercise),
+                _ -> List.of(), false, outputDir, exportErrors, reportData);
 
         assertThat(exportErrors).isEmpty();
         assertThat(exportedRepositories).hasSize(3).doesNotHaveDuplicates();
@@ -316,8 +320,8 @@ class ProgrammingExerciseExportServiceTest extends AbstractSpringIntegrationLoca
         programmingExercise = programmingExerciseRepository.save(programmingExercise);
         Path outputDir = tempFileUtilService.createTempDirectory("instructor-export-usable");
 
-        List<Path> exportedRepositories = programmingExerciseExportService.exportProgrammingExerciseRepositories(programmingExercise, false, false, outputDir, new ArrayList<>(),
-                new ArrayList<>());
+        List<Path> exportedRepositories = programmingExerciseExportService.exportProgrammingExerciseRepositories(ProgrammingExerciseExportDTO.of(programmingExercise),
+                _ -> List.of(), false, outputDir, new ArrayList<>(), new ArrayList<>());
 
         assertThat(exportedRepositories).isNotEmpty();
         Path extractedDir = tempFileUtilService.createTempDirectory("instructor-export-extracted");
@@ -345,8 +349,8 @@ class ProgrammingExerciseExportServiceTest extends AbstractSpringIntegrationLoca
 
         Path outputDir = tempFileUtilService.createTempDirectory("instructor-export-config");
 
-        List<Path> exportedRepositories = programmingExerciseExportService.exportProgrammingExerciseRepositories(programmingExercise, false, false, outputDir, new ArrayList<>(),
-                new ArrayList<>());
+        List<Path> exportedRepositories = programmingExerciseExportService.exportProgrammingExerciseRepositories(ProgrammingExerciseExportDTO.of(programmingExercise),
+                _ -> List.of(), false, outputDir, new ArrayList<>(), new ArrayList<>());
 
         assertThat(exportedRepositories).isNotEmpty();
         for (Path exportedRepository : exportedRepositories) {
@@ -414,8 +418,8 @@ class ProgrammingExerciseExportServiceTest extends AbstractSpringIntegrationLoca
         workingCopy.push().setRemote("origin").setPushAll().setPushTags().call();
 
         Path outputDir = tempFileUtilService.createTempDirectory("instructor-export-refs");
-        List<Path> exportedRepositories = programmingExerciseExportService.exportProgrammingExerciseRepositories(programmingExercise, false, false, outputDir, new ArrayList<>(),
-                new ArrayList<>());
+        List<Path> exportedRepositories = programmingExerciseExportService.exportProgrammingExerciseRepositories(ProgrammingExerciseExportDTO.of(programmingExercise),
+                _ -> List.of(), false, outputDir, new ArrayList<>(), new ArrayList<>());
 
         Path templateArchive = exportedRepositories.stream().filter(path -> path.getFileName().toString().contains("-exercise")).findFirst().orElseThrow();
         Path extractedDir = tempFileUtilService.createTempDirectory("instructor-export-refs-extracted");
@@ -446,8 +450,8 @@ class ProgrammingExerciseExportServiceTest extends AbstractSpringIntegrationLoca
         Path outputDir = tempFileUtilService.createTempDirectory("instructor-export-auxiliary");
         List<String> exportErrors = new ArrayList<>();
 
-        List<Path> exportedRepositories = programmingExerciseExportService.exportProgrammingExerciseRepositories(programmingExercise, false, false, outputDir, exportErrors,
-                new ArrayList<>());
+        List<Path> exportedRepositories = programmingExerciseExportService.exportProgrammingExerciseRepositories(ProgrammingExerciseExportDTO.of(programmingExercise),
+                _ -> List.of(), false, outputDir, exportErrors, new ArrayList<>());
 
         assertThat(exportErrors).isEmpty();
         Path auxiliaryArchive = exportedRepositories.stream().filter(path -> path.getFileName().toString().contains("solutionhints")).findFirst()
@@ -542,8 +546,8 @@ class ProgrammingExerciseExportServiceTest extends AbstractSpringIntegrationLoca
         Path outputDir = tempFileUtilService.createTempDirectory("instructor-export-missing");
         List<String> exportErrors = new ArrayList<>();
 
-        List<Path> exportedRepositories = programmingExerciseExportService.exportProgrammingExerciseRepositories(programmingExercise, false, false, outputDir, exportErrors,
-                new ArrayList<>());
+        List<Path> exportedRepositories = programmingExerciseExportService.exportProgrammingExerciseRepositories(ProgrammingExerciseExportDTO.of(programmingExercise),
+                _ -> List.of(), false, outputDir, exportErrors, new ArrayList<>());
 
         assertThat(exportErrors).anyMatch(error -> error.contains("the repository uri is not defined"));
         // The solution and tests repositories are unaffected and still make it into the export.
@@ -965,7 +969,7 @@ class ProgrammingExerciseExportServiceTest extends AbstractSpringIntegrationLoca
         programmingExercise = programmingExerciseRepository.save(programmingExercise);
         List<String> exportErrors = new ArrayList<>();
 
-        Path exportedArchive = programmingExerciseExportService.exportProgrammingExerciseForDownload(programmingExercise, exportErrors);
+        Path exportedArchive = programmingExerciseExportService.exportProgrammingExerciseForDownload(ProgrammingExerciseExportDTO.of(programmingExercise), exportErrors);
 
         assertThat(exportErrors).as("a complete exercise exports without errors").isEmpty();
         assertThat(exportedArchive).isRegularFile();
@@ -990,7 +994,7 @@ class ProgrammingExerciseExportServiceTest extends AbstractSpringIntegrationLoca
         programmingExercise.setCategories(new HashSet<>(Set.of("{\"category\":\"homework\"}")));
         programmingExercise = programmingExerciseRepository.save(programmingExercise);
         exerciseUtilService.savePlagiarismDetectionConfig(programmingExercise, PlagiarismDetectionConfig.createDefault());
-        var exerciseToExport = programmingExerciseRepository.findByIdWithGradingCriteriaAndCategoriesElseThrow(programmingExercise.getId());
+        var exerciseToExport = programmingExerciseDetailsService.loadForExport(programmingExercise.getId(), true);
 
         Path exportedArchive = programmingExerciseExportService.exportProgrammingExerciseForDownload(exerciseToExport, new ArrayList<>());
 
@@ -1033,7 +1037,7 @@ class ProgrammingExerciseExportServiceTest extends AbstractSpringIntegrationLoca
         programmingExercise = programmingExerciseRepository.save(programmingExercise);
         exerciseUtilService.savePlagiarismDetectionConfig(programmingExercise, PlagiarismDetectionConfig.createDefault());
         exerciseUtilService.saveTeamAssignmentConfig(programmingExercise, teamAssignmentConfig());
-        var exerciseToExport = programmingExerciseRepository.findByIdWithGradingCriteriaAndCategoriesElseThrow(programmingExercise.getId());
+        var exerciseToExport = programmingExerciseDetailsService.loadForExport(programmingExercise.getId(), true);
         var storedPlagiarismConfig = exerciseUtilService.plagiarismDetectionConfigOf(programmingExercise.getId());
         assertThat(storedPlagiarismConfig.getId()).isNotNull();
         assertThat(exerciseUtilService.teamAssignmentConfigOf(programmingExercise.getId()).getId()).isNotNull();
@@ -1063,7 +1067,7 @@ class ProgrammingExerciseExportServiceTest extends AbstractSpringIntegrationLoca
         programmingExercise = programmingExerciseRepository.save(programmingExercise);
         exerciseUtilService.savePlagiarismDetectionConfig(programmingExercise, PlagiarismDetectionConfig.createDefault());
         exerciseUtilService.saveTeamAssignmentConfig(programmingExercise, teamAssignmentConfig());
-        var exerciseToExport = programmingExerciseRepository.findByIdWithGradingCriteriaAndCategoriesElseThrow(programmingExercise.getId());
+        var exerciseToExport = programmingExerciseDetailsService.loadForExport(programmingExercise.getId(), true);
         Long sourceConfigId = exerciseUtilService.plagiarismDetectionConfigOf(programmingExercise.getId()).getId();
 
         Path exportedArchive = programmingExerciseExportService.exportProgrammingExerciseForDownload(exerciseToExport, new ArrayList<>());
@@ -1109,7 +1113,7 @@ class ProgrammingExerciseExportServiceTest extends AbstractSpringIntegrationLoca
         createAndSeedBaseRepositories();
         programmingExercise = programmingExerciseRepository.save(programmingExercise);
         seedAuxiliaryRepository("solutionhints", Map.of("hints/Hint.java", "public class Hint {}"));
-        var exerciseToExport = programmingExerciseRepository.findByIdWithGradingCriteriaAndCategoriesElseThrow(programmingExercise.getId());
+        var exerciseToExport = programmingExerciseDetailsService.loadForExport(programmingExercise.getId(), true);
 
         Path exportedArchive = programmingExerciseExportService.exportProgrammingExerciseForDownload(exerciseToExport, new ArrayList<>());
 
@@ -1147,7 +1151,7 @@ class ProgrammingExerciseExportServiceTest extends AbstractSpringIntegrationLoca
         programmingExercise = programmingExerciseRepository.save(programmingExercise);
         exerciseUtilService.savePlagiarismDetectionConfig(programmingExercise, PlagiarismDetectionConfig.createDefault());
         exerciseUtilService.saveTeamAssignmentConfig(programmingExercise, teamAssignmentConfig());
-        var exerciseToExport = programmingExerciseRepository.findByIdWithGradingCriteriaAndCategoriesElseThrow(programmingExercise.getId());
+        var exerciseToExport = programmingExerciseRepository.findByIdWithGradingCriteria(programmingExercise.getId()).orElseThrow();
         // No export query loads participations today. They are put on the exercise here so that the file is what the
         // projection decides rather than what a query happened to fetch: a wider graph must not leak student work.
         var studentParticipations = seedStudentParticipations(TEST_PREFIX + "student1");
@@ -1158,7 +1162,7 @@ class ProgrammingExerciseExportServiceTest extends AbstractSpringIntegrationLoca
         templateParticipation.setSubmissions(Set.of(templateSubmission));
         exerciseToExport.setTemplateParticipation(templateParticipation);
 
-        Path exportedArchive = programmingExerciseExportService.exportProgrammingExerciseForDownload(exerciseToExport, new ArrayList<>());
+        Path exportedArchive = programmingExerciseExportService.exportProgrammingExerciseForDownload(ProgrammingExerciseExportDTO.of(exerciseToExport), new ArrayList<>());
 
         String details = ZipTestUtil.readEntryAsString(Files.readAllBytes(exportedArchive), "Exercise-Details-" + programmingExercise.getTitle() + ".json");
         JsonNode written = JsonObjectMapper.get().readTree(details);
@@ -1228,8 +1232,8 @@ class ProgrammingExerciseExportServiceTest extends AbstractSpringIntegrationLoca
         programmingExercise.setGradingCriteria(criteria);
         programmingExercise = programmingExerciseRepository.save(programmingExercise);
         exerciseUtilService.saveTeamAssignmentConfig(programmingExercise, teamAssignmentConfig());
-        var exerciseToExport = programmingExerciseRepository.findByIdWithGradingCriteriaAndCategoriesElseThrow(programmingExercise.getId());
-        assertThat(exerciseToExport.getGradingCriteria()).hasSize(2);
+        var exerciseToExport = programmingExerciseDetailsService.loadForExport(programmingExercise.getId(), true);
+        assertThat(exerciseToExport.relations().gradingCriteria()).hasSize(2);
 
         Path exportedArchive = programmingExerciseExportService.exportProgrammingExerciseForDownload(exerciseToExport, new ArrayList<>());
 

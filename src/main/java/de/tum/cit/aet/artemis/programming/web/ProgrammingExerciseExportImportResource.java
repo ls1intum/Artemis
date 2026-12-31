@@ -89,6 +89,7 @@ import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseStudentP
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseTaskRepository;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingSubmissionRepository;
 import de.tum.cit.aet.artemis.programming.service.ConsistencyCheckService;
+import de.tum.cit.aet.artemis.programming.service.ProgrammingExerciseDetailsService;
 import de.tum.cit.aet.artemis.programming.service.ProgrammingExerciseExportService;
 import de.tum.cit.aet.artemis.programming.service.ProgrammingExerciseImportFromFileService;
 import de.tum.cit.aet.artemis.programming.service.ProgrammingExerciseImportService;
@@ -158,6 +159,8 @@ public class ProgrammingExerciseExportImportResource {
 
     private final ExerciseConfigurationService exerciseConfigurationService;
 
+    private final ProgrammingExerciseDetailsService programmingExerciseDetailsService;
+
     public ProgrammingExerciseExportImportResource(ProgrammingExerciseBuildConfigRepository programmingExerciseBuildConfigRepository,
             ProgrammingExerciseRepository programmingExerciseRepository, UserRepository userRepository, AuthorizationCheckService authCheckService, CourseService courseService,
             ProgrammingExerciseImportService programmingExerciseImportService, ProgrammingExerciseExportService programmingExerciseExportService,
@@ -167,7 +170,7 @@ public class ProgrammingExerciseExportImportResource {
             Optional<CompetencyProgressApi> competencyProgressApi, ProgrammingExerciseValidationService programmingExerciseValidationService,
             ExerciseVersionService exerciseVersionService, ProgrammingExerciseStudentParticipationRepository programmingExerciseStudentParticipationRepository,
             ProgrammingSubmissionRepository programmingSubmissionRepository, CompetencyExerciseLinkService competencyExerciseLinkService,
-            ExerciseConfigurationService exerciseConfigurationService) {
+            ExerciseConfigurationService exerciseConfigurationService, ProgrammingExerciseDetailsService programmingExerciseDetailsService) {
         this.programmingExerciseBuildConfigRepository = programmingExerciseBuildConfigRepository;
         this.programmingExerciseRepository = programmingExerciseRepository;
         this.userRepository = userRepository;
@@ -188,6 +191,7 @@ public class ProgrammingExerciseExportImportResource {
         this.programmingSubmissionRepository = programmingSubmissionRepository;
         this.competencyExerciseLinkService = competencyExerciseLinkService;
         this.exerciseConfigurationService = exerciseConfigurationService;
+        this.programmingExerciseDetailsService = programmingExerciseDetailsService;
     }
 
     /**
@@ -399,7 +403,7 @@ public class ProgrammingExerciseExportImportResource {
     @EnforceAtLeastInstructorInExercise
     @FeatureToggle(Feature.Exports)
     public ResponseEntity<Resource> exportInstructorExercise(@PathVariable long exerciseId) throws IOException {
-        var programmingExercise = programmingExerciseRepository.findByIdWithGradingCriteriaAndCategoriesElseThrow(exerciseId);
+        var programmingExercise = programmingExerciseDetailsService.loadForExport(exerciseId, true);
 
         long start = System.nanoTime();
         Path path;
@@ -413,8 +417,7 @@ public class ProgrammingExerciseExportImportResource {
 
         InputStreamResource resource = new InputStreamResource(Files.newInputStream(path));
 
-        log.info("Export of the programming exercise {} with title '{}' was successful in {}.", programmingExercise.getId(), programmingExercise.getTitle(),
-                formatDurationFrom(start));
+        log.info("Export of the programming exercise {} with title '{}' was successful in {}.", programmingExercise.id(), programmingExercise.title(), formatDurationFrom(start));
 
         final var zipFile = path.toFile();
         return ResponseEntity.ok().contentLength(zipFile.length()).contentType(MediaType.APPLICATION_OCTET_STREAM).header("filename", zipFile.getName()).body(resource);

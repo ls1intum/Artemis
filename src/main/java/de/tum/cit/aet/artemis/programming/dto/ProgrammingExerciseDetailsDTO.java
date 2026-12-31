@@ -77,6 +77,16 @@ public record ProgrammingExerciseDetailsDTO(Long id, @Nullable String title, @Nu
     }
 
     /**
+     * @return the short name of the course or the course of the exam, null if the course is not loaded
+     */
+    public @Nullable String courseShortName() {
+        if (course != null) {
+            return course.shortName();
+        }
+        return exerciseGroup == null ? null : exerciseGroup.exam().course().shortName();
+    }
+
+    /**
      * @return whether teams participate instead of single students
      */
     public boolean teamMode() {

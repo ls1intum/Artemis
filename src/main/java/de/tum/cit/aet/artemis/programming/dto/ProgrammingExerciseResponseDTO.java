@@ -26,7 +26,6 @@ import de.tum.cit.aet.artemis.plagiarism.dto.PlagiarismDetectionConfigDTO;
 import de.tum.cit.aet.artemis.programming.domain.BuildTimeWindow;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseBuildConfig;
-import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseStudentParticipation;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingLanguage;
 import de.tum.cit.aet.artemis.programming.domain.ProjectType;
 import de.tum.cit.aet.artemis.programming.domain.submissionpolicy.SubmissionPolicy;
@@ -188,7 +187,8 @@ public record ProgrammingExerciseResponseDTO(Long id, String type, String title,
     public static ProgrammingExerciseResponseDTO ofForManagement(ProgrammingExercise exercise, @Nullable ProgrammingExerciseBuildConfig buildConfig,
             @Nullable SubmissionPolicy submissionPolicy, ExerciseSettingsDTO settings, boolean gradingInstructionFeedbackUsed) {
         return exercise == null ? null
-                : ofForManagement(ProgrammingExerciseDetailsDTO.of(exercise), relationsOf(exercise), buildConfig, submissionPolicy, settings, gradingInstructionFeedbackUsed);
+                : ofForManagement(ProgrammingExerciseDetailsDTO.of(exercise), ProgrammingExerciseRelationsDTO.of(exercise), buildConfig, submissionPolicy, settings,
+                        gradingInstructionFeedbackUsed);
     }
 
     /**
@@ -239,25 +239,11 @@ public record ProgrammingExerciseResponseDTO(Long id, String type, String title,
      * the file is handed to another instance, the import reads none of it, and student work has no business in an
      * exercise export.
      *
-     * @param exercise         the exercise to export (may be {@code null})
+     * @param exercise         the selected exercise
+     * @param relations        its collections and participations
      * @param buildConfig      its build configuration, which is stored separately and read by the caller
      * @param submissionPolicy its submission policy, which is stored separately and read by the caller, or {@code null} if it has none
      * @param settings         its team assignment and plagiarism detection settings, which are stored separately and read by the caller
-     * @return the corresponding DTO, or {@code null} if the input was {@code null}
-     */
-    public static ProgrammingExerciseResponseDTO forExport(ProgrammingExercise exercise, @Nullable ProgrammingExerciseBuildConfig buildConfig,
-            @Nullable SubmissionPolicy submissionPolicy, ExerciseSettingsDTO settings) {
-        return exercise == null ? null : forExport(ProgrammingExerciseDetailsDTO.of(exercise), relationsOf(exercise), buildConfig, submissionPolicy, settings);
-    }
-
-    /**
-     * Creates the record like {@link #forExport(ProgrammingExercise, ProgrammingExerciseBuildConfig, SubmissionPolicy, ExerciseSettingsDTO)} from selected values.
-     *
-     * @param exercise         the selected exercise
-     * @param relations        its collections and participations
-     * @param buildConfig      its build configuration
-     * @param submissionPolicy its submission policy, or {@code null} if it has none
-     * @param settings         its team assignment and plagiarism detection settings
      * @return the corresponding DTO
      */
     public static ProgrammingExerciseResponseDTO forExport(ProgrammingExerciseDetailsDTO exercise, ProgrammingExerciseRelationsDTO relations,
@@ -280,34 +266,8 @@ public record ProgrammingExerciseResponseDTO(Long id, String type, String title,
      */
     public static ProgrammingExerciseResponseDTO ofForStudent(ProgrammingExercise exercise, @Nullable BuildTimeWindow buildTimeWindow) {
         return exercise == null ? null
-                : of(ProgrammingExerciseDetailsDTO.of(exercise), relationsOf(exercise), UpdateProgrammingExerciseBuildConfigDTO.ofBuildTimeWindow(buildTimeWindow), null,
-                        ExerciseSettingsDTO.NONE, false);
-    }
-
-    /**
-     * Maps what is loaded of the collections and participations of an exercise.
-     */
-    private static ProgrammingExerciseRelationsDTO relationsOf(ProgrammingExercise exercise) {
-        // A list, not a set: the export projection nulls the criterion and instruction ids, and GradingCriterionDTO is
-        // a record with value equality, so a set would merge two stored criteria that only differ by id and silently
-        // drop a rubric row.
-        List<GradingCriterionDTO> gradingCriteria = GradingCriterionDTO.ofAllIfInitialized(exercise.getGradingCriteria());
-
-        List<AuxiliaryRepositoryDTO> auxiliaryRepositories = null;
-        if (exercise.getAuxiliaryRepositories() != null && Hibernate.isInitialized(exercise.getAuxiliaryRepositories())) {
-            auxiliaryRepositories = exercise.getAuxiliaryRepositories().stream().map(AuxiliaryRepositoryDTO::of).toList();
-        }
-
-        List<ProgrammingExerciseStudentParticipationDTO> studentParticipations = null;
-        if (exercise.getStudentParticipations() != null && Hibernate.isInitialized(exercise.getStudentParticipations())) {
-            // The nested exercise is left null on purpose: it is this very exercise (cycle break).
-            studentParticipations = exercise.getStudentParticipations().stream().filter(ProgrammingExerciseStudentParticipation.class::isInstance)
-                    .map(ProgrammingExerciseStudentParticipation.class::cast).map(ProgrammingExerciseStudentParticipationDTO::of).toList();
-        }
-
-        return new ProgrammingExerciseRelationsDTO(copyCategories(exercise), gradingCriteria, CompetencyLinkDTO.ofAllIfInitialized(exercise.getCompetencyLinks()),
-                auxiliaryRepositories, TemplateSolutionParticipationDTO.ofTemplate(exercise.getLoadedTemplateParticipation()),
-                TemplateSolutionParticipationDTO.ofSolution(exercise.getLoadedSolutionParticipation()), studentParticipations);
+                : of(ProgrammingExerciseDetailsDTO.of(exercise), ProgrammingExerciseRelationsDTO.of(exercise),
+                        UpdateProgrammingExerciseBuildConfigDTO.ofBuildTimeWindow(buildTimeWindow), null, ExerciseSettingsDTO.NONE, false);
     }
 
     private static ProgrammingExerciseResponseDTO of(ProgrammingExerciseDetailsDTO exercise, ProgrammingExerciseRelationsDTO relations,
@@ -344,18 +304,4 @@ public record ProgrammingExerciseResponseDTO(Long id, String type, String title,
                 visibleToStudents, defaultTestCaseVisibility);
     }
 
-    /**
-     * Copies the exercise categories into a detached set. {@code categories} is a LAZY {@code @ElementCollection}:
-     * the live Hibernate collection must never be stored in a record, because a {@code toString()} after the session
-     * closed would throw.
-     *
-     * @param exercise the exercise being mapped
-     * @return a copy of the categories, or {@code null} when they are not loaded
-     */
-    static Set<String> copyCategories(ProgrammingExercise exercise) {
-        if (exercise.getCategories() == null || !Hibernate.isInitialized(exercise.getCategories())) {
-            return null;
-        }
-        return Set.copyOf(exercise.getCategories());
-    }
 }

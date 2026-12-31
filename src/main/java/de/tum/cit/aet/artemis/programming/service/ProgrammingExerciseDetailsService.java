@@ -22,6 +22,7 @@ import de.tum.cit.aet.artemis.exercise.repository.PlagiarismDetectionConfigRepos
 import de.tum.cit.aet.artemis.exercise.repository.TeamAssignmentConfigRepository;
 import de.tum.cit.aet.artemis.exercise.service.ExerciseService;
 import de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseDetailsDTO;
+import de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseExportDTO;
 import de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseRelationsDTO;
 import de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseResponseDTO;
 import de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseStudentParticipationDTO;
@@ -182,6 +183,20 @@ public class ProgrammingExerciseDetailsService {
         ProgrammingExerciseDetailsDTO exercise = findElseThrow(exerciseId).exercise().withoutVariantGroup();
         var relations = new ProgrammingExerciseRelationsDTO(null, null, null, auxiliaryRepositoryRepository.findDetailsByExerciseId(exerciseId), null, null, null);
         return ProgrammingExerciseResponseDTO.of(exercise, relations, buildConfigRepository.getProgrammingExerciseBuildConfigElseThrow(exerciseId));
+    }
+
+    /**
+     * Loads what the export of an exercise reads. The auxiliary repositories and the test names are added by the export itself.
+     *
+     * @param exerciseId     the id of the exercise
+     * @param withCategories whether the exported details contain the categories
+     * @return the exercise with its grading criteria
+     */
+    public ProgrammingExerciseExportDTO loadForExport(long exerciseId, boolean withCategories) {
+        ProgrammingExerciseDetailsDTO exercise = findElseThrow(exerciseId).exercise().withoutVariantGroup();
+        var relations = new ProgrammingExerciseRelationsDTO(withCategories ? programmingExerciseRepository.findCategoriesByExerciseId(exerciseId) : null,
+                GradingCriterionDTO.ofAll(gradingCriterionRepository.findByExerciseIdWithEagerGradingCriteria(exerciseId)), null, null, null, null, null);
+        return new ProgrammingExerciseExportDTO(exercise, relations, exercise.courseShortName());
     }
 
     private ProgrammingExerciseDetailsDTO withTestNames(ProgrammingExerciseDetailsDTO exercise) {

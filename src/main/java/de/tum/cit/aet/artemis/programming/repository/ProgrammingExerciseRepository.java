@@ -1123,19 +1123,6 @@ public interface ProgrammingExerciseRepository extends ArtemisJpaRepository<Prog
             """)
     long countStudentParticipationsByExerciseId(@Param("exerciseId") long exerciseId);
 
-    /**
-     * Defines the default entity graph for loading programming exercises along with related configurations.
-     * <p>
-     * The {@code categories} attribute is included here so that category strings are
-     * available immediately without additional lazy loading.
-     *
-     * @param exerciseId the ID of the programming exercise to fetch
-     * @return an {@link Optional} containing the programming exercise with all related configurations if found,
-     *         or an empty {@link Optional} otherwise
-     */
-    @EntityGraph(type = LOAD, attributePaths = { "gradingCriteria", "categories" })
-    Optional<ProgrammingExercise> findWithGradingCriteriaAndCategoriesById(long exerciseId);
-
     long countByShortNameAndCourse(String shortName, Course course);
 
     long countByTitleAndCourse(String shortName, Course course);
@@ -1201,18 +1188,6 @@ public interface ProgrammingExerciseRepository extends ArtemisJpaRepository<Prog
 
     default ProgrammingExercise findByIdWithGradingCriteriaElseThrow(long exerciseId) {
         return getValueElseThrow(findByIdWithGradingCriteria(exerciseId), exerciseId);
-    }
-
-    /**
-     * Find a programming exercise by its id and fetch related grading criteria and categories.
-     * Throws an EntityNotFoundException if the exercise cannot be found.
-     *
-     * @param programmingExerciseId of the programming exercise.
-     * @return The programming exercise related to the given id
-     */
-    @NonNull
-    default ProgrammingExercise findByIdWithGradingCriteriaAndCategoriesElseThrow(long programmingExerciseId) throws EntityNotFoundException {
-        return getValueElseThrow(findWithGradingCriteriaAndCategoriesById(programmingExerciseId), programmingExerciseId);
     }
 
     /**
