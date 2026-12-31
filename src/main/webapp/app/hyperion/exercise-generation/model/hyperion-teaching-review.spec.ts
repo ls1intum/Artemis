@@ -1,0 +1,121 @@
+import { describe, expect, it } from 'vitest';
+import { ExerciseGenerationRetainedArtifacts } from 'app/openapi/model/exercise-generation-retained-artifacts';
+import { TeachingReviewContext, teachingReview } from './hyperion-teaching-review';
+
+const context: TeachingReviewContext = { exerciseId: 7, jobId: 'generate', versionId: 42, brief: 'Students should implement a bounded stack.' };
+const snapshot: ExerciseGenerationRetainedArtifacts = {
+    jobId: 'generate',
+    savedExerciseVersionId: 42,
+    completeness: 'COMPLETE',
+    problemStatement: '[task][Implement a bounded stack](pushFull,reuse,structure)\nReject overflow.\n[task][Compare station averages](mean)\nCompare fractional averages.',
+    assessedTests: { pushFull: 'S1', reuse: 'S1', mean: 'S2', other: 'S3' },
+    specDocument: `## Design
+| Type | Role | Template status |
+|---|---|---|
+| Stack | store | stubbed |
+| Station | statistics | student-creates |
+## Testing Strategy
+| Seam | Owner type | Observable responsibility | Weight | Hidden variant |
+|---|---|---|---|---|
+| S1 | Stack | reject overflow | 3 | no |
+| S2 | Station | compare averages | 3 | no |
+`,
+    files: [
+        { repo: 'template', path: 'src/Stack.java', content: 'class Stack { /* TODO */ }' },
+        { repo: 'solution', path: 'src/Stack.java', content: 'class Stack { int size; }' },
+        { repo: 'solution', path: 'src/Station.java', content: 'class Station {}' },
+    ],
+};
+
+describe('teachingReview', () => {
+    it('matches quoted learner work to its specific task, starter and visible grading evidence', () => {
+        expect(teachingReview(context, snapshot)).toEqual({
+            available: true,
+            goals: [
+                {
+                    text: context.brief,
+                    source: 'brief',
+                    level: 'APPLY',
+                    tasks: [
+                        {
+                            title: 'Implement a bounded stack',
+                            responsibility: 'reject overflow',
+                            tests: ['pushFull', 'reuse'],
+                            work: { action: 'complete', path: 'src/Stack.java' },
+                        },
+                    ],
+                },
+            ],
+        });
+    });
+
+    it.each(['Learning goals:', 'Students should practise the following skills.', 'Die Studierenden sollen folgende Fähigkeiten üben.', 'Lernziele:'])(
+        'retains the list under %s, including absent goals',
+        (heading) => {
+            const brief = heading + '\n- Compare station averages (Analyze) — compare values\n- Graph traversal (Erstellen)';
+            const result = teachingReview({ ...context, brief }, snapshot);
+            expect(result.goals).toHaveLength(2);
+            expect(result.goals[0]).toMatchObject({ level: 'ANALYZE', source: 'brief', tasks: [{ tests: ['mean'], work: { action: 'create', path: 'src/Station.java' } }] });
+            expect(result.goals[1]).toEqual({ level: 'CREATE', text: 'Graph traversal (Erstellen)', source: 'brief', tasks: [] });
+        },
+    );
+
+    it('distinguishes plain instructions from explicitly assigned learner work, prerequisites and exclusions', () => {
+        const brief = 'Students know variables. Implement a bounded stack. Students must not use arrays.';
+        expect(teachingReview({ ...context, brief }, snapshot).goals).toMatchObject([{ source: 'suggested', text: 'Implement a bounded stack.' }]);
+        const german = 'Studierende kennen Listen. Sie sollen Mittelwerte vergleichen.';
+        expect(teachingReview({ ...context, brief: german }, snapshot).goals[0]).toEqual({
+            source: 'brief',
+            text: 'Sie sollen Mittelwerte vergleichen.',
+            level: 'ANALYZE',
+            tasks: [],
+        });
+    });
+
+    it('does not present a task title as the instructor’s own goal', () => {
+        expect(teachingReview({ ...context, brief: 'An exercise for beginners.' }, snapshot).goals).toMatchObject([
+            { source: 'task', text: 'Implement a bounded stack' },
+            { source: 'task', text: 'Compare station averages' },
+        ]);
+    });
+
+    it('does not attach tests on the strength of shared instructions alone, but keeps them available for manual review', () => {
+        const brief = 'Students should implement the sorting method and compare times.';
+        const problemStatement = '[task][Implement the stack method and compare averages](pushFull)';
+        const goals = teachingReview({ ...context, brief }, { ...snapshot, problemStatement }).goals;
+        expect(goals).toMatchObject([
+            { source: 'brief', text: brief, tasks: [] },
+            { source: 'task', tasks: [{ tests: ['pushFull'] }] },
+        ]);
+    });
+
+    it.each([{ jobId: 'newer' }, { savedExerciseVersionId: 41 }, { savedExerciseVersionId: undefined }, { completeness: 'PARTIAL' as const }, { problemStatement: '' }])(
+        'withholds every task, file and test when the retained material cannot attest the save (%o)',
+        (changes) => {
+            expect(teachingReview(context, { ...snapshot, ...changes })).toEqual({
+                available: false,
+                goals: [{ text: context.brief, source: 'brief', level: 'APPLY', tasks: [] }],
+            });
+        },
+    );
+
+    it('reports absent input, unavailable snapshots and missing version information without inventing evidence', () => {
+        expect(teachingReview({ ...context, brief: '' })).toEqual({ available: false, goals: [] });
+        expect(teachingReview({ ...context, versionId: undefined }, snapshot).available).toBe(false);
+    });
+
+    it('keeps task and grading gaps separate and never attributes work from an unrelated class', () => {
+        const noTests = teachingReview(context, { ...snapshot, assessedTests: undefined });
+        expect(noTests.goals[0].tasks).toEqual([{ title: 'Implement a bounded stack', tests: [], work: undefined }]);
+        const noWork = teachingReview(context, { ...snapshot, files: [] });
+        expect(noWork.goals[0].tasks).toEqual([{ title: 'Implement a bounded stack', responsibility: 'reject overflow', tests: ['pushFull', 'reuse'], work: undefined }]);
+        const given = teachingReview(context, { ...snapshot, specDocument: snapshot.specDocument?.replace('stubbed', 'given') });
+        expect(given.goals[0].tasks[0].work).toBeUndefined();
+    });
+
+    it('handles inline goals, checking the exact topic even if it is only one word', () => {
+        const goals = teachingReview({ ...context, brief: 'Learning objectives: overflow; recursion' }, snapshot).goals;
+        expect(goals[0].tasks[0].title).toBe('Implement a bounded stack');
+        expect(goals[1].tasks).toEqual([]);
+    });
+});

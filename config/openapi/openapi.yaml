@@ -23575,6 +23575,10 @@ components:
         files:
           type: array
           items: {$ref: '#/components/schemas/ExerciseGenerationRetainedFile'}
+        savedExerciseVersionId: {type: integer, format: int64}
+        assessedTests:
+          type: object
+          additionalProperties: {type: string}
         empty: {type: boolean}
       required: [completeness, files, jobId]
     ExerciseGenerationRetainedFile:
