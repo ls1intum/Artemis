@@ -26,10 +26,10 @@ import de.tum.cit.aet.artemis.assessment.domain.FeedbackType;
 import de.tum.cit.aet.artemis.assessment.domain.LongFeedbackText;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.assessment.dto.FeedbackItemDTO;
-import de.tum.cit.aet.artemis.assessment.repository.ComplaintRepository;
 import de.tum.cit.aet.artemis.assessment.repository.FeedbackRepository;
 import de.tum.cit.aet.artemis.assessment.repository.LongFeedbackTextRepository;
 import de.tum.cit.aet.artemis.assessment.repository.RatingRepository;
+import de.tum.cit.aet.artemis.assessment.test_repository.ComplaintTestRepository;
 import de.tum.cit.aet.artemis.assessment.util.ComplaintUtilService;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.exam.domain.Exam;
@@ -71,7 +71,7 @@ class ResultServiceTest extends AbstractSpringIntegrationIndependentBatchTest {
     private RatingRepository ratingRepository;
 
     @Autowired
-    private ComplaintRepository complaintRepository;
+    private ComplaintTestRepository complaintRepository;
 
     @Autowired
     private ComplaintUtilService complaintUtilService;

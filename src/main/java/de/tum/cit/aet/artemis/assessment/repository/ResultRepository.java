@@ -32,7 +32,6 @@ import de.tum.cit.aet.artemis.assessment.dto.score.OwnExerciseScoreDTO;
 import de.tum.cit.aet.artemis.assessment.dto.score.PeerExerciseAverageDTO;
 import de.tum.cit.aet.artemis.assessment.dto.score.StudentScoreAverageDTO;
 import de.tum.cit.aet.artemis.assessment.dto.tutor.TutorLeaderboardAssessmentsDTO;
-import de.tum.cit.aet.artemis.core.domain.DomainObject;
 import de.tum.cit.aet.artemis.core.dto.DueDateStat;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
@@ -349,8 +348,14 @@ public interface ResultRepository extends ArtemisJpaRepository<Result, Long> {
             """)
     List<Result> findWithEagerSubmissionAndFeedbackByExerciseId(@Param("exerciseId") long exerciseId);
 
+    /**
+     * Finds the latest automatic result of each student of a programming exercise.
+     *
+     * @param exerciseId the id of the exercise
+     * @return the ids of the results, in no particular order
+     */
     @Query("""
-            SELECT DISTINCT r
+            SELECT r.id
             FROM Result r
                 LEFT JOIN TREAT(r.submission.participation AS ProgrammingExerciseStudentParticipation) sp
             WHERE r.completionDate = (
@@ -363,56 +368,16 @@ public interface ResultRepository extends ArtemisJpaRepository<Result, Long> {
                 )
                 AND sp.exercise.id = :exerciseId
                 AND sp.student IS NOT NULL
-            ORDER BY r.completionDate ASC
             """)
-    List<Result> findLatestAutomaticResultsForExercise(@Param("exerciseId") long exerciseId);
-
-    @EntityGraph(type = LOAD, attributePaths = { "feedbacks" })
-    List<Result> findResultsWithFeedbacksByIdIn(List<Long> ids);
+    List<Long> findLatestAutomaticResultIdsByExerciseId(@Param("exerciseId") long exerciseId);
 
     @EntityGraph(type = LOAD, attributePaths = { "feedbacks", "assessor" })
     List<Result> findResultsWithFeedbacksAndAssessorByIdIn(Collection<Long> ids);
 
-    /**
-     * Get the latest results for each programming exercise student participation in an exercise from the database together with the list of feedback items.
-     *
-     * @param exerciseId the id of the exercise to load from the database
-     * @return a list of results.
-     */
-    default List<Result> findLatestAutomaticResultsWithEagerFeedbacksForExercise(long exerciseId) {
-        List<Long> ids = findLatestAutomaticResultsForExercise(exerciseId).stream().map(DomainObject::getId).toList();
-
-        if (ids.isEmpty()) {
-            return List.of();
-        }
-
-        return findResultsWithFeedbacksByIdIn(ids);
-    }
-
     Optional<Result> findFirstBySubmissionParticipationIdOrderByCompletionDateDesc(long participationId);
-
-    @EntityGraph(type = LOAD, attributePaths = { "feedbacks", "submission" })
-    Optional<Result> findResultWithSubmissionAndFeedbacksById(long resultId);
 
     @EntityGraph(type = LOAD, attributePaths = { "submission", "submission.participation" })
     Optional<Result> findResultWithSubmissionAndParticipationById(long resultId);
-
-    /**
-     * Finds the first result by participation ID, including its submission and feedback, ordered by completion date in descending order.
-     * This method avoids in-memory paging by retrieving the first result directly from the database.
-     *
-     * @param participationId the ID of the participation to find the result for
-     * @return an {@code Optional} containing the first {@code Result} with submission and feedback, ordered by completion date in descending order,
-     *         or an empty {@code Optional} if no result is found
-     */
-    default Optional<Result> findFirstWithSubmissionAndFeedbacksByParticipationIdOrderByCompletionDateDesc(long participationId) {
-        var resultOptional = findFirstBySubmissionParticipationIdOrderByCompletionDateDesc(participationId);
-        if (resultOptional.isEmpty()) {
-            return Optional.empty();
-        }
-        var id = resultOptional.get().getId();
-        return findResultWithSubmissionAndFeedbacksById(id);
-    }
 
     Optional<Result> findFirstBySubmissionParticipationIdAndRatedOrderByCompletionDateDesc(long participationId, boolean rated);
 

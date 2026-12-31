@@ -181,8 +181,9 @@ public abstract class AssessmentResource {
         var user = userRepository.getUserWithAuthorities();
         authCheckService.checkHasAtLeastRoleForExerciseElseThrow(Role.TEACHING_ASSISTANT, exercise, user);
 
-        final var exampleParticipation = exampleParticipationRepository.findBySubmissionIdWithResultsElseThrow(submissionId);
-        if (!exampleParticipation.getExercise().getId().equals(exerciseId)) {
+        final var example = exampleParticipationRepository.findInfoBySubmissionId(submissionId)
+                .orElseThrow(() -> new EntityNotFoundException("ExampleParticipation", String.valueOf(submissionId)));
+        if (example.exerciseId() != exerciseId) {
             throw new BadRequestAlertException("The exercise id in the path does not match the exercise id of the example submission", "exampleSubmission", "idsNotMatching");
         }
 
@@ -195,7 +196,7 @@ public abstract class AssessmentResource {
         // Therefore we send a result with only the references included, which is needed to tell the tutor which elements they missed to assess
         Result result = assessmentService.getExampleAssessment(submissionId);
 
-        if (result != null && !(isAtLeastEditor || (isAtLeastTutor && !exampleParticipation.isUsedForTutorial()))) {
+        if (result != null && !(isAtLeastEditor || (isAtLeastTutor && !example.isUsedForTutorial()))) {
             Result freshResult = new Result();
             freshResult.setId(result.getId());
             if (result.getFeedbacks() != null) {

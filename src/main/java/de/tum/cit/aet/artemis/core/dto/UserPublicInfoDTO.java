@@ -4,6 +4,8 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 
+import org.jspecify.annotations.Nullable;
+
 import com.fasterxml.jackson.annotation.JsonInclude;
 
 import de.tum.cit.aet.artemis.account.domain.User;
@@ -53,6 +55,24 @@ public class UserPublicInfoDTO {
         this.name = User.displayName(firstName, lastName, login);
         this.imageUrl = ServedFileUrl.profilePicture(id, member.imageUrl());
         assignRoleProperties(member.roles(), this);
+    }
+
+    /**
+     * Builds a public profile from the stored values of a user.
+     *
+     * @param id             the id of the user
+     * @param login          the login of the user
+     * @param firstName      the first name, may be null
+     * @param lastName       the last name, may be null
+     * @param storedImageUrl the stored profile picture reference, may be null
+     */
+    public UserPublicInfoDTO(long id, String login, @Nullable String firstName, @Nullable String lastName, @Nullable String storedImageUrl) {
+        this.id = id;
+        this.login = login;
+        this.name = User.displayName(firstName, lastName, login);
+        this.firstName = firstName;
+        this.lastName = lastName;
+        this.imageUrl = ServedFileUrl.profilePicture(id, storedImageUrl);
     }
 
     public UserPublicInfoDTO(User user) {

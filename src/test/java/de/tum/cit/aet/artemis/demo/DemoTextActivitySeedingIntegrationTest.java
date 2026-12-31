@@ -30,9 +30,9 @@ import de.tum.cit.aet.artemis.assessment.domain.GradeType;
 import de.tum.cit.aet.artemis.assessment.domain.GradingScale;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.assessment.dto.FeedbackDTO;
-import de.tum.cit.aet.artemis.assessment.repository.ComplaintRepository;
 import de.tum.cit.aet.artemis.assessment.repository.GradingScaleRepository;
 import de.tum.cit.aet.artemis.assessment.repository.ResultRepository;
+import de.tum.cit.aet.artemis.assessment.test_repository.ComplaintTestRepository;
 import de.tum.cit.aet.artemis.atlas.api.CompetencyApi;
 import de.tum.cit.aet.artemis.communication.api.CommunicationDemoApi;
 import de.tum.cit.aet.artemis.core.domain.DomainObject;
@@ -116,7 +116,7 @@ class DemoTextActivitySeedingIntegrationTest extends AbstractSpringIntegrationIn
     private StudentParticipationRepository studentParticipationRepository;
 
     @Autowired
-    private ComplaintRepository complaintRepository;
+    private ComplaintTestRepository complaintRepository;
 
     @Autowired
     private ResultRepository resultRepository;

@@ -20,6 +20,7 @@ import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 import de.tum.cit.aet.artemis.exercise.domain.SubmissionType;
 import de.tum.cit.aet.artemis.text.config.TextEnabled;
 import de.tum.cit.aet.artemis.text.domain.TextSubmission;
+import de.tum.cit.aet.artemis.text.dto.TextExampleSubmissionDTO;
 
 /**
  * Spring Data JPA repository for the TextSubmission entity.
@@ -30,6 +31,22 @@ import de.tum.cit.aet.artemis.text.domain.TextSubmission;
 public interface TextSubmissionRepository extends ArtemisJpaRepository<TextSubmission, Long> {
 
     boolean existsByIdAndParticipationId(long submissionId, long participationId);
+
+    /**
+     * Reads an example submission with its text and its latest result.
+     *
+     * @param submissionId the id of the submission
+     * @return the example, or empty if no example has this submission
+     */
+    @Query("""
+            SELECT example.exercise.id, example.usedForTutorial, (SELECT MAX(result.id) FROM Result result WHERE result.submission.id = submission.id),
+                textSubmission.id, textSubmission.text, textSubmission.language
+            FROM ExampleParticipation example
+                JOIN example.submissions submission
+                LEFT JOIN TextSubmission textSubmission ON textSubmission.id = submission.id
+            WHERE submission.id = :submissionId
+            """)
+    Optional<TextExampleSubmissionDTO> findExampleBySubmissionId(@Param("submissionId") long submissionId);
 
     /**
      * Writes the client-editable fields of an existing text submission by id, provided it belongs to the given participation and has no result.

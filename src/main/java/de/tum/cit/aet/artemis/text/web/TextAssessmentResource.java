@@ -81,6 +81,7 @@ import de.tum.cit.aet.artemis.text.dto.TextAssessmentDTO;
 import de.tum.cit.aet.artemis.text.dto.TextAssessmentUpdateDTO;
 import de.tum.cit.aet.artemis.text.dto.TextBlockDTO;
 import de.tum.cit.aet.artemis.text.dto.TextExampleResultDTO;
+import de.tum.cit.aet.artemis.text.dto.TextExampleSubmissionDTO;
 import de.tum.cit.aet.artemis.text.dto.TextExerciseResponseDTO;
 import de.tum.cit.aet.artemis.text.dto.TextParticipationDTO;
 import de.tum.cit.aet.artemis.text.repository.TextExerciseRepository;
@@ -514,39 +515,32 @@ public class TextAssessmentResource extends AssessmentResource {
 
     private ResponseEntity<TextExampleResultDTO> getExampleResult(long exerciseId, long submissionId, boolean complete) {
         log.debug("REST request to get example assessment for tutors text assessment: {}", submissionId);
-        final ExampleParticipation exampleParticipation = exampleParticipationRepository.findBySubmissionIdWithResultsElseThrow(submissionId);
-        final var textExercise = exampleParticipation.getExercise();
-        if (!textExercise.getId().equals(exerciseId)) {
+        final TextExampleSubmissionDTO example = textSubmissionRepository.findExampleBySubmissionId(submissionId)
+                .orElseThrow(() -> new EntityNotFoundException("ExampleParticipation", String.valueOf(submissionId)));
+        if (example.exerciseId() != exerciseId) {
             throw new BadRequestAlertException("Exercise to submission with submissionId " + submissionId + " doesn't have the exerciseId " + exerciseId + " !", "exerciseId",
                     "exerciseIdMismatch");
         }
-
-        Submission submission = exampleParticipation.getSubmission();
-
-        if (!(submission instanceof final TextSubmission textSubmission)) {
+        if (example.textSubmissionId() == null) {
             return ResponseEntity.badRequest().body((TextExampleResultDTO) null);
         }
-
-        final var textBlocks = textBlockService.findAllBySubmissionId(textSubmission.getId());
-        textSubmission.setBlocks(textBlocks);
-        if (textSubmission.getBlocks() == null || textSubmission.getBlocks().isEmpty()) {
-            textBlockService.computeTextBlocksForSubmissionBasedOnSyntax(textSubmission);
-        }
-
-        var result = textSubmission.getLatestResult();
-        if (result == null) {
+        if (example.latestResultId() == null) {
             return ResponseEntity.ok().body((TextExampleResultDTO) null);
         }
 
+        Set<TextBlock> textBlocks = textBlockService.findAllBySubmissionId(submissionId);
+        if (textBlocks.isEmpty()) {
+            textBlocks = textBlockService.splitSubmissionIntoBlocks(new TextSubmission(submissionId).text(example.text()));
+        }
+
         // The tutor needs the submission text and blocks to display and assess the example, in both the masked and full cases.
-        final List<TextBlockDTO> blockDTOs = textSubmission.getBlocks() == null ? List.of() : textSubmission.getBlocks().stream().map(TextBlockDTO::of).toList();
-        final TextExampleResultDTO.ExampleTextSubmissionDTO submissionDTO = new TextExampleResultDTO.ExampleTextSubmissionDTO(textSubmission.getId(), textSubmission.getText(),
-                textSubmission.getLanguage(), blockDTOs);
+        final List<TextBlockDTO> blockDTOs = textBlocks.stream().map(TextBlockDTO::of).toList();
+        final TextExampleResultDTO.ExampleTextSubmissionDTO submissionDTO = new TextExampleResultDTO.ExampleTextSubmissionDTO(submissionId, example.text(), example.language(),
+                blockDTOs);
 
-        final List<Feedback> assessments = feedbackRepository.findByResult(result);
-        result.setFeedbacks(assessments);
+        final Result result = resultRepository.findByIdWithEagerFeedbacksElseThrow(example.latestResultId());
 
-        if (Boolean.TRUE.equals(exampleParticipation.isUsedForTutorial()) && !complete) {
+        if (Boolean.TRUE.equals(example.usedForTutorial()) && !complete) {
             // Restricted result: the id is null so the client knows it is restricted, and only id/reference/type of the
             // (non-general, referenced) feedbacks are exposed; the submission text/blocks are still included so the tutor can assess.
             final List<FeedbackDTO> maskedFeedbacks = result.getFeedbacks().stream()

@@ -30,11 +30,12 @@ import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
 import de.tum.cit.aet.artemis.assessment.domain.AssessmentNote;
 import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
-import de.tum.cit.aet.artemis.assessment.domain.Complaint;
 import de.tum.cit.aet.artemis.assessment.domain.ComplaintType;
 import de.tum.cit.aet.artemis.assessment.domain.Feedback;
 import de.tum.cit.aet.artemis.assessment.domain.FeedbackType;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
+import de.tum.cit.aet.artemis.assessment.dto.ComplaintDTO;
+import de.tum.cit.aet.artemis.assessment.dto.ComplaintRowDTO;
 import de.tum.cit.aet.artemis.assessment.repository.ComplaintRepository;
 import de.tum.cit.aet.artemis.assessment.repository.FeedbackRepository;
 import de.tum.cit.aet.artemis.assessment.repository.ManualResultCreationRepository;
@@ -826,11 +827,11 @@ public class SubmissionService {
      */
     public List<SubmissionWithComplaintDTO> getSubmissionsWithComplaintsForExercise(Long exerciseId, boolean instructorQueue) {
         // get all complaints which belong to the exercise
-        List<Complaint> complaints = complaintRepository.getAllComplaintsByExerciseIdAndComplaintType(exerciseId, ComplaintType.COMPLAINT);
+        List<ComplaintRowDTO> complaints = complaintRepository.findRowsByExerciseIds(Set.of(exerciseId), ComplaintType.COMPLAINT, null);
 
-        User caller = userRepository.getUser();
-        complaints = complaints.stream().filter(complaint -> complaint.getStudent() == null || !complaint.getStudent().equals(complaint.getResult().getAssessor()))
-                .filter(complaint -> instructorQueue || !caller.equals(complaint.getResult().getAssessor())).toList();
+        Long callerId = userRepository.getUserIdElseThrow();
+        complaints = complaints.stream().filter(complaint -> !complaint.isAssessedByStudent()).filter(complaint -> instructorQueue || !callerId.equals(complaint.assessorId()))
+                .toList();
 
         return getSubmissionsWithComplaintsFromComplaints(complaints);
     }
@@ -852,13 +853,13 @@ public class SubmissionService {
      * @param complaints the list of complaints that should be split
      * @return the list of DTOs
      */
-    private List<SubmissionWithComplaintDTO> getSubmissionsWithComplaintsFromComplaints(List<Complaint> complaints) {
+    private List<SubmissionWithComplaintDTO> getSubmissionsWithComplaintsFromComplaints(List<ComplaintRowDTO> complaints) {
         List<SubmissionWithComplaintDTO> submissionWithComplaintDTOs = new ArrayList<>();
 
         if (!complaints.isEmpty()) {
-            var complaintMap = complaints.stream().collect(Collectors.toMap(complaint -> complaint.getResult().getId(), value -> value));
+            var complaintMap = complaints.stream().collect(Collectors.toMap(ComplaintRowDTO::resultId, Function.identity()));
             // get the ids of all results which have a complaint, and with those fetch all their submissions
-            List<Long> submissionIds = complaints.stream().map(complaint -> complaint.getResult().getSubmission().getId()).toList();
+            List<Long> submissionIds = complaints.stream().map(ComplaintRowDTO::submissionId).toList();
             List<Submission> submissions = List.of();
             if (!submissionIds.isEmpty()) {
                 // avoid the database query if the list is empty to prevent performance issues
@@ -872,26 +873,16 @@ public class SubmissionService {
                     return;
                 }
                 submission.setResults(submission.getNonAthenaResults());
-                Complaint complaintOfSubmission = complaintMap.get(complainedResult.getId());
-                prepareComplaintAndSubmission(complaintOfSubmission, submission);
-                submissionWithComplaintDTOs.add(SubmissionWithComplaintDTO.of(submission, complaintOfSubmission));
+                hideParticipantAndExercise(submission);
+                ComplaintDTO complaint = complaintMap.get(complainedResult.getId()).toComplaint().withoutParticipant().withoutExercise();
+                submissionWithComplaintDTOs.add(SubmissionWithComplaintDTO.of(submission, complaint));
             });
         }
 
         return submissionWithComplaintDTOs;
     }
 
-    /**
-     * Helper method to prepare the complaint for the client
-     *
-     * @param complaint the complaint which gets prepared
-     */
-    private void prepareComplaintAndSubmission(Complaint complaint, Submission submission) {
-        StudentParticipation studentParticipation = (StudentParticipation) complaint.getResult().getSubmission().getParticipation();
-        studentParticipation.setParticipant(null);
-        studentParticipation.setExercise(null);
-        complaint.setParticipant(null);
-
+    private static void hideParticipantAndExercise(Submission submission) {
         StudentParticipation submissionsParticipation = (StudentParticipation) submission.getParticipation();
         submissionsParticipation.setParticipant(null);
         submissionsParticipation.setExercise(null);

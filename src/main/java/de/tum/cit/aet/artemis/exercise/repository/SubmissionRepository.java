@@ -28,6 +28,7 @@ import de.tum.cit.aet.artemis.exercise.domain.SubmissionType;
 import de.tum.cit.aet.artemis.exercise.domain.participation.Participation;
 import de.tum.cit.aet.artemis.exercise.dto.SubmissionAssessmentContextDTO;
 import de.tum.cit.aet.artemis.exercise.dto.SubmissionOwnerDTO;
+import de.tum.cit.aet.artemis.exercise.dto.SubmissionStaffAccessDTO;
 import de.tum.cit.aet.artemis.fileupload.domain.FileUploadExercise;
 import de.tum.cit.aet.artemis.fileupload.domain.FileUploadSubmission;
 import de.tum.cit.aet.artemis.modeling.domain.ModelingExercise;
@@ -66,6 +67,26 @@ public interface SubmissionRepository extends ArtemisJpaRepository<Submission, L
             WHERE submission.id = :submissionId
             """)
     Optional<SubmissionOwnerDTO> findOwnerBySubmissionId(@Param("submissionId") long submissionId);
+
+    /**
+     * Reads what decides which staff members may read the assessment of a submission.
+     *
+     * @param submissionId the id of the submission
+     * @return the course and the owner of the team, or empty if the submission does not exist
+     */
+    @Query("""
+            SELECT new de.tum.cit.aet.artemis.exercise.dto.SubmissionStaffAccessDTO(COALESCE(exam.course.id, exercise.course.id), teamOwner.login)
+            FROM Submission submission
+                LEFT JOIN submission.participation participation
+                LEFT JOIN participation.exercise exercise
+                LEFT JOIN exercise.exerciseGroup exerciseGroup
+                LEFT JOIN exerciseGroup.exam exam
+                LEFT JOIN StudentParticipation studentParticipation ON studentParticipation.id = participation.id
+                LEFT JOIN studentParticipation.team team
+                LEFT JOIN team.owner teamOwner
+            WHERE submission.id = :submissionId
+            """)
+    Optional<SubmissionStaffAccessDTO> findStaffAccessById(@Param("submissionId") long submissionId);
 
     /**
      * Count the number of submissions for a given set of exercises.

@@ -2,7 +2,6 @@ package de.tum.cit.aet.artemis.exercise.dto;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 
-import de.tum.cit.aet.artemis.assessment.domain.Complaint;
 import de.tum.cit.aet.artemis.assessment.dto.ComplaintDTO;
 import de.tum.cit.aet.artemis.exercise.domain.Submission;
 
@@ -22,7 +21,7 @@ public record SubmissionWithComplaintDTO(SubmissionResponseDTO submission, Compl
      * @param complaint  the complaint to map
      * @return the pair as the assessment dashboard reports it
      */
-    public static SubmissionWithComplaintDTO of(Submission submission, Complaint complaint) {
-        return new SubmissionWithComplaintDTO(SubmissionResponseDTO.of(submission), ComplaintDTO.of(complaint));
+    public static SubmissionWithComplaintDTO of(Submission submission, ComplaintDTO complaint) {
+        return new SubmissionWithComplaintDTO(SubmissionResponseDTO.of(submission), complaint);
     }
 }
