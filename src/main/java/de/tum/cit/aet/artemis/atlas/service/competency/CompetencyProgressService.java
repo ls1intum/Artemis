@@ -975,17 +975,18 @@ public class CompetencyProgressService {
     /**
      * Gets the progress for the whole course.
      *
-     * @param competency The competency for which to get the progress
-     * @param course     The course for which to get the progress
+     * @param competencyId     The id of the competency for which to get the progress
+     * @param masteryThreshold The progress from which on a student has mastered the competency
+     * @param course           The course for which to get the progress
      * @return The progress for the course
      */
-    public CourseCompetencyProgressDTO getCompetencyCourseProgress(@NonNull CourseCompetency competency, @NonNull Course course) {
-        var numberOfStudents = competencyProgressRepository.countByCompetency(competency.getId());
-        var numberOfMasteredStudents = competencyProgressRepository.countByCompetencyAndMastered(competency.getId(), competency.getMasteryThreshold());
-        var exercises = competency.getExerciseLinks().stream().map(link -> link.getExercise().getId()).collect(Collectors.toSet());
+    public CourseCompetencyProgressDTO getCompetencyCourseProgress(long competencyId, int masteryThreshold, @NonNull Course course) {
+        var numberOfStudents = competencyProgressRepository.countByCompetency(competencyId);
+        var numberOfMasteredStudents = competencyProgressRepository.countByCompetencyAndMastered(competencyId, masteryThreshold);
+        var exercises = courseCompetencyRepository.findExerciseIdsByCompetencyId(competencyId);
         var averageStudentScore = RoundingUtil
                 .roundScoreSpecifiedByCourseSettings(exerciseAverages(exercises).values().stream().mapToDouble(Double::doubleValue).average().orElse(0.0), course);
-        return new CourseCompetencyProgressDTO(competency.getId(), numberOfStudents, numberOfMasteredStudents, averageStudentScore);
+        return new CourseCompetencyProgressDTO(competencyId, numberOfStudents, numberOfMasteredStudents, averageStudentScore);
     }
 
     /** Each exercise contributes equally, regardless of the number of attempts. */

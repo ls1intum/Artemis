@@ -38,10 +38,10 @@ import de.tum.cit.aet.artemis.atlas.dto.LearningPathNavigationDTO;
 import de.tum.cit.aet.artemis.atlas.dto.LearningPathNavigationObjectDTO;
 import de.tum.cit.aet.artemis.atlas.dto.LearningPathNavigationObjectDTO.LearningObjectType;
 import de.tum.cit.aet.artemis.atlas.dto.LearningPathNavigationOverviewDTO;
+import de.tum.cit.aet.artemis.atlas.repository.CourseCompetencyRepository;
 import de.tum.cit.aet.artemis.atlas.repository.LearningPathRepository;
 import de.tum.cit.aet.artemis.atlas.service.learningpath.LearningPathNavigationService;
 import de.tum.cit.aet.artemis.atlas.service.learningpath.LearningPathRecommendationService;
-import de.tum.cit.aet.artemis.atlas.service.learningpath.LearningPathRepositoryService;
 import de.tum.cit.aet.artemis.atlas.service.learningpath.LearningPathService;
 import de.tum.cit.aet.artemis.core.dto.SearchResultPageDTO;
 import de.tum.cit.aet.artemis.core.dto.SortingOrder;
@@ -94,7 +94,7 @@ public class LearningPathResource {
 
     private final LearningPathRepository learningPathRepository;
 
-    private final LearningPathRepositoryService learningPathRepositoryService;
+    private final CourseCompetencyRepository courseCompetencyRepository;
 
     private final UserRepository userRepository;
 
@@ -103,14 +103,14 @@ public class LearningPathResource {
     private final LearningPathNavigationService learningPathNavigationService;
 
     public LearningPathResource(CourseService courseService, CourseRepository courseRepository, AuthorizationCheckService authorizationCheckService,
-            LearningPathService learningPathService, LearningPathRepository learningPathRepository, LearningPathRepositoryService learningPathRepositoryService,
+            LearningPathService learningPathService, LearningPathRepository learningPathRepository, CourseCompetencyRepository courseCompetencyRepository,
             UserRepository userRepository, LearningPathRecommendationService learningPathRecommendationService, LearningPathNavigationService learningPathNavigationService) {
         this.courseService = courseService;
         this.courseRepository = courseRepository;
         this.authorizationCheckService = authorizationCheckService;
         this.learningPathService = learningPathService;
         this.learningPathRepository = learningPathRepository;
-        this.learningPathRepositoryService = learningPathRepositoryService;
+        this.courseCompetencyRepository = courseCompetencyRepository;
         this.userRepository = userRepository;
         this.learningPathRecommendationService = learningPathRecommendationService;
         this.learningPathNavigationService = learningPathNavigationService;
@@ -476,11 +476,11 @@ public class LearningPathResource {
     @ApiResponse(responseCode = "404", description = NOT_FOUND, content = @Content)
     public ResponseEntity<List<LearningPathNavigationObjectDTO>> getLearningObjectsForCompetency(@PathVariable long learningPathId, @PathVariable long competencyId) {
         log.debug("REST request to get learning objects for competency: {} in learning path: {}", competencyId, learningPathId);
-        final var learningPath = learningPathRepositoryService.findWithEagerUserAndCourseAndCompetenciesByIdElseThrow(learningPathId);
+        final var learningPath = learningPathRepository.findWithEagerUserAndCourseByIdElseThrow(learningPathId);
         final var user = userRepository.getUserWithAuthorities();
 
-        checkLearningPathAccessElseThrow(learningPath.learningPath().getCourse(), learningPath.learningPath(), Optional.of(user));
-        if (learningPath.competencies().stream().noneMatch(competency -> competency.getId() == competencyId)) {
+        checkLearningPathAccessElseThrow(learningPath.getCourse(), learningPath, Optional.of(user));
+        if (!courseCompetencyRepository.existsByIdAndCourseId(competencyId, learningPath.getCourse().getId())) {
             throw new BadRequestAlertException("The competency is not part of the learning path", "learningPath", "competencyNotInLearningPath");
         }
 

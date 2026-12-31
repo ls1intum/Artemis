@@ -2,10 +2,12 @@ package de.tum.cit.aet.artemis.lti.repository;
 
 import java.util.Collection;
 import java.util.Optional;
+import java.util.Set;
 
 import org.jspecify.annotations.NonNull;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Lazy;
+import org.springframework.data.jpa.repository.Query;
 import org.springframework.stereotype.Repository;
 
 import de.tum.cit.aet.artemis.account.domain.User;
@@ -23,4 +25,12 @@ public interface Lti13ResourceLaunchRepository extends ArtemisJpaRepository<LtiR
             @NonNull String resourceLinkId);
 
     Collection<LtiResourceLaunch> findByUserAndExercise(User user, Exercise exercise);
+
+    @Query("""
+            SELECT launch.exercise.id
+            FROM LtiResourceLaunch launch
+            WHERE launch.user.id = :userId
+                AND launch.exercise.id IN :exerciseIds
+            """)
+    Set<Long> findLaunchedExerciseIds(long userId, Set<Long> exerciseIds);
 }

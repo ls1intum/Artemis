@@ -30,6 +30,7 @@ import de.tum.cit.aet.artemis.atlas.domain.competency.Competency;
 import de.tum.cit.aet.artemis.atlas.domain.competency.CompetencyExerciseLink;
 import de.tum.cit.aet.artemis.atlas.domain.competency.CourseCompetency;
 import de.tum.cit.aet.artemis.atlas.domain.competency.Prerequisite;
+import de.tum.cit.aet.artemis.atlas.dto.CompetencyTitleDTO;
 import de.tum.cit.aet.artemis.atlas.dto.atlasAgent.ExerciseCompetencyMappingDTO;
 import de.tum.cit.aet.artemis.atlas.repository.CourseCompetencyRepository;
 import de.tum.cit.aet.artemis.atlas.test_repository.CompetencyExerciseLinkTestRepository;
@@ -113,7 +114,8 @@ class ExerciseMappingToolsServiceTest {
     @Test
     void getCourseCompetencies_returnsCompetencies() throws Exception {
         when(courseRepository.findById(10L)).thenReturn(Optional.of(course));
-        when(courseCompetencyRepository.findByCourseIdOrderById(10L)).thenReturn(List.of(competency1, competency2));
+        when(courseCompetencyRepository.findTitlesByCourseId(10L))
+                .thenReturn(List.of(new CompetencyTitleDTO(competency1.getId(), competency1.getTitle()), new CompetencyTitleDTO(competency2.getId(), competency2.getTitle())));
 
         JsonNode json = objectMapper.readTree(service.getCourseCompetencies(10L));
 

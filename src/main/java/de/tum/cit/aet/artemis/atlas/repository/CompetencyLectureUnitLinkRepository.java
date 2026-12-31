@@ -16,6 +16,7 @@ import org.springframework.transaction.annotation.Transactional;
 import de.tum.cit.aet.artemis.atlas.config.AtlasEnabled;
 import de.tum.cit.aet.artemis.atlas.domain.competency.CompetencyLectureUnitLink;
 import de.tum.cit.aet.artemis.atlas.dto.CompetencyLectureUnitIdDTO;
+import de.tum.cit.aet.artemis.atlas.dto.LinkedLectureUnitDTO;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 
 @Conditional(AtlasEnabled.class)
@@ -42,6 +43,31 @@ public interface CompetencyLectureUnitLinkRepository extends ArtemisJpaRepositor
             WHERE clul.id.competencyId IN :competencyIds
             """)
     Set<CompetencyLectureUnitIdDTO> findLinkIdsByCompetencyIds(@Param("competencyIds") Set<Long> competencyIds);
+
+    // An exercise unit takes its name, its release date and its visibility from its exercise.
+    // The exercise unit is joined on its own: with TREAT, Hibernate turns the outer join of the exercise into an inner join, which drops the other units.
+    @Query("""
+            SELECT link.weight, link.generatedByAi, u.id, lecture.id, lecture.course.id,
+                CASE TYPE(u) WHEN AttachmentVideoUnit THEN 'attachment' WHEN OnlineUnit THEN 'online' WHEN TextUnit THEN 'text' ELSE 'exercise' END,
+                CASE WHEN TYPE(u) = ExerciseUnit THEN e.title ELSE u.name END,
+                CASE WHEN TYPE(u) = ExerciseUnit THEN e.releaseDate ELSE u.releaseDate END,
+                CASE TYPE(u) WHEN AttachmentVideoUnit THEN TREAT(u AS AttachmentVideoUnit).description WHEN OnlineUnit THEN TREAT(u AS OnlineUnit).description END,
+                CASE TYPE(u) WHEN AttachmentVideoUnit THEN TREAT(u AS AttachmentVideoUnit).videoSource WHEN OnlineUnit THEN TREAT(u AS OnlineUnit).source END,
+                CASE TYPE(u) WHEN TextUnit THEN TREAT(u AS TextUnit).content END,
+                e.exerciseGroup.id IS NOT NULL, completion.user.id IS NOT NULL,
+                attachment.id, attachment.name, attachment.link, attachment.releaseDate, attachment.uploadDate, attachment.version, attachment.attachmentType,
+                attachment.studentVersion
+            FROM CompetencyLectureUnitLink link
+                JOIN link.lectureUnit u
+                JOIN u.lecture lecture
+                LEFT JOIN ExerciseUnit exerciseUnit ON exerciseUnit.id = u.id
+                LEFT JOIN exerciseUnit.exercise e
+                LEFT JOIN Attachment attachment ON attachment.attachmentVideoUnit.id = u.id
+                LEFT JOIN LectureUnitCompletion completion ON completion.lectureUnit = u AND completion.user.id = :userId
+            WHERE link.competency.id = :competencyId
+            ORDER BY u.id
+            """)
+    List<LinkedLectureUnitDTO> findLinkedLectureUnits(long competencyId, long userId);
 
     Optional<CompetencyLectureUnitLink> findByLectureUnitIdAndCompetencyId(long lectureUnitId, long competencyId);
 

@@ -220,7 +220,7 @@ class CourseDtoSerializationTest {
         course.addExercises(quizExercise);
 
         assertNoCourseKeyOnAnyExerciseAndKeepsSubtypeFields(objectMapper.valueToTree(CourseWithExercisesDTO.of(course, Map.of())).get("exercises"));
-        assertNoCourseKeyOnAnyExerciseAndKeepsSubtypeFields(objectMapper.valueToTree(CourseWithContentDTO.of(course)).get("exercises"));
+        assertNoCourseKeyOnAnyExerciseAndKeepsSubtypeFields(objectMapper.valueToTree(CourseWithContentDTO.of(course, Set.of())).get("exercises"));
     }
 
     private void assertNoCourseKeyOnAnyExerciseAndKeepsSubtypeFields(JsonNode exercises) {

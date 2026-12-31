@@ -1,7 +1,6 @@
 package de.tum.cit.aet.artemis.atlas.repository;
 
 import java.time.Instant;
-import java.util.Collection;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -198,15 +197,6 @@ public interface CompetencyProgressRepository extends ArtemisJpaRepository<Compe
             @Param("confidence") Double confidence, @Param("reason") CompetencyProgressConfidenceReason reason, @Param("now") Instant now,
             @Param("previousDate") @Nullable Instant previousDate, @Param("previousProgress") Double previousProgress, @Param("previousConfidence") Double previousConfidence,
             @Param("previousReason") CompetencyProgressConfidenceReason previousReason);
-
-    @Query("""
-            SELECT cp
-            FROM CompetencyProgress cp
-                LEFT JOIN cp.competency
-            WHERE cp.competency IN :competencies
-                AND cp.user.id = :userId
-            """)
-    Set<CompetencyProgress> findByCompetenciesAndUser(@Param("competencies") Collection<? extends CourseCompetency> competencies, @Param("userId") long userId);
 
     @Query("""
             SELECT cp.progress, cp.confidence, cp.confidenceReason

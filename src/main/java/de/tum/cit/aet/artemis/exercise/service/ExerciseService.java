@@ -306,40 +306,6 @@ public class ExerciseService {
     }
 
     /**
-     * Loads exercises with all the necessary information to display them correctly in the Artemis dashboard
-     *
-     * @param exerciseIds exercises to load
-     * @param user        user to load exercise information for
-     * @return exercises with all the necessary information loaded for correct display in the Artemis dashboard
-     */
-    public Set<Exercise> loadExercisesWithInformationForDashboard(Set<Long> exerciseIds, User user) {
-        if (exerciseIds == null || user == null) {
-            throw new IllegalArgumentException();
-        }
-        if (exerciseIds.isEmpty()) {
-            return new HashSet<>();
-        }
-        Set<Exercise> exercises = exerciseRepository.findByExerciseIdsWithCategories(exerciseIds);
-        // Set is needed here to remove duplicates
-        Set<Course> courses = exercises.stream().map(Exercise::getCourseViaExerciseGroupOrCourseMember).collect(Collectors.toSet());
-        if (courses.size() != 1) {
-            throw new IllegalArgumentException("All exercises must be from the same course!");
-        }
-        Course course = courses.stream().findFirst().get();
-        var participationsOfUserInExercises = studentParticipationRepository.getAllParticipationsOfUserInExercises(user, exercises, false);
-        boolean isStudent = !authCheckService.isAtLeastTeachingAssistantInCourse(course, user);
-        for (Exercise exercise : exercises) {
-            // add participation with submission and result to each exercise
-            filterExerciseForCourseDashboard(exercise, participationsOfUserInExercises, isStudent);
-            // remove sensitive information from the exercise for students
-            if (isStudent) {
-                exercise.filterSensitiveInformation();
-            }
-        }
-        return exercises;
-    }
-
-    /**
      * Filter all exercises for a given course based on the user role and course settings
      * Assumes that the exercises are already been loaded (i.e. no proxy)
      *
