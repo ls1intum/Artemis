@@ -343,7 +343,7 @@ class LocalVCLocalCIIntegrationTest extends AbstractProgrammingIntegrationLocalC
             studentExam.setExercises(List.of(programmingExercise));
             studentExam.setWorkingTime(exam.getWorkingTime());
             studentExam.setStartedAndStartDate(now.minusHours(1));
-            studentExamRepository.save(studentExam);
+            studentExamRepository.saveWithStartAndHandIn(studentExam);
 
             // Earlier timeouts must not delay the feedback during an exam
             testPriority(student1Login, PRIORITY_EXAM_CONDUCTION, BuildStatus.TIMEOUT, BuildStatus.TIMEOUT, BuildStatus.TIMEOUT);

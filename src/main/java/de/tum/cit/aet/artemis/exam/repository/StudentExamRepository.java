@@ -2,6 +2,7 @@ package de.tum.cit.aet.artemis.exam.repository;
 
 import static org.springframework.data.jpa.repository.EntityGraph.EntityGraphType.LOAD;
 
+import java.time.Instant;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -40,6 +41,7 @@ import de.tum.cit.aet.artemis.exam.dto.ExamStudentDTO;
 import de.tum.cit.aet.artemis.exam.dto.StudentExamDTO;
 import de.tum.cit.aet.artemis.exam.dto.StudentExamDTO.PracticeAttemptDTO;
 import de.tum.cit.aet.artemis.exam.dto.StudentExamExerciseStartDTO;
+import de.tum.cit.aet.artemis.exam.dto.StudentExamIdAndWorkingTimeDTO;
 import de.tum.cit.aet.artemis.exam.dto.StudentExamSubmissionGateDTO;
 import de.tum.cit.aet.artemis.exam.dto.StudentExamWorkingPeriodDTO;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
@@ -944,6 +946,104 @@ public interface StudentExamRepository extends ArtemisJpaRepository<StudentExam,
             WHERE s.id = :studentExamId
             """)
     void startStudentExam(@Param("studentExamId") Long studentExamId, @Param("startedDate") ZonedDateTime startedDate);
+
+    /**
+     * Marks a student exam as submitted, unless it is submitted already.
+     *
+     * @param studentExamId  the id of the student exam
+     * @param submissionDate the submission date to store
+     * @param modifiedBy     who changed the student exam, which saving the entity would record through auditing
+     * @param modifiedAt     when the student exam was changed
+     * @return the number of updated rows, zero if the student exam is already submitted or does not exist
+     */
+    @Modifying
+    @Transactional // ok because of modifying query
+    @Query("""
+            UPDATE StudentExam s
+            SET s.submitted = TRUE,
+                s.submissionDate = :submissionDate,
+                s.lastModifiedBy = :modifiedBy,
+                s.lastModifiedDate = :modifiedAt
+            WHERE s.id = :studentExamId
+                AND (s.submitted IS NULL OR s.submitted = FALSE)
+            """)
+    int submitStudentExamIfNotSubmitted(@Param("studentExamId") long studentExamId, @Param("submissionDate") ZonedDateTime submissionDate, @Param("modifiedBy") String modifiedBy,
+            @Param("modifiedAt") Instant modifiedAt);
+
+    /**
+     * Marks a submitted student exam as not submitted and removes its submission date.
+     *
+     * @param studentExamId the id of the student exam
+     * @param modifiedBy    who changed the student exam, which saving the entity would record through auditing
+     * @param modifiedAt    when the student exam was changed
+     * @return the number of updated rows, zero if the student exam is not submitted or does not exist
+     */
+    @Modifying
+    @Transactional // ok because of modifying query
+    @Query("""
+            UPDATE StudentExam s
+            SET s.submitted = FALSE,
+                s.submissionDate = NULL,
+                s.lastModifiedBy = :modifiedBy,
+                s.lastModifiedDate = :modifiedAt
+            WHERE s.id = :studentExamId
+                AND s.submitted = TRUE
+            """)
+    int unsubmitStudentExam(@Param("studentExamId") long studentExamId, @Param("modifiedBy") String modifiedBy, @Param("modifiedAt") Instant modifiedAt);
+
+    /**
+     * Sets the working time of one student exam.
+     *
+     * @param studentExamId the id of the student exam
+     * @param workingTime   the new working time in seconds
+     * @param modifiedBy    who changed the student exam, which saving the entity would record through auditing
+     * @param modifiedAt    when the student exam was changed
+     * @return the number of updated rows, zero if the student exam does not exist
+     */
+    @Modifying
+    @Transactional // ok because of modifying query
+    @Query("""
+            UPDATE StudentExam s
+            SET s.workingTime = :workingTime,
+                s.lastModifiedBy = :modifiedBy,
+                s.lastModifiedDate = :modifiedAt
+            WHERE s.id = :studentExamId
+            """)
+    int updateWorkingTime(@Param("studentExamId") long studentExamId, @Param("workingTime") int workingTime, @Param("modifiedBy") String modifiedBy,
+            @Param("modifiedAt") Instant modifiedAt);
+
+    /**
+     * Rescales the working times of all student exams of an exam to a new exam duration, based on the working times stored at that moment.
+     * The result is rounded half up, exactly like in {@code ExamDateService.projectWorkingTimeAfterDurationChange}. ROUND is not used,
+     * because PostgreSQL rounds a double precision value half to even. A working time without an extension follows the duration, also if the original duration is zero.
+     *
+     * @param examId           the id of the exam
+     * @param originalDuration the exam duration in seconds before the change
+     * @param newDuration      the exam duration in seconds after the change
+     * @param modifiedBy       who changed the student exam, which saving the entity would record through auditing
+     * @param modifiedAt       when the student exam was changed
+     */
+    @Modifying
+    @Transactional // ok because of modifying query
+    @Query("""
+            UPDATE StudentExam s
+            SET s.workingTime = CASE
+                    WHEN s.workingTime = :originalDuration THEN :newDuration
+                    ELSE CAST(FLOOR(s.workingTime * 1.0 * :newDuration / :originalDuration + 0.5) AS Integer)
+                END,
+                s.lastModifiedBy = :modifiedBy,
+                s.lastModifiedDate = :modifiedAt
+            WHERE s.exam.id = :examId
+            """)
+    void rescaleWorkingTimesByExamId(@Param("examId") long examId, @Param("originalDuration") int originalDuration, @Param("newDuration") int newDuration,
+            @Param("modifiedBy") String modifiedBy, @Param("modifiedAt") Instant modifiedAt);
+
+    @Query("""
+            SELECT new de.tum.cit.aet.artemis.exam.dto.StudentExamIdAndWorkingTimeDTO(s.id, s.workingTime)
+            FROM StudentExam s
+            WHERE s.exam.id = :examId
+            """)
+    List<StudentExamIdAndWorkingTimeDTO> findIdsAndWorkingTimesByExamId(@Param("examId") long examId);
 
     /**
      * Deletes all student exams for a given exam (excluding test runs).

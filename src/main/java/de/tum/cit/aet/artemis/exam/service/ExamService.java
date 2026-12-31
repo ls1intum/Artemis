@@ -4,6 +4,7 @@ import static de.tum.cit.aet.artemis.core.util.RoundingUtil.roundScoreSpecifiedB
 import static java.time.ZonedDateTime.now;
 
 import java.security.Principal;
+import java.time.Instant;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -70,6 +71,7 @@ import de.tum.cit.aet.artemis.core.dto.pageablesearch.SearchTermPageableSearchDT
 import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
+import de.tum.cit.aet.artemis.core.security.SecurityUtils;
 import de.tum.cit.aet.artemis.core.service.AuthorizationCheckService;
 import de.tum.cit.aet.artemis.core.util.JsonObjectMapper;
 import de.tum.cit.aet.artemis.core.util.PageUtil;
@@ -86,6 +88,7 @@ import de.tum.cit.aet.artemis.exam.dto.ExamConductionCountsDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamCountsDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamForImportListDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamScoresDTO;
+import de.tum.cit.aet.artemis.exam.dto.StudentExamIdAndWorkingTimeDTO;
 import de.tum.cit.aet.artemis.exam.dto.StudentExamWithGradeDTO;
 import de.tum.cit.aet.artemis.exam.dto.detail.StudentExamForDetailDTO;
 import de.tum.cit.aet.artemis.exam.repository.ExamRepository;
@@ -1691,11 +1694,17 @@ public class ExamService {
         // The client uses a REST fallback (GET /student-exams/live-events) to recover missed events.
         // If we send WebSocket messages before saving, a client that immediately calls the REST
         // endpoint on receiving the message might not find the event in the database yet.
-        studentExamRepository.saveAll(studentExams);
+        // The database rescales the current values and writes only the working time, so a hand-in after the student exams were loaded is kept.
+        studentExamRepository.rescaleWorkingTimesByExamId(exam.getId(), originalRegularWorkingTime, originalRegularWorkingTime + workingTimeChange,
+                SecurityUtils.getCurrentUserLogin().orElse(Constants.SYSTEM_ACCOUNT), Instant.now());
 
         // Notify students about the working time changes via WebSocket live events
         if (now.isAfter(exam.getVisibleDate())) {
+            // An individual working time that changed after the student exams were loaded was rescaled as well, so the students get the stored values
+            Map<Long, Integer> storedWorkingTimes = studentExamRepository.findIdsAndWorkingTimesByExamId(exam.getId()).stream()
+                    .collect(Collectors.toMap(StudentExamIdAndWorkingTimeDTO::studentExamId, StudentExamIdAndWorkingTimeDTO::workingTime));
             for (var studentExam : studentExams) {
+                studentExam.setWorkingTime(storedWorkingTimes.getOrDefault(studentExam.getId(), studentExam.getWorkingTime()));
                 int originalStudentWorkingTime = originalWorkingTimes.get(studentExam.getId());
                 examLiveEventsService.createAndSendWorkingTimeUpdateEvent(studentExam, studentExam.getWorkingTime(), originalStudentWorkingTime, true);
             }

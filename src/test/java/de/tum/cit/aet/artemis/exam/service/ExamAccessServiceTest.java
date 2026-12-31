@@ -503,7 +503,7 @@ class ExamAccessServiceTest extends AbstractSpringIntegrationIndependentTest {
         studentExam.setStartedAndStartDate(ZonedDateTime.now().minusMinutes(20));
         studentExam.setSubmitted(true);
         studentExam.setSubmissionDate(ZonedDateTime.now().minusMinutes(10));
-        studentExamRepository.save(studentExam);
+        studentExamRepository.saveWithStartAndHandIn(studentExam);
     }
 
     @Test
