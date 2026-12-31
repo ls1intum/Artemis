@@ -11,4 +11,9 @@ public record IdeMappingDTO(ProgrammingLanguage programmingLanguage, IdeDTO ide)
     public IdeMappingDTO(ProgrammingLanguage programmingLanguage, Ide ide) {
         this(programmingLanguage, new IdeDTO(ide));
     }
+
+    /** For the query that reads the preferences of a user. */
+    public IdeMappingDTO(ProgrammingLanguage programmingLanguage, String ideName, String ideDeepLink) {
+        this(programmingLanguage, new IdeDTO(ideName, ideDeepLink));
+    }
 }
