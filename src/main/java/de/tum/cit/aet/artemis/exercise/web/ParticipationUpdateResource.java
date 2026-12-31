@@ -118,14 +118,13 @@ public class ParticipationUpdateResource {
             throw new ConflictException("The participation does not belong to the specified exercise", ENTITY_NAME, "noidmatch");
         }
 
-        Course course = existingParticipation.getExercise().getCourseViaExerciseGroupOrCourseMember();
+        Course course = existingParticipation.getExercise().getCourseViaExerciseGroupOrCourseMemberElseThrow();
         boolean hideParticipant = !authCheckService.isAtLeastInstructorInCourse(course, user) && !authCheckService.isOwnerOfParticipation(existingParticipation)
                 && exerciseDateService.isAssessmentAnonymizationActive(existingParticipation.getExercise());
         String participantLabel = hideParticipant ? existingParticipation.getId().toString() : existingParticipation.getParticipant().getName();
         Double newPresentationScore = dto.presentationScore();
 
-        if (newPresentationScore != null && existingParticipation.getExercise().getPresentationScoreEnabled() != null
-                && existingParticipation.getExercise().getPresentationScoreEnabled()) {
+        if (newPresentationScore != null && existingParticipation.getExercise().getPresentationScoreEnabled()) {
             Optional<GradingScale> gradingScale = gradingScaleService.findGradingScaleByCourseId(course.getId());
 
             // Presentation Score is only valid for non practice participations

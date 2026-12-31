@@ -236,10 +236,10 @@ public class ProgrammingExerciseImportBasicService {
 
         // Static code analysis categories: copy them from the source when both exercises use SCA, otherwise create the
         // default categories for the new exercise.
-        if (Boolean.TRUE.equals(newExercise.isStaticCodeAnalysisEnabled()) && Boolean.TRUE.equals(sourceExercise.isStaticCodeAnalysisEnabled())) {
+        if (newExercise.isStaticCodeAnalysisEnabled() && sourceExercise.isStaticCodeAnalysisEnabled()) {
             importStaticCodeAnalysisCategories(sourceExercise, newExercise);
         }
-        else if (Boolean.TRUE.equals(newExercise.isStaticCodeAnalysisEnabled())) {
+        else if (newExercise.isStaticCodeAnalysisEnabled()) {
             staticCodeAnalysisService.createDefaultCategories(newExercise);
         }
 

@@ -126,6 +126,15 @@ var scenarios = []scenario{
 		l.Eventually(100*time.Second, "a result", resultOf(l, l.Submit(pass)))
 		l.Healthy(20 * time.Second)
 	})},
+	// Docker answers, but its disk is full for a while. The job is not lost and does not fail.
+	{"docker/cannot-create-containers", nil, start(func(l *Lab) {
+		l.Docker.On("POST", "/containers/create", 0, -1, Status(500, "no space left on device"))
+		id := l.Submit(pass)
+		requeued(l, id, 20*time.Second)
+		l.Docker.Heal()
+		l.Outcome(id, 60*time.Second, model.Successful)
+		l.Healthy(10 * time.Second)
+	})},
 	{"docker/create-reply-lost", nil, start(func(l *Lab) {
 		l.Docker.On("POST", "/containers/create", 0, 1, LoseReply)
 		l.Outcome(l.Submit(pass), 60*time.Second, model.Failed)

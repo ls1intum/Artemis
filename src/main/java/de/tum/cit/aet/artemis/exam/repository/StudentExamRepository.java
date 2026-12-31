@@ -1161,7 +1161,7 @@ public interface StudentExamRepository extends ArtemisJpaRepository<StudentExam,
         List<Integer> indicesOfMandatoryExerciseGroups = new ArrayList<>();
         List<Integer> indicesOfOptionalExerciseGroups = new ArrayList<>();
         for (int i = 0; i < exerciseGroups.size(); i++) {
-            if (Boolean.TRUE.equals(exerciseGroups.get(i).getIsMandatory())) {
+            if (exerciseGroups.get(i).getIsMandatory()) {
                 indicesOfMandatoryExerciseGroups.add(i);
             }
             else {
@@ -1189,7 +1189,7 @@ public interface StudentExamRepository extends ArtemisJpaRepository<StudentExam,
             }
 
             // Apply random exercise order
-            if (Boolean.TRUE.equals(exam.getRandomizeExerciseOrder())) {
+            if (exam.getRandomizeExerciseOrder()) {
                 Collections.shuffle(studentExam.getExercises());
             }
 

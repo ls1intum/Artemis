@@ -5,6 +5,7 @@ import java.time.ZonedDateTime;
 import org.jspecify.annotations.Nullable;
 
 import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
+import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.course.dto.CourseRefDTO;
 import de.tum.cit.aet.artemis.exercise.domain.DifficultyLevel;
@@ -156,6 +157,18 @@ public interface ProgrammingExerciseRequestDTO {
     }
 
     /**
+     * Rejects a request that does not say whether static code analysis is enabled. Call it after the role check, so that a caller who may not create exercises is not told
+     * what the request should contain.
+     *
+     * @param request the parsed request body
+     */
+    static void checkStaticCodeAnalysisIsSetElseThrow(ProgrammingExerciseRequestDTO request) {
+        if (request.staticCodeAnalysisEnabled() == null) {
+            throw new BadRequestAlertException("The static code analysis flag must be set to true or false", "Exercise", "staticCodeAnalysisFlagNotSet");
+        }
+    }
+
+    /**
      * Copies every field both request bodies bind the same way onto the transient exercise, reproducing the binding
      * the entity request body produced before these DTOs existed.
      *
@@ -194,17 +207,17 @@ public interface ProgrammingExerciseRequestDTO {
         exercise.setAssessmentType(request.assessmentType());
         exercise.setAllowComplaintsForAutomaticAssessments(Boolean.TRUE.equals(request.allowComplaintsForAutomaticAssessments()));
         if (request.presentationScoreEnabled() != null) {
-            // the column has an initialized `false` entity default that an absent key must not overwrite with null
             exercise.setPresentationScoreEnabled(request.presentationScoreEnabled());
         }
         exercise.setSecondCorrectionEnabled(Boolean.TRUE.equals(request.secondCorrectionEnabled()));
-        exercise.setAllowOnlineEditor(request.allowOnlineEditor());
-        exercise.setAllowOfflineIde(request.allowOfflineIde());
+        exercise.setAllowOnlineEditor(Boolean.TRUE.equals(request.allowOnlineEditor()));
+        if (request.allowOfflineIde() != null) {
+            exercise.setAllowOfflineIde(request.allowOfflineIde());
+        }
         exercise.setAllowOnlineIde(Boolean.TRUE.equals(request.allowOnlineIde()));
-        exercise.setStaticCodeAnalysisEnabled(request.staticCodeAnalysisEnabled());
+        exercise.setStaticCodeAnalysisEnabled(Boolean.TRUE.equals(request.staticCodeAnalysisEnabled()));
         exercise.setMaxStaticCodeAnalysisPenalty(request.maxStaticCodeAnalysisPenalty());
         if (request.showTestNamesToStudents() != null) {
-            // the setter writes a primitive field, so a null would unbox into a NullPointerException
             exercise.setShowTestNamesToStudents(request.showTestNamesToStudents());
         }
         exercise.setReleaseTestsWithExampleSolution(Boolean.TRUE.equals(request.releaseTestsWithExampleSolution()));
