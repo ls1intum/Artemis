@@ -30,6 +30,7 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseStudentParti
 import de.tum.cit.aet.artemis.programming.dto.ParticipationBuildTriggerDTO;
 import de.tum.cit.aet.artemis.programming.dto.ParticipationRepositoryUriDTO;
 import de.tum.cit.aet.artemis.programming.dto.ParticipationSubmissionDateDTO;
+import de.tum.cit.aet.artemis.programming.dto.StudentRepositoryExportDTO;
 
 /**
  * Spring Data JPA repository for the Participation entity.
@@ -403,18 +404,46 @@ public interface ProgrammingExerciseStudentParticipationRepository extends Artem
     Set<Long> findIdsByExerciseIdAndParticipantIdentifier(@Param("exerciseId") long exerciseId, @Param("participantIdentifierList") Set<String> participantIdentifierList);
 
     @Query("""
-            SELECT p
+            SELECT new de.tum.cit.aet.artemis.programming.dto.StudentRepositoryExportDTO(
+                p.id,
+                p.exercise.id,
+                p.repositoryUri,
+                p.testRun,
+                p.individualDueDate,
+                t.shortName,
+                s.login,
+                s.firstName,
+                s.lastName,
+                s.email
+            )
             FROM ProgrammingExerciseStudentParticipation p
+                LEFT JOIN p.student s
+                LEFT JOIN p.team t
             WHERE p.exercise.id = :exerciseId
+            ORDER BY p.id
             """)
-    Set<ProgrammingExerciseStudentParticipation> findByExerciseId(@Param("exerciseId") long exerciseId);
+    List<StudentRepositoryExportDTO> findRepositoryExportsByExerciseId(@Param("exerciseId") long exerciseId);
 
     @Query("""
-            SELECT p
+            SELECT new de.tum.cit.aet.artemis.programming.dto.StudentRepositoryExportDTO(
+                p.id,
+                p.exercise.id,
+                p.repositoryUri,
+                p.testRun,
+                p.individualDueDate,
+                t.shortName,
+                s.login,
+                s.firstName,
+                s.lastName,
+                s.email
+            )
             FROM ProgrammingExerciseStudentParticipation p
+                LEFT JOIN p.student s
+                LEFT JOIN p.team t
             WHERE p.id IN :participationIds
+            ORDER BY p.id
             """)
-    Set<ProgrammingExerciseStudentParticipation> findByIds(@Param("participationIds") Collection<Long> participationIds);
+    List<StudentRepositoryExportDTO> findRepositoryExportsByIds(@Param("participationIds") Collection<Long> participationIds);
 
     @Query("""
             SELECT p

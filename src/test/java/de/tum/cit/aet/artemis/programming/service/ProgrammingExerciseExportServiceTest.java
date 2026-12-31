@@ -63,6 +63,7 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingSubmission;
 import de.tum.cit.aet.artemis.programming.dto.ImportProgrammingExerciseRequestDTO;
 import de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseRequestDTO;
 import de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseResetOptionsDTO;
+import de.tum.cit.aet.artemis.programming.dto.StudentRepositoryExportDTO;
 import de.tum.cit.aet.artemis.programming.test_repository.ProgrammingExerciseStudentParticipationTestRepository;
 import de.tum.cit.aet.artemis.programming.test_repository.TemplateProgrammingExerciseParticipationTestRepository;
 import de.tum.cit.aet.artemis.programming.util.ProgrammingExerciseUtilService;
@@ -147,8 +148,8 @@ class ProgrammingExerciseExportServiceTest extends AbstractSpringIntegrationLoca
         Path outputDir = tempFileUtilService.createTempDirectory("archival-export");
         List<String> exportErrors = new ArrayList<>();
 
-        List<Path> exportedRepositories = programmingExerciseExportService.exportStudentRepositories(programmingExercise, participations, Map.of(), outputDir, exportErrors,
-                ARCHIVAL_OPTIONS, RepositoryExportContent.WORKING_TREE_ONLY);
+        List<Path> exportedRepositories = programmingExerciseExportService.exportStudentRepositories(programmingExercise, exportsOf(participations), Map.of(), outputDir,
+                exportErrors, ARCHIVAL_OPTIONS, RepositoryExportContent.WORKING_TREE_ONLY);
 
         assertThat(exportErrors).isEmpty();
         assertThat(exportedRepositories).hasSize(2).doesNotHaveDuplicates().allSatisfy(path -> {
@@ -165,8 +166,8 @@ class ProgrammingExerciseExportServiceTest extends AbstractSpringIntegrationLoca
         List<ProgrammingExerciseStudentParticipation> participations = seedStudentParticipations(TEST_PREFIX + "student1");
         Path outputDir = tempFileUtilService.createTempDirectory("archival-export-content");
 
-        List<Path> exportedRepositories = programmingExerciseExportService.exportStudentRepositories(programmingExercise, participations, Map.of(), outputDir, new ArrayList<>(),
-                ARCHIVAL_OPTIONS, RepositoryExportContent.WORKING_TREE_ONLY);
+        List<Path> exportedRepositories = programmingExerciseExportService.exportStudentRepositories(programmingExercise, exportsOf(participations), Map.of(), outputDir,
+                new ArrayList<>(), ARCHIVAL_OPTIONS, RepositoryExportContent.WORKING_TREE_ONLY);
 
         assertThat(exportedRepositories).hasSize(1);
         byte[] zipContent = Files.readAllBytes(exportedRepositories.getFirst());
@@ -191,8 +192,8 @@ class ProgrammingExerciseExportServiceTest extends AbstractSpringIntegrationLoca
 
         // Exactly the options of an instructor who unticked every checkbox in the export dialog.
         var noRewritingOptions = new RepositoryExportOptionsDTO(false, false, false, null, false, false, false, false, false);
-        List<Path> exportedRepositories = programmingExerciseExportService.exportStudentRepositories(programmingExercise, participations, Map.of(), outputDir, exportErrors,
-                noRewritingOptions, RepositoryExportContent.WITH_HISTORY);
+        List<Path> exportedRepositories = programmingExerciseExportService.exportStudentRepositories(programmingExercise, exportsOf(participations), Map.of(), outputDir,
+                exportErrors, noRewritingOptions, RepositoryExportContent.WITH_HISTORY);
 
         assertThat(exportErrors).isEmpty();
         assertThat(exportedRepositories).hasSize(1);
@@ -226,8 +227,8 @@ class ProgrammingExerciseExportServiceTest extends AbstractSpringIntegrationLoca
         Path outputDir = tempFileUtilService.createTempDirectory("archival-export-unreadable");
         List<String> exportErrors = new ArrayList<>();
 
-        List<Path> exportedRepositories = programmingExerciseExportService.exportStudentRepositories(programmingExercise, List.of(savedParticipation), Map.of(), outputDir,
-                exportErrors, ARCHIVAL_OPTIONS, RepositoryExportContent.WORKING_TREE_ONLY);
+        List<Path> exportedRepositories = programmingExerciseExportService.exportStudentRepositories(programmingExercise, exportsOf(List.of(savedParticipation)), Map.of(),
+                outputDir, exportErrors, ARCHIVAL_OPTIONS, RepositoryExportContent.WORKING_TREE_ONLY);
 
         assertThat(exportedRepositories).isEmpty();
         assertThat(exportErrors).isNotEmpty();
@@ -258,8 +259,8 @@ class ProgrammingExerciseExportServiceTest extends AbstractSpringIntegrationLoca
         // Deliberately a plain list, which is what exportStudentRepositoriesToZipFile passes.
         List<String> exportErrors = new ArrayList<>();
 
-        List<Path> exportedRepositories = programmingExerciseExportService.exportStudentRepositories(programmingExercise, participations, Map.of(), outputDir, exportErrors,
-                ARCHIVAL_OPTIONS, RepositoryExportContent.WORKING_TREE_ONLY);
+        List<Path> exportedRepositories = programmingExerciseExportService.exportStudentRepositories(programmingExercise, exportsOf(participations), Map.of(), outputDir,
+                exportErrors, ARCHIVAL_OPTIONS, RepositoryExportContent.WORKING_TREE_ONLY);
 
         assertThat(participations).as("two repositories, so that the pool is used rather than the single-repository path").hasSize(2);
         assertThat(exportedRepositories).as("the readable repository still has to be exported").hasSize(1);
@@ -272,8 +273,8 @@ class ProgrammingExerciseExportServiceTest extends AbstractSpringIntegrationLoca
         List<ProgrammingExerciseStudentParticipation> participations = seedStudentParticipations(TEST_PREFIX + "student1");
         Path outputDir = tempFileUtilService.createTempDirectory("archival-export-naming");
 
-        List<Path> exportedRepositories = programmingExerciseExportService.exportStudentRepositories(programmingExercise, participations, Map.of(), outputDir, new ArrayList<>(),
-                ARCHIVAL_OPTIONS, RepositoryExportContent.WORKING_TREE_ONLY);
+        List<Path> exportedRepositories = programmingExerciseExportService.exportStudentRepositories(programmingExercise, exportsOf(participations), Map.of(), outputDir,
+                new ArrayList<>(), ARCHIVAL_OPTIONS, RepositoryExportContent.WORKING_TREE_ONLY);
 
         assertThat(exportedRepositories.getFirst().getFileName().toString()).contains(TEST_PREFIX + "student1");
     }
@@ -366,6 +367,10 @@ class ProgrammingExerciseExportServiceTest extends AbstractSpringIntegrationLoca
         RepositoryExportTestUtil.writeFilesAndPush(repository, Map.of("README.md", "the exercise"), SET_UP_TEMPLATE_FOR_EXERCISE);
         RepositoryExportTestUtil.writeFilesAndPush(repository, Map.of("src/Main.java", "public class Main {}"), "my solution");
         return studentParticipationTestRepository.save(participation);
+    }
+
+    private static List<StudentRepositoryExportDTO> exportsOf(List<ProgrammingExerciseStudentParticipation> participations) {
+        return participations.stream().map(StudentRepositoryExportDTO::of).toList();
     }
 
     private List<ProgrammingExerciseStudentParticipation> seedStudentParticipations(String... logins) throws Exception {
@@ -558,7 +563,7 @@ class ProgrammingExerciseExportServiceTest extends AbstractSpringIntegrationLoca
                 seedStudentParticipationOnTopOfTheExerciseSetup(TEST_PREFIX + "student2"));
         RepositoryExportOptionsDTO rewritingOptions = new RepositoryExportOptionsDTO(true, false, false, null, false, true, true, false, true);
 
-        File exportedArchive = programmingExerciseExportService.exportStudentRepositoriesToZipFile(programmingExercise, participations, rewritingOptions, Map.of());
+        File exportedArchive = programmingExerciseExportService.exportStudentRepositoriesToZipFile(programmingExercise, exportsOf(participations), rewritingOptions, Map.of());
 
         assertThat(exportedArchive).as("the download hands back one archive for the whole exercise").isNotNull();
         assertThat(exportedArchive.toPath()).isRegularFile();
@@ -585,7 +590,7 @@ class ProgrammingExerciseExportServiceTest extends AbstractSpringIntegrationLoca
         List<ProgrammingExerciseStudentParticipation> participations = List.of(seedStudentParticipationOnTopOfTheExerciseSetup(TEST_PREFIX + "student1"));
         RepositoryExportOptionsDTO anonymizingOptions = new RepositoryExportOptionsDTO(true, false, false, null, false, false, true, true, false);
 
-        File exportedArchive = programmingExerciseExportService.exportStudentRepositoriesToZipFile(programmingExercise, participations, anonymizingOptions, Map.of());
+        File exportedArchive = programmingExerciseExportService.exportStudentRepositoriesToZipFile(programmingExercise, exportsOf(participations), anonymizingOptions, Map.of());
 
         assertThat(exportedArchive).as("anonymizing still produces an archive").isNotNull();
         byte[] zipContent = Files.readAllBytes(exportedArchive.toPath());
@@ -621,7 +626,7 @@ class ProgrammingExerciseExportServiceTest extends AbstractSpringIntegrationLoca
         List<ProgrammingExerciseStudentParticipation> participations = List.of(seedStudentParticipationOnTopOfTheExerciseSetup(TEST_PREFIX + "student1"));
         RepositoryExportOptionsDTO anonymizingOptions = new RepositoryExportOptionsDTO(true, false, false, null, false, false, true, true, false);
 
-        File exportedArchive = programmingExerciseExportService.exportStudentRepositoriesToZipFile(programmingExercise, participations, anonymizingOptions, Map.of());
+        File exportedArchive = programmingExerciseExportService.exportStudentRepositoriesToZipFile(programmingExercise, exportsOf(participations), anonymizingOptions, Map.of());
 
         // A failed export leaves no checkout behind either, so the export has to have succeeded for the check below to say anything about the rewriting
         assertThat(exportedArchive).as("the export produced an archive").isNotNull().isFile();
@@ -926,8 +931,8 @@ class ProgrammingExerciseExportServiceTest extends AbstractSpringIntegrationLoca
         Path outputDir = tempFileUtilService.createTempDirectory("export-without-repository");
         List<String> exportErrors = new ArrayList<>();
 
-        List<Path> exportedRepositories = programmingExerciseExportService.exportStudentRepositories(programmingExercise, participations, Map.of(), outputDir, exportErrors,
-                ARCHIVAL_OPTIONS, RepositoryExportContent.WORKING_TREE_ONLY);
+        List<Path> exportedRepositories = programmingExerciseExportService.exportStudentRepositories(programmingExercise, exportsOf(participations), Map.of(), outputDir,
+                exportErrors, ARCHIVAL_OPTIONS, RepositoryExportContent.WORKING_TREE_ONLY);
 
         assertThat(exportedRepositories).as("only the participation that has a repository is exported").hasSize(1);
         assertThat(exportErrors).as("a participation without a repository is skipped, not reported as a failure").isEmpty();
@@ -944,8 +949,8 @@ class ProgrammingExerciseExportServiceTest extends AbstractSpringIntegrationLoca
         RepositoryExportOptionsDTO withoutPracticeSubmissions = new RepositoryExportOptionsDTO(true, false, false, null, true, false, false, false, false);
         List<String> exportErrors = new ArrayList<>();
 
-        List<Path> exportedRepositories = programmingExerciseExportService.exportStudentRepositories(programmingExercise, participations, Map.of(), outputDir, exportErrors,
-                withoutPracticeSubmissions, RepositoryExportContent.WORKING_TREE_ONLY);
+        List<Path> exportedRepositories = programmingExerciseExportService.exportStudentRepositories(programmingExercise, exportsOf(participations), Map.of(), outputDir,
+                exportErrors, withoutPracticeSubmissions, RepositoryExportContent.WORKING_TREE_ONLY);
 
         assertThat(exportedRepositories).as("a practice repository is left out when practice submissions are excluded").isEmpty();
         assertThat(exportErrors).as("excluding a participation is not a failure").isEmpty();
@@ -1304,7 +1309,7 @@ class ProgrammingExerciseExportServiceTest extends AbstractSpringIntegrationLoca
         RepositoryExportOptionsDTO filterLateSubmissions = new RepositoryExportOptionsDTO(true, true, false, DEADLINE, false, false, false, false, false);
         List<String> exportErrors = new ArrayList<>();
 
-        List<Path> exportedRepositories = programmingExerciseExportService.exportStudentRepositories(programmingExercise, List.of(participation),
+        List<Path> exportedRepositories = programmingExerciseExportService.exportStudentRepositories(programmingExercise, exportsOf(List.of(participation)),
                 Map.of(participation.getId(), inTimeCommit.getName()), outputDir, exportErrors, filterLateSubmissions, RepositoryExportContent.WITH_HISTORY);
 
         assertThat(exportErrors).isEmpty();

@@ -19,7 +19,6 @@ import de.tum.cit.aet.artemis.core.service.FileService;
 import de.tum.cit.aet.artemis.core.service.ZipFileService;
 import de.tum.cit.aet.artemis.exercise.repository.PlagiarismDetectionConfigRepository;
 import de.tum.cit.aet.artemis.exercise.repository.TeamAssignmentConfigRepository;
-import de.tum.cit.aet.artemis.exercise.test_repository.StudentParticipationTestRepository;
 import de.tum.cit.aet.artemis.localvc.service.GitRepositoryExportService;
 import de.tum.cit.aet.artemis.localvc.service.GitService;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
@@ -27,6 +26,7 @@ import de.tum.cit.aet.artemis.programming.repository.AuxiliaryRepositoryReposito
 import de.tum.cit.aet.artemis.programming.repository.BuildPlanRepository;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseBuildConfigRepository;
 import de.tum.cit.aet.artemis.programming.repository.SubmissionPolicyRepository;
+import de.tum.cit.aet.artemis.programming.test_repository.ProgrammingExerciseStudentParticipationTestRepository;
 import de.tum.cit.aet.artemis.programming.test_repository.ProgrammingExerciseTestRepository;
 
 /**
@@ -43,7 +43,7 @@ class ProgrammingExerciseExportServiceCourseTest {
     private ProgrammingExerciseTaskService programmingExerciseTaskService;
 
     @Mock
-    private StudentParticipationTestRepository studentParticipationRepository;
+    private ProgrammingExerciseStudentParticipationTestRepository programmingExerciseStudentParticipationRepository;
 
     @Mock
     private FileService fileService;
@@ -76,9 +76,9 @@ class ProgrammingExerciseExportServiceCourseTest {
 
     @BeforeEach
     void setUp() {
-        exportService = new ProgrammingExerciseExportService(programmingExerciseRepository, programmingExerciseTaskService, studentParticipationRepository, fileService, gitService,
-                gitRepositoryExportService, repositoryExportGitService, zipFileService, JsonMapper.builder().build(), auxiliaryRepositoryRepository, buildPlanRepository,
-                programmingExerciseBuildConfigRepository, mock(TeamAssignmentConfigRepository.class), mock(PlagiarismDetectionConfigRepository.class),
+        exportService = new ProgrammingExerciseExportService(programmingExerciseRepository, programmingExerciseTaskService, programmingExerciseStudentParticipationRepository,
+                fileService, gitService, gitRepositoryExportService, repositoryExportGitService, zipFileService, JsonMapper.builder().build(), auxiliaryRepositoryRepository,
+                buildPlanRepository, programmingExerciseBuildConfigRepository, mock(TeamAssignmentConfigRepository.class), mock(PlagiarismDetectionConfigRepository.class),
                 mock(SubmissionPolicyRepository.class));
     }
 

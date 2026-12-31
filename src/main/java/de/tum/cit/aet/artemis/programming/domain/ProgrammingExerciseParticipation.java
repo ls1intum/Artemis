@@ -76,7 +76,15 @@ public interface ProgrammingExerciseParticipation extends ParticipationInterface
      */
     @Nullable
     default LocalVCRepositoryUri getVcsRepositoryUri() {
-        var repoUri = getRepositoryUri();
+        return parseRepositoryUri(getRepositoryUri());
+    }
+
+    /**
+     * @param repoUri the stored location of a repository, may be null
+     * @return the location wrapped in an object, or null if there is none or it is malformed
+     */
+    @Nullable
+    static LocalVCRepositoryUri parseRepositoryUri(@Nullable String repoUri) {
         if (repoUri == null) {
             return null;
         }

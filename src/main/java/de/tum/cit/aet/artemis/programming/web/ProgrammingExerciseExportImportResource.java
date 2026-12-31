@@ -70,19 +70,18 @@ import de.tum.cit.aet.artemis.core.util.HeaderUtil;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.course.repository.CourseRepository;
 import de.tum.cit.aet.artemis.course.service.CourseService;
-import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
 import de.tum.cit.aet.artemis.exercise.dto.ExerciseSettingsDTO;
 import de.tum.cit.aet.artemis.exercise.service.CompetencyExerciseLinkService;
 import de.tum.cit.aet.artemis.exercise.service.ExerciseConfigurationService;
 import de.tum.cit.aet.artemis.exercise.service.ExerciseVersionService;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseBuildConfig;
-import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseStudentParticipation;
 import de.tum.cit.aet.artemis.programming.domain.submissionpolicy.SubmissionPolicy;
 import de.tum.cit.aet.artemis.programming.dto.ImportProgrammingExerciseRequestDTO;
 import de.tum.cit.aet.artemis.programming.dto.ParticipationCommitHashDTO;
 import de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseRequestDTO;
 import de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseResponseDTO;
+import de.tum.cit.aet.artemis.programming.dto.StudentRepositoryExportDTO;
 import de.tum.cit.aet.artemis.programming.exception.VersionControlException;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseBuildConfigRepository;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseRepository;
@@ -509,20 +508,20 @@ public class ProgrammingExerciseExportImportResource {
     }
 
     // load the minimal amount of data from the database
-    private Set<ProgrammingExerciseStudentParticipation> loadParticipationsForExercise(ProgrammingExercise exercise, RepositoryExportOptionsDTO repositoryExportOptions,
+    private List<StudentRepositoryExportDTO> loadParticipationsForExercise(ProgrammingExercise exercise, RepositoryExportOptionsDTO repositoryExportOptions,
             Collection<Long> participationIds) {
         // We need to load the participations with submissions here to be able to filter late submissions
         // only when repositoryExportOptions.filterLateSubmissions is true we need submissions at all
         // TODO: filter late submissions directly in the database query to avoid loading unnecessary data, because one participation could have hundreds of submissions
         // effectively, we simply need the latest relevant commit hash before the due date, see ProgrammingExerciseExportService.filterLateSu bmissions
         // it uses latestAllowedDate as repositoryExportOptions.filterLateSubmissionsIndividualDueDate or participation.getIndividualDueDate() or exercise.getDueDate() or null
-        Set<ProgrammingExerciseStudentParticipation> participations;
+        List<StudentRepositoryExportDTO> participations;
         if (repositoryExportOptions.exportAllParticipants()) {
-            participations = programmingExerciseStudentParticipationRepository.findByExerciseId(exercise.getId());
+            participations = programmingExerciseStudentParticipationRepository.findRepositoryExportsByExerciseId(exercise.getId());
         }
         else {
-            participations = programmingExerciseStudentParticipationRepository.findByIds(participationIds);
-            if (participations.stream().anyMatch(participation -> !exercise.getId().equals(participation.getExercise().getId()))) {
+            participations = programmingExerciseStudentParticipationRepository.findRepositoryExportsByIds(participationIds);
+            if (participations.stream().anyMatch(participation -> exercise.getId() != participation.exerciseId())) {
                 throw new AccessForbiddenException("The selected participations do not belong to the requested exercise");
             }
         }
@@ -531,11 +530,11 @@ public class ProgrammingExerciseExportImportResource {
     }
 
     // only load the commit hashes when required
-    private Map<Long, String> loadLatestValidCommitHash(Collection<ProgrammingExerciseStudentParticipation> participations, RepositoryExportOptionsDTO repositoryExportOptions,
+    private Map<Long, String> loadLatestValidCommitHash(Collection<StudentRepositoryExportDTO> participations, RepositoryExportOptionsDTO repositoryExportOptions,
             ProgrammingExercise exercise) {
         Map<Long, String> commitHashes = new HashMap<>();
         if (repositoryExportOptions.filterLateSubmissions()) {
-            Set<Long> loadedParticipationIds = participations.stream().map(StudentParticipation::getId).collect(Collectors.toSet());
+            Set<Long> loadedParticipationIds = participations.stream().map(StudentRepositoryExportDTO::participationId).collect(Collectors.toSet());
             // Load the commit hash for the latest submission before the allowed date for each participation
             var participationCommitHashes = programmingSubmissionRepository.findLatestValidCommitHashForParticipations(loadedParticipationIds,
                     repositoryExportOptions.filterLateSubmissionsDate(), exercise.getDueDate());
@@ -544,8 +543,8 @@ public class ProgrammingExerciseExportImportResource {
         return commitHashes;
     }
 
-    private ResponseEntity<Resource> provideZipForParticipations(@NonNull Collection<ProgrammingExerciseStudentParticipation> studentParticipations,
-            ProgrammingExercise programmingExercise, RepositoryExportOptionsDTO repositoryExportOptions, Map<Long, String> participationCommitHashes) throws IOException {
+    private ResponseEntity<Resource> provideZipForParticipations(@NonNull Collection<StudentRepositoryExportDTO> studentParticipations, ProgrammingExercise programmingExercise,
+            RepositoryExportOptionsDTO repositoryExportOptions, Map<Long, String> participationCommitHashes) throws IOException {
         long start = System.nanoTime();
 
         // TODO: in case we do not find participations for the given ids, we should inform the user in the client, that the student did not participate in the exercise.
