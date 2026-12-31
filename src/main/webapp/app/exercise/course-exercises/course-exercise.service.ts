@@ -12,12 +12,14 @@ import { HttpClient, HttpResponse } from '@angular/common/http';
 import { Service, inject } from '@angular/core';
 import { convertDateFromServer } from 'app/foundation/util/date.utils';
 import { CourseExerciseDueDateDTO, exerciseFromCourseExerciseDueDateDTO } from 'app/course/shared/entities/course-content-response.dto';
-import { StudentParticipationDTO, fromStudentParticipationDTO } from 'app/exercise/shared/entities/participation/student-participation.dto';
+import { fromStudentParticipationDTO } from 'app/exercise/shared/entities/participation/student-participation.dto';
+import { ParticipationApi } from 'app/openapi/api/participation-api';
 import { cloneWith } from 'app/foundation/util/deep-clone.util';
 
 @Service()
 export class CourseExerciseService {
     private http = inject(HttpClient);
+    private readonly participationApi = inject(ParticipationApi);
     private participationWebsocketService = inject(ParticipationWebsocketService);
     private accountService = inject(AccountService);
     private router = inject(Router);
@@ -63,9 +65,7 @@ export class CourseExerciseService {
      * @param exercise - the complete exercise already loaded by the caller
      */
     startExercise(exerciseId: number, exercise: Exercise): Observable<StudentParticipation> {
-        return this.http
-            .post<StudentParticipationDTO>(`api/exercise/exercises/${exerciseId}/participations`, {})
-            .pipe(map((dto) => this.handleParticipation(fromStudentParticipationDTO(dto), exercise)));
+        return this.participationApi.startParticipation(exerciseId).pipe(map((dto) => this.handleParticipation(fromStudentParticipationDTO(dto), exercise)));
     }
 
     /**
@@ -106,21 +106,19 @@ export class CourseExerciseService {
                       }
                   })
                 : undefined;
-            return this.http
-                .post<StudentParticipationDTO>(`api/exercise/exercises/${exerciseId}/participations/practice?useGradedParticipation=${useGradedParticipation}`, {})
-                .pipe(
-                    map((dto) => this.handleParticipation(fromStudentParticipationDTO(dto), exercise)),
-                    tap((participation) => {
-                        if (!followRedirect || !editorRedirectStarted || !participation.testRun || path(this.router.url) !== gradedEditorPath) {
-                            return;
-                        }
-                        const practiceSegments = participationChildRouteSegments(exercise, participation);
-                        if (practiceSegments) {
-                            void this.router.navigate(['/courses', courseId, 'exercises', ...practiceSegments], { replaceUrl: true });
-                        }
-                    }),
-                    finalize(() => navigationSubscription?.unsubscribe()),
-                );
+            return this.participationApi.startPracticeParticipation(exerciseId, useGradedParticipation).pipe(
+                map((dto) => this.handleParticipation(fromStudentParticipationDTO(dto), exercise)),
+                tap((participation) => {
+                    if (!followRedirect || !editorRedirectStarted || !participation.testRun || path(this.router.url) !== gradedEditorPath) {
+                        return;
+                    }
+                    const practiceSegments = participationChildRouteSegments(exercise, participation);
+                    if (practiceSegments) {
+                        void this.router.navigate(['/courses', courseId, 'exercises', ...practiceSegments], { replaceUrl: true });
+                    }
+                }),
+                finalize(() => navigationSubscription?.unsubscribe()),
+            );
         });
     }
 
@@ -131,15 +129,11 @@ export class CourseExerciseService {
      * @param exercise - the complete exercise already loaded by the caller
      */
     resumeProgrammingExercise(exerciseId: number, participationId: number, exercise: Exercise): Observable<StudentParticipation> {
-        return this.http
-            .put<StudentParticipationDTO>(`api/exercise/exercises/${exerciseId}/participations/${participationId}/resume-programming-participation`, {})
-            .pipe(map((dto) => this.handleParticipation(fromStudentParticipationDTO(dto), exercise)));
+        return this.participationApi.resumeParticipation(exerciseId, participationId).pipe(map((dto) => this.handleParticipation(fromStudentParticipationDTO(dto), exercise)));
     }
 
     requestFeedback(exerciseId: number, participationId: number): Observable<StudentParticipation> {
-        return this.http
-            .put<StudentParticipationDTO>(`api/exercise/exercises/${exerciseId}/participations/${participationId}/request-feedback`, {})
-            .pipe(map(fromStudentParticipationDTO));
+        return this.participationApi.requestFeedback(exerciseId, participationId).pipe(map(fromStudentParticipationDTO));
     }
 
     /**

@@ -17,7 +17,7 @@ import { ArtemisDatePipe } from 'app/foundation/pipes/artemis-date.pipe';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { ExamNavigationBarComponent } from 'app/exam/manage/student-exams/student-exam-timeline/exam-navigation-bar/exam-navigation-bar.component';
 import { MockTranslateValuesDirective } from 'test/helpers/mocks/directive/mock-translate-values.directive';
-import { EntityArrayResponseType, SubmissionService } from 'app/exercise/submission/submission.service';
+import { SubmissionService } from 'app/exercise/submission/submission.service';
 import { TextExercise } from 'app/text/shared/entities/text-exercise.model';
 import { FileUploadExercise } from 'app/fileupload/shared/entities/file-upload-exercise.model';
 import dayjs from 'dayjs/esm';
@@ -153,8 +153,8 @@ describe('Student Exam Timeline Component', () => {
     it('should fetch submission versions and submissions in retrieveSubmissionData', () => {
         const submissionServiceSpy = vi
             .spyOn(submissionService, 'findAllSubmissionsOfParticipation')
-            .mockReturnValueOnce(of({ body: [programmingSubmission1] }) as unknown as Observable<EntityArrayResponseType>)
-            .mockReturnValueOnce(of({ body: [fileUploadSubmission1] }) as unknown as Observable<EntityArrayResponseType>);
+            .mockReturnValueOnce(of([programmingSubmission1]))
+            .mockReturnValueOnce(of([fileUploadSubmission1]));
         const submissionVersionServiceSpy = vi
             .spyOn(submissionVersionService, 'findAllSubmissionVersionsOfSubmission')
             .mockReturnValueOnce(of([submissionVersion]) as unknown as Observable<SubmissionVersion[]>);

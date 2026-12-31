@@ -529,8 +529,8 @@ export class ExerciseAssessmentDashboardComponent implements OnInit, OnDestroy {
                         ? this.submissionService.getSubmissionsWithComplaintsForInstructor(this.exerciseId())
                         : this.submissionService.getSubmissionsWithComplaintsForTutor(this.exerciseId());
                     complaintQueue.subscribe({
-                        next: (res: HttpResponse<SubmissionWithComplaintDTO[]>) => {
-                            this.submissionsWithComplaints.set(res.body || []);
+                        next: (submissions) => {
+                            this.submissionsWithComplaints.set(submissions);
                             this.sortComplaintRows();
                         },
                         error: (error: HttpErrorResponse) => onError(this.alertService, error),
@@ -543,8 +543,8 @@ export class ExerciseAssessmentDashboardComponent implements OnInit, OnDestroy {
 
         if (!this.isTestRun()) {
             this.submissionService.getSubmissionsWithMoreFeedbackRequestsForTutor(this.exerciseId()).subscribe({
-                next: (res: HttpResponse<SubmissionWithComplaintDTO[]>) => {
-                    this.submissionsWithMoreFeedbackRequests.set(res.body || []);
+                next: (submissions) => {
+                    this.submissionsWithMoreFeedbackRequests.set(submissions);
                     this.sortMoreFeedbackRows();
                 },
                 error: (error: HttpErrorResponse) => onError(this.alertService, error),

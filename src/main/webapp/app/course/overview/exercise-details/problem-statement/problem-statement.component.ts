@@ -55,8 +55,8 @@ export class ProblemStatementComponent implements OnInit {
                 });
             }
             if (!this.participation() && participationId) {
-                this.participationService.find(participationId).subscribe((participationResponse) => {
-                    this.fetchedParticipation.set(participationResponse.body!);
+                this.participationService.find(participationId).subscribe((participation) => {
+                    this.fetchedParticipation.set(participation);
                 });
             }
         });
