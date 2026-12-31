@@ -5,12 +5,14 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -57,12 +59,9 @@ class PythonGenerationAdapterTest {
     @Test
     void oneSubmissionVerifiesBothTreesAndRequiresInstructorReview() throws IOException {
         var assignment = PythonFixture.assignment(IMAGE);
-        when(sandbox.forExecution(assignment.identity().executionId())).thenReturn(environment);
-        when(environment.createSession()).thenReturn("session");
+        ChatModel model = authoringSession(assignment);
         when(environment.exec(eq("session"), any(), any(String[].class))).thenReturn(new SandboxExecResultDTO(0, "", "", false), new SandboxExecResultDTO(1, "", "", false));
         when(environment.copyOut("session", "/workspace/test-reports/results.xml")).thenReturn(report(true), report(false));
-        ChatModel model = mock();
-        when(clients.chatModel("testpreset")).thenReturn(model);
         when(model.call(any(Prompt.class))).thenReturn(PythonFixture.submission(PythonFixture.SOLUTION, "first"));
         var checkpoints = new ArrayList<GenerationOutput>();
         var output = adapter.generate(assignment, () -> false, mock(GenerationObserver.class), checkpoints::add);
@@ -76,6 +75,71 @@ class PythonGenerationAdapterTest {
         verify(environment, times(2)).resetSession("session");
         verify(environment).destroySession("session");
         verify(model).call(any(Prompt.class));
+    }
+
+    @Test
+    void buildTimeoutTerminatesAuthoringWithoutAnotherTurnOrCheckpoint() throws IOException {
+        var assignment = PythonFixture.assignment(IMAGE);
+        ChatModel model = authoringSession(assignment);
+        when(model.call(any(Prompt.class))).thenReturn(PythonFixture.submission(PythonFixture.SOLUTION, "first"));
+        when(environment.exec(eq("session"), any(), any(String[].class))).thenReturn(new SandboxExecResultDTO(124, "", "", true));
+        var checkpoints = new ArrayList<GenerationOutput>();
+
+        var output = adapter.generate(assignment, () -> false, mock(), checkpoints::add);
+
+        assertThat(output.terminationReason()).isEqualTo("ENVIRONMENT_UNAVAILABLE");
+        assertThat(output.verification().mechanicallyVerified()).isFalse();
+        assertThat(output.verifiedDigest()).isNull();
+        assertThat(checkpoints).isEmpty();
+        verify(model).call(any(Prompt.class));
+        verify(environment).destroySession("session");
+    }
+
+    @Test
+    void emptySolutionsExhaustTheTurnBudgetWithoutStartingABuild() throws IOException {
+        var assignment = PythonFixture.assignment(IMAGE);
+        ChatModel model = authoringSession(assignment);
+        when(model.call(any(Prompt.class))).thenReturn(PythonFixture.submission("", "one"), PythonFixture.submission("", "two"), PythonFixture.submission("", "three"));
+
+        var output = adapter.generate(assignment, () -> false, mock(), mock());
+
+        assertThat(output.terminationReason()).isEqualTo("MECHANICAL_REPAIR_EXHAUSTED");
+        assertThat(output.verification().report()).contains("non-empty", "tickets.py");
+        assertThat(output.candidate().files()).isEmpty();
+        assertThat(output.verifiedDigest()).isNull();
+        verify(environment, never()).resetSession("session");
+        verify(environment).destroySession("session");
+    }
+
+    private ChatModel authoringSession(GenerationAssignment assignment) {
+        when(sandbox.forExecution(assignment.identity().executionId())).thenReturn(environment);
+        when(environment.createSession()).thenReturn("session");
+        ChatModel model = mock();
+        when(clients.chatModel("testpreset")).thenReturn(model);
+        return model;
+    }
+
+    @Test
+    void unreadableStarterReportCannotVerifyAnOtherwisePassingSolution() throws IOException {
+        var draft = PythonFixture.draft(PythonFixture.SOLUTION, PythonFixture.STARTER, PythonFixture.TESTS);
+        when(environment.exec(eq("session"), any(), any(String[].class))).thenReturn(new SandboxExecResultDTO(0, "", "", false), new SandboxExecResultDTO(1, "", "", false));
+        when(environment.copyOut("session", "/workspace/test-reports/results.xml")).thenReturn(report(true)).thenThrow(new UncheckedIOException(new IOException("missing")));
+
+        var result = new PythonVerifier(environment, "session", () -> false).verify(draft);
+
+        assertThat(result.mechanicallyVerified()).isFalse();
+        assertThat(result.solutionPassed()).isTrue();
+        assertThat(result.templateFailed()).isFalse();
+        assertThat(result.report()).contains("readable JUnit report");
+    }
+
+    @Test
+    void passingStarterAndUnrelatedRuntimeExceptionsAreNotGradingEvidence() {
+        var passed = "<testsuite name=\"pytest\"><testcase classname=\"behavior.test_exercise\" name=\"test_cap\"/></testsuite>";
+        var broken = passed.replace("/>", "><failure message=\"NameError\">NameError</failure></testcase>");
+        var expected = Set.of("test_cap");
+        assertThatThrownBy(() -> PythonVerifier.checkReport(passed, expected, false)).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("Starter already passes");
+        assertThatThrownBy(() -> PythonVerifier.checkReport(broken, expected, false)).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("NameError");
     }
 
     private static TarArchiveInputStream report(boolean passed) {

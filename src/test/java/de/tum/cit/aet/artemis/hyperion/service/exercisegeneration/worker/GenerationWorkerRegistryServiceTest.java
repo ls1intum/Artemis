@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.time.Instant;
@@ -17,8 +18,11 @@ import org.springframework.mock.env.MockEnvironment;
 
 import de.tum.cit.aet.artemis.aiworker.api.AiWorkerApi;
 import de.tum.cit.aet.artemis.aiworker.domain.WorkerState;
+import de.tum.cit.aet.artemis.aiworker.dto.ExecutionClaimDTO;
+import de.tum.cit.aet.artemis.aiworker.dto.ExecutionIdentityDTO;
 import de.tum.cit.aet.artemis.aiworker.dto.WorkerStatusDTO;
 import de.tum.cit.aet.artemis.aiworker.dto.WorkloadCapabilityDTO;
+import de.tum.cit.aet.artemis.hyperion.protocol.GenerationToolchain;
 import de.tum.cit.aet.artemis.hyperion.protocol.WorkerMessageCodec;
 
 class GenerationWorkerRegistryServiceTest {
@@ -49,6 +53,27 @@ class GenerationWorkerRegistryServiceTest {
 
         assertThatIllegalArgumentException().isThrownBy(() -> new GenerationWorkerRegistryService(mock(AiWorkerApi.class), new WorkerMessageCodec(), environment))
                 .withMessage("Hyperion exercise generation requires one or two distinct AI worker IDs");
+    }
+
+    @Test
+    void pythonReservationsKeepTheirOwnWorkerImageAndCapabilityUntilRelease() {
+        AiWorkerApi workers = mock();
+        var registry = new GenerationWorkerRegistryService(workers, new WorkerMessageCodec(), new MockEnvironment().withProperty("artemis.aiworker.ids", "java,python"));
+        var python = new WorkloadCapabilityDTO("hyperion-generation", 1, "python-pytest");
+        var identity = new ExecutionIdentityDTO("job", "42", UUID.randomUUID(), "python", UUID.randomUUID(), 1);
+        var reservation = new ExecutionClaimDTO(identity, "sha256:" + "a".repeat(64), python);
+        when(workers.available(python)).thenReturn(true);
+        when(workers.claim("job", "42", python)).thenReturn(reservation);
+        when(workers.renew(reservation)).thenReturn(true);
+
+        assertThat(registry.hasAvailableGenerationSandboxSlot(GenerationToolchain.PYTHON_PYTEST)).isTrue();
+        assertThat(registry.hasAvailableGenerationSandboxSlot(GenerationToolchain.JAVA_GRADLE)).isFalse();
+        var claim = registry.claim("job", 42, GenerationToolchain.PYTHON_PYTEST);
+        assertThat(claim.imageDigest()).isEqualTo(reservation.imageDigest());
+        assertThat(claim.toolchain()).isEqualTo(GenerationToolchain.PYTHON_PYTEST);
+        assertThat(registry.renew(claim)).isTrue();
+        registry.release(claim);
+        verify(workers).release(reservation);
     }
 
     @ParameterizedTest
