@@ -28,6 +28,11 @@ import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pip
 import { readExamUserDTOsFromCSVFile, readStudentDTOsFromCSVFile } from 'app/shared-ui/user-import/util/read-users-from-csv';
 import { TutorialGroupApi } from 'app/openapi/api/tutorial-group-api';
 
+/** Compares every value that identifies a user. The server leaves out empty values, so a missing one equals an empty one. */
+function haveSameIdentifiers(first: Partial<StudentDTO>, second: Partial<StudentDTO>): boolean {
+    return (first.login ?? '') === (second.login ?? '') && (first.registrationNumber ?? '') === (second.registrationNumber ?? '') && (first.email ?? '') === (second.email ?? '');
+}
+
 @Component({
     selector: 'jhi-users-import-dialog',
     templateUrl: './users-import-dialog.component.html',
@@ -225,6 +230,11 @@ export class UsersImportDialogComponent implements OnDestroy {
     wasNotFound(user: StudentDTO): boolean {
         if (!this.hasImported() || this.notFoundUsers?.length === 0) {
             return false;
+        }
+
+        if (this.adminUserMode()) {
+            // The server returns the rows as they were sent, and another row can share one of the values.
+            return this.notFoundUsers.some((notFound) => haveSameIdentifiers(notFound, user));
         }
 
         for (const notFound of this.notFoundUsers) {
