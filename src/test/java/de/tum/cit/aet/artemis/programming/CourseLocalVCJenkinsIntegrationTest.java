@@ -1470,6 +1470,7 @@ class CourseLocalVCJenkinsIntegrationTest extends AbstractProgrammingIntegration
         StudentParticipation practiceParticipation = ParticipationFactory.generateProgrammingExerciseStudentParticipation(InitializationState.INITIALIZED, programmingExercise,
                 student);
         practiceParticipation.setPracticeMode(true);
+        practiceParticipation.setAttempt(1);
         participationTestRepository.save(practiceParticipation);
         Submission practiceSubmission = participationUtilService.addSubmission(practiceParticipation, new ProgrammingSubmission());
         Result practiceResult = participationUtilService.addResultToSubmission(AssessmentType.AUTOMATIC, ZonedDateTime.now().minusHours(1), practiceSubmission);
@@ -1746,7 +1747,7 @@ class CourseLocalVCJenkinsIntegrationTest extends AbstractProgrammingIntegration
 
         int[] ratings = { 3, 4, 5 };
         for (int i = 0; i < ratings.length; i++) {
-            var submission = textExerciseUtilService.createSubmissionForTextExercise(exercise, userUtilService.getUserByLogin(TEST_PREFIX + "student" + (i + 1)), "text");
+            var submission = textExerciseUtilService.createSubmissionForTextExercise(exercise, userUtilService.getUserByLogin(TEST_PREFIX + "student" + (i + 2)), "text");
             var assessment = participationUtilService.addResultToSubmission(submission, AssessmentType.MANUAL, null, 0.0, true).getLatestResult();
             participationUtilService.addRatingToResult(assessment, ratings[i]);
         }

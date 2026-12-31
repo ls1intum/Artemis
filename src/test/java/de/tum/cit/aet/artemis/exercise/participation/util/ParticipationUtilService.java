@@ -336,6 +336,7 @@ public class ParticipationUtilService {
         participation.setParticipant(userUtilService.getUserByLogin(login));
         participation.setExercise(exercise);
         participation.setPracticeMode(true);
+        participation.setAttempt(1);
         return studentParticipationRepo.save(participation);
     }
 

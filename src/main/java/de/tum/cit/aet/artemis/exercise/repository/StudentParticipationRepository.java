@@ -64,6 +64,7 @@ import de.tum.cit.aet.artemis.exercise.dto.LatestSubmissionRowDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ParticipationContextDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ParticipationOverviewRowDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ParticipationRowDTO;
+import de.tum.cit.aet.artemis.exercise.dto.PracticeExamAttemptDTO;
 import de.tum.cit.aet.artemis.exercise.dto.PracticeExamSubmissionDTO;
 import de.tum.cit.aet.artemis.exercise.dto.StartedExerciseDTO;
 import de.tum.cit.aet.artemis.exercise.dto.StudentDetailRowDTO;
@@ -628,7 +629,7 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
     /**
      * The attempts in use by the student's participations for an exercise on one side of the test run divide.
      * <p>
-     * The table is unique on (student_id, exercise_id, initialization_state, attempt), so a second participation for the
+     * The table is unique on (student_id, exercise_id, attempt), so a second participation for the
      * same student and exercise - a test run next to a graded attempt - needs an attempt that the other side does not
      * use. A participation without the flag counts as graded.
      *
@@ -646,6 +647,18 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
             """)
     Set<Integer> findAttemptsByExerciseIdAndStudentIdAndTestRun(@Param("exerciseId") long exerciseId, @Param("studentId") long studentId, @Param("testRun") boolean testRun);
 
+    // Start and autosave must use the same row. Prefer an explicit flag over a legacy null (graded only),
+    // then the lowest id as in the migration. Select the id before joining submissions to avoid paging a collection fetch.
+    String PREFERRED_PARTICIPATION = """
+            WHERE p.id = (
+                SELECT COALESCE(MIN(CASE WHEN candidate.testRun IS NOT NULL THEN candidate.id END), MIN(candidate.id))
+                FROM StudentParticipation candidate
+                WHERE candidate.exercise.id = :exerciseId
+                    AND candidate.student.id = :studentId
+                    AND COALESCE(candidate.testRun, FALSE) = :testRun
+            )
+            """;
+
     /**
      * The student's graded or practice participation in an exercise, as far as saving a submission needs it.
      *
@@ -656,12 +669,9 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
      */
     @Query("""
             SELECT new de.tum.cit.aet.artemis.exercise.dto.StudentParticipationSubmitTargetDTO(
-                p.id, p.initializationState, p.initializationDate, p.individualDueDate, p.testRun, p.presentationScore)
+                p.id, p.initializationState, p.initializationDate, p.individualDueDate, COALESCE(p.testRun, FALSE), p.presentationScore)
             FROM StudentParticipation p
-            WHERE p.exercise.id = :exerciseId
-                AND p.student.id = :studentId
-                AND p.testRun = :testRun
-            """)
+            """ + PREFERRED_PARTICIPATION)
     Optional<StudentParticipationSubmitTargetDTO> findSubmitTargetByExerciseIdAndStudentIdAndTestRun(@Param("exerciseId") long exerciseId, @Param("studentId") long studentId,
             @Param("testRun") boolean testRun);
 
@@ -679,7 +689,7 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
      */
     @Query("""
             SELECT new de.tum.cit.aet.artemis.exercise.dto.StudentParticipationSubmitTargetDTO(
-                p.id, p.initializationState, p.initializationDate, p.individualDueDate, p.testRun, p.presentationScore)
+                p.id, p.initializationState, p.initializationDate, p.individualDueDate, COALESCE(p.testRun, FALSE), p.presentationScore)
             FROM StudentParticipation p
             WHERE p.exercise.id = :exerciseId
                 AND p.student.id = :studentId
@@ -708,7 +718,7 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
      */
     @Query("""
             SELECT new de.tum.cit.aet.artemis.exercise.dto.StudentParticipationSubmitTargetDTO(
-                p.id, p.initializationState, p.initializationDate, p.individualDueDate, p.testRun, p.presentationScore)
+                p.id, p.initializationState, p.initializationDate, p.individualDueDate, COALESCE(p.testRun, FALSE), p.presentationScore)
             FROM StudentParticipation p
             WHERE p.exercise.id = :exerciseId
                 AND p.team.id = :teamId
@@ -787,10 +797,7 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
                 LEFT JOIN FETCH exerciseGroup.exam exam
                 LEFT JOIN FETCH exam.course
                 LEFT JOIN FETCH p.student
-            WHERE p.exercise.id = :exerciseId
-                AND p.student.id = :studentId
-                AND p.testRun = :testRun
-            """)
+            """ + PREFERRED_PARTICIPATION)
     Optional<StudentParticipation> findWithEagerSubmissionsByExerciseIdAndStudentIdAndTestRun(@Param("exerciseId") long exerciseId, @Param("studentId") long studentId,
             @Param("testRun") boolean testRun);
 
@@ -1068,13 +1075,13 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
     List<ExamSubmissionGateDTO> findExamSubmissionGateByExerciseIdAndTeamId(@Param("exerciseId") long exerciseId, @Param("teamId") long teamId);
 
     @Query("""
-            SELECT p.exercise.id, p.id
+            SELECT p.exercise.id, p.id, p.attempt, p.practiceStudentExamId, p.initializationState
             FROM StudentParticipation p
             WHERE p.exercise.id IN :exerciseIds
                 AND p.student.id = :studentId
             ORDER BY p.initializationDate DESC, p.id DESC
             """)
-    List<ExerciseAttemptIdDTO> findPracticeExamAttemptIds(Collection<Long> exerciseIds, long studentId);
+    List<PracticeExamAttemptDTO> findPracticeExamAttempts(Collection<Long> exerciseIds, long studentId);
 
     /**
      * Only the links of the current attempt can satisfy a retry of partially completed practice setup.
@@ -1107,19 +1114,19 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
     void finishPreviousAttempts(List<Long> previousIds, long studentId, long exerciseId);
 
     /**
-     * Number the new practice attempt from all previous participations, including test runs. Finish only the
+     * Publish a practice participation together with its first submission or Git token. A concurrent start that loses the unique
+     * insert can then reuse the complete participation without creating another submission. Finish only the
      * registrations seen before the insert, so a concurrent start cannot be finished by this update.
      *
-     * @param participation       new participation, with the test run flag already set
-     * @param previousIds         the learner's prior participation ids for this exercise
-     * @param provisionCredential store the Git token for a programming attempt
+     * @param participation new participation, with the test run flag and the attempt number already set
+     * @param previousIds   the learner's prior participation ids for this exercise that have to be finished
+     * @param complete      store the initial submission, or the Git token for a programming attempt
      * @return the newly inserted participation
      */
-    @Transactional // ok because the insert and the transition of the previous attempts must succeed together
-    default StudentParticipation insertPracticeExamAttempt(StudentParticipation participation, List<Long> previousIds, Consumer<StudentParticipation> provisionCredential) {
-        participation.setAttempt(previousIds.size());
+    @Transactional // ok because the insert, the initial submission or token and the transition of the previous attempts must succeed together
+    default StudentParticipation insertPracticeExamAttempt(StudentParticipation participation, List<Long> previousIds, Consumer<StudentParticipation> complete) {
         var inserted = saveAndFlush(participation);
-        provisionCredential.accept(inserted);
+        complete.accept(inserted);
         if (!previousIds.isEmpty()) {
             finishPreviousAttempts(previousIds, getArbitraryValueElseThrow(participation.getStudent()).getId(), participation.getExercise().getId());
         }

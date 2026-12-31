@@ -16,6 +16,18 @@ import de.tum.cit.aet.artemis.exercise.domain.Team;
 @DiscriminatorValue(value = "SP")
 public class StudentParticipation extends Participation {
 
+    // Creation identity for new practice exam participations. The ordered student exam links remain authoritative.
+    @Column(name = "practice_student_exam_id", updatable = false)
+    private Long practiceStudentExamId;
+
+    public Long getPracticeStudentExamId() {
+        return practiceStudentExamId;
+    }
+
+    public void setPracticeStudentExamId(Long practiceStudentExamId) {
+        this.practiceStudentExamId = practiceStudentExamId;
+    }
+
     @Column(name = "presentation_score")
     private Double presentationScore;
 
