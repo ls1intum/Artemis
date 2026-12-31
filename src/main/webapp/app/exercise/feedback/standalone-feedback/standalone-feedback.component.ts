@@ -55,9 +55,8 @@ export class StandaloneFeedbackComponent implements OnInit {
                     };
                     return merge(
                         this.exerciseService.getExerciseDetails(exerciseId).pipe(
-                            tap((exerciseResponse) => {
-                                const exercise = exerciseResponse.body!.exercise;
-                                const participation = exercise?.studentParticipations?.find((candidate) => candidate.id === participationId);
+                            tap(({ exercise }) => {
+                                const participation = exercise.studentParticipations?.find((candidate) => candidate.id === participationId);
                                 if (participation) {
                                     participation.exercise = exercise;
                                     this.participation.set(participation);

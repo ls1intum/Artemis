@@ -4,6 +4,7 @@ import { of, throwError } from 'rxjs';
 import dayjs from 'dayjs/esm';
 import { ProgrammingExerciseVersionHistoryComponent } from 'app/programming/manage/version-history/programming-exercise-version-history.component';
 import { ExerciseVersionHistoryService } from 'app/exercise/version-history/shared/exercise-version-history.service';
+import { ExerciseVersionApi } from 'app/openapi/api/exercise-version-api';
 import { vi } from 'vitest';
 import { TranslateService } from '@ngx-translate/core';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
@@ -14,7 +15,9 @@ describe('ProgrammingExerciseVersionHistoryComponent', () => {
 
     const serviceMock = {
         getVersions: vi.fn(),
-        getSnapshot: vi.fn(),
+    };
+    const apiMock = {
+        getExerciseSnapshot: vi.fn(),
     };
 
     beforeEach(async () => {
@@ -25,7 +28,7 @@ describe('ProgrammingExerciseVersionHistoryComponent', () => {
                 totalItems: 30,
             }),
         );
-        serviceMock.getSnapshot.mockReturnValue(of({ id: 42, title: 'Snapshot A', programmingData: { programmingLanguage: 'JAVA' as any } }));
+        apiMock.getExerciseSnapshot.mockReturnValue(of({ id: 42, title: 'Snapshot A', programmingData: { programmingLanguage: 'JAVA' as any } }));
 
         await TestBed.configureTestingModule({
             imports: [ProgrammingExerciseVersionHistoryComponent],
@@ -42,6 +45,7 @@ describe('ProgrammingExerciseVersionHistoryComponent', () => {
                 },
                 { provide: TranslateService, useClass: MockTranslateService },
                 { provide: ExerciseVersionHistoryService, useValue: serviceMock },
+                { provide: ExerciseVersionApi, useValue: apiMock },
             ],
         }).compileComponents();
 
@@ -57,7 +61,7 @@ describe('ProgrammingExerciseVersionHistoryComponent', () => {
         fixture.detectChanges();
 
         expect(serviceMock.getVersions).toHaveBeenCalledWith(42, 0, 20);
-        expect(serviceMock.getSnapshot).toHaveBeenCalledWith(42, 9);
+        expect(apiMock.getExerciseSnapshot).toHaveBeenCalledWith(42, 9);
         expect(component.selectedVersionId()).toBe(9);
     });
 
@@ -69,23 +73,23 @@ describe('ProgrammingExerciseVersionHistoryComponent', () => {
     });
 
     it('should set error key when snapshot loading fails', () => {
-        serviceMock.getSnapshot.mockReturnValue(throwError(() => new Error('boom')));
+        apiMock.getExerciseSnapshot.mockReturnValue(throwError(() => new Error('boom')));
         fixture.detectChanges();
 
         expect(component.snapshotError()).toBe('artemisApp.exercise.versionHistory.errors.snapshotLoadFailed');
     });
 
     it('should allow retrying the same version after a failed snapshot fetch', () => {
-        serviceMock.getSnapshot.mockReturnValueOnce(throwError(() => new Error('boom')));
+        apiMock.getExerciseSnapshot.mockReturnValueOnce(throwError(() => new Error('boom')));
         fixture.detectChanges();
 
         // version 9 was auto-selected and failed
         expect(component.snapshotError()).toBe('artemisApp.exercise.versionHistory.errors.snapshotLoadFailed');
-        serviceMock.getSnapshot.mockClear();
+        apiMock.getExerciseSnapshot.mockClear();
 
         // re-selecting the same version should retry
         component.onSelectVersion(9);
-        expect(serviceMock.getSnapshot).toHaveBeenCalledWith(42, 9);
+        expect(apiMock.getExerciseSnapshot).toHaveBeenCalledWith(42, 9);
     });
 
     it('should set timeline error when version loading fails', () => {
@@ -113,11 +117,11 @@ describe('ProgrammingExerciseVersionHistoryComponent', () => {
 
     it('should not reload snapshot when selecting the same version', () => {
         fixture.detectChanges();
-        serviceMock.getSnapshot.mockClear();
+        apiMock.getExerciseSnapshot.mockClear();
 
         // version 9 is already selected from initial load
         component.onSelectVersion(9);
-        expect(serviceMock.getSnapshot).not.toHaveBeenCalled();
+        expect(apiMock.getExerciseSnapshot).not.toHaveBeenCalled();
     });
 
     it('should not load more when no next page is available', () => {
@@ -139,7 +143,9 @@ describe('ProgrammingExerciseVersionHistoryComponent', () => {
 describe('ProgrammingExerciseVersionHistoryComponent (missing exerciseId)', () => {
     const serviceMock = {
         getVersions: vi.fn(),
-        getSnapshot: vi.fn(),
+    };
+    const apiMock = {
+        getExerciseSnapshot: vi.fn(),
     };
 
     beforeEach(async () => {
@@ -158,6 +164,7 @@ describe('ProgrammingExerciseVersionHistoryComponent (missing exerciseId)', () =
                 },
                 { provide: TranslateService, useClass: MockTranslateService },
                 { provide: ExerciseVersionHistoryService, useValue: serviceMock },
+                { provide: ExerciseVersionApi, useValue: apiMock },
             ],
         }).compileComponents();
     });

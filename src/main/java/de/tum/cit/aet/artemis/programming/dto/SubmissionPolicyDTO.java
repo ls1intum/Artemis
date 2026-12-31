@@ -9,6 +9,7 @@ import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.programming.domain.submissionpolicy.LockRepositoryPolicy;
 import de.tum.cit.aet.artemis.programming.domain.submissionpolicy.SubmissionPenaltyPolicy;
 import de.tum.cit.aet.artemis.programming.domain.submissionpolicy.SubmissionPolicy;
+import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
  * Flat, wire-compatible representation of a {@link SubmissionPolicy}.
@@ -34,7 +35,8 @@ import de.tum.cit.aet.artemis.programming.domain.submissionpolicy.SubmissionPoli
  */
 @JsonIgnoreProperties(ignoreUnknown = true)
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
-public record SubmissionPolicyDTO(@Nullable Long id, String type, Integer submissionLimit, @Nullable Double exceedingPenalty, Boolean active) {
+public record SubmissionPolicyDTO(@Nullable Long id, @Schema(requiredMode = Schema.RequiredMode.REQUIRED, allowableValues = {
+        TYPE_LOCK_REPOSITORY, TYPE_SUBMISSION_PENALTY }) String type, Integer submissionLimit, @Nullable Double exceedingPenalty, Boolean active){
 
     /**
      * Jackson subtype id of {@link LockRepositoryPolicy}.

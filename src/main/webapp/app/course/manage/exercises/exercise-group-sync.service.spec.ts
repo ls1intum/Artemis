@@ -43,6 +43,7 @@ describe('ExerciseGroupSyncService', () => {
     describe('applyGroupTimelineToMember', () => {
         const groupDto: ExerciseVariantGroupDTO = {
             id: 5,
+            title: 'Group',
             releaseDate: dayjs('2026-01-01T00:00:00Z'),
             startDate: dayjs('2026-01-02T00:00:00Z'),
             dueDate: dayjs('2026-01-10T00:00:00Z'),
@@ -86,7 +87,7 @@ describe('ExerciseGroupSyncService', () => {
             vi.spyOn(quizExerciseService, 'getStatus').mockReturnValue(QuizStatus.INVISIBLE);
             // A quiz that was previously visible and ended, whose group no longer defines a start/release or due date.
             const quiz = { id: 1, type: ExerciseType.QUIZ, visibleToStudents: true, quizEnded: true } as QuizExercise;
-            const clearedGroupDto: ExerciseVariantGroupDTO = { id: 5 };
+            const clearedGroupDto: ExerciseVariantGroupDTO = { id: 5, title: 'Group' };
 
             const updated = service.applyGroupTimelineToMember(quiz, clearedGroupDto, dayjs('2026-01-05T00:00:00Z')) as QuizExercise;
 
@@ -129,7 +130,7 @@ describe('ExerciseGroupSyncService', () => {
 
         it('leaves an exercise untouched (same reference) when its group membership is unchanged', () => {
             const exercise = { id: 1, type: ExerciseType.TEXT, exerciseVariantGroup: { id: 10 } } as Exercise;
-            const dto: ExerciseVariantGroupDTO = { id: 10, exerciseIds: [1] };
+            const dto: ExerciseVariantGroupDTO = { id: 10, title: 'Group', exerciseIds: [1] };
 
             const result = service.mergeGroupsIntoExercises([exercise], [dto]);
 

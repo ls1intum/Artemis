@@ -2,6 +2,7 @@ package de.tum.cit.aet.artemis.quiz;
 
 import static de.tum.cit.aet.artemis.exercise.util.ExerciseVersionUtilService.zonedDateTimeBiPredicate;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.springframework.http.HttpStatus.OK;
 
 import java.time.ZonedDateTime;
@@ -18,6 +19,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.security.test.context.support.WithMockUser;
+
+import tools.jackson.databind.JsonNode;
 
 import de.tum.cit.aet.artemis.exercise.domain.ExerciseType;
 import de.tum.cit.aet.artemis.exercise.domain.ExerciseVersion;
@@ -194,5 +197,40 @@ class QuizExerciseVersionIntegrationTest extends AbstractQuizExerciseIntegration
         var snapshot = exerciseVersionUtilService.verifyExerciseVersionCreated(quiz.getId(), TEST_PREFIX + "instructor1", ExerciseType.QUIZ).getExerciseSnapshot();
         assertThat(snapshot.title()).isEqualTo(quiz.getTitle());
         assertThat(snapshot.categories()).isEqualTo(quiz.getCategories());
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testGetExerciseSnapshot_returnsEveryQuestionWithItsSolution() throws Exception {
+        QuizExercise quizExercise = quizExerciseUtilService.createEnrolledQuiz(TEST_PREFIX, ZonedDateTime.now().plusHours(5), null, QuizMode.SYNCHRONIZED);
+        quizExerciseTestRepository.save(quizExercise);
+        exerciseVersionService.createExerciseVersion(quizExercise);
+        ExerciseVersion version = exerciseVersionUtilService.verifyExerciseVersionCreated(quizExercise.getId(), TEST_PREFIX + "instructor1", ExerciseType.QUIZ);
+
+        // Reads plain JSON: the records would also accept an answer whose keys differ from the ones that the specification names.
+        JsonNode snapshot = request.get("/api/exercise/exercises/" + quizExercise.getId() + "/versions/" + version.getId(), OK, JsonNode.class);
+
+        assertThat(snapshot.at("/quizData/quizQuestions")).hasSize(3);
+
+        JsonNode multipleChoice = questionData(snapshot, "multipleChoiceQuestionWithSolutionDTO");
+        assertThat(multipleChoice.path("singleChoice").booleanValue()).isFalse();
+        assertThat(multipleChoice.path("answerOptions")).extracting(option -> option.path("text").stringValue(), option -> option.path("isCorrect").booleanValue())
+                .containsExactly(tuple("A", true), tuple("B", false));
+
+        JsonNode dragAndDrop = questionData(snapshot, "dragAndDropQuestionWithSolutionDTO");
+        assertThat(dragAndDrop.propertyNames()).contains("dropLocations", "dragItems");
+        // The second and the fourth drag item have a picture instead of a text.
+        assertThat(dragAndDrop.path("correctMappings"))
+                .extracting(mapping -> mapping.at("/dragItem/text").asString("picture"), mapping -> mapping.at("/dropLocation/posX").doubleValue())
+                .containsExactlyInAnyOrder(tuple("D1", 10d), tuple("picture", 20d), tuple("D3", 30d), tuple("picture", 40d));
+
+        JsonNode shortAnswer = questionData(snapshot, "shortAnswerQuestionWithMappingDTO");
+        assertThat(shortAnswer.propertyNames()).contains("spots", "solutions");
+        assertThat(shortAnswer.path("correctMappings")).extracting(mapping -> mapping.at("/solution/text").stringValue(), mapping -> mapping.at("/spot/spotNr").intValue())
+                .containsExactlyInAnyOrder(tuple("is", 0), tuple("long", 2));
+    }
+
+    private static JsonNode questionData(JsonNode snapshot, String key) {
+        return snapshot.at("/quizData/quizQuestions").valueStream().filter(question -> question.has(key)).findFirst().orElseThrow().path(key);
     }
 }

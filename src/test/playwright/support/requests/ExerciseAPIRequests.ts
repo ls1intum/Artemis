@@ -35,7 +35,7 @@ import type { FileUploadExercise } from 'app/fileupload/shared/entities/file-upl
 import { Participation } from 'app/exercise/shared/entities/participation/participation.model';
 import { ModelingSubmission } from 'app/modeling/shared/entities/modeling-submission.model';
 import { Exam } from 'app/exam/shared/entities/exam.model';
-import { StudentParticipationDTO } from 'app/exercise/shared/entities/participation/student-participation.dto';
+import type { StudentParticipation } from 'app/openapi/model/student-participation';
 import { TeamAssignmentConfig } from 'app/exercise/shared/entities/team/team-assignment-config.model';
 import { leanBuildPlan } from '../leanBuildPlan';
 import { readUntil } from '../polling';
@@ -803,10 +803,10 @@ export class ExerciseAPIRequests {
      * participation data (with latest result) via the per-participation endpoint.
      *
      * @param exerciseId - The ID of the exercise for which to retrieve the participation data.
-     * @returns A Promise<StudentParticipationDTO> representing the student participation with latest result.
+     * @returns A Promise<StudentParticipation> representing the student participation with latest result.
      * @throws Error if no participations are found for the exercise.
      */
-    async getProgrammingExerciseParticipation(exerciseId: number, kind: 'course' | 'exam' = 'course'): Promise<StudentParticipationDTO> {
+    async getProgrammingExerciseParticipation(exerciseId: number, kind: 'course' | 'exam' = 'course'): Promise<StudentParticipation> {
         const pageResponse = await this.page.request.get(
             `api/exercise/exercises/${exerciseId}/participations/page${kind === 'exam' ? '/for-exam' : ''}?page=0&pageSize=1&sortingOrder=ASCENDING&sortedColumn=participantName&searchTerm=&filterProp=`,
             { failOnStatusCode: true },
@@ -823,11 +823,11 @@ export class ExerciseAPIRequests {
      * who own the participation.
      *
      * @param participationId - The ID of the participation to retrieve.
-     * @returns A Promise<StudentParticipationDTO> representing the student participation with latest results.
+     * @returns A Promise<StudentParticipation> representing the student participation with latest results.
      */
-    async getParticipationWithLatestResult(participationId: number): Promise<StudentParticipationDTO> {
+    async getParticipationWithLatestResult(participationId: number): Promise<StudentParticipation> {
         const response = await this.page.request.get(`api/exercise/participations/${participationId}/with-latest-result`, { failOnStatusCode: true });
-        return (await response.json()) as StudentParticipationDTO;
+        return (await response.json()) as StudentParticipation;
     }
 
     /**

@@ -191,10 +191,10 @@ class OpenApiSpecificationTest {
     }
 
     /**
-     * Other endpoints of the exercise module are not described yet, so a path pattern that matches too much shows up here.
+     * Names every operation of the exercise module, so one that joins or leaves the specification by accident shows up here.
      */
     @Test
-    void applicationSpecificationExposesOnlyTheExerciseOperationsForTeamsAndReviews() {
+    void applicationSpecificationExposesExactlyTheExerciseOperations() {
         assertThat(operationsWithPrefix("/api/exercise/")).containsExactlyInAnyOrder("post /api/exercise/exercises/{exerciseId}/teams",
                 "get /api/exercise/exercises/{exerciseId}/teams", "get /api/exercise/exercises/{exerciseId}/teams/{teamId}",
                 "put /api/exercise/exercises/{exerciseId}/teams/{teamId}", "delete /api/exercise/exercises/{exerciseId}/teams/{teamId}",
@@ -208,7 +208,33 @@ class OpenApiSpecificationTest {
                 "post /api/exercise/exercises/{exerciseId}/review-thread-groups", "delete /api/exercise/exercises/{exerciseId}/review-thread-groups/{groupId}",
                 "put /api/exercise/exercises/{exerciseId}/review-thread-groups/{groupId}/resolved", "put /api/exercise/exercises/{exerciseId}/review-comments/{commentId}",
                 "delete /api/exercise/exercises/{exerciseId}/review-comments/{commentId}",
-                "put /api/exercise/exercises/{exerciseId}/review-comments/{commentId}/inline-fix/applied");
+                "put /api/exercise/exercises/{exerciseId}/review-comments/{commentId}/inline-fix/applied", "post /api/exercise/exercises/{exerciseId}/participations",
+                "post /api/exercise/exercises/{exerciseId}/participations/practice",
+                "put /api/exercise/exercises/{exerciseId}/participations/{participationId}/resume-programming-participation",
+                "put /api/exercise/exercises/{exerciseId}/participations/{participationId}/request-feedback",
+                "get /api/exercise/participations/{participationId}/with-latest-result", "get /api/exercise/participations/{participationId}",
+                "get /api/exercise/participations/{participationId}/submissions", "get /api/exercise/exercises/{exerciseId}/participations/page",
+                "get /api/exercise/exercises/{exerciseId}/participations/page/for-exam", "get /api/exercise/exercises/{exerciseId}/participations/names",
+                "put /api/exercise/exercises/{exerciseId}/participations", "put /api/exercise/exercises/{exerciseId}/participations/update-individual-due-date",
+                "delete /api/exercise/participations/{participationId}", "put /api/exercise/participations/{participationId}/cleanup-build-plan",
+                "delete /api/exercise/submissions/{submissionId}", "get /api/exercise/exercises/{exerciseId}/test-run-submissions",
+                "get /api/exercise/exercises/{exerciseId}/submissions-with-complaints", "get /api/exercise/exercises/{exerciseId}/submissions-with-complaints/for-instructor",
+                "get /api/exercise/exercises/{exerciseId}/more-feedback-requests-with-complaints", "get /api/exercise/exercises/{exerciseId}/submissions-for-import",
+                "get /api/exercise/submissions/{submissionId}/versions", "post /api/exercise/courses/{courseId}/exercise-variant-groups",
+                "get /api/exercise/courses/{courseId}/exercise-variant-groups", "get /api/exercise/courses/{courseId}/exercise-variant-groups/{groupId}",
+                "put /api/exercise/courses/{courseId}/exercise-variant-groups/{groupId}", "delete /api/exercise/courses/{courseId}/exercise-variant-groups/{groupId}",
+                "put /api/exercise/courses/{courseId}/exercises/{exerciseId}/variant-group", "get /api/exercise/courses/{courseId}/charts/exercise-scores",
+                "get /api/exercise/courses/{courseId}/charts/peer-comparison", "get /api/exercise/programming-exercises/{programmingExerciseId}/consistency-check",
+                "get /api/exercise/exercises/{exerciseId}/problem-statement", "post /api/exercise/exercises/{exerciseId}/problem-statement/preview",
+                "post /api/exercise/problem-statement/render", "get /api/exercise/admin/exercises/upcoming", "get /api/exercise/courses/{courseId}/exercise-titles",
+                "get /api/exercise/courses/{courseId}/exercise-titles/for-staff", "get /api/exercise/exercises/{exerciseId}", "get /api/exercise/exercises/{exerciseId}/for-staff",
+                "get /api/exercise/exercises/{exerciseId}/for-exam-assessment", "get /api/exercise/exercises/{exerciseId}/for-exam-management",
+                "get /api/exercise/exercises/{exerciseId}/example-solution", "get /api/exercise/exercises/{exerciseId}/for-assessment-dashboard",
+                "get /api/exercise/exercises/{exerciseId}/title", "get /api/exercise/exercises/{exerciseId}/deletion-summary",
+                "get /api/exercise/exercises/{exerciseId}/deletion-progress", "get /api/exercise/exercises/{exerciseId}/stats-for-assessment-dashboard",
+                "get /api/exercise/exercises/{exerciseId}/details", "get /api/exercise/exercises/{exerciseId}/latest-due-date", "delete /api/exercise/exercises/{exerciseId}/reset",
+                "put /api/exercise/exercises/{exerciseId}/toggle-second-correction", "get /api/exercise/exercises/{exerciseId}/versions",
+                "get /api/exercise/exercises/{exerciseId}/versions/{versionId}");
     }
 
     /**
@@ -227,12 +253,15 @@ class OpenApiSpecificationTest {
     }
 
     /**
-     * The generic context names are reserved for the Course, Exercise and Exam migrations, and the course-management union for the Course migration.
+     * The generic course context is reserved for the Course migration, and so is the course-management union. The contexts of the exercise group and the exam belong to
+     * the exercise response, so no other record may take their names.
      */
     @Test
     void applicationSpecificationDoesNotClaimReservedSchemaNames() {
         JsonNode schemas = specification.path("components").path("schemas");
-        assertThat(List.of("CourseContext", "ExerciseGroupContext", "ExamContext", "CourseManagementExercise")).noneMatch(schemas::has);
+        assertThat(List.of("CourseContext", "CourseManagementExercise")).noneMatch(schemas::has);
+        assertThat(schemas.path("ExerciseResponse").path("properties").path("exerciseGroup").path("$ref").asString()).endsWith("/ExerciseGroupContext");
+        assertThat(schemas.path("ExerciseGroupContext").path("properties").path("exam").path("$ref").asString()).endsWith("/ExamContext");
     }
 
     /**

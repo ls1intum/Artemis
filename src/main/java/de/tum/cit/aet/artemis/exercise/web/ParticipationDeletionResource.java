@@ -38,6 +38,9 @@ import de.tum.cit.aet.artemis.exercise.service.ParticipationAuthorizationService
 import de.tum.cit.aet.artemis.exercise.service.ParticipationDeletionService;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseParticipation;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseStudentParticipation;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 
 /**
  * REST controller for deleting a participation and cleaning up a build plan for a participation.
@@ -84,6 +87,10 @@ public class ParticipationDeletionResource {
      * @param participationId the participationId of the participation to delete
      * @return the ResponseEntity with status 200 (OK)
      */
+    @Operation(summary = "Delete a participation", description = "Also deletes its submissions, and its repository and build plan in a programming exercise.")
+    @ApiResponse(responseCode = "200", description = "The response has no body.", content = @Content)
+    @ApiResponse(responseCode = "403", description = "The caller is not an instructor in the course of the exercise, or programming exercises are switched off.", content = @Content)
+    @ApiResponse(responseCode = "404", description = "The participation does not exist.", content = @Content)
     @DeleteMapping("participations/{participationId}")
     @EnforceAtLeastStudent
     @ManualConfig
@@ -123,6 +130,10 @@ public class ParticipationDeletionResource {
      * @param principal       The identity of the user accessing this resource
      * @return the ResponseEntity with status 200 (OK)
      */
+    @Operation(summary = "Remove the build plan of a programming participation")
+    @ApiResponse(responseCode = "200", description = "The participation without its build plan")
+    @ApiResponse(responseCode = "403", description = "The caller is not an instructor in the course of the exercise, or programming exercises are switched off.", content = @Content)
+    @ApiResponse(responseCode = "404", description = "The participation does not exist.", content = @Content)
     @PutMapping("participations/{participationId}/cleanup-build-plan")
     @EnforceAtLeastStudent
     @ManualConfig

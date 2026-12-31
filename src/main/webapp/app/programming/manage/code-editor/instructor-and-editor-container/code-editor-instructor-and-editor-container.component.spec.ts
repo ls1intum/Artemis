@@ -44,15 +44,13 @@ import { CourseExerciseService } from 'app/exercise/course-exercises/course-exer
 import { MockCourseExerciseService } from 'test/helpers/mocks/service/mock-course-exercise.service';
 import { DomainService } from 'app/programming/shared/code-editor/services/code-editor-domain.service';
 import { Location } from '@angular/common';
-import { ParticipationService } from 'app/exercise/participation/participation.service';
-import { MockParticipationService } from 'test/helpers/mocks/service/mock-participation.service';
 import { TranslateService } from '@ngx-translate/core';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 import { ArtemisIntelligenceService } from 'app/hyperion/editor/artemis-intelligence/artemis-intelligence.service';
-import { ConsistencyCheckService } from 'app/programming/manage/consistency-check/consistency-check.service';
+import { ConsistencyCheckApi } from 'app/openapi/api/consistency-check-api';
 import { ConsistencyCheckResponse } from 'app/openapi/model/consistency-check-response';
 import { ProblemStatementService } from 'app/hyperion/problem-statement/problem-statement.service';
-import { ConsistencyCheckError, ErrorType } from 'app/programming/shared/entities/consistency-check-result.model';
+import { ConsistencyError } from 'app/openapi/model/consistency-error';
 
 import { ConsistencyIssue } from 'app/openapi/model/consistency-issue';
 import { Course } from 'app/course/shared/entities/course.model';
@@ -175,13 +173,12 @@ function getBaseProviders(additionalProviders: Provider[] = []): Provider[] {
         { provide: CourseExerciseService, useClass: MockCourseExerciseService },
         { provide: DomainService, useValue: { setDomain: vi.fn() } },
         { provide: Location, useValue: { replaceState: vi.fn() } },
-        { provide: ParticipationService, useClass: MockParticipationService },
         { provide: ActivatedRoute, useValue: { params: of({}) } },
         { provide: TumAetUiConfirmationService, useValue: { confirm: vi.fn(), close: vi.fn() } },
         { provide: CodeEditorRepositoryService, useValue: { pull: vi.fn(() => of(void 0)) } },
         { provide: CodeEditorRepositoryFileService, useValue: { getRepositoryContent: vi.fn(() => of({})) } },
         { provide: TranslateService, useClass: MockTranslateService },
-        { provide: ConsistencyCheckService, useValue: { checkConsistencyForProgrammingExercise: vi.fn() } },
+        { provide: ConsistencyCheckApi, useValue: { checkConsistencyOfProgrammingExercise: vi.fn() } },
         { provide: ArtemisIntelligenceService, useValue: { consistencyCheck: vi.fn(), isLoading: () => false } },
         { provide: ExerciseEditorSyncService, useValue: { connect: vi.fn(), disconnect: vi.fn(), subscribeToUpdates: vi.fn(() => of()) } },
         {
@@ -235,7 +232,7 @@ describe('CodeEditorInstructorAndEditorContainerComponent', () => {
     let alertService: AlertService;
     let profileService: ProfileService;
     let artemisIntelligenceService: ArtemisIntelligenceService;
-    let consistencyCheckService: ConsistencyCheckService;
+    let consistencyCheckApi: ConsistencyCheckApi;
     let reviewCommentService: {
         setExercise: ReturnType<typeof vi.fn>;
         reloadThreads: ReturnType<typeof vi.fn>;
@@ -395,7 +392,7 @@ describe('CodeEditorInstructorAndEditorContainerComponent', () => {
         alertService = TestBed.inject(AlertService);
         profileService = TestBed.inject(ProfileService);
         artemisIntelligenceService = TestBed.inject(ArtemisIntelligenceService);
-        consistencyCheckService = TestBed.inject(ConsistencyCheckService);
+        consistencyCheckApi = TestBed.inject(ConsistencyCheckApi);
 
         vi.spyOn(profileService, 'isModuleFeatureActive').mockReturnValue(true);
 
@@ -577,12 +574,10 @@ describe('CodeEditorInstructorAndEditorContainerComponent', () => {
     });
 
     describe('Consistency Checks', () => {
-        const error1 = new ConsistencyCheckError();
-        error1.programmingExercise = { id: 42 } as any;
-        error1.type = ErrorType.TEMPLATE_BUILD_PLAN_MISSING;
+        const error1: ConsistencyError = { programmingExercise: { id: 42, title: 'Exercise' }, type: 'TEMPLATE_BUILD_PLAN_MISSING' };
 
         it('does not run the consistency check for a user below the editor role', () => {
-            const check1Spy = vi.spyOn(consistencyCheckService, 'checkConsistencyForProgrammingExercise').mockReturnValue(of([]));
+            const check1Spy = vi.spyOn(consistencyCheckApi, 'checkConsistencyOfProgrammingExercise').mockReturnValue(of([]));
             comp.exercise.set(createMockExercise({ isAtLeastEditor: false }));
 
             expect((comp as any).consistencyBlockedReason()).toBe('artemisApp.hyperion.generation.blocker.requiresEditor');
@@ -592,7 +587,7 @@ describe('CodeEditorInstructorAndEditorContainerComponent', () => {
         });
 
         it('runs full consistency check and shows success when no issues', () => {
-            const check1Spy = vi.spyOn(consistencyCheckService, 'checkConsistencyForProgrammingExercise').mockReturnValue(of([]));
+            const check1Spy = vi.spyOn(consistencyCheckApi, 'checkConsistencyOfProgrammingExercise').mockReturnValue(of([]));
             const check2Spy = vi
                 .spyOn(artemisIntelligenceService, 'consistencyCheck')
                 .mockReturnValue(of({ timestamp: new Date().toISOString(), issues: [] } as ConsistencyCheckResponse));
@@ -600,7 +595,7 @@ describe('CodeEditorInstructorAndEditorContainerComponent', () => {
 
             comp.checkConsistencies(comp.exercise()!);
 
-            expect(consistencyCheckService.checkConsistencyForProgrammingExercise).toHaveBeenCalledWith(42);
+            expect(consistencyCheckApi.checkConsistencyOfProgrammingExercise).toHaveBeenCalledWith(42);
             expect(artemisIntelligenceService.consistencyCheck).toHaveBeenCalledWith(42);
 
             expect(check1Spy).toHaveBeenCalledOnce();
@@ -610,7 +605,7 @@ describe('CodeEditorInstructorAndEditorContainerComponent', () => {
         });
 
         it('shows success when no new consistency threads are persisted after consistency check', () => {
-            const check1Spy = vi.spyOn(consistencyCheckService, 'checkConsistencyForProgrammingExercise').mockReturnValue(of([]));
+            const check1Spy = vi.spyOn(consistencyCheckApi, 'checkConsistencyOfProgrammingExercise').mockReturnValue(of([]));
             const check2Spy = vi
                 .spyOn(artemisIntelligenceService, 'consistencyCheck')
                 .mockReturnValue(of({ timestamp: new Date().toISOString(), issues: [mockIssues[0]] } as ConsistencyCheckResponse));
@@ -627,7 +622,7 @@ describe('CodeEditorInstructorAndEditorContainerComponent', () => {
         });
 
         it('shows warning and toolbar when new consistency threads are persisted after consistency check', () => {
-            const check1Spy = vi.spyOn(consistencyCheckService, 'checkConsistencyForProgrammingExercise').mockReturnValue(of([]));
+            const check1Spy = vi.spyOn(consistencyCheckApi, 'checkConsistencyOfProgrammingExercise').mockReturnValue(of([]));
             const check2Spy = vi
                 .spyOn(artemisIntelligenceService, 'consistencyCheck')
                 .mockReturnValue(of({ timestamp: new Date().toISOString(), issues: [] } as ConsistencyCheckResponse));
@@ -649,7 +644,7 @@ describe('CodeEditorInstructorAndEditorContainerComponent', () => {
 
         it('shows success when no new issues are reported, even if persisted consistency threads already exist', () => {
             reviewCommentService.threads.set(createConsistencyThreads([mockIssues[0]]) as any);
-            const check1Spy = vi.spyOn(consistencyCheckService, 'checkConsistencyForProgrammingExercise').mockReturnValue(of([]));
+            const check1Spy = vi.spyOn(consistencyCheckApi, 'checkConsistencyOfProgrammingExercise').mockReturnValue(of([]));
             const check2Spy = vi
                 .spyOn(artemisIntelligenceService, 'consistencyCheck')
                 .mockReturnValue(of({ timestamp: new Date().toISOString(), issues: [] } as ConsistencyCheckResponse));
@@ -666,14 +661,14 @@ describe('CodeEditorInstructorAndEditorContainerComponent', () => {
         });
 
         it('error when first consistency check fails', () => {
-            const check1Spy = vi.spyOn(consistencyCheckService, 'checkConsistencyForProgrammingExercise').mockReturnValue(of([error1]));
+            const check1Spy = vi.spyOn(consistencyCheckApi, 'checkConsistencyOfProgrammingExercise').mockReturnValue(of([error1]));
             const check2Spy = vi
                 .spyOn(artemisIntelligenceService, 'consistencyCheck')
                 .mockReturnValue(of({ timestamp: new Date().toISOString(), issues: [] } as ConsistencyCheckResponse));
             const failSpy = vi.spyOn(alertService, 'error');
 
             comp.checkConsistencies(comp.exercise()!);
-            expect(consistencyCheckService.checkConsistencyForProgrammingExercise).toHaveBeenCalledWith(42);
+            expect(consistencyCheckApi.checkConsistencyOfProgrammingExercise).toHaveBeenCalledWith(42);
 
             expect(check1Spy).toHaveBeenCalledOnce();
             expect(check2Spy).not.toHaveBeenCalled();
@@ -682,7 +677,7 @@ describe('CodeEditorInstructorAndEditorContainerComponent', () => {
         });
 
         it('error when exercise id undefined', () => {
-            const check1Spy = vi.spyOn(consistencyCheckService, 'checkConsistencyForProgrammingExercise').mockReturnValue(of([error1]));
+            const check1Spy = vi.spyOn(consistencyCheckApi, 'checkConsistencyOfProgrammingExercise').mockReturnValue(of([error1]));
             const check2Spy = vi
                 .spyOn(artemisIntelligenceService, 'consistencyCheck')
                 .mockReturnValue(of({ timestamp: new Date().toISOString(), issues: [] } as ConsistencyCheckResponse));
@@ -1001,7 +996,7 @@ describe('CodeEditorInstructorAndEditorContainerComponent', () => {
             internals(comp).showConsistencyIssuesToolbar.set(true);
             comp.selectedIssue.set(comp.sortedIssues()[0]);
 
-            vi.spyOn(consistencyCheckService, 'checkConsistencyForProgrammingExercise').mockReturnValue(of([]));
+            vi.spyOn(consistencyCheckApi, 'checkConsistencyOfProgrammingExercise').mockReturnValue(of([]));
             vi.spyOn(artemisIntelligenceService, 'consistencyCheck').mockReturnValue(of({ timestamp: new Date().toISOString(), issues: [] } as ConsistencyCheckResponse));
             vi.spyOn(alertService, 'success');
 
@@ -1192,7 +1187,7 @@ describe('CodeEditorInstructorAndEditorContainerComponent - Problem Statement Re
     });
 
     it('blocks competing AI mutations while exercise generation is running', () => {
-        const consistencyService = TestBed.inject(ConsistencyCheckService);
+        const consistencyCheckApi = TestBed.inject(ConsistencyCheckApi);
         (comp as any).generationStartPending.set(true);
         comp.refinementPrompt.set('Improve clarity');
 
@@ -1205,11 +1200,11 @@ describe('CodeEditorInstructorAndEditorContainerComponent - Problem Statement Re
 
         expect(problemStatementService.refineGlobally).not.toHaveBeenCalled();
         expect(problemStatementService.refineTargeted).not.toHaveBeenCalled();
-        expect(consistencyService.checkConsistencyForProgrammingExercise).not.toHaveBeenCalled();
+        expect(consistencyCheckApi.checkConsistencyOfProgrammingExercise).not.toHaveBeenCalled();
     });
 
     it('blocks refinement and the consistency check for a user below the editor role', () => {
-        const consistencyService = TestBed.inject(ConsistencyCheckService);
+        const consistencyCheckApi = TestBed.inject(ConsistencyCheckApi);
         comp.exercise.set(createMockExercise({ problemStatement: 'Original problem statement', isAtLeastEditor: false }));
         comp.refinementPrompt.set('Improve clarity');
 
@@ -1220,7 +1215,7 @@ describe('CodeEditorInstructorAndEditorContainerComponent - Problem Statement Re
         comp.checkConsistencies(comp.exercise()!);
 
         expect(problemStatementService.refineGlobally).not.toHaveBeenCalled();
-        expect(consistencyService.checkConsistencyForProgrammingExercise).not.toHaveBeenCalled();
+        expect(consistencyCheckApi.checkConsistencyOfProgrammingExercise).not.toHaveBeenCalled();
     });
 
     it('reports the busy problem-statement operation as the refinement blocker', () => {
@@ -1742,7 +1737,7 @@ describe('CodeEditorInstructorAndEditorContainerComponent - Adapt exercise', () 
         expect((comp as any).adaptBlockedReason()).toBeUndefined();
         expect((comp as any).aiActionsBusy()).toBe(true);
         comp.checkConsistencies(comp.exercise()!);
-        expect(TestBed.inject(ConsistencyCheckService).checkConsistencyForProgrammingExercise).not.toHaveBeenCalled();
+        expect(TestBed.inject(ConsistencyCheckApi).checkConsistencyOfProgrammingExercise).not.toHaveBeenCalled();
     });
 
     it('checks for dirty editor state before opening the adaptation dialog', () => {
