@@ -166,7 +166,7 @@
                     @if (kind() === 'files') {
                         @for (action of FILE_ACTIONS; track action) {
                             <label
-                                class="flex cursor-pointer flex-wrap items-center gap-3 rounded-md border border-(--tumaet-ui-border-color) px-4 py-3 hover:bg-(--tumaet-ui-hover-background)"
+                                class="flex cursor-pointer flex-wrap items-center gap-3 rounded-lg border border-(--tumaet-ui-border-color) px-4 py-3 hover:bg-(--tumaet-ui-hover-background)"
                                 [attr.for]="'sandboxRowAction-' + action"
                             >
                                 <tumaet-ui-checkbox
@@ -184,7 +184,7 @@
                     } @else {
                         @for (action of NETWORK_ACTIONS; track action) {
                             <label
-                                class="flex cursor-pointer flex-wrap items-center gap-3 rounded-md border border-(--tumaet-ui-border-color) px-4 py-3 hover:bg-(--tumaet-ui-hover-background)"
+                                class="flex cursor-pointer flex-wrap items-center gap-3 rounded-lg border border-(--tumaet-ui-border-color) px-4 py-3 hover:bg-(--tumaet-ui-hover-background)"
                                 [attr.for]="'sandboxRowAction-' + action"
                             >
                                 <tumaet-ui-checkbox

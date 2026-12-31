@@ -146,7 +146,7 @@ public class ProgrammingExerciseReEvaluationService {
             else {
                 exerciseVersionService.createExerciseVersion(savedExercise, user);
             }
-            ExerciseService.throwIfReEvaluationIncomplete(failedResults);
+            exerciseService.throwIfReEvaluationIncomplete(failedResults, savedExercise);
 
             // The update leaves the submission policy as it is, and the response carries the stored one, like the stored settings.
             // They are read last, as in the ordinary update: the version reads the exercise itself, and a failed read cannot keep the effects or the version from happening. A

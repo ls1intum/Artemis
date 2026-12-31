@@ -18,8 +18,11 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executors;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 import java.util.regex.Pattern;
 
 import org.jspecify.annotations.Nullable;
@@ -376,9 +379,10 @@ public class SpecFidelityCritic {
         return conceptCritic.reviewConceptCandidates(brief, candidates, usageSink, cancelled);
     }
 
-    public List<ContractWitness> authorContractWitnesses(String specificationContract, String testSources, String solutionSources, @Nullable Consumer<ChatResponse> usageSink,
-            BooleanSupplier cancelled) {
-        return witnessAuthor.authorContractWitnesses(specificationContract, testSources, solutionSources, designTemplateStatuses(specificationContract), usageSink, cancelled);
+    public List<ContractWitness> authorContractWitnesses(String specificationContract, String statement, String testSources, String solutionSources,
+            @Nullable Consumer<ChatResponse> usageSink, BooleanSupplier cancelled) {
+        return witnessAuthor.authorContractWitnesses(specificationContract, statement, testSources, solutionSources, designTemplateStatuses(specificationContract), usageSink,
+                cancelled);
     }
 
     /**
@@ -577,9 +581,19 @@ public class SpecFidelityCritic {
         if (cancelled.getAsBoolean()) {
             return reviewUnavailable(adaptationChanges, "The full-artifact review was cancelled before both review passes completed.");
         }
-        List<SpecFidelityReport.Finding> contractFindings = callReviewerSafely(CriticVerdictParser.ReviewPass.CONTRACT, CONTRACT_REVIEW_SYSTEM_PROMPT_TEMPLATE, userPrompt,
-                adaptationChanges != null, contractGroundingSource, authoritativeSource, repairableDownstreamSource, downstreamEvidenceByArtifact,
-                problemStatement == null ? "" : problemStatement, expectExampleChecks, expectApiChecks, expectTestChecks, false, templateStatuses, usageSink, cancelled);
+        String initialPrompt = userPrompt;
+        Supplier<List<SpecFidelityReport.Finding>> reviewOracle = () -> callReviewerSafely(CriticVerdictParser.ReviewPass.ORACLE, ORACLE_REVIEW_SYSTEM_PROMPT_TEMPLATE,
+                initialPrompt, false, authoritativeSource, authoritativeSource, authoritativeSource, Map.of(), "", false, false, false, expectTestChecks, templateStatuses,
+                usageSink, cancelled);
+        List<SpecFidelityReport.Finding> contractFindings;
+        CompletableFuture<List<SpecFidelityReport.Finding>> parallelOracle;
+        // Only the two independent initial calls overlap. Join before any correction or budget decision.
+        try (var tasks = Executors.newVirtualThreadPerTaskExecutor()) {
+            parallelOracle = reviewer.canReviewConcurrently(usageSink) ? CompletableFuture.supplyAsync(reviewOracle, tasks) : null;
+            contractFindings = callReviewerSafely(CriticVerdictParser.ReviewPass.CONTRACT, CONTRACT_REVIEW_SYSTEM_PROMPT_TEMPLATE, userPrompt, adaptationChanges != null,
+                    contractGroundingSource, authoritativeSource, repairableDownstreamSource, downstreamEvidenceByArtifact, problemStatement == null ? "" : problemStatement,
+                    expectExampleChecks, expectApiChecks, expectTestChecks, false, templateStatuses, usageSink, cancelled);
+        }
         if (cancelled.getAsBoolean()) {
             return reviewUnavailable(adaptationChanges, "The full-artifact review was cancelled before both review passes completed.");
         }
@@ -596,8 +610,7 @@ public class SpecFidelityCritic {
         if (cancelled.getAsBoolean()) {
             return reviewUnavailable(adaptationChanges, "The full-artifact review was cancelled before both review passes completed.");
         }
-        List<SpecFidelityReport.Finding> oracleFindings = callReviewerSafely(CriticVerdictParser.ReviewPass.ORACLE, ORACLE_REVIEW_SYSTEM_PROMPT_TEMPLATE, userPrompt, false,
-                authoritativeSource, authoritativeSource, authoritativeSource, Map.of(), "", false, false, false, expectTestChecks, templateStatuses, usageSink, cancelled);
+        List<SpecFidelityReport.Finding> oracleFindings = parallelOracle == null ? reviewOracle.get() : parallelOracle.join();
         if (cancelled.getAsBoolean()) {
             return reviewUnavailable(adaptationChanges, "The full-artifact review was cancelled before both review passes completed.");
         }
@@ -928,7 +941,7 @@ public class SpecFidelityCritic {
                     .append("\"). Remove it from the student-facing problem statement. ").append(finding.detail());
             case MISSING_WORKED_EXAMPLE -> builder.append("\n- This important behaviour may benefit from a concrete worked example: \"").append(finding.requirement())
                     .append("\". Consider one representative input->outcome example in a code block, table, or precise prose. ").append(finding.detail());
-            case INVENTED_REQUIREMENT -> builder.append("\n- The problem statement adds a graded requirement the brief did not ask for: \"").append(finding.requirement())
+            case INVENTED_REQUIREMENT -> builder.append("\n- A statement or test adds a graded requirement the brief did not ask for: \"").append(finding.requirement())
                     .append("\". Remove it (and any test enforcing it) unless the brief implies it, so the exercise matches the brief. ").append(finding.detail());
             case MISSING_FAILURE_MESSAGE -> builder.append("\n- The graded test file ").append(finding.requirement())
                     .append(" asserts without a human-readable failure message, so a failing student sees only \"expected X but was Y\". Add a short message to each assertion "

@@ -4,7 +4,7 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    border-radius: 0.75rem;
+    border-radius: 50%;
     font-weight: 600;
     font-size: var(--text-xs);
     text-align: center;

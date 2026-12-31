@@ -7,16 +7,21 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import de.tum.cit.aet.artemis.assessment.domain.GradingCriterion;
 import de.tum.cit.aet.artemis.assessment.domain.GradingInstruction;
 import de.tum.cit.aet.artemis.assessment.dto.GradingCriterionDTO;
 import de.tum.cit.aet.artemis.assessment.dto.GradingInstructionDTO;
+import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.core.exception.ConflictException;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 
 /** Reconciles rubric DTOs while retaining managed criteria and their feedback references. */
 public final class GradingCriteriaMapper {
+
+    /** Length of the columns of the title of a criterion and the grading scale of an instruction */
+    private static final int MAX_LENGTH = 255;
 
     private GradingCriteriaMapper() {
     }
@@ -27,9 +32,11 @@ public final class GradingCriteriaMapper {
      * @param requested requested criteria, absent when no rubric was submitted
      * @param exercise  owner of the new criteria
      * @return new criteria retaining every unpersisted row
+     * @throws BadRequestAlertException if a title or a grading scale is too long
      */
     public static Set<GradingCriterion> create(Collection<GradingCriterionDTO> requested, Exercise exercise) {
         Set<GradingCriterion> criteria = GradingCriterionDTO.toEntities(requested);
+        checkLengths(criteria);
         criteria.forEach(criterion -> criterion.setExercise(exercise));
         return criteria;
     }
@@ -39,7 +46,8 @@ public final class GradingCriteriaMapper {
      *
      * @param requested criteria to retain, update or create
      * @param exercise  owner of the criteria, with its stored criteria loaded
-     * @throws ConflictException if a requested id is not among the stored criteria and instructions of the exercise
+     * @throws ConflictException        if a requested id is not among the stored criteria and instructions of the exercise
+     * @throws BadRequestAlertException if a title or a grading scale is too long
      */
     public static void replace(Collection<GradingCriterionDTO> requested, Exercise exercise) {
         Set<GradingCriterion> managedCriteria = exercise.ensureGradingCriteriaSet();
@@ -60,8 +68,21 @@ public final class GradingCriteriaMapper {
             criterion.setSortOrder(position++);
             updated.add(criterion);
         }
+        checkLengths(updated);
         managedCriteria.clear();
         managedCriteria.addAll(updated);
+    }
+
+    /** Without this check, saving the criteria would fail after a re-evaluation has already changed the feedback of the students. */
+    private static void checkLengths(Set<GradingCriterion> criteria) {
+        boolean tooLong = criteria.stream()
+                .flatMap(criterion -> Stream.concat(Stream.of(criterion).map(GradingCriterion::getTitle),
+                        criterion.getStructuredGradingInstructions().stream().map(GradingInstruction::getGradingScale)))
+                .anyMatch(text -> text != null && text.length() > MAX_LENGTH);
+        if (tooLong) {
+            throw new BadRequestAlertException("The title of a grading criterion or the grading scale of an instruction is too long.", "gradingCriterion",
+                    "gradingCriterionTooLong");
+        }
     }
 
     /**

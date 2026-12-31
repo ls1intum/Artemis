@@ -49,6 +49,7 @@ import de.tum.cit.aet.artemis.core.service.feature.Feature;
 import de.tum.cit.aet.artemis.core.service.feature.FeatureToggleService;
 import de.tum.cit.aet.artemis.core.test_repository.CourseTestRepository;
 import de.tum.cit.aet.artemis.course.domain.Course;
+import de.tum.cit.aet.artemis.course.dto.CourseAvailableTabsDTO;
 import de.tum.cit.aet.artemis.course.dto.CourseManagementDTO;
 import de.tum.cit.aet.artemis.exam.domain.Exam;
 import de.tum.cit.aet.artemis.exam.util.ExamUtilService;
@@ -660,14 +661,14 @@ class PresentationAssessmentIntegrationTest extends AbstractSpringIntegrationInd
     }
 
     @Test
-    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
-    void getPresentationsForStudent_shouldReturnOnlyPresentationsOfTheStudentInTheCourse() throws Exception {
+    void findAllOfStudentByCourseId_shouldReturnOnlyPresentationsOfTheStudentInTheCourse() {
+        long studentId = userUtilService.getUserByLogin(TEST_PREFIX + "student1").getId();
         PresentationAssessmentInstance ownInstance = saveInstanceForStudent1();
         ownInstance.setRemark("Clear structure, speak a bit slower");
         presentationAssessmentInstanceRepository.save(ownInstance);
         saveInstanceForStudent("student2");
 
-        List<StudentPresentationAssessmentDTO> result = request.getList(getBaseUrl(course) + "/for-student", HttpStatus.OK, StudentPresentationAssessmentDTO.class);
+        List<StudentPresentationAssessmentDTO> result = presentationAssessmentInstanceRepository.findAllOfStudentByCourseId(course.getId(), studentId, ZonedDateTime.now());
 
         assertThat(result).singleElement().satisfies(presentation -> {
             assertThat(presentation.instanceId()).isEqualTo(ownInstance.getId());
@@ -678,7 +679,13 @@ class PresentationAssessmentIntegrationTest extends AbstractSpringIntegrationInd
             assertThat(presentation.mode()).isEqualTo(PresentationAssessmentMode.IN_PERSON);
             assertThat(presentation.remark()).isEqualTo("Clear structure, speak a bit slower");
         });
-        assertThat(request.getList(getBaseUrl(otherCourse) + "/for-student", HttpStatus.OK, StudentPresentationAssessmentDTO.class)).isEmpty();
+        assertThat(presentationAssessmentInstanceRepository.findAllOfStudentByCourseId(otherCourse.getId(), studentId, ZonedDateTime.now())).isEmpty();
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void getPresentationsForStudent_whileStudentViewIsHidden_shouldReturnForbidden() throws Exception {
+        request.getList(getBaseUrl(course) + "/for-student", HttpStatus.FORBIDDEN, StudentPresentationAssessmentDTO.class);
     }
 
     @Test
@@ -695,6 +702,13 @@ class PresentationAssessmentIntegrationTest extends AbstractSpringIntegrationInd
         courseUtilService.setPresentationAssessmentsEnabled(course, false);
 
         request.getList(getBaseUrl(course) + "/for-student", HttpStatus.FORBIDDEN, StudentPresentationAssessmentDTO.class);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void getAvailableTabs_whileStudentViewIsHidden_shouldNotOfferPresentations() throws Exception {
+        String availableTabsUrl = "/api/course/courses/" + course.getId() + "/available-tabs";
+        assertThat(request.get(availableTabsUrl, HttpStatus.OK, CourseAvailableTabsDTO.class).presentations()).isFalse();
     }
 
     @Test

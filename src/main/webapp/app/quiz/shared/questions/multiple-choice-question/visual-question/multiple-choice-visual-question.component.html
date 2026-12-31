@@ -100,6 +100,8 @@
                         <span class="sr-only">{{ 'artemisApp.multipleChoiceQuestion.visualEditor.invalidateAnswer' | artemisTranslate: { number: i + 1 } }}</span>
                         <fa-icon [icon]="faBan" />
                     </button>
+                } @else if (reEvaluationInProgress()) {
+                    <span id="answer-option-{{ i }}-is-invalid" class="self-center px-2 text-state-danger" jhiTranslate="artemisApp.quizQuestion.invalid"></span>
                 }
                 @if (reEvaluationInProgress()) {
                     <button

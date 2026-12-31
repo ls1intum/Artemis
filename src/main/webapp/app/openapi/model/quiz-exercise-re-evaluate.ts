@@ -17,4 +17,13 @@ export interface QuizExerciseReEvaluate {
     randomizeQuestionOrder?: boolean;
     quizQuestions?: Array<QuizQuestionReEvaluate>;
     categories?: Array<string>;
+    type: QuizExerciseReEvaluateTypeEnum;
 }
+
+export type QuizExerciseReEvaluateTypeEnum = 're-evaluate';
+
+export const QuizExerciseReEvaluateTypeEnum = {
+    ReEvaluate: 're-evaluate' as const,
+} as const;
+
+export const QuizExerciseReEvaluateTypeEnumValues = ['re-evaluate'] as const;

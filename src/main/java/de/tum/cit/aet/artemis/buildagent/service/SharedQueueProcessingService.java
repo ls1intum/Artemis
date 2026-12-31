@@ -23,6 +23,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.regex.Pattern;
 
@@ -146,7 +147,22 @@ public class SharedQueueProcessingService {
 
     private final BuildLogsMap buildLogsMap;
 
-    private final AtomicInteger consecutiveBuildJobFailures = new AtomicInteger(0);
+    // A successful build resets the count and the timeout history together, even when other builds finish in parallel.
+    private final AtomicReference<FailureStreak> failures = new AtomicReference<>(FailureStreak.EMPTY);
+
+    private record FailureStreak(int count, Set<Long> timedOutParticipations) {
+
+        private static final FailureStreak EMPTY = new FailureStreak(0, Set.of());
+
+        private FailureStreak withTimeout(long participationId) {
+            if (timedOutParticipations.contains(participationId)) {
+                return this;
+            }
+            var updated = new HashSet<>(timedOutParticipations);
+            updated.add(participationId);
+            return new FailureStreak(count + 1, Set.copyOf(updated));
+        }
+    }
 
     private final AtomicInteger localProcessingJobs = new AtomicInteger(0);
 
@@ -776,9 +792,9 @@ public class SharedQueueProcessingService {
                 ResultQueueItem resultQueueItem = new ResultQueueItem(buildResult, finishedJob, buildLogs, null);
                 publishResultAndReleaseSlot(resultQueueItem, buildJob);
 
-                buildAgentInformationService.updateLocalBuildAgentInformationWithRecentJob(finishedJob, isPaused::get, false, consecutiveBuildJobFailures.get());
+                buildAgentInformationService.updateLocalBuildAgentInformationWithRecentJob(finishedJob, isPaused::get, false, failures.get().count());
 
-                consecutiveBuildJobFailures.set(0);
+                failures.set(FailureStreak.EMPTY);
 
                 // process next build job if node is available
                 checkAvailabilityAndProcessNextBuild();
@@ -809,7 +825,7 @@ public class SharedQueueProcessingService {
                 if (isCausedByTimeoutException(ex, buildJob.id())) {
                     status = BuildStatus.TIMEOUT;
                     log.info("Build job with id {} was timed out", buildJob.id());
-                    consecutiveBuildJobFailures.incrementAndGet();
+                    failures.updateAndGet(streak -> streak.withTimeout(buildJob.participationId()));
                 }
                 else if (isCausedByCancelledException(ex, buildJob.id())) {
                     status = BuildStatus.CANCELLED;
@@ -824,7 +840,7 @@ public class SharedQueueProcessingService {
                         log.error("Error while processing build job: {}", buildJob, ex);
                     }
                     if (!isCausedByImagePullFailedException(ex) && !isCausedByNetworkNotAllowed(ex)) {
-                        consecutiveBuildJobFailures.incrementAndGet();
+                        failures.updateAndGet(streak -> new FailureStreak(streak.count() + 1, streak.timedOutParticipations()));
                     }
                 }
 
@@ -839,10 +855,10 @@ public class SharedQueueProcessingService {
                 ResultQueueItem resultQueueItem = new ResultQueueItem(failedResult, finishedBuildJob, buildLogs, ResultQueueExceptionNormalizer.normalize(ex));
                 publishResultAndReleaseSlot(resultQueueItem, buildJob);
 
-                buildAgentInformationService.updateLocalBuildAgentInformationWithRecentJob(finishedBuildJob, isPaused::get, false, consecutiveBuildJobFailures.get());
+                buildAgentInformationService.updateLocalBuildAgentInformationWithRecentJob(finishedBuildJob, isPaused::get, false, failures.get().count());
 
-                if (consecutiveBuildJobFailures.get() >= buildAgentConfiguration.getPauseAfterConsecutiveFailedJobs()) {
-                    log.error("Build agent has failed to process build jobs {} times in a row. Pausing build agent.", consecutiveBuildJobFailures.get());
+                if (failures.get().count() >= buildAgentConfiguration.getPauseAfterConsecutiveFailedJobs()) {
+                    log.error("Build agent has failed to process build jobs {} times in a row. Pausing build agent.", failures.get().count());
                     pauseBuildAgent(true);
                     return null;
                 }
@@ -1058,7 +1074,7 @@ public class SharedQueueProcessingService {
             removeQueueListenerAndCancelScheduledTask();
 
             // Persist the paused state so other components in the system see the agent as PAUSED.
-            buildAgentInformationService.updateLocalBuildAgentInformation(isPaused::get, dueToFailures, consecutiveBuildJobFailures.get());
+            buildAgentInformationService.updateLocalBuildAgentInformation(isPaused::get, dueToFailures, failures.get().count());
 
             log.info("Gracefully cancelling running build jobs");
             runningBuildJobIds = buildJobManagementService.getRunningBuildJobIds();
@@ -1266,7 +1282,7 @@ public class SharedQueueProcessingService {
             buildAgentConfiguration.openBuildAgentServices();
 
             // Reset the consecutive failure counter so that previous failures do not penalize new runs.
-            consecutiveBuildJobFailures.set(0);
+            failures.set(FailureStreak.EMPTY);
 
             // Cleanup stale execution resources from previous runs or aborted jobs.
             buildJobRunner.cleanupOrphans();

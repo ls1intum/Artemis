@@ -1,7 +1,7 @@
 .negative,
 .positive {
     padding: 2px 4px;
-    border-radius: 4px;
+    border-radius: var(--radius);
     font-family: Menlo, Monaco, Consolas, 'Courier New', monospace;
 }
 

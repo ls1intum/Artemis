@@ -27,7 +27,7 @@
         visibility 0.2s ease-in-out;
     background: var(--module-bg);
     padding: 5px;
-    border-radius: 5px;
+    border-radius: var(--radius);
     border: 0.01rem solid var(--text-body-secondary);
 }
 
