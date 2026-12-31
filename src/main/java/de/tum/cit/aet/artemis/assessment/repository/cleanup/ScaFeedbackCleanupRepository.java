@@ -41,18 +41,17 @@ public interface ScaFeedbackCleanupRepository extends ArtemisJpaRepository<ScaFe
             WHERE f.result IN (
                 SELECT r
                 FROM Result r
-                    LEFT JOIN r.submission s
-                    LEFT JOIN s.participation p
+                    JOIN r.submission s
                     JOIN Exercise e ON r.exerciseId = e.id
                     JOIN e.course c
-                WHERE r.id NOT IN (
-                    SELECT MAX(r2.id)
+                WHERE EXISTS (
+                    SELECT r2.id
                     FROM Result r2
-                        LEFT JOIN r2.submission s2
-                        LEFT JOIN s2.participation p2
-                    WHERE p2.id = p.id
+                        JOIN r2.submission s2
+                    WHERE s2.participation.id = s.participation.id
                         AND r2.rated = TRUE
-                    )
+                        AND r2.id > r.id
+                )
                     AND r.rated = TRUE
                     AND c.endDate < :deleteTo
                     AND c.startDate > :deleteFrom
@@ -73,18 +72,17 @@ public interface ScaFeedbackCleanupRepository extends ArtemisJpaRepository<ScaFe
             WHERE f.result IN (
                 SELECT r
                 FROM Result r
-                    LEFT JOIN r.submission s
-                    LEFT JOIN s.participation p
+                    JOIN r.submission s
                     JOIN Exercise e ON r.exerciseId = e.id
                     JOIN e.course c
-                WHERE r.id NOT IN (
-                    SELECT MAX(r2.id)
+                WHERE EXISTS (
+                    SELECT r2.id
                     FROM Result r2
-                        LEFT JOIN r2.submission s2
-                        LEFT JOIN s2.participation p2
-                    WHERE p2.id = p.id
+                        JOIN r2.submission s2
+                    WHERE s2.participation.id = s.participation.id
                         AND r2.rated = TRUE
-                    )
+                        AND r2.id > r.id
+                )
                     AND r.rated = TRUE
                     AND c.endDate < :deleteTo
                     AND c.startDate > :deleteFrom
@@ -108,18 +106,17 @@ public interface ScaFeedbackCleanupRepository extends ArtemisJpaRepository<ScaFe
             WHERE f.result IN (
                 SELECT r
                 FROM Result r
-                    LEFT JOIN r.submission s
-                    LEFT JOIN s.participation p
+                    JOIN r.submission s
                     JOIN Exercise e ON r.exerciseId = e.id
                     JOIN e.course c
-                WHERE r.id NOT IN (
-                    SELECT MAX(r2.id)
+                WHERE EXISTS (
+                    SELECT r2.id
                     FROM Result r2
-                        LEFT JOIN r2.submission s2
-                        LEFT JOIN s2.participation p2
-                    WHERE p2.id = p.id
+                        JOIN r2.submission s2
+                    WHERE s2.participation.id = s.participation.id
                         AND r2.rated = FALSE
-                    )
+                        AND r2.id > r.id
+                )
                     AND r.rated = FALSE
                     AND c.endDate < :deleteTo
                     AND c.startDate > :deleteFrom
@@ -140,18 +137,17 @@ public interface ScaFeedbackCleanupRepository extends ArtemisJpaRepository<ScaFe
             WHERE f.result IN (
                 SELECT r
                 FROM Result r
-                    LEFT JOIN r.submission s
-                    LEFT JOIN s.participation p
+                    JOIN r.submission s
                     JOIN Exercise e ON r.exerciseId = e.id
                     JOIN e.course c
-                WHERE r.id NOT IN (
-                    SELECT MAX(r2.id)
+                WHERE EXISTS (
+                    SELECT r2.id
                     FROM Result r2
-                        LEFT JOIN r2.submission s2
-                        LEFT JOIN s2.participation p2
-                    WHERE p2.id = p.id
+                        JOIN r2.submission s2
+                    WHERE s2.participation.id = s.participation.id
                         AND r2.rated = FALSE
-                    )
+                        AND r2.id > r.id
+                )
                     AND r.rated = FALSE
                     AND c.endDate < :deleteTo
                     AND c.startDate > :deleteFrom
