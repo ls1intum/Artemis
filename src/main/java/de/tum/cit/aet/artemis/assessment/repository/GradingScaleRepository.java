@@ -3,6 +3,7 @@ package de.tum.cit.aet.artemis.assessment.repository;
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 import static org.springframework.data.jpa.repository.EntityGraph.EntityGraphType.LOAD;
 
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
@@ -23,6 +24,7 @@ import de.tum.cit.aet.artemis.assessment.domain.GradeStep;
 import de.tum.cit.aet.artemis.assessment.domain.GradingScale;
 import de.tum.cit.aet.artemis.assessment.dto.GradeStepDTO;
 import de.tum.cit.aet.artemis.assessment.dto.GradedPresentationConfigDTO;
+import de.tum.cit.aet.artemis.assessment.dto.GradingScaleRowDTO;
 import de.tum.cit.aet.artemis.assessment.dto.GradingScaleSettingsDTO;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
@@ -232,7 +234,8 @@ public interface GradingScaleRepository extends ArtemisJpaRepository<GradingScal
      * @return Page with search results
      */
     @Query("""
-            SELECT gs
+            SELECT gs.id, gs.gradeType, gs.bonusStrategy, gs.plagiarismGrade, gs.noParticipationGrade, gs.presentationsNumber, gs.presentationsWeight,
+                gs.course.id, gs.course.title, gs.course.maxPoints, gs.exam.title, gs.exam.examMaxPoints
             FROM GradingScale gs
                 LEFT JOIN gs.course
                 LEFT JOIN gs.exam
@@ -249,7 +252,7 @@ public interface GradingScaleRepository extends ArtemisJpaRepository<GradingScal
             """)
     // Note: Removing "LEFT JOIN gs.exam.course" part from the query above would cause the query to exclude GradingScales for Courses and just return the
     // GradingScales for Exams. (It will do so by generating a CROSS JOIN and a WHERE clause which checks for exam.course_id = course.id)
-    Page<GradingScale> findWithBonusGradeTypeByTitleInCourseOrExamAndUserHasAccessToCourse(@Param("partialTitle") String partialTitle, @Param("userId") long userId,
+    Page<GradingScaleRowDTO> findWithBonusGradeTypeByTitleInCourseOrExamAndUserHasAccessToCourse(@Param("partialTitle") String partialTitle, @Param("userId") long userId,
             Pageable pageable);
 
     /**
@@ -262,14 +265,34 @@ public interface GradingScaleRepository extends ArtemisJpaRepository<GradingScal
      * @see #findWithBonusGradeTypeByTitleInCourseOrExamAndUserHasAccessToCourse(String, Set, Pageable)
      */
     @Query("""
-            SELECT gs
+            SELECT gs.id, gs.gradeType, gs.bonusStrategy, gs.plagiarismGrade, gs.noParticipationGrade, gs.presentationsNumber, gs.presentationsWeight,
+                gs.course.id, gs.course.title, gs.course.maxPoints, gs.exam.title, gs.exam.examMaxPoints
             FROM GradingScale gs
                 LEFT JOIN gs.course
                 LEFT JOIN gs.exam
             WHERE gs.gradeType = de.tum.cit.aet.artemis.assessment.domain.GradeType.BONUS
                 AND (LOWER(gs.course.title) LIKE CONCAT('%', LOWER(CAST(:partialTitle AS string)), '%') OR LOWER(gs.exam.title) LIKE CONCAT('%', LOWER(CAST(:partialTitle AS string)), '%'))
             """)
-    Page<GradingScale> findWithBonusGradeTypeByTitleInCourseOrExamForAdmin(@Param("partialTitle") String partialTitle, Pageable pageable);
+    Page<GradingScaleRowDTO> findWithBonusGradeTypeByTitleInCourseOrExamForAdmin(@Param("partialTitle") String partialTitle, Pageable pageable);
+
+    /** One grade step together with the id of its grading scale. */
+    record StepOfScale(long gradingScaleId, GradeStepDTO gradeStep) {
+    }
+
+    /**
+     * Reads the grade steps of several grading scales.
+     *
+     * @param gradingScaleIds the ids of the grading scales
+     * @return the grade steps
+     */
+    @Query("""
+            SELECT new de.tum.cit.aet.artemis.assessment.repository.GradingScaleRepository$StepOfScale(step.gradingScale.id,
+                new de.tum.cit.aet.artemis.assessment.dto.GradeStepDTO(step.id, step.lowerBoundPercentage, step.lowerBoundInclusive, step.upperBoundPercentage,
+                    step.upperBoundInclusive, step.gradeName, step.isPassingGrade))
+            FROM GradeStep step
+            WHERE step.gradingScale.id IN :gradingScaleIds
+            """)
+    List<StepOfScale> findGradeStepsByGradingScaleIds(@Param("gradingScaleIds") Collection<Long> gradingScaleIds);
 
     @EntityGraph(type = LOAD, attributePaths = "bonusFrom")
     Optional<GradingScale> findWithEagerBonusFromByBonusFromId(long bonusId);

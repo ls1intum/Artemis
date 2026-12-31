@@ -169,8 +169,8 @@ public class PlagiarismResource {
             throw new BadRequestAlertException("The courseId does not belong to the given comparisonId", PLAGIARISM_COMPARISON_ENTITY_NAME, "idMismatch");
         }
 
-        var elements = plagiarismSubmissionRepository.findElementsByComparisonId(comparisonId).stream().collect(Collectors
-                .groupingBy(PlagiarismSubmissionElementRowDTO::plagiarismSubmissionId, Collectors.mapping(PlagiarismSubmissionElementRowDTO::toResponse, Collectors.toUnmodifiableList())));
+        var elements = plagiarismSubmissionRepository.findElementsByComparisonId(comparisonId).stream().collect(Collectors.groupingBy(
+                PlagiarismSubmissionElementRowDTO::plagiarismSubmissionId, Collectors.mapping(PlagiarismSubmissionElementRowDTO::toResponse, Collectors.toUnmodifiableList())));
         var responseA = submissionA == null ? null : submissionA.toResponse(loginA, elements.getOrDefault(submissionA.id(), List.of()));
         var responseB = submissionB == null ? null : submissionB.toResponse(loginB, elements.getOrDefault(submissionB.id(), List.of()));
         return ResponseEntity.ok(PlagiarismComparisonDTO.fromComparison(comparison, responseA, responseB));

@@ -15,6 +15,7 @@ import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
 import de.tum.cit.aet.artemis.assessment.dto.ExerciseCourseScoreDTO;
 import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
+import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.exam.api.ExamDateApi;
 import de.tum.cit.aet.artemis.exam.api.StudentExamApi;
 import de.tum.cit.aet.artemis.exam.config.ExamApiNotPresentException;
@@ -532,11 +533,8 @@ public class ExerciseDateService {
     public ZonedDateTime getIndividualDueDate(Exercise exercise, StudentParticipation participation) {
         if (exercise.isExamExercise()) {
             StudentExamApi api = studentExamApi.orElseThrow(() -> new ExamApiNotPresentException(StudentExamApi.class));
-            var studentExam = api.findStudentExam(exercise, participation).orElse(null);
-            if (studentExam == null) {
-                return exercise.getDueDate();
-            }
-            return studentExam.getExam().getStartDate().plusSeconds(studentExam.getWorkingTime());
+            User student = participation.getStudent().orElseThrow(EntityNotFoundException::new);
+            return api.findIndividualEndDate(exercise.getId(), student.getId()).orElseGet(exercise::getDueDate);
         }
         else {
             return ExerciseDateService.getDueDate(participation).orElse(null);

@@ -169,7 +169,7 @@ public class SubmissionResource {
         User user = userRepository.getUserWithAuthorities();
 
         var testRunParticipations = studentParticipationRepository.findTestRunParticipationsByStudentIdAndIndividualExercisesWithEagerSubmissionsResult(user.getId(),
-                List.of(exercise));
+                List.of(exerciseId));
         if (!testRunParticipations.isEmpty() && testRunParticipations.getFirst().findLatestSubmission().isPresent()) {
             var latestSubmission = testRunParticipations.getFirst().findLatestSubmission().get();
             if (latestSubmission.getManualResults().isEmpty()) {

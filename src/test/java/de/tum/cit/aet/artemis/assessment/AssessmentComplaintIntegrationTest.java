@@ -36,9 +36,9 @@ import de.tum.cit.aet.artemis.assessment.dto.ComplaintRequestDTO;
 import de.tum.cit.aet.artemis.assessment.dto.ComplaintResponseUpdateDTO;
 import de.tum.cit.aet.artemis.assessment.dto.FeedbackDTO;
 import de.tum.cit.aet.artemis.assessment.dto.ResultDTO;
-import de.tum.cit.aet.artemis.assessment.repository.ComplaintRepository;
 import de.tum.cit.aet.artemis.assessment.service.AssessmentService;
 import de.tum.cit.aet.artemis.assessment.test_repository.ComplaintResponseTestRepository;
+import de.tum.cit.aet.artemis.assessment.test_repository.ComplaintTestRepository;
 import de.tum.cit.aet.artemis.assessment.test_repository.ExampleParticipationTestRepository;
 import de.tum.cit.aet.artemis.assessment.util.ComplaintUtilService;
 import de.tum.cit.aet.artemis.core.domain.CourseRole;
@@ -82,7 +82,7 @@ class AssessmentComplaintIntegrationTest extends AbstractSpringIntegrationIndepe
     private AsyncDeletionTestUtilService asyncDeletionTestUtilService;
 
     @Autowired
-    private ComplaintRepository complaintRepo;
+    private ComplaintTestRepository complaintRepo;
 
     @Autowired
     private StudentParticipationTestRepository studentParticipationRepository;

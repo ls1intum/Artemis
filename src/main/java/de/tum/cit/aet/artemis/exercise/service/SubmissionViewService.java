@@ -13,7 +13,7 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Service;
 
 import de.tum.cit.aet.artemis.assessment.dto.FeedbackItemDTO;
-import de.tum.cit.aet.artemis.assessment.dto.FeedbackRowDTO;
+import de.tum.cit.aet.artemis.assessment.dto.StoredFeedbackDTO;
 import de.tum.cit.aet.artemis.assessment.repository.AssessmentNoteRepository;
 import de.tum.cit.aet.artemis.assessment.repository.FeedbackRepository;
 import de.tum.cit.aet.artemis.core.dto.UserNameDTO;
@@ -140,8 +140,8 @@ public class SubmissionViewService {
         if (results.isEmpty()) {
             return List.of();
         }
-        Map<Long, List<FeedbackItemDTO>> feedbackByResult = feedbackRepository.findRowsByResultIds(results.stream().map(SubmissionResultRowDTO::id).toList()).stream()
-                .collect(Collectors.groupingBy(FeedbackRowDTO::resultId, Collectors.mapping(FeedbackRowDTO::feedback, Collectors.toCollection(ArrayList::new))));
+        Map<Long, List<FeedbackItemDTO>> feedbackByResult = feedbackRepository.findStoredByResultIds(results.stream().map(SubmissionResultRowDTO::id).toList()).stream()
+                .collect(Collectors.groupingBy(StoredFeedbackDTO::resultId, Collectors.mapping(StoredFeedbackDTO::item, Collectors.toCollection(ArrayList::new))));
         return results.stream().map(result -> new ResultWithFeedbackDTO(result, feedbackByResult.getOrDefault(result.id(), List.of()), null)).toList();
     }
 

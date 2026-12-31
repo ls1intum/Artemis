@@ -113,7 +113,7 @@ public record ProgrammingExerciseDetailsDTO(Long id, @Nullable String title, @Nu
      */
     public ParticipationVisibilityDTO visibilityOf(ParticipationAccessDTO participation) {
         var exam = examExercise ? exerciseGroup.exam() : null;
-        return new ParticipationVisibilityDTO(participation, id, true, showTestNamesToStudents, dueDate, assessmentDueDate, exam == null ? null : exam.id(),
+        return new ParticipationVisibilityDTO(participation, id, courseId(), true, showTestNamesToStudents, dueDate, assessmentDueDate, exam == null ? null : exam.id(),
                 exam == null ? null : exam.examMode(), exam == null ? null : exam.startDate(), exam == null ? null : exam.workingTime(),
                 exam == null ? null : exam.publishResultsDate());
     }

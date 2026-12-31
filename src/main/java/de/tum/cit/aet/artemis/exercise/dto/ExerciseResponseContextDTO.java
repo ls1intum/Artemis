@@ -4,7 +4,6 @@ import java.time.ZonedDateTime;
 import java.util.function.BiFunction;
 import java.util.function.Function;
 
-
 import com.fasterxml.jackson.annotation.JsonInclude;
 
 import de.tum.cit.aet.artemis.course.dto.CourseForQuizExerciseDTO;

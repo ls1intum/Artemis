@@ -29,6 +29,10 @@ import de.tum.cit.aet.artemis.exercise.repository.StudentParticipationRepository
 @Primary
 public interface StudentParticipationTestRepository extends StudentParticipationRepository {
 
+    default List<StudentParticipation> findByStudentIdAndIndividualExercisesWithEagerLatestSubmissionResultIgnoreTestRuns(long studentId, List<Exercise> exercises) {
+        return findByStudentIdAndIndividualExercisesWithEagerLatestSubmissionResultIgnoreTestRuns(studentId, (Collection<Long>) exercises.stream().map(Exercise::getId).toList());
+    }
+
     @Query("""
             SELECT DISTINCT p
             FROM StudentParticipation p

@@ -4,6 +4,8 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 
+import org.jspecify.annotations.Nullable;
+
 import com.fasterxml.jackson.annotation.JsonInclude;
 
 import de.tum.cit.aet.artemis.account.domain.User;
@@ -60,11 +62,11 @@ public class UserPublicInfoDTO {
      *
      * @param id        the user id
      * @param login     the login
-     * @param firstName the first name
-     * @param lastName  the last name
-     * @param imageUrl  the stored profile picture
+     * @param firstName the first name, may be null
+     * @param lastName  the last name, may be null
+     * @param imageUrl  the stored profile picture, may be null
      */
-    public UserPublicInfoDTO(Long id, String login, String firstName, String lastName, String imageUrl) {
+    public UserPublicInfoDTO(Long id, String login, @Nullable String firstName, @Nullable String lastName, @Nullable String imageUrl) {
         this.id = id;
         this.login = login;
         this.name = User.displayName(firstName, lastName, login);

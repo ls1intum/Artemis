@@ -72,7 +72,7 @@ import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.assessment.dto.FeedbackDTO;
 import de.tum.cit.aet.artemis.assessment.dto.ResultDTO;
 import de.tum.cit.aet.artemis.assessment.dto.UserNameAndLoginDTO;
-import de.tum.cit.aet.artemis.assessment.repository.ComplaintRepository;
+import de.tum.cit.aet.artemis.assessment.test_repository.ComplaintTestRepository;
 import de.tum.cit.aet.artemis.assessment.util.ComplaintUtilService;
 import de.tum.cit.aet.artemis.atlas.competency.util.CompetencyProgressUtilService;
 import de.tum.cit.aet.artemis.atlas.competency.util.CompetencyUtilService;
@@ -235,7 +235,7 @@ class CourseLocalVCJenkinsIntegrationTest extends AbstractProgrammingIntegration
     private SubmissionTestRepository submissionTestRepository;
 
     @Autowired
-    private ComplaintRepository complaintRepository;
+    private ComplaintTestRepository complaintRepository;
 
     @Autowired
     private CourseExamExportService courseExamExportService;

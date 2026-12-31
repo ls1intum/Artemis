@@ -226,6 +226,26 @@ public class ParticipationAuthorizationCheckService {
     }
 
     /**
+     * Checks if the current user is allowed to access the given participation: its owner or a member of its team, or at least a teaching assistant of the course. The template
+     * and the solution of a programming exercise have no owner, and nobody can access an example participation this way.
+     *
+     * @param participation   the values of the participation, null if there is none
+     * @param teachesExercise whether the current user is at least a teaching assistant of the course
+     */
+    public void checkCanAccessParticipationElseThrow(@Nullable ParticipationVisibilityDTO participation, boolean teachesExercise) {
+        if (participation == null) {
+            throw new AccessForbiddenException("participation");
+        }
+        long participationId = participation.participation().participationId();
+        boolean studentParticipation = participation.participation().studentParticipation();
+        boolean accessible = studentParticipation || participation.programmingExercise();
+        if (!accessible || !teachesExercise
+                && !(studentParticipation && studentParticipationRepository.isOwnerOfStudentParticipation(userRepository.getCurrentUserLogin(), participationId))) {
+            throw new AccessForbiddenException("participation", participationId);
+        }
+    }
+
+    /**
      * Checks if the current user is allowed to access the participation.
      *
      * @param participation Some participation.

@@ -1809,6 +1809,14 @@ class QuizExerciseIntegrationTest extends AbstractQuizExerciseIntegrationTest {
         request.get("/api/quiz/quiz-exercises/" + quizExercise.getId() + "/for-student", FORBIDDEN, QuizExerciseForStudentResponseDTO.class);
     }
 
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void testViewExamQuizOutsideOfTheExamForbidden() throws Exception {
+        QuizExercise quizExercise = quizExerciseUtilService.createAndSaveEnrolledExamQuiz(TEST_PREFIX, ZonedDateTime.now().minusHours(4), ZonedDateTime.now().plusHours(4));
+
+        request.get("/api/quiz/quiz-exercises/" + quizExercise.getId() + "/for-student", FORBIDDEN, QuizExerciseForStudentResponseDTO.class);
+    }
+
     /**
      * test non-instructors can't delete an exercise
      */

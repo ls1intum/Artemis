@@ -630,18 +630,6 @@ public class AuthorizationCheckService {
     }
 
     /**
-     * checks if the passed user is instructor in the given course
-     *
-     * @param course the course that needs to be checked
-     * @param user   the user whose permissions should be checked
-     * @return true, if user is instructor of this course, otherwise false
-     */
-    @CheckReturnValue
-    public boolean isInstructorInCourse(@NonNull Course course, @Nullable User user) {
-        return hasCourseRole(user, course, CourseRole.INSTRUCTOR);
-    }
-
-    /**
      * checks if the passed user is editor in the given course
      *
      * @param course the course that needs to be checked

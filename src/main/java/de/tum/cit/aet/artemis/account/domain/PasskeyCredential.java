@@ -125,10 +125,6 @@ public class PasskeyCredential extends AbstractAuditingEntity {
         this.credentialId = credentialId;
     }
 
-    public PublicKeyCose getPublicKeyCose() {
-        return publicKeyCose;
-    }
-
     public void setPublicKeyCose(PublicKeyCose publicKeyCose) {
         this.publicKeyCose = publicKeyCose;
     }

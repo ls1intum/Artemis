@@ -12,7 +12,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
 import de.tum.cit.aet.artemis.assessment.domain.Complaint;
 import de.tum.cit.aet.artemis.assessment.domain.ComplaintType;
-import de.tum.cit.aet.artemis.assessment.repository.ComplaintRepository;
+import de.tum.cit.aet.artemis.assessment.dto.ComplaintRowDTO;
+import de.tum.cit.aet.artemis.assessment.test_repository.ComplaintTestRepository;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.exercise.participation.util.ParticipationUtilService;
 import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentTest;
@@ -32,7 +33,7 @@ class ComplaintExerciseFilterTest extends AbstractSpringIntegrationIndependentTe
     private static final String TEST_PREFIX = "complaintexercisefilter";
 
     @Autowired
-    private ComplaintRepository complaintRepository;
+    private ComplaintTestRepository complaintRepository;
 
     @Autowired
     private TextExerciseUtilService textExerciseUtilService;
@@ -59,14 +60,14 @@ class ComplaintExerciseFilterTest extends AbstractSpringIntegrationIndependentTe
 
     @Test
     void shouldFindAllComplaintsOfTheGivenExercises() {
-        var complaints = complaintRepository.findAllByExerciseIdIn(Set.of(exerciseWithComplaints.getId()));
+        var complaints = complaintRepository.findRowsByExerciseIds(Set.of(exerciseWithComplaints.getId()), ComplaintType.COMPLAINT, null);
 
-        assertThat(complaints).extracting(Complaint::getId).containsExactlyInAnyOrder(complaintAssessedByTutor1.getId(), complaintAssessedByTutor2.getId());
+        assertThat(complaints).extracting(ComplaintRowDTO::id).containsExactlyInAnyOrder(complaintAssessedByTutor1.getId(), complaintAssessedByTutor2.getId());
     }
 
     @Test
     void shouldNotFindComplaintsOfOtherExercises() {
-        var complaints = complaintRepository.findAllByExerciseIdIn(Set.of(exerciseWithoutComplaints.getId()));
+        var complaints = complaintRepository.findRowsByExerciseIds(Set.of(exerciseWithoutComplaints.getId()), ComplaintType.COMPLAINT, null);
 
         assertThat(complaints).isEmpty();
     }
@@ -75,18 +76,23 @@ class ComplaintExerciseFilterTest extends AbstractSpringIntegrationIndependentTe
     void shouldFindOnlyTheComplaintsAssessedByTheGivenTutorInTheGivenExercises() {
         long tutor1Id = userUtilService.getUserByLogin(TEST_PREFIX + "tutor1").getId();
 
-        var complaints = complaintRepository.findAllByResult_Assessor_IdAndExerciseIdIn(tutor1Id, Set.of(exerciseWithComplaints.getId(), exerciseWithoutComplaints.getId()));
+        var complaints = complaintRepository.findRowsByExerciseIds(Set.of(exerciseWithComplaints.getId(), exerciseWithoutComplaints.getId()), ComplaintType.COMPLAINT, tutor1Id);
 
-        assertThat(complaints).extracting(Complaint::getId).containsExactly(complaintAssessedByTutor1.getId());
+        assertThat(complaints).extracting(ComplaintRowDTO::id).containsExactly(complaintAssessedByTutor1.getId());
     }
 
     @Test
     void shouldFindOnlyTheComplaintsAssessedByTheGivenTutorInOneExercise() {
         long tutor2Id = userUtilService.getUserByLogin(TEST_PREFIX + "tutor2").getId();
 
-        var complaints = complaintRepository.findAllByResult_Assessor_IdAndExerciseId(tutor2Id, exerciseWithComplaints.getId());
+        var complaints = complaintRepository.findRowsByExerciseIds(Set.of(exerciseWithComplaints.getId()), ComplaintType.COMPLAINT, tutor2Id);
 
-        assertThat(complaints).extracting(Complaint::getId).containsExactly(complaintAssessedByTutor2.getId());
+        assertThat(complaints).extracting(ComplaintRowDTO::id).containsExactly(complaintAssessedByTutor2.getId());
+    }
+
+    @Test
+    void shouldFindOnlyComplaintsOfTheGivenType() {
+        assertThat(complaintRepository.findRowsByExerciseIds(Set.of(exerciseWithComplaints.getId()), ComplaintType.MORE_FEEDBACK, null)).isEmpty();
     }
 
     private TextExercise releasedTextExercise(String title) {

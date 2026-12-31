@@ -51,10 +51,6 @@ public abstract class AbstractPersistedAuditEvent implements Serializable {
         this.principal = principal;
     }
 
-    public Instant getAuditEventDate() {
-        return auditEventDate;
-    }
-
     public void setAuditEventDate(Instant auditEventDate) {
         this.auditEventDate = auditEventDate;
     }

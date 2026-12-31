@@ -275,7 +275,11 @@ public class StudentExam extends AbstractAuditingEntity {
      * @return true if the exam is finished, otherwise false
      */
     public boolean isFinished() {
-        return Boolean.TRUE.equals(this.isStarted()) && (Boolean.TRUE.equals(this.isEnded()) || Boolean.TRUE.equals(this.isSubmitted()));
+        return isFinished(isStarted(), isEnded(), isSubmitted());
+    }
+
+    public static boolean isFinished(Boolean started, Boolean ended, Boolean submitted) {
+        return Boolean.TRUE.equals(started) && (Boolean.TRUE.equals(ended) || Boolean.TRUE.equals(submitted));
     }
 
     /**
@@ -332,14 +336,33 @@ public class StudentExam extends AbstractAuditingEntity {
      * @return true if the content is withheld until the submission overview is visible
      */
     public boolean isContentWithheldUntilSummary() {
-        if (Boolean.TRUE.equals(testRun) || exam == null || !exam.getExamMode().isReal() || exam.isExamSummaryPublished()) {
+        return exam != null && isContentWithheldUntilSummary(testRun, submitted, workingTime, exam.getExamMode(), exam.isExamSummaryPublished(), exam.getStartDate(),
+                exam.getGracePeriod(), startedDate);
+    }
+
+    /**
+     * Scalar form of {@link #isContentWithheldUntilSummary()} for callers that read the student exam as a projection.
+     *
+     * @param testRun          whether the student exam is an instructor test run
+     * @param submitted        whether the student has handed the exam in
+     * @param workingTime      the working time of the student exam in seconds, may be null
+     * @param examMode         the exam mode
+     * @param summaryPublished whether the summary of the exam is published
+     * @param examStartDate    the start date of the exam
+     * @param gracePeriod      the grace period of the exam in seconds, may be null
+     * @param startedDate      the date the student started the exam
+     * @return true if the content is withheld until the submission overview is visible
+     */
+    public static boolean isContentWithheldUntilSummary(Boolean testRun, Boolean submitted, Integer workingTime, ExamMode examMode, boolean summaryPublished,
+            ZonedDateTime examStartDate, Integer gracePeriod, ZonedDateTime startedDate) {
+        if (Boolean.TRUE.equals(testRun) || !examMode.isReal() || summaryPublished) {
             return false;
         }
         if (Boolean.TRUE.equals(submitted)) {
             return true;
         }
-        ZonedDateTime end = workingTime == null ? null : getIndividualEndDateWithGracePeriod();
-        return end != null && ZonedDateTime.now().isAfter(end);
+        // Only a real exam gets here, and its end does not depend on a supervised session.
+        return workingTime != null && ZonedDateTime.now().isAfter(individualEndDateWithGracePeriod(examMode, null, examStartDate, gracePeriod, startedDate, workingTime));
     }
 
     /**
@@ -397,12 +420,11 @@ public class StudentExam extends AbstractAuditingEntity {
      * @return true the results are published
      */
     public boolean areResultsPublishedYet() {
-        if (!this.exam.getExamMode().isReal()) {
-            return (this.submitted != null && this.submitted);
-        }
-        else {
-            return exam.resultsPublished();
-        }
+        return areResultsPublishedYet(exam.getExamMode(), submitted, exam.getPublishResultsDate());
+    }
+
+    private static boolean areResultsPublishedYet(ExamMode examMode, Boolean submitted, ZonedDateTime publishResultsDate) {
+        return examMode.isReal() ? Exam.resultsPublished(publishResultsDate) : Boolean.TRUE.equals(submitted);
     }
 
     /**
@@ -414,6 +436,19 @@ public class StudentExam extends AbstractAuditingEntity {
      */
     public boolean shouldRevealQuizSolutions() {
         return isTestRun() || areResultsPublishedYet();
+    }
+
+    /**
+     * Scalar form of {@link #shouldRevealQuizSolutions()} for callers that read the student exam as a projection.
+     *
+     * @param testRun            whether the student exam is an instructor test run
+     * @param examMode           the mode of the exam
+     * @param submitted          whether the student has handed the exam in
+     * @param publishResultsDate when the results of the exam are published
+     * @return true if quiz solutions may be revealed
+     */
+    public static boolean shouldRevealQuizSolutions(boolean testRun, ExamMode examMode, Boolean submitted, ZonedDateTime publishResultsDate) {
+        return testRun || areResultsPublishedYet(examMode, submitted, publishResultsDate);
     }
 
 }

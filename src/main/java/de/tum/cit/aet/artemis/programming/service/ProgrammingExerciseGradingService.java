@@ -38,6 +38,7 @@ import de.tum.cit.aet.artemis.assessment.domain.FeedbackType;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.assessment.domain.ScaFeedback;
 import de.tum.cit.aet.artemis.assessment.domain.TestCaseFeedback;
+import de.tum.cit.aet.artemis.assessment.dto.ScaCategoryOfResultDTO;
 import de.tum.cit.aet.artemis.assessment.repository.FeedbackRepository;
 import de.tum.cit.aet.artemis.assessment.repository.ResultRepository;
 import de.tum.cit.aet.artemis.assessment.repository.ScaFeedbackRepository;
@@ -1502,9 +1503,8 @@ public class ProgrammingExerciseGradingService {
      * The method performs the following steps:
      * 1. Initializes statistics for the number of passed and failed tests per test case.
      * 2. Initializes statistics for the number of students per amount of detected issues per category.
-     * 3. Fetches the latest automatic results for the exercise along with their feedback.
-     * 4. Processes each result to update test case statistics and detect issues per category.
-     * 5. Merges individual result statistics into overall statistics.
+     * 3. Counts the passed and failed tests per test case in the latest automatic results of the exercise.
+     * 4. Counts the issues per category of each of these results and merges them into the overall statistics.
      *
      * @param exerciseId the ID of the exercise
      * @return a {@link ProgrammingExerciseGradingStatisticsDTO} object containing the compiled grading statistics
@@ -1524,82 +1524,28 @@ public class ProgrammingExerciseGradingService {
             categoryIssuesStudentsMap.put(category.getName(), new HashMap<>());
         }
 
-        final var results = resultRepository.findLatestAutomaticResultsWithEagerFeedbacksForExercise(exerciseId);
-        hydrateTypedFeedbackBulk(results);
-        for (Result result : results) {
-            // Count the number of detected issues per category for the current result
-            final var categoryIssuesMap = categorizeStaticCodeAnalysisIssues(result);
-
-            // Update the statistics for each test case based on the feedback
-            updateTestCaseMapBasedOnResultFeedback(result, testCaseStatsMap);
-
-            // Merge the current result's category issues map into the overall map
-            mergeCategoryIssuesMap(categoryIssuesStudentsMap, categoryIssuesMap);
+        final var resultIds = resultRepository.findLatestAutomaticResultIdsByExerciseId(exerciseId);
+        if (!resultIds.isEmpty()) {
+            for (var count : testCaseFeedbackRepository.countByTestCaseForResults(resultIds)) {
+                testCaseStatsMap.merge(count.testName(), new ProgrammingExerciseGradingStatisticsDTO.TestCaseStats((int) count.passed(), (int) count.failed()), (first,
+                        second) -> new ProgrammingExerciseGradingStatisticsDTO.TestCaseStats(first.numPassed() + second.numPassed(), first.numFailed() + second.numFailed()));
+            }
+            countIssuesPerCategoryAndResult(scaFeedbackRepository.findCategoriesByResultIds(resultIds))
+                    .forEach(categoryIssuesMap -> mergeCategoryIssuesMap(categoryIssuesStudentsMap, categoryIssuesMap));
         }
 
-        return new ProgrammingExerciseGradingStatisticsDTO(results.size(), testCaseStatsMap, categoryIssuesStudentsMap);
+        return new ProgrammingExerciseGradingStatisticsDTO(resultIds.size(), testCaseStatsMap, categoryIssuesStudentsMap);
     }
 
     /**
-     * Categorizes static code analysis issues from a given result.
-     * <p>
-     * This method processes the feedbacks associated with the provided result to identify
-     * and count the occurrences of static code analysis issues for each category. The result
-     * is a map where the key is the category name and the value is the count of issues detected
-     * in that category.
+     * Counts the static code analysis issues of each result by category.
      *
-     * @param result The {@link Result} object containing feedbacks to be analyzed
-     * @return A map where the key is the static code analysis category name and the value is the count of occurrences of issues in that category
+     * @param issues the categories of all issues
+     * @return one map per result with issues. The key is the category name and the value is the number of issues in that category.
      */
-    private static Map<String, Integer> categorizeStaticCodeAnalysisIssues(Result result) {
-        return result.getScaFeedbacks().stream()
-                // Map each SCA feedback row to its (Artemis) static code analysis category name
-                .map(ScaFeedback::getCategory)
-                // Filter out any missing category names to avoid counting them
-                .filter(categoryName -> categoryName != null && !categoryName.isEmpty())
-                // Collect the results into a map where the key is the category name and the value is the count of occurrences
-                .collect(Collectors.toMap(
-                        // The key in the resulting map is the category name
-                        categoryName -> categoryName,
-                        // The initial value for each key is 1, representing the first occurrence
-                        categoryName -> 1,
-                        // If the key already exists, sum the existing value with the new value (i.e., increment the count)
-                        Integer::sum));
-    }
-
-    /**
-     * Updates the test case statistics map based on the feedback from a given result.
-     * <p>
-     * This method processes the feedbacks associated with the provided result to update
-     * the test case statistics map. It counts the number of positive and non-positive feedbacks
-     * for each test case and updates the corresponding entries in the provided test case statistics map.
-     *
-     * @param result           The {@link Result} object containing feedbacks to be analyzed
-     * @param testCaseStatsMap The map of test case names to their respective statistics (passed and failed counts)
-     */
-    private static void updateTestCaseMapBasedOnResultFeedback(Result result, HashMap<String, ProgrammingExerciseGradingStatisticsDTO.TestCaseStats> testCaseStatsMap) {
-        result.getTestCaseFeedbacks().stream()
-                // Only rows with a resolvable test case name and an executed test (positive != null) count
-                .filter(feedback -> feedback.getTestCase() != null && feedback.getTestCase().getTestName() != null && feedback.isPositive() != null)
-                // Collect the rows into a map grouped by test case name, and partitioned by whether the test passed
-                .collect(Collectors.groupingBy(
-                        // Group by the name of the test case associated with the feedback
-                        feedback -> feedback.getTestCase().getTestName(),
-                        // Partition each group into positive and non-positive rows, and count the occurrences
-                        Collectors.partitioningBy(TestCaseFeedback::isPositive, Collectors.counting())
-                // Process each entry in the resulting map
-                )).forEach((testName, partitionedFeedbacks) -> {
-                    // Get the count of positive feedbacks for the test case, defaulting to 0 if none exist
-                    long numPassed = partitionedFeedbacks.getOrDefault(true, 0L);
-                    // Get the count of non-positive feedbacks for the test case, defaulting to 0 if none exist
-                    long numFailed = partitionedFeedbacks.getOrDefault(false, 0L);
-                    // Ensure there is an entry for the test case in the testCaseStatsMap, initializing with zero passed and failed if absent
-                    testCaseStatsMap.putIfAbsent(testName, new ProgrammingExerciseGradingStatisticsDTO.TestCaseStats(0, 0));
-                    // Update the entry for the test case in the testCaseStatsMap, incrementing the passed and failed counts
-                    testCaseStatsMap.computeIfPresent(testName,
-                            // Create a new TestCaseStats object with the updated counts and replace the existing entry
-                            (key, stats) -> new ProgrammingExerciseGradingStatisticsDTO.TestCaseStats(stats.numPassed() + (int) numPassed, stats.numFailed() + (int) numFailed));
-                });
+    private static Collection<Map<String, Integer>> countIssuesPerCategoryAndResult(List<ScaCategoryOfResultDTO> issues) {
+        return issues.stream().filter(issue -> !issue.category().isEmpty())
+                .collect(Collectors.groupingBy(ScaCategoryOfResultDTO::resultId, Collectors.toMap(ScaCategoryOfResultDTO::category, issue -> 1, Integer::sum))).values();
     }
 
     /**

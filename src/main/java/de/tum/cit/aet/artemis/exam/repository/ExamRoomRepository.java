@@ -17,6 +17,7 @@ import de.tum.cit.aet.artemis.exam.config.ExamEnabled;
 import de.tum.cit.aet.artemis.exam.domain.room.ExamRoom;
 import de.tum.cit.aet.artemis.exam.domain.room.LayoutStrategy;
 import de.tum.cit.aet.artemis.exam.dto.room.ExamRoomForDistributionDTO;
+import de.tum.cit.aet.artemis.exam.dto.room.ExamRoomSeatsDTO;
 
 /**
  * Spring Data JPA repository for the {@link ExamRoom} entity.
@@ -227,4 +228,17 @@ public interface ExamRoomRepository extends ArtemisJpaRepository<ExamRoom, Long>
         deleteLayoutsForRooms(ids);
         return deleteRooms(ids);
     }
+
+    /**
+     * Reads only the seats of an exam room.
+     *
+     * @param examRoomId the id of the exam room
+     * @return the seats, or empty if the room does not exist
+     */
+    @Query("""
+            SELECT examRoom.id, examRoom.seats
+            FROM ExamRoom examRoom
+            WHERE examRoom.id = :examRoomId
+            """)
+    Optional<ExamRoomSeatsDTO> findSeatsById(@Param("examRoomId") long examRoomId);
 }

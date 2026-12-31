@@ -56,8 +56,7 @@ public record LinkedExerciseDTO(double weight, boolean generatedByAi, long id, S
         Boolean quizStarted = isQuiz ? isVisibleToStudents() : null;
         Boolean quizEnded = isQuiz ? dueDate != null && ZonedDateTime.now().isAfter(dueDate) : null;
         return new CompetencyExerciseLinkResponseDTO(weight, generatedByAi,
-                new ExerciseForCompetencyDTO(id, title, shortName, type, releaseDate, startDate, dueDate, assessmentDueDate, maxPoints, bonusPoints, assessmentType,
-                        difficulty, includedInOverallScore, mode, categories, isTeamMode(), assignedTeamId, isTeamMode(), allowOnlineEditor, allowOfflineIde, quizStarted,
-                        quizEnded));
+                new ExerciseForCompetencyDTO(id, title, shortName, type, releaseDate, startDate, dueDate, assessmentDueDate, maxPoints, bonusPoints, assessmentType, difficulty,
+                        includedInOverallScore, mode, categories, isTeamMode(), assignedTeamId, isTeamMode(), allowOnlineEditor, allowOfflineIde, quizStarted, quizEnded));
     }
 }

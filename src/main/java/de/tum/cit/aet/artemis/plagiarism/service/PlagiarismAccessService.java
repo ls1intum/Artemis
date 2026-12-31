@@ -77,7 +77,8 @@ public class PlagiarismAccessService {
      */
     public boolean hasAccessToSubmission(Long exerciseId, Long submissionId, String userLogin, Participation participation) {
         var submissions = plagiarismComparisonRepository.findComparedSubmissions(exerciseId, submissionId);
-        return wasUserNotifiedByInstructor(userLogin, submissions) && isOwnSubmissionOrIsAfterExerciseDueDate(submissionId, userLogin, submissions, () -> exerciseDateService.isAfterDueDate(participation));
+        return wasUserNotifiedByInstructor(userLogin, submissions)
+                && isOwnSubmissionOrIsAfterExerciseDueDate(submissionId, userLogin, submissions, () -> exerciseDateService.isAfterDueDate(participation));
     }
 
     /**

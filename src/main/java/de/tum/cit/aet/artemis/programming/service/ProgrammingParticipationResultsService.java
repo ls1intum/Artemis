@@ -195,8 +195,8 @@ public class ProgrammingParticipationResultsService {
 
     private static List<ResultResponseDTO> mapResults(List<ProgrammingResultRowDTO> results, VisibleFeedback visibleFeedback) {
         return results.stream().map(result -> {
-            var visibleResult = visibleFeedback.hidesTests() ? result.withTestCounts(visibleFeedback.testCaseCount(result.id()), visibleFeedback.passedTestCaseCount(result.id()))
-                    : result;
+            var testCount = visibleFeedback.testCountByResultId().get(result.id());
+            var visibleResult = testCount == null ? result : result.withTestCounts(testCount.total(), testCount.passed());
             return visibleResult.toDto(visibleFeedback.feedbackByResultId().get(result.id()));
         }).toList();
     }

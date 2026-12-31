@@ -27,8 +27,8 @@ import de.tum.cit.aet.artemis.assessment.domain.Feedback;
 import de.tum.cit.aet.artemis.assessment.domain.FeedbackType;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.assessment.dto.AssessmentUpdateBaseDTO;
-import de.tum.cit.aet.artemis.assessment.dto.FeedbackRowDTO;
 import de.tum.cit.aet.artemis.assessment.dto.ResultDTO;
+import de.tum.cit.aet.artemis.assessment.dto.StoredFeedbackDTO;
 import de.tum.cit.aet.artemis.assessment.repository.ComplaintRepository;
 import de.tum.cit.aet.artemis.assessment.repository.FeedbackRepository;
 import de.tum.cit.aet.artemis.assessment.repository.ResultRepository;
@@ -296,7 +296,7 @@ public class AssessmentService {
             return null;
         }
         SubmissionResultRowDTO latestResult = results.getLast();
-        var feedbacks = feedbackRepository.findRowsByResultIds(List.of(latestResult.id())).stream().map(FeedbackRowDTO::feedback).toList();
+        var feedbacks = feedbackRepository.findStoredByResultIds(List.of(latestResult.id())).stream().map(StoredFeedbackDTO::item).toList();
         var participation = new ParticipationDTO(example.participationId(), false, ExampleParticipation.TYPE, example.initializationState(), null,
                 ParticipationMapper.exercise(exercise));
         return ResultDTO.of(new ResultWithFeedbackDTO(latestResult.withoutAssessor(), feedbacks, null), example.submission().toSubmissionDTO(participation), participation);

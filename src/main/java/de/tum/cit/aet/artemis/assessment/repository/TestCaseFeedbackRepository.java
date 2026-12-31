@@ -16,6 +16,8 @@ import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
 import de.tum.cit.aet.artemis.assessment.domain.TestCaseFeedback;
+import de.tum.cit.aet.artemis.assessment.dto.FeedbackTextAccessDTO;
+import de.tum.cit.aet.artemis.assessment.dto.TestCaseResultCountDTO;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 
 /**
@@ -80,16 +82,33 @@ public interface TestCaseFeedbackRepository extends ArtemisJpaRepository<TestCas
     List<TestCaseFeedback> findWithTestCaseAndMessageByResultIds(@Param("resultIds") Collection<Long> resultIds);
 
     @Query("""
-            SELECT feedback
+            SELECT message.text, testCase.visibility, result.assessmentType, result.completionDate, participation.id
             FROM TestCaseFeedback feedback
-                LEFT JOIN FETCH feedback.message
-                LEFT JOIN FETCH feedback.testCase
-                JOIN FETCH feedback.result r
-                JOIN FETCH r.submission s
-                JOIN FETCH s.participation
+                LEFT JOIN feedback.message message
+                LEFT JOIN feedback.testCase testCase
+                JOIN feedback.result result
+                JOIN result.submission submission
+                JOIN submission.participation participation
             WHERE feedback.id = :feedbackId
             """)
-    Optional<TestCaseFeedback> findWithMessageAndParticipationById(@Param("feedbackId") long feedbackId);
+    Optional<FeedbackTextAccessDTO> findTextWithAccessById(@Param("feedbackId") long feedbackId);
+
+    /**
+     * Counts for each test case how many of the given results passed and failed it. Tests that were not executed do not count.
+     *
+     * @param resultIds the ids of the results
+     * @return one entry per test case with at least one executed test
+     */
+    @Query("""
+            SELECT testCase.testName, SUM(CASE WHEN feedback.positive = TRUE THEN 1 ELSE 0 END), SUM(CASE WHEN feedback.positive = TRUE THEN 0 ELSE 1 END)
+            FROM TestCaseFeedback feedback
+                JOIN feedback.testCase testCase
+            WHERE feedback.result.id IN :resultIds
+                AND feedback.positive IS NOT NULL
+                AND testCase.testName IS NOT NULL
+            GROUP BY testCase.id, testCase.testName
+            """)
+    List<TestCaseResultCountDTO> countByTestCaseForResults(@Param("resultIds") Collection<Long> resultIds);
 
     /**
      * Resolves test-case feedback rows to the results they belong to. The synthetic ids handed to the client encode the row, not the result, so a lookup is the only way back

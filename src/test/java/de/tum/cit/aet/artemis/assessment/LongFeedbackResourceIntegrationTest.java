@@ -4,9 +4,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.ZonedDateTime;
 import java.util.List;
+import java.util.Set;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -21,6 +24,7 @@ import de.tum.cit.aet.artemis.assessment.domain.Visibility;
 import de.tum.cit.aet.artemis.core.config.Constants;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.exam.domain.Exam;
+import de.tum.cit.aet.artemis.exam.domain.ExamMode;
 import de.tum.cit.aet.artemis.exam.domain.StudentExam;
 import de.tum.cit.aet.artemis.exam.test_repository.ExamTestRepository;
 import de.tum.cit.aet.artemis.exam.util.ExamUtilService;
@@ -31,6 +35,8 @@ import de.tum.cit.aet.artemis.exercise.test_repository.StudentParticipationTestR
 import de.tum.cit.aet.artemis.exercise.util.ExerciseUtilService;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseStudentParticipation;
+import de.tum.cit.aet.artemis.programming.domain.ProgrammingSubmission;
+import de.tum.cit.aet.artemis.programming.repository.SolutionProgrammingExerciseParticipationRepository;
 import de.tum.cit.aet.artemis.programming.service.ProgrammingFeedbackSynthesizerService;
 import de.tum.cit.aet.artemis.programming.test_repository.ProgrammingExerciseTestCaseTestRepository;
 import de.tum.cit.aet.artemis.programming.test_repository.ProgrammingExerciseTestRepository;
@@ -69,6 +75,9 @@ class LongFeedbackResourceIntegrationTest extends AbstractSpringIntegrationIndep
 
     @Autowired
     private ExamTestRepository examRepository;
+
+    @Autowired
+    private SolutionProgrammingExerciseParticipationRepository solutionProgrammingExerciseRepository;
 
     private Result resultStudent1;
 
@@ -240,6 +249,29 @@ class LongFeedbackResourceIntegrationTest extends AbstractSpringIntegrationIndep
 
         final String longFeedbackText = request.get(getUrl(feedback.getId()), HttpStatus.OK, String.class);
         assertThat(longFeedbackText).isEqualTo(LONG_FEEDBACK);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "tutor1")
+    void longFeedbackOfTheSolutionServedToTutorOnly() throws Exception {
+        var solutionParticipation = solutionProgrammingExerciseRepository.findWithEagerResultsAndSubmissionsByProgrammingExerciseId(exercise.getId()).orElseThrow();
+        Submission submission = participationUtilService.addSubmission(solutionParticipation, new ProgrammingSubmission());
+        final Feedback feedback = addLongFeedbackToResult(participationUtilService.addResultToSubmission(AssessmentType.AUTOMATIC, ZonedDateTime.now(), submission));
+
+        final String longFeedbackText = request.get(getUrl(feedback.getId()), HttpStatus.OK, String.class);
+        assertThat(longFeedbackText).isEqualTo(LONG_FEEDBACK);
+
+        userUtilService.changeUser(TEST_PREFIX + "student1");
+        request.get(getUrl(feedback.getId()), HttpStatus.FORBIDDEN, String.class);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = { true, false })
+    @WithMockUser(username = TEST_PREFIX + "student1")
+    void practiceExamFeedbackAfterDueDateServedOnceTheStudentHandedIn(boolean submitted) throws Exception {
+        final Feedback feedback = addLongFeedbackToExamResult(AssessmentType.AUTOMATIC, null, ExamMode.PRACTICE, submitted, Visibility.AFTER_DUE_DATE);
+
+        request.get(getUrl(feedback.getId()), submitted ? HttpStatus.OK : HttpStatus.NOT_FOUND, String.class);
     }
 
     /**
@@ -444,20 +476,29 @@ class LongFeedbackResourceIntegrationTest extends AbstractSpringIntegrationIndep
      * Creates a result of the first student in an exam exercise, with a long feedback, in an exam whose results are published at the given date.
      */
     private Feedback addLongFeedbackToExamResult(final AssessmentType assessmentType, final ZonedDateTime publishResultsDate) {
+        return addLongFeedbackToExamResult(assessmentType, publishResultsDate, ExamMode.REAL, false, null);
+    }
+
+    private Feedback addLongFeedbackToExamResult(final AssessmentType assessmentType, final ZonedDateTime publishResultsDate, final ExamMode examMode, final boolean submitted,
+            final Visibility visibility) {
         TextExercise examTextExercise = examUtilService.addEnrolledCourseExamExerciseGroupWithOneTextExercise(TEST_PREFIX);
         Exam exam = examTextExercise.getExam();
         exam.setPublishResultsDate(publishResultsDate);
+        exam.setExamMode(examMode);
         examRepository.save(exam);
         StudentExam studentExam = examUtilService.addStudentExamWithUser(exam, TEST_PREFIX + "student1");
+        StudentParticipation participation = participationUtilService.createAndSaveParticipationForExercise(examTextExercise, TEST_PREFIX + "student1");
+        studentExam.setSubmitted(submitted);
+        studentExam.setStudentParticipations(Set.of(participation));
         examUtilService.addExerciseToStudentExam(studentExam, examTextExercise);
 
-        StudentParticipation participation = participationUtilService.createAndSaveParticipationForExercise(examTextExercise, TEST_PREFIX + "student1");
         Submission submission = participationUtilService.addSubmission(participation, new TextSubmission());
         Result result = participationUtilService.addResultToSubmission(assessmentType, ZonedDateTime.now(), submission);
 
         final Feedback feedback = new Feedback();
         feedback.setType(assessmentType == AssessmentType.AUTOMATIC ? FeedbackType.AUTOMATIC : FeedbackType.MANUAL);
         feedback.setDetailText(LONG_FEEDBACK);
+        feedback.setVisibility(visibility);
         participationUtilService.addFeedbackToResult(feedback, result);
         return feedback;
     }

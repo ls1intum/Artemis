@@ -22,11 +22,39 @@ import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.domain.participation.Participation;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
 import de.tum.cit.aet.artemis.exercise.dto.ExerciseParticipationCountDTO;
+import de.tum.cit.aet.artemis.exercise.dto.ParticipationVisibilityDTO;
 
 @Profile(PROFILE_CORE)
 @Lazy
 @Repository
 public interface ParticipationRepository extends ArtemisJpaRepository<Participation, Long> {
+
+    /**
+     * Finds what decides who may open the participation and when its results are released.
+     *
+     * @param participationId the id of a participation of any type
+     * @return the values, or empty if the participation does not exist
+     */
+    @Query("""
+            SELECT new de.tum.cit.aet.artemis.exercise.dto.ParticipationVisibilityDTO(
+                new de.tum.cit.aet.artemis.exercise.dto.ParticipationAccessDTO(p.id,
+                    CASE TYPE(p) WHEN StudentParticipation THEN TRUE WHEN ProgrammingExerciseStudentParticipation THEN TRUE ELSE FALSE END,
+                    COALESCE(p.testRun, FALSE), p.individualDueDate, student.id, student.login, studentParticipation.team.id),
+                e.id, COALESCE(course.id, examCourse.id), CASE WHEN programmingExercise.id IS NULL THEN FALSE ELSE TRUE END,
+                COALESCE(programmingExercise.showTestNamesToStudents, FALSE), e.dueDate, e.assessmentDueDate,
+                exam.id, exam.examMode, exam.startDate, exam.workingTime, exam.publishResultsDate)
+            FROM Participation p
+                JOIN p.exercise e
+                LEFT JOIN e.course course
+                LEFT JOIN e.exerciseGroup exerciseGroup
+                LEFT JOIN exerciseGroup.exam exam
+                LEFT JOIN exam.course examCourse
+                LEFT JOIN StudentParticipation studentParticipation ON studentParticipation.id = p.id
+                LEFT JOIN studentParticipation.student student
+                LEFT JOIN ProgrammingExercise programmingExercise ON programmingExercise.id = e.id
+            WHERE p.id = :participationId
+            """)
+    Optional<ParticipationVisibilityDTO> findVisibilityById(@Param("participationId") long participationId);
 
     /**
      * Count the number of participations for a given set of exercises.

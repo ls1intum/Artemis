@@ -26,7 +26,7 @@ import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.assessment.domain.ScaFeedback;
 import de.tum.cit.aet.artemis.assessment.domain.TestCaseFeedback;
 import de.tum.cit.aet.artemis.assessment.dto.FeedbackItemDTO;
-import de.tum.cit.aet.artemis.assessment.dto.FeedbackRowDTO;
+import de.tum.cit.aet.artemis.assessment.dto.StoredFeedbackDTO;
 import de.tum.cit.aet.artemis.assessment.repository.FeedbackRepository;
 import de.tum.cit.aet.artemis.assessment.repository.ScaFeedbackRepository;
 import de.tum.cit.aet.artemis.assessment.repository.TestCaseFeedbackRepository;
@@ -234,16 +234,31 @@ public class ProgrammingFeedbackSynthesizerService {
         if (resultIds.isEmpty()) {
             return Map.of();
         }
-        Map<Long, List<FeedbackRowDTO>> storedFeedback = loadByResultIdsInChunks(resultIds, feedbackRepository::findRowsByResultIds, FeedbackRowDTO::resultId);
+        Map<Long, List<FeedbackItemDTO>> storedItems = StoredFeedbackDTO
+                .itemsByResultId(loadByResultIdsInChunks(resultIds, feedbackRepository::findStoredByResultIds, StoredFeedbackDTO::resultId));
+        return addAutomaticFeedback(resultIds, storedItems, exerciseId, exerciseMaxPoints, false);
+    }
+
+    /**
+     * Loads the automatic feedback of programming results for a caller that already selected their stored feedback.
+     *
+     * @param resultIds             the ids of the results, which all belong to the same exercise
+     * @param storedItems           the stored items by the id of the result, without an entry for a result that has none
+     * @param exerciseId            the id of the programming exercise
+     * @param exerciseMaxPoints     the points of the exercise
+     * @param solutionParticipation whether the results belong to the solution participation
+     * @return the stored items followed by the automatic ones, for every result
+     */
+    public Map<Long, List<FeedbackItemDTO>> addAutomaticFeedback(List<Long> resultIds, Map<Long, List<FeedbackItemDTO>> storedItems, long exerciseId, Double exerciseMaxPoints,
+            boolean solutionParticipation) {
         Map<Long, List<TestCaseFeedback>> testCaseFeedback = loadByResultIdsInChunks(resultIds, testCaseFeedbackRepository::findWithTestCaseAndMessageByResultIds,
                 feedback -> feedback.getResult().getId());
         Map<Long, List<ScaFeedback>> scaFeedback = loadByResultIdsInChunks(resultIds, scaFeedbackRepository::findWithMessageByResultIds, feedback -> feedback.getResult().getId());
-        Map<Long, Double> pointsByTestCaseId = testCaseFeedback.isEmpty() ? Map.of() : testCasePointsService.calculateTestCasePoints(exerciseId, exerciseMaxPoints, false);
+        Map<Long, Double> pointsByTestCaseId = testCaseFeedback.isEmpty() ? Map.of()
+                : testCasePointsService.calculateTestCasePoints(exerciseId, exerciseMaxPoints, solutionParticipation);
 
-        return resultIds.stream()
-                .collect(Collectors.toMap(resultId -> resultId,
-                        resultId -> allItems(resultId, storedFeedback.getOrDefault(resultId, List.of()).stream().map(FeedbackRowDTO::feedback).toList(),
-                                testCaseFeedback.getOrDefault(resultId, List.of()), scaFeedback.getOrDefault(resultId, List.of()), pointsByTestCaseId)));
+        return resultIds.stream().collect(Collectors.toMap(resultId -> resultId, resultId -> allItems(resultId, storedItems.getOrDefault(resultId, List.of()),
+                testCaseFeedback.getOrDefault(resultId, List.of()), scaFeedback.getOrDefault(resultId, List.of()), pointsByTestCaseId)));
     }
 
     /**

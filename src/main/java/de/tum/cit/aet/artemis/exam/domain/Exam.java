@@ -486,6 +486,10 @@ public class Exam extends DomainObject {
      * @return true, if the exam has started, otherwise false; an exam without a start date has not started
      */
     public boolean isStarted() {
+        return isStarted(startDate);
+    }
+
+    public static boolean isStarted(@Nullable ZonedDateTime startDate) {
         return startDate != null && startDate.isBefore(ZonedDateTime.now());
     }
 

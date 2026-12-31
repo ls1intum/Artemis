@@ -25,6 +25,7 @@ import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
 import de.tum.cit.aet.artemis.assessment.domain.Feedback;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
+import de.tum.cit.aet.artemis.assessment.dto.LatestVisibleResultRowDTO;
 import de.tum.cit.aet.artemis.assessment.dto.ScoreDistributionDTO;
 import de.tum.cit.aet.artemis.assessment.dto.dashboard.CorrectionRoundCountDTO;
 import de.tum.cit.aet.artemis.assessment.dto.dashboard.ExerciseMapEntryDTO;
@@ -32,7 +33,6 @@ import de.tum.cit.aet.artemis.assessment.dto.score.OwnExerciseScoreDTO;
 import de.tum.cit.aet.artemis.assessment.dto.score.PeerExerciseAverageDTO;
 import de.tum.cit.aet.artemis.assessment.dto.score.StudentScoreAverageDTO;
 import de.tum.cit.aet.artemis.assessment.dto.tutor.TutorLeaderboardAssessmentsDTO;
-import de.tum.cit.aet.artemis.core.domain.DomainObject;
 import de.tum.cit.aet.artemis.core.dto.DueDateStat;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
@@ -349,8 +349,14 @@ public interface ResultRepository extends ArtemisJpaRepository<Result, Long> {
             """)
     List<Result> findWithEagerSubmissionAndFeedbackByExerciseId(@Param("exerciseId") long exerciseId);
 
+    /**
+     * Finds the latest automatic result of each student of a programming exercise.
+     *
+     * @param exerciseId the id of the exercise
+     * @return the ids of the results, in no particular order
+     */
     @Query("""
-            SELECT DISTINCT r
+            SELECT r.id
             FROM Result r
                 LEFT JOIN TREAT(r.submission.participation AS ProgrammingExerciseStudentParticipation) sp
             WHERE r.completionDate = (
@@ -363,58 +369,13 @@ public interface ResultRepository extends ArtemisJpaRepository<Result, Long> {
                 )
                 AND sp.exercise.id = :exerciseId
                 AND sp.student IS NOT NULL
-            ORDER BY r.completionDate ASC
             """)
-    List<Result> findLatestAutomaticResultsForExercise(@Param("exerciseId") long exerciseId);
-
-    @EntityGraph(type = LOAD, attributePaths = { "feedbacks" })
-    List<Result> findResultsWithFeedbacksByIdIn(List<Long> ids);
-
-    @EntityGraph(type = LOAD, attributePaths = { "feedbacks", "assessor" })
-    List<Result> findResultsWithFeedbacksAndAssessorByIdIn(Collection<Long> ids);
-
-    /**
-     * Get the latest results for each programming exercise student participation in an exercise from the database together with the list of feedback items.
-     *
-     * @param exerciseId the id of the exercise to load from the database
-     * @return a list of results.
-     */
-    default List<Result> findLatestAutomaticResultsWithEagerFeedbacksForExercise(long exerciseId) {
-        List<Long> ids = findLatestAutomaticResultsForExercise(exerciseId).stream().map(DomainObject::getId).toList();
-
-        if (ids.isEmpty()) {
-            return List.of();
-        }
-
-        return findResultsWithFeedbacksByIdIn(ids);
-    }
+    List<Long> findLatestAutomaticResultIdsByExerciseId(@Param("exerciseId") long exerciseId);
 
     Optional<Result> findFirstBySubmissionParticipationIdOrderByCompletionDateDesc(long participationId);
 
-    @EntityGraph(type = LOAD, attributePaths = { "feedbacks", "submission" })
-    Optional<Result> findResultWithSubmissionAndFeedbacksById(long resultId);
-
     @EntityGraph(type = LOAD, attributePaths = { "submission", "submission.participation" })
     Optional<Result> findResultWithSubmissionAndParticipationById(long resultId);
-
-    /**
-     * Finds the first result by participation ID, including its submission and feedback, ordered by completion date in descending order.
-     * This method avoids in-memory paging by retrieving the first result directly from the database.
-     *
-     * @param participationId the ID of the participation to find the result for
-     * @return an {@code Optional} containing the first {@code Result} with submission and feedback, ordered by completion date in descending order,
-     *         or an empty {@code Optional} if no result is found
-     */
-    default Optional<Result> findFirstWithSubmissionAndFeedbacksByParticipationIdOrderByCompletionDateDesc(long participationId) {
-        var resultOptional = findFirstBySubmissionParticipationIdOrderByCompletionDateDesc(participationId);
-        if (resultOptional.isEmpty()) {
-            return Optional.empty();
-        }
-        var id = resultOptional.get().getId();
-        return findResultWithSubmissionAndFeedbacksById(id);
-    }
-
-    Optional<Result> findFirstBySubmissionParticipationIdAndRatedOrderByCompletionDateDesc(long participationId, boolean rated);
 
     @Query("""
             SELECT r
@@ -1000,8 +961,26 @@ public interface ResultRepository extends ArtemisJpaRepository<Result, Long> {
         return totalPoints;
     }
 
-    // Both fetch variants must use the same release rules. A multi-container build stays incomplete until its last container finishes.
-    String LATEST_VISIBLE_RESULT_FILTER = """
+    /**
+     * Get the latest result a student may see for a participation, applying the course release gate. A multi-container build stays incomplete until its last container finishes.
+     *
+     * @param participationId the id of the participation
+     * @param dateTime        the reference time the assessment due date is compared against (usually now)
+     * @return the result once per row of its stored feedback, or an empty list if no result is visible
+     */
+    @Query("""
+            SELECT new de.tum.cit.aet.artemis.assessment.dto.LatestVisibleResultRowDTO(
+                new de.tum.cit.aet.artemis.assessment.dto.LatestVisibleResultDTO(r.id, r.exerciseId, r.completionDate, r.successful, r.score, COALESCE(r.rated, FALSE),
+                    r.assessmentType, r.correctionRound, r.hasComplaint, r.testCaseCount, r.passedTestCaseCount, r.codeIssueCount,
+                    new de.tum.cit.aet.artemis.assessment.dto.LatestVisibleResultDTO$SubmissionOfResultDTO(s.id, CASE WHEN ps.id IS NULL THEN FALSE ELSE TRUE END,
+                        s.submissionDate, s.type, COALESCE(s.submitted, FALSE), ps.commitHash, COALESCE(ps.buildFailed, FALSE))),
+                new de.tum.cit.aet.artemis.assessment.dto.StoredFeedbackDTO(r.id, i.gradingCriterion.id, f.id, f.text, f.detailText, COALESCE(f.hasLongFeedbackText, FALSE),
+                    f.reference, f.credits, f.positive, f.type, f.visibility, f.severity, i.id, i.credits, i.gradingScale, i.instructionDescription, i.feedback, i.usageCount))
+            FROM Result r
+                JOIN r.submission s
+                LEFT JOIN ProgrammingSubmission ps ON ps.id = s.id
+                LEFT JOIN r.feedbacks f
+                LEFT JOIN f.gradingInstruction i
             WHERE r.id = (
                 SELECT MAX(r2.id) FROM Result r2
                     JOIN r2.submission s2 JOIN s2.participation p2 LEFT JOIN p2.exercise e2
@@ -1011,34 +990,9 @@ public interface ResultRepository extends ArtemisJpaRepository<Result, Long> {
                     OR (r2.completionDate IS NOT NULL AND (e2.assessmentDueDate IS NULL OR e2.assessmentDueDate < :dateTime))
                 )
             )
-            """;
-
-    @Query("""
-            SELECT r
-            FROM Result r
-                LEFT JOIN FETCH r.feedbacks
-            """ + LATEST_VISIBLE_RESULT_FILTER)
-    Optional<Result> findLatestVisibleWithFeedbacks(@Param("participationId") long participationId, @Param("dateTime") ZonedDateTime dateTime);
-
-    @Query("""
-            SELECT r
-            FROM Result r
-                LEFT JOIN FETCH r.feedbacks
-                LEFT JOIN FETCH r.submission
-            """ + LATEST_VISIBLE_RESULT_FILTER)
-    Optional<Result> findLatestVisibleWithSubmissionAndFeedbacks(@Param("participationId") long participationId, @Param("dateTime") ZonedDateTime dateTime);
-
-    /**
-     * Get the latest result a student may see for a participation, together with the list of feedback items, applying the course release gate.
-     *
-     * @param participationId the id of the participation to load from the database
-     * @param withSubmission  determines whether the submission should also be fetched
-     * @param dateTime        the reference time the assessment due date is compared against (usually now)
-     * @return an optional result (might exist or not).
-     */
-    default Optional<Result> findLatestVisibleResultWithFeedbacksForParticipation(long participationId, boolean withSubmission, ZonedDateTime dateTime) {
-        return withSubmission ? findLatestVisibleWithSubmissionAndFeedbacks(participationId, dateTime) : findLatestVisibleWithFeedbacks(participationId, dateTime);
-    }
+            ORDER BY f.id
+            """)
+    List<LatestVisibleResultRowDTO> findLatestVisibleByParticipationId(@Param("participationId") long participationId, @Param("dateTime") ZonedDateTime dateTime);
 
     default Result findWithBidirectionalSubmissionAndFeedbackAndAssessorAndAssessmentNoteAndTeamStudentsByIdElseThrow(long resultId) {
         return getValueElseThrow(findWithBidirectionalSubmissionAndFeedbackAndAssessorAndAssessmentNoteAndTeamStudentsById(resultId), resultId);

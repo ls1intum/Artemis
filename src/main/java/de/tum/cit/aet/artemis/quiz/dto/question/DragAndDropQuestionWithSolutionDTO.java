@@ -1,12 +1,15 @@
 package de.tum.cit.aet.artemis.quiz.dto.question;
 
 import java.util.List;
+import java.util.Set;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonUnwrapped;
 
+import de.tum.cit.aet.artemis.quiz.domain.DragAndDropMapping;
 import de.tum.cit.aet.artemis.quiz.domain.DragAndDropQuestion;
+import de.tum.cit.aet.artemis.quiz.domain.DragAndDropQuestionContent;
 import de.tum.cit.aet.artemis.quiz.dto.DragAndDropMappingDTO;
 
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
@@ -21,11 +24,16 @@ public record DragAndDropQuestionWithSolutionDTO(@JsonUnwrapped DragAndDropQuest
      * @return the DTO
      */
     public static DragAndDropQuestionWithSolutionDTO of(DragAndDropQuestion dragAndDropQuestion) {
-        // correctMappings is null on a question that has been masked for students (solutions/mappings stripped before
-        // results are published); treat that as no mappings instead of dereferencing null.
-        List<DragAndDropMappingDTO> correctMappings = dragAndDropQuestion.getCorrectMappings() == null ? null
-                : dragAndDropQuestion.getCorrectMappings().stream().map(mapping -> DragAndDropMappingDTO.of(dragAndDropQuestion.getId(), mapping)).toList();
-        return new DragAndDropQuestionWithSolutionDTO(DragAndDropQuestionWithoutSolutionDTO.of(dragAndDropQuestion), correctMappings);
+        return of(dragAndDropQuestion.getId(), DragAndDropQuestionWithoutSolutionDTO.of(dragAndDropQuestion), dragAndDropQuestion.getCorrectMappings());
+    }
+
+    static DragAndDropQuestionWithSolutionDTO of(Long questionId, String storedBackgroundFilePath, DragAndDropQuestionContent content) {
+        return of(questionId, DragAndDropQuestionWithoutSolutionDTO.of(questionId, storedBackgroundFilePath, content.getDropLocations(), content.getDragItems()),
+                content.resolveCorrectMappings());
+    }
+
+    private static DragAndDropQuestionWithSolutionDTO of(Long questionId, DragAndDropQuestionWithoutSolutionDTO question, Set<DragAndDropMapping> correctMappings) {
+        return new DragAndDropQuestionWithSolutionDTO(question, correctMappings.stream().map(mapping -> DragAndDropMappingDTO.of(questionId, mapping)).toList());
     }
 
 }

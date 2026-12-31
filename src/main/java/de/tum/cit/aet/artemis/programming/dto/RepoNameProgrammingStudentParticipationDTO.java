@@ -1,6 +1,7 @@
 package de.tum.cit.aet.artemis.programming.dto;
 
 import java.time.ZonedDateTime;
+import java.util.Objects;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 
@@ -37,16 +38,16 @@ public record RepoNameProgrammingStudentParticipationDTO(long id, ZonedDateTime 
             ZonedDateTime exampleSolutionPublicationDate, RepoNameCourseDTO course, String projectKey, ProgrammingLanguage programmingLanguage, Boolean showTestNamesToStudents) {
 
         /**
-         * Constructor for queries.
+         * Constructor for queries. An exercise without an assessment type is assessed automatically.
          */
         public RepoNameProgrammingExerciseDTO(long id, String problemStatement, String title, String shortName, ZonedDateTime releaseDate, ZonedDateTime startDate,
                 ZonedDateTime dueDate, ZonedDateTime assessmentDueDate, Double maxPoints, Double bonusPoints, AssessmentType assessmentType,
                 boolean allowComplaintsForAutomaticAssessments, DifficultyLevel difficulty, ExerciseMode mode, IncludedInOverallScore includedInOverallScore,
                 ZonedDateTime exampleSolutionPublicationDate, RepoNameCourseDTO course, String projectKey, ProgrammingLanguage programmingLanguage,
                 Boolean showTestNamesToStudents) {
-            this(id, problemStatement, title, shortName, releaseDate, startDate, dueDate, assessmentDueDate, maxPoints, bonusPoints, assessmentType,
-                    allowComplaintsForAutomaticAssessments, difficulty, mode, includedInOverallScore, ExerciseType.PROGRAMMING, exampleSolutionPublicationDate, course, projectKey,
-                    programmingLanguage, showTestNamesToStudents);
+            this(id, problemStatement, title, shortName, releaseDate, startDate, dueDate, assessmentDueDate, maxPoints, bonusPoints,
+                    Objects.requireNonNullElse(assessmentType, AssessmentType.AUTOMATIC), allowComplaintsForAutomaticAssessments, difficulty, mode, includedInOverallScore,
+                    ExerciseType.PROGRAMMING, exampleSolutionPublicationDate, course, projectKey, programmingLanguage, showTestNamesToStudents);
         }
     }
 
