@@ -414,7 +414,7 @@ public class ResultService {
      * Variant of {@link #loadVisibleFeedback(Participation, Collection, User)} for a caller that did not load the result.
      *
      * @param participation the participation the result belongs to
-     * @param result        the stored values of the result
+     * @param resultRows    the result once per row of its stored feedback, not empty
      * @param viewer        the viewer already authorized for this participation, or null to use the current user
      * @return the feedback the viewer may see
      */
