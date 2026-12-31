@@ -5,6 +5,8 @@ import java.util.Set;
 
 import jakarta.validation.constraints.NotNull;
 
+import org.jspecify.annotations.Nullable;
+
 import com.fasterxml.jackson.annotation.JsonInclude;
 
 import de.tum.cit.aet.artemis.assessment.domain.GradingCriterion;
@@ -24,10 +26,10 @@ public record ModelingExerciseDTO(long id, String title, double maxPoints, doubl
      * @param gradingCriteria The grading criteria of the exercise
      * @return The ModelingExerciseDTO representation of the provided exercise
      */
-    public static ModelingExerciseDTO of(@NotNull AthenaExerciseDTO exercise, @NotNull Set<GradingCriterion> gradingCriteria) {
+    public static ModelingExerciseDTO of(@NotNull AthenaExerciseDTO exercise, @Nullable Set<GradingCriterion> gradingCriteria) {
         var content = exercise.modeling();
         return new ModelingExerciseDTO(exercise.id(), exercise.title(), content.maxPoints(), content.bonusPoints(), content.gradingInstructions(),
-                GradingCriterionDTO.ofAll(gradingCriteria), content.problemStatement(), content.exampleSolutionModel());
+                gradingCriteria == null ? List.of() : GradingCriterionDTO.ofAll(gradingCriteria), content.problemStatement(), content.exampleSolutionModel());
     }
 
     /**

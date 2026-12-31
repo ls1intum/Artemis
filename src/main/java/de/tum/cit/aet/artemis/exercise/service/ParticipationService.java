@@ -44,6 +44,7 @@ import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.course.repository.CourseConfigurationRepository;
 import de.tum.cit.aet.artemis.exam.dto.ExamSubmissionGateDTO;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
+import de.tum.cit.aet.artemis.exercise.domain.ExerciseType;
 import de.tum.cit.aet.artemis.exercise.domain.InitializationState;
 import de.tum.cit.aet.artemis.exercise.domain.ParticipationFilter;
 import de.tum.cit.aet.artemis.exercise.domain.Submission;
@@ -55,6 +56,7 @@ import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation
 import de.tum.cit.aet.artemis.exercise.dto.CorrectionRoundResultDTO;
 import de.tum.cit.aet.artemis.exercise.dto.DetailedParticipationDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ExerciseAttemptIdDTO;
+import de.tum.cit.aet.artemis.exercise.dto.ExerciseFieldsDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ParticipationDueDateUpdateDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ParticipationManagementDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ParticipationNameExportDTO;
@@ -1171,8 +1173,8 @@ public class ParticipationService {
      * @param studentId the id of student
      * @return the list of exercise participations belonging to exercise and student
      */
-    public List<DetailedParticipationDTO> findStudentDetails(Exercise exercise, Long studentId) {
-        long exerciseId = exercise.getId();
+    public List<DetailedParticipationDTO> findStudentDetails(ExerciseFieldsDTO exercise, Long studentId) {
+        long exerciseId = exercise.id();
         var participations = exercise.isTeamMode()
                 ? studentParticipationRepository.findForDetailsByExerciseIdAndTeamStudentsIdOrExerciseIdAndStudentId(exerciseId, studentId, exerciseId, studentId)
                 : studentParticipationRepository.findForDetailsByExerciseIdAndStudentId(exerciseId, studentId);
@@ -1183,16 +1185,16 @@ public class ParticipationService {
     }
 
     // Match Exercise.filterResultsForStudents and the quiz and programming overrides. Never select assessors.
-    private List<VisibleResult> visibleResults(Exercise exercise, Set<Long> submissionIds) {
+    private List<VisibleResult> visibleResults(ExerciseFieldsDTO exercise, Set<Long> submissionIds) {
         if (submissionIds.isEmpty()) {
             return List.of();
         }
-        if (exercise instanceof QuizExercise quiz) {
-            return quiz.shouldFilterForStudents() ? List.of() : studentParticipationRepository.findVisibleResults(submissionIds, true, false, false, false);
+        if (exercise.type() == ExerciseType.QUIZ) {
+            return QuizExercise.isQuizEnded(exercise.dueDate()) ? studentParticipationRepository.findVisibleResults(submissionIds, true, false, false, false) : List.of();
         }
-        boolean completed = ExerciseDateService.isAfterAssessmentDueDate(exercise);
-        boolean automatic = !completed && exercise instanceof ProgrammingExercise;
-        boolean athena = !completed && (exercise instanceof TextExercise || exercise instanceof ModelingExercise);
+        boolean completed = ExerciseDateService.isAfterAssessmentDueDate(exercise.assessmentDueDate());
+        boolean automatic = !completed && exercise.type() == ExerciseType.PROGRAMMING;
+        boolean athena = !completed && (exercise.type() == ExerciseType.TEXT || exercise.type() == ExerciseType.MODELING);
         return completed || automatic || athena ? studentParticipationRepository.findVisibleResults(submissionIds, false, completed, automatic, athena) : List.of();
     }
 

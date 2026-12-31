@@ -20,6 +20,7 @@ import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 import de.tum.cit.aet.artemis.exercise.dto.CourseExerciseListRowDTO;
 import de.tum.cit.aet.artemis.modeling.config.ModelingEnabled;
 import de.tum.cit.aet.artemis.modeling.domain.ModelingExercise;
+import de.tum.cit.aet.artemis.modeling.dto.ModelingExampleSubmissionRowDTO;
 
 /**
  * Spring Data JPA repository for the ModelingExercise entity.
@@ -48,15 +49,25 @@ public interface ModelingExerciseRepository extends ArtemisJpaRepository<Modelin
             """)
     List<ModelingExercise> findByCourseIdWithCategories(@Param("courseId") Long courseId);
 
-    // The plagiarism detection configuration is not part of the exercise: the edit form reads it from this endpoint, so the
-    // single caller loads it with PlagiarismDetectionConfigRepository.loadFor, because without it the response omits a
-    // stored config, the form falls back to its defaults, and the next save overwrites the instructor's settings. The nested
-    // exampleParticipations.submissions.results path already fetches exampleParticipations, so it is not listed on its own.
-    // exerciseVariantGroup is deliberately not listed: a sixth path would cross the query-quality over-fetch threshold.
-    // The single caller sets it from ExerciseVariantGroupService.findOwningGroup instead, the same by-id resolution the
-    // write path uses.
-    @EntityGraph(type = LOAD, attributePaths = { "categories", "competencyLinks.competency", "exampleParticipations.submissions.results" })
-    Optional<ModelingExercise> findWithEagerExampleSubmissionsAndCompetenciesById(Long exerciseId);
+    /**
+     * Reads the example submissions of an exercise, with one row per result.
+     *
+     * @param exerciseId the id of the exercise
+     * @return the rows by example, with the results of an example in the order they were created
+     */
+    @Query("""
+            SELECT NEW de.tum.cit.aet.artemis.modeling.dto.ModelingExampleSubmissionRowDTO(
+                example.id, example.title, example.usedForTutorial, example.testRun, example.initializationState,
+                submission.id, submission.model, submission.explanationText, submission.submitted, submission.type, submission.submissionDate,
+                result.id, result.completionDate, result.successful, result.score, result.rated, result.assessmentType, result.correctionRound,
+                result.hasComplaint, result.exerciseId)
+            FROM ExampleParticipation example
+                LEFT JOIN ModelingSubmission submission ON submission.participation = example
+                LEFT JOIN submission.results result
+            WHERE example.exercise.id = :exerciseId
+            ORDER BY example.id, submission.id, result.id
+            """)
+    List<ModelingExampleSubmissionRowDTO> findExampleSubmissionRows(@Param("exerciseId") long exerciseId);
 
     @Query("""
             SELECT modelingExercise
@@ -125,11 +136,6 @@ public interface ModelingExerciseRepository extends ArtemisJpaRepository<Modelin
     }
 
     @NonNull
-    default ModelingExercise findWithEagerExampleSubmissionsAndCompetenciesByIdElseThrow(long exerciseId) {
-        return getValueElseThrow(findWithEagerExampleSubmissionsAndCompetenciesById(exerciseId), exerciseId);
-    }
-
-    @NonNull
     default ModelingExercise findByIdWithExampleSubmissionsAndResultsElseThrow(long exerciseId) {
         return getValueElseThrow(findByIdWithExampleSubmissionsAndResultsAndGradingCriteria(exerciseId), exerciseId);
     }
@@ -137,13 +143,5 @@ public interface ModelingExerciseRepository extends ArtemisJpaRepository<Modelin
     @NonNull
     default ModelingExercise findByIdWithExampleSubmissionsResultsCompetenciesAndGradingCriteriaElseThrow(long exerciseId) {
         return getValueElseThrow(findByIdWithExampleSubmissionsAndResultsAndCompetenciesAndGradingCriteria(exerciseId), exerciseId);
-    }
-
-    @EntityGraph(type = LOAD, attributePaths = { "categories", "gradingCriteria" })
-    Optional<ModelingExercise> findWithCategoriesAndGradingCriteriaById(long exerciseId);
-
-    @NonNull
-    default ModelingExercise findWithCategoriesAndGradingCriteriaByIdElseThrow(long exerciseId) {
-        return getValueElseThrow(findWithCategoriesAndGradingCriteriaById(exerciseId), exerciseId);
     }
 }

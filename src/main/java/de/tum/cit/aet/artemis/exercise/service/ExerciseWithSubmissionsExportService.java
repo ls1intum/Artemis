@@ -16,6 +16,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -37,7 +38,10 @@ import de.tum.cit.aet.artemis.core.service.FileService;
 import de.tum.cit.aet.artemis.core.service.ZipFileService;
 import de.tum.cit.aet.artemis.core.util.FilePathConverter;
 import de.tum.cit.aet.artemis.core.util.FileUtil;
+import de.tum.cit.aet.artemis.exercise.domain.BaseExercise;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
+import de.tum.cit.aet.artemis.exercise.dto.ExerciseDataDTO;
+import de.tum.cit.aet.artemis.exercise.dto.ExerciseFieldsDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ExerciseSettingsDTO;
 import de.tum.cit.aet.artemis.exercise.dto.SubmissionExportOptionsDTO;
 import de.tum.cit.aet.artemis.exercise.repository.PlagiarismDetectionConfigRepository;
@@ -93,23 +97,25 @@ public abstract class ExerciseWithSubmissionsExportService {
      * Exports the exercise definition for download by an instructor: the problem statement with its embedded files and
      * the exercise details, in the same layout as in a course archive, but without any submissions.
      *
-     * @param exercise the exercise to export, with the associations its details should contain already loaded
+     * @param exercise the exercise to export
+     * @param details  the content of the exercise details file, which also reports the given settings that are stored outside the exercise
      * @return the path to the zip file, which is deleted again after a few minutes
      * @throws IOException if the export is incomplete, for example because an embedded file is missing, or the zip file could not be created
      */
-    public Path exportExerciseForDownload(Exercise exercise) throws IOException {
+    public Path exportExerciseForDownload(ExerciseDataDTO exercise, Function<ExerciseSettingsDTO, Record> details) throws IOException {
+        ExerciseFieldsDTO fields = exercise.fields();
         Path exportDir = fileService.createTemporaryDirectory(FilePathConverter.getTempFilePath(), "exercise-export-", 5);
         List<Path> pathsToBeZipped = new ArrayList<>();
         List<String> exportErrors = new ArrayList<>();
-        exportProblemStatementAndEmbeddedFilesAndExerciseDetails(exercise, exportErrors, exportDir, pathsToBeZipped);
+        exportProblemStatementWithEmbeddedFiles(fields, exportErrors, exportDir, pathsToBeZipped);
+        exportExerciseDetails(fields, details, exportDir, pathsToBeZipped);
         // An exercise without a problem statement has nothing to export there, which the archive reports but is complete for a download.
         // Any other error leaves out a part the import needs, so the instructor gets an error instead of a file that does not work.
-        if (exercise.getProblemStatement() != null && !exportErrors.isEmpty()) {
+        if (fields.problemStatement() != null && !exportErrors.isEmpty()) {
             throw new IOException(String.join(" ", exportErrors));
         }
         var timestamp = ZonedDateTime.now(ZoneOffset.UTC).format(DateTimeFormatter.ofPattern("yyyyMMdd-Hmss"));
-        String zipFileName = exercise.getCourseViaExerciseGroupOrCourseMemberElseThrow().getShortName() + "-" + exercise.getTitle() + "-" + exercise.getId() + "-" + timestamp
-                + ".zip";
+        String zipFileName = exercise.courseOrExamCourse().shortName() + "-" + fields.title() + "-" + fields.id() + "-" + timestamp + ".zip";
         Path zipFilePath = exportDir.resolve(FileUtil.sanitizeFilename(zipFileName));
         zipFileService.createTemporaryZipFile(zipFilePath, pathsToBeZipped, 5);
         return zipFilePath;
@@ -125,23 +131,25 @@ public abstract class ExerciseWithSubmissionsExportService {
      */
     protected void exportProblemStatementAndEmbeddedFilesAndExerciseDetails(Exercise exercise, List<String> exportErrors, Path exportDir, List<Path> pathsToBeZipped)
             throws IOException {
-        exportProblemStatementWithEmbeddedFiles(exercise, exportErrors, exportDir, pathsToBeZipped);
-        exportExerciseDetails(exercise, exportDir, pathsToBeZipped);
+        ExerciseFieldsDTO fields = ExerciseFieldsDTO.of(exercise);
+        exportProblemStatementWithEmbeddedFiles(fields, exportErrors, exportDir, pathsToBeZipped);
+        exportExerciseDetails(fields, settings -> exerciseDetailsForExport(exercise, settings), exportDir, pathsToBeZipped);
     }
 
-    private void exportProblemStatementWithEmbeddedFiles(Exercise exercise, List<String> exportErrors, Path exportDir, List<Path> pathsToBeZipped) throws IOException {
+    private void exportProblemStatementWithEmbeddedFiles(ExerciseFieldsDTO exercise, List<String> exportErrors, Path exportDir, List<Path> pathsToBeZipped) throws IOException {
         var problemStatementFileExtension = ".md";
-        String problemStatementFileName = EXPORTED_EXERCISE_PROBLEM_STATEMENT_FILE_PREFIX + "-" + exercise.getSanitizedExerciseTitle() + problemStatementFileExtension;
+        String problemStatementFileName = EXPORTED_EXERCISE_PROBLEM_STATEMENT_FILE_PREFIX + "-" + BaseExercise.sanitizeExerciseTitle(exercise.id(), exercise.title())
+                + problemStatementFileExtension;
         String cleanProblemStatementFileName = FileUtil.sanitizeFilename(problemStatementFileName);
         var problemStatementExportPath = exportDir.resolve(cleanProblemStatementFileName);
-        if (exercise.getProblemStatement() != null) {
-            FileUtils.writeStringToFile(problemStatementExportPath.toFile(), exercise.getProblemStatement(), StandardCharsets.UTF_8);
+        if (exercise.problemStatement() != null) {
+            FileUtils.writeStringToFile(problemStatementExportPath.toFile(), exercise.problemStatement(), StandardCharsets.UTF_8);
             copyEmbeddedFiles(exercise, exportDir, pathsToBeZipped, exportErrors);
             pathsToBeZipped.add(problemStatementExportPath);
         }
         else {
-            exportErrors.add("Could not export problem statement for exercise " + exercise.getId() + " because it is null.");
-            log.warn("Could not export problem statement for exercise {} because it is null.", exercise.getId());
+            exportErrors.add("Could not export problem statement for exercise " + exercise.id() + " because it is null.");
+            log.warn("Could not export problem statement for exercise {} because it is null.", exercise.id());
         }
     }
 
@@ -153,8 +161,8 @@ public abstract class ExerciseWithSubmissionsExportService {
      * @param pathsToBeZipped the paths that should be included in the zip file
      * @param exportErrors    List of failures that occurred during the export
      */
-    private void copyEmbeddedFiles(Exercise exercise, Path outputDir, List<Path> pathsToBeZipped, List<String> exportErrors) {
-        Set<String> fileNames = findEmbeddedFileNames(exercise.getProblemStatement());
+    private void copyEmbeddedFiles(ExerciseFieldsDTO exercise, Path outputDir, List<Path> pathsToBeZipped, List<String> exportErrors) {
+        Set<String> fileNames = findEmbeddedFileNames(exercise.problemStatement());
         log.debug("Found embedded files: {} ", fileNames);
         if (fileNames.isEmpty()) {
             return;
@@ -175,7 +183,7 @@ public abstract class ExerciseWithSubmissionsExportService {
             }
             catch (IOException e) {
                 exportErrors.add("Failed to copy embedded files: " + e.getMessage());
-                log.warn("Could not copy embedded file {} for exercise with id {}", fileName, exercise.getId());
+                log.warn("Could not copy embedded file {} for exercise with id {}", fileName, exercise.id());
             }
         }
     }
@@ -234,18 +242,20 @@ public abstract class ExerciseWithSubmissionsExportService {
      * Exports the exercise details as json file.
      *
      * @param exercise        the exercise that is exported
+     * @param details         the content of the file for the settings of the exercise
      * @param exportDir       the directory where the content of the export is stored
      * @param pathsToBeZipped the paths that should be included in the zip file
      */
-    private void exportExerciseDetails(Exercise exercise, Path exportDir, List<Path> pathsToBeZipped) {
+    private void exportExerciseDetails(ExerciseFieldsDTO exercise, Function<ExerciseSettingsDTO, Record> details, Path exportDir, List<Path> pathsToBeZipped) {
         var exerciseDetailsFileExtension = ".json";
-        String exerciseDetailsFileName = EXPORTED_EXERCISE_DETAILS_FILE_PREFIX + "-" + exercise.getTitle() + exerciseDetailsFileExtension;
+        String exerciseDetailsFileName = EXPORTED_EXERCISE_DETAILS_FILE_PREFIX + "-" + exercise.title() + exerciseDetailsFileExtension;
         String cleanExerciseDetailsFileName = FileUtil.sanitizeFilename(exerciseDetailsFileName);
         var exerciseDetailsExportPath = exportDir.resolve(cleanExerciseDetailsFileName);
         // The exported details report the team assignment and the plagiarism detection configuration, which an exercise does
         // not carry by itself.
-        var settings = new ExerciseSettingsDTO(teamAssignmentConfigRepository.loadFor(exercise), plagiarismDetectionConfigRepository.loadFor(exercise.getId()), null);
-        pathsToBeZipped.add(FileUtil.writeObjectToJsonFile(exerciseDetailsForExport(exercise, settings), this.objectMapper, exerciseDetailsExportPath));
+        var settings = new ExerciseSettingsDTO(teamAssignmentConfigRepository.loadFor(exercise.id(), exercise.mode()), plagiarismDetectionConfigRepository.loadFor(exercise.id()),
+                null);
+        pathsToBeZipped.add(FileUtil.writeObjectToJsonFile(details.apply(settings), this.objectMapper, exerciseDetailsExportPath));
     }
 
     protected Path exportExerciseWithSubmissions(Exercise exercise, SubmissionExportOptionsDTO optionsDTO, Path exportDir, List<String> exportErrors,

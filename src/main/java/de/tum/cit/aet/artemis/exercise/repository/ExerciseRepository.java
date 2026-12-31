@@ -38,6 +38,7 @@ import de.tum.cit.aet.artemis.exercise.dto.ExerciseTypeCountDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ExerciseTypeCourseDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ExerciseTypeMetricsEntry;
 import de.tum.cit.aet.artemis.exercise.dto.ExerciseWithExerciseGroupIdDTO;
+import de.tum.cit.aet.artemis.exercise.dto.TeamExerciseRowDTO;
 import de.tum.cit.aet.artemis.exercise.dto.UpcomingExerciseDTO;
 
 /**
@@ -210,12 +211,12 @@ public interface ExerciseRepository extends ArtemisJpaRepository<Exercise, Long>
     Set<Exercise> findByExerciseIdsWithCategories(@Param("exerciseIds") Set<Long> exerciseIds);
 
     @Query("""
-            SELECT e
+            SELECT new de.tum.cit.aet.artemis.exercise.dto.TeamExerciseRowDTO(e.id, TYPE(e), e.title, e.releaseDate, e.dueDate)
             FROM Exercise e
             WHERE e.course.id = :courseId
                 AND e.mode = de.tum.cit.aet.artemis.exercise.domain.ExerciseMode.TEAM
             """)
-    Set<Exercise> findAllTeamExercisesByCourseId(@Param("courseId") Long courseId);
+    List<TeamExerciseRowDTO> findTeamExercisesByCourseId(@Param("courseId") Long courseId);
 
     @Query("""
             SELECT e
@@ -522,9 +523,6 @@ public interface ExerciseRepository extends ArtemisJpaRepository<Exercise, Long>
             """)
     Optional<ExerciseIdAndTitleDTO> findIdAndTitleByIdAndCourseId(@Param("exerciseId") long exerciseId, @Param("courseId") long courseId);
 
-    @EntityGraph(type = LOAD, attributePaths = { "categories", "exerciseVariantGroup" })
-    Optional<Exercise> findWithEagerCategoriesById(Long exerciseId);
-
     @Query("""
             SELECT DISTINCT e
             FROM Exercise e
@@ -534,16 +532,6 @@ public interface ExerciseRepository extends ArtemisJpaRepository<Exercise, Long>
             WHERE e.id = :exerciseId
             """)
     Optional<Exercise> findByIdWithEagerExampleParticipations(@Param("exerciseId") Long exerciseId);
-
-    @Query("""
-            SELECT DISTINCT e
-            FROM Exercise e
-                LEFT JOIN FETCH e.categories
-                LEFT JOIN FETCH e.course
-                LEFT JOIN FETCH e.exerciseVariantGroup
-            WHERE e.id = :exerciseId
-            """)
-    Optional<Exercise> findByIdWithDetailsForStudent(@Param("exerciseId") Long exerciseId);
 
     /**
      * @param courseId - course id of the exercises we want to fetch
@@ -625,17 +613,6 @@ public interface ExerciseRepository extends ArtemisJpaRepository<Exercise, Long>
     @NonNull
     default Exercise findWithCompetenciesByIdElseThrow(long exerciseId) throws EntityNotFoundException {
         return getValueElseThrow(findWithCompetenciesById(exerciseId), exerciseId);
-    }
-
-    /**
-     * Get one exercise by exerciseId with its categories
-     *
-     * @param exerciseId the exerciseId of the entity
-     * @return the entity
-     */
-    @NonNull
-    default Exercise findByIdWithCategoriesElseThrow(Long exerciseId) {
-        return getValueElseThrow(findWithEagerCategoriesById(exerciseId), exerciseId);
     }
 
     /**

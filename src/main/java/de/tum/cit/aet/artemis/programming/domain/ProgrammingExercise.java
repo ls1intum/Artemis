@@ -645,10 +645,15 @@ public class ProgrammingExercise extends Exercise {
 
     @Override
     public AssessmentType getAssessmentType() {
-        if (super.getAssessmentType() == null) {
-            return AssessmentType.AUTOMATIC;
-        }
-        return super.getAssessmentType();
+        return assessmentTypeOrDefault(super.getAssessmentType());
+    }
+
+    /**
+     * @param assessmentType the stored assessment type of a programming exercise
+     * @return the stored type, or automatic if none is stored
+     */
+    public static AssessmentType assessmentTypeOrDefault(@Nullable AssessmentType assessmentType) {
+        return assessmentType == null ? AssessmentType.AUTOMATIC : assessmentType;
     }
 
     @Nullable

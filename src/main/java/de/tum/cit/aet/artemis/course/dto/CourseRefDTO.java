@@ -5,6 +5,7 @@ import org.jspecify.annotations.Nullable;
 import com.fasterxml.jackson.annotation.JsonInclude;
 
 import de.tum.cit.aet.artemis.course.domain.Course;
+import de.tum.cit.aet.artemis.exercise.dto.ExerciseCourseDTO;
 
 /**
  * Lightweight, cycle-free projection of {@link Course} intended for embedding inside REST response DTOs.
@@ -33,5 +34,15 @@ public record CourseRefDTO(Long id, @Nullable String title, @Nullable String sho
             return null;
         }
         return new CourseRefDTO(course.getId(), course.getTitle(), course.getShortName(), course.getColor());
+    }
+
+    /**
+     * Build a {@link CourseRefDTO} from a course that was read with an exercise.
+     *
+     * @param course the course, may be {@code null}
+     * @return the projected reference, or {@code null} when {@code course} is {@code null}
+     */
+    public static @Nullable CourseRefDTO from(@Nullable ExerciseCourseDTO course) {
+        return course == null ? null : new CourseRefDTO(course.id(), course.title(), course.shortName(), course.color());
     }
 }

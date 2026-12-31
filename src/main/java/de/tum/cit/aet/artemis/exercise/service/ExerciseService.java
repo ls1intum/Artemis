@@ -50,7 +50,6 @@ import de.tum.cit.aet.artemis.core.dto.DueDateStat;
 import de.tum.cit.aet.artemis.core.dto.StatsForDashboardDTO;
 import de.tum.cit.aet.artemis.core.dto.TutorLeaderboardDTO;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
-import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.core.exception.InternalServerErrorAlertException;
 import de.tum.cit.aet.artemis.core.service.AuthorizationCheckService;
 import de.tum.cit.aet.artemis.course.domain.Course;
@@ -60,6 +59,7 @@ import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.domain.SubmissionType;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
 import de.tum.cit.aet.artemis.exercise.dto.ExerciseCategoryDTO;
+import de.tum.cit.aet.artemis.exercise.dto.ExerciseFieldsDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ExerciseTeamAssignmentDTO;
 import de.tum.cit.aet.artemis.exercise.repository.ExerciseRepository;
 import de.tum.cit.aet.artemis.exercise.repository.StudentParticipationRepository;
@@ -439,13 +439,18 @@ public class ExerciseService {
     }
 
     /**
-     * Load the exercise details before resolving the viewer's course access.
+     * Finds the team of a user in one exercise.
      *
-     * @param exerciseId the id of the exercise
-     * @return the exercise with its categories and variant group
+     * @param exercise the exercise shown to the user
+     * @param userId   the user who views the exercise
+     * @return the id of the user's team, null if the user has no team or the exercise is no team exercise
      */
-    public Exercise findOneWithDetailsForStudents(Long exerciseId) {
-        return exerciseRepository.findByIdWithDetailsForStudent(exerciseId).orElseThrow(() -> new EntityNotFoundException("Exercise", exerciseId));
+    @Nullable
+    public Long findAssignedTeamId(ExerciseFieldsDTO exercise, long userId) {
+        if (!exercise.isTeamMode()) {
+            return null;
+        }
+        return teamRepository.findAssignmentsForCourseOverview(List.of(exercise.id()), userId).stream().map(ExerciseTeamAssignmentDTO::teamId).findFirst().orElse(null);
     }
 
     /**

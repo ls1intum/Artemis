@@ -66,9 +66,6 @@ public interface TextExerciseRepository extends ArtemisJpaRepository<TextExercis
         return getValueElseThrow(findWithCompetenciesCategoriesAndGradingCriteriaById(exerciseId), exerciseId);
     }
 
-    @EntityGraph(type = LOAD, attributePaths = { "categories", "competencyLinks.competency", "exerciseVariantGroup" })
-    Optional<TextExercise> findWithEagerCategoriesAndCompetenciesById(long exerciseId);
-
     @Query("""
             SELECT t
             FROM TextExercise t

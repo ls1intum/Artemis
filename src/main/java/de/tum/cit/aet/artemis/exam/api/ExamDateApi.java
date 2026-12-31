@@ -68,7 +68,24 @@ public class ExamDateApi extends AbstractExamApi {
         return examDateService.getLatestIndividualExamEndDate(examId);
     }
 
+    public ZonedDateTime getLatestIndividualExamEndDate(long examId, ZonedDateTime startDate, ZonedDateTime endDate) {
+        return examDateService.getLatestIndividualExamEndDate(examId, startDate, endDate);
+    }
+
     public ZonedDateTime getLatestIndividualExamEndDate(Exam exam) {
         return examDateService.getLatestIndividualExamEndDate(exam);
+    }
+
+    /**
+     * Whether the student's working period is over, for a caller that loads neither the exam nor the participation.
+     *
+     * @param examId          the id of the exam the exercise belongs to
+     * @param testRun         whether the participation is an instructor test run
+     * @param participantId   the id of the student the participation belongs to
+     * @param participationId the id of the participation
+     * @return true if the working period is over
+     */
+    public boolean isIndividualExerciseWorkingPeriodOver(long examId, boolean testRun, long participantId, long participationId) {
+        return examDateService.isIndividualExerciseWorkingPeriodOver(examId, testRun, participantId, participationId);
     }
 }

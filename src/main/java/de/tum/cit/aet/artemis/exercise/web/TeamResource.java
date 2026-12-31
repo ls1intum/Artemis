@@ -64,9 +64,11 @@ import de.tum.cit.aet.artemis.exercise.domain.Team;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
 import de.tum.cit.aet.artemis.exercise.dto.AssessmentQueueTeamDTO;
 import de.tum.cit.aet.artemis.exercise.dto.CourseWithTeamExercisesDTO;
+import de.tum.cit.aet.artemis.exercise.dto.TeamExerciseRowDTO;
 import de.tum.cit.aet.artemis.exercise.dto.TeamImportDTO;
 import de.tum.cit.aet.artemis.exercise.dto.TeamImportStrategyType;
 import de.tum.cit.aet.artemis.exercise.dto.TeamInputDTO;
+import de.tum.cit.aet.artemis.exercise.dto.TeamParticipationDTO;
 import de.tum.cit.aet.artemis.exercise.dto.TeamResponseDTO;
 import de.tum.cit.aet.artemis.exercise.dto.TeamSearchUserDTO;
 import de.tum.cit.aet.artemis.exercise.repository.ExerciseRepository;
@@ -591,20 +593,12 @@ public class TeamResource {
         }
 
         // Get all team instances in course with the given team short name
-        Set<Exercise> exercises = exerciseRepository.findAllTeamExercisesByCourseId(course.getId());
         List<Team> teams = teamRepository.findAllByExerciseCourseIdAndShortName(course.getId(), teamShortName);
         Map<Long, Team> exerciseTeamMap = teams.stream().collect(Collectors.toMap(team -> team.getExercise().getId(), team -> team));
 
-        // Filter course exercises by: team needs to exist for exercise
-        exercises = exercises.stream().filter(exercise -> exerciseTeamMap.containsKey(exercise.getId())).collect(Collectors.toSet());
-
-        // For students: Filter course exercises by their visibility to students
-        if (!staff) {
-            exercises = exercises.stream().filter(Exercise::isVisibleToStudents).collect(Collectors.toSet());
-        }
-
-        // Set teams on exercises
-        exercises.forEach(exercise -> exercise.setTeams(Set.of(exerciseTeamMap.get(exercise.getId()))));
+        // Filter course exercises by: team needs to exist for exercise. For students, also filter them by their visibility to students
+        List<TeamExerciseRowDTO> exercises = exerciseRepository.findTeamExercisesByCourseId(course.getId()).stream()
+                .filter(exercise -> exerciseTeamMap.containsKey(exercise.id()) && (staff || exercise.isVisibleToStudents())).toList();
 
         // Fetch participations for team
         List<StudentParticipation> participations;
@@ -620,17 +614,10 @@ public class TeamResource {
 
         Map<Long, Integer> submissionCounts = studentParticipationRepository.countSubmissionsPerParticipationByCourseIdAndTeamShortNameAsMap(courseId, teamShortName);
 
-        // Set studentParticipations on all exercises
-        List<StudentParticipation> finalParticipations = participations;
-        exercises.forEach(exercise -> {
-            Optional<StudentParticipation> studentParticipation = finalParticipations.stream().filter(participation -> participation.getExercise().equals(exercise)).findAny();
-            studentParticipation.ifPresent(participation -> exercise.setStudentParticipations(Set.of(participation)));
-        });
+        Map<Long, TeamParticipationDTO> participationsByExercise = participations.stream().collect(Collectors.toMap(participation -> participation.getExercise().getId(),
+                participation -> TeamParticipationDTO.of(participation, submissionCounts.get(participation.getId())), (first, second) -> first));
 
-        // Filter sensitive information
-        exercises.forEach(Exercise::filterSensitiveInformation);
-
-        return ResponseEntity.ok(CourseWithTeamExercisesDTO.of(course, exercises, submissionCounts));
+        return ResponseEntity.ok(CourseWithTeamExercisesDTO.of(courseId, exercises, exerciseTeamMap, participationsByExercise));
     }
 
     /**

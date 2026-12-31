@@ -115,7 +115,15 @@ public class QuizExercise extends Exercise implements QuizConfiguration {
      * @return true if quiz has ended, false otherwise
      */
     public boolean isQuizEnded() {
-        return getDueDate() != null && ZonedDateTime.now().isAfter(getDueDate());
+        return isQuizEnded(getDueDate());
+    }
+
+    /**
+     * @param dueDate the due date of a quiz
+     * @return true if the quiz has ended, which is never the case without a due date
+     */
+    public static boolean isQuizEnded(@Nullable ZonedDateTime dueDate) {
+        return dueDate != null && ZonedDateTime.now().isAfter(dueDate);
     }
 
     /**

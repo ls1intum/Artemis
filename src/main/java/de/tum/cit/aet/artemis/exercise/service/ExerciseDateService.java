@@ -22,6 +22,7 @@ import de.tum.cit.aet.artemis.exam.domain.Exam;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.domain.participation.ParticipationInterface;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
+import de.tum.cit.aet.artemis.exercise.dto.ExerciseDataDTO;
 import de.tum.cit.aet.artemis.exercise.dto.StudentParticipationSubmitTargetDTO;
 import de.tum.cit.aet.artemis.exercise.repository.ParticipationRepository;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
@@ -229,6 +230,25 @@ public class ExerciseDateService {
     }
 
     /**
+     * Whether submissions are no longer possible, for a caller that loads neither the exercise nor the participation.
+     *
+     * @param exercise          the exercise the submission belongs to
+     * @param participationId   the id of the participation
+     * @param testRun           whether the participation is a test run
+     * @param individualDueDate the individual due date of the participation, null when the due date of the exercise applies
+     * @param participantId     the id of the student or team the participation belongs to
+     * @return true if the due date has passed and submissions are no longer possible
+     */
+    public boolean isAfterDueDate(ExerciseDataDTO exercise, long participationId, boolean testRun, @Nullable ZonedDateTime individualDueDate, long participantId) {
+        if (exercise.isExamExercise()) {
+            ExamDateApi api = examDateApi.orElseThrow(() -> new ExamApiNotPresentException(ExamDateApi.class));
+            return api.isIndividualExerciseWorkingPeriodOver(exercise.exerciseGroup().exam().id(), testRun, participantId, participationId);
+        }
+        ZonedDateTime dueDate = individualDueDate != null ? individualDueDate : exercise.fields().dueDate();
+        return dueDate != null && ZonedDateTime.now().isAfter(dueDate);
+    }
+
+    /**
      * Whether the due date for a projected participation is still in the future.
      *
      * @param exercise the exercise the submission belongs to
@@ -319,7 +339,7 @@ public class ExerciseDateService {
      * @return true if the assessment due date is in the past or if the exercise has no assessment due date.
      */
     public static boolean isAfterAssessmentDueDate(ExerciseCourseScoreDTO exercise) {
-        return exercise.assessmentDueDate() == null || ZonedDateTime.now().isAfter(exercise.assessmentDueDate());
+        return isAfterAssessmentDueDate(exercise.assessmentDueDate());
     }
 
     /**
@@ -333,7 +353,17 @@ public class ExerciseDateService {
         if (exercise.isExamExercise()) {
             return exercise.getExam().resultsPublished();
         }
-        return exercise.getAssessmentDueDate() == null || ZonedDateTime.now().isAfter(exercise.getAssessmentDueDate());
+        return isAfterAssessmentDueDate(exercise.getAssessmentDueDate());
+    }
+
+    /**
+     * Checks if the assessment due date of a course exercise has passed.
+     *
+     * @param assessmentDueDate the assessment due date of the course exercise
+     * @return true if the assessment due date is in the past or not set
+     */
+    public static boolean isAfterAssessmentDueDate(@Nullable ZonedDateTime assessmentDueDate) {
+        return assessmentDueDate == null || ZonedDateTime.now().isAfter(assessmentDueDate);
     }
 
     /**

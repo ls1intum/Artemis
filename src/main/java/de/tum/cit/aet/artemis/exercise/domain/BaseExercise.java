@@ -13,6 +13,8 @@ import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.MappedSuperclass;
 
+import org.jspecify.annotations.Nullable;
+
 import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.core.util.StringUtil;
@@ -184,11 +186,15 @@ public abstract class BaseExercise extends ExerciseTimeline {
         if (isExamExercise()) {
             return false;
         }
-        ZonedDateTime releaseDate = getReleaseDate();
-        if (releaseDate == null) {  // no release date means the exercise is visible to students for course exercises
-            return true;
-        }
-        return releaseDate.isBefore(ZonedDateTime.now());
+        return isReleased(getReleaseDate());
+    }
+
+    /**
+     * @param releaseDate the release date of a course exercise
+     * @return true if students can see the course exercise, which is also the case without a release date
+     */
+    public static boolean isReleased(@Nullable ZonedDateTime releaseDate) {
+        return releaseDate == null || releaseDate.isBefore(ZonedDateTime.now());
     }
 
     public abstract boolean isExamExercise();
@@ -200,12 +206,23 @@ public abstract class BaseExercise extends ExerciseTimeline {
      * @return the sanitized exercise title
      **/
     public String getSanitizedExerciseTitle() {
+        return sanitizeExerciseTitle(getId(), title);
+    }
+
+    /**
+     * Form of {@link #getSanitizedExerciseTitle()} for callers that did not load the exercise.
+     *
+     * @param id    the id of the exercise
+     * @param title the title of the exercise
+     * @return the sanitized exercise title
+     */
+    public static String sanitizeExerciseTitle(@Nullable Long id, @Nullable String title) {
         String sanitizedTitle = title == null ? "" : StringUtil.sanitizeStringForFileName(title);
         if (sanitizedTitle.isBlank()) {
             // The title may sanitize to an empty string when it consists only of non-ASCII letters (e.g. "テスト"),
             // because sanitizeStringForFileName reduces the input to ASCII. Fall back to a stable, unique name so that
             // exercise export directories derived from the title cannot collide.
-            return getId() != null ? "exercise_" + getId() : "exercise";
+            return id != null ? "exercise_" + id : "exercise";
         }
         return sanitizedTitle;
     }

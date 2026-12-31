@@ -570,6 +570,14 @@ public abstract class Exercise extends BaseExercise implements LearningObject {
      */
     public boolean isExampleSolutionPublished() {
         ZonedDateTime exampleSolutionPublicationDate = this.isExamExercise() ? this.getExam().getExampleSolutionPublicationDate() : this.getExampleSolutionPublicationDate();
+        return isExampleSolutionPublished(exampleSolutionPublicationDate);
+    }
+
+    /**
+     * @param exampleSolutionPublicationDate the publication date of a course exercise, or the one of the exam of an exam exercise
+     * @return true if students can see the example solution, which is never the case without a publication date
+     */
+    public static boolean isExampleSolutionPublished(@Nullable ZonedDateTime exampleSolutionPublicationDate) {
         return exampleSolutionPublicationDate != null && ZonedDateTime.now().isAfter(exampleSolutionPublicationDate);
     }
 

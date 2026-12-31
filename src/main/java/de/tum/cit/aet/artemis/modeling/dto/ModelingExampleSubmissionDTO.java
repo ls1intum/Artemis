@@ -1,7 +1,10 @@
 package de.tum.cit.aet.artemis.modeling.dto;
 
 import java.io.Serializable;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 import org.hibernate.Hibernate;
 import org.jspecify.annotations.Nullable;
@@ -11,6 +14,10 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 
 import de.tum.cit.aet.artemis.assessment.domain.ExampleParticipation;
 import de.tum.cit.aet.artemis.assessment.dto.ResultDTO;
+import de.tum.cit.aet.artemis.exercise.dto.ExerciseDataDTO;
+import de.tum.cit.aet.artemis.exercise.dto.ExerciseFieldsDTO;
+import de.tum.cit.aet.artemis.exercise.dto.ParticipationDTO;
+import de.tum.cit.aet.artemis.exercise.dto.SubmissionDTO;
 import de.tum.cit.aet.artemis.modeling.domain.ModelingSubmission;
 import io.swagger.v3.oas.annotations.media.Schema;
 
@@ -78,5 +85,38 @@ public record ModelingExampleSubmissionDTO(@Schema(requiredMode = Schema.Require
                     modelingSubmission.isSubmitted(), results);
         }
         return new ModelingExampleSubmissionDTO(exampleParticipation.getId(), exampleParticipation.getTitle(), exampleParticipation.isUsedForTutorial(), submission);
+    }
+
+    /**
+     * Maps the example submissions of an exercise. Each result repeats its submission and participation without their content.
+     *
+     * @param rows     the rows of the examples, ordered by example, submission and result
+     * @param exercise the exercise the examples belong to
+     * @return the example submissions
+     */
+    public static Set<ModelingExampleSubmissionDTO> ofRows(List<ModelingExampleSubmissionRowDTO> rows, ExerciseDataDTO exercise) {
+        return rows.stream().collect(Collectors.groupingBy(ModelingExampleSubmissionRowDTO::exampleId, LinkedHashMap::new, Collectors.toList())).values().stream()
+                .map(rowsOfExample -> ofExample(rowsOfExample, exercise)).collect(Collectors.toSet());
+    }
+
+    private static ModelingExampleSubmissionDTO ofExample(List<ModelingExampleSubmissionRowDTO> rows, ExerciseDataDTO exercise) {
+        ModelingExampleSubmissionRowDTO example = rows.getFirst();
+        ExampleModelingSubmissionDTO submission = null;
+        if (example.submissionId() != null) {
+            List<ResultDTO> results = rows.stream().filter(row -> row.resultId() != null && example.submissionId().equals(row.submissionId())).map(row -> result(row, exercise))
+                    .toList();
+            submission = new ExampleModelingSubmissionDTO(example.submissionId(), example.model(), example.explanationText(), Boolean.TRUE.equals(example.submitted()), results);
+        }
+        return new ModelingExampleSubmissionDTO(example.exampleId(), example.title(), Boolean.TRUE.equals(example.usedForTutorial()), submission);
+    }
+
+    private static ResultDTO result(ModelingExampleSubmissionRowDTO row, ExerciseDataDTO exercise) {
+        ExerciseFieldsDTO fields = exercise.fields();
+        var participation = new ParticipationDTO(row.exampleId(), Boolean.TRUE.equals(row.testRun()), ExampleParticipation.TYPE, row.initializationState(), null,
+                exercise.toParticipationExerciseDTO());
+        var submission = new SubmissionDTO(row.submissionId(), Boolean.TRUE.equals(row.submitted()), row.submissionType(), row.submissionDate(), null, null, participation,
+                fields.type().getValue(), false, null, null);
+        return new ResultDTO(row.resultId(), row.completionDate(), row.successful(), row.score(), Boolean.TRUE.equals(row.rated()), submission, participation, null,
+                row.assessmentType(), row.correctionRound(), row.hasComplaint(), null, null, row.resultExerciseId());
     }
 }
