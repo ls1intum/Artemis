@@ -21,6 +21,20 @@ public record CourseForQuizExerciseDTO(Long id, String title, String description
         @Nullable Boolean athenaFormativeFeedbackEnabled) {
 
     /**
+     * Used by queries for a response that does not report the Athena settings.
+     */
+    public CourseForQuizExerciseDTO(Long id, String title, String description, String shortName, ZonedDateTime startDate, ZonedDateTime endDate, ZonedDateTime enrollmentStartDate,
+            ZonedDateTime enrollmentEndDate, ZonedDateTime unenrollmentEndDate, String semester, boolean testCourse, Language language,
+            ProgrammingLanguage defaultProgrammingLanguage, boolean onlineCourse, CourseInformationSharingConfiguration courseInformationSharingConfiguration,
+            Integer maxComplaints, Integer maxTeamComplaints, int maxComplaintTimeDays, int maxRequestMoreFeedbackTimeDays, int maxComplaintTextLimit,
+            int maxComplaintResponseTextLimit, Integer accuracyOfScores, Integer presentationScore) {
+        this(id, title, description, shortName, startDate, endDate, enrollmentStartDate, enrollmentEndDate, unenrollmentEndDate, semester, testCourse, language,
+                defaultProgrammingLanguage, onlineCourse, courseInformationSharingConfiguration, maxComplaints, maxTeamComplaints, maxComplaintTimeDays,
+                maxRequestMoreFeedbackTimeDays, maxComplaintTextLimit, maxComplaintResponseTextLimit, maxComplaintTimeDays > 0, maxRequestMoreFeedbackTimeDays > 0,
+                accuracyOfScores, presentationScore, null, null);
+    }
+
+    /**
      * Create a CourseForQuizExerciseDTO from a Course, for a response that does not report the Athena settings
      *
      * @param course the course to convert

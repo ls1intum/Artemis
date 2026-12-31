@@ -67,16 +67,16 @@ public interface QuizBatchRepository extends ArtemisJpaRepository<QuizBatch, Lon
     @Query("""
             SELECT batch.id, batch.startTime
             FROM QuizBatch batch
-            WHERE batch.quizExercise = :quizExercise
+            WHERE batch.quizExercise.id = :quizExerciseId
             ORDER BY CASE WHEN EXISTS (
                 SELECT 1
                 FROM QuizSubmission submission
                     JOIN TREAT(submission.participation AS StudentParticipation) participation
-                WHERE submission.quizBatch = batch.id AND participation.exercise = :quizExercise AND participation.student.login = :login
+                WHERE submission.quizBatch = batch.id AND participation.exercise.id = :quizExerciseId AND participation.student.login = :login
             ) THEN 0 ELSE 1 END, batch.id
             LIMIT 1
             """)
-    Optional<QuizBatchTimingDTO> findSynchronizedBatch(QuizExercise quizExercise, String login);
+    Optional<QuizBatchTimingDTO> findSynchronizedBatch(long quizExerciseId, String login);
 
     Optional<QuizBatch> findByQuizExerciseAndPassword(QuizExercise quizExercise, String password);
 
@@ -85,8 +85,8 @@ public interface QuizBatchRepository extends ArtemisJpaRepository<QuizBatch, Lon
     /**
      * Retrieve QuizBatch for given quiz exercise and studentLogin
      *
-     * @param quizExercise the quiz exercise for which QuizBatch is to be retrieved
-     * @param studentLogin the login of the student for which QuizBatch is to be retrieved
+     * @param quizExerciseId the id of the quiz exercise for which QuizBatch is to be retrieved
+     * @param studentLogin   the login of the student for which QuizBatch is to be retrieved
      * @return QuizBatch for given quiz exercise and studentLogin
      */
     @Query("""
@@ -94,10 +94,10 @@ public interface QuizBatchRepository extends ArtemisJpaRepository<QuizBatch, Lon
             FROM QuizBatch quizBatch
                 JOIN QuizSubmission submission ON quizBatch.id = submission.quizBatch
                 JOIN TREAT(submission.participation AS StudentParticipation) participation
-            WHERE participation.exercise = :quizExercise
+            WHERE participation.exercise.id = :quizExerciseId
                 AND participation.student.login = :studentLogin
             """)
-    Optional<QuizBatchTimingDTO> findByQuizExerciseAndStudentLogin(@Param("quizExercise") QuizExercise quizExercise, @Param("studentLogin") String studentLogin);
+    Optional<QuizBatchTimingDTO> findByQuizExerciseIdAndStudentLogin(@Param("quizExerciseId") long quizExerciseId, @Param("studentLogin") String studentLogin);
 
     // Only the exercise details response includes the password for the student's own batch.
     @Query("""

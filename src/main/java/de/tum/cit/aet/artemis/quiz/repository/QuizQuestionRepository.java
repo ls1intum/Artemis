@@ -19,6 +19,7 @@ import org.springframework.stereotype.Repository;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 import de.tum.cit.aet.artemis.quiz.domain.QuizQuestion;
 import de.tum.cit.aet.artemis.quiz.dto.QuizPictureDTO;
+import de.tum.cit.aet.artemis.quiz.dto.question.QuizQuestionWithSolutionRowDTO;
 
 /**
  * Spring Data JPA repository for the QuizQuestion entity.
@@ -28,6 +29,20 @@ import de.tum.cit.aet.artemis.quiz.dto.QuizPictureDTO;
 @Repository
 public interface QuizQuestionRepository extends ArtemisJpaRepository<QuizQuestion, Long> {
 
+    String PRACTICE_QUESTIONS = """
+            SELECT new de.tum.cit.aet.artemis.quiz.dto.question.QuizQuestionWithSolutionRowDTO(
+                new de.tum.cit.aet.artemis.quiz.dto.question.QuizQuestionBaseDTO(q.id, q.title, q.text, q.hint, q.points, q.scoringType, q.randomizeOrder, COALESCE(q.invalid, FALSE),
+                    CASE TYPE(q)
+                        WHEN MultipleChoiceQuestion THEN 'multiple-choice'
+                        WHEN DragAndDropQuestion THEN 'drag-and-drop'
+                        ELSE 'short-answer'
+                    END),
+                q.explanation, q.content, TREAT(q AS MultipleChoiceQuestion).singleChoice, TREAT(q AS DragAndDropQuestion).backgroundFilePath,
+                TREAT(q AS ShortAnswerQuestion).similarityValue, TREAT(q AS ShortAnswerQuestion).matchLetterCase)
+            FROM QuizQuestion q
+            WHERE q.exercise.course.id = :courseId AND q.exercise.dueDate IS NOT NULL AND q.exercise.dueDate < :now
+            """;
+
     @Query("""
             SELECT question
             FROM QuizQuestion question
@@ -36,20 +51,14 @@ public interface QuizQuestionRepository extends ArtemisJpaRepository<QuizQuestio
             """)
     List<QuizQuestion> findAllByExerciseIds(@Param("exerciseIds") Set<Long> exerciseIds);
 
-    @Query("""
-            SELECT q
-            FROM QuizQuestion q
-            WHERE q.exercise.course.id = :courseId AND q.exercise.dueDate IS NOT NULL AND q.exercise.dueDate < :now
-            """)
-    Slice<QuizQuestion> findAllQuizQuestionsByCourseIdWithDueDateBefore(@Param("courseId") long courseId, @Param("now") ZonedDateTime now, Pageable pageable);
+    @Query(PRACTICE_QUESTIONS)
+    Slice<QuizQuestionWithSolutionRowDTO> findAllQuizQuestionsByCourseIdWithDueDateBefore(@Param("courseId") long courseId, @Param("now") ZonedDateTime now, Pageable pageable);
 
-    @Query("""
-            SELECT q
-            FROM QuizQuestion q
-            WHERE q.exercise.course.id = :courseId AND q.exercise.dueDate IS NOT NULL AND q.exercise.dueDate < :now AND q.id NOT IN (:ids)
+    @Query(PRACTICE_QUESTIONS + """
+            AND q.id NOT IN (:ids)
             """)
-    Slice<QuizQuestion> findAllQuizQuestionsByCourseIdWithDueDateBeforeNotIn(@Param("ids") Set<Long> ids, @Param("courseId") long courseId, @Param("now") ZonedDateTime now,
-            Pageable pageable);
+    Slice<QuizQuestionWithSolutionRowDTO> findAllQuizQuestionsByCourseIdWithDueDateBeforeNotIn(@Param("ids") Set<Long> ids, @Param("courseId") long courseId,
+            @Param("now") ZonedDateTime now, Pageable pageable);
 
     @Query("""
             SELECT COUNT(q) > 0

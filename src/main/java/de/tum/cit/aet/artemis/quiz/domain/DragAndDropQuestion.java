@@ -2,6 +2,7 @@ package de.tum.cit.aet.artemis.quiz.domain;
 
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -197,32 +198,7 @@ public class DragAndDropQuestion extends QuizQuestion {
      * @return the resolved correct mappings
      */
     public Set<DragAndDropMapping> getCorrectMappings() {
-        Set<DragAndDropMapping> result = new HashSet<>();
-        List<DropLocation> dropLocations = dndContent().getDropLocations();
-        List<DragItem> dragItems = dndContent().getDragItems();
-        for (DragAndDropCorrectMapping entry : dndContent().getCorrectMappings()) {
-            DragItem dragItem = findDragItemById(entry.getDragItemId());
-            DropLocation dropLocation = findDropLocationById(entry.getDropLocationId());
-            // skip stale mappings whose drag item or drop location no longer exists (e.g. removed during re-evaluation)
-            if (dragItem == null || dropLocation == null) {
-                continue;
-            }
-            DragAndDropMapping mapping = new DragAndDropMapping();
-            mapping.setId(entry.getId());
-            mapping.setInvalid(entry.isInvalid());
-            mapping.setDragItem(dragItem);
-            mapping.setDropLocation(dropLocation);
-            if (dragItem != null) {
-                int index = dragItems.indexOf(dragItem);
-                mapping.setDragItemIndex(index >= 0 ? index : null);
-            }
-            if (dropLocation != null) {
-                int index = dropLocations.indexOf(dropLocation);
-                mapping.setDropLocationIndex(index >= 0 ? index : null);
-            }
-            result.add(mapping);
-        }
-        return result;
+        return dndContent().resolveCorrectMappings();
     }
 
     /**
@@ -299,6 +275,37 @@ public class DragAndDropQuestion extends QuizQuestion {
         return new DragAndDropCorrectMapping(mapping.getId(), dragItemId, dropLocationId, mapping.isInvalid());
     }
 
+    /**
+     * @param submittedSelection the stored selection of a student, null if the student placed nothing
+     * @return the submitted mappings whose drag item and drop location still exist on this question, in the stored order
+     */
+    public Set<DragAndDropMapping> resolveSubmittedMappings(@Nullable SubmittedAnswerSelection submittedSelection) {
+        // Keeps the stored order: the client sends it back, and mappings in another order would count as a changed answer.
+        Set<DragAndDropMapping> result = new LinkedHashSet<>();
+        if (!(submittedSelection instanceof DragAndDropSubmittedAnswerSelection selection)) {
+            return result;
+        }
+        for (DragAndDropMappingSelection entry : selection.getMappings()) {
+            DragItem dragItem = findDragItemById(entry.dragItemId());
+            DropLocation dropLocation = findDropLocationById(entry.dropLocationId());
+            // Skip mappings whose drag item or drop location no longer exists on the question (e.g. removed during re-evaluation before checkAndDeleteReferences ran, or an
+            // orphaned selection): consumers resolve the nested objects unconditionally, so a null drag item/drop location would NPE. Mirrors getCorrectMappings() and the
+            // MultipleChoiceSubmittedAnswer.getSelectedOptions() null-skip.
+            if (dragItem == null || dropLocation == null) {
+                continue;
+            }
+            DragAndDropMapping mapping = new DragAndDropMapping();
+            mapping.setDragItem(dragItem);
+            mapping.setDropLocation(dropLocation);
+            int dragItemIndex = getDragItems().indexOf(dragItem);
+            mapping.setDragItemIndex(dragItemIndex >= 0 ? dragItemIndex : null);
+            int dropLocationIndex = getDropLocations().indexOf(dropLocation);
+            mapping.setDropLocationIndex(dropLocationIndex >= 0 ? dropLocationIndex : null);
+            result.add(mapping);
+        }
+        return result;
+    }
+
     @Override
     public Boolean isValid() {
         // check general validity (using superclass)
@@ -364,14 +371,7 @@ public class DragAndDropQuestion extends QuizQuestion {
      * @return the dragItem with the given ID, or null if the dragItem is not contained in this question
      */
     public DragItem findDragItemById(Long dragItemId) {
-        if (dragItemId != null) {
-            for (DragItem dragItem : dndContent().getDragItems()) {
-                if (dragItemId.equals(dragItem.getId())) {
-                    return dragItem;
-                }
-            }
-        }
-        return null;
+        return dndContent().findDragItemById(dragItemId);
     }
 
     /**
@@ -381,14 +381,7 @@ public class DragAndDropQuestion extends QuizQuestion {
      * @return the dropLocation with the given ID, or null if the dropLocation is not contained in this question
      */
     public DropLocation findDropLocationById(Long dropLocationId) {
-        if (dropLocationId != null) {
-            for (DropLocation dropLocation : dndContent().getDropLocations()) {
-                if (dropLocationId.equals(dropLocation.getId())) {
-                    return dropLocation;
-                }
-            }
-        }
-        return null;
+        return dndContent().findDropLocationById(dropLocationId);
     }
 
     @Override
