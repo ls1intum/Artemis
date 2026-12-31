@@ -38,6 +38,8 @@ const (
 	agents          = prefix + "{buildAgentInformation}"
 	addresses       = prefix + "{buildAgentReportedAddresses}"
 	addressExpiry   = "redisson__timeout__set:" + addresses
+	downloads       = prefix + "{buildDownloads}"
+	downloadExpiry  = "redisson__timeout__set:" + downloads
 	images          = prefix + "{dockerImageCleanupInfo}"
 	queueEvents     = ":queue_notification"
 	mapEvents       = ":map_notification"

@@ -52,12 +52,18 @@ func TestJavaReports(t *testing.T) {
 	var rows []string
 	groups := map[string]string{}
 	var limitsMatch bool
+	var downloads []model.DownloadGroup
 	for line := range strings.Lines(string(output)) {
 		if strings.TrimSpace(line) == fmt.Sprintf("limits %d %d", maxFileSize, maxTotalSize) {
 			limitsMatch = true
 		}
 		if row, ok := strings.CutPrefix(line, "oracle "); ok {
 			rows = append(rows, row)
+		}
+		if row, ok := strings.CutPrefix(line, "downloads "); ok {
+			if err = json.Unmarshal([]byte(row), &downloads); err != nil {
+				t.Fatal(err)
+			}
 		}
 		if row, ok := strings.CutPrefix(line, "category "); ok {
 			rule, kind, _ := strings.Cut(strings.TrimSpace(row), " ")
@@ -66,6 +72,15 @@ func TestJavaReports(t *testing.T) {
 	}
 	if !limitsMatch {
 		t.Fatal("report size limits differ from BuildJobExecutionService")
+	}
+	for i := range downloads {
+		// The JSON of Java leaves out an empty list.
+		if downloads[i].Examples == nil {
+			downloads[i].Examples = []string{}
+		}
+	}
+	if !reflect.DeepEqual(downloads, expectedDownloads) {
+		t.Fatalf("the kinds of downloads differ from Java: %+v", downloads)
 	}
 	if !reflect.DeepEqual(groups, categories) {
 		t.Fatal("lint-categories.txt differs from the Java SwiftLint or Clippy rule groups")

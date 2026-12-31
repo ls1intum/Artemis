@@ -55,6 +55,8 @@ var classes = map[reflect.Type]string{
 	reflect.TypeFor[model.AddressReport]():   agentPackage + "BuildAgentAddressInfo",
 	reflect.TypeFor[model.Result]():          agentPackage + "ResultQueueItem",
 	reflect.TypeFor[model.BuildResult]():     agentPackage + "BuildResult",
+	reflect.TypeFor[model.Downloads]():       agentPackage + "BuildDownloadsDTO",
+	reflect.TypeFor[model.DownloadGroup]():   agentPackage + "DownloadGroupDTO",
 	reflect.TypeFor[model.Log]():             agentPackage + "BuildLogDTO",
 	reflect.TypeFor[model.Tests]():           agentPackage + "LocalCIJobDTO",
 	reflect.TypeFor[model.Test]():            agentPackage + "LocalCITestJobDTO",

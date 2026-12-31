@@ -16,6 +16,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -23,6 +24,37 @@ import (
 	"github.com/ls1intum/Artemis/buildagent/internal/config"
 	"github.com/ls1intum/Artemis/buildagent/internal/model"
 )
+
+// A container receives a file of 2 MB from another one on the same network. The real daemon has
+// to report the bytes and the file that was added.
+func TestDockerDownloads(t *testing.T) {
+	docker := func(args ...string) string {
+		output, err := exec.CommandContext(t.Context(), "docker", args...).Output()
+		if err != nil {
+			t.Fatalf("docker %s: %v", args[0], err)
+		}
+		return strings.TrimSpace(string(output))
+	}
+	start := func(script string) string {
+		id := docker("run", "-d", "--rm", "busybox:1.37.0", "sh", "-c", script)
+		t.Cleanup(func() { exec.Command("docker", "rm", "-f", id).Run() })
+		return id
+	}
+	source := start("mkdir /www && dd if=/dev/zero of=/www/file bs=1M count=2 && exec httpd -f -h /www")
+	address := docker("inspect", "--format", "{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}", source)
+	build := start("sleep 60")
+	docker("exec", build, "sh", "-c", "mkdir -p /var/lib/dpkg/info && for i in 1 2 3 4 5 6 7 8 9; do wget -q -O /var/lib/dpkg/info/cowsay.list http://"+address+"/file && exit 0; sleep 1; done; exit 1")
+	runner, err := New(t.Context(), config.Config{Name: "agent", Git: config.Git{CheckoutPath: t.TempDir()},
+		Docker: config.Docker{URI: docker("context", "inspect", "--format", "{{.Endpoints.docker.Host}}")}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer runner.Close()
+	downloads := runner.measureDownloads(t.Context(), build, "SOLUTION")
+	if downloads == nil || downloads.ReceivedBytes < 2<<20 || len(downloads.Groups) != 1 || !slices.Equal(downloads.Groups[0].Examples, []string{"cowsay"}) {
+		t.Fatalf("got %+v", downloads)
+	}
+}
 
 // Exercise the actual Git transport, Docker Engine and result archive with
 // a local fixture. No Artemis instance or production exercise is required.
@@ -77,7 +109,7 @@ func TestDockerBuild(t *testing.T) {
 	origin, _ := url.Parse(server.URL)
 	settings := config.Config{Name: "agent", Git: config.Git{URL: origin, CheckoutPath: filepath.Join(root, "jobs"), Timeout: 10 * time.Second},
 		Docker: config.Docker{URI: run("docker", "context", "inspect", "--format", "{{.Endpoints.docker.Host}}"),
-			Prefix: "artemis-it-", Architecture: runtime.GOARCH, AllowedNetworks: []string{"none"}, PullTimeout: time.Minute, StallTimeout: 30 * time.Second},
+			Prefix: "artemis-it-", Architecture: runtime.GOARCH, AllowedNetworks: []string{"none", "bridge"}, PullTimeout: time.Minute, StallTimeout: 30 * time.Second},
 		LogLines: 10000, LogChars: 1024, FeedbackChars: 20000}
 	// Checkouts of a killed process, and those of another agent.
 	for _, dir := range []string{"agent/job-old-1", "agent-2/job-1"} {
@@ -138,7 +170,10 @@ echo '<testsuite><testcase classname="Fixture" name="works"/></testsuite>' > res
 		t.Fatalf("recorded commits were not built: %v, logs: %+v", outcome.Err, outcome.Logs)
 	}
 
-	// A container that does not list the tests must not receive them.
+	// A container that does not list the tests must not receive them. As a template build with a
+	// network it is also measured.
+	job.RepositoryInfo.RepositoryType = "TEMPLATE"
+	job.BuildConfig.DockerRunConfig.Network = new("bridge")
 	job.ID = fmt.Sprintf("fixture-%d", time.Now().UnixNano())
 	job.RepositoryInfo.TestRepositoryURI, job.BuildConfig.TestCommitHash = nil, nil
 	job.BuildConfig.BuildScript = `set -eu
@@ -152,6 +187,9 @@ echo '<testsuite><testcase classname="Fixture" name="student"/></testsuite>' > r
 	outcome = runner.Run(ctx, job, &Progress{})
 	if outcome.Err != nil || model.Value(outcome.Result.BuildScriptExitCode) != 0 || outcome.Result.TestsRepoCommitHash != nil {
 		t.Fatalf("container without tests: %v, logs: %+v", outcome.Err, outcome.Logs)
+	}
+	if outcome.Downloads == nil {
+		t.Fatal("template build was not measured")
 	}
 	if passed = outcome.Result.Jobs[0].SuccessfulTests; len(passed) != 1 || passed[0].Name != "student" {
 		t.Fatalf("unexpected test reports: %+v", passed)

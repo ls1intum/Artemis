@@ -7,6 +7,7 @@ import java.util.Map;
 
 import de.tum.cit.aet.artemis.buildagent.dto.LocalCITestJobDTO;
 import de.tum.cit.aet.artemis.buildagent.service.BuildJobExecutionService;
+import de.tum.cit.aet.artemis.buildagent.service.DownloadedDependencyClassifier;
 import de.tum.cit.aet.artemis.buildagent.service.parser.TestResultXmlParser;
 import de.tum.cit.aet.artemis.core.util.JsonObjectMapper;
 import de.tum.cit.aet.artemis.localci.service.scaparser.ReportParser;
@@ -42,6 +43,7 @@ class ReportOracle {
         categories(SwiftLintRuleKinds.class, "KIND_BY_RULE", "swift");
         categories(ClippyCategorizer.class, "RUST_CATEGORY_BY_NAME", "rust");
         categories(ClippyCategorizer.class, "CLIPPY_CATEGORY_BY_NAME", "rust");
+        System.out.println("downloads " + JsonObjectMapper.get().writeValueAsString(DownloadedDependencyClassifier.classify(Files.readAllLines(Path.of("testdata/downloads.txt")))));
         for (String file : args) {
             Path path = Path.of(file);
             String content = Files.readString(path);
