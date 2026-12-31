@@ -259,17 +259,13 @@ public class GenerationPersistenceService {
         String testsCommitHash = null;
         TestsBuildSignal testsBuildSignal = null;
         String producedProblemStatement = outcome.producedProblemStatement();
-        String targetTitle = exercise.getTitle();
         boolean shouldSaveProblemStatement = !producedProblemStatement.isBlank() && !producedProblemStatement.equals(exercise.getProblemStatement());
         // Structured toolchains admit ADAPT only for a new variant. Its temporary title belongs to the source domain.
         boolean useGeneratedTitle = mode == GenerationMode.GENERATE ? exercise.getProblemStatement() == null || exercise.getProblemStatement().isBlank()
                 : !LanguageGenerationProfile.supportsAdaptation(current);
-        if (useGeneratedTitle && shouldSaveProblemStatement) {
-            String generatedTitle = HyperionExerciseTitleSanitizer.fromProblemStatementHeading(producedProblemStatement);
-            if (generatedTitle != null) {
-                targetTitle = generatedTitle;
-            }
-        }
+        String targetTitle = useGeneratedTitle && shouldSaveProblemStatement
+                ? Optional.ofNullable(HyperionExerciseTitleSanitizer.fromProblemStatementHeading(producedProblemStatement)).orElse(exercise.getTitle())
+                : exercise.getTitle();
         assertStillOwnsMutationSlot(stillOwnsMutationSlot);
         assertMetadataMatches(exercise, expectedProblemStatement, expectedTitle);
         try {
