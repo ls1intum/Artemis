@@ -3,11 +3,15 @@ package de.tum.cit.aet.artemis.communication;
 import static de.tum.cit.aet.artemis.core.util.WebsocketDestinationMatchers.userTopic;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
+import static org.mockito.AdditionalAnswers.delegatesTo;
 import static org.mockito.AdditionalMatchers.not;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
@@ -53,6 +57,8 @@ import de.tum.cit.aet.artemis.communication.dto.ConversationUserDTO;
 import de.tum.cit.aet.artemis.communication.dto.ConversationWebsocketDTO;
 import de.tum.cit.aet.artemis.communication.dto.FeedbackChannelRequestDTO;
 import de.tum.cit.aet.artemis.communication.dto.PostResponseDTO;
+import de.tum.cit.aet.artemis.communication.repository.conversation.ChannelRepository;
+import de.tum.cit.aet.artemis.communication.service.conversation.ChannelService;
 import de.tum.cit.aet.artemis.communication.service.conversation.ConversationService;
 import de.tum.cit.aet.artemis.communication.util.ConversationUtilService;
 import de.tum.cit.aet.artemis.communication.web.CommunicationWebsocketTopics;
@@ -62,6 +68,10 @@ import de.tum.cit.aet.artemis.core.security.websocket.WebsocketUserDestination;
 import de.tum.cit.aet.artemis.core.test_repository.UserCourseRoleTestRepository;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.course.domain.CourseInformationSharingConfiguration;
+import de.tum.cit.aet.artemis.exercise.repository.StudentParticipationRepository;
+import de.tum.cit.aet.artemis.globalsearch.config.schema.entityschemas.SearchableEntitySchema;
+import de.tum.cit.aet.artemis.globalsearch.dto.searchableentity.ChannelSearchableEntityDTO;
+import de.tum.cit.aet.artemis.globalsearch.service.SearchableEntityWeaviateService;
 import de.tum.cit.aet.artemis.lecture.domain.Lecture;
 import de.tum.cit.aet.artemis.lecture.test_repository.LectureTestRepository;
 import de.tum.cit.aet.artemis.lecture.util.LectureUtilService;
@@ -1467,6 +1477,100 @@ class ChannelIntegrationTest extends AbstractConversationTest {
         assertThat(sent.getValue().conversationIds()).contains(joined.getId(), notYetAccessed.getId())
                 .containsExactlyInAnyOrderElementsOf(conversationParticipantRepository.findConversationIdsByUserIdAndCourseId(student.getId(), exampleCourseId));
         verify(websocketMessagingService, never()).sendMessageToUser(not(eq(student.getLogin())), any(WebsocketUserDestination.class), any(ConversationReadDTO.class));
+    }
+
+    /**
+     * Creates a channel service in which another request changes the channel right after the service has read it for the first time.
+     */
+    private ChannelService channelServiceWithChangeAfterRead(Long channelId, SearchableEntityWeaviateService searchIndex, Runnable otherRequest) {
+        ChannelRepository repository = mock(ChannelRepository.class, delegatesTo(channelRepository));
+        doAnswer(_ -> {
+            var channel = channelRepository.findByIdElseThrow(channelId);
+            otherRequest.run();
+            return channel;
+        }).doAnswer(_ -> channelRepository.findByIdElseThrow(channelId)).when(repository).findByIdElseThrow(channelId);
+        return new ChannelService(conversationParticipantRepository, repository, conversationService, userRepository, mock(StudentParticipationRepository.class),
+                Optional.of(searchIndex));
+    }
+
+    private static void verifyRemovedFromSearchIndex(SearchableEntityWeaviateService searchIndex, Long channelId) {
+        verify(searchIndex).deleteEntityAsync(SearchableEntitySchema.TypeValues.CHANNEL, channelId);
+        verify(searchIndex, never()).upsertChannelAsync(any());
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void archivingAndUnarchivingKeepsChangesMadeMeanwhile() throws Exception {
+        var channel = createChannel(true, TEST_PREFIX + "1");
+        var searchIndex = mock(SearchableEntityWeaviateService.class);
+
+        channelServiceWithChangeAfterRead(channel.getId(), searchIndex, () -> {
+            channelRepository.updateNameDescriptionAndTopic(channel.getId(), TEST_PREFIX + "2", "new description", "new topic");
+            channelRepository.updateIsPublic(channel.getId(), false);
+        }).archiveChannel(channel.getId());
+        assertChannelProperties(channel.getId(), TEST_PREFIX + "2", "new topic", "new description", false, true);
+        verifyRemovedFromSearchIndex(searchIndex, channel.getId());
+
+        channelServiceWithChangeAfterRead(channel.getId(), searchIndex, () -> channelRepository.updateIsPublic(channel.getId(), true)).unarchiveChannel(channel.getId());
+        assertChannelProperties(channel.getId(), TEST_PREFIX + "2", "new topic", "new description", true, false);
+        verify(searchIndex).upsertChannelAsync(ChannelSearchableEntityDTO.fromChannel(channelRepository.findByIdElseThrow(channel.getId())));
+
+        // cleanup
+        conversationRepository.deleteById(channel.getId());
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void archivingAChannelThatWasArchivedMeanwhileDoesNotNotifyAgain() throws Exception {
+        var channel = createChannel(true, TEST_PREFIX);
+        var searchIndex = mock(SearchableEntityWeaviateService.class);
+
+        channelServiceWithChangeAfterRead(channel.getId(), searchIndex, () -> channelRepository.updateIsArchived(channel.getId(), true)).archiveChannel(channel.getId());
+
+        verifyNoParticipantTopicWebsocketSent();
+        verifyNoInteractions(searchIndex);
+
+        // cleanup
+        conversationRepository.deleteById(channel.getId());
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void updatingAChannelKeepsChangesMadeMeanwhile() throws Exception {
+        var channel = createChannel(true, TEST_PREFIX + "1");
+        var searchIndex = mock(SearchableEntityWeaviateService.class);
+        var updateDTO = new ChannelDTO();
+        updateDTO.setTopic("new topic");
+
+        channelServiceWithChangeAfterRead(channel.getId(), searchIndex, () -> {
+            channelRepository.updateIsPublic(channel.getId(), false);
+            channelRepository.updateNameDescriptionAndTopic(channel.getId(), TEST_PREFIX + "2", "new description", null);
+        }).updateChannel(channel.getId(), exampleCourseId, updateDTO);
+
+        assertChannelProperties(channel.getId(), TEST_PREFIX + "2", "new topic", "new description", false, false);
+        // a channel that became private must not be found by users who are not in it
+        verifyRemovedFromSearchIndex(searchIndex, channel.getId());
+
+        // cleanup
+        conversationRepository.deleteById(channel.getId());
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void changingThePrivacyKeepsTheOtherColumns() throws Exception {
+        var channel = createChannel(false, TEST_PREFIX + "1");
+        var searchIndex = mock(SearchableEntityWeaviateService.class);
+
+        channelServiceWithChangeAfterRead(channel.getId(), searchIndex, () -> {
+            channelRepository.updateIsArchived(channel.getId(), true);
+            channelRepository.updateNameDescriptionAndTopic(channel.getId(), TEST_PREFIX + "2", "new description", "new topic");
+        }).toggleChannelPrivacy(channel.getId());
+
+        assertChannelProperties(channel.getId(), TEST_PREFIX + "2", "new topic", "new description", true, true);
+        verifyRemovedFromSearchIndex(searchIndex, channel.getId());
+
+        // cleanup
+        conversationRepository.deleteById(channel.getId());
     }
 
     @Test

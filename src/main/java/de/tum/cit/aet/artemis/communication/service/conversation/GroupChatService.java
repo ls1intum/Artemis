@@ -19,6 +19,7 @@ import de.tum.cit.aet.artemis.communication.dto.GroupChatDTO;
 import de.tum.cit.aet.artemis.communication.repository.ConversationParticipantRepository;
 import de.tum.cit.aet.artemis.communication.repository.conversation.GroupChatRepository;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
+import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.course.domain.Course;
 
 @Profile(PROFILE_CORE)
@@ -89,9 +90,11 @@ public class GroupChatService {
             groupChat.setName(groupChatDTO.getName().trim().isBlank() ? "" : groupChatDTO.getName().trim());
         }
         this.groupChatIsValidOrThrow(groupChat);
-        var updatedGroupChat = groupChatRepository.save(groupChat);
-        conversationService.notifyAllConversationMembersAboutUpdate(updatedGroupChat);
-        return updatedGroupChat;
+        if (groupChatDTO.getName() != null && groupChatRepository.updateName(groupChatId, groupChat.getName()) == 0) {
+            throw new EntityNotFoundException("GroupChat", groupChatId);
+        }
+        conversationService.notifyAllConversationMembersAboutUpdate(groupChat);
+        return groupChat;
     }
 
     /**
