@@ -98,7 +98,7 @@ Respond with ONLY this complete JSON shape; every array is mandatory for this co
 {"exampleChecks": [{"claim":"verbatim outcome claim","computedOutcome":"independently replayed outcome","consistent":true,"reason":"calculation"}],
  "apiChecks": [{"symbol":"exact tested public symbol","discoverable":true,"reason":"statement/template evidence"}],
  "templateChecks": [{"ownerType":"exact Design type or shared scaffold","test":"starter scaffold area","targetReached":true,"blockingCause":null,"reason":"teaching-scaffold evidence","evidenceQuote":"exact artifact quote; mandatory when targetReached is false"}],
- "contradictions": [{"requirement":"...","sourceQuote":"exact authoritative quote from INSTRUCTOR BRIEF or APPROVED SPECIFICATION CONTRACT","evidenceArtifact":"exact artifact label, for example TEMPLATE: src/example/Thing.java","evidenceQuote":"exact quote from that artifact","contradicted":true,"reason":"final evidence-based decision about whether these two quotes conflict"}],
+ "contradictions": [{"requirement":"...","sourceQuote":"exact authoritative quote from INSTRUCTOR BRIEF or APPROVED SPECIFICATION CONTRACT","evidenceArtifact":"exact artifact label, for example TEMPLATE: src/example/Thing.java","evidenceQuote":"exact quote from that artifact","reason":"compare the required result with the observed result","contradicted":false}],
  "hiddenRequirements": [{"requirement":"...","sourceQuote":"exact quote from PRIMARY SOURCE REQUIREMENTS or PRODUCED PROBLEM STATEMENT","reason":"test/API evidence"}],
  "missingExamples": [{"behaviour":"...","reason":"..."}],
  "invented": [{"requirement":"...","sourceQuote":"exact quote from a produced downstream artifact that imposes it","reason":"why the INSTRUCTOR BRIEF does not support it"}],
@@ -106,6 +106,8 @@ Respond with ONLY this complete JSON shape; every array is mandatory for this co
  "missingRequestedChanges": [{"requirement":"...","reason":"..."}]}
 At most 6 exampleChecks, 8 apiChecks, 6 templateChecks, and 4 items in every other array. Prioritize blockers and group closely related symbols or tests. Every failed
 reason must name the conflicting files, symbols, or assertions and the smallest coherent repair; do not answer with generic advice. Keep passing-check reasons brief.
+Write the evidence comparison in reason before setting contradicted. For numerical results, calculate the expected value from the state of the
+specific object at the assertion and compare it to the actual assertion. If the values agree, set contradicted=false. Use true only when they differ.
 Finish adjudicating each alleged contradiction before returning JSON. Every examined hypothesis needs an explicit final contradicted boolean. Set it false when the
 produced artifacts agree, when the concern exists only inside the frozen specification, or when you retract the allegation after checking the evidence. A refuted
 hypothesis may remain in this array with contradicted=false; it will not become an instructor finding. Set contradicted=true only for an actual conflict involving a

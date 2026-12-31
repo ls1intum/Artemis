@@ -253,17 +253,22 @@ public class AgentSystemPrompt {
             fakes. For omitted types and members, the reflection and Ares conventions are in `reference/style/tests.md`; do not modify the harness to make them compile.
             For each core partition, choose a concrete wrong implementation and check which assertion would fail. Close gaps with distinguishing inputs.
             Combine two admitted boundaries in one test when they interact. For example, follow a rejected operation with the smallest valid update
-            and observe both the return value and the resulting state. Test exact key identity where trimming or normalization could merge distinct inputs.
+            and observe both the return value and the resulting state.
             For each rejection test identify the exact rule requiring rejection of that argument. Hold every guaranteed precondition fixed even when
             a different argument is intentionally invalid. Never require validation, copying or a particular exception solely because the solution does it.
-            When an integer range requires validation, choose an out-of-range value that wraps into the valid range if narrowed before validation.
-            For value-based grouping or lookup, test equal values in distinct objects so reference equality gives a different result.
-            For exact comparisons of averages or ratios, use different denominators and a close pair that premature rounding would incorrectly tie.
-            Choose legal inputs and compute the expected order exactly. Respect any tolerance in the contract.
+            Before writing tests, check the following mistakes against your actual inputs. For each applicable mistake, include an assertion that fails on it.
+            - For an int range, add or subtract 65536 from a valid short-sized value if the result is an invalid int input within the Java type.
+              It wraps back to the valid value if narrowed before validation. Testing just the integer extrema can miss this error.
+            - For value-based keys, use equal values in distinct objects with observations that must combine. Where strings are exact, include keys
+              differing only in surrounding whitespace and only in case. Make accidental merging or trimming change the asserted result.
+            - For exact averages or ratios, make premature rounding change the outcome. For example, use two large adjacent legal counts n and n+1,
+              each with one reading one unit below a common value k. Compare k - 1/n with k - 1/(n+1). Verify the unequal values actually tie
+              at three decimal places. Respect input limits and any allowed tolerance. Check extreme values separately if they widen the gap.
             When a size-boundary test assembles its input in several steps, assert the intended size immediately before the call so the test verifies its own setup.
             For ordering and arithmetic, try different encounter orders and close unequal results. For intervals, distinguish containment in both
             directions from partial overlap, and exercise the shortest valid span through subsequent operations. When validation is required,
-            check the resulting state and use values that expose overflow in endpoint subtraction if such calls are allowed.
+            check the resulting state. For int endpoints, if rejection of reversed bounds is required, pair a legal positive start with Integer.MIN_VALUE
+            to expose overflow in end - start. Exercise each operation with that validation duty. Only use calls permitted by the specification.
             Do not grade behavior outside the instructor's input domain, even if the reference code happens to handle it.
             Do not inspect assignment source or bytecode to grade an unobservable technique. Assertion messages explain the failed behavior without inventing new obligations.
 

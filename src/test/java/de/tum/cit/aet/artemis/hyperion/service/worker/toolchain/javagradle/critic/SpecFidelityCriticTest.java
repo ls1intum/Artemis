@@ -348,6 +348,12 @@ class SpecFidelityCriticTest {
     }
 
     @Test
+    void contractReviewAsksForTheEvidenceBeforeTheVerdict() {
+        var prompt = new PromptTemplates().render("/prompts/hyperion/critic/contract_review_system.st", Map.of());
+        assertThat(prompt).containsSubsequence("\"contradictions\":", "\"reason\":", "\"contradicted\":");
+    }
+
+    @Test
     void independentReviewsOverlapAndAccountForBothResponses() {
         var started = new CountDownLatch(2);
         var calls = new AtomicInteger();
