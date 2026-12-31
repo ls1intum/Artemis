@@ -4,6 +4,7 @@ import static de.tum.cit.aet.artemis.core.config.Constants.LOCAL_CI_DOCKER_CONTA
 import static de.tum.cit.aet.artemis.localci.service.LocalCITriggerService.PRIORITY_EXAM_CONDUCTION;
 import static de.tum.cit.aet.artemis.localci.service.LocalCITriggerService.PRIORITY_NORMAL;
 import static de.tum.cit.aet.artemis.localci.service.LocalCITriggerService.PRIORITY_OPTIONAL_EXERCISE;
+import static de.tum.cit.aet.artemis.localci.service.LocalCITriggerService.PRIORITY_REPEATED_TIMEOUTS;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
@@ -54,6 +55,7 @@ import de.tum.cit.aet.artemis.core.service.distributed.api.queue.DistributedQueu
 import de.tum.cit.aet.artemis.exam.domain.Exam;
 import de.tum.cit.aet.artemis.exam.domain.ExerciseGroup;
 import de.tum.cit.aet.artemis.exam.domain.StudentExam;
+import de.tum.cit.aet.artemis.localci.domain.BuildJob;
 import de.tum.cit.aet.artemis.localvc.service.AuthenticationContext;
 import de.tum.cit.aet.artemis.localvc.util.LocalVCTestRepository;
 import de.tum.cit.aet.artemis.programming.AbstractProgrammingIntegrationLocalCILocalVCTestBase;
@@ -63,6 +65,7 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseStudentParti
 import de.tum.cit.aet.artemis.programming.domain.RepositoryType;
 import de.tum.cit.aet.artemis.programming.domain.VcsAccessLog;
 import de.tum.cit.aet.artemis.programming.domain.build.BuildPhaseCondition;
+import de.tum.cit.aet.artemis.programming.domain.build.BuildStatus;
 import de.tum.cit.aet.artemis.programming.domain.submissionpolicy.LockRepositoryPolicy;
 import de.tum.cit.aet.artemis.programming.dto.BuildContainerDTO;
 import de.tum.cit.aet.artemis.programming.dto.BuildContainerDockerFlagsDTO;
@@ -342,12 +345,41 @@ class LocalVCLocalCIIntegrationTest extends AbstractProgrammingIntegrationLocalC
             studentExam.setStartedAndStartDate(now.minusHours(1));
             studentExamRepository.save(studentExam);
 
-            testPriority(student1Login, PRIORITY_EXAM_CONDUCTION);
+            // Earlier timeouts must not delay the feedback during an exam
+            testPriority(student1Login, PRIORITY_EXAM_CONDUCTION, BuildStatus.TIMEOUT, BuildStatus.TIMEOUT, BuildStatus.TIMEOUT);
         }
 
-        private void testPriority(String login, int expectedPriority) throws Exception {
+        @Test
+        @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+        void testBuildPriorityAfterRepeatedTimeouts() throws Exception {
+            // Unfinished and cancelled builds say nothing about the submission
+            testPriority(student1Login, PRIORITY_REPEATED_TIMEOUTS, BuildStatus.SUCCESSFUL, BuildStatus.TIMEOUT, BuildStatus.TIMEOUT, BuildStatus.CANCELLED, BuildStatus.TIMEOUT,
+                    BuildStatus.BUILDING);
+        }
+
+        @Test
+        @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+        void testBuildPriorityAfterFewTimeouts() throws Exception {
+            testPriority(student1Login, PRIORITY_NORMAL, BuildStatus.TIMEOUT, BuildStatus.TIMEOUT);
+        }
+
+        @Test
+        @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+        void testBuildPriorityRecoversAfterBuildWithoutTimeout() throws Exception {
+            testPriority(student1Login, PRIORITY_NORMAL, BuildStatus.TIMEOUT, BuildStatus.TIMEOUT, BuildStatus.TIMEOUT, BuildStatus.SUCCESSFUL);
+        }
+
+        private void testPriority(String login, int expectedPriority, BuildStatus... previousBuilds) throws Exception {
             log.info("Creating participation");
             ProgrammingExerciseStudentParticipation studentParticipation = localVCLocalCITestService.createParticipation(programmingExercise, student1Login);
+            for (int i = 0; i < previousBuilds.length; i++) {
+                BuildJob previousBuild = new BuildJob();
+                previousBuild.setBuildJobId("previous-" + studentParticipation.getId() + "-" + i);
+                previousBuild.setParticipationId(studentParticipation.getId());
+                previousBuild.setBuildStatus(previousBuilds[i]);
+                previousBuild.setBuildSubmissionDate(ZonedDateTime.now().minusMinutes(previousBuilds.length - i));
+                buildJobRepository.save(previousBuild);
+            }
 
             localVCLocalCITestService.testFetchSuccessful(assignmentRepository.workingCopy(), login, projectKey1, assignmentRepositorySlug);
             String commitHash = localVCLocalCITestService.commitFile(assignmentRepository.workingCopyPath(), assignmentRepository.workingCopy());
