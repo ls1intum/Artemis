@@ -16,10 +16,12 @@ import de.tum.cit.aet.artemis.communication.domain.Post;
 import de.tum.cit.aet.artemis.communication.dto.CommunicationCrudAction;
 import de.tum.cit.aet.artemis.communication.dto.PostContextFilterDTO;
 import de.tum.cit.aet.artemis.communication.dto.PostResponseDTO;
+import de.tum.cit.aet.artemis.communication.dto.PostRowDTO;
 import de.tum.cit.aet.artemis.communication.dto.PostingDetailsDTO;
 import de.tum.cit.aet.artemis.communication.repository.ConversationParticipantRepository;
 import de.tum.cit.aet.artemis.communication.repository.PostRepository;
 import de.tum.cit.aet.artemis.communication.repository.SavedPostRepository;
+import de.tum.cit.aet.artemis.communication.service.PostingReadService;
 import de.tum.cit.aet.artemis.communication.service.PostingService;
 import de.tum.cit.aet.artemis.communication.service.WebsocketMessagingService;
 import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
@@ -50,13 +52,17 @@ public class PlagiarismPostService extends PostingService {
 
     private final PlagiarismCaseService plagiarismCaseService;
 
+    private final PostingReadService postingReadService;
+
     protected PlagiarismPostService(CourseRepository courseRepository, AuthorizationCheckService authorizationCheckService, UserRepository userRepository,
             SavedPostRepository savedPostRepository, PostRepository postRepository, ExerciseRepository exerciseRepository, WebsocketMessagingService websocketMessagingService,
-            PlagiarismCaseService plagiarismCaseService, PlagiarismCaseRepository plagiarismCaseRepository, ConversationParticipantRepository conversationParticipantRepository) {
+            PlagiarismCaseService plagiarismCaseService, PlagiarismCaseRepository plagiarismCaseRepository, ConversationParticipantRepository conversationParticipantRepository,
+            PostingReadService postingReadService) {
         super(courseRepository, userRepository, exerciseRepository, authorizationCheckService, websocketMessagingService, conversationParticipantRepository, savedPostRepository);
         this.postRepository = postRepository;
         this.plagiarismCaseRepository = plagiarismCaseRepository;
         this.plagiarismCaseService = plagiarismCaseService;
+        this.postingReadService = postingReadService;
     }
 
     /**
@@ -169,14 +175,13 @@ public class PlagiarismPostService extends PostingService {
                     "Only instructors in the course or the students affected by the plagiarism case are allowed to view its post");
         }
         // retrieve posts
-        List<Post> plagiarismCasePosts = postRepository.findPostsByPlagiarismCaseId(postContextFilter.plagiarismCaseId());
+        List<PostRowDTO> plagiarismCasePosts = postRepository.findRowsByPlagiarismCaseId(postContextFilter.plagiarismCaseId());
         if (!isInstructor && plagiarismCasePosts.isEmpty()) {
             throw notAccessibleForUser(course, user, plagiarismCase.getId(), "The plagiarism case has not been communicated to the student yet");
         }
 
-        // the posts of plagiarism cases are shown without bookmarks
-        var details = PostingDetailsDTO.withoutBookmarks(findAuthorRoles(plagiarismCasePosts, course.getId()));
-        return plagiarismCasePosts.stream().map(post -> PostResponseDTO.from(post, details)).toList();
+        // the posts of plagiarism cases have no conversation and are shown without bookmarks
+        return postingReadService.createPostResponses(plagiarismCasePosts, Map.of(), true, authorIds -> findAuthorRoles(authorIds, course.getId()));
     }
 
     /**

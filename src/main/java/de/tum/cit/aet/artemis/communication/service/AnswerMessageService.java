@@ -27,6 +27,7 @@ import de.tum.cit.aet.artemis.communication.domain.conversation.Channel;
 import de.tum.cit.aet.artemis.communication.domain.conversation.Conversation;
 import de.tum.cit.aet.artemis.communication.dto.AnswerMessageDTO;
 import de.tum.cit.aet.artemis.communication.dto.AnswerPostResponseDTO;
+import de.tum.cit.aet.artemis.communication.dto.AnswerPostRowDTO;
 import de.tum.cit.aet.artemis.communication.dto.CommunicationCrudAction;
 import de.tum.cit.aet.artemis.communication.dto.CreateAnswerPostDTO;
 import de.tum.cit.aet.artemis.communication.dto.PostingDetailsDTO;
@@ -375,31 +376,15 @@ public class AnswerMessageService extends PostingService {
     }
 
     /**
-     * Finds the answers with the given ids and filters out unverified Iris-generated answers when the
-     * requesting user is not at least a tutor in the given course. Used to prevent students from
-     * resolving unverified Iris content via direct id lookup (e.g. when following a forwarded link).
+     * Finds the answers with the given ids and leaves out the Iris replies that no tutor has approved if the viewer is a student. Used to prevent students
+     * from reading unverified Iris content via direct id lookup (e.g. when following a forwarded link).
      *
-     * @param courseId         id of the course used for the role check
-     * @param answerMessageIds requested answer post ids
-     * @return list of visible answer posts
-     */
-    public List<AnswerPost> findVisibleByIdIn(Long courseId, List<Long> answerMessageIds) {
-        return findVisibleByIdIn(authorizationCheckService.isAtLeastTeachingAssistantInCourse(courseId), answerMessageIds);
-    }
-
-    /**
-     * Filter unpublished Iris replies using the viewer's verified role in the requested course.
-     *
-     * @param staff            whether the viewer has at least tutor access
+     * @param staff            whether the viewer has at least tutor access in the course
      * @param answerMessageIds requested answer post IDs
      * @return the replies visible to the viewer
      */
-    public List<AnswerPost> findVisibleByIdIn(boolean staff, List<Long> answerMessageIds) {
-        List<AnswerPost> answerPosts = answerPostRepository.findByIdIn(answerMessageIds);
-        if (staff) {
-            return answerPosts;
-        }
-        return answerPosts.stream().filter(answerPost -> !answerPost.isUnverifiedIrisReply()).toList();
+    public List<AnswerPostRowDTO> findVisibleByIdIn(boolean staff, List<Long> answerMessageIds) {
+        return answerPostRepository.findRowsByIdIn(answerMessageIds).stream().filter(answer -> staff || !answer.isUnverifiedIrisReply()).toList();
     }
 
     /**

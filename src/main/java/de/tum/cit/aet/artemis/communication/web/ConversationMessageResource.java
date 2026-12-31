@@ -8,6 +8,7 @@ import java.security.Principal;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import jakarta.validation.Valid;
@@ -41,11 +42,13 @@ import de.tum.cit.aet.artemis.communication.dto.CreatePostConversationDTO;
 import de.tum.cit.aet.artemis.communication.dto.CreatePostDTO;
 import de.tum.cit.aet.artemis.communication.dto.PostContextFilterDTO;
 import de.tum.cit.aet.artemis.communication.dto.PostResponseDTO;
+import de.tum.cit.aet.artemis.communication.dto.PostRowDTO;
+import de.tum.cit.aet.artemis.communication.dto.PostingAccessDTO;
 import de.tum.cit.aet.artemis.communication.dto.PostingDetailsDTO;
 import de.tum.cit.aet.artemis.communication.dto.UpdatePostingDTO;
 import de.tum.cit.aet.artemis.communication.service.ConversationMessagingService;
 import de.tum.cit.aet.artemis.communication.service.ForwardedMessageService;
-import de.tum.cit.aet.artemis.communication.service.PostingService;
+import de.tum.cit.aet.artemis.communication.service.PostingReadService;
 import de.tum.cit.aet.artemis.communication.service.conversation.ChannelService;
 import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
@@ -92,8 +95,11 @@ public class ConversationMessageResource {
 
     private final ChannelService channelService;
 
+    private final PostingReadService postingReadService;
+
     public ConversationMessageResource(ConversationMessagingService conversationMessagingService, AuthorizationCheckService authorizationCheckService,
-            CourseRepository courseRepository, ForwardedMessageService forwardedMessageService, ChannelService channelService) {
+            CourseRepository courseRepository, ForwardedMessageService forwardedMessageService, ChannelService channelService, PostingReadService postingReadService) {
+        this.postingReadService = postingReadService;
         this.channelService = channelService;
         this.conversationMessagingService = conversationMessagingService;
         this.authorizationCheckService = authorizationCheckService;
@@ -314,7 +320,7 @@ public class ConversationMessageResource {
             throw new BadRequestAlertException("Invalid post ID found", conversationMessagingService.getEntityName(), "invalidPostId");
         }
 
-        List<Post> posts = conversationMessagingService.getMessageByIds(postIds);
+        List<PostRowDTO> posts = conversationMessagingService.getMessageByIds(postIds);
 
         if (posts.isEmpty()) {
             return ResponseEntity.notFound().build();
@@ -322,26 +328,26 @@ public class ConversationMessageResource {
 
         // Reading the original conversation and receiving a forward are separate permissions. Only the former
         // permits returning conversation metadata and replies; a forward grants access to its source content alone.
-        Set<Long> foundPostIds = posts.stream().map(Post::getId).collect(Collectors.toSet());
-        Set<Long> directlyAccessibleIds = forwardedMessageService.findDirectlyAccessibleIds(posts, PostingType.POST, viewer);
+        Set<Long> foundPostIds = posts.stream().map(PostRowDTO::id).collect(Collectors.toSet());
+        var conversations = postingReadService.findConversations(posts.stream().map(PostRowDTO::conversationId));
+        var access = posts.stream().map(post -> PostingAccessDTO.of(post, conversations.get(post.conversationId()))).toList();
+        Set<Long> directlyAccessibleIds = forwardedMessageService.findDirectlyAccessibleIds(access, PostingType.POST, viewer);
         Set<Long> forwardedSourceIds = directlyAccessibleIds.size() == foundPostIds.size() ? Set.of()
                 : forwardedMessageService.findAccessibleSourceIds(foundPostIds, PostingType.POST, courseId, viewer.userId(), viewer.staff());
         if (foundPostIds.stream().anyMatch(id -> !directlyAccessibleIds.contains(id) && !forwardedSourceIds.contains(id))) {
             throw new AccessForbiddenException("Post", foundPostIds);
         }
 
-        if (posts.stream().anyMatch(post -> !post.getConversation().getCourse().getId().equals(courseId))) {
+        if (conversations.values().stream().anyMatch(conversation -> conversation.courseId() != courseId)) {
             throw new BadRequestAlertException("Some posts do not belong to the specified course", conversationMessagingService.getEntityName(), "invalidCourse");
         }
 
-        // students must never receive unverified Iris replies attached to a source post (the eager answers are serialized as-is)
-        PostingService.hidePendingIrisRepliesFromStudents(posts, viewer.staff());
-
+        // Source posts are shown without the role of the author and without bookmarks. Only tutors receive the pending Iris replies.
+        var readablePosts = posts.stream().filter(post -> directlyAccessibleIds.contains(post.id())).toList();
+        var responses = postingReadService.createPostResponses(readablePosts, conversations, viewer.staff(), authorIds -> Map.of()).stream()
+                .collect(Collectors.toMap(PostResponseDTO::id, Function.identity()));
+        List<PostResponseDTO> body = posts.stream().map(post -> responses.containsKey(post.id()) ? responses.get(post.id()) : PostResponseDTO.fromForwardedSource(post)).toList();
         log.debug("getSourcePostsByIds took {}", TimeLogUtil.formatDurationFrom(start));
-        // source posts are shown without the role of the author and without bookmarks
-        var details = PostingDetailsDTO.withoutBookmarks(Map.of());
-        List<PostResponseDTO> body = posts.stream()
-                .map(source -> directlyAccessibleIds.contains(source.getId()) ? PostResponseDTO.from(source, details) : PostResponseDTO.fromForwardedSource(source)).toList();
         return ResponseEntity.ok().body(body);
     }
 }

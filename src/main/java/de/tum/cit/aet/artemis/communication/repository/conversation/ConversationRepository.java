@@ -3,6 +3,7 @@ package de.tum.cit.aet.artemis.communication.repository.conversation;
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 
 import java.time.ZonedDateTime;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -20,6 +21,7 @@ import de.tum.cit.aet.artemis.communication.domain.conversation.Channel;
 import de.tum.cit.aet.artemis.communication.domain.conversation.ChatListEntry;
 import de.tum.cit.aet.artemis.communication.domain.conversation.Conversation;
 import de.tum.cit.aet.artemis.communication.dto.GeneralConversationInfo;
+import de.tum.cit.aet.artemis.communication.dto.PostingConversationRowDTO;
 import de.tum.cit.aet.artemis.communication.dto.UserConversationInfo;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 
@@ -34,6 +36,20 @@ public interface ConversationRepository extends ArtemisJpaRepository<Conversatio
 
     @EntityGraph(attributePaths = { "conversationParticipants.user", "course", "creator" })
     Optional<Conversation> findWithParticipantsById(long conversationId);
+
+    @Query("""
+            SELECT conversation.id, conversation.course.id,
+                CASE WHEN channel.id IS NOT NULL THEN 'channel' WHEN groupChat.id IS NOT NULL THEN 'groupChat' ELSE 'oneToOneChat' END,
+                COALESCE(channel.name, groupChat.name), channel.isPublic, channel.isAnnouncementChannel, channel.isArchived, channel.isCourseWide,
+                conversation.lastMessageDate, exercise.id, exercise.releaseDate, exercise.exerciseGroup.id IS NOT NULL, exam.id, exam.visibleDate
+            FROM Conversation conversation
+                LEFT JOIN Channel channel ON channel.id = conversation.id
+                LEFT JOIN channel.exercise exercise
+                LEFT JOIN channel.exam exam
+                LEFT JOIN GroupChat groupChat ON groupChat.id = conversation.id
+            WHERE conversation.id IN :conversationIds
+            """)
+    List<PostingConversationRowDTO> findPostingConversations(@Param("conversationIds") Collection<Long> conversationIds);
 
     /**
      * Checks whether the conversation belongs to the given course and the user takes part in it, or the conversation is a course-wide channel.
