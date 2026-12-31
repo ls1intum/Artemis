@@ -41,6 +41,7 @@ final class AgentToolProgress {
         return switch (toolCall.name()) {
             case "read_file" -> path == null ? "Reviewing an exercise file." : "Reviewing " + path + ".";
             case "write_file", "edit_file" -> path == null ? "Working on an exercise file." : "Working on " + path + ".";
+            case "write_files" -> "Working on exercise files.";
             case "bash" -> "Running a workspace command.";
             case "verify" -> "Checking the exercise.";
             case "delete_file" -> path == null ? "Removing an exercise file." : "Removing " + path + ".";

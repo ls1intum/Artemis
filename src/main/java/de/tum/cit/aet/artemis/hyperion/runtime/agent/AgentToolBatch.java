@@ -45,7 +45,7 @@ final class AgentToolBatch {
      * Tools that change the workspace. Their successful result does not show whether the workspace changed in between, so identical successes are not repeats, and a success
      * means earlier observations may be out of date.
      */
-    private static final Set<String> WORKSPACE_MUTATING_TOOLS = Set.of("write_file", "edit_file", "delete_file");
+    private static final Set<String> WORKSPACE_MUTATING_TOOLS = Set.of("write_file", "write_files", "edit_file", "delete_file");
 
     private static final String REJECTED_CALL_KEY = "rejected\n";
 
