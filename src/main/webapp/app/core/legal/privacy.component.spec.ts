@@ -1,36 +1,35 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MarkdownDirective } from 'app/foundation/directives/markdown.directive';
-import { LegalDocumentService } from 'app/core/legal/legal-document.service';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { PrivacyComponent } from 'app/core/legal/privacy.component';
 import { SessionStorageService } from 'app/foundation/service/session-storage.service';
 import { MockDirective } from 'ng-mocks';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { JhiLanguageHelper } from 'app/core/language/shared/language.helper';
-import { MockLanguageHelper, MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
-import { BehaviorSubject, of } from 'rxjs';
-import { LegalDocumentLanguage } from 'app/admin/legal/legal-document.model';
+import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
+import { BehaviorSubject } from 'rxjs';
 import { ActivatedRoute, RouterModule } from '@angular/router';
 import { MockActivatedRoute } from 'test/helpers/mocks/activated-route/mock-activated-route';
 import { AccountService } from 'app/core/auth/account.service';
 import { MockAccountService } from 'test/helpers/mocks/service/mock-account.service';
 import { provideHttpClient } from '@angular/common/http';
-import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TranslateService } from '@ngx-translate/core';
 import { By } from '@angular/platform-browser';
 
 describe('PrivacyComponent', () => {
     let component: PrivacyComponent;
     let fixture: ComponentFixture<PrivacyComponent>;
-    let privacyStatementService: LegalDocumentService;
-    let languageHelper: JhiLanguageHelper;
+    let httpMock: HttpTestingController;
+    let language: BehaviorSubject<string>;
     let fragmentSubject: BehaviorSubject<string | null>;
     beforeEach(async () => {
         fragmentSubject = new BehaviorSubject<string | null>(null);
+        language = new BehaviorSubject('en');
         await TestBed.configureTestingModule({
             imports: [RouterModule, PrivacyComponent, MockDirective(TranslateDirective), MockDirective(MarkdownDirective)],
             providers: [
-                { provide: JhiLanguageHelper, useClass: MockLanguageHelper },
+                { provide: JhiLanguageHelper, useValue: { language } },
                 { provide: TranslateService, useClass: MockTranslateService },
                 SessionStorageService,
                 { provide: ActivatedRoute, useValue: Object.assign(new MockActivatedRoute(), { fragment: fragmentSubject }) },
@@ -41,8 +40,7 @@ describe('PrivacyComponent', () => {
         }).compileComponents();
         fixture = TestBed.createComponent(PrivacyComponent);
         component = fixture.componentInstance;
-        privacyStatementService = TestBed.inject(LegalDocumentService);
-        languageHelper = TestBed.inject(JhiLanguageHelper);
+        httpMock = TestBed.inject(HttpTestingController);
         fixture.detectChanges();
     });
 
@@ -50,13 +48,20 @@ describe('PrivacyComponent', () => {
         vi.restoreAllMocks();
     });
 
-    it('should load privacy statement on init in correct language', () => {
-        vi.spyOn(languageHelper, 'language', 'get').mockReturnValue(of('en'));
-        const privacyServiceSpy = vi.spyOn(privacyStatementService, 'getPrivacyStatement');
-        component.ngOnInit();
-        fixture.changeDetectorRef.detectChanges();
-        expect(privacyServiceSpy).toHaveBeenCalledOnce();
-        expect(privacyServiceSpy).toHaveBeenCalledWith(LegalDocumentLanguage.ENGLISH);
+    it('should load the text in the current language and ignore a late answer after a language change', () => {
+        const englishRequest = httpMock.expectOne({ method: 'GET', url: '/api/core/public/privacy-statement?language=en' });
+        language.next('de');
+        const germanRequest = httpMock.expectOne({ method: 'GET', url: '/api/core/public/privacy-statement?language=de' });
+
+        expect(englishRequest.cancelled).toBe(true);
+        germanRequest.flush({ type: 'PRIVACY_STATEMENT', language: 'GERMAN', text: '# Deutscher Text' });
+        expect(component.privacyStatement()).toBe('# Deutscher Text');
+    });
+
+    it('should show nothing if the document has no text', () => {
+        httpMock.expectOne('/api/core/public/privacy-statement?language=en').flush({ type: 'PRIVACY_STATEMENT', language: 'ENGLISH' });
+
+        expect(component.privacyStatement()).toBeUndefined();
     });
 
     it('should retry fragment scrolling after markdown rendering completes', () => {

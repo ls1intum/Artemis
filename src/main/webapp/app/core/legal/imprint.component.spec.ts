@@ -4,30 +4,28 @@ import { TranslateDirective } from 'app/foundation/language/translate.directive'
 import { SessionStorageService } from 'app/foundation/service/session-storage.service';
 import { MockDirective } from 'ng-mocks';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { LegalDocumentLanguage } from 'app/admin/legal/legal-document.model';
 import { JhiLanguageHelper } from 'app/core/language/shared/language.helper';
-import { MockLanguageHelper } from 'test/helpers/mocks/service/mock-translate.service';
-import { BehaviorSubject, of } from 'rxjs';
+import { BehaviorSubject } from 'rxjs';
 import { ImprintComponent } from 'app/core/legal/imprint.component';
-import { LegalDocumentService } from 'app/core/legal/legal-document.service';
 import { MockActivatedRoute } from 'test/helpers/mocks/activated-route/mock-activated-route';
 import { ActivatedRoute } from '@angular/router';
 import { provideHttpClient } from '@angular/common/http';
-import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { By } from '@angular/platform-browser';
 
 describe('ImprintComponent', () => {
     let component: ImprintComponent;
     let fixture: ComponentFixture<ImprintComponent>;
-    let legalDocumentService: LegalDocumentService;
-    let languageHelper: JhiLanguageHelper;
+    let httpMock: HttpTestingController;
+    let language: BehaviorSubject<string>;
     let fragmentSubject: BehaviorSubject<string | null>;
     beforeEach(async () => {
         fragmentSubject = new BehaviorSubject<string | null>(null);
+        language = new BehaviorSubject('en');
         await TestBed.configureTestingModule({
             imports: [ImprintComponent, MockDirective(TranslateDirective), MockDirective(MarkdownDirective)],
             providers: [
-                { provide: JhiLanguageHelper, useClass: MockLanguageHelper },
+                { provide: JhiLanguageHelper, useValue: { language } },
                 SessionStorageService,
                 { provide: ActivatedRoute, useValue: Object.assign(new MockActivatedRoute(), { fragment: fragmentSubject }) },
                 provideHttpClient(),
@@ -36,8 +34,7 @@ describe('ImprintComponent', () => {
         }).compileComponents();
         fixture = TestBed.createComponent(ImprintComponent);
         component = fixture.componentInstance;
-        legalDocumentService = TestBed.inject(LegalDocumentService);
-        languageHelper = TestBed.inject(JhiLanguageHelper);
+        httpMock = TestBed.inject(HttpTestingController);
         fixture.detectChanges();
     });
 
@@ -45,13 +42,20 @@ describe('ImprintComponent', () => {
         vi.restoreAllMocks();
     });
 
-    it('should load imprint on init in correct language', () => {
-        vi.spyOn(languageHelper, 'language', 'get').mockReturnValue(of('en'));
-        const imprintServiceSpy = vi.spyOn(legalDocumentService, 'getImprint');
-        component.ngOnInit();
-        fixture.changeDetectorRef.detectChanges();
-        expect(imprintServiceSpy).toHaveBeenCalledOnce();
-        expect(imprintServiceSpy).toHaveBeenCalledWith(LegalDocumentLanguage.ENGLISH);
+    it('should load the text in the current language and ignore a late answer after a language change', () => {
+        const englishRequest = httpMock.expectOne({ method: 'GET', url: '/api/core/public/imprint?language=en' });
+        language.next('de');
+        const germanRequest = httpMock.expectOne({ method: 'GET', url: '/api/core/public/imprint?language=de' });
+
+        expect(englishRequest.cancelled).toBe(true);
+        germanRequest.flush({ type: 'IMPRINT', language: 'GERMAN', text: '# Deutscher Text' });
+        expect(component.imprint()).toBe('# Deutscher Text');
+    });
+
+    it('should show nothing if the document has no text', () => {
+        httpMock.expectOne('/api/core/public/imprint?language=en').flush({ type: 'IMPRINT', language: 'ENGLISH' });
+
+        expect(component.imprint()).toBeUndefined();
     });
 
     it('should retry fragment scrolling after markdown rendering completes', () => {

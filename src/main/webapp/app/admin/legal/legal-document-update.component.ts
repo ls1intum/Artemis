@@ -3,12 +3,16 @@ import { faCheckCircle } from '@fortawesome/free-solid-svg-icons/faCheckCircle';
 import { faCircleNotch } from '@fortawesome/free-solid-svg-icons/faCircleNotch';
 import { faExclamationTriangle } from '@fortawesome/free-solid-svg-icons/faExclamationTriangle';
 import { faSave } from '@fortawesome/free-solid-svg-icons/faSave';
-import { LegalDocumentService } from 'app/core/legal/legal-document.service';
 import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
 import { TumAetUiSelectButtonComponent } from '@tumaet/ui-angular/select-button';
 import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
 import { UnsavedChangesWarningComponent } from 'app/admin/legal/unsaved-changes-warning/unsaved-changes-warning.component';
-import { LegalDocument, LegalDocumentLanguage, LegalDocumentType } from 'app/admin/legal/legal-document.model';
+import { LegalDocumentLanguage } from 'app/admin/legal/legal-document.model';
+import { AdminImprintApi } from 'app/openapi/api/admin-imprint-api';
+import { AdminPrivacyStatementApi } from 'app/openapi/api/admin-privacy-statement-api';
+import { Imprint } from 'app/openapi/model/imprint';
+import { LegalDocumentType } from 'app/openapi/model/legal-document-type';
+import { PrivacyStatement } from 'app/openapi/model/privacy-statement';
 import { ActivatedRoute } from '@angular/router';
 import { Observable, tap } from 'rxjs';
 import { JhiLanguageHelper } from 'app/core/language/shared/language.helper';
@@ -18,6 +22,8 @@ import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { FormsModule } from '@angular/forms';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { AdminTitleBarTitleDirective } from 'app/admin/shared/admin-title-bar-title.directive';
+
+type LegalDocument = Imprint | PrivacyStatement;
 
 /**
  * Admin component for updating legal documents (privacy statement and imprint).
@@ -41,7 +47,8 @@ import { AdminTitleBarTitleDirective } from 'app/admin/shared/admin-title-bar-ti
     ],
 })
 export class LegalDocumentUpdateComponent implements OnInit {
-    private readonly legalDocumentService = inject(LegalDocumentService);
+    private readonly adminImprintApi = inject(AdminImprintApi);
+    private readonly adminPrivacyStatementApi = inject(AdminPrivacyStatementApi);
     private readonly route = inject(ActivatedRoute);
     private readonly languageHelper = inject(JhiLanguageHelper);
 
@@ -58,11 +65,11 @@ export class LegalDocumentUpdateComponent implements OnInit {
     protected readonly MAX_HEIGHT = MarkdownEditorHeight.EXTRA_LARGE;
     protected readonly MIN_HEIGHT = MarkdownEditorHeight.MEDIUM;
 
-    /** The legal document being edited */
+    /** The legal document being edited, undefined until it is loaded, so that a save cannot replace a stored text that is not shown yet */
     readonly legalDocument = signal<LegalDocument | undefined>(undefined);
 
     /** The type of legal document (privacy statement or imprint) */
-    legalDocumentType: LegalDocumentType = LegalDocumentType.PRIVACY_STATEMENT;
+    legalDocumentType: LegalDocumentType = LegalDocumentType.PrivacyStatement;
 
     /** Whether there are unsaved changes */
     readonly unsavedChanges = signal(false);
@@ -94,28 +101,27 @@ export class LegalDocumentUpdateComponent implements OnInit {
         this.route.url
             .pipe(
                 tap((segments) => {
-                    this.legalDocumentType = segments.some((segment) => segment.path === 'imprint') ? LegalDocumentType.IMPRINT : LegalDocumentType.PRIVACY_STATEMENT;
+                    this.legalDocumentType = segments.some((segment) => segment.path === 'imprint') ? LegalDocumentType.Imprint : LegalDocumentType.PrivacyStatement;
                 }),
             )
             .subscribe();
-        if (this.legalDocumentType === LegalDocumentType.IMPRINT) {
+        if (this.legalDocumentType === LegalDocumentType.Imprint) {
             this.titleKey.set('artemisApp.legal.imprint.updateImprint');
         } else {
             this.titleKey.set('artemisApp.legal.privacyStatement.updatePrivacyStatement');
         }
         this.languageHelper.updateTitle(this.titleKey());
 
-        this.legalDocument.set(new LegalDocument(this.legalDocumentType, this.DEFAULT_LANGUAGE));
         this.getLegalDocumentForUpdate(this.legalDocumentType, this.DEFAULT_LANGUAGE).subscribe((document) => {
             this.legalDocument.set(document);
         });
     }
 
     private getLegalDocumentForUpdate(type: LegalDocumentType, language: LegalDocumentLanguage): Observable<LegalDocument> {
-        if (type === LegalDocumentType.PRIVACY_STATEMENT) {
-            return this.legalDocumentService.getPrivacyStatementForUpdate(language);
+        if (type === LegalDocumentType.PrivacyStatement) {
+            return this.adminPrivacyStatementApi.getPrivacyStatementForUpdate(language);
         } else {
-            return this.legalDocumentService.getImprintForUpdate(language);
+            return this.adminImprintApi.getImprintForUpdate(language);
         }
     }
 
@@ -126,12 +132,12 @@ export class LegalDocumentUpdateComponent implements OnInit {
         }
         this.isSaving.set(true);
         doc.text = this.currentContentTrimmed();
-        if (this.legalDocumentType === LegalDocumentType.PRIVACY_STATEMENT) {
-            this.legalDocumentService.updatePrivacyStatement(doc).subscribe((statement) => {
+        if (this.legalDocumentType === LegalDocumentType.PrivacyStatement) {
+            this.adminPrivacyStatementApi.updatePrivacyStatement(doc).subscribe((statement) => {
                 this.setUpdatedDocument(statement);
             });
         } else {
-            this.legalDocumentService.updateImprint(doc).subscribe((imprint) => {
+            this.adminImprintApi.updateImprint(doc).subscribe((imprint) => {
                 this.setUpdatedDocument(imprint);
             });
         }
@@ -163,9 +169,9 @@ export class LegalDocumentUpdateComponent implements OnInit {
 
     showWarning(legalDocumentLanguage: LegalDocumentLanguage) {
         this.pendingLanguageChange = legalDocumentLanguage;
-        if (this.legalDocumentType === LegalDocumentType.PRIVACY_STATEMENT) {
+        if (this.legalDocumentType === LegalDocumentType.PrivacyStatement) {
             this.warningTextMessage.set('artemisApp.legal.privacyStatement.unsavedChangesWarning');
-        } else if (this.legalDocumentType === LegalDocumentType.IMPRINT) {
+        } else if (this.legalDocumentType === LegalDocumentType.Imprint) {
             this.warningTextMessage.set('artemisApp.legal.imprint.unsavedChangesWarning');
         } else {
             throw new Error('Unknown legal document type!');
