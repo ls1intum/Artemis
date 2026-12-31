@@ -171,7 +171,8 @@ class ApprovedStructuralContractTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = { "public void update(); // /** @studentCreates */ add the throws clause later", "/* @studentCreates */ public void update() throws ChangeException;",
+    @ValueSource(strings = { "/** @studentCreates body of warmest */ public int warmest();", "/** @studentCreates test body */ public void testWarmest();",
+            "public void update(); // /** @studentCreates */ add the throws clause later", "/* @studentCreates */ public void update() throws ChangeException;",
             "public void update() throws ChangeException; // @studentCreates", "/** @studentCreates */ public int count;", "/** @studentCreates */ public class Nested {}" })
     void misplacedOwnershipMarkersCannotSilentlyChangeTheApprovedContract(String member) {
         var parsed = ApprovedStructuralContract.parse("""

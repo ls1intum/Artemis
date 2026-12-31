@@ -841,6 +841,57 @@ class StagedGenerationRunnerTest {
     }
 
     @Test
+    void anUnresolvedSuppliedDeclarationConflictCannotBecomeAnApprovedSpecification() {
+        String brief = "Supply the public API. Implement the calculation.";
+        var goals = new BriefLearningGoals(brief, List.of(new BriefLearningGoals.Goal("G1", "Implement the calculation.")),
+                List.of(new BriefLearningGoals.SuppliedDeclaration("Supply the public API.", BriefLearningGoals.DeclarationScope.PUBLIC_API, null, null)));
+        var reviewer = mockSpecificationReviewer();
+        var conflict = new SpecFidelityCritic.SpecificationReview(true, List.of("Supply the calculate signature")).withBriefLearningGoals(goals);
+        when(reviewer.reviewSpecification(anyString(), anyString(), any(), any())).thenReturn(conflict);
+        when(reviewer.reviewSpecification(anyString(), isNull(), anyString(), any(), any(), any())).thenReturn(conflict);
+        runner = new StagedGenerationRunner(agentLoopRunner, systemPromptService, stageCheckService, new AgentTranscriptWriter(""), approvedSpecs, reviewer, "FRESH");
+        sandbox.specMarkdown = VALID_SPEC_DOCUMENT.replace("public int calculate", "/** @studentCreates */ public int calculate");
+        when(agentLoopRunner.run(anyString(), anyString(), any(), anyInt(), any(), any(), any())).thenReturn(completed(1, "spec"));
+
+        var outcome = runner.run(exercise, baseTools, baseTools, brief, Map.of(), sandbox, "s", NEVER_CANCELLED, null, null, () -> SeededStructuralTests.EMPTY);
+
+        assertThat(outcome.result().status()).isEqualTo(AgentLoopResult.Status.ERROR);
+        assertThat(outcome.unresolvedSpecificationFindings()).singleElement().asString().contains("Supply the public API.", "Calculator");
+        assertThat(approvedSpecs.approved("s")).isEmpty();
+        verify(agentLoopRunner, times(4)).run(anyString(), anyString(), any(), anyInt(), any(), any(), any());
+        verify(baseTools, never()).enterStage(GenerationStage.TESTS);
+    }
+
+    @Test
+    void aWorseRefinementCanOnlyRestoreADraftWithTheSuppliedDeclarations() {
+        String brief = "Supply the public API. Implement the calculation.";
+        var goals = new BriefLearningGoals(brief, List.of(new BriefLearningGoals.Goal("G1", "Implement the calculation.")),
+                List.of(new BriefLearningGoals.SuppliedDeclaration("Supply the public API.", BriefLearningGoals.DeclarationScope.PUBLIC_API, null, null)));
+        var reviewer = mockSpecificationReviewer();
+        var conflict = new SpecFidelityCritic.SpecificationReview(true, List.of("Supply the calculate signature")).withBriefLearningGoals(goals);
+        var advisory = new SpecFidelityCritic.SpecificationReview(true, List.of("Check wording", "Check examples")).withBriefLearningGoals(goals);
+        when(reviewer.reviewSpecification(anyString(), anyString(), any(), any())).thenReturn(conflict);
+        when(reviewer.reviewSpecification(anyString(), isNull(), anyString(), any(), any(), any())).thenReturn(advisory, conflict, conflict);
+        runner = new StagedGenerationRunner(agentLoopRunner, systemPromptService, stageCheckService, new AgentTranscriptWriter(""), approvedSpecs, reviewer, "FRESH");
+        String missing = VALID_SPEC_DOCUMENT.replace("public int calculate", "/** @studentCreates */ public int calculate");
+        AtomicInteger calls = new AtomicInteger();
+        when(agentLoopRunner.run(anyString(), anyString(), any(), anyInt(), any(), any(), any())).thenAnswer(invocation -> {
+            int call = calls.incrementAndGet();
+            if (call <= 4) {
+                sandbox.specMarkdown = call == 2 ? VALID_SPEC_DOCUMENT : missing;
+            }
+            return completed(1, "done");
+        });
+        when(verifier.selfCheckTestsStage(any(), anyString(), eq(exercise), any(), any(SeededStructuralTests.class))).thenReturn(passingReport("testFoo"));
+
+        var outcome = runner.run(exercise, baseTools, baseTools, brief, Map.of(), sandbox, "s", NEVER_CANCELLED, null, null, () -> SeededStructuralTests.EMPTY);
+
+        assertThat(outcome.result().status()).isEqualTo(AgentLoopResult.Status.COMPLETED);
+        assertThat(approvedSpecs.approved("s")).contains(VALID_SPEC_DOCUMENT);
+        assertThat(outcome.unresolvedSpecificationFindings()).isEqualTo(advisory.findings());
+    }
+
+    @Test
     void exhaustedSpecificationReviewFindingsRemainAttachedToTheStagedOutcome() {
         SpecFidelityCritic reviewer = mockSpecificationReviewer();
         SpecFidelityCritic.SpecificationReview unresolvedReview = new SpecFidelityCritic.SpecificationReview(true, List.of("R1 still invents a source-level technique"));
