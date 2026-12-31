@@ -393,11 +393,14 @@ class WorkerSupervisorTest {
                         assertThat(event.capacity().additionalProfiles()).isEmpty();
                     }
                 }
-                worker.heartbeat();
-                var heartbeat = take(events, WorkerEventType.HEARTBEAT);
-                assertThat(heartbeat.capacity().executions()).containsExactly(first.identity());
-                assertThat(heartbeat.capacity().additionalProfiles()).containsExactlyEntriesOf(engine.additionalProfiles());
-                assertThat(heartbeat.imageDigest()).isEqualTo(IMAGE);
+                org.awaitility.Awaitility.await().atMost(Duration.ofSeconds(5)).untilAsserted(() -> {
+                    worker.heartbeat();
+                    var heartbeat = take(events, WorkerEventType.HEARTBEAT);
+                    assertThat(heartbeat.capacity().executions()).containsExactly(first.identity());
+                    assertThat(heartbeat.capacity().additionalProfiles()).containsExactlyEntriesOf(engine.additionalProfiles());
+                    assertThat(heartbeat.imageDigest()).isEqualTo(IMAGE);
+                    assertThat(heartbeat.ready()).isTrue();
+                });
             }
             finally {
                 release.countDown();

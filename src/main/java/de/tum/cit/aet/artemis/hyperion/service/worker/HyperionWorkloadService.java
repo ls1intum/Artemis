@@ -54,10 +54,11 @@ public class HyperionWorkloadService implements WorkloadApi {
 
     @Override
     public String execute(ExecutionAssignmentDTO assignment, BooleanSupplier stopping, ExecutionObserver observer, Consumer<String> checkpoint) {
-        if (!assignment.imageDigest().equals(capability.imageFor(assignment.capability(), assignment.imageDigest(), additionalProfiles()))) {
+        var input = codec.decodeAssignment(assignment);
+        if (!capability.equals(assignment.capability())
+                && !assignment.imageDigest().equals(capability.imageFor(assignment.capability(), assignment.imageDigest(), additionalProfiles()))) {
             throw new IllegalArgumentException("Unsupported Hyperion workload capability");
         }
-        var input = codec.decodeAssignment(assignment);
         GenerationObserver progress = new GenerationObserver() {
 
             private final GenerationActivityTracker tracker = new GenerationActivityTracker();
