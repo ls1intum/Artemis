@@ -54,6 +54,7 @@ ALLOWED = (
     "HttpXhrBackend",  # Angular, @angular/common/http
     "frontend_server_client",  # Dart package, in the Dart exercise template lockfile
     "com.docker.backend",  # macOS process name
+    "git-http-backend",  # Git, the CGI program that serves repositories over HTTP
 )
 
 # An allowlisted name is exempt only as a whole token. Without the boundary lookarounds a coined
