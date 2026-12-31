@@ -257,7 +257,6 @@ public class CompetencyDemoService {
      * course, unless they are enabled already.
      */
     private void enableLearningPaths(long courseId) {
-        // Loaded anew like the request does: enabling the learning paths saves the course together with its competencies, so it has to know the ones created above.
         Course course = courseRepository.findWithEagerCompetenciesAndPrerequisitesByIdElseThrow(courseId);
         if (course.getLearningPathsEnabled()) {
             log.debug("Learning paths of the demo course are already enabled, skipping");

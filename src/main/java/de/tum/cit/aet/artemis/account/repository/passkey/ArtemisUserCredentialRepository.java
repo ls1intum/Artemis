@@ -1,5 +1,6 @@
 package de.tum.cit.aet.artemis.account.repository.passkey;
 
+import java.time.Instant;
 import java.util.List;
 
 import org.slf4j.Logger;
@@ -20,6 +21,7 @@ import de.tum.cit.aet.artemis.account.dto.PasskeyDTO;
 import de.tum.cit.aet.artemis.account.repository.PasskeyCredentialsRepository;
 import de.tum.cit.aet.artemis.account.repository.PasskeyCredentialsRepository.PasskeyCredentialRow;
 import de.tum.cit.aet.artemis.core.domain.converter.BytesConverter;
+import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 
 /**
  * Repository implementation for managing user credentials in the context of WebAuthn authentication.
@@ -61,8 +63,8 @@ public class ArtemisUserCredentialRepository implements UserCredentialRepository
     /**
      * Saves a given credential record by associating it with an existing user and persisting it in the repository.
      * <p>
-     * If a credential with the same ID already exists, it will be updated with the new data. Otherwise, a new credential
-     * will be created and saved.
+     * Spring Security calls this method after a registration, which creates a new credential, and after a login, which updates the
+     * signature count and the time of last use of the existing one.
      * </p>
      *
      * @param credentialRecord the credential record to be saved, containing information about the credential and its associated user
@@ -76,9 +78,7 @@ public class ArtemisUserCredentialRepository implements UserCredentialRepository
                     passkeyCredentialsRepository
                             .findByCredentialId(credentialRecord.getCredentialId().toBase64UrlString())
                             .ifPresentOrElse(
-                                    existingCredential -> passkeyCredentialsRepository.save(
-                                            toPasskeyCredential(existingCredential, credentialRecord, user)
-                                    ),
+                                    existingCredential -> saveLogin(existingCredential, credentialRecord, user),
                                     () -> passkeyCredentialsRepository.save(
                                             toPasskeyCredential(credentialRecord, user)
                                     )
@@ -137,43 +137,28 @@ public class ArtemisUserCredentialRepository implements UserCredentialRepository
     }
 
     /**
-     * Updates an existing {@link PasskeyCredential} entity with the data from a {@link CredentialRecord} and links it to the specified {@link User}.
-     *
+     * Writes only what a login changes. Spring Security passes the credential as it was read at the start of the login, with a new signature count and time of last use, so
+     * writing back the label or the approval would undo a change that was made in the meantime.
      * <p>
-     * This method is useful when reusing an existing {@code PasskeyCredential} instance (e.g., from persistence context)
-     * and updating it with fresh data from the credential record.
-     * </p>
-     * <p>
-     * If the user is a super administrator, the passkey will be automatically approved for super admin access.
-     * </p>
+     * The passkey of a super administrator that is not approved yet is approved, as on registration.
      *
-     * @param credential       the {@link PasskeyCredential} instance to update.
-     * @param credentialRecord the data source containing credential metadata and WebAuthn information.
-     * @param user             the {@link User} entity to associate the credential with.
-     * @return the updated {@link PasskeyCredential} instance.
+     * @param credential       the stored credential
+     * @param credentialRecord the credential after the login
+     * @param user             the owner of the credential
+     * @throws EntityNotFoundException if the credential was deleted in the meantime, so that the login fails
      */
-    private PasskeyCredential toPasskeyCredential(PasskeyCredential credential, CredentialRecord credentialRecord, User user) {
-        credential.setUser(user);
-        credential.setLabel(credentialRecord.getLabel());
-        credential.setCredentialType(PasskeyType.fromLabel(credentialRecord.getCredentialType().getValue()));
-        credential.setCredentialId(credentialRecord.getCredentialId().toBase64UrlString());
-        credential.setPublicKeyCose(credentialRecord.getPublicKey());
-        credential.setSignatureCount(credentialRecord.getSignatureCount());
-        credential.setUvInitialized(credentialRecord.isUvInitialized());
-        credential.setTransports(credentialRecord.getTransports());
-        credential.setBackupEligible(credentialRecord.isBackupEligible());
-        credential.setBackupState(credentialRecord.isBackupState());
-        credential.setAttestationObject(credentialRecord.getAttestationObject());
-        credential.setLastUsed(credentialRecord.getLastUsed());
-        credential.setCreatedDate(credentialRecord.getCreated());
-
-        // We check the user's authorities directly instead of calling a service to respect architecture rules
-        boolean isSuperAdmin = user.getAuthorities().contains(Authority.SUPER_ADMIN_AUTHORITY);
-        if (isSuperAdmin) {
-            credential.setSuperAdminApproved(true);
+    private void saveLogin(PasskeyCredential credential, CredentialRecord credentialRecord, User user) {
+        if (passkeyCredentialsRepository.updateAfterLogin(credential.getId(), credentialRecord.getSignatureCount(), credentialRecord.getLastUsed()) == 0) {
+            throw new EntityNotFoundException("PasskeyCredential", credential.getId());
         }
+        if (isSuperAdmin(user) && !credential.isSuperAdminApproved()) {
+            passkeyCredentialsRepository.updateSuperAdminApproval(credential.getId(), true, user.getLogin(), Instant.now());
+        }
+    }
 
-        return credential;
+    private static boolean isSuperAdmin(User user) {
+        // We check the user's authorities directly instead of calling a service to respect architecture rules
+        return user.getAuthorities().contains(Authority.SUPER_ADMIN_AUTHORITY);
     }
 
     /**
@@ -188,7 +173,22 @@ public class ArtemisUserCredentialRepository implements UserCredentialRepository
      * @param user             the {@link User} to associate the credential with.
      * @return a new {@link PasskeyCredential} populated from the credential record.
      */
-    private PasskeyCredential toPasskeyCredential(CredentialRecord credentialRecord, User user) {
-        return toPasskeyCredential(new PasskeyCredential(), credentialRecord, user);
+    private static PasskeyCredential toPasskeyCredential(CredentialRecord credentialRecord, User user) {
+        PasskeyCredential credential = new PasskeyCredential();
+        credential.setUser(user);
+        credential.setLabel(credentialRecord.getLabel());
+        credential.setCredentialType(PasskeyType.fromLabel(credentialRecord.getCredentialType().getValue()));
+        credential.setCredentialId(credentialRecord.getCredentialId().toBase64UrlString());
+        credential.setPublicKeyCose(credentialRecord.getPublicKey());
+        credential.setSignatureCount(credentialRecord.getSignatureCount());
+        credential.setUvInitialized(credentialRecord.isUvInitialized());
+        credential.setTransports(credentialRecord.getTransports());
+        credential.setBackupEligible(credentialRecord.isBackupEligible());
+        credential.setBackupState(credentialRecord.isBackupState());
+        credential.setAttestationObject(credentialRecord.getAttestationObject());
+        credential.setLastUsed(credentialRecord.getLastUsed());
+        credential.setCreatedDate(credentialRecord.getCreated());
+        credential.setSuperAdminApproved(isSuperAdmin(user));
+        return credential;
     }
 }
