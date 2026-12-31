@@ -57,7 +57,7 @@ class QuizTrainingLeaderboardTest extends AbstractSpringIntegrationIndependentTe
 
     @BeforeEach
     void setUp() {
-        userUtilService.addUsers(TEST_PREFIX, 6, 0, 0, 0);
+        userUtilService.addUsers(TEST_PREFIX, 7, 0, 0, 0);
     }
 
     private QuizTrainingLeaderboard getQuizTrainingLeaderboard(Course course, User user) {
@@ -196,6 +196,22 @@ class QuizTrainingLeaderboardTest extends AbstractSpringIntegrationIndependentTe
         assertThat(request.get("/api/quiz/leaderboard-settings", OK, LeaderboardSettingDTO.class).showInLeaderboard()).isTrue();
         assertThat(request.get("/api/quiz/courses/" + courseWithTraining.getId() + "/training/leaderboard", OK, LeaderboardWithCurrentUserEntryDTO.class).hasUserSetSettings())
                 .isTrue();
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student7", roles = "USER")
+    void shouldUpdateTheVisibilityWhenTheEntryExistsAlready() throws Exception {
+        User user = userTestRepository.getUserByLoginElseThrow(TEST_PREFIX + "student7");
+        Course course = courseUtilService.createEnrolledCourse(TEST_PREFIX);
+        String url = "/api/quiz/courses/" + course.getId() + "/leaderboard-entry";
+
+        request.postWithoutResponseBody(url, new LeaderboardSettingDTO(false), OK);
+        assertThat(quizTrainingLeaderboardRepository.findByUserIdAndCourseId(user.getId(), course.getId())).get()
+                .satisfies(entry -> assertThat(entry.isShowInLeaderboard()).isFalse());
+
+        request.postWithoutResponseBody(url, new LeaderboardSettingDTO(true), OK);
+        assertThat(quizTrainingLeaderboardRepository.findByUserIdAndCourseId(user.getId(), course.getId())).get()
+                .satisfies(entry -> assertThat(entry.isShowInLeaderboard()).isTrue());
     }
 
     private static LeaderboardEntryDTO expectedEntry(QuizTrainingLeaderboard entry, int rank) {

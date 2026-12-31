@@ -228,6 +228,19 @@ public class QuizTrainingLeaderboardService {
     }
 
     /**
+     * Stores whether the user is shown in the leaderboards. A user who has no entry yet gets one in the given course.
+     *
+     * @param userId            the id of the user
+     * @param courseId          the id of the course in which the user chose the visibility
+     * @param showInLeaderboard whether the user is shown in the leaderboards
+     */
+    public void initializeOrUpdateLeaderboardEntry(long userId, long courseId, boolean showInLeaderboard) {
+        if (quizTrainingLeaderboardRepository.updateShowInLeaderboard(userId, showInLeaderboard) == 0) {
+            createEntryIfMissing(userId, courseId, showInLeaderboard);
+        }
+    }
+
+    /**
      * Stores whether the user is shown in the leaderboards. The setting is part of the leaderboard entries, so a user who has none yet gets one in
      * every own course with quiz training; otherwise the first choice would be lost.
      *

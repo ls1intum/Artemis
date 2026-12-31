@@ -200,7 +200,7 @@ public class QuizTrainingResource {
      * Initializes or updates the leaderboard entry for the current user in the specified course.
      *
      * <p>
-     * This endpoint creates a new leaderboard entry for the user in the given course.
+     * This endpoint creates a new leaderboard entry for the user in the given course. If the user has entries already, it updates their visibility.
      * The visibility is determined by the `shownInLeaderboard` property in the request body; if not provided, it defaults to false.
      * </p>
      *
@@ -215,7 +215,7 @@ public class QuizTrainingResource {
 
         User user = userRepository.getUserWithAuthorities();
         boolean shownInLeaderboard = leaderboardEntryDTO.showInLeaderboard() != null ? leaderboardEntryDTO.showInLeaderboard() : false;
-        quizTrainingLeaderboardService.setInitialLeaderboardEntry(user.getId(), courseId, shownInLeaderboard);
+        quizTrainingLeaderboardService.initializeOrUpdateLeaderboardEntry(user.getId(), courseId, shownInLeaderboard);
         return ResponseEntity.ok().build();
     }
 
