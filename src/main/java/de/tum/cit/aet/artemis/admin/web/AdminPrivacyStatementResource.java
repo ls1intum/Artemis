@@ -54,7 +54,7 @@ public class AdminPrivacyStatementResource {
     @Operation(summary = "Get the privacy statement for editing", description = "Unlike the public endpoint, it never returns the privacy statement in the other language.")
     @ApiResponse(responseCode = "200", description = "The privacy statement, without a text if there is none in this language.")
     @ApiResponse(responseCode = "400", description = "The language is missing or not supported.", content = @Content)
-    @ApiResponse(responseCode = "403", description = "The caller is not an administrator.", content = @Content)
+    @ApiResponse(responseCode = "403", description = "The caller is not an administrator, or the server requires a sign-in with an approved passkey.", content = @Content)
     @ApiResponse(responseCode = "500", description = "The file of the privacy statement cannot be read.", content = @Content)
     public ResponseEntity<PrivacyStatementDTO> getPrivacyStatementForUpdate(
             @Parameter(description = "The short name of the language, en or de.") @RequestParam("language") String language) {
@@ -71,10 +71,10 @@ public class AdminPrivacyStatementResource {
      * @return the ResponseEntity with status 200 (OK) and with body the updated privacy statement
      */
     @PutMapping("privacy-statement")
-    @Operation(summary = "Save the privacy statement", description = "Replaces the whole text in the language of the body, or creates it if there is none.")
+    @Operation(summary = "Save the privacy statement", description = "Replaces the whole text in the language of the body, or creates it if there is none. The body needs a text, the type and the language.")
     @ApiResponse(responseCode = "200", description = "The saved privacy statement.")
     @ApiResponse(responseCode = "400", description = "The text is blank, or the body is missing or names an unknown type or language.", content = @Content)
-    @ApiResponse(responseCode = "403", description = "The caller is not an administrator.", content = @Content)
+    @ApiResponse(responseCode = "403", description = "The caller is not an administrator, or the server requires a sign-in with an approved passkey.", content = @Content)
     @ApiResponse(responseCode = "500", description = "The file of the privacy statement cannot be written.", content = @Content)
     public ResponseEntity<PrivacyStatementDTO> updatePrivacyStatement(@RequestBody PrivacyStatementDTO privacyStatement) {
         return ResponseEntity.ok(legalDocumentService.updatePrivacyStatement(privacyStatement));
