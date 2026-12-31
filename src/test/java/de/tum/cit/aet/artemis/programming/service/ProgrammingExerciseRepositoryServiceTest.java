@@ -9,6 +9,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.same;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import java.io.IOException;
@@ -36,6 +37,7 @@ import de.tum.cit.aet.artemis.account.test_repository.UserTestRepository;
 import de.tum.cit.aet.artemis.core.service.ResourceLoaderService;
 import de.tum.cit.aet.artemis.localvc.service.GitService;
 import de.tum.cit.aet.artemis.localvc.service.LocalVCRepositoryUri;
+import de.tum.cit.aet.artemis.localvc.service.vcs.VersionControlService;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseBuildConfig;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingLanguage;
@@ -94,6 +96,24 @@ class ProgrammingExerciseRepositoryServiceTest {
     /**
      * Configures the mirror the same way the property injection does.
      */
+    @Test
+    void deleteRepositories_skipsMalformedRepositoryUriAndDeletesTheRest() {
+        VersionControlService versionControlService = mock(VersionControlService.class);
+        ProgrammingExerciseRepositoryService service = new ProgrammingExerciseRepositoryService(gitService, userRepository, resourceLoaderService,
+                Optional.of(versionControlService), mavenCentralMirrorService);
+        ProgrammingExercise exercise = new ProgrammingExercise();
+        ReflectionTestUtils.setField(exercise, "projectKey", "TEST");
+        exercise.setTemplateParticipation(new TemplateProgrammingExerciseParticipation());
+        exercise.setTemplateRepositoryUri("malformed");
+        exercise.setTestRepositoryUri("https://example.com/git/TEST/test-tests.git");
+
+        service.deleteRepositories(exercise);
+
+        verify(versionControlService).deleteRepository(exercise.getVcsTestRepositoryUri());
+        verify(versionControlService).deleteProject("TEST");
+        verifyNoMoreInteractions(versionControlService);
+    }
+
     private void configureMirror() {
         ReflectionTestUtils.setField(mavenCentralMirrorService, "mirrorUrl", MIRROR_URL);
     }

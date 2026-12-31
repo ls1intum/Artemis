@@ -605,8 +605,8 @@ public class ProgrammingSubmissionService extends SubmissionService {
      * @param programmingExercise exercise that needs submissions for its template and solution repository
      */
     public void createInitialSubmissions(ProgrammingExercise programmingExercise) {
-        createInitialSubmission(programmingExercise, programmingExercise.getSolutionParticipation());
-        createInitialSubmission(programmingExercise, programmingExercise.getTemplateParticipation());
+        createInitialSubmission(programmingExercise, programmingExercise.getSolutionParticipationElseThrow());
+        createInitialSubmission(programmingExercise, programmingExercise.getTemplateParticipationElseThrow());
     }
 
     /**

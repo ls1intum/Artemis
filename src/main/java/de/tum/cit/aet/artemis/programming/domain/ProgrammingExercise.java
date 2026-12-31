@@ -449,6 +449,20 @@ public class ProgrammingExercise extends Exercise {
     }
 
     /**
+     * Resolves the template participation for operations that cannot continue without it; it must have been loaded with the exercise.
+     *
+     * @return the template participation
+     * @throws IllegalStateException if the exercise has no template participation
+     */
+    public TemplateProgrammingExerciseParticipation getTemplateParticipationElseThrow() {
+        var templateParticipation = getTemplateParticipation();
+        if (templateParticipation == null) {
+            throw new IllegalStateException("The programming exercise " + getId() + " has no template participation");
+        }
+        return templateParticipation;
+    }
+
+    /**
      * @return the template participation, or null if the exercise has none or it was not loaded, for responses that leave out what was not loaded
      */
     @Nullable
@@ -475,6 +489,20 @@ public class ProgrammingExercise extends Exercise {
     @Nullable
     public SolutionProgrammingExerciseParticipation getSolutionParticipation() {
         return solutionParticipations.stream().findFirst().orElse(null);
+    }
+
+    /**
+     * Resolves the solution participation for operations that cannot continue without it; it must have been loaded with the exercise.
+     *
+     * @return the solution participation
+     * @throws IllegalStateException if the exercise has no solution participation
+     */
+    public SolutionProgrammingExerciseParticipation getSolutionParticipationElseThrow() {
+        var solutionParticipation = getSolutionParticipation();
+        if (solutionParticipation == null) {
+            throw new IllegalStateException("The programming exercise " + getId() + " has no solution participation");
+        }
+        return solutionParticipation;
     }
 
     /**
