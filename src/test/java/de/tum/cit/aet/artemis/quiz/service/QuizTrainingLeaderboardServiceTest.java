@@ -1,6 +1,7 @@
 package de.tum.cit.aet.artemis.quiz.service;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
@@ -17,7 +18,7 @@ import de.tum.cit.aet.artemis.core.test_repository.CourseTestRepository;
 import de.tum.cit.aet.artemis.quiz.api.QuizQuestionApi;
 import de.tum.cit.aet.artemis.quiz.domain.QuizQuestionProgressData;
 import de.tum.cit.aet.artemis.quiz.repository.QuizQuestionProgressRepository;
-import de.tum.cit.aet.artemis.quiz.repository.QuizTrainingLeaderboardRepository;
+import de.tum.cit.aet.artemis.quiz.test_repository.QuizTrainingLeaderboardTestRepository;
 
 /**
  * Unit tests for the score delta computed by {@link QuizTrainingLeaderboardService#updateLeaderboardScore}.
@@ -28,18 +29,19 @@ class QuizTrainingLeaderboardServiceTest {
 
     private static final long COURSE_ID = 2L;
 
-    private QuizTrainingLeaderboardRepository leaderboardRepository;
+    private QuizTrainingLeaderboardTestRepository leaderboardRepository;
 
     private QuizTrainingLeaderboardService service;
 
     @BeforeEach
     void setUp() {
-        leaderboardRepository = mock(QuizTrainingLeaderboardRepository.class);
+        leaderboardRepository = mock(QuizTrainingLeaderboardTestRepository.class);
         var progressRepository = mock(QuizQuestionProgressRepository.class);
         var quizQuestionApi = mock(QuizQuestionApi.class);
         when(quizQuestionApi.countAllQuizQuestionsByCourseIdAvailableForPractice(COURSE_ID)).thenReturn(0L);
         when(progressRepository.countByUserIdAndCourseId(USER_ID, COURSE_ID)).thenReturn(0L);
         when(progressRepository.getDueDate(USER_ID, COURSE_ID)).thenReturn(Optional.empty());
+        when(leaderboardRepository.updateLeaderboardEntry(eq(USER_ID), eq(COURSE_ID), anyInt(), anyInt(), anyInt(), any())).thenReturn(1);
         service = new QuizTrainingLeaderboardService(leaderboardRepository, mock(CourseTestRepository.class), mock(UserTestRepository.class), progressRepository, quizQuestionApi);
     }
 
