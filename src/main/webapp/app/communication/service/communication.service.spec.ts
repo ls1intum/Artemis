@@ -105,6 +105,7 @@ describe('CommunicationService', () => {
         forwardedMessageApi = TestBed.inject(ForwardedMessageApi);
         answerPostService = TestBed.inject(AnswerPostService);
         conversationApi = TestBed.inject(ConversationApi);
+        vi.spyOn(conversationApi, 'markAsRead').mockReturnValue(of(undefined));
         savedPostService = TestBed.inject(SavedPostService);
         communicationServiceGetFilteredPostsSpy = vi.spyOn(communicationService, 'getFilteredPosts');
         communicationServiceCreateWebsocketSubscriptionSpy = vi.spyOn(communicationService, 'createWebsocketSubscription');
@@ -307,12 +308,15 @@ describe('CommunicationService', () => {
     });
 
     describe('read bookkeeping of the messages request', () => {
-        it('reports the loaded messages of a single conversation as a read, also when a newer request owns the cache', () => {
+        it('marks a single conversation as read after its messages were loaded, also when a newer request owns the cache', () => {
             vi.spyOn(communicationService, 'createSubscriptionFromPostContextFilter').mockImplementation(() => {});
             const courseConversations = TestBed.inject(CourseConversationsService);
             const readRequest = { unreadRevision: 2 };
             const requested = vi.spyOn(courseConversations, 'messagesRequested').mockReturnValue(readRequest);
             const loaded = vi.spyOn(courseConversations, 'messagesLoaded');
+            const markResponse = new Subject<void>();
+            const markAsRead = vi.spyOn(conversationApi, 'markAsRead').mockReturnValue(markResponse);
+            communicationService.setCourse({ id: 5 } as Course);
             const olderResponse = new Subject<HttpResponse<Post[]>>();
             vi.spyOn(postService, 'getPosts').mockReturnValueOnce(olderResponse).mockReturnValue(new Subject<HttpResponse<Post[]>>());
 
@@ -320,11 +324,35 @@ describe('CommunicationService', () => {
             communicationService.getFilteredPosts({ courseId: course.id, conversationIds: [8], page: 0 }, true);
             expect(requested).toHaveBeenCalledWith(7);
             expect(requested).toHaveBeenCalledWith(8);
-            expect(loaded).not.toHaveBeenCalled();
+            expect(markAsRead).not.toHaveBeenCalled();
 
             olderResponse.next(new HttpResponse({ body: [post] }));
 
+            expect(markAsRead).toHaveBeenCalledExactlyOnceWith(5, 7);
+            expect(loaded).not.toHaveBeenCalled();
+            markResponse.next();
             expect(loaded).toHaveBeenCalledExactlyOnceWith(7, readRequest);
+        });
+
+        it('fetches the unread counts of the server when marking the conversation as read fails', () => {
+            const loaded = vi.spyOn(TestBed.inject(CourseConversationsService), 'messagesLoaded');
+            vi.spyOn(conversationApi, 'markAsRead').mockReturnValue(throwError(() => new Error('failed')));
+            vi.spyOn(postService, 'getPosts').mockReturnValue(of(new HttpResponse({ body: [post] })));
+
+            communicationService.getFilteredPosts({ courseId: course.id, conversationIds: [7], page: 0 }, true);
+
+            expect(loaded).toHaveBeenCalledOnce();
+        });
+
+        it('does not undo an explicit unread mark that was set while the messages were loading', () => {
+            const markAsRead = vi.spyOn(conversationApi, 'markAsRead');
+            const markedAsUnread = vi.spyOn(TestBed.inject(CourseConversationsService), 'isMarkedAsUnreadSince').mockReturnValue(true);
+            vi.spyOn(postService, 'getPosts').mockReturnValue(of(new HttpResponse({ body: [post] })));
+
+            communicationService.getFilteredPosts({ courseId: course.id, conversationIds: [7], page: 0 }, true);
+
+            expect(markedAsUnread).toHaveBeenCalledExactlyOnceWith(7, { unreadRevision: 0 });
+            expect(markAsRead).not.toHaveBeenCalled();
         });
 
         it.each([
@@ -335,23 +363,22 @@ describe('CommunicationService', () => {
             vi.spyOn(communicationService, 'createSubscriptionFromPostContextFilter').mockImplementation(() => {});
             const courseConversations = TestBed.inject(CourseConversationsService);
             const requested = vi.spyOn(courseConversations, 'messagesRequested');
-            const loaded = vi.spyOn(courseConversations, 'messagesLoaded');
+            const markAsRead = vi.spyOn(conversationApi, 'markAsRead');
             vi.spyOn(postService, 'getPosts').mockReturnValue(of(new HttpResponse({ body: [post] })));
 
             communicationService.getFilteredPosts(filter as PostContextFilter, true);
 
             expect(requested).not.toHaveBeenCalled();
-            expect(loaded).not.toHaveBeenCalled();
+            expect(markAsRead).not.toHaveBeenCalled();
         });
 
         it('does not report a failed messages request as a read', () => {
-            const courseConversations = TestBed.inject(CourseConversationsService);
-            const loaded = vi.spyOn(courseConversations, 'messagesLoaded');
+            const markAsRead = vi.spyOn(conversationApi, 'markAsRead');
             vi.spyOn(postService, 'getPosts').mockReturnValue(throwError(() => new Error('failed')));
 
             communicationService.getFilteredPosts({ courseId: course.id, conversationIds: [7], page: 0 }, true);
 
-            expect(loaded).not.toHaveBeenCalled();
+            expect(markAsRead).not.toHaveBeenCalled();
         });
     });
 

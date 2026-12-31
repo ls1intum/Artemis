@@ -966,6 +966,56 @@ class ConversationIntegrationTest extends AbstractConversationTest {
         verify(websocketMessagingService, never()).sendMessageToUser(not(eq(student.getLogin())), any(WebsocketUserDestination.class), any(ConversationReadDTO.class));
     }
 
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void markAsRead_addsTheParticipantOnTheFirstVisitOfACourseWideChannel() throws Exception {
+        Channel channel = conversationUtilService.createCourseWideChannel(exampleCourse, "first-visit");
+        User student = userUtilService.getUserByLogin(TEST_PREFIX + "student1");
+        var params = new LinkedMultiValueMap<String, String>();
+        params.add("conversationIds", channel.getId().toString());
+        params.add("markAsRead", "false");
+
+        request.getList("/api/communication/courses/" + exampleCourseId + "/messages", HttpStatus.OK, PostResponseDTO.class, params);
+        assertThat(conversationParticipantRepository.findConversationParticipantByConversationIdAndUserId(channel.getId(), student.getId())).isEmpty();
+
+        request.patch("/api/communication/courses/" + exampleCourseId + "/conversations/" + channel.getId() + "/mark-as-read", null, HttpStatus.OK);
+        assertThat(conversationParticipantRepository.findConversationParticipantByConversationIdAndUserId(channel.getId(), student.getId())).hasValueSatisfying(participant -> {
+            assertThat(participant.getLastRead()).isNotNull();
+            assertThat(participant.getUnreadMessagesCount()).isZero();
+        });
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void markAsRead_doesNotAddAParticipantWithoutAccess() throws Exception {
+        User student = userUtilService.getUserByLogin(TEST_PREFIX + "student1");
+        Channel channelOfOtherCourse = conversationUtilService.createCourseWideChannel(courseUtilService.createCourseWithMessagingEnabled(), "other-course");
+        Channel channelWithMembers = conversationUtilService.createPublicChannel(exampleCourse, "members-only");
+
+        request.patch("/api/communication/courses/" + exampleCourseId + "/conversations/" + channelOfOtherCourse.getId() + "/mark-as-read", null, HttpStatus.BAD_REQUEST);
+        request.patch("/api/communication/courses/" + exampleCourseId + "/conversations/" + channelWithMembers.getId() + "/mark-as-read", null, HttpStatus.FORBIDDEN);
+
+        assertThat(conversationParticipantRepository.findConversationParticipantByConversationIdAndUserId(channelOfOtherCourse.getId(), student.getId())).isEmpty();
+        assertThat(conversationParticipantRepository.findConversationParticipantByConversationIdAndUserId(channelWithMembers.getId(), student.getId())).isEmpty();
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void loadingMessagesWithoutMarkAsReadKeepsTheUnreadCount() throws Exception {
+        Channel channel = conversationUtilService.createCourseWideChannel(exampleCourse, "keep-unread");
+        ConversationParticipant participant = conversationUtilService.addParticipantToConversation(channel, TEST_PREFIX + "student1");
+        participant.setUnreadMessagesCount(3L);
+        conversationParticipantRepository.saveAndFlush(participant);
+        var params = new LinkedMultiValueMap<String, String>();
+        params.add("conversationIds", channel.getId().toString());
+        params.add("markAsRead", "false");
+
+        request.getList("/api/communication/courses/" + exampleCourseId + "/messages", HttpStatus.OK, PostResponseDTO.class, params);
+
+        assertThat(conversationParticipantRepository.findConversationParticipantByConversationIdAndUserIdElseThrow(channel.getId(), participant.getUser().getId())
+                .getUnreadMessagesCount()).isEqualTo(3);
+    }
+
     @ParameterizedTest
     @ValueSource(strings = { "messages", "patch", "bulk" })
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")

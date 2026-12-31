@@ -600,13 +600,13 @@ export class CourseConversationsService implements OnDestroy {
         return conversationId !== undefined && this.activeConversation?.id === conversationId && this.isMarkedAsUnread;
     }
 
-    /** Capture the manual boundary before a PATCH or a messages GET (which also marks the conversation read). */
+    /** Capture the manual boundary before a PATCH or before the messages GET that such a PATCH follows. */
     public messagesRequested(conversationId: number): ConversationReadRequest {
         this.unreadStateVersion++;
         return { unreadRevision: this.manualUnreadRevisions.get(conversationId) ?? 0 };
     }
 
-    /** A successful messages GET changed server read state even if its posts were superseded by navigation. */
+    /** The request that marks the conversation as read after its messages were loaded has finished. */
     public messagesLoaded(conversationId: number, request: ConversationReadRequest) {
         this.readCompleted(conversationId, request);
     }
@@ -615,9 +615,18 @@ export class CourseConversationsService implements OnDestroy {
     private readCompleted(conversationId: number, request: ConversationReadRequest) {
         this.unreadStateVersion++;
         // An older read outcome must not undo a later explicit mark, including after navigation.
-        if (request.unreadRevision === (this.manualUnreadRevisions.get(conversationId) ?? 0)) {
+        if (!this.isMarkedAsUnreadSince(conversationId, request)) {
             this.refreshUnreadState();
         }
+    }
+
+    /**
+     * Whether the user marked a message of the conversation as unread after the request was captured.
+     * @param conversationId the conversation that was loaded or read
+     * @param request the boundary captured by messagesRequested
+     */
+    public isMarkedAsUnreadSince(conversationId: number, request: ConversationReadRequest): boolean {
+        return request.unreadRevision !== (this.manualUnreadRevisions.get(conversationId) ?? 0);
     }
 
     /**

@@ -4,7 +4,6 @@ import static de.tum.cit.aet.artemis.communication.web.CommunicationWebsocketTop
 import static de.tum.cit.aet.artemis.communication.web.CommunicationWebsocketTopics.CONVERSATION_READ;
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 
-import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -250,15 +249,22 @@ public class ConversationService {
     }
 
     /**
-     * Marks a conversation as read for the user and tells the user's other sessions about it.
+     * Marks a conversation as read for the user and tells the user's other sessions about it. The caller has checked that the user may read the conversation. A user who opens a
+     * course-wide channel for the first time becomes a participant.
      *
      * @param courseId       the id of the course of the conversation
      * @param conversationId the id of the conversation
-     * @param requestingUser the user that read the conversation
+     * @param userId         the id of the user that read the conversation
+     * @param login          the login of the user that read the conversation
      */
-    public void markAsRead(long courseId, Long conversationId, User requestingUser) {
-        conversationParticipantRepository.updateLastRead(requestingUser.getId(), conversationId, ZonedDateTime.now(ZoneId.systemDefault()));
-        sendConversationsRead(courseId, requestingUser.getId(), requestingUser.getLogin(), List.of(conversationId));
+    public void markAsRead(long courseId, Long conversationId, long userId, String login) {
+        var now = ZonedDateTime.now();
+        if (conversationParticipantRepository.updateLastRead(userId, conversationId, now) == 0
+                && !conversationParticipantRepository.createIfAbsent(conversationId, userId, false, now, 0L)) {
+            // A concurrent first visit inserted the participant while we waited for the conversation lock.
+            conversationParticipantRepository.updateLastRead(userId, conversationId, now);
+        }
+        sendConversationsRead(courseId, userId, login, List.of(conversationId));
     }
 
     /**

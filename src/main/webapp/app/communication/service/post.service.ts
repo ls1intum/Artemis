@@ -98,7 +98,10 @@ export class PostService {
             .pipe(map((posts) => posts.map(toPost)));
     }
 
-    /** A filter that is off is left out of the request, and so are page and size without paging. */
+    /**
+     * A filter that is off is left out of the request, and so are page and size without paging. The request does not mark the conversation as read, see
+     * CommunicationService.getFilteredPosts.
+     */
     private getMessages(courseId: number, conversationIds: number[], filter: PostContextFilter): Observable<HttpResponse<PostResponse[]>> {
         return this.conversationMessageApi.getMessages(
             courseId,
@@ -112,6 +115,7 @@ export class PostService {
             filter.sortingOrder,
             filter.pinnedOnly || undefined,
             filter.filterToUnverifiedIris || undefined,
+            false,
             filter.pagingEnabled ? filter.page : undefined,
             filter.pagingEnabled ? filter.pageSize : undefined,
         );
