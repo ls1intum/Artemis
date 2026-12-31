@@ -364,12 +364,11 @@ public class TextSubmissionResource extends AbstractSubmissionResource {
         studentParticipation.setExercise(exercise);
         textSubmission.getParticipation().getExercise().setGradingCriteria(gradingCriteria);
         // Remove sensitive information of submission depending on user
-        User user = userRepository.getUserWithAuthorities();
 
         // The client resolves the participation via submission.participation; it carries the exercise and the locked
         // submission with its results. Tutors must not see the student (double-blind); instructors may, matching the
         // previous hideDetails behavior which only stripped the participant for non-instructors.
-        boolean includeStudent = authCheckService.isAtLeastInstructorForExercise(exercise, user);
+        boolean includeStudent = authCheckService.isAtLeastInstructorForExercise(exercise, null);
         studentParticipation.setSubmissions(Set.of(textSubmission));
         TextParticipationDTO participationDTO = TextParticipationDTO.of(studentParticipation, includeStudent)
                 .withExercise(TextExerciseResponseDTO.ofForAssessment((TextExercise) exercise, athenaConfig));

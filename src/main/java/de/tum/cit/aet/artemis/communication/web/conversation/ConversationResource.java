@@ -327,10 +327,8 @@ public class ConversationResource extends ConversationManagementResource {
     public ResponseEntity<List<ResponsibleUserDTO>> getResponsibleUsersForCodeOfConduct(@PathVariable Long courseId) {
         checkCommunicationEnabledElseThrow(courseId);
 
-        var requestingUser = userRepository.getUserWithAuthorities();
-
         var course = courseRepository.findByIdElseThrow(courseId);
-        authorizationCheckService.checkHasAtLeastRoleInCourseElseThrow(Role.STUDENT, course, requestingUser);
+        authorizationCheckService.checkHasAtLeastRoleInCourseElseThrow(Role.STUDENT, course, null);
 
         var responsibleUsers = userRepository.searchAllWithCourseRolesByLoginOrNameInCourse(Pageable.unpaged(), "", course.getId(), Set.of(CourseRole.INSTRUCTOR))
                 .map((user) -> new ResponsibleUserDTO(user.getName(), user.getEmail())).toList();

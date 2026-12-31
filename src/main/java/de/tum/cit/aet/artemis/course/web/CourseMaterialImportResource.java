@@ -82,9 +82,8 @@ public class CourseMaterialImportResource {
         }
 
         // Verify user has at least editor access to source course
-        User user = userRepository.getUserWithAuthorities();
         Course sourceCourse = courseRepository.findByIdElseThrow(sourceCourseId);
-        authCheckService.checkHasAtLeastRoleInCourseElseThrow(Role.EDITOR, sourceCourse, user);
+        authCheckService.checkHasAtLeastRoleInCourseElseThrow(Role.EDITOR, sourceCourse, null);
 
         CourseSummaryDTO summary = courseAdminService.getCourseSummary(sourceCourseId);
         return ResponseEntity.ok(summary);

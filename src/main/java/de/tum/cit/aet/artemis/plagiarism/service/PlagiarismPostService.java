@@ -187,11 +187,10 @@ public class PlagiarismPostService extends PostingService {
      * @param postId   id of the post to delete
      */
     public void deletePostById(Long courseId, Long postId) {
-        final User user = userRepository.getUserWithAuthorities();
         final Course course = courseRepository.findByIdElseThrow(courseId);
 
         Post post = postRepository.findPostByIdElseThrow(postId);
-        authorizationCheckService.checkHasAtLeastRoleInCourseElseThrow(Role.INSTRUCTOR, course, user);
+        authorizationCheckService.checkHasAtLeastRoleInCourseElseThrow(Role.INSTRUCTOR, course, null);
         checkPostBelongsToCourseElseThrow(post, courseId);
 
         PlagiarismCase plagiarismCase = post.getPlagiarismCase();

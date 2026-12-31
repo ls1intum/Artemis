@@ -296,7 +296,6 @@ public class ExerciseResource {
 
         log.debug("REST request to get exercise with example solution: {}", exerciseId);
 
-        User user = userRepository.getUserWithAuthorities();
         Exercise exercise = exerciseRepository.findByIdElseThrow(exerciseId);
 
         if (exercise.isExamExercise()) {
@@ -305,7 +304,7 @@ public class ExerciseResource {
         }
         else {
             // Course exercise
-            if (!authCheckService.isAllowedToSeeCourseExercise(exercise, user)) {
+            if (!authCheckService.isAllowedToSeeCourseExercise(exercise, null)) {
                 throw new AccessForbiddenException("You are not allowed to see this exercise!");
             }
             if (!exercise.isExampleSolutionPublished()) {

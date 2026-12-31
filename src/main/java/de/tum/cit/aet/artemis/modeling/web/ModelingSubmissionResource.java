@@ -248,8 +248,7 @@ public class ModelingSubmissionResource extends AbstractSubmissionResource {
         if (!(submission.getParticipation() instanceof StudentParticipation participation)) {
             throw new EntityNotFoundException("Student participation", "of modeling submission " + submissionId);
         }
-        var user = userRepository.getUserWithAuthorities();
-        if (!authCheckService.isAtLeastStudentForExercise(participation.getExercise(), user) || !authCheckService.isOwnerOfParticipation(participation, user)) {
+        if (!authCheckService.isAtLeastStudentForExercise(participation.getExercise(), null) || !authCheckService.isOwnerOfParticipation(participation, null)) {
             throw new AccessForbiddenException();
         }
         submission.setParticipation(null);

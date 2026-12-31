@@ -299,10 +299,9 @@ public class FileUploadExerciseResource {
         // Resolve and attach the ID-only course or exercise-group reference from the DTO before authorization.
         courseService.retrieveCourseOverExerciseGroupOrCourseId(importedFileUploadExercise);
 
-        final var user = userRepository.getUserWithAuthorities();
         final var originalFileUploadExercise = fileUploadExerciseRepository.findByIdElseThrow(sourceId);
-        authCheckService.checkHasAtLeastRoleForExerciseElseThrow(Role.EDITOR, importedFileUploadExercise, user);
-        authCheckService.checkHasAtLeastRoleForExerciseElseThrow(Role.EDITOR, originalFileUploadExercise, user);
+        authCheckService.checkHasAtLeastRoleForExerciseElseThrow(Role.EDITOR, importedFileUploadExercise, null);
+        authCheckService.checkHasAtLeastRoleForExerciseElseThrow(Role.EDITOR, originalFileUploadExercise, null);
         if (importedFileUploadExercise.getFilePattern() == null) {
             importedFileUploadExercise.setFilePattern(originalFileUploadExercise.getFilePattern());
         }

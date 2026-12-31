@@ -297,8 +297,8 @@ public class ExamAccessService {
      * @param courseId The id of the course
      */
     public void checkCourseAccessForEditorElseThrow(Long courseId) {
-        Course course = courseRepository.findByIdElseThrow(courseId);
-        if (!authorizationCheckService.isAtLeastEditorInCourse(course, null)) {
+        checkCourseExistsElseThrow(courseId);
+        if (!authorizationCheckService.isAtLeastEditorInCourse(courseId)) {
             throw new AccessForbiddenException("You are not allowed to manage exams in this course!");
         }
     }
@@ -307,15 +307,12 @@ public class ExamAccessService {
      * Checks if the current user is allowed to manage exams of the given course.
      *
      * @param courseId The id of the course
-     * @return the authorized course
      */
-    public Course checkCourseAccessForInstructorElseThrow(Long courseId) {
-        // TODO: move this check directly into the database for performance reasons
-        Course course = courseRepository.findByIdElseThrow(courseId);
-        if (!authorizationCheckService.isAtLeastInstructorInCourse(course, null)) {
+    public void checkCourseAccessForInstructorElseThrow(Long courseId) {
+        checkCourseExistsElseThrow(courseId);
+        if (!authorizationCheckService.isAtLeastInstructorInCourse(courseId)) {
             throw new AccessForbiddenException("You are not allowed to manage exams in this course!");
         }
-        return course;
     }
 
     /**
@@ -343,8 +340,8 @@ public class ExamAccessService {
      * @param courseId The id of the course
      */
     public void checkCourseAccessForTeachingAssistantElseThrow(Long courseId) {
-        Course course = courseRepository.findByIdElseThrow(courseId);
-        if (!authorizationCheckService.isAtLeastTeachingAssistantInCourse(course, null)) {
+        checkCourseExistsElseThrow(courseId);
+        if (!authorizationCheckService.isAtLeastTeachingAssistantInCourse(courseId)) {
             throw new AccessForbiddenException("You are not allowed to access exams in this course!");
         }
     }
@@ -367,12 +364,10 @@ public class ExamAccessService {
      *
      * @param courseId The id of the course
      * @param examId   The id of the exam
-     * @return the authorized course to which the exam belongs
      */
-    public Course checkCourseAndExamAccessForInstructorElseThrow(Long courseId, Long examId) {
-        Course course = checkCourseAccessForInstructorElseThrow(courseId);
+    public void checkCourseAndExamAccessForInstructorElseThrow(Long courseId, Long examId) {
+        checkCourseAccessForInstructorElseThrow(courseId);
         checkExamBelongsToCourseElseThrow(courseId, examId);
-        return course;
     }
 
     /**
@@ -407,13 +402,12 @@ public class ExamAccessService {
      * @param examId   The id of the exam
      */
     public void checkCourseAndExamAccessForStudentElseThrow(Long courseId, Long examId) {
-        Course course = courseRepository.findByIdElseThrow(courseId);
-        User currentUser = userRepository.getUserWithAuthorities();
-        authorizationCheckService.checkHasAtLeastRoleInCourseElseThrow(Role.STUDENT, course, currentUser);
-        if (authorizationCheckService.isAtLeastInstructorInCourse(course, currentUser)) {
+        checkCourseExistsElseThrow(courseId);
+        authorizationCheckService.checkIsAtLeastRoleInCourseElseThrow(Role.STUDENT, courseId);
+        if (authorizationCheckService.isAtLeastInstructorInCourse(courseId)) {
             checkExamBelongsToCourseElseThrow(courseId, examId);
         }
-        else if (!studentExamRepository.existsByExam_CourseIdAndExamIdAndUserId(courseId, examId, currentUser.getId())) {
+        else if (!studentExamRepository.existsByExam_CourseIdAndExamIdAndUserId(courseId, examId, userRepository.getUserIdElseThrow())) {
             throw new AccessForbiddenException("You are not allowed to access this exam!");
         }
     }
@@ -514,6 +508,12 @@ public class ExamAccessService {
         }
         if (!examExercise.isExampleSolutionPublished()) {
             throw new AccessForbiddenException("Example solution for exam is not published yet!");
+        }
+    }
+
+    private void checkCourseExistsElseThrow(long courseId) {
+        if (!courseRepository.existsById(courseId)) {
+            throw new EntityNotFoundException("Course", courseId);
         }
     }
 

@@ -9,7 +9,9 @@ import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
+import org.hibernate.Hibernate;
 import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Lazy;
@@ -216,20 +218,20 @@ public class ParticipationAuthorizationCheckService {
      * @return True, if the current user is allowed to access the participation; false otherwise.
      */
     public boolean canAccessParticipation(@NonNull final ParticipationInterface participation) {
-        final User user = userRepository.getUserWithAuthorities();
-        return canAccessParticipation(participation, user);
+        return canAccessParticipation(participation, null);
     }
 
     /**
      * Checks if the user is allowed to access the participation.
      *
      * @param participation Some participation.
-     * @param user          The user that wants to access the participation.
+     * @param user          The user that wants to access the participation, or null for the current user.
      * @return True, if the user is allowed to access the participation; false otherwise.
      */
-    public boolean canAccessParticipation(@NonNull final ParticipationInterface participation, final User user) {
-        if (participation instanceof StudentParticipation studentParticipation && studentParticipation.getParticipant() instanceof Team team) {
-            // eager load the team with students so their information can be used for the access check below
+    public boolean canAccessParticipation(@NonNull final ParticipationInterface participation, @Nullable final User user) {
+        if (participation instanceof StudentParticipation studentParticipation && studentParticipation.getParticipant() instanceof Team team
+                && !Hibernate.isInitialized(team.getStudents())) {
+            // Load the team with its students for the access check below. Callers also return the members in their responses.
             studentParticipation.setParticipant(teamRepository.findWithStudentsByIdElseThrow(team.getId()));
         }
         if (participation instanceof ProgrammingExerciseParticipation programmingExerciseParticipation) {
@@ -253,9 +255,10 @@ public class ParticipationAuthorizationCheckService {
      * @param participation to check permissions for.
      * @return true if the user can access the participation, false if not. Also returns false if the participation is not from a programming exercise.
      */
-    private boolean canAccessProgrammingParticipation(final ProgrammingExerciseParticipation participation, final User user) {
+    private boolean canAccessProgrammingParticipation(final ProgrammingExerciseParticipation participation, @Nullable final User user) {
         // If the current user is owner of the participation, they are allowed to access it
-        if (participation instanceof ProgrammingExerciseStudentParticipation studentParticipation && studentParticipation.isOwnedBy(user)) {
+        if (participation instanceof ProgrammingExerciseStudentParticipation studentParticipation
+                && studentParticipation.isOwnedBy(user == null ? userRepository.getCurrentUserLogin() : user.getLogin())) {
             return true;
         }
 
@@ -275,7 +278,7 @@ public class ParticipationAuthorizationCheckService {
      * @param participation to access
      * @return does user has permissions to access participation
      */
-    private boolean userHasPermissionsToAccessParticipation(final StudentParticipation participation, final User user) {
+    private boolean userHasPermissionsToAccessParticipation(final StudentParticipation participation, @Nullable final User user) {
         if (authCheckService.isOwnerOfParticipation(participation)) {
             return true;
         }

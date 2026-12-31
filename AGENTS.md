@@ -52,6 +52,8 @@ These are Artemis-specific rules. The linked guidelines give reasons and excepti
   repositories; raw JDBC access is limited to `core.config`. [server development](documentation/docs/developer/guidelines/server-development.mdx)
 - Do not use `FetchType.EAGER` for `@OneToOne`, `@OneToMany` or `@ManyToMany`. Explicitly set
   `@OneToOne` to LAZY; do not grow `FIELDS_ALLOWED_TO_FETCH_EAGERLY`. [database](documentation/docs/developer/guidelines/database.mdx)
+- Return a DTO projection from a query whose result is only read; load entities only to change and save them.
+  `EntityReadArchitectureTest` checks this. [database](documentation/docs/developer/guidelines/database.mdx#entities-only-for-writes)
 - Do not fetch a lazy configuration through its parent entity, even with `@EntityGraph` or
   `JOIN FETCH`. A dependent configuration keeps the parent's key; the parent has no inverse
   `@OneToOne` field. Read it through its own repository. [database](documentation/docs/developer/guidelines/database.mdx)

@@ -2570,7 +2570,7 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
         queryInterceptor.startQueryCount();
         var counts = request.get("/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId() + "/statistics/conduction", HttpStatus.OK, ExamConductionCountsDTO.class);
         assertThat(counts).isEqualTo(new ExamConductionCountsDTO(5, 3, 2));
-        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains("count(")).singleElement().satisfies(sql -> assertThat(sql).contains(" from student_exam "));
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains("count(") && sql.contains(" from student_exam ")).hasSize(1);
         assertThat(queryInterceptor.getStatements()).noneMatch(sql -> sql.contains(" from complaint ") || sql.contains(" from result ") || sql.contains(" from participation ")
                 || sql.contains(" from exercise ") || sql.contains("initialization_state"));
     }

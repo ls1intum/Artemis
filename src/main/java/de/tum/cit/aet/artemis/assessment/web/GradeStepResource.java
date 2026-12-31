@@ -119,13 +119,12 @@ public class GradeStepResource {
         log.debug("REST request to get all grade steps for exam: {}", examId);
         ExamRepositoryApi api = examRepositoryApi.orElseThrow(() -> new ExamApiNotPresentException(ExamRepositoryApi.class));
 
-        User user = userRepository.getUserWithAuthorities();
         Course course = courseRepository.findByIdElseThrow(courseId);
         Exam exam = api.findByIdElseThrow(examId);
         if (!courseId.equals(exam.getCourse().getId())) {
             throw new AccessForbiddenException("The exam does not belong to the course");
         }
-        authCheckService.checkHasAtLeastRoleInCourseElseThrow(Role.STUDENT, course, user);
+        authCheckService.checkHasAtLeastRoleInCourseElseThrow(Role.STUDENT, course, null);
         GradingScale gradingScale = gradingScaleRepository.findByExamIdOrElseThrow(examId);
         if (exam.getExamMode().isReal() && !exam.resultsPublished()) {
             throw new AccessForbiddenException();
@@ -248,9 +247,8 @@ public class GradeStepResource {
         log.debug("REST request to get grade step for grade percentage {} for exam: {}", gradePercentage, examId);
         ExamRepositoryApi api = examRepositoryApi.orElseThrow(() -> new ExamApiNotPresentException(ExamRepositoryApi.class));
 
-        User user = userRepository.getUserWithAuthorities();
         Course course = courseRepository.findByIdElseThrow(courseId);
-        authCheckService.checkHasAtLeastRoleInCourseElseThrow(Role.STUDENT, course, user);
+        authCheckService.checkHasAtLeastRoleInCourseElseThrow(Role.STUDENT, course, null);
         Exam exam = api.findByIdElseThrow(examId);
         if (!courseId.equals(exam.getCourse().getId())) {
             throw new AccessForbiddenException("The exam does not belong to the course");
