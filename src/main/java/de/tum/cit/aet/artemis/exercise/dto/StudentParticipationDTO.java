@@ -109,6 +109,24 @@ public record StudentParticipationDTO(Long id, @Nullable InitializationState ini
     }
 
     /**
+     * Maps a selected participation without its exercise and submissions.
+     *
+     * @param participation      the selected participation
+     * @param includeParticipant whether the student or team may be reported
+     * @return the participation response
+     */
+    public static StudentParticipationDTO of(ParticipationRowDTO participation, boolean includeParticipant) {
+        UserPublicInfoDTO student = includeParticipant && participation.studentId() != null ? new UserPublicInfoDTO(participation.studentId(), participation.studentLogin(),
+                participation.studentFirstName(), participation.studentLastName(), participation.studentImageUrl()) : null;
+        TeamDTO team = includeParticipant && student == null ? participation.team() : null;
+        String participantName = includeParticipant ? participation.participantName() : null;
+        String participantIdentifier = includeParticipant ? participation.participantIdentifier() : null;
+        return new StudentParticipationDTO(participation.id(), participation.initializationState(), participation.initializationDate(), participation.individualDueDate(),
+                participation.presentationScore(), participation.testRun(), participation.type(), participantName, participantIdentifier, student, team, null, null,
+                participation.repositoryUri(), participation.buildPlanId(), participation.branch());
+    }
+
+    /**
      * Maps a newly started participation including its participant and its initialized submissions with subtype content.
      * No exercise is reported: every client uses the exercise it already holds.
      *
@@ -206,6 +224,16 @@ public record StudentParticipationDTO(Long id, @Nullable InitializationState ini
         return new StudentParticipationDTO(participation.getId(), participation.getInitializationState(), participation.getInitializationDate(),
                 participation.getIndividualDueDate(), participation.getPresentationScore(), participation.isTestRun(), participation.getType(), participant.name(),
                 participant.identifier(), participant.student(), participant.team(), exercise, submissions, repositoryUri, buildPlanId, branch);
+    }
+
+    /**
+     * @param newExercise the exercise to report
+     * @param newTeam     the team to report
+     * @return the same participation with the given exercise and team
+     */
+    public StudentParticipationDTO withExerciseAndTeam(@Nullable ParticipationExerciseDTO newExercise, @Nullable TeamDTO newTeam) {
+        return new StudentParticipationDTO(id, initializationState, initializationDate, individualDueDate, presentationScore, testRun, type, participantName, participantIdentifier,
+                student, newTeam, newExercise, submissions, repositoryUri, buildPlanId, branch);
     }
 
     /**

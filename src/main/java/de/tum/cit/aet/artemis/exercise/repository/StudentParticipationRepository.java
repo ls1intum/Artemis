@@ -59,6 +59,7 @@ import de.tum.cit.aet.artemis.exercise.dto.ExamGradeScoreDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ExamParticipationRowDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ExamSubmissionScoreDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ExerciseAttemptIdDTO;
+import de.tum.cit.aet.artemis.exercise.dto.ExerciseParticipationRowDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ParticipationOverviewRowDTO;
 import de.tum.cit.aet.artemis.exercise.dto.PracticeExamSubmissionDTO;
 import de.tum.cit.aet.artemis.exercise.dto.StartedExerciseDTO;
@@ -72,6 +73,38 @@ import de.tum.cit.aet.artemis.exercise.dto.TeamParticipationNameRowDTO;
 @Lazy
 @Repository
 public interface StudentParticipationRepository extends ArtemisJpaRepository<StudentParticipation, Long>, JpaSpecificationExecutor<StudentParticipation> {
+
+    /** Constructs the columns of a student participation {@code p} with its participant. Needs the joins of {@link #JOIN_PARTICIPATION_ROW}. */
+    String PARTICIPATION_ROW = """
+            new de.tum.cit.aet.artemis.exercise.dto.ParticipationRowDTO(p.id, TYPE(p), p.testRun, p.initializationState, p.initializationDate, p.individualDueDate,
+                p.presentationScore, programming.repositoryUri, programming.branch, programming.buildPlanId,
+                student.id, student.login, student.firstName, student.lastName, student.imageUrl, team.id, team.name, team.shortName)
+            """;
+
+    /** Joins what {@link #PARTICIPATION_ROW} selects. */
+    String JOIN_PARTICIPATION_ROW = """
+                LEFT JOIN p.student student
+                LEFT JOIN p.team team
+                LEFT JOIN ProgrammingExerciseStudentParticipation programming ON programming.id = p.id
+            """;
+
+    /** Selects the columns of a student participation {@code p} with its participant and exercise. */
+    String SELECT_EXERCISE_PARTICIPATION_ROW = "SELECT new de.tum.cit.aet.artemis.exercise.dto.ExerciseParticipationRowDTO(" + PARTICIPATION_ROW + """
+            , p.exercise.id, p.attempt)
+            FROM StudentParticipation p
+            """ + JOIN_PARTICIPATION_ROW;
+
+    /**
+     * Selects the student participation a submission belongs to.
+     *
+     * @param submissionId the id of the submission
+     * @return the participation, or empty if the submission belongs to an example or to the template or solution of an exercise
+     */
+    @Query(SELECT_EXERCISE_PARTICIPATION_ROW + """
+                JOIN Submission s ON s.participation.id = p.id
+            WHERE s.id = :submissionId
+            """)
+    Optional<ExerciseParticipationRowDTO> findRowBySubmissionId(@Param("submissionId") long submissionId);
 
     /**
      * Converts List<[participationId, submissionCount]> into Map<participationId -> submissionCount>

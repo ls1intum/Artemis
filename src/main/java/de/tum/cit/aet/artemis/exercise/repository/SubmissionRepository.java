@@ -28,6 +28,7 @@ import de.tum.cit.aet.artemis.exercise.domain.SubmissionType;
 import de.tum.cit.aet.artemis.exercise.domain.participation.Participation;
 import de.tum.cit.aet.artemis.exercise.dto.SubmissionAssessmentContextDTO;
 import de.tum.cit.aet.artemis.exercise.dto.SubmissionOwnerDTO;
+import de.tum.cit.aet.artemis.exercise.dto.SubmissionResultRowDTO;
 import de.tum.cit.aet.artemis.fileupload.domain.FileUploadExercise;
 import de.tum.cit.aet.artemis.fileupload.domain.FileUploadSubmission;
 import de.tum.cit.aet.artemis.modeling.domain.ModelingExercise;
@@ -46,6 +47,32 @@ import de.tum.cit.aet.artemis.text.domain.TextSubmission;
 @Lazy
 @Repository
 public interface SubmissionRepository extends ArtemisJpaRepository<Submission, Long> {
+
+    /** Selects the columns of a result {@code r} and its assessor. */
+    String RESULT_ROW = """
+            new de.tum.cit.aet.artemis.exercise.dto.SubmissionResultRowDTO(
+                r.submission.id, r.id, r.completionDate, r.successful, r.score, r.rated, r.assessmentType, r.correctionRound,
+                r.hasComplaint, r.testCaseCount, r.passedTestCaseCount, r.codeIssueCount, r.exerciseId,
+                assessor.id, assessor.login, assessor.firstName, assessor.lastName, assessor.imageUrl)
+            """;
+
+    /** Selects the results {@code r} with their assessors. */
+    String SELECT_RESULT_ROW = "SELECT " + RESULT_ROW + """
+            FROM Result r
+                LEFT JOIN r.assessor assessor
+            """;
+
+    /**
+     * Selects all results of the given submissions.
+     *
+     * @param submissionIds the submission ids
+     * @return the results, ordered by id
+     */
+    @Query(SELECT_RESULT_ROW + """
+            WHERE r.submission.id IN :submissionIds
+            ORDER BY r.id
+            """)
+    List<SubmissionResultRowDTO> findResultRowsBySubmissionIds(@Param("submissionIds") Collection<Long> submissionIds);
 
     /**
      * Reads who a submission belongs to, without loading the submission entity.

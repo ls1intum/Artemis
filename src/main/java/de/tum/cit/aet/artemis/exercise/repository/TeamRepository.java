@@ -26,6 +26,7 @@ import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.domain.Team;
 import de.tum.cit.aet.artemis.exercise.dto.ExerciseTeamAssignmentDTO;
 import de.tum.cit.aet.artemis.exercise.dto.TeamMemberDTO;
+import de.tum.cit.aet.artemis.exercise.dto.TeamMemberRowDTO;
 import de.tum.cit.aet.artemis.exercise.dto.TeamResponseDTO;
 import de.tum.cit.aet.artemis.exercise.dto.TeamSearchUserDTO;
 import de.tum.cit.aet.artemis.exercise.dto.TeamStudentDTO;
@@ -159,6 +160,21 @@ public interface TeamRepository extends ArtemisJpaRepository<Team, Long> {
             ORDER BY student.id
             """)
     List<TeamStudentDTO> findStudentsOfTeams(@Param("exerciseId") long exerciseId, @Param("teamOwnerId") @Nullable Long teamOwnerId);
+
+    /**
+     * Selects the members of teams.
+     *
+     * @param teamIds the team ids
+     * @return one row per member, ordered by user
+     */
+    @Query("""
+            SELECT team.id, student.id, student.login, student.firstName, student.lastName
+            FROM Team team
+                JOIN team.students student
+            WHERE team.id IN :teamIds
+            ORDER BY student.id
+            """)
+    List<TeamMemberRowDTO> findMembersByTeamIds(@Param("teamIds") Collection<Long> teamIds);
 
     @EntityGraph(type = LOAD, attributePaths = "students")
     Optional<Team> findWithStudentsById(Long teamId);
