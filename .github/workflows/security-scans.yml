@@ -30,7 +30,7 @@ jobs:
     permissions:
       contents: read
     env:
-      SEMGREP_VERSION: 1.189.0
+      SEMGREP_VERSION: 1.190.0
       GITLEAKS_IMAGE: ghcr.io/gitleaks/gitleaks@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f # v8.30.1
       OSV_SCANNER_IMAGE: ghcr.io/google/osv-scanner@sha256:a70ffffc2bfd33482953e5d6b64c6fcdb30239717a07b0f0d3ab2859ce3e4cde # v2.7.1
     steps:
