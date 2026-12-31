@@ -201,9 +201,10 @@ export function teachingReview(context: TeachingReviewContext, snapshot?: Exerci
         });
         return { text, source, level: cognitiveLevel(text), tasks: matches.map(({ task }) => task) };
     });
-    // Keep the actual evidence inspectable even when brief and tasks use different languages or terminology.
-    if (!goals.some((goal) => goal.tasks.length)) {
-        for (const { task } of tasks) {
+    // Keep unmatched tasks inspectable without attributing them to the instructor's brief.
+    const matched = new Set(goals.flatMap((goal) => goal.tasks));
+    for (const { task } of tasks) {
+        if (!matched.has(task)) {
             goals.push({ text: task.title, source: 'task', level: cognitiveLevel(task.title), tasks: [task] });
         }
     }

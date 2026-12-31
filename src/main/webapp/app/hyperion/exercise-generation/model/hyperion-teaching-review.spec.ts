@@ -45,6 +45,19 @@ describe('teachingReview', () => {
                         },
                     ],
                 },
+                {
+                    text: 'Compare station averages',
+                    source: 'task',
+                    level: 'ANALYZE',
+                    tasks: [
+                        {
+                            title: 'Compare station averages',
+                            responsibility: 'compare averages',
+                            tests: ['mean'],
+                            work: { action: 'create', path: 'src/Station.java' },
+                        },
+                    ],
+                },
             ],
         });
     });
@@ -63,7 +76,10 @@ describe('teachingReview', () => {
         'Studierende wissen schon, wie sie Arrays implementieren.',
     ])('keeps the objective separate from prior knowledge in "%s"', (prerequisite) => {
         const brief = prerequisite + ' Implement a bounded stack.';
-        expect(teachingReview({ ...context, brief }, snapshot).goals).toMatchObject([{ source: 'suggested', text: 'Implement a bounded stack.' }]);
+        expect(teachingReview({ ...context, brief }, snapshot).goals).toMatchObject([
+            { source: 'suggested', text: 'Implement a bounded stack.' },
+            { source: 'task', text: 'Compare station averages' },
+        ]);
     });
 
     it.each([
@@ -100,7 +116,7 @@ describe('teachingReview', () => {
         (heading) => {
             const brief = heading + '\n- Compare station averages (Analyze) — compare values\n- Graph traversal (Erstellen)';
             const result = teachingReview({ ...context, brief }, snapshot);
-            expect(result.goals).toHaveLength(2);
+            expect(result.goals).toHaveLength(3);
             expect(result.goals[0]).toMatchObject({ level: 'ANALYZE', source: 'brief', tasks: [{ tests: ['mean'], work: { action: 'create', path: 'src/Station.java' } }] });
             expect(result.goals[1]).toEqual({ level: 'CREATE', text: 'Graph traversal (Erstellen)', source: 'brief', tasks: [] });
         },
@@ -108,7 +124,10 @@ describe('teachingReview', () => {
 
     it('distinguishes plain instructions from explicitly assigned learner work, prerequisites and exclusions', () => {
         const brief = 'Students know variables. Implement a bounded stack. Students must not use arrays.';
-        expect(teachingReview({ ...context, brief }, snapshot).goals).toMatchObject([{ source: 'suggested', text: 'Implement a bounded stack.' }]);
+        expect(teachingReview({ ...context, brief }, snapshot).goals).toMatchObject([
+            { source: 'suggested', text: 'Implement a bounded stack.' },
+            { source: 'task', text: 'Compare station averages' },
+        ]);
         const german = 'Studierende kennen Listen. Sie sollen Mittelwerte vergleichen.';
         expect(teachingReview({ ...context, brief: german }, snapshot).goals[0]).toEqual({
             source: 'brief',
