@@ -34,6 +34,7 @@ import de.tum.cit.aet.artemis.account.util.UserFactory;
 import de.tum.cit.aet.artemis.communication.domain.ConversationParticipant;
 import de.tum.cit.aet.artemis.communication.domain.conversation.Channel;
 import de.tum.cit.aet.artemis.communication.domain.conversation.ChatListEntry;
+import de.tum.cit.aet.artemis.communication.domain.conversation.Conversation;
 import de.tum.cit.aet.artemis.communication.dto.AnswerPostResponseDTO;
 import de.tum.cit.aet.artemis.communication.dto.ChannelDTO;
 import de.tum.cit.aet.artemis.communication.dto.ChannelIdAndNameDTO;
@@ -48,6 +49,7 @@ import de.tum.cit.aet.artemis.communication.dto.ParentPostDTO;
 import de.tum.cit.aet.artemis.communication.dto.PostResponseDTO;
 import de.tum.cit.aet.artemis.communication.dto.ResponsibleUserDTO;
 import de.tum.cit.aet.artemis.communication.repository.conversation.GroupChatRepository;
+import de.tum.cit.aet.artemis.communication.service.conversation.ConversationService;
 import de.tum.cit.aet.artemis.communication.util.ConversationUtilService;
 import de.tum.cit.aet.artemis.core.domain.CourseRole;
 import de.tum.cit.aet.artemis.core.domain.Language;
@@ -78,6 +80,9 @@ class ConversationIntegrationTest extends AbstractConversationTest {
 
     @Autowired
     private ConversationUtilService conversationUtilService;
+
+    @Autowired
+    private ConversationService conversationService;
 
     @Autowired
     private GroupChatRepository groupChatRepository;
@@ -966,9 +971,10 @@ class ConversationIntegrationTest extends AbstractConversationTest {
         verify(websocketMessagingService, never()).sendMessageToUser(not(eq(student.getLogin())), any(WebsocketUserDestination.class), any(ConversationReadDTO.class));
     }
 
-    @Test
+    @ParameterizedTest
+    @ValueSource(strings = { "messages", "patch" })
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
-    void markAsRead_addsTheParticipantOnTheFirstVisitOfACourseWideChannel() throws Exception {
+    void markAsRead_addsTheParticipantOnTheFirstVisitOfACourseWideChannel(String readPath) throws Exception {
         Channel channel = conversationUtilService.createCourseWideChannel(exampleCourse, "first-visit");
         User student = userUtilService.getUserByLogin(TEST_PREFIX + "student1");
         var params = new LinkedMultiValueMap<String, String>();
@@ -978,11 +984,41 @@ class ConversationIntegrationTest extends AbstractConversationTest {
         request.getList("/api/communication/courses/" + exampleCourseId + "/messages", HttpStatus.OK, PostResponseDTO.class, params);
         assertThat(conversationParticipantRepository.findConversationParticipantByConversationIdAndUserId(channel.getId(), student.getId())).isEmpty();
 
-        request.patch("/api/communication/courses/" + exampleCourseId + "/conversations/" + channel.getId() + "/mark-as-read", null, HttpStatus.OK);
+        if ("messages".equals(readPath)) {
+            params.remove("markAsRead");
+            request.getList("/api/communication/courses/" + exampleCourseId + "/messages", HttpStatus.OK, PostResponseDTO.class, params);
+        }
+        else {
+            request.patch("/api/communication/courses/" + exampleCourseId + "/conversations/" + channel.getId() + "/mark-as-read", null, HttpStatus.OK);
+        }
         assertThat(conversationParticipantRepository.findConversationParticipantByConversationIdAndUserId(channel.getId(), student.getId())).hasValueSatisfying(participant -> {
             assertThat(participant.getLastRead()).isNotNull();
             assertThat(participant.getUnreadMessagesCount()).isZero();
         });
+    }
+
+    /** The access check of a request can run just before the user is removed. The service is called directly, because the check would refuse a later request. */
+    @ParameterizedTest
+    @ValueSource(booleans = { false, true })
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void markAsRead_doesNotAddARemovedUserBack(boolean groupChat) {
+        User student = userUtilService.getUserByLogin(TEST_PREFIX + "student1");
+        Conversation conversation;
+        if (groupChat) {
+            conversation = conversationUtilService.createGroupChat(exampleCourse, student, userUtilService.getUserByLogin(TEST_PREFIX + "tutor1"));
+        }
+        else {
+            Channel channel = conversationUtilService.createPublicChannel(exampleCourse, "removed-member");
+            channel.setIsPublic(false);
+            conversation = channelRepository.save(channel);
+            conversationUtilService.addParticipantToConversation(conversation, TEST_PREFIX + "student1");
+        }
+        conversationParticipantRepository
+                .delete(conversationParticipantRepository.findConversationParticipantByConversationIdAndUserIdElseThrow(conversation.getId(), student.getId()));
+
+        conversationService.markAsRead(exampleCourseId, conversation.getId(), student.getId(), student.getLogin());
+
+        assertThat(conversationParticipantRepository.findConversationParticipantByConversationIdAndUserId(conversation.getId(), student.getId())).isEmpty();
     }
 
     @Test

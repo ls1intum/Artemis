@@ -250,7 +250,9 @@ public class ConversationService {
 
     /**
      * Marks a conversation as read for the user and tells the user's other sessions about it. The caller has checked that the user may read the conversation. A user who opens a
-     * course-wide channel for the first time becomes a participant.
+     * course-wide channel for the first time becomes a participant. In every other conversation a participant is a member, so a missing one is never created: the user may have
+     * been
+     * removed since the check of the caller, and must not get the access back.
      *
      * @param courseId       the id of the course of the conversation
      * @param conversationId the id of the conversation
@@ -259,7 +261,7 @@ public class ConversationService {
      */
     public void markAsRead(long courseId, Long conversationId, long userId, String login) {
         var now = ZonedDateTime.now();
-        if (conversationParticipantRepository.updateLastRead(userId, conversationId, now) == 0
+        if (conversationParticipantRepository.updateLastRead(userId, conversationId, now) == 0 && channelRepository.existsByIdAndIsCourseWideTrue(conversationId)
                 && !conversationParticipantRepository.createIfAbsent(conversationId, userId, false, now, 0L)) {
             // A concurrent first visit inserted the participant while we waited for the conversation lock.
             conversationParticipantRepository.updateLastRead(userId, conversationId, now);
