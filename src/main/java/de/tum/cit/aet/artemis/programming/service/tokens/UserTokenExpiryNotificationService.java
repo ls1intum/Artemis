@@ -14,13 +14,13 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
-import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
 import de.tum.cit.aet.artemis.localvc.service.UserVcsAccessTokenService;
 import de.tum.cit.aet.artemis.notification.domain.GlobalNotificationType;
 import de.tum.cit.aet.artemis.notification.dto.MailRecipientDTO;
 import de.tum.cit.aet.artemis.notification.service.GlobalNotificationSettingService;
 import de.tum.cit.aet.artemis.notification.service.notifications.MailSendingService;
+import de.tum.cit.aet.artemis.notification.dto.CourseNotificationRecipientDTO;
 
 @Profile(PROFILE_CORE_AND_SCHEDULING)
 @Lazy
@@ -69,9 +69,9 @@ public class UserTokenExpiryNotificationService {
      * @param toDate         the end of the expiry date range
      * @param notifyFunction a function to handle user notification
      */
-    private void notifyUsersForKeyExpiryWindow(ZonedDateTime fromDate, ZonedDateTime toDate, Consumer<User> notifyFunction) {
+    private void notifyUsersForKeyExpiryWindow(ZonedDateTime fromDate, ZonedDateTime toDate, Consumer<CourseNotificationRecipientDTO> notifyFunction) {
         var userIds = userVcsAccessTokenService.findUserIdsWithTokenExpiringBetween(fromDate, toDate);
-        userRepository.findAllById(userIds).forEach(notifyFunction);
+        userRepository.findNotificationRecipientsByIdIn(userIds).forEach(notifyFunction);
     }
 
     /**
@@ -79,8 +79,8 @@ public class UserTokenExpiryNotificationService {
      *
      * @param recipient the user to whose account the VCS access token was added
      */
-    private void notifyUserAboutExpiredVcsAccessToken(User recipient) {
-        if (globalNotificationSettingService.isNotificationEnabled(recipient, GlobalNotificationType.VCS_TOKEN_EXPIRED)) {
+    private void notifyUserAboutExpiredVcsAccessToken(CourseNotificationRecipientDTO recipient) {
+        if (globalNotificationSettingService.isNotificationEnabled(recipient.id(), recipient.testUser(), GlobalNotificationType.VCS_TOKEN_EXPIRED)) {
             mailSendingService.buildAndSendSync(MailRecipientDTO.from(recipient), "email.notification.vcsAccessTokenExpiry.title", "mail/notification/vcsAccessTokenExpiredEmail",
                     new HashMap<>());
         }

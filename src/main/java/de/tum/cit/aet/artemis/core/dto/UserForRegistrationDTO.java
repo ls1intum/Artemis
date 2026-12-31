@@ -10,6 +10,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.core.util.ServedFileUrl;
+import de.tum.cit.aet.artemis.account.dto.UserContactDTO;
 
 /**
  * Generic DTO for displaying a user in a registration modal (search + register flow).
@@ -29,10 +30,10 @@ public record UserForRegistrationDTO(Long id, String login, String name, String 
      * @param findRegisteredIds returns which of the given user ids are already registered; only called for a non-empty page
      * @return the mapped page with the same page index, size and total as {@code users}
      */
-    public static Page<UserForRegistrationDTO> pageOf(Page<User> users, Function<List<Long>, Set<Long>> findRegisteredIds) {
-        List<Long> userIds = users.getContent().stream().map(User::getId).toList();
+    public static Page<UserForRegistrationDTO> pageOf(Page<UserContactDTO> users, Function<List<Long>, Set<Long>> findRegisteredIds) {
+        List<Long> userIds = users.getContent().stream().map(UserContactDTO::id).toList();
         Set<Long> registeredIds = userIds.isEmpty() ? Set.of() : findRegisteredIds.apply(userIds);
-        return users.map(user -> new UserForRegistrationDTO(user.getId(), user.getLogin(), user.getName(), user.getEmail(), user.getRegistrationNumber(), user.getImageUrl(),
-                registeredIds.contains(user.getId())));
+        return users.map(user -> new UserForRegistrationDTO(user.id(), user.login(), user.name(), user.email(), user.registrationNumber(), user.profilePictureUrl(),
+                registeredIds.contains(user.id())));
     }
 }

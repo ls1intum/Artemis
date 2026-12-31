@@ -39,6 +39,7 @@ import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.course.dto.CourseMemberDTO;
 import de.tum.cit.aet.artemis.course.repository.CourseRepository;
 import de.tum.cit.aet.artemis.localvc.service.StaffGitTokenService;
+import de.tum.cit.aet.artemis.account.dto.UserContactDTO;
 
 /**
  * Service for managing course access, including enrollment and unenrollment of users.
@@ -255,7 +256,7 @@ public class CourseAccessService {
      * @return a page of {@link UserForRegistrationDTO} with {@code isRegistered} set appropriately
      */
     public Page<UserForRegistrationDTO> searchUsersForCourseRole(long courseId, CourseRole role, String searchTerm, int page, int size) {
-        Page<User> users = userRepository.searchAllByLoginOrNameOrEmailOrRegistrationNumber(PageRequest.of(page, size), searchTerm);
+        Page<UserContactDTO> users = userRepository.searchAllByLoginOrNameOrEmailOrRegistrationNumber(PageRequest.of(page, size), searchTerm);
         return UserForRegistrationDTO.pageOf(users, userIds -> userCourseRoleRepository.findUserIdsByCourse_IdAndRoleAndUser_IdIn(courseId, role, userIds));
     }
 }

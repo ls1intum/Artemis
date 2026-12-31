@@ -32,6 +32,7 @@ import de.tum.cit.aet.artemis.exam.api.StudentExamApi;
 import de.tum.cit.aet.artemis.exam.config.ExamApiNotPresentException;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.quiz.domain.QuizExercise;
+import de.tum.cit.aet.artemis.account.dto.UserContactDTO;
 
 /**
  * Decides whether an exercise can take an external submission result and which students can receive one. The endpoint that creates the result and the student search of the
@@ -121,10 +122,10 @@ public class ExternalSubmissionEligibilityService {
     public Page<ExternalSubmissionCandidateDTO> searchCandidates(Exercise exercise, String searchTerm, int page, int pageSize) {
         Course course = exercise.getCourseViaExerciseGroupOrCourseMemberElseThrow();
         var search = new PagedSearchDTO(page, pageSize, SortingOrder.ASCENDING, "name", searchTerm, null);
-        Page<User> students = userRepository.searchUsersInCourseRole(PageRequest.of(page, pageSize), search, course.getId(), CourseRole.STUDENT);
-        List<Long> studentIds = students.getContent().stream().map(User::getId).toList();
+        Page<UserContactDTO> students = userRepository.searchUsersInCourseRole(PageRequest.of(page, pageSize), search, course.getId(), CourseRole.STUDENT);
+        List<Long> studentIds = students.getContent().stream().map(UserContactDTO::id).toList();
         Map<Long, ExternalSubmissionIneligibility> ineligibilities = studentIds.isEmpty() ? Map.of() : findIneligibilities(exercise, studentIds);
-        return students.map(student -> new ExternalSubmissionCandidateDTO(student.getLogin(), student.getName(), ineligibilities.get(student.getId())));
+        return students.map(student -> new ExternalSubmissionCandidateDTO(student.login(), student.name(), ineligibilities.get(student.id())));
     }
 
     /**

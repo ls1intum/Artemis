@@ -20,6 +20,7 @@ import org.springframework.stereotype.Repository;
 
 import de.tum.cit.aet.artemis.account.domain.Organization;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
+import de.tum.cit.aet.artemis.account.dto.OrganizationDTO;
 
 /**
  * Spring JPA repository for Organization entities
@@ -33,29 +34,31 @@ public interface OrganizationRepository extends ArtemisJpaRepository<Organizatio
      * Get all organizations where the given user is currently in
      *
      * @param userId the id of the user used to retrieve the organizations
-     * @return a Set of all organizations the given user is currently in
+     * @return all organizations the given user is currently in, without counts
      */
     @Query("""
-            SELECT DISTINCT organization
+            SELECT DISTINCT organization.id, organization.name, organization.shortName, organization.url, organization.description, organization.emailPattern,
+                organization.logoUrl
             FROM User user
                 JOIN user.organizations organization
             WHERE user.id = :userId
             """)
-    Set<Organization> findAllOrganizationsByUserId(@Param("userId") long userId);
+    List<OrganizationDTO> findAllOrganizationsByUserId(@Param("userId") long userId);
 
     /**
      * Get all organizations where the given course is currently in
      *
      * @param courseId the id of the course used to retrieve the organizations
-     * @return a Set of all organizations the given course is currently in
+     * @return all organizations the given course is currently in, without counts
      */
     @Query("""
-            SELECT DISTINCT organization
+            SELECT DISTINCT organization.id, organization.name, organization.shortName, organization.url, organization.description, organization.emailPattern,
+                organization.logoUrl
             FROM Course course
                 JOIN course.organizations organization
             WHERE course.id = :courseId
             """)
-    Set<Organization> findAllOrganizationsByCourseId(@Param("courseId") long courseId);
+    List<OrganizationDTO> findAllOrganizationsByCourseId(@Param("courseId") long courseId);
 
     /**
      * Returns the title of the organization with the given id.

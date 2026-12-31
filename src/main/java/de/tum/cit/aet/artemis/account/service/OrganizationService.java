@@ -31,6 +31,7 @@ import de.tum.cit.aet.artemis.core.dto.UserForRegistrationDTO;
 import de.tum.cit.aet.artemis.core.dto.pageablesearch.SearchTermPageableSearchDTO;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.course.repository.CourseRepository;
+import de.tum.cit.aet.artemis.account.dto.UserContactDTO;
 
 /**
  * Service implementation for managing Organization entities
@@ -165,8 +166,8 @@ public class OrganizationService {
         Specification<User> spec = OrganizationSpecs.getMemberSpecification(organizationId, search.getSearchTerm())
                 .and(UserSpecs.orderByColumn(search.getSortedColumn(), search.getSortingOrder()));
         var pageable = PageRequest.of(search.getPage(), search.getPageSize(), Sort.unsorted());
-        return userRepository.findAll(spec, pageable).map(u -> new OrganizationMemberDTO(u.getId(), u.getLogin(),
-                ((u.getFirstName() != null ? u.getFirstName() : "") + " " + (u.getLastName() != null ? u.getLastName() : "")).trim(), u.getEmail(), u.getRegistrationNumber()));
+        return userRepository.findBy(spec, query -> query.as(UserContactDTO.class).page(pageable)).map(u -> new OrganizationMemberDTO(u.id(), u.login(),
+                ((u.firstName() != null ? u.firstName() : "") + " " + (u.lastName() != null ? u.lastName() : "")).trim(), u.email(), u.registrationNumber()));
     }
 
     /**
@@ -211,7 +212,7 @@ public class OrganizationService {
      * @return a page of {@link UserForRegistrationDTO} with {@code isRegistered} set appropriately
      */
     public Page<UserForRegistrationDTO> searchUsersForOrganizationRegistration(long organizationId, String loginOrName, int pageIndex, int pageSize) {
-        Page<User> users = userRepository.searchAllByLoginOrNameOrEmailOrRegistrationNumber(PageRequest.of(pageIndex, pageSize), loginOrName);
+        Page<UserContactDTO> users = userRepository.searchAllByLoginOrNameOrEmailOrRegistrationNumber(PageRequest.of(pageIndex, pageSize), loginOrName);
         return UserForRegistrationDTO.pageOf(users, userIds -> organizationRepository.findMemberUserIdsByOrganizationIdAndUserIds(organizationId, userIds));
     }
 

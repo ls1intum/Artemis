@@ -147,16 +147,16 @@ public class CalendarResource {
     @GetMapping(value = "courses/{courseId}/calendar-events-ics", produces = "text/calendar")
     public ResponseEntity<String> getCalendarEventSubscriptionFile(@PathVariable long courseId, @RequestParam("token") String token,
             @RequestParam("filterOptions") Set<CalendarSubscriptionFilterOption> filterOptions, @RequestParam("language") Language language) {
-        User user = userRepository.findOneWithAuthoritiesByCalendarSubscriptionToken(token).orElseThrow(() -> new AccessForbiddenException("Invalid token!"));
+        var subscriber = userRepository.findCalendarSubscriberByToken(token).orElseThrow(() -> new AccessForbiddenException("Invalid token!"));
         Course course = courseRepository.findByIdElseThrow(courseId);
-        boolean userIsStudent = authorizationCheckService.checkCourseAccessAndIsOnlyStudent(courseId, user);
+        boolean userIsStudent = authorizationCheckService.checkCourseAccessAndIsOnlyStudent(courseId, subscriber);
 
         boolean includeTutorialEvents = filterOptions.contains(CalendarSubscriptionFilterOption.TUTORIALS);
         boolean includeExamEvents = filterOptions.contains(CalendarSubscriptionFilterOption.EXAMS);
         boolean includeLectureEvents = filterOptions.contains(CalendarSubscriptionFilterOption.LECTURES);
         boolean includeExerciseEvents = filterOptions.contains(CalendarSubscriptionFilterOption.EXERCISES);
 
-        Function<TutorialGroupApi, Set<CalendarEventDTO>> tutorialEventSupplier = api -> api.getCalendarEventDTOsFromTutorialsGroups(user.getId(), courseId);
+        Function<TutorialGroupApi, Set<CalendarEventDTO>> tutorialEventSupplier = api -> api.getCalendarEventDTOsFromTutorialsGroups(subscriber.id(), courseId);
         Function<ExamApi, Set<CalendarEventDTO>> examEventSupplier = api -> api.getCalendarEventDTOsFromExams(courseId, userIsStudent, language);
         Function<LectureApi, Set<CalendarEventDTO>> lectureEventSupplier = api -> api.getCalendarEventDTOsFromLectures(courseId, userIsStudent, language);
         Supplier<Set<CalendarEventDTO>> quizExerciseEventSupplier = () -> quizExerciseService.getCalendarEventDTOsFromQuizExercises(courseId, userIsStudent, language);

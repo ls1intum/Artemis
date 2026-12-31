@@ -2,7 +2,6 @@ package de.tum.cit.aet.artemis.account.repository;
 
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 
-import java.util.Optional;
 
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
@@ -23,13 +22,13 @@ import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 public interface ConductAgreementRepository extends ArtemisJpaRepository<ConductAgreement, ConductAgreementId> {
 
     /**
-     * Find the user's agreement to a course's code of conduct.
+     * Check whether the user agreed to a course's code of conduct.
      *
      * @param courseId the ID of the code of conduct's course
      * @param userId   the user's ID
-     * @return the user's agreement to the course's code of conduct
+     * @return true if the user agreed to the course's code of conduct
      */
-    Optional<ConductAgreement> findByCourseIdAndUserId(Long courseId, Long userId);
+    boolean existsByCourseIdAndUserId(Long courseId, Long userId);
 
     /**
      * Delete all users' agreements to a course's code of conduct.
