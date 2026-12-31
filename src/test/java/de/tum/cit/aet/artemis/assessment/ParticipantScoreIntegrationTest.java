@@ -63,7 +63,7 @@ import de.tum.cit.aet.artemis.modeling.domain.ModelingSubmission;
 import de.tum.cit.aet.artemis.modeling.util.ModelingExerciseUtilService;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismCase;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismVerdict;
-import de.tum.cit.aet.artemis.plagiarism.repository.PlagiarismCaseRepository;
+import de.tum.cit.aet.artemis.plagiarism.test_repository.PlagiarismCaseTestRepository;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingSubmission;
 import de.tum.cit.aet.artemis.programming.util.ProgrammingExerciseFactory;
@@ -107,7 +107,7 @@ class ParticipantScoreIntegrationTest extends AbstractSpringIntegrationLocalCILo
     private TeamRepository teamRepository;
 
     @Autowired
-    private PlagiarismCaseRepository plagiarismCaseRepository;
+    private PlagiarismCaseTestRepository plagiarismCaseRepository;
 
     @Autowired
     private LectureUnitRepository lectureUnitRepository;

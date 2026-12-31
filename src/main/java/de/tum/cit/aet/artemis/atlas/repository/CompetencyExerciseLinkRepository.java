@@ -46,9 +46,10 @@ public interface CompetencyExerciseLinkRepository extends ArtemisJpaRepository<C
     Set<de.tum.cit.aet.artemis.exercise.domain.Exercise> findExercisesByCompetencyIds(@Param("competencyIds") Set<Long> competencyIds);
 
     @Query("""
-            SELECT link.weight, link.generatedByAi, e.id, e.title, e.shortName, TYPE(e), e.releaseDate, e.startDate, e.dueDate, e.assessmentDueDate, e.maxPoints, e.bonusPoints,
-                e.assessmentType, e.difficulty, e.includedInOverallScore, e.mode, programmingExercise.allowOnlineEditor, programmingExercise.allowOfflineIde,
-                e.exerciseGroup.id IS NOT NULL, COALESCE(course.id, exam.course.id), course.onlineCourse
+            SELECT new de.tum.cit.aet.artemis.atlas.dto.LinkedExerciseDTO(link.weight, link.generatedByAi, e.id, e.title, e.shortName, TYPE(e), e.releaseDate, e.startDate,
+                e.dueDate, e.assessmentDueDate, e.maxPoints, e.bonusPoints, e.assessmentType, e.difficulty, e.includedInOverallScore, e.mode,
+                programmingExercise.allowOnlineEditor, programmingExercise.allowOfflineIde, e.exerciseGroup.id IS NOT NULL, COALESCE(course.id, exam.course.id),
+                course.onlineCourse)
             FROM CompetencyExerciseLink link
                 JOIN link.exercise e
                 LEFT JOIN ProgrammingExercise programmingExercise ON programmingExercise.id = e.id

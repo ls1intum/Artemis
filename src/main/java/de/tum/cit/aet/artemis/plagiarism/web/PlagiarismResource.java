@@ -170,7 +170,7 @@ public class PlagiarismResource {
         }
 
         var elements = plagiarismSubmissionRepository.findElementsByComparisonId(comparisonId).stream().collect(Collectors
-                .groupingBy(PlagiarismSubmissionElementRowDTO::plagiarismSubmissionId, Collectors.mapping(PlagiarismSubmissionElementRowDTO::toResponse, Collectors.toList())));
+                .groupingBy(PlagiarismSubmissionElementRowDTO::plagiarismSubmissionId, Collectors.mapping(PlagiarismSubmissionElementRowDTO::toResponse, Collectors.toUnmodifiableList())));
         var responseA = submissionA == null ? null : submissionA.toResponse(loginA, elements.getOrDefault(submissionA.id(), List.of()));
         var responseB = submissionB == null ? null : submissionB.toResponse(loginB, elements.getOrDefault(submissionB.id(), List.of()));
         return ResponseEntity.ok(PlagiarismComparisonDTO.fromComparison(comparison, responseA, responseB));

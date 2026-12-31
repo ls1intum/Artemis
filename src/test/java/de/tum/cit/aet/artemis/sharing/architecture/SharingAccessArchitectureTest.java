@@ -20,6 +20,7 @@ import de.tum.cit.aet.artemis.core.service.connectors.ConnectorHealth;
 import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;
 import de.tum.cit.aet.artemis.core.service.featureusage.UsageInteraction;
 import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
+import de.tum.cit.aet.artemis.core.web.annotation.QueryMapping;
 import de.tum.cit.aet.artemis.core.web.util.ResponseUtil;
 import de.tum.cit.aet.artemis.programming.api.ProgrammingExerciseArchiveApi;
 import de.tum.cit.aet.artemis.programming.dto.ImportProgrammingExerciseRequestDTO;
@@ -42,7 +43,7 @@ class SharingAccessArchitectureTest extends AbstractArchitectureTest {
     void sharingOnlyUsesTheCoreInfrastructureNeededByTheConnector() {
         var infrastructure = belongToAnyOf(ArtemisConfigHelper.class, RestClientConfiguration.class, FeatureInteraction.class, BadRequestAlertException.class,
                 EntityNotFoundException.class, ServiceCredentialBudget.class, EnforceAtLeastStudent.class, ManualConfig.class, ConnectorHealth.class, FeatureUsage.class,
-                UsageInteraction.class, UserFeature.class, ResponseUtil.class);
+                UsageInteraction.class, UserFeature.class, ResponseUtil.class, QueryMapping.class);
         classes().that().resideInAPackage(SHARING).should().onlyDependOnClassesThat(resideOutsideOfPackage(ARTEMIS_PACKAGE + ".core..").or(infrastructure))
                 .check(productionClasses);
     }

@@ -21,9 +21,9 @@ import de.tum.cit.aet.artemis.atlas.dto.CourseCompetencyResponseDTO;
 import de.tum.cit.aet.artemis.atlas.dto.LinkedExerciseDTO;
 import de.tum.cit.aet.artemis.atlas.dto.LinkedLectureUnitDTO;
 import de.tum.cit.aet.artemis.course.domain.Course;
+import de.tum.cit.aet.artemis.exercise.domain.ExerciseType;
 import de.tum.cit.aet.artemis.lecture.domain.Lecture;
 import de.tum.cit.aet.artemis.lecture.domain.TextUnit;
-import de.tum.cit.aet.artemis.text.domain.TextExercise;
 
 class CompetencyProvenanceDtoTest {
 
@@ -42,7 +42,7 @@ class CompetencyProvenanceDtoTest {
         CompetencyExerciseLink link = new CompetencyExerciseLink(competency(false), null, 1.0);
         link.setGeneratedByAi(true);
 
-        LinkedExerciseDTO linkedExercise = new LinkedExerciseDTO(1.0, true, 3L, "Sorting", null, TextExercise.class, null, null, null, null, null, null, null, null, null, null,
+        LinkedExerciseDTO linkedExercise = new LinkedExerciseDTO(1.0, true, 3L, "Sorting", null, ExerciseType.TEXT, null, null, null, null, null, null, null, null, null, null,
                 null, null, false, 2L, false);
 
         assertThat(linkedExercise.toResponse(Set.of(), null).generatedByAi()).isTrue();
