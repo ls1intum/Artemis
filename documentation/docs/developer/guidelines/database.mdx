@@ -166,14 +166,15 @@ A `DELETE` query does not run the cascades of the entity. Check the children fir
 
 1. Look for `CascadeType.ALL`, `CascadeType.REMOVE`, `orphanRemoval` and `@PreRemove` in the entity. Without them, the query removes the same rows.
 2. Look up the foreign key of each child in the changelog. With `ON DELETE CASCADE` the database removes the child. Check the children of the child too.
-3. Otherwise, delete the children first with their own query, or keep the method of Spring Data.
+3. Otherwise, delete the children first with their own query, or keep the method of Spring Data. If a child has no meaning
+   without its parent, use `ON DELETE CASCADE` and an index on the foreign key instead. Never cascade to submissions, results or complaints.
 4. Hibernate also removes the rows of join tables and element collections for a JPQL query, but not for native SQL.
 5. Read file paths before you delete the rows, and delete the files afterwards.
 6. Test that the children are gone.
 
 `RepositoryWriteArchitectureTest` rejects a delete method without `@Query`, and a method of Spring Data that loads an entity
-without cascades to delete it. The lists of older cases are `deletes-without-query.txt` and `inherited-deletes.txt` in
-`src/test/resources/architecture`. They may only become shorter. Write `key -> repository.delete(key)` instead of
+without cascades to delete it. The remaining older case is listed in `src/test/resources/architecture/inherited-deletes.txt`.
+The list may only become shorter. Write `key -> repository.delete(key)` instead of
 `repository::delete` for an entity with cascades, because the test cannot see the entity of a reference.
 
 ### Delete children that need separate cleanup {/* #deleting-parent-entities-after-explicit-child-deletion */}

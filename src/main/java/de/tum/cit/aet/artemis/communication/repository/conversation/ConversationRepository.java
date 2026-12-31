@@ -30,9 +30,31 @@ import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 @Repository
 public interface ConversationRepository extends ArtemisJpaRepository<Conversation, Long> {
 
+    /**
+     * Deletes the conversations of a course. The database also deletes their participants, posts, answers and reactions.
+     *
+     * @param courseId the id of the course
+     */
     @Transactional // ok because of delete
     @Modifying
-    void deleteAllByCourseId(long courseId);
+    @Query("""
+            DELETE FROM Conversation conversation
+            WHERE conversation.course.id = :courseId
+            """)
+    void deleteAllByCourseId(@Param("courseId") long courseId);
+
+    /**
+     * Deletes a conversation. The database also deletes its participants, posts, answers and reactions.
+     *
+     * @param conversationId the id of the conversation
+     */
+    @Transactional // ok because of delete
+    @Modifying
+    @Query("""
+            DELETE FROM Conversation conversation
+            WHERE conversation.id = :conversationId
+            """)
+    void deleteConversation(@Param("conversationId") long conversationId);
 
     @EntityGraph(attributePaths = { "conversationParticipants.user", "course", "creator" })
     Optional<Conversation> findWithParticipantsById(long conversationId);

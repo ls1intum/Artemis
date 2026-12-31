@@ -58,8 +58,9 @@ class LearnerProfileApiTest {
     @Test
     void deleteProfile_shouldDelegateToRepository() {
         User user = new User();
+        user.setId(7L);
         learnerProfileApi.deleteProfile(user);
-        verify(learnerProfileRepository).deleteByUser(user);
+        verify(learnerProfileRepository).deleteByUserId(7L);
     }
 
     @Test

@@ -73,7 +73,16 @@ public interface PrerequisiteRepository extends ArtemisJpaRepository<Prerequisit
 
     long countByCourseId(long courseId);
 
+    /**
+     * Deletes the rows of a course. The database also deletes their relations, their links to exercises and lecture units, and the progress of the students.
+     *
+     * @param courseId the id of the course
+     */
     @Transactional // ok because of delete
     @Modifying
-    void deleteAllByCourseId(long courseId);
+    @Query("""
+            DELETE FROM Prerequisite prerequisite
+            WHERE prerequisite.course.id = :courseId
+            """)
+    void deleteAllByCourseId(@Param("courseId") long courseId);
 }

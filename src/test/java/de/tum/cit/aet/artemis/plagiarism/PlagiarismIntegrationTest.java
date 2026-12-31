@@ -441,6 +441,9 @@ class PlagiarismIntegrationTest extends AbstractSpringIntegrationIndependentTest
                 HttpStatus.OK);
         var result = plagiarismResultRepository.findFirstWithComparisonsByExerciseIdOrderByLastModifiedDateDescOrNull(textExercise.getId());
         assertThat(result).isNull();
+        assertThat(plagiarismComparisonRepository.existsById(plagiarismComparison1.getId())).as("the comparisons are deleted with the result").isFalse();
+        assertThat(plagiarismComparisonRepository.existsById(plagiarismComparison2.getId())).isFalse();
+        assertThat(plagiarismSubmissionRepository.existsById(plagiarismComparison1.getSubmissionA().getId())).as("the submissions are deleted with the comparison").isFalse();
     }
 
     @Test

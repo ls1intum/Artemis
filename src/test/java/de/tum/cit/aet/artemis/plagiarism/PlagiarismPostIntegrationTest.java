@@ -265,6 +265,23 @@ class PlagiarismPostIntegrationTest extends AbstractSpringIntegrationLocalCILoca
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testDeleteCase_removesThePostWithAnswersAndReactions() throws Exception {
+        doNothing().when(singleUserNotificationService).notifyUserAboutNewPlagiarismCase(any(), any());
+        var plagiarismCase = createPlagiarismCase();
+        createPlagiarismPost(plagiarismCase, HttpStatus.CREATED);
+        var post = postRepository.findPostsByPlagiarismCaseId(plagiarismCase.getId()).getFirst();
+        var answer = conversationUtilService.addThreadReplyWithReactionForUserToPost(TEST_PREFIX + "student1", post);
+
+        assertThat(plagiarismCaseRepository.deleteIfWithoutSubmissionsAndVerdict(plagiarismCase.getId())).isEqualTo(1);
+
+        assertThat(plagiarismCaseRepository.existsById(plagiarismCase.getId())).isFalse();
+        assertThat(postRepository.existsById(post.getId())).isFalse();
+        assertThat(answerPostRepository.existsById(answer.getId())).isFalse();
+        assertThat(reactionRepository.findReactionsByAnswerPostId(answer.getId())).isEmpty();
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testDeletePlagiarismPost_replacedPost_keepsTheReplacement() throws Exception {
         doNothing().when(singleUserNotificationService).notifyUserAboutNewPlagiarismCase(any(), any());
         var plagiarismCase = createPlagiarismCase();

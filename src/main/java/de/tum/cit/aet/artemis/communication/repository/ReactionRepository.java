@@ -33,30 +33,4 @@ public interface ReactionRepository extends ArtemisJpaRepository<Reaction, Long>
             WHERE r.id = :reactionId
             """)
     void deleteReaction(@Param("reactionId") long reactionId);
-
-    /**
-     * Deletes all reactions on posts associated with the given course ID.
-     *
-     * @param courseId ID of the course
-     */
-    @Transactional // ok because of delete
-    @Modifying
-    @Query("""
-            DELETE FROM Reaction r
-            WHERE r.post.conversation.course.id = :courseId
-            """)
-    void deleteAllByPostCourseId(@Param("courseId") long courseId);
-
-    /**
-     * Deletes all reactions on answer posts associated with the given course ID.
-     *
-     * @param courseId ID of the course
-     */
-    @Transactional // ok because of delete
-    @Modifying
-    @Query("""
-            DELETE FROM Reaction r
-            WHERE r.answerPost.post.conversation.course.id = :courseId
-            """)
-    void deleteAllByAnswerPostCourseId(@Param("courseId") long courseId);
 }

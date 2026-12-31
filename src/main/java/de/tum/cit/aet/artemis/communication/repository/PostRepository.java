@@ -49,13 +49,17 @@ public interface PostRepository extends ArtemisJpaRepository<Post, Long>, JpaSpe
     Set<Long> findIdsOfPostsReferencing(@Param("conversationId") long conversationId, @Param("courseId") long courseId, @Param("needle") String needle);
 
     /**
-     * Deletes all posts associated with the given conversation ID.
+     * Deletes a post. The database also deletes its answers and reactions.
      *
-     * @param conversationId ID of the conversation
+     * @param postId the id of the post
      */
     @Transactional // ok because of delete
     @Modifying
-    void deleteAllByConversationId(Long conversationId);
+    @Query("""
+            DELETE FROM Post p
+            WHERE p.id = :postId
+            """)
+    void deletePost(@Param("postId") long postId);
 
     /**
      * Deletes all posts associated with the given course ID via conversations.

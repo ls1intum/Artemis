@@ -493,14 +493,13 @@ public class CourseDeletionService {
      * Deletes all conversations for the course except tutorial group channels.
      * Tutorial group channels are deleted separately in {@link #deleteTutorialGroupsOfCourse(long)}
      * because the tutorial group entity references the channel.
-     * Posts and conversation participants are automatically deleted via JPA cascade.
+     * The database deletes the posts and participants together with the conversations.
      *
      * @param courseId the ID of the course whose conversations should be deleted
      */
     private void deleteConversationsOfCourse(long courseId) {
         // We cannot delete tutorial group channels here because the tutorial group references the channel.
         // These are deleted on deleteTutorialGroupsOfCourse().
-        // Posts and Conversation Participants should be automatically deleted due to cascade
         conversationRepository.deleteAllByCourseId(courseId);
     }
 

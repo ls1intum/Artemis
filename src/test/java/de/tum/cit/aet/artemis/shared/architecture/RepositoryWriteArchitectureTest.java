@@ -55,9 +55,9 @@ class RepositoryWriteArchitectureTest extends AbstractArchitectureTest {
     private static final Pattern TYPE_IN_EXPRESSION = Pattern.compile("#\\{[^}]*\\bT\\s*\\(");
 
     @Test
-    void deleteMethodsShouldDeclareTheirQuery() throws IOException {
-        new KnownViolations("deletes-without-query.txt").assertNoneAdded(findDeletesWithoutQuery(productionClasses),
-                "Spring Data loads all rows for these methods and deletes them one by one, also with @Modifying. Declare the DELETE with @Query. " + GUIDELINE);
+    void deleteMethodsShouldDeclareTheirQuery() {
+        assertThat(findDeletesWithoutQuery(productionClasses))
+                .as("Spring Data loads all rows for these methods and deletes them one by one, also with @Modifying. Declare the DELETE with @Query. " + GUIDELINE).isEmpty();
     }
 
     @Test

@@ -89,12 +89,4 @@ public interface CompetencyExerciseLinkRepository extends ArtemisJpaRepository<C
                 AND link.competency.id IN :competencyIds
             """)
     void deleteByExerciseIdAndCompetencyIds(@Param("exerciseId") long exerciseId, @Param("competencyIds") Set<Long> competencyIds);
-
-    @Transactional // ok because of delete
-    @Modifying
-    @Query("""
-            DELETE FROM CompetencyExerciseLink link
-            WHERE link.competency.id = :competencyId
-            """)
-    void deleteAllByCompetencyId(@Param("competencyId") long competencyId);
 }

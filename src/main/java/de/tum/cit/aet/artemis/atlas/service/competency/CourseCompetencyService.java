@@ -26,8 +26,6 @@ import de.tum.cit.aet.artemis.atlas.dto.CompetencyImportOptionsDTO;
 import de.tum.cit.aet.artemis.atlas.dto.CompetencyRelationDTO;
 import de.tum.cit.aet.artemis.atlas.dto.CourseCompetencyProgressDTO;
 import de.tum.cit.aet.artemis.atlas.dto.UpdateCourseCompetencyRelationDTO;
-import de.tum.cit.aet.artemis.atlas.repository.CompetencyExerciseLinkRepository;
-import de.tum.cit.aet.artemis.atlas.repository.CompetencyLectureUnitLinkRepository;
 import de.tum.cit.aet.artemis.atlas.repository.CompetencyRelationRepository;
 import de.tum.cit.aet.artemis.atlas.repository.CourseCompetencyRepository;
 import de.tum.cit.aet.artemis.atlas.repository.CourseCompetencyRepository.ExerciseLink;
@@ -64,14 +62,9 @@ public class CourseCompetencyService {
 
     private final CourseRepository courseRepository;
 
-    private final CompetencyLectureUnitLinkRepository lectureUnitLinkRepository;
-
-    private final CompetencyExerciseLinkRepository exerciseLinkRepository;
-
     public CourseCompetencyService(CourseCompetencyRepository courseCompetencyRepository, CompetencyRelationRepository competencyRelationRepository,
             CompetencyProgressService competencyProgressService, LearningPathService learningPathService, StandardizedCompetencyRepository standardizedCompetencyRepository,
-            LearningObjectImportService learningObjectImportService, CourseRepository courseRepository, CompetencyLectureUnitLinkRepository lectureUnitLinkRepository,
-            CompetencyExerciseLinkRepository exerciseLinkRepository) {
+            LearningObjectImportService learningObjectImportService, CourseRepository courseRepository) {
         this.courseCompetencyRepository = courseCompetencyRepository;
         this.competencyRelationRepository = competencyRelationRepository;
         this.competencyProgressService = competencyProgressService;
@@ -79,8 +72,6 @@ public class CourseCompetencyService {
         this.standardizedCompetencyRepository = standardizedCompetencyRepository;
         this.learningObjectImportService = learningObjectImportService;
         this.courseRepository = courseRepository;
-        this.lectureUnitLinkRepository = lectureUnitLinkRepository;
-        this.exerciseLinkRepository = exerciseLinkRepository;
     }
 
     /**
@@ -282,15 +273,11 @@ public class CourseCompetencyService {
     }
 
     /**
-     * Deletes a course competency, its relations, its links to exercises and lecture units, and the progress of the students.
+     * Deletes a course competency. The database also deletes its relations, its links to exercises and lecture units, and the progress of the students.
      *
      * @param competencyId the id of the course competency to delete
      */
     public void deleteCourseCompetency(long competencyId) {
-        competencyRelationRepository.deleteAllByCompetencyId(competencyId);
-        competencyProgressService.deleteProgressForCompetency(competencyId);
-        exerciseLinkRepository.deleteAllByCompetencyId(competencyId);
-        lectureUnitLinkRepository.deleteAllByCompetencyId(competencyId);
         courseCompetencyRepository.deleteCompetency(competencyId);
     }
 
