@@ -24,6 +24,9 @@ import de.tum.cit.aet.artemis.atlas.service.AtlasAgentService;
 import de.tum.cit.aet.artemis.core.security.annotations.enforceRoleInCourse.EnforceAtLeastInstructorInCourse;
 import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;
 import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 
 /**
  * REST controller for Atlas Agent functionality.
@@ -34,6 +37,8 @@ import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
 @RestController
 @RequestMapping("api/atlas/agent/")
 public class AtlasAgentResource {
+
+    private static final String FORBIDDEN = "The caller is not at least an instructor in the course.";
 
     private final AtlasAgentService atlasAgentService;
 
@@ -53,6 +58,10 @@ public class AtlasAgentResource {
      * @return the agent response
      */
     @PostMapping("courses/{courseId}/chat")
+    @Operation(summary = "Send a message to the Atlas agent", description = "If the agent fails, the answer is an apology and not an error.")
+    @ApiResponse(responseCode = "200", description = "The answer, with previews of the changes the agent proposes")
+    @ApiResponse(responseCode = "400", description = "The message is blank or longer than 8000 characters.", content = @Content)
+    @ApiResponse(responseCode = "403", description = FORBIDDEN, content = @Content)
     @EnforceAtLeastInstructorInCourse
     public ResponseEntity<AtlasAgentChatResponseDTO> sendChatMessage(@PathVariable Long courseId, @Valid @RequestBody AtlasAgentChatRequestDTO request) {
         User user = userRepository.getUserWithAuthorities();
@@ -69,6 +78,9 @@ public class AtlasAgentResource {
      * @return list of conversation messages
      */
     @GetMapping("courses/{courseId}/chat/history")
+    @Operation(summary = "List your conversation with the Atlas agent")
+    @ApiResponse(responseCode = "200", description = "The messages, the oldest first")
+    @ApiResponse(responseCode = "403", description = FORBIDDEN, content = @Content)
     @EnforceAtLeastInstructorInCourse
     public ResponseEntity<List<AtlasAgentHistoryMessageDTO>> getConversationHistory(@PathVariable Long courseId) {
         User user = userRepository.getUserWithAuthorities();

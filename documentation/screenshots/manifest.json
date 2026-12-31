@@ -834,6 +834,19 @@
             ]
         },
         {
+            "id": "quiz-exercise-edit-ended",
+            "image": "instructor/exercises/assets/quiz/edit-ended-quiz.png",
+            "pages": ["instructor/exercises/quiz-exercise.mdx"],
+            "user": "instructor",
+            "route": "/course-management/{courseId}/quiz-exercises/{exercise:Quiz: Sorting and Searching}/edit",
+            "viewport": {
+                "width": 1440,
+                "height": 900
+            },
+            "waitFor": "jhi-quiz-re-evaluate jhi-multiple-choice",
+            "source": ["src/main/webapp/app/quiz/manage/re-evaluate", "src/main/webapp/i18n/en/quizExercise.json"]
+        },
+        {
             "id": "quiz-exercise-details",
             "image": "instructor/exercises/assets/quiz/exercise-details-quiz.png",
             "pages": ["instructor/exercises/quiz-exercise.mdx"],

@@ -20,7 +20,6 @@ export interface ModelingSubmissionResponse {
     submitted?: boolean;
     submissionDate?: string;
     type?: SubmissionType;
-    exampleSubmission?: boolean;
     participation?: ModelingParticipation;
     results?: Array<Result>;
 }

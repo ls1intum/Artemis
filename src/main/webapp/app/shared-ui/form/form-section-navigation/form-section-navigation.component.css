@@ -10,7 +10,7 @@
     margin: 0;
     padding: 0 10px;
     background: var(--module-bg);
-    border-radius: var(--tumaet-ui-radius-md);
+    border-radius: var(--radius);
     list-style: none;
 }
 
@@ -28,7 +28,7 @@
     height: 44px;
     padding: 0 10px 8px;
     border: 0;
-    border-radius: var(--tumaet-ui-radius-md);
+    border-radius: var(--radius-lg);
     background: transparent;
     color: var(--text-body-secondary);
     white-space: nowrap;
@@ -70,7 +70,7 @@
     inset: auto 10px 6px;
     height: 3px;
     background: var(--border-color);
-    border-radius: 2px;
+    border-radius: 9999px;
 }
 
 .form-section-link-line::before {

@@ -16,7 +16,7 @@
     padding: 0.25rem 0.35rem;
     background: var(--module-bg);
     border: 1px solid var(--border-color);
-    border-radius: 0.25rem;
+    border-radius: var(--radius);
     font-size: var(--text-xs);
 
     /* Key glyphs (arrows / ESC / Enter) at a medium grey: clear but not vibrant, identical across footer + nav hints. */

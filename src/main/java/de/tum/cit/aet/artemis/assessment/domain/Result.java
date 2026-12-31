@@ -135,9 +135,6 @@ public class Result extends DomainObject implements Comparable<Result> {
     @Column(name = "has_complaint")
     private Boolean hasComplaint;
 
-    @Column(name = "example_result")
-    private Boolean exampleResult;
-
     @OneToMany(fetch = FetchType.LAZY, cascade = CascadeType.ALL, orphanRemoval = true)
     // OneToMany is required, otherwise the lazy loading does not work
     // it will be ensured programmatically that only ever one note exists for every result object
@@ -630,14 +627,6 @@ public class Result extends DomainObject implements Comparable<Result> {
 
     public void setHasComplaint(Boolean hasComplaint) {
         this.hasComplaint = hasComplaint;
-    }
-
-    public Boolean isExampleResult() {
-        return exampleResult;
-    }
-
-    public void setExampleResult(Boolean exampleResult) {
-        this.exampleResult = exampleResult;
     }
 
     public Integer getTestCaseCount() {

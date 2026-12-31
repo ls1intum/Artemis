@@ -109,6 +109,9 @@ public final class Constants {
     // Keep in sync with MAX_RUBRIC_CRITERIA in presentation-rubric.util.ts.
     public static final int MAX_RUBRIC_CRITERIA = 20;
 
+    // Hides the presentations tab and the results from students until instructors can control when results are released.
+    public static final boolean PRESENTATION_STUDENT_VIEW_ENABLED = false;
+
     public static final String FILE_ENDING_REGEX = "^[a-zA-Z0-9]{1,5}";
 
     public static final Pattern FILE_ENDING_PATTERN = Pattern.compile(FILE_ENDING_REGEX);
@@ -181,6 +184,12 @@ public final class Constants {
      * MAX_QUIZ_QUESTION_EXPLANATION_LENGTH_THRESHOLD in input.constants.ts.
      */
     public static final int MAX_QUIZ_EXPLANATION_LENGTH = 2000;
+
+    /** Maximum length of the title and of the hint of a quiz question. Must match the columns quiz_question.title and quiz_question.hint. */
+    public static final int MAX_QUIZ_QUESTION_TITLE_LENGTH = 255;
+
+    /** Maximum length of the text of a quiz question. Must match the column quiz_question.text. */
+    public static final int MAX_QUIZ_QUESTION_TEXT_LENGTH = 5000;
 
     // Note: Must be consistent with EXAM_TEXT_MAX_LENGTH in input.constants.ts
     public static final int EXAM_TEXT_MAX_LENGTH = 10_000; // Applies to the exam start/end and confirmation start/end texts

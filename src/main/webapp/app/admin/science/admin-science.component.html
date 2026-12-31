@@ -197,10 +197,10 @@
                         <tr>
                             <td>{{ audit.createdDate | artemisDate }}</td>
                             <td>{{ audit.createdBy }}</td>
-                            <td>{{ audit.filter?.courseIds?.join(', ') }}</td>
-                            <td>{{ audit.filter?.dateFrom | artemisDate }}</td>
-                            <td>{{ audit.filter?.dateTo | artemisDate }}</td>
-                            <td>{{ audit.filter?.eventTypes?.join(', ') }}</td>
+                            <td>{{ audit.filter.courseIds.join(', ') }}</td>
+                            <td>{{ audit.filter.dateFrom | artemisDate }}</td>
+                            <td>{{ audit.filter.dateTo | artemisDate }}</td>
+                            <td>{{ audit.filter.eventTypes.join(', ') }}</td>
                             <td>{{ audit.purpose }}</td>
                             <td class="admin-science-checksum">{{ audit.fileChecksum }}</td>
                         </tr>

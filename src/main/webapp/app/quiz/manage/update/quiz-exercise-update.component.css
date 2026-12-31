@@ -2,39 +2,6 @@ jhi-quiz-question-list-edit {
     display: block;
 }
 
-.save-status {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.25rem;
-    box-sizing: border-box;
-    height: var(--title-bar-content-height);
-    padding: 0 0.7rem;
-    border-radius: var(--tumaet-ui-radius-md);
-    border: 1px solid;
-    font-size: var(--text-sm);
-    font-weight: 500;
-    white-space: nowrap;
-}
-
-.save-status--saved {
-    border-color: var(--success);
-    color: var(--success);
-    background: color-mix(in srgb, var(--success) 6%, transparent);
-}
-
-.save-status--pending {
-    border-color: var(--border-color);
-    color: var(--text-body-secondary);
-    background: transparent;
-}
-
-.save-status--warning {
-    border-color: var(--warning);
-    color: var(--warning);
-    background: color-mix(in srgb, var(--warning) 6%, transparent);
-    cursor: pointer;
-}
-
 .global-refinement-fab-container {
     bottom: 1.5rem;
     display: flex;
@@ -61,7 +28,7 @@ button.global-refinement-fab {
     align-items: center;
     background: var(--body-bg);
     border: 1px solid var(--border-color);
-    border-radius: 2rem;
+    border-radius: 9999px;
     box-shadow:
         0 4px 24px color-mix(in srgb, var(--shadow-color) 35%, transparent),
         0 1px 6px color-mix(in srgb, var(--shadow-color) 20%, transparent);

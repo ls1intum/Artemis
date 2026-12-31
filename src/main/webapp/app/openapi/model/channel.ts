@@ -9,16 +9,20 @@
  */
 
 import type { ChannelSubType } from './channel-sub-type';
-import type { ChannelSubTypeReferenceDates } from './channel-sub-type-reference-dates';
 import type { ConversationUser } from './conversation-user';
 
 export interface Channel {
-    type?: string;
+    /** Always channel. The server refuses a request without it. */
+    type: ChannelTypeEnum;
     id?: number;
     creationDate?: string;
+    /** Time of the last message, if one exists */
     lastMessageDate?: string;
+    /** User who created the conversation, if it has a creator */
     creator?: ConversationUser;
+    /** Last read time, when set for the requesting participant */
     lastReadDate?: string;
+    /** Unread message count for the requesting participant, when available */
     unreadMessagesCount?: number;
     isFavorite?: boolean;
     isHidden?: boolean;
@@ -35,11 +39,23 @@ export interface Channel {
     isCourseWide?: boolean;
     hasChannelModerationRights?: boolean;
     isChannelModerator?: boolean;
+    /** ID of the associated tutorial group, if any */
     tutorialGroupId?: number;
+    /** Title of the associated tutorial group, if any */
     tutorialGroupTitle?: string;
     subType?: ChannelSubType;
+    /** ID of the referenced exercise, lecture or exam, if any */
     subTypeReferenceId?: number;
+    /** Exercise release, lecture start or exam start. Present in channel overviews when the referenced date exists. */
     subTypeReferenceStartDate?: string;
+    /** Exercise due, lecture end or exam end. Present in channel overviews when the referenced date exists. */
     subTypeReferenceEndDate?: string;
-    subTypeReferenceDates?: ChannelSubTypeReferenceDates;
 }
+
+export type ChannelTypeEnum = 'channel';
+
+export const ChannelTypeEnum = {
+    Channel: 'channel' as const,
+} as const;
+
+export const ChannelTypeEnumValues = ['channel'] as const;

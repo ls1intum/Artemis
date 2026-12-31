@@ -21,7 +21,7 @@ import { faComment } from '@fortawesome/free-solid-svg-icons/faComment';
 import { faSpinner } from '@fortawesome/free-solid-svg-icons/faSpinner';
 import { LectureUnitService } from 'app/lecture/manage/lecture-units/services/lecture-unit.service';
 import { isCommunicationEnabled, isMessagingEnabled } from 'app/course/shared/entities/course.model';
-import { ScienceEventType } from 'app/foundation/science/science.model';
+import { ScienceEventType } from 'app/openapi/model/science-event-type';
 import { EMPTY, Subject, Subscription } from 'rxjs';
 import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
 import { ChatServiceMode, IrisChatService } from 'app/iris/overview/services/iris-chat.service';
@@ -236,7 +236,7 @@ export class CourseLectureDetailsComponent implements OnInit, OnDestroy {
 
             this.lectureId = lectureId;
             if (this.lectureId) {
-                this.scienceService.logEvent(ScienceEventType.LECTURE__OPEN, this.lectureId, this.courseId());
+                this.scienceService.logEvent(ScienceEventType.LectureOpen, this.lectureId, this.courseId());
                 this.loadData();
             }
         });
