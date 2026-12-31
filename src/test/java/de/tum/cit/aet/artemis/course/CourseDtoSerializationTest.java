@@ -38,7 +38,8 @@ import de.tum.cit.aet.artemis.course.dto.LockedCourseSubmissionDTO;
 import de.tum.cit.aet.artemis.exam.domain.Exam;
 import de.tum.cit.aet.artemis.exam.domain.ExamMode;
 import de.tum.cit.aet.artemis.exercise.domain.ExerciseMode;
-import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
+import de.tum.cit.aet.artemis.exercise.domain.ExerciseType;
+import de.tum.cit.aet.artemis.exercise.dto.LockedSubmissionRowDTO;
 import de.tum.cit.aet.artemis.fileupload.domain.FileUploadExercise;
 import de.tum.cit.aet.artemis.modeling.domain.DiagramType;
 import de.tum.cit.aet.artemis.modeling.domain.ModelingExercise;
@@ -47,7 +48,6 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingLanguage;
 import de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseResponseDTO;
 import de.tum.cit.aet.artemis.quiz.domain.QuizExercise;
 import de.tum.cit.aet.artemis.text.domain.TextExercise;
-import de.tum.cit.aet.artemis.text.domain.TextSubmission;
 import de.tum.cit.aet.artemis.text.dto.TextExerciseResponseDTO;
 
 /**
@@ -261,37 +261,19 @@ class CourseDtoSerializationTest {
     }
 
     @Test
-    void shouldExcludeSensitiveContentAndBackReferencesWhenLockedCourseSubmissionDtoSerialized() {
-        Course course = new Course();
-        course.setId(80L);
-        course.setTitle("Locked Course");
-        course.setShortName("locked");
+    void shouldReportLatestAssessmentWhenLockedCourseSubmissionHasSeveral() {
+        var firstAssessment = new LockedSubmissionRowDTO(401L, null, 301L, 2, 201L, ExerciseType.TEXT, "Exam Essay", null, 501L, 10.0, null, 0);
+        var secondAssessment = new LockedSubmissionRowDTO(401L, null, 301L, 2, 201L, ExerciseType.TEXT, "Exam Essay", null, 502L, 20.0, null, 1);
 
-        TextExercise exercise = new TextExercise();
-        exercise.setId(201L);
-        exercise.setTitle("Exam Essay");
-        // The exercise carries a course back-reference in production; the DTO must not leak it regardless.
-        exercise.setCourse(course);
+        List<LockedCourseSubmissionDTO> submissions = LockedCourseSubmissionDTO.of(List.of(firstAssessment, secondAssessment));
+        assertThat(submissions).hasSize(1);
+        JsonNode json = objectMapper.valueToTree(submissions.getFirst());
 
-        StudentParticipation participation = new StudentParticipation();
-        participation.setId(301L);
-        participation.setExercise(exercise);
-
-        TextSubmission submission = new TextSubmission();
-        submission.setId(401L);
-        submission.setText("Private sensitive student text that must not leak");
-        submission.setParticipation(participation);
-
-        LockedCourseSubmissionDTO dto = LockedCourseSubmissionDTO.of(submission, Map.of(participation.getId(), 2));
-        JsonNode json = objectMapper.valueToTree(dto);
-
-        assertThat(json.has("id")).isTrue();
-        assertThat(json.has("submissionExerciseType")).isTrue();
-        assertThat(json.has("participation")).isTrue();
-        assertThat(json.has("text")).isFalse();
-        assertThat(json.get("participation").has("exercise")).isTrue();
+        assertThat(json.get("id").asLong()).isEqualTo(401L);
+        assertThat(json.get("submissionExerciseType").asString()).isEqualTo("text");
+        assertThat(json.get("latestResult").get("score").asDouble()).isEqualTo(20.0);
         assertThat(json.get("participation").get("submissionCount").asInt()).isEqualTo(2);
-        assertThat(json.get("participation").get("exercise").has("course")).isFalse();
+        assertThat(json.get("participation").get("exercise").get("id").asLong()).isEqualTo(201L);
     }
 
     @Test

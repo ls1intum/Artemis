@@ -55,6 +55,24 @@ public class UserPublicInfoDTO {
         assignRoleProperties(member.roles(), this);
     }
 
+    /**
+     * Builds a public profile without roles from the selected columns of a user.
+     *
+     * @param id        the user id
+     * @param login     the login
+     * @param firstName the first name
+     * @param lastName  the last name
+     * @param imageUrl  the stored profile picture
+     */
+    public UserPublicInfoDTO(Long id, String login, String firstName, String lastName, String imageUrl) {
+        this.id = id;
+        this.login = login;
+        this.name = User.displayName(firstName, lastName, login);
+        this.firstName = firstName;
+        this.lastName = lastName;
+        this.imageUrl = ServedFileUrl.profilePicture(id, imageUrl);
+    }
+
     public UserPublicInfoDTO(User user) {
         this.id = user.getId();
         this.login = user.getLogin();

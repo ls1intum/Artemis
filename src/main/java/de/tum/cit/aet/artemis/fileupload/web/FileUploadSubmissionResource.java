@@ -36,7 +36,7 @@ import de.tum.cit.aet.artemis.core.config.openapi.NullableSuccessBody;
 import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.core.exception.EmptyFileException;
-import de.tum.cit.aet.artemis.core.security.Role;
+import de.tum.cit.aet.artemis.core.security.SecurityUtils;
 import de.tum.cit.aet.artemis.core.security.annotations.EnforceAtLeastStudent;
 import de.tum.cit.aet.artemis.core.security.annotations.ManualConfig;
 import de.tum.cit.aet.artemis.core.security.annotations.enforceRoleInExercise.EnforceAtLeastInstructorInExercise;
@@ -46,11 +46,16 @@ import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;
 import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
 import de.tum.cit.aet.artemis.core.util.HeaderUtil;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
+import de.tum.cit.aet.artemis.exercise.domain.ExerciseType;
+import de.tum.cit.aet.artemis.exercise.domain.Submission;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
+import de.tum.cit.aet.artemis.exercise.dto.ExerciseContextDTO;
+import de.tum.cit.aet.artemis.exercise.dto.ResultWithFeedbackDTO;
 import de.tum.cit.aet.artemis.exercise.repository.ExerciseRepository;
 import de.tum.cit.aet.artemis.exercise.repository.StudentParticipationRepository;
 import de.tum.cit.aet.artemis.exercise.repository.SubmissionRepository;
 import de.tum.cit.aet.artemis.exercise.service.ExerciseDateService;
+import de.tum.cit.aet.artemis.exercise.service.SubmissionViewService;
 import de.tum.cit.aet.artemis.exercise.web.AbstractSubmissionResource;
 import de.tum.cit.aet.artemis.fileupload.config.FileUploadEnabled;
 import de.tum.cit.aet.artemis.fileupload.domain.FileUploadExercise;
@@ -94,16 +99,20 @@ public class FileUploadSubmissionResource extends AbstractSubmissionResource {
 
     private final SingleUserNotificationService singleUserNotificationService;
 
+    private final SubmissionViewService submissionViewService;
+
     public FileUploadSubmissionResource(SubmissionRepository submissionRepository, FileUploadSubmissionService fileUploadSubmissionService,
             FileUploadExerciseRepository fileUploadExerciseRepository, AuthorizationCheckService authCheckService, UserRepository userRepository,
             ExerciseRepository exerciseRepository, GradingCriterionRepository gradingCriterionRepository, StudentParticipationRepository studentParticipationRepository,
-            FileUploadSubmissionRepository fileUploadSubmissionRepository, SingleUserNotificationService singleUserNotificationService) {
+            FileUploadSubmissionRepository fileUploadSubmissionRepository, SingleUserNotificationService singleUserNotificationService,
+            SubmissionViewService submissionViewService) {
         super(submissionRepository, authCheckService, userRepository, exerciseRepository, fileUploadSubmissionService, studentParticipationRepository);
         this.fileUploadSubmissionService = fileUploadSubmissionService;
         this.fileUploadExerciseRepository = fileUploadExerciseRepository;
         this.gradingCriterionRepository = gradingCriterionRepository;
         this.fileUploadSubmissionRepository = fileUploadSubmissionRepository;
         this.singleUserNotificationService = singleUserNotificationService;
+        this.submissionViewService = submissionViewService;
     }
 
     /**
@@ -285,7 +294,7 @@ public class FileUploadSubmissionResource extends AbstractSubmissionResource {
 
     private List<FileUploadSubmissionDTO> getSubmissionList(Long exerciseId, boolean submittedOnly, boolean assessedByMe, int correctionRound, boolean includeParticipant) {
         return getSubmissionsForList(exerciseId, submittedOnly, assessedByMe, correctionRound).stream()
-                .map(submission -> FileUploadSubmissionDTO.ofForList((FileUploadSubmission) submission, includeParticipant)).toList();
+                .map(submission -> FileUploadSubmissionDTO.ofForList(submission, includeParticipant)).toList();
     }
 
     /**
@@ -374,76 +383,52 @@ public class FileUploadSubmissionResource extends AbstractSubmissionResource {
         return getDataForFileUpload(participationId, true);
     }
 
-    private void checkOwnerMayReadElseThrow(FileUploadExercise fileUploadExercise, StudentParticipation participation, boolean isOwner) {
-        if (!isOwner) {
-            throw new AccessForbiddenException("participation", participation.getId());
-        }
-        if (fileUploadExercise.isExamExercise()) {
-            fileUploadSubmissionService.checkExamContentReleasedToOwnerElseThrow(fileUploadExercise, participation);
-        }
-    }
-
     private ResponseEntity<FileUploadSubmissionDTO> getDataForFileUpload(Long participationId, boolean staffView) {
-        StudentParticipation participation = studentParticipationRepository.findByIdWithLatestSubmissionsResultsFeedbackElseThrow(participationId);
-        User user = userRepository.getUserWithAuthorities();
-        if (staffView) {
-            authCheckService.checkHasAtLeastRoleForExerciseElseThrow(Role.TEACHING_ASSISTANT, participation.getExercise(), user);
-        }
-        FileUploadExercise fileUploadExercise;
-        if (participation.getExercise() instanceof FileUploadExercise) {
-            fileUploadExercise = (FileUploadExercise) participation.getExercise();
-            // make sure sensitive information are not sent to the client
-            fileUploadExercise.filterSensitiveInformation();
-        }
-        else {
+        var context = submissionViewService.findContextElseThrow(participationId, staffView);
+        ExerciseContextDTO exercise = context.exercise();
+        if (exercise.exerciseType() != ExerciseType.FILE_UPLOAD) {
             return ResponseEntity.badRequest().headers(HeaderUtil.createFailureAlert(applicationName, true, "fileUploadExercise", "wrongExerciseType",
                     "The exercise of the participation is not a file upload exercise.")).body(null);
         }
 
-        boolean isOwner = authCheckService.isOwnerOfParticipation(participation, user);
-        var accessRights = getAccessRights(fileUploadExercise, user);
-
+        boolean isOwner = context.isOwnedBy(SecurityUtils.getCurrentUserLogin().orElseThrow());
         if (!staffView) {
-            checkOwnerMayReadElseThrow(fileUploadExercise, participation, isOwner);
-        }
-
-        Optional<FileUploadSubmission> optionalSubmission = participation.findLatestSubmission();
-        FileUploadSubmission fileUploadSubmission = optionalSubmission.orElseGet(() -> {
-            FileUploadSubmission tempSubmission = new FileUploadSubmission();
-            tempSubmission.setParticipation(participation);
-            return tempSubmission;
-        });
-
-        // make sure only the latest submission and latest result is sent to the client
-        participation.setSubmissions(null);
-
-        if (fileUploadSubmission.getLatestResult() != null) {
-            // do not send the feedback to the client
-            // if the assessment is not finished
-            boolean assessmentUnfinished = fileUploadSubmission.getLatestResult().getCompletionDate() == null || fileUploadSubmission.getLatestResult().getAssessor() == null;
-            // or the assessment due date isn't over yet
-            boolean assessmentDueDateNotOver = !ExerciseDateService.isAfterAssessmentDueDate(fileUploadExercise);
-
-            if (assessmentUnfinished || assessmentDueDateNotOver) {
-                fileUploadSubmission.setResults(Set.of());
+            if (!isOwner) {
+                throw new AccessForbiddenException("participation", participationId);
+            }
+            if (exercise.isExamExercise()) {
+                fileUploadSubmissionService.checkExamContentReleasedToOwnerElseThrow(context);
             }
         }
 
-        // do not send the assessor information to students
-        if (fileUploadSubmission.getLatestResult() != null) {
-            Result result = fileUploadSubmission.getLatestResult();
-            if (!staffView) {
-                result.filterSensitiveInformation();
-            }
-            else if (result.getAssessor() != null) {
-                result.setAssessor(userRepository.findByIdElseThrow(result.getAssessor().getId()));
-            }
-        }
+        // make sure only the latest submission is sent to the client
+        var submission = submissionRepository.findRowsByParticipationId(participationId).stream()
+                .max((a, b) -> Submission.compareSubmissionDates(a.submissionDate(), a.id(), b.submissionDate(), b.id()))
+                .map(latest -> submissionViewService.withResults(List.of(latest)).getFirst())
+                .map(latest -> latest.withResults(selectEditorResults(latest.results(), exercise, staffView))).orElse(null);
 
+        boolean isAtLeastTutor = authCheckService.isAtLeastTeachingAssistantInExercise(exercise.id());
+        boolean isAtLeastEditor = authCheckService.isAtLeastEditorInExercise(exercise.id());
+        boolean isAtLeastInstructor = authCheckService.isAtLeastInstructorInExercise(exercise.id());
         // Tutors must not see the student behind a submission of somebody else (double-blind); instructors and the owner may.
-        boolean includeParticipant = !staffView || isOwner || accessRights.isAtLeastInstructor();
-        return ResponseEntity.ok(FileUploadSubmissionDTO.ofForEditor(fileUploadSubmission, isOwner, accessRights.isAtLeastTutor(), accessRights.isAtLeastEditor(),
-                accessRights.isAtLeastInstructor(), includeParticipant));
+        boolean includeParticipant = isOwner || isAtLeastInstructor;
+        return ResponseEntity.ok(FileUploadSubmissionDTO.ofForEditor(submission, context.withExercise(exercise.withoutSensitiveInformation()), isOwner, isAtLeastTutor,
+                isAtLeastEditor, isAtLeastInstructor, includeParticipant));
+    }
+
+    /**
+     * Selects the results that the file upload editor shows: none while the latest one is unfinished or the assessment due date is not over. The owner gets no internal details
+     * of any of them. Staff see the assessor of the latest one.
+     */
+    private static List<ResultWithFeedbackDTO> selectEditorResults(List<ResultWithFeedbackDTO> results, ExerciseContextDTO exercise, boolean staffView) {
+        if (results.isEmpty() || !results.getLast().result().isAssessed() || !ExerciseDateService.isAfterAssessmentDueDate(exercise)) {
+            return List.of();
+        }
+        if (!staffView) {
+            return results.stream().map(ResultWithFeedbackDTO::withoutSensitiveInformation).toList();
+        }
+        ResultWithFeedbackDTO latestResult = results.getLast();
+        return results.stream().map(result -> result == latestResult ? result : result.withoutAssessor()).toList();
     }
 
     /**

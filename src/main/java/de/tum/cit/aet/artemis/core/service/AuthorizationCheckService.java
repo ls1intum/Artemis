@@ -26,7 +26,6 @@ import de.tum.cit.aet.artemis.account.domain.Authority;
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
 import de.tum.cit.aet.artemis.account.repository.UserRepository.CalendarSubscriber;
-import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.core.config.Constants;
 import de.tum.cit.aet.artemis.core.domain.CourseRole;
 import de.tum.cit.aet.artemis.core.dto.CourseViewerDTO;
@@ -42,6 +41,7 @@ import de.tum.cit.aet.artemis.exam.domain.Exam;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.domain.Team;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
+import de.tum.cit.aet.artemis.exercise.dto.ParticipationContextDTO;
 import de.tum.cit.aet.artemis.exercise.repository.TeamRepository;
 import de.tum.cit.aet.artemis.exercise.service.ExerciseDateService;
 import de.tum.cit.aet.artemis.lecture.domain.Lecture;
@@ -991,20 +991,21 @@ public class AuthorizationCheckService {
      * instructor view, they are an instructor of the course), the assessment due date of the corresponding exercise is in the past (or not set) and the
      * result is finished. In the instructor view, instructors are also allowed to retrieve the results of test runs at any time.
      *
-     * @param exercise       the owning exercise
-     * @param participation  the owning participation
-     * @param result         the requested result
+     * @param context        the owning participation with its exercise
+     * @param assessed       whether an assessor has finished the requested result
      * @param instructorView whether the endpoint permits instructor access beyond ownership
      * @return whether the result is visible in this view
      */
     @CheckReturnValue
-    public boolean isUserAllowedToGetResult(Exercise exercise, StudentParticipation participation, Result result, boolean instructorView) {
-        if (instructorView && isAtLeastInstructorForExercise(exercise) && participation.isTestRun()) {
+    public boolean isUserAllowedToGetResult(ParticipationContextDTO context, boolean assessed, boolean instructorView) {
+        long exerciseId = context.exercise().id();
+        boolean instructor = instructorView && isAtLeastInstructorInExercise(exerciseId);
+        if (instructor && context.participation().testRun()) {
             return true;
         }
 
-        return isAtLeastStudentForExercise(exercise) && (isOwnerOfParticipation(participation) || instructorView && isAtLeastInstructorForExercise(exercise))
-                && ExerciseDateService.isAfterAssessmentDueDate(exercise) && result.getAssessor() != null && result.getCompletionDate() != null;
+        return isAtLeastStudentInExercise(exerciseId) && (context.isOwnedBy(SecurityUtils.getCurrentUserLogin().orElseThrow()) || instructor)
+                && ExerciseDateService.isAfterAssessmentDueDate(context.exercise()) && assessed;
     }
 
     /**

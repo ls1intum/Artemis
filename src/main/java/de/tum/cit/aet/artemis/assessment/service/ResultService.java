@@ -70,9 +70,9 @@ import de.tum.cit.aet.artemis.exam.config.ExamApiNotPresentException;
 import de.tum.cit.aet.artemis.exam.domain.Exam;
 import de.tum.cit.aet.artemis.exam.domain.StudentExam;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
-import de.tum.cit.aet.artemis.exercise.domain.Submission;
 import de.tum.cit.aet.artemis.exercise.domain.participation.Participation;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
+import de.tum.cit.aet.artemis.exercise.dto.GradingResultRowDTO;
 import de.tum.cit.aet.artemis.exercise.repository.StudentParticipationRepository;
 import de.tum.cit.aet.artemis.exercise.service.ExerciseDateService;
 import de.tum.cit.aet.artemis.exercise.service.SubmissionFilterService;
@@ -537,46 +537,27 @@ public class ResultService {
      * The returned results carry their stored feedback. The automatic feedback of programming results is loaded separately, see
      * {@link ProgrammingFeedbackSynthesizerService#loadFeedbackItems(Collection)}.
      *
-     * @param participations  the participations with references to the exercises for which the results should be returned
-     * @param withSubmissions true, if each result should also contain the submissions.
+     * @param exercise        the exercise for which the results should be returned
+     * @param withSubmissions true, if results of submissions that were not submitted should be left out.
      * @return a list of results as described above for the given exercise.
      */
-    public List<Result> resultsForExercise(Set<StudentParticipation> participations, boolean withSubmissions) {
-        Map<Long, Submission> submissionsByResultId = new LinkedHashMap<>();
-        for (StudentParticipation participation : participations) {
-            if (participation.getParticipant() == null) {
-                continue;
-            }
-            submissionFilterService.getLatestResultForExport(participation.getSubmissions()).ifPresent(result -> submissionsByResultId.put(result.getId(), result.getSubmission()));
+    public List<Result> resultsForExercise(Exercise exercise, boolean withSubmissions) {
+        Map<Long, List<GradingResultRowDTO>> resultsByParticipation = studentParticipationRepository.findGradingResultRowsByExerciseId(exercise.getId()).stream()
+                .collect(Collectors.groupingBy(GradingResultRowDTO::participationId, LinkedHashMap::new, Collectors.toCollection(ArrayList::new)));
+        List<Long> relevantResultIds = resultsByParticipation.values().stream().flatMap(results -> submissionFilterService.getLatestResultForExport(results, exercise).stream())
+                .filter(result -> !withSubmissions || Boolean.TRUE.equals(result.submitted())).map(GradingResultRowDTO::resultId).toList();
+        if (relevantResultIds.isEmpty()) {
+            return List.of();
         }
 
-        // Second pass: load feedbacks (and the assessor) for exactly the results selected above. The participations were loaded without feedbacks on purpose, because
-        // fetch-joining them for every result of the exercise multiplies the row count by the feedback fan-out and then discards most of it.
+        // Second pass: load feedbacks (and the assessor) for exactly the results selected above. Selecting them for every result of the exercise would multiply the row count by
+        // the feedback fan-out and then discard most of it.
         // The load has to select Result rather than Feedback: a @OneToMany collection is only marked initialized when the owning entity is fetched with the collection, and
         // spring.jpa.open-in-view is disabled, so the entities returned here are detached. The assessor is included for the same reason - it is lazy but gets serialized.
-        final Set<Long> relevantResultIds = submissionsByResultId.keySet();
-        final Map<Long, Result> resultsWithFeedbacks = relevantResultIds.isEmpty() ? Map.of()
-                : resultRepository.findResultsWithFeedbacksAndAssessorByIdIn(relevantResultIds).stream().collect(Collectors.toMap(Result::getId, Function.identity()));
-
-        final List<Result> results = new ArrayList<>();
-        for (var entry : submissionsByResultId.entrySet()) {
-            // Skip results that disappeared between the two queries (e.g. a concurrent assessment deletion). The first-pass result must not be used as a fallback: it comes from
-            // a closed session with an uninitialized feedbacks collection, so reading it would throw a LazyInitializationException in the callers that sum up the feedbacks.
-            Result result = resultsWithFeedbacks.get(entry.getKey());
-            if (result == null) {
-                continue;
-            }
-            if (withSubmissions) {
-                result.setSubmission(entry.getValue());
-            }
-            results.add(result);
-        }
-
-        if (withSubmissions) {
-            results.removeIf(result -> result.getSubmission() == null || !result.getSubmission().isSubmitted());
-        }
-
-        return results;
+        final Map<Long, Result> resultsWithFeedbacks = resultRepository.findResultsWithFeedbacksAndAssessorByIdIn(relevantResultIds).stream()
+                .collect(Collectors.toMap(Result::getId, Function.identity()));
+        // Skip results that disappeared between the two queries (e.g. a concurrent assessment deletion).
+        return relevantResultIds.stream().map(resultsWithFeedbacks::get).filter(Objects::nonNull).toList();
     }
 
     /**

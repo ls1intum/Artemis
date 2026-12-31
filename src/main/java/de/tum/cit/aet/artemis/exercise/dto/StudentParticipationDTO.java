@@ -109,6 +109,24 @@ public record StudentParticipationDTO(Long id, @Nullable InitializationState ini
     }
 
     /**
+     * Maps a selected participation without its exercise and submissions.
+     *
+     * @param participation      the selected participation
+     * @param includeParticipant whether the student or team may be reported
+     * @return the participation response
+     */
+    public static StudentParticipationDTO of(ParticipationRowDTO participation, boolean includeParticipant) {
+        UserPublicInfoDTO student = includeParticipant && participation.studentId() != null ? new UserPublicInfoDTO(participation.studentId(), participation.studentLogin(),
+                participation.studentFirstName(), participation.studentLastName(), participation.studentImageUrl()) : null;
+        TeamDTO team = includeParticipant && student == null ? participation.team() : null;
+        String participantName = includeParticipant ? participation.participantName() : null;
+        String participantIdentifier = includeParticipant ? participation.participantIdentifier() : null;
+        return new StudentParticipationDTO(participation.id(), participation.initializationState(), participation.initializationDate(), participation.individualDueDate(),
+                participation.presentationScore(), participation.testRun(), participation.type(), participantName, participantIdentifier, student, team, null, null,
+                participation.repositoryUri(), participation.buildPlanId(), participation.branch());
+    }
+
+    /**
      * Maps a newly started participation including its participant and its initialized submissions with subtype content.
      * No exercise is reported: every client uses the exercise it already holds.
      *

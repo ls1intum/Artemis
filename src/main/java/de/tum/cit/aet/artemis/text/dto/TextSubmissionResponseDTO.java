@@ -14,6 +14,8 @@ import de.tum.cit.aet.artemis.core.domain.Language;
 import de.tum.cit.aet.artemis.exercise.domain.SubmissionType;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
 import de.tum.cit.aet.artemis.exercise.dto.StudentParticipationDTO;
+import de.tum.cit.aet.artemis.exercise.dto.SubmissionRowDTO;
+import de.tum.cit.aet.artemis.exercise.dto.SubmissionWithResultsRowDTO;
 import de.tum.cit.aet.artemis.text.domain.TextSubmission;
 import io.swagger.v3.oas.annotations.media.Schema;
 
@@ -91,5 +93,19 @@ public record TextSubmissionResponseDTO(@Schema(requiredMode = Schema.RequiredMo
 
         return new TextSubmissionResponseDTO(submission.getId(), submission.getSubmissionExerciseType(), submission.getText(), submission.getLanguage(), submission.isSubmitted(),
                 submission.getSubmissionDate(), submission.getType(), participation, results, blocks);
+    }
+
+    /**
+     * Maps a submission of a submission list. The list reports neither the exercise nor the text blocks.
+     *
+     * @param row                the submission with its participation and results
+     * @param includeParticipant whether the student or team should be included
+     * @param assessedByMe       whether the list shows only the assessments of the requesting user
+     * @return the submission as the list reports it
+     */
+    public static TextSubmissionResponseDTO ofForList(SubmissionWithResultsRowDTO row, boolean includeParticipant, boolean assessedByMe) {
+        SubmissionRowDTO submission = row.submission();
+        return new TextSubmissionResponseDTO(submission.id(), submission.exerciseType().getValue(), submission.text(), submission.language(), submission.submitted(),
+                submission.submissionDate(), submission.type(), StudentParticipationDTO.of(row.participation(), includeParticipant), ResultDTO.of(row, assessedByMe), null);
     }
 }

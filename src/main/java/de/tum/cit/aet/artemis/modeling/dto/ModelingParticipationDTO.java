@@ -15,6 +15,8 @@ import de.tum.cit.aet.artemis.exercise.domain.InitializationState;
 import de.tum.cit.aet.artemis.exercise.domain.Team;
 import de.tum.cit.aet.artemis.exercise.domain.participation.Participant;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
+import de.tum.cit.aet.artemis.exercise.dto.ParticipationContextDTO;
+import de.tum.cit.aet.artemis.exercise.dto.ParticipationRowDTO;
 import de.tum.cit.aet.artemis.exercise.dto.StudentParticipationSubmitTargetDTO;
 import de.tum.cit.aet.artemis.exercise.dto.TeamDTO;
 import de.tum.cit.aet.artemis.modeling.domain.ModelingExercise;
@@ -114,5 +116,19 @@ public record ModelingParticipationDTO(@Schema(requiredMode = Schema.RequiredMod
 
         return new ModelingParticipationDTO(participation.getId(), participation.getType(), participation.isTestRun(), participation.getInitializationState(),
                 participation.getInitializationDate(), participation.getIndividualDueDate(), student, team, exercise);
+    }
+
+    /**
+     * Maps a participation that was read as a projection.
+     *
+     * @param context        the participation with its exercise as the viewer may see it
+     * @param includeStudent whether the owning student or team should be included
+     * @return the participation
+     */
+    static ModelingParticipationDTO of(ParticipationContextDTO context, boolean includeStudent) {
+        ParticipationRowDTO participation = context.participation();
+        return new ModelingParticipationDTO(participation.id(), participation.type(), participation.testRun(), participation.initializationState(),
+                participation.initializationDate(), participation.individualDueDate(), includeStudent ? participation.student() : null, includeStudent ? context.team() : null,
+                ModelingExerciseResponseDTO.of(context.exercise()));
     }
 }

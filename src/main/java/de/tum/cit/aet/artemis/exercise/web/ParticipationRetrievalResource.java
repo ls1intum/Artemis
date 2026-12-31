@@ -2,8 +2,11 @@ package de.tum.cit.aet.artemis.exercise.web;
 
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 import jakarta.validation.Valid;
 
@@ -41,13 +44,14 @@ import de.tum.cit.aet.artemis.core.web.util.PaginationUtil;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.domain.ParticipationFilter;
-import de.tum.cit.aet.artemis.exercise.domain.Submission;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
 import de.tum.cit.aet.artemis.exercise.dto.DetailedParticipationDTO;
+import de.tum.cit.aet.artemis.exercise.dto.DetailedResultDTO;
 import de.tum.cit.aet.artemis.exercise.dto.DetailedSubmissionDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ParticipationManagementDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ParticipationNameExportDTO;
 import de.tum.cit.aet.artemis.exercise.dto.StudentParticipationDTO;
+import de.tum.cit.aet.artemis.exercise.dto.SubmissionDetailRowDTO;
 import de.tum.cit.aet.artemis.exercise.repository.ExerciseRepository;
 import de.tum.cit.aet.artemis.exercise.repository.StudentParticipationRepository;
 import de.tum.cit.aet.artemis.exercise.repository.SubmissionRepository;
@@ -174,9 +178,20 @@ public class ParticipationRetrievalResource {
         StudentParticipation participation = studentParticipationRepository.findByIdElseThrow(participationId);
         User user = userRepository.getUserWithAuthorities();
         checkAccessPermissionAtLeastInstructor(participation, user);
-        List<Submission> submissions = submissionRepository.findAllWithResultsAndAssessorByParticipationId(participationId);
         DetailedParticipationDTO participationWithExercise = DetailedParticipationDTO.withExercise(participation);
-        return ResponseEntity.ok(submissions.stream().map(submission -> DetailedSubmissionDTO.of(submission, participationWithExercise)).toList());
+        List<SubmissionDetailRowDTO> submissions = submissionRepository.findDetailRowsByParticipationIds(List.of(participationId));
+        Map<Long, List<DetailedResultDTO>> results = findResultsWithAssessor(submissions);
+        return ResponseEntity.ok(submissions.stream().map(submission -> DetailedSubmissionDTO.of(submission, participation.getInitializationDate(), participationWithExercise,
+                results.getOrDefault(submission.submission().id(), List.of()))).toList());
+    }
+
+    private Map<Long, List<DetailedResultDTO>> findResultsWithAssessor(List<SubmissionDetailRowDTO> submissions) {
+        if (submissions.isEmpty()) {
+            return Map.of();
+        }
+        return submissionRepository.findResultRowsWithAssessorBySubmissionIds(submissions.stream().map(submission -> submission.submission().id()).toList()).stream()
+                .collect(Collectors.groupingBy(row -> row.result().submissionId(),
+                        Collectors.mapping(row -> DetailedResultDTO.of(row.result(), row.assessor()), Collectors.toCollection(ArrayList::new))));
     }
 
     /**

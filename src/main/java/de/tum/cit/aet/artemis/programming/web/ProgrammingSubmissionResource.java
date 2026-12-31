@@ -394,9 +394,8 @@ public class ProgrammingSubmissionResource {
         final boolean examMode = exercise.isExamExercise();
         List<ProgrammingSubmissionForAssessmentDTO> programmingSubmissions;
         if (assessedByTutor) {
-            User user = userRepository.getUserWithAuthorities();
-            programmingSubmissions = programmingSubmissionService.getAllProgrammingSubmissionsAssessedByTutorForCorrectionRoundAndExercise(exerciseId, user, examMode,
-                    correctionRound);
+            programmingSubmissions = programmingSubmissionService.getAllProgrammingSubmissionsAssessedByTutorForCorrectionRoundAndExercise(exerciseId,
+                    userRepository.getUserIdElseThrow(), examMode, correctionRound);
         }
         else {
             programmingSubmissions = programmingSubmissionService.getProgrammingSubmissions(exerciseId, submittedOnly);

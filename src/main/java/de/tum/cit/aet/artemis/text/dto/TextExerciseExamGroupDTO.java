@@ -13,6 +13,8 @@ import de.tum.cit.aet.artemis.course.dto.CourseForQuizExerciseDTO;
 import de.tum.cit.aet.artemis.exam.domain.Exam;
 import de.tum.cit.aet.artemis.exam.domain.ExamMode;
 import de.tum.cit.aet.artemis.exam.domain.ExerciseGroup;
+import de.tum.cit.aet.artemis.exercise.dto.ExamGroupRowDTO;
+import de.tum.cit.aet.artemis.exercise.dto.ExerciseContextDTO;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
@@ -69,5 +71,19 @@ public record TextExerciseExamGroupDTO(@Schema(requiredMode = Schema.RequiredMod
         ExamReferenceDTO examRef = new ExamReferenceDTO(exam.getId(), exam.getTitle(), exam.getExamMode(), exam.getPublishResultsDate(), exam.getExampleSolutionPublicationDate(),
                 exam.getNumberOfCorrectionRoundsInExam(), course);
         return new TextExerciseExamGroupDTO(exerciseGroup.getId(), examRef);
+    }
+
+    /**
+     * Maps the group of an exam exercise that was read as a projection.
+     *
+     * @param exercise the exam exercise
+     * @return the group, without the exam if the view leaves it out
+     */
+    static TextExerciseExamGroupDTO of(ExerciseContextDTO exercise) {
+        ExamGroupRowDTO group = exercise.examGroup();
+        ExamReferenceDTO examRef = group.examId() == null ? null
+                : new ExamReferenceDTO(group.examId(), group.examTitle(), group.schedule().examMode(), group.publishResultsDate(), group.exampleSolutionPublicationDate(),
+                        group.numberOfCorrectionRounds(), exercise.course());
+        return new TextExerciseExamGroupDTO(group.id(), examRef);
     }
 }

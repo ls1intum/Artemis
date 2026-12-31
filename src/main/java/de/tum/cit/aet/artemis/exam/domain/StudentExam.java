@@ -239,16 +239,33 @@ public class StudentExam extends AbstractAuditingEntity {
      * @return true if the exam has finished, false if not, null if this cannot be determined
      */
     public static Boolean isEnded(Exam exam, Boolean testRun, Boolean started, ZonedDateTime startedDate, Integer workingTime) {
-        if (exam == null || exam.getStartDate() == null || workingTime == null) {
+        return exam == null ? null : isEnded(exam.getExamMode(), exam.getStartDate(), exam.getWorkingTime(), testRun, started, startedDate, workingTime);
+    }
+
+    /**
+     * Form of {@link #isEnded()} for callers that read the exam as a projection, too.
+     *
+     * @param examMode        the exam mode
+     * @param examStartDate   the start date of the exam
+     * @param examWorkingTime the working time of the exam in seconds, which is the length of a supervised session
+     * @param testRun         whether the student exam is an instructor test run
+     * @param started         whether the student has started the exam
+     * @param startedDate     when the student started, only relevant for practice exams
+     * @param workingTime     the working time of the student in seconds
+     * @return true if the exam has finished, false if not, null if this cannot be determined
+     */
+    public static Boolean isEnded(ExamMode examMode, ZonedDateTime examStartDate, int examWorkingTime, Boolean testRun, Boolean started, ZonedDateTime startedDate,
+            Integer workingTime) {
+        if (examStartDate == null || workingTime == null) {
             return null;
         }
         if (Boolean.TRUE.equals(testRun)) {
             return false;
         }
-        if (!exam.getExamMode().isReal() && !Boolean.TRUE.equals(started) && startedDate == null) {
+        if (!examMode.isReal() && !Boolean.TRUE.equals(started) && startedDate == null) {
             return false;
         }
-        return ZonedDateTime.now().isAfter(individualEndDate(exam, startedDate, workingTime));
+        return ZonedDateTime.now().isAfter(individualEndDate(examMode, Exam.supervisedSessionEndDate(examStartDate, examWorkingTime), examStartDate, startedDate, workingTime));
     }
 
     /**

@@ -113,8 +113,4 @@ public interface ModelingSubmissionRepository extends ArtemisJpaRepository<Model
             WHERE s.participation.id = :participationId
             """)
     List<ModelingSubmissionDateDTO> findEditorSubmissionDates(long participationId);
-
-    @EntityGraph(type = EntityGraph.EntityGraphType.FETCH, attributePaths = { "results", "results.feedbacks", "results.feedbacks.gradingInstruction", "results.assessor" })
-    Optional<ModelingSubmission> findEditorSubmissionByParticipationIdAndId(long participationId, long submissionId);
-
 }

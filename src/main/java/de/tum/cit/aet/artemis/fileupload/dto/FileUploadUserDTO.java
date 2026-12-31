@@ -5,6 +5,7 @@ import org.jspecify.annotations.Nullable;
 import com.fasterxml.jackson.annotation.JsonInclude;
 
 import de.tum.cit.aet.artemis.account.domain.User;
+import de.tum.cit.aet.artemis.core.util.ServedFileUrl;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
@@ -32,5 +33,19 @@ public record FileUploadUserDTO(@Schema(requiredMode = Schema.RequiredMode.REQUI
             return null;
         }
         return new FileUploadUserDTO(user.getId(), user.getLogin(), user.getName(), user.getFirstName(), user.getLastName(), user.getImageUrl());
+    }
+
+    /**
+     * Maps the selected columns of a user.
+     *
+     * @param id        the id, null if there is no user
+     * @param login     the login
+     * @param firstName the first name
+     * @param lastName  the last name
+     * @param imageUrl  the stored profile picture
+     * @return the user, or null if there is none
+     */
+    static @Nullable FileUploadUserDTO of(@Nullable Long id, @Nullable String login, @Nullable String firstName, @Nullable String lastName, @Nullable String imageUrl) {
+        return id == null ? null : new FileUploadUserDTO(id, login, User.displayName(firstName, lastName, login), firstName, lastName, ServedFileUrl.profilePicture(id, imageUrl));
     }
 }

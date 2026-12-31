@@ -59,4 +59,17 @@ public record TeamParticipationDTO(Long id, String type, Boolean testRun, Initia
                 participation.getInitializationDate(), participation.getIndividualDueDate(), participation.getPresentationScore(), submissionCount, repositoryUri, team,
                 submissions);
     }
+
+    /**
+     * Maps a selected participation of a team.
+     *
+     * @param participation   the selected participation
+     * @param submissionCount how many submissions the participation has, or {@code null} if it is not reported
+     * @param submissions     the submissions to report
+     * @return the projected participation
+     */
+    public static TeamParticipationDTO of(ParticipationRowDTO participation, @Nullable Integer submissionCount, Set<SubmissionOverviewDTO> submissions) {
+        return new TeamParticipationDTO(participation.id(), participation.type(), participation.testRun(), participation.initializationState(), participation.initializationDate(),
+                participation.individualDueDate(), participation.presentationScore(), submissionCount, participation.repositoryUri(), participation.team(), submissions);
+    }
 }

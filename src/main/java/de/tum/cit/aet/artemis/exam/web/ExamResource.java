@@ -146,12 +146,10 @@ import de.tum.cit.aet.artemis.exam.service.ExamSessionService;
 import de.tum.cit.aet.artemis.exam.service.StudentExamService;
 import de.tum.cit.aet.artemis.exam.util.ExamDateUtil;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
-import de.tum.cit.aet.artemis.exercise.domain.Submission;
 import de.tum.cit.aet.artemis.exercise.dto.EntityDeletionProgressDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ExerciseForPlagiarismCasesOverviewDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ExerciseGroupWithIdAndExamDTO;
 import de.tum.cit.aet.artemis.exercise.repository.ExerciseRepository;
-import de.tum.cit.aet.artemis.exercise.repository.StudentParticipationRepository;
 import de.tum.cit.aet.artemis.exercise.service.SubmissionService;
 import de.tum.cit.aet.artemis.globalsearch.dto.searchableentity.ExamSearchableEntityDTO;
 import de.tum.cit.aet.artemis.globalsearch.service.SearchableEntityWeaviateService;
@@ -189,8 +187,6 @@ public class ExamResource {
     private String examArchivesDirPath;
 
     private final UserRepository userRepository;
-
-    private final StudentParticipationRepository studentParticipationRepository;
 
     private final CourseRepository courseRepository;
 
@@ -244,8 +240,8 @@ public class ExamResource {
             ExamRegistrationService examRegistrationService, ExamImportService examImportService, CustomAuditEventRepository auditEventRepository, ChannelService channelService,
             ChannelRepository channelRepository, ExerciseRepository exerciseRepository, ExamSessionService examSessionRepository, ExamLiveEventsService examLiveEventsService,
             StudentExamService studentExamService, Optional<AutomaticAfterDueDateService> automaticAfterDueDateService,
-            Optional<SearchableEntityWeaviateService> searchableEntityWeaviateServiceOptional, StudentParticipationRepository studentParticipationRepository,
-            ExamDeletionSummaryService examDeletionSummaryService, ScorePageService scorePageService) {
+            Optional<SearchableEntityWeaviateService> searchableEntityWeaviateServiceOptional, ExamDeletionSummaryService examDeletionSummaryService,
+            ScorePageService scorePageService) {
         this.scorePageService = scorePageService;
         this.userRepository = userRepository;
         this.courseRepository = courseRepository;
@@ -271,7 +267,6 @@ public class ExamResource {
         this.studentExamService = studentExamService;
         this.automaticAfterDueDateService = automaticAfterDueDateService;
         this.searchableEntityWeaviateService = searchableEntityWeaviateServiceOptional;
-        this.studentParticipationRepository = studentParticipationRepository;
     }
 
     /**
@@ -1585,13 +1580,8 @@ public class ExamResource {
         // The locked submissions are loaded by exam id alone, so authorizing the course on its own would let an
         // instructor pair a course they manage with another course's exam and read that exam's submissions.
         examAccessService.checkCourseAndExamAccessForInstructorElseThrow(courseId, examId);
-        User user = userRepository.getUserWithAuthorities();
 
-        List<Submission> submissions = submissionService.getLockedSubmissions(examRepository.findExerciseIdsByExamId(examId), user);
-        // one batched query for the submission counts the assessment-locks table renders; never one query per row
-        List<Long> participationIds = submissions.stream().map(submission -> submission.getParticipation().getId()).distinct().toList();
-        Map<Long, Integer> submissionCounts = studentParticipationRepository.countSubmissionsPerParticipationByIdsAsMap(participationIds);
-        List<LockedExamSubmissionDTO> lockedSubmissions = submissions.stream().map(submission -> LockedExamSubmissionDTO.of(submission, submissionCounts)).toList();
+        List<LockedExamSubmissionDTO> lockedSubmissions = LockedExamSubmissionDTO.of(submissionService.getLockedSubmissions(examRepository.findExerciseIdsByExamId(examId)));
 
         long end = System.currentTimeMillis();
         log.debug("Finished /courses/{}/submissions call in {}ms", courseId, end - start);

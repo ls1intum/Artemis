@@ -12,8 +12,14 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 
 import de.tum.cit.aet.artemis.assessment.dto.ResultDTO;
 import de.tum.cit.aet.artemis.course.dto.CourseAthenaConfigDTO;
+import de.tum.cit.aet.artemis.exercise.domain.ExerciseType;
 import de.tum.cit.aet.artemis.exercise.domain.SubmissionType;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
+import de.tum.cit.aet.artemis.exercise.dto.ParticipationContextDTO;
+import de.tum.cit.aet.artemis.exercise.dto.ParticipationRowDTO;
+import de.tum.cit.aet.artemis.exercise.dto.SubmissionRowDTO;
+import de.tum.cit.aet.artemis.exercise.dto.SubmissionWithFeedbackDTO;
+import de.tum.cit.aet.artemis.exercise.dto.SubmissionWithResultsRowDTO;
 import de.tum.cit.aet.artemis.modeling.domain.ModelingSubmission;
 import io.swagger.v3.oas.annotations.media.Schema;
 
@@ -112,5 +118,41 @@ public record ModelingSubmissionResponseDTO(Long id, @Schema(requiredMode = Sche
 
         return new ModelingSubmissionResponseDTO(submission.getId(), submission.getSubmissionExerciseType(), submission.getModel(), submission.getExplanationText(),
                 submission.isSubmitted(), submission.getSubmissionDate(), submission.getType(), participation, results);
+    }
+
+    /**
+     * Maps a submission of a submission list. The list does not report the exercise.
+     *
+     * @param row                the submission with its participation and results
+     * @param includeParticipant whether the student or team should be included
+     * @param assessedByMe       whether the list shows only the assessments of the requesting user
+     * @return the submission as the list reports it
+     */
+    public static ModelingSubmissionResponseDTO ofForList(SubmissionWithResultsRowDTO row, boolean includeParticipant, boolean assessedByMe) {
+        SubmissionRowDTO submission = row.submission();
+        ParticipationRowDTO participation = row.participation();
+        var participationDTO = new ModelingParticipationDTO(participation.id(), participation.type(), participation.testRun(), participation.initializationState(),
+                participation.initializationDate(), participation.individualDueDate(), includeParticipant ? participation.student() : null,
+                includeParticipant ? participation.team() : null, null);
+        return new ModelingSubmissionResponseDTO(submission.id(), submission.exerciseType().getValue(), submission.model(), submission.explanationText(), submission.submitted(),
+                submission.submissionDate(), submission.type(), participationDTO, ResultDTO.of(row, assessedByMe));
+    }
+
+    /**
+     * Maps a submission of the modeling editor.
+     *
+     * @param submission     the submission with the results the viewer may see, or {@code null} if there is none yet
+     * @param context        the participation with its exercise as the viewer may see it
+     * @param includeStudent whether the participation owner should be included
+     * @return the submission with its participation
+     */
+    public static ModelingSubmissionResponseDTO ofForEditor(@Nullable SubmissionWithFeedbackDTO submission, ParticipationContextDTO context, boolean includeStudent) {
+        var participation = ModelingParticipationDTO.of(context, includeStudent);
+        if (submission == null) {
+            return new ModelingSubmissionResponseDTO(null, ExerciseType.MODELING.getValue(), null, null, false, null, null, participation, null);
+        }
+        SubmissionRowDTO row = submission.submission();
+        return new ModelingSubmissionResponseDTO(row.id(), row.exerciseType().getValue(), row.model(), row.explanationText(), row.submitted(), row.submissionDate(), row.type(),
+                participation, submission.toResultDTOs(context.toParticipationDTO()));
     }
 }

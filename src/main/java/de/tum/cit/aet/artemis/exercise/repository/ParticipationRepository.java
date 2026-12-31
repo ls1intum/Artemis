@@ -122,21 +122,6 @@ public interface ParticipationRepository extends ArtemisJpaRepository<Participat
     }
 
     @Query("""
-            SELECT p
-            FROM Participation p
-                LEFT JOIN FETCH p.submissions s
-                LEFT JOIN FETCH p.team t
-                LEFT JOIN FETCH t.students
-            WHERE p.id = :participationId
-            """)
-    Optional<Participation> findWithEagerSubmissionsByIdWithTeamStudents(@Param("participationId") Long participationId);
-
-    @NonNull
-    default Participation findWithEagerSubmissionsByIdWithTeamStudentsElseThrow(long participationId) {
-        return getValueElseThrow(findWithEagerSubmissionsByIdWithTeamStudents(participationId), participationId);
-    }
-
-    @Query("""
             SELECT MAX(p.individualDueDate)
             FROM Participation p
             WHERE p.exercise.id = :exerciseId

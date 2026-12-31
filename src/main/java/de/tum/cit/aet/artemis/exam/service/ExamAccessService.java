@@ -31,7 +31,9 @@ import de.tum.cit.aet.artemis.exam.dto.ExamScoreAccessDTO;
 import de.tum.cit.aet.artemis.exam.repository.ExamRepository;
 import de.tum.cit.aet.artemis.exam.repository.StudentExamRepository;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
-import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
+import de.tum.cit.aet.artemis.exercise.dto.ExamGroupRowDTO;
+import de.tum.cit.aet.artemis.exercise.dto.ParticipationContextDTO;
+import de.tum.cit.aet.artemis.exercise.dto.ParticipationRowDTO;
 
 /**
  * Service implementation to check exam access.
@@ -81,53 +83,38 @@ public class ExamAccessService {
      * - OR if the exam has already ended and the results were published
      * Otherwise, throws a {@link AccessForbiddenException}.
      *
-     * @param examExercise         - Exercise that the result is requested for
-     * @param studentParticipation - used to retrieve the individual exam working time
-     * @param user                 - User that requests the result
-     * @throws ConflictException       if examExercise does not belong to an exam
-     * @throws EntityNotFoundException if the course of the exam exercise cannot be resolved
+     * @param context - participation in the exam exercise that the result is requested for
+     * @param login   - login of the user that requests the result
+     * @throws ConflictException if the exercise does not belong to an exam
      */
-    public void checkIfAllowedToGetExamResult(Exercise examExercise, StudentParticipation studentParticipation, User user) {
-        checkIfAllowedToGetExamResult(examExercise, studentParticipation, user, true);
+    public void checkIfAllowedToGetExamResult(ParticipationContextDTO context, String login) {
+        ExamGroupRowDTO examGroup = getExamGroupElseThrow(context);
+        if (!authorizationCheckService.isAtLeastTeachingAssistantInExercise(login, context.exercise().id())) {
+            checkExamResultPublishedElseThrow(examGroup, context.participation());
+        }
     }
 
     /**
      * Applies exam result timing to an owner view, including when the owner teaches the course.
      *
-     * @param examExercise         the owning exam exercise
-     * @param studentParticipation the participation used for individual working time
+     * @param context the participation of the owner in the exam exercise
      */
-    public void checkIfOwnerAllowedToGetExamResult(Exercise examExercise, StudentParticipation studentParticipation) {
-        checkIfAllowedToGetExamResult(examExercise, studentParticipation, null, false);
+    public void checkIfOwnerAllowedToGetExamResult(ParticipationContextDTO context) {
+        // also withholds the content from an attempt that was handed in or whose time is over until the summary is published, like the conduction
+        checkExamContentReleasedToOwnerElseThrow(context);
+        checkExamResultPublishedElseThrow(getExamGroupElseThrow(context), context.participation());
     }
 
-    private void checkIfAllowedToGetExamResult(Exercise examExercise, StudentParticipation studentParticipation, @Nullable User user, boolean staffView) {
-        if (!examExercise.isExamExercise()) {
-            throw new ConflictException("Given examExercise does not belong to an exam", "Exercise", "notExamExercise");
-        }
-
-        Course course = examExercise.getCourseViaExerciseGroupOrCourseMember();
-        if (course == null) {
-            throw new EntityNotFoundException("Course", "of exam exercise " + examExercise.getId());
-        }
-        if (staffView && authorizationCheckService.isAtLeastTeachingAssistantInCourse(course, user)) {
-            return;
-        }
-        Exam exam = examExercise.getExam();
-        if (!staffView) {
-            // also withholds the content from an attempt that was handed in or whose time is over until the summary is published, like the conduction
-            checkExamContentReleasedToOwnerElseThrow(examExercise, studentParticipation);
-        }
-
-        if (!examDateService.isExerciseWorkingPeriodOver(examExercise, studentParticipation)) {
+    private void checkExamResultPublishedElseThrow(ExamGroupRowDTO examGroup, ParticipationRowDTO participation) {
+        if (!examDateService.isExerciseWorkingPeriodOver(examGroup, participation)) {
             // students can always see their results during the exam.
             return;
         }
-        if (!exam.getExamMode().isReal()) {
+        if (!examGroup.schedule().examMode().isReal()) {
             // results for practice exams are always visible
             return;
         }
-        if (exam.resultsPublished()) {
+        if (examGroup.resultsPublished()) {
             return;
         }
         throw new AccessForbiddenException();
@@ -137,34 +124,33 @@ public class ExamAccessService {
      * Checks that the owner of a participation in an exam exercise may already read the exercise. As in the conduction, the content is available from
      * {@code EXAM_START_WAIT_TIME_MINUTES} minutes before the exam start. Test runs are not bound to the exam start.
      *
-     * @param examExercise         the exam exercise
-     * @param studentParticipation the participation of the owner
+     * @param context the participation of the owner in the exam exercise
      * @throws AccessForbiddenException if the exam content is not available yet
      */
-    public void checkExamContentReleasedToOwnerElseThrow(Exercise examExercise, StudentParticipation studentParticipation) {
-        if (!examExercise.isExamExercise()) {
-            throw new ConflictException("Given examExercise does not belong to an exam", "Exercise", "notExamExercise");
-        }
-        Exam exam = examExercise.getExam();
-        checkExamContentReleasedToOwnerElseThrow(exam, studentParticipation);
-        // only a real exam with a later date for the submission overview withholds content, so the attempt is not loaded for any other exam
-        if (!studentParticipation.isTestRun() && exam.getExamMode().isReal() && !exam.isExamSummaryPublished()) {
-            studentParticipation.getStudent().flatMap(student -> studentExamRepository.findByExamIdAndUserId(exam.getId(), student.getId()))
-                    .filter(StudentExam::isContentWithheldUntilSummary).ifPresent(_ -> {
-                        throw new AccessForbiddenException("The exam content is not available after submission or after the end of the exam until the summary is published");
-                    });
-        }
-    }
-
-    private static void checkExamContentReleasedToOwnerElseThrow(Exam exam, StudentParticipation studentParticipation) {
-        if (studentParticipation.isTestRun()) {
+    public void checkExamContentReleasedToOwnerElseThrow(ParticipationContextDTO context) {
+        ExamGroupRowDTO examGroup = getExamGroupElseThrow(context);
+        ParticipationRowDTO participation = context.participation();
+        if (participation.testRun()) {
             return;
         }
-        checkExamContentStartedElseThrow(exam);
+        checkExamContentStartedElseThrow(examGroup.schedule().startDate());
+        // only a real exam with a later date for the submission overview withholds content, so the attempt is not loaded for any other exam
+        if (participation.studentId() != null && examGroup.schedule().examMode().isReal() && !examGroup.isExamSummaryPublished()) {
+            studentExamRepository.findByExamIdAndUserId(examGroup.examId(), participation.studentId()).filter(StudentExam::isContentWithheldUntilSummary).ifPresent(_ -> {
+                throw new AccessForbiddenException("The exam content is not available after submission or after the end of the exam until the summary is published");
+            });
+        }
     }
 
-    private static void checkExamContentStartedElseThrow(Exam exam) {
-        if (exam.getStartDate() == null || ZonedDateTime.now().plusMinutes(EXAM_START_WAIT_TIME_MINUTES).isBefore(exam.getStartDate())) {
+    private static ExamGroupRowDTO getExamGroupElseThrow(ParticipationContextDTO context) {
+        if (!context.exercise().isExamExercise()) {
+            throw new ConflictException("Given examExercise does not belong to an exam", "Exercise", "notExamExercise");
+        }
+        return context.exercise().examGroup();
+    }
+
+    private static void checkExamContentStartedElseThrow(@Nullable ZonedDateTime examStartDate) {
+        if (examStartDate == null || ZonedDateTime.now().plusMinutes(EXAM_START_WAIT_TIME_MINUTES).isBefore(examStartDate)) {
             throw new AccessForbiddenException("The exam content is not available yet");
         }
     }
@@ -440,7 +426,7 @@ public class ExamAccessService {
         if (!exam.isExamSummaryPublished() && (submittedFlags.stream().allMatch(Boolean.TRUE::equals) || isWorkingTimeOfEveryAttemptOver(exam, user, exercise))) {
             throw new AccessForbiddenException("The exam content is not available after submission or after the end of the exam until the summary is published");
         }
-        checkExamContentStartedElseThrow(exam);
+        checkExamContentStartedElseThrow(exam.getStartDate());
     }
 
     private boolean isWorkingTimeOfEveryAttemptOver(Exam exam, User user, Exercise exercise) {

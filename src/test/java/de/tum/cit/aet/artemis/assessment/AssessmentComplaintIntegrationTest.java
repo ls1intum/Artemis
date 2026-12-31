@@ -1258,7 +1258,7 @@ class AssessmentComplaintIntegrationTest extends AbstractSpringIntegrationIndepe
                 AssessmentType.MANUAL, false);
         courseRepository.save(course);
         complaintUtilService.addComplaintToSubmission(programmingSubmission, TEST_PREFIX + "student1", ComplaintType.COMPLAINT);
-        var programmingResultWithComplaint = programmingSubmission.getResultWithComplaint();
+        var programmingResultWithComplaint = programmingSubmission.getResults().stream().filter(result -> Boolean.TRUE.equals(result.hasComplaint())).findFirst().orElseThrow();
         assertThat(programmingResultWithComplaint).isNotNull();
         var programmingComplaint = complaintRepo.findByResultId(programmingResultWithComplaint.getId()).orElseThrow();
         programmingComplaint.setComplaintText("Programming exercise complaint");
@@ -1286,7 +1286,7 @@ class AssessmentComplaintIntegrationTest extends AbstractSpringIntegrationIndepe
                 TEST_PREFIX + "tutor1");
         courseRepository.save(course);
         complaintUtilService.addComplaintToSubmission(fileUploadSubmission, TEST_PREFIX + "student1", ComplaintType.COMPLAINT);
-        var fileUploadResultWithComplaint = fileUploadSubmission.getResultWithComplaint();
+        var fileUploadResultWithComplaint = fileUploadSubmission.getResults().stream().filter(result -> Boolean.TRUE.equals(result.hasComplaint())).findFirst().orElseThrow();
         assertThat(fileUploadResultWithComplaint).isNotNull();
         var fileUploadComplaint = complaintRepo.findByResultId(fileUploadResultWithComplaint.getId()).orElseThrow();
         fileUploadComplaint.setComplaintText("File upload complaint");

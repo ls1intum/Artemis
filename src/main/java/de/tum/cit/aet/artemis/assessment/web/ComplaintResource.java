@@ -192,18 +192,22 @@ public class ComplaintResource {
     @ManualConfig
     public ResponseEntity<ComplaintDTO> getComplaintBySubmissionIdForAssessment(@RequestParam Long submissionId) {
         Optional<Complaint> optionalComplaint = complaintRepository.findByResultSubmissionId(submissionId);
-        var submission = optionalComplaint.map(complaint -> complaint.getResult().getSubmission()).orElseGet(() -> submissionRepository.findByIdElseThrow(submissionId));
-        Participation participation = submission.getParticipation();
+        if (optionalComplaint.isEmpty()) {
+            var context = submissionRepository.findAssessmentContext(submissionId).orElseThrow(() -> new EntityNotFoundException("Submission", submissionId));
+            if (context.exerciseId() == null) {
+                throw new EntityNotFoundException("Course", "of submission " + submissionId);
+            }
+            authCheckService.checkIsAtLeastRoleInExerciseElseThrow(Role.TEACHING_ASSISTANT, context.exerciseId());
+            return ResponseEntity.ok().build();
+        }
+        Complaint complaint = optionalComplaint.get();
+        Participation participation = complaint.getResult().getSubmission().getParticipation();
         if (participation == null || participation.getExercise() == null || participation.getExercise().getCourseViaExerciseGroupOrCourseMember() == null) {
             throw new EntityNotFoundException("Course", "of submission " + submissionId);
         }
         Exercise exercise = participation.getExercise();
         User user = userRepository.getUserWithAuthorities();
         authCheckService.checkHasAtLeastRoleForExerciseElseThrow(Role.TEACHING_ASSISTANT, exercise, user);
-        if (optionalComplaint.isEmpty()) {
-            return ResponseEntity.ok().build();
-        }
-        Complaint complaint = optionalComplaint.get();
         StudentParticipation studentParticipation = (StudentParticipation) participation;
         boolean isAtLeastInstructor = authCheckService.isAtLeastInstructorForExercise(exercise, user);
         boolean isTeamParticipation = studentParticipation.getParticipant() instanceof Team;

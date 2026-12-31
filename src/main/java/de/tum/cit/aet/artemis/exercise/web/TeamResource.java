@@ -63,9 +63,12 @@ import de.tum.cit.aet.artemis.exercise.domain.Team;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
 import de.tum.cit.aet.artemis.exercise.dto.AssessmentQueueTeamDTO;
 import de.tum.cit.aet.artemis.exercise.dto.CourseWithTeamExercisesDTO;
+import de.tum.cit.aet.artemis.exercise.dto.ExerciseParticipationRowDTO;
+import de.tum.cit.aet.artemis.exercise.dto.SubmissionOverviewDTO;
 import de.tum.cit.aet.artemis.exercise.dto.TeamImportDTO;
 import de.tum.cit.aet.artemis.exercise.dto.TeamImportStrategyType;
 import de.tum.cit.aet.artemis.exercise.dto.TeamInputDTO;
+import de.tum.cit.aet.artemis.exercise.dto.TeamParticipationDTO;
 import de.tum.cit.aet.artemis.exercise.dto.TeamResponseDTO;
 import de.tum.cit.aet.artemis.exercise.dto.TeamSearchUserDTO;
 import de.tum.cit.aet.artemis.exercise.repository.ExerciseRepository;
@@ -606,30 +609,24 @@ public class TeamResource {
         exercises.forEach(exercise -> exercise.setTeams(Set.of(exerciseTeamMap.get(exercise.getId()))));
 
         // Fetch participations for team
-        List<StudentParticipation> participations;
-        if (staff && (authCheckService.isAtLeastInstructorInCourse(course, user) || teams.stream().map(Team::getOwner).allMatch(user::equals))) {
-            // fetch including submissions and results for team tutor and instructors
-            participations = studentParticipationRepository.findAllByCourseIdAndTeamShortNameWithEagerSubmissionsResult(course.getId(), teamShortName);
-            submissionService.reduceParticipationSubmissionsToLatest(participations, false);
-        }
-        else {
-            // for other tutors and for students: submissions not needed, hide results
-            participations = studentParticipationRepository.findAllByCourseIdAndTeamShortName(course.getId(), teamShortName);
-        }
-
+        List<ExerciseParticipationRowDTO> participations = studentParticipationRepository.findRowsByCourseIdAndTeamShortName(course.getId(), teamShortName);
+        // The team tutor and instructors also get the latest submissions with their results. Other tutors and students do not need the submissions.
+        boolean includeSubmissions = staff && (authCheckService.isAtLeastInstructorInCourse(course, user) || teams.stream().map(Team::getOwner).allMatch(user::equals));
+        Map<Long, SubmissionOverviewDTO> latestSubmissions = includeSubmissions
+                ? submissionService.findLatestSubmissions(participations.stream().map(row -> row.participation().id()).toList())
+                : Map.of();
         Map<Long, Integer> submissionCounts = studentParticipationRepository.countSubmissionsPerParticipationByCourseIdAndTeamShortNameAsMap(courseId, teamShortName);
 
-        // Set studentParticipations on all exercises
-        List<StudentParticipation> finalParticipations = participations;
-        exercises.forEach(exercise -> {
-            Optional<StudentParticipation> studentParticipation = finalParticipations.stream().filter(participation -> participation.getExercise().equals(exercise)).findAny();
-            studentParticipation.ifPresent(participation -> exercise.setStudentParticipations(Set.of(participation)));
-        });
+        Map<Long, TeamParticipationDTO> participationsByExercise = participations.stream().collect(Collectors.toMap(ExerciseParticipationRowDTO::exerciseId, row -> {
+            long participationId = row.participation().id();
+            SubmissionOverviewDTO latestSubmission = latestSubmissions.get(participationId);
+            return TeamParticipationDTO.of(row.participation(), submissionCounts.get(participationId), latestSubmission == null ? Set.of() : Set.of(latestSubmission));
+        }, (first, second) -> first));
 
         // Filter sensitive information
         exercises.forEach(Exercise::filterSensitiveInformation);
 
-        return ResponseEntity.ok(CourseWithTeamExercisesDTO.of(course, exercises, submissionCounts));
+        return ResponseEntity.ok(CourseWithTeamExercisesDTO.of(course, exercises, participationsByExercise));
     }
 
     /**
