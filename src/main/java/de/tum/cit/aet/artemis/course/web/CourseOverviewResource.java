@@ -185,9 +185,8 @@ public class CourseOverviewResource {
     /**
      * Refuses access to a course, offering enrollment when the user could still enroll in it.
      * <p>
-     * The exceptional path, and the only one that reads the enrollment settings of the course. The alert exception is skipAlert so the client can redirect to the enrollment page
-     * rather than
-     * show a plain access error.
+     * The exceptional path, and the only one that reads the enrollment settings of the course. The alert exception is
+     * skipAlert so the client can redirect to the enrollment page rather than show a plain access error.
      *
      * @param courseId the course being refused
      */
