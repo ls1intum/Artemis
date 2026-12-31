@@ -5,8 +5,10 @@
         [attr.aria-label]="'artemisApp.review.addCommentPlaceholder' | artemisTranslate"
         class="monaco-review-comment-textarea"
         [placeholder]="'artemisApp.review.addCommentPlaceholder' | artemisTranslate"
+        [attr.maxlength]="maxLength"
         [(ngModel)]="text"
     ></textarea>
+    <jhi-review-comment-length-counter [text]="text()" />
     <div class="monaco-review-comment-actions">
         @if (!canSubmit()) {
             <span class="monaco-review-comment-error">{{ 'artemisApp.review.submitBeforeComment' | artemisTranslate }}</span>

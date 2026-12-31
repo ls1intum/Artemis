@@ -19,7 +19,8 @@ import { faTriangleExclamation } from '@fortawesome/free-solid-svg-icons/faTrian
 import { CommentThread, CommentThreadLocationType, ReviewThreadLocation } from 'app/exercise/shared/entities/review/comment-thread.model';
 
 import { Comment, CommentType } from 'app/exercise/shared/entities/review/comment.model';
-import { CommentContent, CommentContentType, InlineCodeChange } from 'app/exercise/shared/entities/review/comment-content.model';
+import { CommentContent, CommentContentType, InlineCodeChange, REVIEW_COMMENT_TEXT_MAX_LENGTH } from 'app/exercise/shared/entities/review/comment-content.model';
+import { ReviewCommentLengthCounterComponent } from 'app/exercise/review/review-comment-length-counter/review-comment-length-counter.component';
 import { Subject } from 'rxjs';
 import { TranslateService } from '@ngx-translate/core';
 import { takeUntil } from 'rxjs/operators';
@@ -58,6 +59,7 @@ interface RelatedThreadLocation {
         ArtemisDatePipe,
         FaIconComponent,
         MonacoDiffEditorComponent,
+        ReviewCommentLengthCounterComponent,
     ],
     providers: [TumAetUiConfirmationService],
 })
@@ -75,6 +77,7 @@ export class ReviewCommentThreadWidgetComponent implements OnInit, OnDestroy {
     readonly onApplyInlineFix = output<InlineCodeChange>();
 
     readonly replyText = signal('');
+    protected readonly commentMaxLength = REVIEW_COMMENT_TEXT_MAX_LENGTH;
     protected readonly faTriangleExclamation = faTriangleExclamation;
     protected readonly faEllipsisVertical = faEllipsisVertical;
     protected readonly faPen = faPen;

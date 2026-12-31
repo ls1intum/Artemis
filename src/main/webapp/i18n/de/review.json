@@ -14,6 +14,7 @@
             "deleteFailed": "Der Review-Kommentar konnte nicht gelöscht werden.",
             "replyPlaceholder": "Antwort hinzufügen...",
             "replySubmit": "Antworten",
+            "characterCount": "{{ count }} / {{ max }} Zeichen",
             "commentedOn": "kommentiert am {{date}}",
             "lastEdited": "zuletzt bearbeitet: {{date}}",
             "systemAuthor": "Artemis-Benutzer",

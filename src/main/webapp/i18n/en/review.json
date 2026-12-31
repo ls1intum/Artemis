@@ -14,6 +14,7 @@
             "deleteFailed": "Could not delete the review comment.",
             "replyPlaceholder": "Add reply...",
             "replySubmit": "Reply",
+            "characterCount": "{{ count }} / {{ max }} characters",
             "commentedOn": "commented on {{date}}",
             "lastEdited": "last edited: {{date}}",
             "systemAuthor": "Artemis User",

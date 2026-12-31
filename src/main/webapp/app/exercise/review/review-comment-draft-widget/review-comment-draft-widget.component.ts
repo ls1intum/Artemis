@@ -1,13 +1,14 @@
 import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
 import { TumAetUiInputDirective } from '@tumaet/ui-angular/input';
 
-import { ChangeDetectionStrategy, Component, ViewEncapsulation, inject, input, output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ViewEncapsulation, inject, input, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { ExerciseReviewCommentService } from 'app/exercise/review/exercise-review-comment.service';
+import { ReviewCommentLengthCounterComponent } from 'app/exercise/review/review-comment-length-counter/review-comment-length-counter.component';
 import { CommentThreadLocationType, CreateCommentThread } from 'app/exercise/shared/entities/review/comment-thread.model';
-import { CommentContentType } from 'app/exercise/shared/entities/review/comment-content.model';
+import { CommentContentType, REVIEW_COMMENT_TEXT_MAX_LENGTH } from 'app/exercise/shared/entities/review/comment-content.model';
 
 @Component({
     selector: 'jhi-review-comment-draft-widget',
@@ -17,7 +18,7 @@ import { CommentContentType } from 'app/exercise/shared/entities/review/comment-
     // Monaco view zones render outside Angular's host tree, so styles must stay global.
     encapsulation: ViewEncapsulation.None,
     standalone: true,
-    imports: [TumAetUiButtonDirective, TumAetUiInputDirective, FormsModule, ArtemisTranslatePipe],
+    imports: [TumAetUiButtonDirective, TumAetUiInputDirective, FormsModule, ArtemisTranslatePipe, ReviewCommentLengthCounterComponent],
 })
 export class ReviewCommentDraftWidgetComponent {
     private readonly reviewCommentService = inject(ExerciseReviewCommentService);
@@ -31,7 +32,9 @@ export class ReviewCommentDraftWidgetComponent {
     readonly onSubmitted = output<void>();
     readonly onCancel = output<void>();
 
-    text = '';
+    readonly text = signal('');
+
+    protected readonly maxLength = REVIEW_COMMENT_TEXT_MAX_LENGTH;
 
     /**
      * Creates a review thread in the current exercise context when submission is allowed and non-empty.
@@ -40,7 +43,7 @@ export class ReviewCommentDraftWidgetComponent {
         if (!this.canSubmit()) {
             return;
         }
-        const trimmed = this.text.trim();
+        const trimmed = this.text().trim();
         const targetType = this.targetType();
         const lineNumber = this.lineNumber();
         if (!trimmed || !targetType || !lineNumber) {
