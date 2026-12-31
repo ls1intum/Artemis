@@ -75,6 +75,24 @@ class RepositoryCallGraph {
                 caller.getConstructorReferencesFromSelf().forEach(reference -> addAccess(caller, reference));
             }
         }
+        propagateRepositoryReads();
+    }
+
+    // Work backwards from queries. A default method that only filters supplied entities never enters the queue.
+    private void propagateRepositoryReads() {
+        Deque<JavaCodeUnit> pending = new ArrayDeque<>(entityReadsByCaller.keySet());
+        while (!pending.isEmpty()) {
+            JavaCodeUnit method = pending.remove();
+            if (!isRepository(method.getOwner()) || !returnsEntity(method.getReturnType())) {
+                continue;
+            }
+            for (JavaCodeUnit caller : callers.getOrDefault(method, Set.of())) {
+                if (!entityReadsByCaller.containsKey(caller)) {
+                    pending.add(caller);
+                }
+                addEntityRead(caller, method.getOwner(), method.getName());
+            }
+        }
     }
 
     /**
@@ -176,9 +194,6 @@ class RepositoryCallGraph {
         if (isRepository(owner) && target.map(RepositoryCallGraph::isQuery).orElse(true)) {
             addQuery(caller, owner, name, target);
             return;
-        }
-        if (isRepository(owner) && returnsEntity(target.get().getReturnType())) {
-            addEntityRead(caller, owner, name);
         }
         target.ifPresent(callee -> addCall(caller, callee));
     }
