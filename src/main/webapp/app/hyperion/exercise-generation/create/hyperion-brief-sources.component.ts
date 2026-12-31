@@ -56,7 +56,8 @@ export class HyperionBriefSourcesComponent {
             .filter((goal) => this.selected().includes(goal.id))
             .map((goal) => {
                 const level = goal.taxonomy ? ' (' + this.translate.instant('artemisApp.courseCompetency.taxonomies.' + goal.taxonomy) + ')' : '';
-                return '- ' + goal.title + level + (goal.description?.trim() ? ' — ' + goal.description.trim() : '');
+                const description = goal.description?.trim().replace(/\s+/g, ' ');
+                return '- ' + goal.title + level + (description ? ' — ' + description : '');
             });
         return goals.length ? this.translate.instant(TRANSLATIONS + 'objectives') + '\n' + goals.join('\n') : '';
     });

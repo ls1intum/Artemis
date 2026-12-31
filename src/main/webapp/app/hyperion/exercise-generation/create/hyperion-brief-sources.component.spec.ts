@@ -99,6 +99,32 @@ describe('HyperionBriefSourcesComponent', () => {
         );
     });
 
+    it('keeps each competency on one line when appending multiline Markdown to an instructor brief', async () => {
+        setup();
+        const brief = 'Create a parcel calculator.\n\n  Leave the method body empty.';
+        component.brief.set(brief);
+        const competency = { type: 'competency', masteryThreshold: 80, optional: false, generatedByAi: false };
+        goals().flush([
+            { ...competency, id: 5, title: 'Conditions', taxonomy: 'APPLY', description: 'Check **boundaries**.\r\n\r\n- Include the upper limit.\n- Reject negative weights.' },
+            { ...competency, id: 9, title: 'Testing', taxonomy: 'CREATE', description: '  Test valid inputs.\n\tTest *invalid* inputs.  ' },
+        ]);
+        await fixture.whenStable();
+        component.selected.set([5, 9]);
+        component.insert();
+        const translate = TestBed.inject(TranslateService);
+        expect(component.brief()).toBe(
+            [
+                brief,
+                '',
+                translate.instant(SOURCE + 'objectives'),
+                '- Conditions (' +
+                    translate.instant('artemisApp.courseCompetency.taxonomies.APPLY') +
+                    ') — Check **boundaries**. - Include the upper limit. - Reject negative weights.',
+                '- Testing (' + translate.instant('artemisApp.courseCompetency.taxonomies.CREATE') + ') — Test valid inputs. Test *invalid* inputs.',
+            ].join('\n'),
+        );
+    });
+
     it('drops previous choices and cancels outstanding requests on a course change', () => {
         setup();
         const previous = goals();
