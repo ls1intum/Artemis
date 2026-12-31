@@ -141,8 +141,13 @@ class OpenApiSpecificationTest {
     }
 
     @Test
-    void applicationSpecificationExposesExactlyTheLegalDocumentOperationsOfCoreAndAdmin() {
-        assertThat(operationsWithPrefix("/api/core/")).containsExactlyInAnyOrder("get /api/core/public/imprint", "get /api/core/public/privacy-statement");
+    void applicationSpecificationExposesExactlyTheMigratedOperationsOfCoreAndAdmin() {
+        assertThat(operationsWithPrefix("/api/core/")).containsExactlyInAnyOrder("get /api/core/public/imprint", "get /api/core/public/privacy-statement",
+                "get /api/core/public/usage-statistics", "post /api/core/data-exports", "get /api/core/data-exports/can-request", "get /api/core/data-exports/can-download",
+                "get /api/core/data-exports/{dataExportId}/can-download", "put /api/core/data-exports/{dataExportId}/mark-as-downloaded",
+                "get /api/core/management/statistics/data-for-content", "get /api/core/management/statistics/exercise-statistics", "get /api/core/admin/health",
+                "get /api/core/admin/error-analysis", "get /api/core/files/templates/{language}/{projectType}", "get /api/core/files/templates/{language}",
+                "get /api/core/files/templates/code-of-conduct");
         assertThat(operationsWithPrefix("/api/admin/")).containsExactlyInAnyOrder("get /api/admin/imprint-for-update", "put /api/admin/imprint",
                 "get /api/admin/privacy-statement-for-update", "put /api/admin/privacy-statement");
     }
