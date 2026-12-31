@@ -18,6 +18,7 @@ import de.tum.cit.aet.artemis.lecture.config.LectureEnabled;
 import de.tum.cit.aet.artemis.lecture.domain.Attachment;
 import de.tum.cit.aet.artemis.lecture.dto.AttachmentFileLocationDTO;
 import de.tum.cit.aet.artemis.lecture.dto.AttachmentStudentVersionStateDTO;
+import de.tum.cit.aet.artemis.lecture.dto.AttachmentVideoUnitFileDTO;
 
 /**
  * Spring Data repository for the Attachment entity.
@@ -43,14 +44,24 @@ public interface AttachmentRepository extends ArtemisJpaRepository<Attachment, L
      * @return the attachments of the units of that lecture
      */
     @Query("""
-            SELECT attachment
+            SELECT unit.id, lecture.id, lecture.course.id, unit.releaseDate, attachment.id, attachment.name, attachment.link, attachment.studentVersion,
+                attachment.releaseDate
             FROM Attachment attachment
-                JOIN FETCH attachment.attachmentVideoUnit unit
-                JOIN FETCH unit.lecture lecture
-                JOIN FETCH lecture.course
+                JOIN attachment.attachmentVideoUnit unit
+                JOIN unit.lecture lecture
             WHERE lecture.id = :lectureId
             """)
-    List<Attachment> findAllInLecture(@Param("lectureId") Long lectureId);
+    List<AttachmentVideoUnitFileDTO> findFilesInLecture(@Param("lectureId") long lectureId);
+
+    @Query("""
+            SELECT unit.id, lecture.id, lecture.course.id, unit.releaseDate, attachment.id, attachment.name, attachment.link, attachment.studentVersion,
+                attachment.releaseDate
+            FROM Attachment attachment
+                JOIN attachment.attachmentVideoUnit unit
+                JOIN unit.lecture lecture
+            WHERE unit.id = :attachmentVideoUnitId
+            """)
+    Optional<AttachmentVideoUnitFileDTO> findFileOfAttachmentVideoUnit(@Param("attachmentVideoUnitId") long attachmentVideoUnitId);
 
     /**
      * Projects what is needed to locate the file of every attachment with an id above the given one whose link names a file this application stores, ordered by id.

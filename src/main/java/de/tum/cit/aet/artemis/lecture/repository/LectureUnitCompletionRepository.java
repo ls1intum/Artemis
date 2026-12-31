@@ -2,7 +2,6 @@ package de.tum.cit.aet.artemis.lecture.repository;
 
 import java.time.ZonedDateTime;
 import java.util.Collection;
-import java.util.Optional;
 import java.util.Set;
 
 import org.springframework.context.annotation.Conditional;
@@ -25,15 +24,7 @@ import de.tum.cit.aet.artemis.lecture.domain.LectureUnitCompletion;
 @Repository
 public interface LectureUnitCompletionRepository extends ArtemisJpaRepository<LectureUnitCompletion, Long> {
 
-    @Query("""
-            SELECT lectureUnitCompletion
-            FROM LectureUnitCompletion lectureUnitCompletion
-                LEFT JOIN FETCH lectureUnitCompletion.user
-                LEFT JOIN FETCH lectureUnitCompletion.lectureUnit
-            WHERE lectureUnitCompletion.lectureUnit.id = :lectureUnitId
-                AND lectureUnitCompletion.user.id = :userId
-            """)
-    Optional<LectureUnitCompletion> findByLectureUnitIdAndUserId(@Param("lectureUnitId") Long lectureUnitId, @Param("userId") Long userId);
+    boolean existsByLectureUnit_IdAndUser_Id(long lectureUnitId, long userId);
 
     @Query("""
             SELECT lectureUnitCompletion

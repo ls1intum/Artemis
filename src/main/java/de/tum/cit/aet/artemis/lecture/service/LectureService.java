@@ -385,7 +385,7 @@ public class LectureService {
         if (!authCheckService.isAllowedToSeeLectureUnit(lectureUnit, user)) {
             throw new AccessForbiddenException("LectureUnit", lectureUnitId);
         }
-        boolean completed = lectureUnitCompletionRepository.findByLectureUnitIdAndUserId(lectureUnitId, user.getId()).isPresent();
+        boolean completed = lectureUnitCompletionRepository.existsByLectureUnit_IdAndUser_Id(lectureUnitId, user.getId());
         Map<Long, Long> assignedTeamIds = Map.of();
         if (lectureUnit instanceof ExerciseUnit exerciseUnit && exerciseUnit.getExercise() != null) {
             exerciseService.enrichLectureExercises(Map.of(exerciseUnit.getExercise().getId(), exerciseUnit.getExercise()), user);
