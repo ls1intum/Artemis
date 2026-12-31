@@ -114,6 +114,10 @@ class EntityReadArchitectureTest extends AbstractArchitectureTest {
         @Query("UPDATE Course course SET course.title = :title WHERE course.id = :courseId")
         void updateTitle(long courseId, String title);
 
+        default List<Course> filterByTitle(List<Course> courses, String title) {
+            return courses.stream().filter(course -> title.equals(course.getTitle())).toList();
+        }
+
         default Course findByShortNameElseThrow(String shortName) {
             return getValueElseThrow(findByShortName(shortName));
         }
@@ -123,6 +127,10 @@ class EntityReadArchitectureTest extends AbstractArchitectureTest {
     private static class ExampleService {
 
         private ExampleRepository repository;
+
+        int countMatchingCourses(List<Course> courses) {
+            return repository.filterByTitle(courses, "title").size();
+        }
 
         String readDirectly() {
             return repository.findByTitle("title").map(Course::getTitle).orElseThrow();
