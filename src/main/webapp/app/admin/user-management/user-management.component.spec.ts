@@ -33,6 +33,7 @@ import { MockCourseManagementService } from 'test/helpers/mocks/service/mock-cou
 import { Course } from 'app/course/shared/entities/course.model';
 import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
 import { MockProfileService } from 'test/helpers/mocks/service/mock-profile.service';
+import { AlertService } from 'app/foundation/service/alert.service';
 import { AdminUserService } from 'app/account/user/shared/admin-user.service';
 import { AdminUserApi } from 'app/openapi/api/admin-user-api';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
@@ -249,7 +250,9 @@ describe('UserManagementComponent', () => {
             await vi.advanceTimersByTimeAsync(1000);
 
             await component.setActive(testUser, true);
-            httpMock.expectOne({ method: 'PATCH', url: '/api/account/admin/users/123/activate' }).flush({ id: 123, login: 'user', activated: true });
+            const request = httpMock.expectOne({ method: 'PATCH', url: '/api/account/admin/users/123/activate' });
+            expect(request.request.body).toBeNull();
+            request.flush({ id: 123, login: 'user', activated: true });
             await vi.advanceTimersByTimeAsync(1000);
 
             // Query is called multiple times due to initialization and reload
@@ -311,7 +314,9 @@ describe('UserManagementComponent', () => {
             await vi.advanceTimersByTimeAsync(1000);
 
             await component.setActive(testUser, false);
-            httpMock.expectOne({ method: 'PATCH', url: '/api/account/admin/users/123/deactivate' }).flush({ id: 123, login: 'user', activated: false });
+            const request = httpMock.expectOne({ method: 'PATCH', url: '/api/account/admin/users/123/deactivate' });
+            expect(request.request.body).toBeNull();
+            request.flush({ id: 123, login: 'user', activated: false });
             await vi.advanceTimersByTimeAsync(1000);
 
             // Query is called multiple times due to initialization and reload
@@ -545,9 +550,9 @@ describe('UserManagementComponent', () => {
             ],
         });
         deletionRequest.flush([
-            { userId: 41, login: 'first', status: 'DELETED' },
-            { userId: 42, login: 'second', status: 'PLAN_CHANGED' },
-            { userId: 43, login: 'third', status: 'FAILED' },
+            { userId: 41, login: 'first', status: 'DELETED', reason: null },
+            { userId: 42, login: 'second', status: 'PLAN_CHANGED', reason: 'impactChanged' },
+            { userId: null, login: 'third', status: 'FAILED', reason: 'deletionFailed' },
         ]);
 
         const refreshedImpactRequest = httpMock.expectOne('/api/account/admin/users/deletion-impact');
@@ -563,6 +568,37 @@ describe('UserManagementComponent', () => {
         expect(component.permanentDeletionConfirmationExpected()).toBe('second');
         expect(component.selectedUsers().map((user) => user.login)).toEqual(['second']);
         expect(broadcastSpy).toHaveBeenCalledWith({ name: 'userListModification', content: 'Deleted users' });
+    });
+
+    it('should warn about a user that could not be deleted and load the list again', () => {
+        const warningSpy = vi.spyOn(TestBed.inject(AlertService), 'warning');
+        const broadcastSpy = vi.spyOn(eventManager, 'broadcast');
+        component.deleteUser('grading-bot');
+        httpMock.expectOne('/api/account/admin/users/deletion-impact').flush({
+            users: [{ userId: 7, login: 'grading-bot', impactFingerprint: 'fingerprint', totalAffectedObjects: 1, categories: [] }],
+            totalAffectedObjects: 1,
+            categories: [],
+        });
+        component.deletionConfirmation.set('grading-bot');
+
+        component.confirmPermanentDeletion();
+        httpMock.expectOne({ method: 'DELETE', url: '/api/account/admin/users' }).flush([{ userId: 7, login: 'grading-bot', status: 'FORBIDDEN', reason: 'protectedUser' }]);
+
+        expect(warningSpy).toHaveBeenCalledExactlyOnceWith('artemisApp.userManagement.permanentDeletion.partialFailure');
+        expect(component.deletionDialogVisible()).toBe(false);
+        expect(component.deletionLoading()).toBe(false);
+        expect(broadcastSpy).toHaveBeenCalledOnce();
+    });
+
+    it('should show an error and no deletion dialog when the server refuses the preview', () => {
+        const errorSpy = vi.spyOn(TestBed.inject(AlertService), 'error');
+
+        component.deleteUser('admin');
+        httpMock.expectOne('/api/account/admin/users/deletion-impact').flush({ status: 403 }, { status: 403, statusText: 'Forbidden' });
+
+        expect(errorSpy).toHaveBeenCalledOnce();
+        expect(component.deletionDialogVisible()).toBe(false);
+        expect(component.deletionLoading()).toBe(false);
     });
 
     it('should call initFilters on initialization', () => {

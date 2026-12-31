@@ -148,11 +148,11 @@ describe('AdminUserService', () => {
 
     describe('create and update', () => {
         it.each([
-            ['create', 'POST'],
-            ['update', 'PUT'],
-        ] as const)('should %s a user with only the values that an administrator can change', (action, method) => {
+            ['create', 'POST', undefined],
+            ['update', 'PUT', 7],
+        ] as const)('should %s a user with only the values that an administrator can change', (action, method, id) => {
             const user = new User(
-                7,
+                id,
                 'user',
                 'First',
                 'Last',
@@ -173,13 +173,12 @@ describe('AdminUserService', () => {
             user.visibleRegistrationNumber = '01234567';
             user.courseRoles = [{ courseId: 3, roles: ['STUDENT'] }];
             user.organizations = [{ id: 5, name: 'TUM' }];
-            let received: User | undefined;
 
-            adminService[action](user).subscribe((savedUser) => (received = savedUser));
+            adminService[action](user).subscribe();
 
             const req = httpMock.expectOne({ method, url: '/api/account/admin/users' });
             expect(JSON.parse(String(req.request.serializeBody()))).toEqual({
-                id: 7,
+                id,
                 login: 'user',
                 firstName: 'First',
                 lastName: 'Last',
@@ -192,8 +191,6 @@ describe('AdminUserService', () => {
                 authorities: ['ROLE_USER'],
                 organizations: [{ id: 5, name: 'TUM' }],
             });
-            req.flush({ id: 7, login: 'user', internal: true, lastModifiedDate: '2026-01-02T03:04:05Z' });
-            expect(received).toStrictEqual({ id: 7, login: 'user', internal: true, lastModifiedDate: new Date('2026-01-02T03:04:05Z') });
         });
     });
 

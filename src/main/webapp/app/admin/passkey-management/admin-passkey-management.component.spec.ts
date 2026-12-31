@@ -128,6 +128,19 @@ describe('AdminPasskeyManagementComponent', () => {
         expect(passkey.isSuperAdminApproved).toBe(originalApprovalStatus);
     });
 
+    it('should say that the passkey no longer exists when the approval answers 404', async () => {
+        const errorSpy = vi.spyOn(TestBed.inject(AlertService), 'error');
+        const passkey = { ...mockPasskeys[0] };
+        component.passkeys.set([passkey]);
+
+        const toggled = component.onApprovalToggle(passkey);
+        TestBed.inject(HttpTestingController).expectOne({ method: 'PUT', url: '/api/account/passkeys/cred1/approval' }).flush(null, { status: 404, statusText: 'Not Found' });
+        await toggled;
+
+        expect(errorSpy).toHaveBeenCalledExactlyOnceWith('artemisApp.adminPasskeyManagement.errors.passkeyNotFound');
+        expect(passkey.isSuperAdminApproved).toBe(false);
+    });
+
     it('should display empty state when no passkeys exist', async () => {
         vi.spyOn(passkeyApi, 'getAllPasskeysForAdmin').mockReturnValue(of([]));
 

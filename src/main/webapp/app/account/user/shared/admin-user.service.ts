@@ -72,19 +72,17 @@ export class AdminUserService {
     /**
      * Create a user on the server.
      * @param user The user to create.
-     * @return The created user.
      */
-    create(user: User): Observable<User> {
-        return this.adminUserApi.createUser(toManagedUser(user)).pipe(map(toUser));
+    create(user: User): Observable<void> {
+        return this.adminUserApi.createUser(toManagedUser(user)).pipe(map(() => undefined));
     }
 
     /**
      * Update a user on the server: this should only be used when the authorities are included, otherwise they might be lost on the server
      * @param user The user to update.
-     * @return The updated user.
      */
-    update(user: User): Observable<User> {
-        return this.adminUserApi.updateUser(toManagedUser(user)).pipe(map(toUser));
+    update(user: User): Observable<void> {
+        return this.adminUserApi.updateUser(toManagedUser(user)).pipe(map(() => undefined));
     }
 
     /**

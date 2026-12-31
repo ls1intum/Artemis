@@ -258,8 +258,8 @@ describe('UserManagementUpdateComponent', () => {
         });
 
         it.each(['ä'.repeat(37), '€'.repeat(25), '😀'.repeat(19), 'ä'.repeat(36) + 'a'])('should reject a password over 72 bytes: %s', async (password) => {
-            const createSpy = vi.spyOn(adminUserService, 'create').mockReturnValue(of(component.user()));
-            const updateSpy = vi.spyOn(adminUserService, 'update').mockReturnValue(of(component.user()));
+            const createSpy = vi.spyOn(adminUserService, 'create').mockReturnValue(of(undefined));
+            const updateSpy = vi.spyOn(adminUserService, 'update').mockReturnValue(of(undefined));
             const confirmSpy = vi.spyOn(TestBed.inject(CredentialRevocationConfirmationService), 'confirm');
             component.revokeCredentials.set(true);
             component.editForm.patchValue({ password });
@@ -275,7 +275,7 @@ describe('UserManagementUpdateComponent', () => {
 
         it.each(['ä'.repeat(36), '€'.repeat(24), '😀'.repeat(18)])('should submit a password at the 72-byte limit: %s', async (password) => {
             const method = isNew ? 'create' : 'update';
-            const saveSpy = vi.spyOn(adminUserService, method).mockReturnValue(of(component.user()));
+            const saveSpy = vi.spyOn(adminUserService, method).mockReturnValue(of(undefined));
             component.editForm.patchValue({ password });
 
             expect(component.editForm.valid).toBe(true);
@@ -344,7 +344,7 @@ describe('UserManagementUpdateComponent', () => {
         it('should call update service when saving existing user', async () => {
             const existingUser = new User(123);
             const createSpy = vi.spyOn(adminUserService, 'create');
-            const updateSpy = vi.spyOn(adminUserService, 'update').mockReturnValue(of(existingUser));
+            const updateSpy = vi.spyOn(adminUserService, 'update').mockReturnValue(of(undefined));
             component.user.set(existingUser);
             component.user().login = 'test_user';
             // @ts-ignore - accessing private method for testing
@@ -364,7 +364,7 @@ describe('UserManagementUpdateComponent', () => {
         it('should request credential revocation when explicitly selected for an existing user password change', async () => {
             const existingUser = new User(123);
             const createSpy = vi.spyOn(adminUserService, 'create');
-            const updateSpy = vi.spyOn(adminUserService, 'update').mockReturnValue(of(existingUser));
+            const updateSpy = vi.spyOn(adminUserService, 'update').mockReturnValue(of(undefined));
             component.user.set(existingUser);
             component.user().login = 'test_user';
             // @ts-ignore - accessing private method for testing
@@ -428,7 +428,7 @@ describe('UserManagementUpdateComponent', () => {
             const confirmation = TestBed.inject(CredentialRevocationConfirmationService);
             const confirmSpy = vi.spyOn(confirmation, 'confirm');
             const existingUser = new User(123);
-            vi.spyOn(adminUserService, 'update').mockReturnValue(of(existingUser));
+            vi.spyOn(adminUserService, 'update').mockReturnValue(of(undefined));
             component.user.set(existingUser);
             component.user().login = 'test_user';
             // @ts-ignore - accessing private method for testing
@@ -447,7 +447,7 @@ describe('UserManagementUpdateComponent', () => {
             // sent, silently changing it while revokeCredentials was forced to false — a real credential
             // change that left the user's other credentials intact.
             const existingUser = new User(123);
-            const updateSpy = vi.spyOn(adminUserService, 'update').mockReturnValue(of(existingUser));
+            const updateSpy = vi.spyOn(adminUserService, 'update').mockReturnValue(of(undefined));
             component.user.set(existingUser);
             component.user().login = 'test_user';
             // @ts-ignore - accessing private method for testing
@@ -524,7 +524,7 @@ describe('UserManagementUpdateComponent', () => {
 
         it('should never request credential revocation without a replacement password', async () => {
             const existingUser = new User(123);
-            const updateSpy = vi.spyOn(adminUserService, 'update').mockReturnValue(of(existingUser));
+            const updateSpy = vi.spyOn(adminUserService, 'update').mockReturnValue(of(undefined));
             component.user.set(existingUser);
             component.user().login = 'test_user';
             // @ts-ignore - accessing private method for testing
@@ -676,6 +676,7 @@ describe('UserManagementUpdateComponent', () => {
                         id: 7,
                         login: 'user',
                         firstName: 'First',
+                        lastName: 'Last',
                         email: 'user@tum.de',
                         activated: true,
                         langKey: 'en',
@@ -692,7 +693,7 @@ describe('UserManagementUpdateComponent', () => {
                     id: 7,
                     login: 'user',
                     firstName: 'First',
-                    lastName: '',
+                    lastName: 'Last',
                     email: 'user@tum.de',
                     visibleRegistrationNumber: '',
                     activated: false,
@@ -708,7 +709,7 @@ describe('UserManagementUpdateComponent', () => {
 
         it('should call create service when saving new user', async () => {
             const newUser = new User();
-            const createSpy = vi.spyOn(adminUserService, 'create').mockReturnValue(of(newUser));
+            const createSpy = vi.spyOn(adminUserService, 'create').mockReturnValue(of(undefined));
             const updateSpy = vi.spyOn(adminUserService, 'update');
             component.user.set(newUser);
             // @ts-ignore - accessing private method for testing
@@ -848,7 +849,7 @@ describe('UserManagementUpdateComponent', () => {
             // @ts-ignore - accessing private method for testing
             component.initializeForm();
 
-            vi.spyOn(adminUserService, 'update').mockReturnValue(of(component.user()));
+            vi.spyOn(adminUserService, 'update').mockReturnValue(of(undefined));
 
             await component.save();
 
@@ -878,7 +879,7 @@ describe('UserManagementUpdateComponent', () => {
             // @ts-ignore - accessing private method for testing
             component.initializeForm();
 
-            vi.spyOn(adminUserService, 'update').mockReturnValue(of(component.user()));
+            vi.spyOn(adminUserService, 'update').mockReturnValue(of(undefined));
 
             await component.save();
 
@@ -916,7 +917,7 @@ describe('UserManagementUpdateComponent', () => {
             const existingUser = new User(123);
             existingUser.login = 'test_user';
             existingUser.organizations = [{ id: 1 }] as Organization[];
-            vi.spyOn(adminUserService, 'update').mockReturnValue(of(existingUser));
+            vi.spyOn(adminUserService, 'update').mockReturnValue(of(undefined));
             component.user.set(existingUser);
             // @ts-ignore - accessing private method for testing
             component.initializeForm();
