@@ -304,6 +304,47 @@
                     "harnessUnsupported": "Diese Aufgabe verwendet nicht das aktuelle Ares-2-Testgerüst für Gradle oder Maven. Migriere und prüfe das Testgerüst manuell, bevor du die KI-Erstellung verwendest. Artemis ändert die Sicherheitsrichtlinie der Aufgabe nicht automatisch.",
                     "harnessUnavailable": "Artemis konnte das Testgerüst nicht lesen. Prüfe den Lesezugriff auf das Repository und versuche es erneut. Dieser Fehler erfordert keine Migration des Testgerüsts.",
                     "preparationOnly": "KI-Aufgabenerstellung ist nur während der Vorbereitung verfügbar, bevor Prüfungen oder Testläufe zugewiesen werden."
+                },
+                "briefSources": {
+                    "source": "Ausgangspunkt für deine Beschreibung wählen",
+                    "use": "In Beschreibung einfügen",
+                    "append": "Zur Beschreibung hinzufügen",
+                    "goals": "Kurskompetenzen",
+                    "select": "Kurskompetenzen auswählen",
+                    "help": "Füge die ausgewählten Lernziele als bearbeitbaren Text hinzu. Die Verknüpfungen im Kurs bleiben unverändert.",
+                    "loading": "Kurskompetenzen werden geladen…",
+                    "empty": "In diesem Kurs gibt es noch keine Kompetenzen.",
+                    "failed": "Die Kompetenzen konnten nicht geladen werden. Du kannst weiterhin eine Beschreibung eingeben oder ein Beispiel auswählen.",
+                    "tooLong": "Damit wäre die Beschreibung zu lang. Kürze sie oder wähle weniger Lernziele aus.",
+                    "objectives": "Die Studierenden sollen folgende Fähigkeiten üben.",
+                    "template": {
+                        "label": "Vorlage mit Leitfragen",
+                        "text": "Meine Studierenden kennen bereits [Vorkenntnisse].\nSie sollen lernen, [beobachtbare Fähigkeit].\nGib [Startcode] vor. Überlasse ihnen [wichtige Entscheidungen].\nLass sie [Aufgabe] unter Beachtung von [Regeln und Grenzen] umsetzen.\nZeige an einem Beispiel, wie [Eingabe] zu [Ausgabe] führt.\nPrüfe mit Tests, ob die Lösung [typischen Fehler] vermeidet."
+                    },
+                    "postage": {
+                        "label": "Einstieg · Paketporto",
+                        "text": "Studierende kennen Vergleiche und sollen eine Preistabelle an den Bereichsgrenzen korrekt umsetzen. Gib die Signatur vor und lasse den Funktionsrumpf offen. Das ganzzahlige Gewicht in Gramm bestimmt das Porto in Cent. Für 1–500 g kostet es 250 Cent, für 501–1000 g 400 Cent und für 1001–2000 g 650 Cent. Wirf für alle anderen Gewichte eine Ausnahme. Zeige, warum 500 und 501 g unterschiedlich viel kosten. Teste beide Seiten jeder Grenze und ungültige Eingaben."
+                    },
+                    "account": {
+                        "label": "Einstieg · Bankkonto",
+                        "text": "Studierende kennen Methoden und Variablen. Sie sollen lernen, den Zustand eines Objekts zu schützen. Gib eine Klasse BankAccount mit Methoden für Einzahlungen, Auszahlungen und die Abfrage des Kontostands vor. Die Studierenden wählen die Speicherung des Guthabens in ganzen Cent. Der Anfangswert ist null. Lehne nicht positive Beträge und Überziehungen ohne Zustandsänderung ab. Zeige eine Buchungsfolge. Teste vollständige Abhebungen, abgelehnte Buchungen und unabhängige Konten."
+                    },
+                    "stations": {
+                        "label": "Fortgeschritten · Wetterstationen",
+                        "text": "Studierende kennen Listen und Schleifen. Sie sollen Messwerte nach Station gruppieren und Mittelwerte mit Nachkommastellen vergleichen. Gib den Datentyp und die Funktionssignatur vor. Überlasse die Auswertung den Studierenden. Gib die Namen aller Stationen mit dem höchsten Mittelwert aufsteigend sortiert und ohne Duplikate zurück. Beachte Groß- und Kleinschreibung. Zähle wiederholte Messungen, erhalte die Eingabe und gib bei leerer Eingabe eine leere Liste zurück. Zeige einen Gleichstand bei unterschiedlichen Gruppengrößen. Teste negative Temperaturen, nahe Mittelwerte und einen Fall, in dem das Maximum zu einem anderen Ergebnis führt."
+                    },
+                    "stack": {
+                        "label": "Fortgeschritten · Generischer Stapel",
+                        "text": "Studierende sollen mit generischen Typen einen Stapel mit begrenzter Kapazität entwickeln. Gib die Operationen push, pop, peek und size vor. Die Studierenden wählen die interne Darstellung. Erlaube positive Kapazitäten und wirf bei Überlauf oder Unterlauf eine Ausnahme. Zeige, dass peek das oberste Element erhält. Teste die Entnahmereihenfolge, die Wiederverwendung nach pop, zwei Elementtypen und den unveränderten Zustand nach Fehlern."
+                    },
+                    "booking": {
+                        "label": "Anspruchsvoll · Raumbuchung",
+                        "text": "Studierende sollen eine Überschneidungsprüfung herleiten und Buchungen unabhängig voneinander verwalten. Gib Operationen für Buchung, Stornierung und freie Minuten je Raum vor. Überlasse die Datenstruktur den Studierenden. Verwende halboffene Intervalle innerhalb eines Tages mit 1440 Minuten. Lehne Überschneidungen ab und storniere nur exakte Buchungen. Zeige, dass [30, 50) und [50, 65) nebeneinander möglich sind, aber [49, 51) kollidiert. Verrate die Formel nicht. Teste enthaltene Intervalle, fehlgeschlagene Stornierungen, freie Minuten und unabhängige Räume."
+                    },
+                    "routes": {
+                        "label": "Anspruchsvoll · Routenplanung",
+                        "text": "Studierende kennen Graphen und Prioritätswarteschlangen. Sie sollen einen Algorithmus für kürzeste Wege in einem gerichteten Verkehrsnetz mit positiven ganzzahligen Fahrzeiten entwerfen. Gib den Graphen und die Funktionssignatur vor. Gesucht sind die minimale Fahrzeit, null bei identischen Endpunkten und ein eindeutiges Ergebnis bei unerreichbaren Haltestellen. Zeige eine indirekte Route, die schneller als eine direkte ist. Überlasse den Algorithmus den Studierenden. Teste Zyklen, getrennte Teilnetze und gleich teure Routen."
+                    }
                 }
             },
             "jobs": {

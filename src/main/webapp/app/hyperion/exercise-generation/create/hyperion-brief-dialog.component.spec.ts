@@ -2,6 +2,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { HttpErrorResponse, HttpResponse, provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { Router, provideRouter } from '@angular/router';
+import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
 import { TranslateService } from '@ngx-translate/core';
 import dayjs from 'dayjs/esm';
 import { Subject, of, throwError } from 'rxjs';
@@ -45,6 +46,7 @@ describe('HyperionBriefDialogComponent', () => {
             imports: [HyperionBriefDialogComponent],
             providers: [
                 provideRouter([]),
+                { provide: ProfileService, useValue: { isModuleFeatureActive: () => true } },
                 provideHttpClient(),
                 provideHttpClientTesting(),
                 { provide: TranslateService, useClass: MockTranslateService },
@@ -103,6 +105,14 @@ describe('HyperionBriefDialogComponent', () => {
         expect(query('hyperion-brief-suggest')).toBeNull();
         expect(document.body.querySelector('tumaet-ui-select-button')).toBeNull();
         expect(suggestMetadataSpy).not.toHaveBeenCalled();
+    });
+
+    it('clears the brief when navigating to a different course', () => {
+        component.brief.set(BRIEF);
+        fixture.componentRef.setInput('courseId', COURSE_ID + 1);
+        fixture.detectChanges();
+        expect(component.brief()).toBe('');
+        expect(component.canGenerate()).toBe(false);
     });
 
     it('shows validation only after leaving the brief and never starts invalid input', () => {

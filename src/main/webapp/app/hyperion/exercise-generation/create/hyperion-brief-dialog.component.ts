@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, input, model, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, input, linkedSignal, model, output, signal } from '@angular/core';
 import { DecimalPipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -10,6 +10,7 @@ import { TumAetUiDialogComponent } from '@tumaet/ui-angular/dialog';
 import { TumAetUiInputDirective } from '@tumaet/ui-angular/input';
 import { TumAetUiMessageComponent } from '@tumaet/ui-angular/message';
 
+import { HyperionBriefSourcesComponent } from './hyperion-brief-sources.component';
 import { AssessmentType } from 'app/assessment/shared/entities/assessment-type.model';
 import { Course } from 'app/course/shared/entities/course.model';
 import { DifficultyLevel, ExerciseType } from 'app/exercise/shared/entities/exercise/exercise.model';
@@ -34,6 +35,7 @@ const MAX_BRIEF_LENGTH = 8000;
     imports: [
         ArtemisTranslatePipe,
         TranslateDirective,
+        HyperionBriefSourcesComponent,
         DecimalPipe,
         FormsModule,
         TumAetUiButtonComponent,
@@ -56,7 +58,7 @@ export class HyperionBriefDialogComponent {
     readonly exerciseCreated = output<ProgrammingExercise>();
     readonly exerciseDeleted = output<number>();
 
-    readonly brief = signal('');
+    readonly brief = linkedSignal({ source: this.courseId, computation: () => '' });
     readonly briefTouched = signal(false);
     readonly provisioning = signal(false);
     readonly setupFailed = signal(false);
