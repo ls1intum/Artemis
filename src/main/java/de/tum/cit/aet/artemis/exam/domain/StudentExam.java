@@ -279,7 +279,11 @@ public class StudentExam extends AbstractAuditingEntity {
      * @return true if the exam is finished, otherwise false
      */
     public boolean isFinished() {
-        return Boolean.TRUE.equals(this.isStarted()) && (Boolean.TRUE.equals(this.isEnded()) || Boolean.TRUE.equals(this.isSubmitted()));
+        return isFinished(isStarted(), isEnded(), isSubmitted());
+    }
+
+    public static boolean isFinished(Boolean started, Boolean ended, Boolean submitted) {
+        return Boolean.TRUE.equals(started) && (Boolean.TRUE.equals(ended) || Boolean.TRUE.equals(submitted));
     }
 
     /**
@@ -420,12 +424,11 @@ public class StudentExam extends AbstractAuditingEntity {
      * @return true the results are published
      */
     public boolean areResultsPublishedYet() {
-        if (!this.exam.getExamMode().isReal()) {
-            return (this.submitted != null && this.submitted);
-        }
-        else {
-            return exam.resultsPublished();
-        }
+        return areResultsPublishedYet(exam.getExamMode(), submitted, exam.getPublishResultsDate());
+    }
+
+    private static boolean areResultsPublishedYet(ExamMode examMode, Boolean submitted, ZonedDateTime publishResultsDate) {
+        return examMode.isReal() ? Exam.areResultsPublished(publishResultsDate) : Boolean.TRUE.equals(submitted);
     }
 
     /**
@@ -437,6 +440,19 @@ public class StudentExam extends AbstractAuditingEntity {
      */
     public boolean shouldRevealQuizSolutions() {
         return isTestRun() || areResultsPublishedYet();
+    }
+
+    /**
+     * Scalar form of {@link #shouldRevealQuizSolutions()} for callers that read the student exam as a projection.
+     *
+     * @param testRun            whether the student exam is an instructor test run
+     * @param examMode           the mode of the exam
+     * @param submitted          whether the student has handed the exam in
+     * @param publishResultsDate when the results of the exam are published
+     * @return true if quiz solutions may be revealed
+     */
+    public static boolean shouldRevealQuizSolutions(boolean testRun, ExamMode examMode, Boolean submitted, ZonedDateTime publishResultsDate) {
+        return testRun || areResultsPublishedYet(examMode, submitted, publishResultsDate);
     }
 
 }

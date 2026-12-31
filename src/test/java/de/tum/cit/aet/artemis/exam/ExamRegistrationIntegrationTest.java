@@ -430,9 +430,9 @@ class ExamRegistrationIntegrationTest extends AbstractSpringIntegrationLocalCILo
         assertThat(unsubmitted).isEqualTo(submitted ? Set.of() : Set.of(legacy));
         var assessed = studentExamService.assessEmptySubmissionsOfStudentExams(practice, instructor, unsubmitted);
         assertThat(assessed).isEqualTo(submitted ? Set.of(first, legacy) : Set.of(first));
-        var original = studentParticipationRepository.findByStudentExamWithEagerLatestSubmissionResult(first, false).getFirst();
+        var original = studentParticipationRepository.findByStudentExamWithEagerLatestSubmissionResult(first).getFirst();
         assertThat(original.getInitializationState()).isEqualTo(InitializationState.FINISHED);
-        var retake = studentParticipationRepository.findByStudentExamWithEagerLatestSubmissionResult(legacy, false).getFirst();
+        var retake = studentParticipationRepository.findByStudentExamWithEagerLatestSubmissionResult(legacy).getFirst();
         assertThat(retake.getInitializationState()).isEqualTo(submitted ? InitializationState.FINISHED : InitializationState.INITIALIZED);
         // Practice exams have no correction rounds.
         assertThat(original.findLatestSubmission().orElseThrow().getLatestResult()).isNull();
@@ -743,7 +743,7 @@ class ExamRegistrationIntegrationTest extends AbstractSpringIntegrationLocalCILo
 
         var generated = studentExamRepository.findWithExercisesByUserIdAndExamId(userUtilService.getUserByLogin(login).getId(), examId, false).orElseThrow();
         int expectedExercises = exam.getNumberOfExercisesInExam();
-        await().untilAsserted(() -> assertThat(studentParticipationRepository.findByStudentExamWithEagerLatestSubmissionResult(generated, false)).hasSize(expectedExercises));
+        await().untilAsserted(() -> assertThat(studentParticipationRepository.findByStudentExamWithEagerLatestSubmissionResult(generated)).hasSize(expectedExercises));
     }
 
     /**

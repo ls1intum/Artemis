@@ -1,6 +1,7 @@
 package de.tum.cit.aet.artemis.exercise.test_repository;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -19,6 +20,10 @@ import de.tum.cit.aet.artemis.exercise.repository.StudentParticipationRepository
 @Repository
 @Primary
 public interface StudentParticipationTestRepository extends StudentParticipationRepository {
+
+    default List<StudentParticipation> findByStudentIdAndIndividualExercisesWithEagerLatestSubmissionResultIgnoreTestRuns(long studentId, List<Exercise> exercises) {
+        return findByStudentIdAndIndividualExercisesWithEagerLatestSubmissionResultIgnoreTestRuns(studentId, (Collection<Long>) exercises.stream().map(Exercise::getId).toList());
+    }
 
     @Query("""
             SELECT DISTINCT p

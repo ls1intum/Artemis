@@ -44,6 +44,8 @@ import de.tum.cit.aet.artemis.exam.dto.StudentExamExerciseStartDTO;
 import de.tum.cit.aet.artemis.exam.dto.StudentExamSubmissionGateDTO;
 import de.tum.cit.aet.artemis.exam.dto.StudentExamWorkingPeriodDTO;
 import de.tum.cit.aet.artemis.exam.dto.StudentExamWritingTimeDTO;
+import de.tum.cit.aet.artemis.exam.dto.conduction.ExamExerciseRowDTO;
+import de.tum.cit.aet.artemis.exam.dto.detail.StudentExamDetailRowDTO;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
 
@@ -116,18 +118,48 @@ public interface StudentExamRepository extends ArtemisJpaRepository<StudentExam,
     }
 
     @Query("""
-            SELECT se
+            SELECT new de.tum.cit.aet.artemis.exam.dto.detail.StudentExamDetailRowDTO(se.id, se.examMode, se.workingTime, se.started, se.startedDate, se.submitted, se.submissionDate,
+                COALESCE(se.testRun, FALSE), se.createdDate, u.id, u.login, u.firstName, u.lastName, u.email, u.registrationNumber,
+                new de.tum.cit.aet.artemis.exam.dto.summary.ExamForSummaryDTO(
+                    new de.tum.cit.aet.artemis.exam.dto.conduction.ExamForConductionDTO(ex.id, ex.title, ex.moduleNumber, ex.courseName, ex.examiner, ex.examMode,
+                        ex.examWithAttendanceCheck, ex.visibleDate, ex.startDate, ex.endDate, ex.gracePeriod, ex.workingTime, ex.startText, ex.endText, ex.confirmationStartText,
+                        ex.confirmationEndText, COALESCE(ex.examMaxPoints, 0), ex.randomizeExerciseOrder, ex.numberOfExercisesInExam,
+                        COALESCE(ex.numberOfCorrectionRoundsInExam, 1),
+                        new de.tum.cit.aet.artemis.exam.dto.CourseForStudentExamDTO(c.id, c.accuracyOfScores, c.maxComplaintTextLimit, c.maxComplaintResponseTextLimit)),
+                    ex.publishResultsDate, ex.exampleSolutionPublicationDate, ex.examStudentReviewStart, ex.examStudentReviewEnd))
             FROM StudentExam se
-                LEFT JOIN FETCH se.exercises e
-                LEFT JOIN FETCH e.exerciseGroup eg
-                LEFT JOIN FETCH eg.exam
-                LEFT JOIN FETCH se.examSessions
-                JOIN FETCH se.user
-                JOIN FETCH se.exam ex
-                JOIN FETCH ex.course
+                JOIN se.user u
+                JOIN se.exam ex
+                JOIN ex.course c
             WHERE se.id = :studentExamId
             """)
-    Optional<StudentExam> findForInstructorDetailById(@Param("studentExamId") long studentExamId);
+    Optional<StudentExamDetailRowDTO> findDetailRowById(@Param("studentExamId") long studentExamId);
+
+    /**
+     * Finds the exercises of a student exam.
+     *
+     * @param studentExamId the id of the student exam
+     * @return the exercises in the order in which the student sees them
+     */
+    @Query("""
+            SELECT new de.tum.cit.aet.artemis.exam.dto.conduction.ExamExerciseRowDTO(TYPE(e), e.id, e.title, e.shortName, e.maxPoints, e.bonusPoints, e.difficulty, e.mode,
+                e.includedInOverallScore, e.problemStatement, e.presentationScoreEnabled, COALESCE(e.secondCorrectionEnabled, FALSE), e.allowComplaintsForAutomaticAssessments,
+                e.assessmentType, e.dueDate, new de.tum.cit.aet.artemis.exam.dto.conduction.ExerciseGroupForConductionDTO(eg.id, eg.title, eg.isMandatory),
+                new de.tum.cit.aet.artemis.exam.dto.conduction.ExamExerciseRowDTO$QuizRowDTO(TREAT(e AS QuizExercise).duration, TREAT(e AS QuizExercise).quizMode,
+                    TREAT(e AS QuizExercise).randomizeQuestionOrder),
+                new de.tum.cit.aet.artemis.exam.dto.conduction.ExamExerciseRowDTO$ProgrammingRowDTO(TREAT(e AS ProgrammingExercise).allowOfflineIde,
+                    TREAT(e AS ProgrammingExercise).allowOnlineEditor, COALESCE(TREAT(e AS ProgrammingExercise).allowOnlineIde, FALSE), TREAT(e AS ProgrammingExercise).packageName,
+                    TREAT(e AS ProgrammingExercise).programmingLanguage, TREAT(e AS ProgrammingExercise).projectKey, TREAT(e AS ProgrammingExercise).projectType,
+                    COALESCE(TREAT(e AS ProgrammingExercise).releaseTestsWithExampleSolution, FALSE), TREAT(e AS ProgrammingExercise).showTestNamesToStudents,
+                    TREAT(e AS ProgrammingExercise).staticCodeAnalysisEnabled, COALESCE(TREAT(e AS ProgrammingExercise).testCasesChanged, FALSE)),
+                TREAT(e AS ModelingExercise).diagramType, TREAT(e AS FileUploadExercise).filePattern)
+            FROM StudentExam se
+                JOIN se.exercises e
+                JOIN e.exerciseGroup eg
+            WHERE se.id = :studentExamId
+            ORDER BY INDEX(e)
+            """)
+    List<ExamExerciseRowDTO> findExerciseRowsById(@Param("studentExamId") long studentExamId);
 
     // A real exam can have only one regular attempt. Keep the existing explicit flag for singular practice lookups,
     // where a legacy row can coexist with the current attempt.
@@ -986,17 +1018,6 @@ public interface StudentExamRepository extends ArtemisJpaRepository<StudentExam,
     @NonNull
     default StudentExam findByIdWithExercisesAndStudentParticipationsElseThrow(Long studentExamId) {
         return getValueElseThrow(findWithExercisesAndStudentParticipationsById(studentExamId));
-    }
-
-    /**
-     * Get one student exam by id with exercises and sessions
-     *
-     * @param studentExamId the id of the student exam
-     * @return the student exam with exercises and sessions
-     */
-    @NonNull
-    default StudentExam findForInstructorDetailByIdElseThrow(Long studentExamId) {
-        return getValueElseThrow(findForInstructorDetailById(studentExamId), studentExamId);
     }
 
     /**

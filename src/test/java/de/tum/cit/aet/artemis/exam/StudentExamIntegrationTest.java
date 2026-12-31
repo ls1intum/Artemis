@@ -123,6 +123,7 @@ import de.tum.cit.aet.artemis.exam.dto.ExamUpdateDTO;
 import de.tum.cit.aet.artemis.exam.dto.StudentExamDTO;
 import de.tum.cit.aet.artemis.exam.dto.StudentExamWithGradeDTO;
 import de.tum.cit.aet.artemis.exam.dto.conduction.ExamExerciseForConductionDTO;
+import de.tum.cit.aet.artemis.exam.dto.conduction.ExamExerciseRowDTO;
 import de.tum.cit.aet.artemis.exam.dto.conduction.ProgrammingExerciseForConductionDTO;
 import de.tum.cit.aet.artemis.exam.dto.conduction.ProgrammingParticipationFieldsForConductionDTO;
 import de.tum.cit.aet.artemis.exam.dto.conduction.StudentExamForConductionDTO;
@@ -139,6 +140,7 @@ import de.tum.cit.aet.artemis.exam.dto.submit.QuizExamSubmissionDTO;
 import de.tum.cit.aet.artemis.exam.dto.submit.SubmitExamSubmissionDTO;
 import de.tum.cit.aet.artemis.exam.dto.submit.SubmitStudentExamDTO;
 import de.tum.cit.aet.artemis.exam.dto.submit.TextExamSubmissionDTO;
+import de.tum.cit.aet.artemis.exam.dto.summary.ExamForSummaryDTO;
 import de.tum.cit.aet.artemis.exam.dto.summary.StudentExamForSummaryDTO;
 import de.tum.cit.aet.artemis.exam.repository.ExamLiveEventHistoryRow;
 import de.tum.cit.aet.artemis.exam.repository.ExamSessionRepository;
@@ -1381,7 +1383,7 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         // give the test-run submission an automatic result with typed test-case feedback (including a
         // deduplicated message) - the assessment draft must copy and expose it
         var testRunParticipation = studentParticipationRepository
-                .findTestRunParticipationsByStudentIdAndIndividualExercisesWithEagerSubmissionsResult(instructor.getId(), List.of(programmingExercise)).getFirst();
+                .findTestRunParticipationsByStudentIdAndIndividualExercisesWithEagerSubmissionsResult(instructor.getId(), List.of(programmingExercise.getId())).getFirst();
         var submission = (ProgrammingSubmission) testRunParticipation.findLatestSubmission().orElseThrow();
         submission.setCommitHash("1234abcd");
         submission = programmingSubmissionRepository.save(submission);
@@ -3392,6 +3394,26 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         JsonNode detailWire = request.get("/api/exam/courses/" + course2.getId() + "/exams/" + exam2.getId() + "/student-exams/" + studentExam.getId(), HttpStatus.OK,
                 JsonNode.class);
         assertExerciseWireCarriesQuizSolutions(detailWire.get("studentExam").get("exercises"), "published instructor detail");
+        deleteExamWithInstructor(exam1);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testInstructorDetailRowsContainTheValuesOfTheEntities() throws Exception {
+        long studentExamId = createStudentExamWithResultsAndAssessments(true, 1).getId();
+        var studentExam = studentExamRepository.findWithExercisesById(studentExamId).orElseThrow();
+
+        var exerciseRows = studentExamRepository.findExerciseRowsById(studentExamId);
+        assertThat(exerciseRows).containsExactlyElementsOf(studentExam.getExercises().stream().map(ExamExerciseRowDTO::of).toList());
+        assertThat(exerciseRows).extracting(ExamExerciseRowDTO::type).contains(ExerciseType.PROGRAMMING, ExerciseType.QUIZ, ExerciseType.MODELING, ExerciseType.TEXT,
+                ExerciseType.FILE_UPLOAD);
+
+        var row = studentExamRepository.findDetailRowById(studentExamId).orElseThrow();
+        assertThat(row.exam()).isEqualTo(ExamForSummaryDTO.of(studentExam.getExam(), null));
+        assertThat(row.ended()).isEqualTo(studentExam.isEnded());
+        assertThat(row.shouldRevealQuizSolutions()).isEqualTo(studentExam.shouldRevealQuizSolutions());
+        assertThat(row.user().name()).isEqualTo(studentExam.getUser().getName());
+        assertThat(row.user().visibleRegistrationNumber()).isEqualTo(studentExam.getUser().getRegistrationNumber());
         deleteExamWithInstructor(exam1);
     }
 
