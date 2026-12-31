@@ -132,6 +132,17 @@ class BriefScaffoldingGateTest {
     }
 
     @Test
+    void suppliedSignatureDistinguishesParameterSeparatorsFromGenericArguments() {
+        String brief = "Supply reading(Map<String, Integer> counts, final int limit).";
+        var goals = new BriefLearningGoals(brief, List.of(new BriefLearningGoals.Goal("G1", brief)),
+                List.of(new SuppliedDeclaration(brief, DeclarationScope.MEMBER, "Meter", "reading")));
+        String supplied = specification("").replace("reading()", "reading(Map<String, Integer> values, int max)");
+        assertThat(BriefScaffoldingGate.checkSpecification(goals, supplied).findings()).isEmpty();
+        assertThat(BriefScaffoldingGate.checkSpecification(goals, supplied.replace(", int max", "")).findings()).hasSize(1);
+        assertThat(BriefScaffoldingGate.checkSpecification(goals, supplied.replace("int max", "long max")).findings()).hasSize(1);
+    }
+
+    @Test
     void aQuotedSignatureCannotFallBackToAnyOtherOverload() {
         String brief = "Supply Meter(final int initial) and reading().";
         var goals = new BriefLearningGoals(brief, List.of(new BriefLearningGoals.Goal("G1", brief)),

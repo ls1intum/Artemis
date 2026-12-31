@@ -4,6 +4,7 @@ import java.io.StringReader;
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -44,6 +45,14 @@ import de.tum.cit.aet.artemis.hyperion.service.worker.toolchain.javagradle.verif
 final class ApprovedStructuralContract {
 
     private static final Pattern SKELETON_ELLIPSIS = Pattern.compile("\\{\\s*\\.\\.\\.\\s*}");
+
+    private static final String IDENTIFIER = "\\p{javaJavaIdentifierStart}\\p{javaJavaIdentifierPart}*+";
+
+    private static final Pattern QUOTED_SIGNATURE = Pattern.compile("(?<!\\p{javaJavaIdentifierPart})(" + IDENTIFIER + ")\\s*+\\(([^()]*+)\\)");
+
+    private static final Pattern FINAL_MODIFIER = Pattern.compile("^final\\s++");
+
+    private static final Pattern PARAMETER_NAME = Pattern.compile("^\\s++" + IDENTIFIER + "(?=,|$)");
 
     private static final Pattern TYPE_NAME = Pattern.compile("[\\w$.]+");
 
@@ -195,22 +204,35 @@ final class ApprovedStructuralContract {
             return false;
         }
         List<? extends JavaExecutable> members = owner.equals(name) ? type.getConstructors() : type.getMethods().stream().filter(method -> method.getName().equals(name)).toList();
-        Matcher signature = Pattern.compile("(?<![\\p{javaJavaIdentifierPart}])" + Pattern.quote(name) + "\\s*\\(([^()]*)\\)").matcher(quote);
-        if (signature.find()) {
-            String parameters = canonicalTypeName(signature.group(1).trim(), typeNames(), type.getPackageName());
-            // A quote mentioning several overloads still needs semantic review.
-            if (!signature.find()) {
-                return members.stream().anyMatch(member -> !studentCreates(member) && matchesParameters(member, parameters));
-            }
+        List<String> signatures = QUOTED_SIGNATURE.matcher(quote).results().filter(match -> name.equals(match.group(1))).map(match -> match.group(2)).limit(2).toList();
+        // A quote mentioning several overloads still needs semantic review.
+        if (signatures.size() != 1) {
+            return members.stream().anyMatch(member -> !studentCreates(member));
         }
-        return members.stream().anyMatch(member -> !studentCreates(member));
+        // QDox omits spaces after commas, including inside generic type arguments.
+        String parameters = Arrays.stream(signatures.getFirst().split(",", -1)).map(String::strip).collect(Collectors.joining(","));
+        String canonical = canonicalTypeName(parameters, typeNames(), type.getPackageName());
+        return members.stream().anyMatch(member -> !studentCreates(member) && matchesParameters(member, canonical));
     }
 
     private boolean matchesParameters(JavaExecutable member, String parameters) {
-        String pattern = exactParameterTypes(member.getParameters(), typeNames(), member.getDeclaringClass().getPackageName()).stream()
-                .map(type -> "(?:final\\s+)?" + Pattern.quote(type) + "(?:\\s+\\p{javaJavaIdentifierStart}\\p{javaJavaIdentifierPart}*)?").collect(Collectors.joining(","));
-        // QDox omits spaces after commas in generic arguments.
-        return parameters.replaceAll("\\s*,\\s*", ",").matches(pattern);
+        String remaining = parameters;
+        List<String> types = exactParameterTypes(member.getParameters(), typeNames(), member.getDeclaringClass().getPackageName());
+        for (int i = 0; i < types.size(); i++) {
+            if (i > 0) {
+                if (!remaining.startsWith(",")) {
+                    return false;
+                }
+                remaining = remaining.substring(1);
+            }
+            String type = types.get(i);
+            remaining = FINAL_MODIFIER.matcher(remaining).replaceFirst("");
+            if (!remaining.startsWith(type)) {
+                return false;
+            }
+            remaining = PARAMETER_NAME.matcher(remaining.substring(type.length())).replaceFirst("");
+        }
+        return remaining.isEmpty();
     }
 
     Set<String> learnerTestOwners(Set<String> writableTypes) {
