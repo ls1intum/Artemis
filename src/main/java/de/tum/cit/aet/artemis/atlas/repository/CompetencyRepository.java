@@ -69,48 +69,15 @@ public interface CompetencyRepository extends ArtemisJpaRepository<Competency, L
     @Query("""
             SELECT c
             FROM Competency c
-                LEFT JOIN FETCH c.lectureUnitLinks lul
-                LEFT JOIN FETCH lul.lectureUnit
-                LEFT JOIN FETCH c.exerciseLinks el
-                LEFT JOIN FETCH el.exercise
-            WHERE c.id = :competencyId
-            """)
-    Optional<Competency> findByIdWithLectureUnitsAndExercises(@Param("competencyId") long competencyId);
-
-    @Query("""
-            SELECT c
-            FROM Competency c
             WHERE c.course.id = :courseId
             """)
     Set<Competency> findAllByCourseId(@Param("courseId") long courseId);
-
-    @Query("""
-            SELECT c
-            FROM Competency c
-            WHERE c.id IN :ids
-                AND c.course.id = :courseId
-            """)
-    Set<Competency> findAllByIdsAndCourseId(@Param("ids") Set<Long> ids, @Param("courseId") long courseId);
-
-    default Competency findByIdWithLectureUnitsAndExercisesElseThrow(long competencyId) {
-        return getValueElseThrow(findByIdWithLectureUnitsAndExercises(competencyId), competencyId);
-    }
 
     default Competency findByIdWithLectureUnitsElseThrow(long competencyId) {
         return getValueElseThrow(findByIdWithLectureUnits(competencyId), competencyId);
     }
 
     long countByCourseId(long courseId);
-
-    List<Competency> findByCourseIdOrderById(long courseId);
-
-    @Query("""
-            SELECT c
-            FROM LearningPath lp
-                JOIN lp.course.competencies c
-            WHERE lp.id = :learningPathId
-            """)
-    Set<Competency> findByLearningPathId(@Param("learningPathId") long learningPathId);
 
     @Transactional // ok because of delete
     @Modifying

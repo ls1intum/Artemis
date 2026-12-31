@@ -20,6 +20,7 @@ import de.tum.cit.aet.artemis.atlas.config.AtlasEnabled;
 import de.tum.cit.aet.artemis.atlas.domain.competency.LearningPath;
 import de.tum.cit.aet.artemis.atlas.dto.CompetencyProgressForLearningPathDTO;
 import de.tum.cit.aet.artemis.atlas.dto.LearningPathInformationDTO;
+import de.tum.cit.aet.artemis.atlas.dto.LearningPathOwnerDTO;
 import de.tum.cit.aet.artemis.atlas.service.learningpath.LearningPathRepositoryService;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 
@@ -90,11 +91,16 @@ public interface LearningPathRepository extends ArtemisJpaRepository<LearningPat
         return getValueElseThrow(findWithEagerUserById(learningPathId), learningPathId);
     }
 
-    @EntityGraph(type = LOAD, attributePaths = { "user", "course" })
-    Optional<LearningPath> findWithEagerUserAndCourseById(long learningPathId);
+    @Query("""
+            SELECT lp.id, lp.progress, lp.course.id, u.id, u.login
+            FROM LearningPath lp
+                JOIN lp.user u
+            WHERE lp.id = :learningPathId
+            """)
+    Optional<LearningPathOwnerDTO> findOwnerById(@Param("learningPathId") long learningPathId);
 
-    default LearningPath findWithEagerUserAndCourseByIdElseThrow(long learningPathId) {
-        return getValueElseThrow(findWithEagerUserAndCourseById(learningPathId), learningPathId);
+    default LearningPathOwnerDTO findOwnerByIdElseThrow(long learningPathId) {
+        return getArbitraryValueElseThrow(findOwnerById(learningPathId), Long.toString(learningPathId));
     }
 
     /**

@@ -214,7 +214,7 @@ public class CourseManagementResource {
     @EnforceAtLeastTutorInCourse
     public ResponseEntity<CourseWithContentDTO> getCourseWithExercisesAndLecturesAndCompetencies(@PathVariable Long courseId) {
         log.debug("REST request to get course {} for tutors", courseId);
-        return ResponseEntity.ok(CourseWithContentDTO.of(courseLoadService.loadCourseWithExercisesLecturesLectureUnitsCompetenciesAndPrerequisites(courseId)));
+        return ResponseEntity.ok(courseLoadService.loadCourseWithExercisesLecturesLectureUnitsCompetenciesAndPrerequisites(courseId));
     }
 
     /**

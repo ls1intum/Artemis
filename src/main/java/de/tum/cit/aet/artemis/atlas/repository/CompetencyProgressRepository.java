@@ -1,7 +1,6 @@
 package de.tum.cit.aet.artemis.atlas.repository;
 
 import java.time.Instant;
-import java.util.Collection;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -15,18 +14,15 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.data.domain.Pageable;
-import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
-import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.atlas.config.AtlasEnabled;
 import de.tum.cit.aet.artemis.atlas.domain.CompetencyProgressConfidenceReason;
 import de.tum.cit.aet.artemis.atlas.domain.competency.CompetencyProgress;
-import de.tum.cit.aet.artemis.atlas.domain.competency.CourseCompetency;
 import de.tum.cit.aet.artemis.atlas.dto.CompetencyProgressDTO;
 import de.tum.cit.aet.artemis.atlas.dto.export.CompetencyProgressExportDTO;
 import de.tum.cit.aet.artemis.atlas.dto.export.UserCompetencyProgressExportDTO;
@@ -84,14 +80,6 @@ public interface CompetencyProgressRepository extends ArtemisJpaRepository<Compe
             WHERE cp.id.competencyId = :competencyId
             """)
     Set<Long> findUserIdsWithProgressByCompetencyId(long competencyId);
-
-    @Query("""
-            SELECT cp
-            FROM CompetencyProgress cp
-            WHERE cp.competency.id = :competencyId
-                AND cp.user.id = :userId
-            """)
-    Optional<CompetencyProgress> findByCompetencyIdAndUserId(@Param("competencyId") long competencyId, @Param("userId") long userId);
 
     /**
      * Run a refresh against a plain snapshot. Conditional updates reject stale values, and a failure
@@ -200,15 +188,6 @@ public interface CompetencyProgressRepository extends ArtemisJpaRepository<Compe
             @Param("previousReason") CompetencyProgressConfidenceReason previousReason);
 
     @Query("""
-            SELECT cp
-            FROM CompetencyProgress cp
-                LEFT JOIN cp.competency
-            WHERE cp.competency IN :competencies
-                AND cp.user.id = :userId
-            """)
-    Set<CompetencyProgress> findByCompetenciesAndUser(@Param("competencies") Collection<? extends CourseCompetency> competencies, @Param("userId") long userId);
-
-    @Query("""
             SELECT cp.progress, cp.confidence, cp.confidenceReason
             FROM CompetencyProgress cp
             WHERE cp.competency.id = :competencyId AND cp.user.id = :userId
@@ -241,15 +220,15 @@ public interface CompetencyProgressRepository extends ArtemisJpaRepository<Compe
     @Query("""
             SELECT cp.confidence
             FROM CompetencyProgress cp
-            WHERE cp.user = :user
-                AND cp.competency IN (
-                    SELECT cr.headCompetency
+            WHERE cp.user.id = :userId
+                AND cp.competency.id IN (
+                    SELECT cr.headCompetency.id
                     FROM CompetencyRelation cr
-                    WHERE cr.type <> de.tum.cit.aet.artemis.atlas.domain.competency.RelationType.MATCHES
-                        AND cr.tailCompetency = :competency
+                    WHERE cr.tailCompetency.id = :competencyId
+                        AND cr.type <> de.tum.cit.aet.artemis.atlas.domain.competency.RelationType.MATCHES
                 )
             """)
-    List<Double> findPriorConfidences(@Param("competency") CourseCompetency competency, @Param("user") User user);
+    List<Double> findPriorConfidences(long competencyId, long userId);
 
     /**
      * Find all competency progress records for a course for export.
@@ -350,7 +329,4 @@ public interface CompetencyProgressRepository extends ArtemisJpaRepository<Compe
             WHERE cp.competency.id = :competencyId AND cp.user.id = :userId AND cp.refreshToken = :token
             """)
     void clearRefresh(@Param("competencyId") long competencyId, @Param("userId") long userId, @Param("token") String token);
-
-    @EntityGraph(attributePaths = { "id" })
-    Set<CompetencyProgress> findForDisplayByCompetencyIdInAndUserId(Set<Long> competencyIds, long userId);
 }

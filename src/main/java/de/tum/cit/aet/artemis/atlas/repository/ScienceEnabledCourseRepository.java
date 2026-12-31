@@ -11,6 +11,7 @@ import org.springframework.stereotype.Repository;
 
 import de.tum.cit.aet.artemis.atlas.config.AtlasEnabled;
 import de.tum.cit.aet.artemis.atlas.domain.science.ScienceEnabledCourse;
+import de.tum.cit.aet.artemis.atlas.dto.ScienceEnabledCourseDTO;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 
 @Conditional(AtlasEnabled.class)
@@ -19,12 +20,13 @@ import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 public interface ScienceEnabledCourseRepository extends ArtemisJpaRepository<ScienceEnabledCourse, Long> {
 
     @Query("""
-            SELECT enabledCourse
+            SELECT course.id, course.title, course.shortName, enabledCourse.active, enabledCourse.createdDate, enabledCourse.createdBy, enabledCourse.lastModifiedDate,
+                enabledCourse.lastModifiedBy
             FROM ScienceEnabledCourse enabledCourse
-                JOIN FETCH enabledCourse.course
+                JOIN enabledCourse.course course
             ORDER BY enabledCourse.lastModifiedDate DESC
             """)
-    List<ScienceEnabledCourse> findAllByOrderByLastModifiedDateDesc();
+    List<ScienceEnabledCourseDTO> findHistory();
 
     @Query("""
             SELECT enabledCourse

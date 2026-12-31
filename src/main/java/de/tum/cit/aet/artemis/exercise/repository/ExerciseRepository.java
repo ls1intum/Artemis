@@ -196,14 +196,6 @@ public interface ExerciseRepository extends ArtemisJpaRepository<Exercise, Long>
     @Query("""
             SELECT e
             FROM Exercise e
-                LEFT JOIN FETCH e.categories
-            WHERE e.id IN :exerciseIds
-            """)
-    Set<Exercise> findByExerciseIdsWithCategories(@Param("exerciseIds") Set<Long> exerciseIds);
-
-    @Query("""
-            SELECT e
-            FROM Exercise e
             WHERE e.course.id = :courseId
                 AND e.mode = de.tum.cit.aet.artemis.exercise.domain.ExerciseMode.TEAM
             """)

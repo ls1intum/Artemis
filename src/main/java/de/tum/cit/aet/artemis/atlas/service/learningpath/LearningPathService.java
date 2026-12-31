@@ -1,8 +1,6 @@
 package de.tum.cit.aet.artemis.atlas.service.learningpath;
 
 import java.util.HashSet;
-import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -17,8 +15,6 @@ import org.springframework.stereotype.Service;
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
 import de.tum.cit.aet.artemis.atlas.config.AtlasEnabled;
-import de.tum.cit.aet.artemis.atlas.domain.competency.CompetencyLectureUnitLink;
-import de.tum.cit.aet.artemis.atlas.domain.competency.CompetencyProgress;
 import de.tum.cit.aet.artemis.atlas.domain.competency.CourseCompetency;
 import de.tum.cit.aet.artemis.atlas.domain.competency.LearningPath;
 import de.tum.cit.aet.artemis.atlas.dto.CompetencyGraphEdgeDTO;
@@ -43,11 +39,6 @@ import de.tum.cit.aet.artemis.core.exception.ConflictException;
 import de.tum.cit.aet.artemis.core.util.PageUtil;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.course.repository.CourseRepository;
-import de.tum.cit.aet.artemis.lecture.api.LectureUnitRepositoryApi;
-import de.tum.cit.aet.artemis.lecture.config.LectureApiNotPresentException;
-import de.tum.cit.aet.artemis.lecture.domain.ExerciseUnit;
-import de.tum.cit.aet.artemis.lecture.domain.LectureUnit;
-import de.tum.cit.aet.artemis.lecture.domain.LectureUnitCompletion;
 
 /**
  * Service Implementation for managing Learning Paths.
@@ -83,16 +74,14 @@ public class LearningPathService {
 
     private final CompetencyRelationRepository competencyRelationRepository;
 
-    private final Optional<LectureUnitRepositoryApi> lectureUnitRepositoryApi;
-
     private final CourseCompetencyRepository courseCompetencyRepository;
 
     private final CourseLearnerProfileService courseLearnerProfileService;
 
     public LearningPathService(UserRepository userRepository, LearningPathRepository learningPathRepository, LearningPathRepositoryService learningPathRepositoryService,
             CompetencyProgressRepository competencyProgressRepository, LearningPathNavigationService learningPathNavigationService, CourseRepository courseRepository,
-            CompetencyRepository competencyRepository, CompetencyRelationRepository competencyRelationRepository, Optional<LectureUnitRepositoryApi> lectureUnitRepositoryApi,
-            CourseCompetencyRepository courseCompetencyRepository, CourseLearnerProfileService courseLearnerProfileService) {
+            CompetencyRepository competencyRepository, CompetencyRelationRepository competencyRelationRepository, CourseCompetencyRepository courseCompetencyRepository,
+            CourseLearnerProfileService courseLearnerProfileService) {
         this.userRepository = userRepository;
         this.learningPathRepository = learningPathRepository;
         this.learningPathRepositoryService = learningPathRepositoryService;
@@ -101,7 +90,6 @@ public class LearningPathService {
         this.courseRepository = courseRepository;
         this.competencyRepository = competencyRepository;
         this.competencyRelationRepository = competencyRelationRepository;
-        this.lectureUnitRepositoryApi = lectureUnitRepositoryApi;
         this.courseCompetencyRepository = courseCompetencyRepository;
         this.courseLearnerProfileService = courseLearnerProfileService;
     }
@@ -329,63 +317,10 @@ public class LearningPathService {
      * @return the navigation overview
      */
     public LearningPathNavigationOverviewDTO getLearningPathNavigationOverview(long learningPathId) {
-        var learningPath = findWithCompetenciesAndReleasedLearningObjectsAndCompletedUsersById(learningPathId);
-        if (!userRepository.getUser().equals(learningPath.learningPath().getUser())) {
+        var learningPath = learningPathRepositoryService.findWithCompetenciesAndReleasedLearningObjectsByIdElseThrow(learningPathId);
+        if (userRepository.getUser().getId() != learningPath.learningPath().userId()) {
             throw new AccessForbiddenException("You are not allowed to access this learning path");
         }
         return learningPathNavigationService.getNavigationOverview(learningPath);
-    }
-
-    /**
-     * Finds a learning path by its id and eagerly fetches the competencies, linked and released lecture units and exercises, and the corresponding domain objects storing the
-     * progress of the connected user.
-     * <p>
-     * As Spring Boot 3 doesn't support conditional JOIN FETCH statements, we have to retrieve the data manually.
-     *
-     * @param learningPathId the id of the learning path to fetch
-     * @return the learning path with fetched data
-     */
-    public LearningPathWithCompetencies findWithCompetenciesAndReleasedLearningObjectsAndCompletedUsersById(long learningPathId) {
-        LearningPathWithCompetencies learningPath = learningPathRepositoryService.findWithCompetenciesAndLectureUnitsAndExercisesByIdElseThrow(learningPathId);
-        Set<CourseCompetency> competencies = learningPath.competencies();
-
-        // Remove exercises that are not visible to students
-        competencies.forEach(competency -> competency
-                .setExerciseLinks(competency.getExerciseLinks().stream().filter(exerciseLink -> exerciseLink.getExercise().isVisibleToStudents()).collect(Collectors.toSet())));
-        // Remove unreleased lecture units as well as exercise units, since they are already retrieved as exercises
-        competencies.forEach(competency -> competency.setLectureUnitLinks(competency.getLectureUnitLinks().stream()
-                .filter(lectureUnitLink -> !(lectureUnitLink.getLectureUnit() instanceof ExerciseUnit) && lectureUnitLink.getLectureUnit().isVisibleToStudents())
-                .collect(Collectors.toSet())));
-
-        LectureUnitRepositoryApi api = lectureUnitRepositoryApi.orElseThrow(() -> new LectureApiNotPresentException(LectureUnitRepositoryApi.class));
-        Long userId = learningPath.learningPath().getUser().getId();
-        Set<Long> competencyIds = competencies.stream().map(CourseCompetency::getId).collect(Collectors.toSet());
-        Map<Long, CompetencyProgress> competencyProgresses = competencyIds.isEmpty() ? Map.of()
-                : competencyProgressRepository.findForDisplayByCompetencyIdInAndUserId(competencyIds, userId).stream()
-                        .collect(Collectors.toMap(progress -> progress.getCompetency().getId(), cp -> cp));
-        Set<LectureUnit> lectureUnits = competencies.stream().flatMap(competency -> competency.getLectureUnitLinks().stream().map(CompetencyLectureUnitLink::getLectureUnit))
-                .collect(Collectors.toSet());
-        Map<Long, LectureUnitCompletion> completions = lectureUnits.isEmpty() ? Map.of()
-                : api.findByLectureUnitsAndUserId(lectureUnits, userId).stream().collect(Collectors.toMap(completion -> completion.getLectureUnit().getId(), cp -> cp));
-        competencies.forEach(competency -> {
-            if (competencyProgresses.containsKey(competency.getId())) {
-                var progress = competencyProgresses.get(competency.getId());
-                progress.setCompetency(competency);
-                competency.setUserProgress(Set.of(progress));
-            }
-            else {
-                competency.setUserProgress(Set.of());
-            }
-            competency.getLectureUnitLinks().stream().map(CompetencyLectureUnitLink::getLectureUnit).forEach(lectureUnit -> {
-                if (completions.containsKey(lectureUnit.getId())) {
-                    lectureUnit.setCompletedUsers(Set.of(completions.get(lectureUnit.getId())));
-                }
-                else {
-                    lectureUnit.setCompletedUsers(Set.of());
-                }
-            });
-        });
-
-        return learningPath;
     }
 }

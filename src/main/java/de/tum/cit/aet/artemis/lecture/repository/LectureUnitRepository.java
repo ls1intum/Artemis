@@ -25,8 +25,10 @@ import de.tum.cit.aet.artemis.lecture.dto.LectureLearningStatisticsDTO;
 import de.tum.cit.aet.artemis.lecture.dto.LectureUnitAccessDTO;
 import de.tum.cit.aet.artemis.lecture.dto.LectureUnitCitationDTO;
 import de.tum.cit.aet.artemis.lecture.dto.LectureUnitCombinedStatusDTO;
+import de.tum.cit.aet.artemis.lecture.dto.LectureUnitCompetencyLinkDTO;
 import de.tum.cit.aet.artemis.lecture.dto.LectureUnitIngestedVersionsDTO;
 import de.tum.cit.aet.artemis.lecture.dto.LectureUnitMaterialVersionsDTO;
+import de.tum.cit.aet.artemis.lecture.dto.LectureUnitRowDTO;
 import de.tum.cit.aet.artemis.lecture.dto.LectureUnitTitleDTO;
 import de.tum.cit.aet.artemis.lecture.dto.LectureUnitVideoSourceDTO;
 
@@ -167,14 +169,6 @@ public interface LectureUnitRepository extends ArtemisJpaRepository<LectureUnit,
     Optional<LectureUnit> findWithCompetenciesAndSlidesById(@Param("lectureUnitId") long lectureUnitId);
 
     @Query("""
-            SELECT lu
-            FROM LectureUnit lu
-                LEFT JOIN FETCH lu.completedUsers
-            WHERE lu.id = :lectureUnitId
-            """)
-    Optional<LectureUnit> findByIdWithCompletedUsers(@Param("lectureUnitId") long lectureUnitId);
-
-    @Query("""
             SELECT lu.id
             FROM LectureUnit lu
                 JOIN lu.completedUsers cu
@@ -270,28 +264,42 @@ public interface LectureUnitRepository extends ArtemisJpaRepository<LectureUnit,
             """)
     Optional<LectureUnitMaterialVersionsDTO> findMaterialVersionsById(@Param("lectureUnitId") long lectureUnitId);
 
-    /**
-     * Loads a lecture unit with everything its details projection reads: the competency links (with competencies), the
-     * lecture with its course, and, for attachment video units, the attachment.
-     *
-     * @param lectureUnitId the id of the lecture unit
-     * @return the lecture unit, if it exists
-     */
+    // An exercise unit takes its name, its release date and its visibility from its exercise.
+    // The exercise unit is joined on its own: with TREAT, Hibernate turns the outer join of the exercise into an inner join, which drops the other units.
     @Query("""
-            SELECT lu
-            FROM LectureUnit lu
-                LEFT JOIN FETCH lu.competencyLinks cl
-                LEFT JOIN FETCH cl.competency
-                LEFT JOIN FETCH lu.attachment
-                JOIN FETCH lu.lecture l
-                JOIN FETCH l.course
-            WHERE lu.id = :lectureUnitId
+            SELECT u.id,
+                CASE TYPE(u) WHEN AttachmentVideoUnit THEN 'attachment' WHEN OnlineUnit THEN 'online' WHEN TextUnit THEN 'text' ELSE 'exercise' END,
+                CASE WHEN TYPE(u) = ExerciseUnit THEN e.title ELSE u.name END,
+                CASE WHEN TYPE(u) = ExerciseUnit THEN e.releaseDate ELSE u.releaseDate END,
+                CASE TYPE(u) WHEN AttachmentVideoUnit THEN TREAT(u AS AttachmentVideoUnit).description WHEN OnlineUnit THEN TREAT(u AS OnlineUnit).description END,
+                CASE TYPE(u) WHEN AttachmentVideoUnit THEN TREAT(u AS AttachmentVideoUnit).videoSource WHEN OnlineUnit THEN TREAT(u AS OnlineUnit).source END,
+                CASE TYPE(u) WHEN TextUnit THEN TREAT(u AS TextUnit).content END,
+                e.id, e.exerciseGroup.id IS NOT NULL, lecture.id, lecture.isTutorialLecture,
+                course.id, course.title, course.shortName, course.courseInformationSharingConfiguration,
+                attachment.id, attachment.name, attachment.link, attachment.releaseDate, attachment.uploadDate, attachment.version, attachment.attachmentType,
+                attachment.studentVersion, attachment.displayPageNumbers
+            FROM LectureUnit u
+                JOIN u.lecture lecture
+                JOIN lecture.course course
+                LEFT JOIN ExerciseUnit exerciseUnit ON exerciseUnit.id = u.id
+                LEFT JOIN exerciseUnit.exercise e
+                LEFT JOIN Attachment attachment ON attachment.attachmentVideoUnit.id = u.id
+            WHERE u.id = :lectureUnitId
             """)
-    Optional<LectureUnit> findWithCompetencyLinksAndLectureAndCourseById(@Param("lectureUnitId") long lectureUnitId);
+    Optional<LectureUnitRowDTO> findRowById(long lectureUnitId);
 
-    default LectureUnit findWithCompetencyLinksAndLectureAndCourseByIdElseThrow(long lectureUnitId) {
-        return getValueElseThrow(findWithCompetencyLinksAndLectureAndCourseById(lectureUnitId), lectureUnitId);
+    default LectureUnitRowDTO findRowByIdElseThrow(long lectureUnitId) {
+        return getArbitraryValueElseThrow(findRowById(lectureUnitId), Long.toString(lectureUnitId));
     }
+
+    @Query("""
+            SELECT competency.id, competency.title, competency.taxonomy, link.weight, link.generatedByAi
+            FROM CompetencyLectureUnitLink link
+                JOIN link.competency competency
+            WHERE link.lectureUnit.id = :lectureUnitId
+            ORDER BY competency.id
+            """)
+    List<LectureUnitCompetencyLinkDTO> findCompetencyLinksById(long lectureUnitId);
 
     /**
      * Loads a single lecture unit together with its parent lecture (and, transitively, the lecture's course) in one query.
@@ -307,10 +315,6 @@ public interface LectureUnitRepository extends ArtemisJpaRepository<LectureUnit,
             WHERE lu.id = :lectureUnitId
             """)
     Optional<LectureUnit> findWithLectureById(@Param("lectureUnitId") long lectureUnitId);
-
-    default LectureUnit findByIdWithCompletedUsersElseThrow(long lectureUnitId) {
-        return getValueElseThrow(findByIdWithCompletedUsers(lectureUnitId), lectureUnitId);
-    }
 
     default LectureUnit findByIdWithCompetenciesAndSlidesElseThrow(long lectureUnitId) {
         return getValueElseThrow(findWithCompetenciesAndSlidesById(lectureUnitId), lectureUnitId);
@@ -393,7 +397,11 @@ public interface LectureUnitRepository extends ArtemisJpaRepository<LectureUnit,
                 JOIN User viewer ON viewer.login = :login
             WHERE u.id = :unitId
             """)
-    Optional<LectureUnitAccessDTO> findCompletionAccess(long unitId, String login);
+    Optional<LectureUnitAccessDTO> findAccess(long unitId, String login);
+
+    default LectureUnitAccessDTO findAccessElseThrow(long unitId, String login) {
+        return getArbitraryValueElseThrow(findAccess(unitId, login), Long.toString(unitId));
+    }
 
     @Query("""
             SELECT u.id, COALESCE(s.phase, de.tum.cit.aet.artemis.lecture.domain.ProcessingPhase.IDLE), COALESCE(s.retryCount, 0), s.startedAt, s.errorKey,

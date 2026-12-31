@@ -337,6 +337,17 @@ public abstract class PostingService {
             post.getAnswers().forEach(answerPost -> userIds.add(answerPost.getAuthor().getId()));
         });
 
+        return findAuthorRoles(userIds, courseId);
+    }
+
+    /**
+     * Finds the roles that the given authors have in the course, with one query.
+     *
+     * @param userIds  the ids of the authors
+     * @param courseId the ID of the course in which the postings exist
+     * @return the role by user id, without an entry for an author who has no role in the course
+     */
+    protected Map<Long, UserRole> findAuthorRoles(Set<Long> userIds, Long courseId) {
         if (userIds.isEmpty()) {
             return Map.of();
         }

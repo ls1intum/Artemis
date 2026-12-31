@@ -1,6 +1,5 @@
 package de.tum.cit.aet.artemis.lecture.api;
 
-import java.util.List;
 import java.util.Optional;
 
 import org.springframework.context.annotation.Conditional;
@@ -31,10 +30,6 @@ public class LectureTranscriptionsRepositoryApi extends AbstractLectureApi {
         return lectureTranscriptionRepository.findByLectureUnit_Id(lectureUnitId);
     }
 
-    public Optional<LectureTranscription> findByJobId(String jobId) {
-        return lectureTranscriptionRepository.findByJobId(jobId);
-    }
-
     public LectureTranscription save(LectureTranscription lectureTranscription) {
         return lectureTranscriptionRepository.save(lectureTranscription);
     }
@@ -45,10 +40,6 @@ public class LectureTranscriptionsRepositoryApi extends AbstractLectureApi {
 
     public void flush() {
         lectureTranscriptionRepository.flush();
-    }
-
-    public List<LectureTranscription> findByTranscriptionStatusAndJobIdIsNotNull(TranscriptionStatus status) {
-        return lectureTranscriptionRepository.findByTranscriptionStatusAndJobIdIsNotNull(status);
     }
 
     /**

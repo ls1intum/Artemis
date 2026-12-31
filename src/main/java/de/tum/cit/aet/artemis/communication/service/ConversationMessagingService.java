@@ -38,6 +38,7 @@ import de.tum.cit.aet.artemis.communication.dto.CommunicationCrudAction;
 import de.tum.cit.aet.artemis.communication.dto.CreatePostDTO;
 import de.tum.cit.aet.artemis.communication.dto.PostContextFilterDTO;
 import de.tum.cit.aet.artemis.communication.dto.PostResponseDTO;
+import de.tum.cit.aet.artemis.communication.dto.PostRowDTO;
 import de.tum.cit.aet.artemis.communication.dto.PostingDetailsDTO;
 import de.tum.cit.aet.artemis.communication.dto.UpdatePostingDTO;
 import de.tum.cit.aet.artemis.communication.repository.ConversationMessageRepository;
@@ -415,11 +416,11 @@ public class ConversationMessagingService extends PostingService {
         return PostResponseDTO.from(updatedMessage, details);
     }
 
-    public List<Post> getMessageByIds(List<Long> sourcePostIds) {
+    public List<PostRowDTO> getMessageByIds(List<Long> sourcePostIds) {
         if (sourcePostIds == null || sourcePostIds.isEmpty()) {
             throw new BadRequestAlertException("Source post IDs cannot be null or empty", POST_ENTITY_NAME, "sourcepostidsinvalid");
         }
-        return postRepository.findByIdIn(sourcePostIds);
+        return postRepository.findRowsByIdIn(sourcePostIds);
     }
 
     private Conversation mayUpdateOrDeleteMessageElseThrow(Post existingMessagePost, User user) {

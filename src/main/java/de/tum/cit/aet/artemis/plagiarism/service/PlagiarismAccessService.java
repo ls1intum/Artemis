@@ -1,12 +1,10 @@
 package de.tum.cit.aet.artemis.plagiarism.service;
 
 import static java.util.function.Predicate.isEqual;
-import static java.util.function.Predicate.not;
 
 import java.time.Instant;
-import java.util.Objects;
+import java.util.List;
 import java.util.Optional;
-import java.util.Set;
 
 import org.jspecify.annotations.Nullable;
 import org.springframework.context.annotation.Conditional;
@@ -18,9 +16,8 @@ import de.tum.cit.aet.artemis.exercise.domain.Submission;
 import de.tum.cit.aet.artemis.exercise.domain.participation.Participation;
 import de.tum.cit.aet.artemis.exercise.service.ExerciseDateService;
 import de.tum.cit.aet.artemis.plagiarism.config.PlagiarismEnabled;
-import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismComparison;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismStatus;
-import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismSubmission;
+import de.tum.cit.aet.artemis.plagiarism.dto.ComparedSubmissionDTO;
 import de.tum.cit.aet.artemis.plagiarism.repository.PlagiarismComparisonRepository;
 import de.tum.cit.aet.artemis.plagiarism.repository.PlagiarismSubmissionRepository;
 
@@ -79,9 +76,8 @@ public class PlagiarismAccessService {
      * @return true is the user has access to the submission
      */
     public boolean hasAccessToSubmission(Long exerciseId, Long submissionId, String userLogin, Participation participation) {
-        var comparisonOptional = plagiarismComparisonRepository.findByPlagiarismResultExerciseIdAndSubmissions_SubmissionId(exerciseId, submissionId);
-        return comparisonOptional.filter(not(Set::isEmpty)).isPresent() && isOwnSubmissionOrIsAfterExerciseDueDate(submissionId, userLogin, comparisonOptional.get(), participation)
-                && wasUserNotifiedByInstructor(userLogin, comparisonOptional.get());
+        var submissions = plagiarismComparisonRepository.findComparedSubmissions(exerciseId, submissionId);
+        return wasUserNotifiedByInstructor(userLogin, submissions) && isOwnSubmissionOrIsAfterExerciseDueDate(submissionId, userLogin, submissions, participation);
     }
 
     /**
@@ -96,16 +92,15 @@ public class PlagiarismAccessService {
      * @return true if the student has access to the submission
      */
     public boolean hasAccessToComparedSubmission(Long exerciseId, Long submissionId, String userLogin, Participation participation) {
-        var comparisonOptional = plagiarismComparisonRepository.findByPlagiarismResultExerciseIdAndSubmissions_SubmissionId(exerciseId, submissionId);
-        return comparisonOptional.filter(not(Set::isEmpty)).isPresent() && isOwnSubmissionOrIsAfterExerciseDueDate(submissionId, userLogin, comparisonOptional.get(), participation)
-                && comparisonOptional.get().stream().filter(comparison -> comparison.getStatus() == PlagiarismStatus.CONFIRMED)
-                        .flatMap(comparison -> comparison.getSubmissions().stream()).anyMatch(submission -> submission.getPlagiarismCase() != null
-                                && submission.getPlagiarismCase().getPost() != null && userLogin.equals(submission.getStudentLogin()));
+        var submissions = plagiarismComparisonRepository.findComparedSubmissions(exerciseId, submissionId);
+        boolean isConfirmedAndCommunicated = submissions.stream()
+                .anyMatch(submission -> submission.status() == PlagiarismStatus.CONFIRMED && submission.caseCommunicated() && userLogin.equals(submission.studentLogin()));
+        return isConfirmedAndCommunicated && isOwnSubmissionOrIsAfterExerciseDueDate(submissionId, userLogin, submissions, participation);
     }
 
-    private boolean isOwnSubmissionOrIsAfterExerciseDueDate(Long submissionId, String userLogin, Set<PlagiarismComparison> comparisons, Participation participation) {
-        var isOwnSubmission = comparisons.stream().flatMap(it -> it.getSubmissions().stream()).filter(Objects::nonNull).filter(it -> it.getSubmissionId() == submissionId)
-                .findFirst().map(PlagiarismSubmission::getStudentLogin).filter(isEqual(userLogin)).isPresent();
+    private boolean isOwnSubmissionOrIsAfterExerciseDueDate(Long submissionId, String userLogin, List<ComparedSubmissionDTO> submissions, Participation participation) {
+        var isOwnSubmission = submissions.stream().filter(submission -> submission.submissionId() == submissionId).findFirst().map(ComparedSubmissionDTO::studentLogin)
+                .filter(isEqual(userLogin)).isPresent();
         return isOwnSubmission || exerciseDateService.isAfterDueDate(participation);
     }
 
@@ -119,14 +114,13 @@ public class PlagiarismAccessService {
      *         the instructor, otherwise false
      */
     public boolean wasUserNotifiedByInstructor(Long exerciseId, Submission submission, String userLogin) {
-        var comparisonOptional = plagiarismComparisonRepository.findByPlagiarismResultExerciseIdAndSubmissions_SubmissionId(exerciseId, submission.getId());
-        return comparisonOptional.filter(not(Set::isEmpty)).isPresent() && wasUserNotifiedByInstructor(userLogin, comparisonOptional.get());
+        var submissions = plagiarismComparisonRepository.findComparedSubmissions(exerciseId, submission.getId());
+        return wasUserNotifiedByInstructor(userLogin, submissions);
     }
 
-    private boolean wasUserNotifiedByInstructor(String userLogin, Set<PlagiarismComparison> comparisons) {
+    private boolean wasUserNotifiedByInstructor(String userLogin, List<ComparedSubmissionDTO> submissions) {
         // disallow requests from users who are not notified about this case:
-        return comparisons.stream().flatMap(comparison -> comparison.getSubmissions().stream()).anyMatch(submission -> submission.getPlagiarismCase() != null
-                && (submission.getPlagiarismCase().getPost() != null || submission.getPlagiarismCase().getVerdict() != null) && userLogin.equals(submission.getStudentLogin()));
+        return submissions.stream().anyMatch(submission -> submission.isStudentNotified() && userLogin.equals(submission.studentLogin()));
     }
 
 }

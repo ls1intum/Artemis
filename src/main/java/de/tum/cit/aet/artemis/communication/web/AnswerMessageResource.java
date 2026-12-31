@@ -7,6 +7,7 @@ import java.net.URISyntaxException;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import jakarta.validation.Valid;
@@ -27,16 +28,17 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-import de.tum.cit.aet.artemis.communication.domain.AnswerPost;
 import de.tum.cit.aet.artemis.communication.domain.PostingType;
 import de.tum.cit.aet.artemis.communication.dto.AnswerMessageDTO;
 import de.tum.cit.aet.artemis.communication.dto.AnswerPostResponseDTO;
+import de.tum.cit.aet.artemis.communication.dto.AnswerPostRowDTO;
 import de.tum.cit.aet.artemis.communication.dto.CreateAnswerPostDTO;
-import de.tum.cit.aet.artemis.communication.dto.PostingDetailsDTO;
+import de.tum.cit.aet.artemis.communication.dto.PostingAccessDTO;
 import de.tum.cit.aet.artemis.communication.dto.UpdatePostingDTO;
 import de.tum.cit.aet.artemis.communication.dto.VerifyAnswerMessageDTO;
 import de.tum.cit.aet.artemis.communication.service.AnswerMessageService;
 import de.tum.cit.aet.artemis.communication.service.ForwardedMessageService;
+import de.tum.cit.aet.artemis.communication.service.PostingReadService;
 import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.core.security.annotations.EnforceAtLeastStudent;
@@ -67,7 +69,11 @@ public class AnswerMessageResource {
 
     private final ForwardedMessageService forwardedMessageService;
 
-    public AnswerMessageResource(AnswerMessageService answerMessageService, AuthorizationCheckService authorizationCheckService, ForwardedMessageService forwardedMessageService) {
+    private final PostingReadService postingReadService;
+
+    public AnswerMessageResource(AnswerMessageService answerMessageService, AuthorizationCheckService authorizationCheckService, ForwardedMessageService forwardedMessageService,
+            PostingReadService postingReadService) {
+        this.postingReadService = postingReadService;
         this.answerMessageService = answerMessageService;
         this.authorizationCheckService = authorizationCheckService;
         this.forwardedMessageService = forwardedMessageService;
@@ -177,7 +183,7 @@ public class AnswerMessageResource {
             throw new BadRequestAlertException("Invalid answer post ID found", answerMessageService.getEntityName(), "invalidAnswerPostId");
         }
 
-        List<AnswerPost> answerPosts = answerMessageService.findVisibleByIdIn(viewer.staff(), answerPostIds);
+        List<AnswerPostRowDTO> answerPosts = answerMessageService.findVisibleByIdIn(viewer.staff(), answerPostIds);
 
         if (answerPosts.isEmpty()) {
             return ResponseEntity.notFound().build();
@@ -185,24 +191,27 @@ public class AnswerMessageResource {
 
         // Reading the original conversation and receiving a forward are separate permissions. Only the former
         // permits returning conversation metadata and replies; a forward grants access to its source content alone.
-        Set<Long> foundAnswerPostIds = answerPosts.stream().map(AnswerPost::getId).collect(Collectors.toSet());
-        Set<Long> directlyAccessibleIds = forwardedMessageService.findDirectlyAccessibleIds(answerPosts, PostingType.ANSWER, viewer);
+        Set<Long> foundAnswerPostIds = answerPosts.stream().map(AnswerPostRowDTO::id).collect(Collectors.toSet());
+        var conversations = postingReadService.findConversations(answerPosts.stream().map(AnswerPostRowDTO::conversationId));
+        var access = answerPosts.stream().map(answer -> PostingAccessDTO.of(answer, conversations.get(answer.conversationId()))).toList();
+        Set<Long> directlyAccessibleIds = forwardedMessageService.findDirectlyAccessibleIds(access, PostingType.ANSWER, viewer);
         Set<Long> forwardedSourceIds = directlyAccessibleIds.size() == foundAnswerPostIds.size() ? Set.of()
                 : forwardedMessageService.findAccessibleSourceIds(foundAnswerPostIds, PostingType.ANSWER, courseId, viewer.userId(), viewer.staff());
         if (foundAnswerPostIds.stream().anyMatch(id -> !directlyAccessibleIds.contains(id) && !forwardedSourceIds.contains(id))) {
             throw new AccessForbiddenException("AnswerPost", foundAnswerPostIds);
         }
 
-        if (answerPosts.stream().anyMatch(post -> !post.getPost().getConversation().getCourse().getId().equals(courseId))) {
+        if (conversations.values().stream().anyMatch(conversation -> conversation.courseId() != courseId)) {
             throw new BadRequestAlertException("Some answer posts do not belong to the specified course", answerMessageService.getEntityName(), "invalidCourse");
         }
 
-        log.debug("getSourceAnswerPostsByIds took {}", TimeLogUtil.formatDurationFrom(start));
-        // source posts are shown without the role of the author and without bookmarks
-        var details = PostingDetailsDTO.withoutBookmarks(Map.of());
+        // source answers are shown without the role of the author and without bookmarks
+        var readableAnswers = answerPosts.stream().filter(answer -> directlyAccessibleIds.contains(answer.id())).toList();
+        var responses = postingReadService.createAnswerResponses(readableAnswers, conversations, Map.of()).stream()
+                .collect(Collectors.toMap(AnswerPostResponseDTO::id, Function.identity()));
         List<AnswerPostResponseDTO> body = answerPosts.stream()
-                .map(source -> directlyAccessibleIds.contains(source.getId()) ? AnswerPostResponseDTO.from(source, details) : AnswerPostResponseDTO.fromForwardedSource(source))
-                .toList();
+                .map(answer -> responses.containsKey(answer.id()) ? responses.get(answer.id()) : AnswerPostResponseDTO.fromForwardedSource(answer)).toList();
+        log.debug("getSourceAnswerPostsByIds took {}", TimeLogUtil.formatDurationFrom(start));
         return ResponseEntity.ok().body(body);
     }
 

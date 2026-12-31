@@ -24,6 +24,7 @@ import de.tum.cit.aet.artemis.atlas.domain.competency.CourseCompetency;
 import de.tum.cit.aet.artemis.atlas.dto.CompetencyGraphEdgeDTO;
 import de.tum.cit.aet.artemis.atlas.dto.CompetencyGraphNodeDTO;
 import de.tum.cit.aet.artemis.atlas.dto.CompetencyRelationDTO;
+import de.tum.cit.aet.artemis.atlas.dto.CompetencyTitleDTO;
 import de.tum.cit.aet.artemis.atlas.dto.atlasAgent.BatchRelationPreviewResponseDTO;
 import de.tum.cit.aet.artemis.atlas.dto.atlasAgent.CompetencyRelationPreviewDTO;
 import de.tum.cit.aet.artemis.atlas.dto.atlasAgent.RelationGraphPreviewDTO;
@@ -123,15 +124,9 @@ public class CompetencyMappingToolsService {
             return errorResponse("Course not found with ID: " + courseId);
         }
 
-        List<CourseCompetency> competencies = courseCompetencyRepository.findByCourseIdOrderById(courseId);
-
-        record CompetencyInfo(Long id, String title) {
+        record Response(Long courseId, List<CompetencyTitleDTO> competencies) {
         }
-        List<CompetencyInfo> competencyList = competencies.stream().map(c -> new CompetencyInfo(c.getId(), c.getTitle())).toList();
-
-        record Response(Long courseId, List<CompetencyInfo> competencies) {
-        }
-        return toJson(new Response(courseId, competencyList));
+        return toJson(new Response(courseId, courseCompetencyRepository.findTitlesByCourseId(courseId)));
     }
 
     /**

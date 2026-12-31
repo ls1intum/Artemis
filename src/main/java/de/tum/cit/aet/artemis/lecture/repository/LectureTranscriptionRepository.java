@@ -33,8 +33,6 @@ public interface LectureTranscriptionRepository extends ArtemisJpaRepository<Lec
 
     Optional<LectureTranscription> findByLectureUnit_Id(Long lectureUnitId);
 
-    List<LectureTranscription> findByTranscriptionStatusAndJobIdIsNotNull(TranscriptionStatus status);
-
     /**
      * Find the transcriptions of the given units that are in the given status.
      *
@@ -43,8 +41,6 @@ public interface LectureTranscriptionRepository extends ArtemisJpaRepository<Lec
      * @return the matching transcriptions
      */
     List<LectureTranscription> findAllByLectureUnit_IdInAndTranscriptionStatus(Collection<Long> lectureUnitIds, TranscriptionStatus status);
-
-    Optional<LectureTranscription> findByJobId(String jobId);
 
     /**
      * Read and lock the processing state of a unit, but only while the given job token still owns it.

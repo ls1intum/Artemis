@@ -37,6 +37,7 @@ import de.tum.cit.aet.artemis.atlas.dto.CourseCompetencyResponseDTO;
 import de.tum.cit.aet.artemis.atlas.repository.CourseCompetencyRepository;
 import de.tum.cit.aet.artemis.atlas.repository.PrerequisiteRepository;
 import de.tum.cit.aet.artemis.atlas.service.competency.CompetencyWithTailRelation;
+import de.tum.cit.aet.artemis.atlas.service.competency.CourseCompetencyReadService;
 import de.tum.cit.aet.artemis.atlas.service.competency.CourseCompetencyService;
 import de.tum.cit.aet.artemis.atlas.service.competency.PrerequisiteService;
 import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
@@ -88,9 +89,11 @@ public class PrerequisiteResource {
 
     private final CourseCompetencyService courseCompetencyService;
 
+    private final CourseCompetencyReadService courseCompetencyReadService;
+
     public PrerequisiteResource(CourseRepository courseRepository, AuthorizationCheckService authorizationCheckService, UserRepository userRepository,
             PrerequisiteRepository prerequisiteRepository, PrerequisiteService prerequisiteService, CourseCompetencyRepository courseCompetencyRepository,
-            CourseCompetencyService courseCompetencyService, EnrollmentService enrollmentService) {
+            CourseCompetencyService courseCompetencyService, CourseCompetencyReadService courseCompetencyReadService, EnrollmentService enrollmentService) {
         this.courseRepository = courseRepository;
         this.enrollmentService = enrollmentService;
         this.authorizationCheckService = authorizationCheckService;
@@ -99,6 +102,7 @@ public class PrerequisiteResource {
         this.prerequisiteService = prerequisiteService;
         this.courseCompetencyRepository = courseCompetencyRepository;
         this.courseCompetencyService = courseCompetencyService;
+        this.courseCompetencyReadService = courseCompetencyReadService;
     }
 
     /**
@@ -119,8 +123,7 @@ public class PrerequisiteResource {
         if (!authorizationCheckService.isAtLeastStudentInCourse(courseId) && !enrollmentService.isUserAllowedToSelfEnrollInCourse(login, course)) {
             throw new AccessForbiddenException("Course", courseId);
         }
-        final var prerequisites = prerequisiteService.findPrerequisitesWithProgressForUserByCourseId(courseId, userId);
-        return ResponseEntity.ok(prerequisites.stream().map(CourseCompetencyResponseDTO::of).toList());
+        return ResponseEntity.ok(courseCompetencyReadService.findWithProgress(courseId, Prerequisite.class, userId));
     }
 
     /**
@@ -138,12 +141,11 @@ public class PrerequisiteResource {
         log.info("REST request to get Prerequisite : {}", prerequisiteId);
         var currentUser = userRepository.getUserWithAuthorities();
         var course = courseRepository.findByIdElseThrow(courseId);
-        var prerequisite = prerequisiteService.findPrerequisiteWithExercisesAndLectureUnitsAndProgressForUser(prerequisiteId, currentUser.getId());
-        checkCourseForPrerequisite(course, prerequisite);
+        var prerequisite = prerequisiteRepository.getArbitraryValueElseThrow(
+                courseCompetencyReadService.findOverviewWithProgress(prerequisiteId, Prerequisite.class, currentUser.getId()), Long.toString(prerequisiteId));
+        checkCourseForPrerequisite(course.getId(), prerequisite.courseId());
 
-        var learningObjectStates = courseCompetencyService.filterOutLearningObjectsThatUserShouldNotSee(prerequisite, currentUser);
-
-        return ResponseEntity.ok(CourseCompetencyResponseDTO.ofWithLearningObjects(prerequisite, learningObjectStates));
+        return ResponseEntity.ok(courseCompetencyReadService.addVisibleLearningObjects(prerequisite, currentUser));
     }
 
     /**
@@ -410,7 +412,11 @@ public class PrerequisiteResource {
         if (prerequisite.getCourse() == null) {
             throw new BadRequestAlertException("A prerequisite must belong to a course", ENTITY_NAME, "prerequisiteNoCourse");
         }
-        if (!prerequisite.getCourse().getId().equals(course.getId())) {
+        checkCourseForPrerequisite(course.getId(), prerequisite.getCourse().getId());
+    }
+
+    private void checkCourseForPrerequisite(long courseId, long courseIdOfPrerequisite) {
+        if (courseIdOfPrerequisite != courseId) {
             throw new BadRequestAlertException("The prerequisite does not belong to the correct course", ENTITY_NAME, "prerequisiteWrongCourse");
         }
     }

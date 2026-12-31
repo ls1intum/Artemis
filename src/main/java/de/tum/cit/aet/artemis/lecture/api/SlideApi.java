@@ -1,6 +1,7 @@
 package de.tum.cit.aet.artemis.lecture.api;
 
 import java.time.ZonedDateTime;
+import java.util.Optional;
 
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Lazy;
@@ -8,7 +9,7 @@ import org.springframework.stereotype.Controller;
 
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.lecture.config.LectureEnabled;
-import de.tum.cit.aet.artemis.lecture.domain.Slide;
+import de.tum.cit.aet.artemis.lecture.dto.SlideFileDTO;
 import de.tum.cit.aet.artemis.lecture.repository.SlideRepository;
 import de.tum.cit.aet.artemis.lecture.service.SlideService;
 
@@ -29,12 +30,12 @@ public class SlideApi extends AbstractLectureApi {
         this.slideRepository = slideRepository;
     }
 
-    public Slide findSlideByIdElseThrow(long id) {
-        return slideRepository.findByIdElseThrow(id);
+    public SlideFileDTO findSlideFileByIdElseThrow(long id) {
+        return slideRepository.findFileByIdElseThrow(id);
     }
 
-    public Slide findSlideByAttachmentVideoUnitIdAndSlideNumber(long attachmentVideoUnitId, int slideNumber) {
-        return slideRepository.findSlideByAttachmentVideoUnitIdAndSlideNumberAndSupersededIsFalse(attachmentVideoUnitId, slideNumber);
+    public Optional<SlideFileDTO> findFileOfCurrentSlide(long attachmentVideoUnitId, int slideNumber) {
+        return slideRepository.findFileOfCurrentSlide(attachmentVideoUnitId, slideNumber);
     }
 
     public void handleDueDateChange(Exercise originalExercise, Exercise updatedExercise) {

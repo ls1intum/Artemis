@@ -150,15 +150,14 @@ public class ForwardedMessageResource {
         }
 
         // Fetch all forwarded messages pointing to the given destination posts or answer posts.
-        Set<ForwardedMessage> forwardedMessages = switch (postingType) {
-            case POST -> forwardedMessageRepository.findAllByDestinationPostIds(postingIds);
-            case ANSWER -> forwardedMessageRepository.findAllByDestinationAnswerPostIds(postingIds);
+        Set<ForwardedMessageDTO> forwardedMessages = switch (postingType) {
+            case POST -> forwardedMessageRepository.findForwardsByDestinationPostIds(postingIds);
+            case ANSWER -> forwardedMessageRepository.findForwardsByDestinationAnswerPostIds(postingIds);
         };
 
-        // Group forwarded messages by destination ID and convert them to DTOs
+        // Group forwarded messages by destination ID
         List<ForwardedMessagesGroupDTO> result = forwardedMessages.stream()
-                .collect(Collectors.groupingBy(fm -> postingType == PostingType.POST ? fm.getDestinationPost().getId() : fm.getDestinationAnswerPost().getId(),
-                        Collectors.mapping(ForwardedMessageDTO::new, Collectors.toSet())))
+                .collect(Collectors.groupingBy(message -> postingType == PostingType.POST ? message.destinationPostId() : message.destinationAnswerPostId(), Collectors.toSet()))
                 .entrySet().stream().map(entry -> new ForwardedMessagesGroupDTO(entry.getKey(), entry.getValue())).toList();
 
         log.info("getForwardedMessages took {}", TimeLogUtil.formatDurationFrom(start));
