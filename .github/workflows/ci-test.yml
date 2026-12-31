@@ -106,7 +106,7 @@ jobs:
       - name: Verify both image-gated suites ran
         run: node .github/scripts/verify-suites-ran.mjs build/test-results/test DockerSandboxIsolationTest DockerGradleBuildTest
       - name: Test Report
-        uses: dorny/test-reporter@cfe4f467e06cc05e761e95598cef167f4cdde525  # v3.3.1
+        uses: dorny/test-reporter@14de1c42f731ff496d1e7aab59552145f4d84f13  # v3.3.3
         if: ${{ !cancelled() }}
         with:
           name: Hyperion Sandbox Tests
@@ -441,7 +441,7 @@ jobs:
           fi
       - name: Test Report
         # Renders JUnit results as a check-run with diff annotations.
-        uses: dorny/test-reporter@cfe4f467e06cc05e761e95598cef167f4cdde525  # v3.3.1
+        uses: dorny/test-reporter@14de1c42f731ff496d1e7aab59552145f4d84f13  # v3.3.3
         if: ${{ !cancelled() && inputs.pr_author != 'dependabot[bot]' }}
         with:
           name: Server Tests (PostgreSQL)

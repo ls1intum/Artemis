@@ -113,7 +113,7 @@ artemis:
                 rust:
                     default: "ghcr.io/ls1intum/artemis-rust-docker:v1.2.1"
                 javascript:
-                    default: "ghcr.io/ls1intum/artemis-javascript-docker:v1.2.3"
+                    default: "ghcr.io/ls1intum/artemis-javascript-docker:v1.2.4"
                 r:
                     default: "ghcr.io/ls1intum/artemis-r-docker:v1.2.0"
                 bash:
@@ -123,7 +123,7 @@ artemis:
                 c_sharp:
                     default: "ghcr.io/ls1intum/artemis-csharp-docker:v1.1.0"
                 typescript:
-                    default: "ghcr.io/ls1intum/artemis-javascript-docker:v1.2.3"
+                    default: "ghcr.io/ls1intum/artemis-javascript-docker:v1.2.4"
                 go:
                     default: "ghcr.io/ls1intum/artemis-go-docker:v1.1.0"
                 matlab:

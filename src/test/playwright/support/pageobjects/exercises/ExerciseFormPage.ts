@@ -33,18 +33,26 @@ export class ExerciseFormPage {
         return this.page.getByRole('heading', { name, exact: true, level: 3 });
     }
 
+    private getSectionLink(name: string): Locator {
+        return this.page.getByTestId('form-section-link').filter({ has: this.page.getByText(name, { exact: true }) });
+    }
+
+    /** Where the visible part of a section starts and ends in the line below its title, from 0 to 1, measured on the pseudo element that the stylesheet draws. */
+    async getVisiblePart(name: string): Promise<{ start: number; end: number }> {
+        return this.getSectionLink(name)
+            .getByTestId('form-section-line')
+            .evaluate((line) => {
+                const style = getComputedStyle(line, '::before');
+                const [left, width, right] = [style.left, style.width, style.right].map(parseFloat);
+                return { start: left / (left + width + right), end: (left + width) / (left + width + right) };
+            });
+    }
+
     /**
-     * Opens a section through the navigation. Where the form is narrow, the navigation is a button that opens the list of sections.
-     * The page may still be scrolling afterwards, see {@link expectSectionInView}.
+     * Opens a section through the bar above the form. The page may still be scrolling afterwards, see {@link expectSectionInView}.
      */
     async openSection(name: string): Promise<void> {
-        const link = this.page.getByTestId('form-section-link').filter({ has: this.page.getByText(name, { exact: true }) });
-        await expect(link).toBeAttached();
-        const menu = this.page.getByTestId('form-section-menu');
-        if ((await menu.isVisible()) && (await menu.getAttribute('aria-expanded')) !== 'true') {
-            await menu.click();
-        }
-        await link.click();
+        await this.getSectionLink(name).click();
         await expect(this.getSectionHeading(name)).toBeFocused();
     }
 
