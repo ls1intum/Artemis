@@ -6,7 +6,6 @@ import java.util.Set;
 
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Lazy;
-import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -60,7 +59,4 @@ public interface LectureUnitCompletionRepository extends ArtemisJpaRepository<Le
                 AND completion.id.userId = :userId
             """)
     void removeCompletion(long unitId, long userId);
-
-    @EntityGraph(attributePaths = { "id" })
-    Set<LectureUnitCompletion> findForDisplayByLectureUnitInAndUserId(Collection<? extends LectureUnit> units, long userId);
 }

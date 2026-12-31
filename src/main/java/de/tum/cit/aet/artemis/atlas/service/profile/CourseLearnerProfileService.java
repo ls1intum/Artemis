@@ -61,12 +61,12 @@ public class CourseLearnerProfileService {
     /**
      * Get the preferences for the recommendation rules, which are the default ones if the user has no profile for the course.
      *
-     * @param course course being navigated
-     * @param user   learning path owner
+     * @param courseId course being navigated
+     * @param userId   learning path owner
      * @return preferences for the recommendation rules
      */
-    public LearningPreferencesDTO preferencesForNavigation(Course course, User user) {
-        return courseLearnerProfileRepository.findPreferences(user.getId(), course.getId()).orElse(LearningPreferencesDTO.DEFAULT);
+    public LearningPreferencesDTO preferencesForNavigation(long courseId, long userId) {
+        return courseLearnerProfileRepository.findPreferences(userId, courseId).orElse(LearningPreferencesDTO.DEFAULT);
     }
 
     private static CourseLearnerProfile newCourseProfile(Course course, LearnerProfile learnerProfile) {

@@ -910,16 +910,6 @@ public class CompetencyProgressService {
     }
 
     /**
-     * Calculates a user's mastery progress scaled to the mastery threshold of the corresponding competency.
-     *
-     * @param competencyProgress The user's progress
-     * @return The progress to the mastery between 0 and 1
-     */
-    public static double getMasteryProgress(@NonNull CompetencyProgress competencyProgress) {
-        return calculateMasteryProgress(competencyProgress.getProgress(), competencyProgress.getConfidence(), competencyProgress.getCompetency().getMasteryThreshold());
-    }
-
-    /**
      * Scales capped mastery to the competency threshold for both graph nodes and recommendations.
      *
      * @param progress         progress percentage, absent when there is no progress row

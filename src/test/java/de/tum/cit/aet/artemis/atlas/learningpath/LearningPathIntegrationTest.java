@@ -1,5 +1,6 @@
 package de.tum.cit.aet.artemis.atlas.learningpath;
 
+import static de.tum.cit.aet.artemis.atlas.learningpath.util.LearningObjectFactory.navigationObject;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
@@ -621,7 +622,8 @@ class LearningPathIntegrationTest extends AbstractAtlasIntegrationTest {
                 .containsExactlyInAnyOrderElementsOf(Arrays.stream(competencies).map(Competency::getId).map(Object::toString).toList());
         assertThat(response.nodes()).allMatch(nodeDTO -> {
             var progress = competencyProgressRepository.findByCompetencyIdAndUserIdOrElseThrow(Long.parseLong(nodeDTO.id()), student.getId());
-            var masteryProgress = CompetencyProgressService.getMasteryProgress(progress);
+            var masteryProgress = CompetencyProgressService.calculateMasteryProgress(progress.getProgress(), progress.getConfidence(),
+                    progress.getCompetency().getMasteryThreshold());
             return Objects.equals(nodeDTO.value(), Math.floor(masteryProgress * 100))
                     && Objects.equals(nodeDTO.valueType(), CompetencyGraphNodeDTO.CompetencyNodeValueType.MASTERY_PROGRESS);
         });
@@ -848,11 +850,11 @@ class LearningPathIntegrationTest extends AbstractAtlasIntegrationTest {
 
         assertThat(queryInterceptor.getStatements()).noneMatch(sql -> sql.contains(" from jhi_user ") || sql.contains(" from lecture ") || sql.contains(" from course "));
         assertThat(queryInterceptor.getStatements()).noneMatch(sql -> sql.contains("competency_exercise") && sql.contains("competency_lecture_unit"));
-        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains(" join competency_exercise ")).hasSize(1);
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains(" competency_exercise ")).hasSize(1);
         assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains(" from competency_lecture_unit ")).hasSize(1);
         assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains("competency_relation") || sql.contains("transitive_closure")).hasSize(1);
-        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains(" from competency_user ")).hasSize(1);
-        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains(" from lecture_unit_user ")).hasSize(1);
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains(" competency_user ")).hasSize(1);
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains(" lecture_unit_user ")).hasSize(1);
         assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains(" from course_learner_profile ")).singleElement()
                 .satisfies(sql -> assertThat(sql).contains("aim_for_grade_or_bonus", "time_investment", "repetition_intensity").doesNotContain(" join course "));
         assertThat(queryInterceptor.getStatements()).noneMatch(sql -> sql.contains(" from learner_profile "));
@@ -1164,7 +1166,7 @@ class LearningPathIntegrationTest extends AbstractAtlasIntegrationTest {
         final var student = userTestRepository.findOneByLogin(STUDENT1_OF_COURSE).orElseThrow();
         final var learningPath = learningPathRepository.findByCourseIdAndUserIdElseThrow(course.getId(), student.getId());
         final var result = request.getList("/api/atlas/learning-paths/" + learningPath.getId() + "/competencies", HttpStatus.OK, CompetencyNameDTO.class);
-        assertThat(result).containsExactlyElementsOf(Arrays.stream(competencies).map(CompetencyNameDTO::of).toList());
+        assertThat(result).containsExactlyElementsOf(Arrays.stream(competencies).map(competency -> new CompetencyNameDTO(competency.getId(), competency.getTitle(), 0)).toList());
     }
 
     @Test
@@ -1188,12 +1190,12 @@ class LearningPathIntegrationTest extends AbstractAtlasIntegrationTest {
         var result = request.getList("/api/atlas/learning-paths/" + learningPath.getId() + "/competencies/" + competencies[0].getId() + "/learning-objects", HttpStatus.OK,
                 LearningPathNavigationObjectDTO.class);
 
-        assertThat(result).containsExactly(LearningPathNavigationObjectDTO.of(textUnit, false, true, competencies[0].getId()));
+        assertThat(result).containsExactly(navigationObject(textUnit, false, true, competencies[0].getId()));
 
         result = request.getList("/api/atlas/learning-paths/" + learningPath.getId() + "/competencies/" + competencies[1].getId() + "/learning-objects", HttpStatus.OK,
                 LearningPathNavigationObjectDTO.class);
 
-        assertThat(result).containsExactly(LearningPathNavigationObjectDTO.of(textExercise, false, false, competencies[1].getId()));
+        assertThat(result).containsExactly(navigationObject(textExercise, false, false, competencies[1].getId()));
     }
 
     @Test
@@ -1236,8 +1238,7 @@ class LearningPathIntegrationTest extends AbstractAtlasIntegrationTest {
 
         long competencyId = competency.getId();
         // a unit without a name on the wire is not released yet
-        assertThat(learningObjects).startsWith(LearningPathNavigationObjectDTO.of(completedUnit, false, true, competencyId),
-                LearningPathNavigationObjectDTO.of(completedExercise, false, true, competencyId),
+        assertThat(learningObjects).startsWith(navigationObject(completedUnit, false, true, competencyId), navigationObject(completedExercise, false, true, competencyId),
                 new LearningPathNavigationObjectDTO(exerciseUnit.getId(), false, "Easy", competencyId, LearningPathNavigationObjectDTO.LearningObjectType.LECTURE, false, false),
                 new LearningPathNavigationObjectDTO(unreleasedUnit.getId(), false, null, competencyId, LearningPathNavigationObjectDTO.LearningObjectType.LECTURE, false, true));
         assertThat(learningObjects.stream().skip(4).map(LearningPathNavigationObjectDTO::name).collect(Collectors.joining(";"))).isEqualTo(expectedExercises);
@@ -1280,13 +1281,13 @@ class LearningPathIntegrationTest extends AbstractAtlasIntegrationTest {
         assertThat(queryInterceptor.getStatements()).noneMatch(sql -> sql.contains("participant_score")).filteredOn(sql -> sql.contains("join result ")).hasSize(1);
         assertThat(result).hasSize(d);
         assertThat(result.subList(0, a)).containsExactlyInAnyOrderElementsOf(
-                completedLectureUnits.stream().map(learningObject -> LearningPathNavigationObjectDTO.of(learningObject, false, true, competencies[4].getId())).toList());
+                completedLectureUnits.stream().map(learningObject -> navigationObject(learningObject, false, true, competencies[4].getId())).toList());
         assertThat(result.subList(a, b)).containsExactlyInAnyOrderElementsOf(
-                finishedExercises.stream().map(learningObject -> LearningPathNavigationObjectDTO.of(learningObject, false, true, competencies[4].getId())).toList());
+                finishedExercises.stream().map(learningObject -> navigationObject(learningObject, false, true, competencies[4].getId())).toList());
         assertThat(result.subList(b, c)).containsExactlyInAnyOrderElementsOf(
-                uncompletedLectureUnits.stream().map(learningObject -> LearningPathNavigationObjectDTO.of(learningObject, false, false, competencies[4].getId())).toList());
+                uncompletedLectureUnits.stream().map(learningObject -> navigationObject(learningObject, false, false, competencies[4].getId())).toList());
         assertThat(result.subList(c, d)).containsExactlyInAnyOrderElementsOf(
-                unfinishedExercises.stream().map(learningObject -> LearningPathNavigationObjectDTO.of(learningObject, false, false, competencies[4].getId())).toList());
+                unfinishedExercises.stream().map(learningObject -> navigationObject(learningObject, false, false, competencies[4].getId())).toList());
     }
 
     void testGetCompetencyProgressForLearningPath() throws Exception {

@@ -8,7 +8,6 @@ import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
-import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -21,6 +20,7 @@ import de.tum.cit.aet.artemis.atlas.dto.CompetencyGraphNodeDTO;
 import de.tum.cit.aet.artemis.atlas.dto.CompetencyMasteryDTO;
 import de.tum.cit.aet.artemis.atlas.dto.CompetencyTitleDTO;
 import de.tum.cit.aet.artemis.atlas.dto.CourseCompetencyOverviewDTO;
+import de.tum.cit.aet.artemis.atlas.dto.LearningPathCompetencyRowDTO;
 import de.tum.cit.aet.artemis.atlas.dto.metrics.CompetencyExerciseMasteryCalculationDTO;
 import de.tum.cit.aet.artemis.atlas.dto.metrics.MasteryExerciseDTO;
 import de.tum.cit.aet.artemis.atlas.dto.metrics.MasteryLectureUnitDTO;
@@ -468,7 +468,21 @@ public interface CourseCompetencyRepository extends ArtemisJpaRepository<CourseC
             """)
     List<CompetencyContributionDTO> findLectureUnitContributions(@Param("lectureUnitId") long lectureUnitId, @Param("login") String login);
 
-    @EntityGraph(attributePaths = { "exerciseLinks.exercise.id" })
-    List<CourseCompetency> findLearningPathCompetenciesByCourseId(long courseId);
-
+    /**
+     * Finds the competencies and prerequisites that make up the learning path of a user, with the progress of the user.
+     *
+     * @param courseId the course of the learning path
+     * @param userId   the owner of the learning path
+     * @return the competencies without their learning objects
+     */
+    @Query("""
+            SELECT c.id, c.title, c.softDueDate, CASE WHEN TYPE(c) = Prerequisite THEN TRUE ELSE FALSE END, course.id, c.masteryThreshold, course.accuracyOfScores,
+                cp.progress, cp.confidence, cp.lastModifiedDate
+            FROM CourseCompetency c
+                JOIN c.course course
+                LEFT JOIN CompetencyProgress cp ON cp.competency = c AND cp.user.id = :userId
+            WHERE course.id = :courseId
+            ORDER BY c.id
+            """)
+    List<LearningPathCompetencyRowDTO> findLearningPathCompetencies(@Param("courseId") long courseId, @Param("userId") long userId);
 }

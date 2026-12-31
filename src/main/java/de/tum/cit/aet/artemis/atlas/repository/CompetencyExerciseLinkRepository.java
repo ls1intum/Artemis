@@ -13,6 +13,7 @@ import org.springframework.stereotype.Repository;
 import de.tum.cit.aet.artemis.atlas.config.AtlasEnabled;
 import de.tum.cit.aet.artemis.atlas.domain.competency.CompetencyExerciseLink;
 import de.tum.cit.aet.artemis.atlas.dto.ExerciseCompetencySummaryDTO;
+import de.tum.cit.aet.artemis.atlas.dto.LearningPathExerciseRowDTO;
 import de.tum.cit.aet.artemis.atlas.dto.LinkedExerciseDTO;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 
@@ -58,6 +59,22 @@ public interface CompetencyExerciseLinkRepository extends ArtemisJpaRepository<C
             ORDER BY e.id
             """)
     List<LinkedExerciseDTO> findLinkedExercises(long competencyId);
+
+    /**
+     * Finds the exercises of a learning path.
+     *
+     * @param competencyIds the competencies of the learning path
+     * @return the exercises, including exercises that are not released yet
+     */
+    @Query("""
+            SELECT link.competency.id, link.weight, e.id, e.title, e.releaseDate, e.dueDate, e.exerciseGroup.id IS NOT NULL, e.maxPoints, e.difficulty,
+                e.includedInOverallScore, e.assessmentType
+            FROM CompetencyExerciseLink link
+                JOIN link.exercise e
+            WHERE link.competency.id IN :competencyIds
+            ORDER BY e.id
+            """)
+    List<LearningPathExerciseRowDTO> findLearningPathExercises(@Param("competencyIds") Set<Long> competencyIds);
 
     Optional<CompetencyExerciseLink> findByExerciseIdAndCompetencyId(long exerciseId, long competencyId);
 

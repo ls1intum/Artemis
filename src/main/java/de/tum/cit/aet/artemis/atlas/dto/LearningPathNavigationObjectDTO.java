@@ -2,7 +2,6 @@ package de.tum.cit.aet.artemis.atlas.dto;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 
-import de.tum.cit.aet.artemis.atlas.domain.LearningObject;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
@@ -17,17 +16,6 @@ import io.swagger.v3.oas.annotations.media.Schema;
 public record LearningPathNavigationObjectDTO(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) long id, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean completed,
         String name, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) long competencyId, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) LearningObjectType type,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean repeatedTest, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean unreleased) {
-
-    /**
-     * Create a navigation object DTO from a learning object.
-     *
-     * @param learningObject the learning object
-     * @param completed      whether the learning object is completed by the user
-     * @return the navigation object DTO
-     */
-    public static LearningPathNavigationObjectDTO of(LearningObject learningObject, boolean repeatedTest, boolean completed, long competencyId) {
-        return of(LearningObjectDTO.of(learningObject), repeatedTest, completed, competencyId);
-    }
 
     /**
      * Create a navigation object DTO from the displayed part of a learning object.

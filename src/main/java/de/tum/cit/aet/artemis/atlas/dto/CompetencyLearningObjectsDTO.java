@@ -6,9 +6,7 @@ import org.jspecify.annotations.Nullable;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 
-import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
-import de.tum.cit.aet.artemis.atlas.domain.competency.CourseCompetency;
 import de.tum.cit.aet.artemis.atlas.dto.LearningPathNavigationObjectDTO.LearningObjectType;
 import de.tum.cit.aet.artemis.exercise.domain.DifficultyLevel;
 import de.tum.cit.aet.artemis.exercise.domain.IncludedInOverallScore;
@@ -37,22 +35,6 @@ public record CompetencyLearningObjectsDTO(CompetencyMasteryDTO competency, List
         public long id() {
             return learningObject.id();
         }
-    }
-
-    /**
-     * @param competency a competency with its course, its links, the progress of the user and the completions of its lecture units
-     * @param user       the user of the learning path
-     * @return the same information without the entities
-     */
-    public static CompetencyLearningObjectsDTO of(CourseCompetency competency, User user) {
-        var lectureUnits = competency.getLectureUnitLinks().stream()
-                .map(link -> new RecommendableUnitDTO(LearningObjectDTO.of(link.getLectureUnit()), link.getWeight(), link.getLectureUnit().isCompletedFor(user))).toList();
-        var exercises = competency.getExerciseLinks().stream().map(link -> {
-            var exercise = link.getExercise();
-            return new RecommendableExerciseDTO(LearningObjectDTO.of(exercise), link.getWeight(), exercise.getMaxPoints(), exercise.getDifficulty(),
-                    exercise.getIncludedInOverallScore(), exercise.getAssessmentType());
-        }).toList();
-        return new CompetencyLearningObjectsDTO(CompetencyMasteryDTO.of(competency), lectureUnits, exercises);
     }
 
     /**

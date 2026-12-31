@@ -6,7 +6,6 @@ import java.util.Set;
 
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Lazy;
-import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -16,6 +15,7 @@ import org.springframework.transaction.annotation.Transactional;
 import de.tum.cit.aet.artemis.atlas.config.AtlasEnabled;
 import de.tum.cit.aet.artemis.atlas.domain.competency.CompetencyLectureUnitLink;
 import de.tum.cit.aet.artemis.atlas.dto.CompetencyLectureUnitIdDTO;
+import de.tum.cit.aet.artemis.atlas.dto.LearningPathUnitRowDTO;
 import de.tum.cit.aet.artemis.atlas.dto.LinkedLectureUnitDTO;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 
@@ -79,6 +79,22 @@ public interface CompetencyLectureUnitLinkRepository extends ArtemisJpaRepositor
             """)
     void deleteAllByLectureId(@Param("lectureId") long lectureId);
 
-    @EntityGraph(attributePaths = { "lectureUnit.lecture.id" })
-    List<CompetencyLectureUnitLink> findLearningPathLinksByCompetencyIdIn(Set<Long> competencyIds);
+    /**
+     * Finds the lecture units of a learning path. Units that show an exercise are left out, because the exercises are linked themselves.
+     *
+     * @param competencyIds the competencies of the learning path
+     * @param userId        the owner of the learning path
+     * @return the lecture units with the completion of the user, including units that are not released yet
+     */
+    @Query("""
+            SELECT link.competency.id, link.weight, u.id, u.name, u.releaseDate, lecture.endDate, completion.user.id IS NOT NULL
+            FROM CompetencyLectureUnitLink link
+                JOIN link.lectureUnit u
+                JOIN u.lecture lecture
+                LEFT JOIN LectureUnitCompletion completion ON completion.lectureUnit = u AND completion.user.id = :userId
+            WHERE link.competency.id IN :competencyIds
+                AND TYPE(u) <> ExerciseUnit
+            ORDER BY u.id
+            """)
+    List<LearningPathUnitRowDTO> findLearningPathUnits(@Param("competencyIds") Set<Long> competencyIds, @Param("userId") long userId);
 }
