@@ -122,6 +122,17 @@ public final class WorkerUsageRecorder implements ProviderUsageSink {
         }
     }
 
+    /**
+     * Allow overlapping reviews only when even two full context windows fit. Counting cached inputs in full makes this a conservative check.
+     *
+     * @param contextWindowTokens the configured limit per request
+     * @return whether the worker can afford both reviews before either reports its usage
+     */
+    public boolean canReviewConcurrently(int contextWindowTokens) {
+        var usage = snapshot();
+        return contextWindowTokens > 0 && tokenLimit - usage.inputTokens() - usage.outputTokens() >= 2L * contextWindowTokens;
+    }
+
     public synchronized boolean budgetExhausted() {
         return billableTokens >= tokenLimit;
     }
