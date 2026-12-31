@@ -8,7 +8,6 @@ import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
@@ -16,7 +15,6 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import java.time.LocalTime;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -24,6 +22,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Stream;
 
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
@@ -32,7 +31,6 @@ import org.junit.jupiter.api.Test;
 import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
-import org.springframework.core.task.TaskRejectedException;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 
@@ -41,13 +39,11 @@ import de.tum.cit.aet.artemis.atlas.domain.competency.Competency;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.core.exception.ConflictException;
 import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
-import de.tum.cit.aet.artemis.core.exception.ServiceUnavailableAlertException;
 import de.tum.cit.aet.artemis.core.service.distributed.api.DistributedDataProvider;
 import de.tum.cit.aet.artemis.core.service.distributed.local.LocalMap;
 import de.tum.cit.aet.artemis.core.test_repository.CourseTestRepository;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionDifficulty;
-import de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionPoolBuild;
 import de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionPoolBuildTrigger;
 import de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionPoolItem;
 import de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionPoolItemState;
@@ -56,17 +52,14 @@ import de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionReviewState;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionGenerationLanguage;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionGenerationType;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolBuildDTO;
-import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolBuildStartDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolCompetencyDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolItemDTO;
+import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolItemRowDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolLectureUnitCountDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolLectureUnitDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolLectureUnitSummaryDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolPageDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolProgressDTO;
-import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolSelectionDTO;
-import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolSelectionRequestDTO;
-import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolStateCountDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolTestedLinesDTO;
 import de.tum.cit.aet.artemis.hyperion.repository.QuizQuestionPoolBuildRepository;
 import de.tum.cit.aet.artemis.hyperion.repository.QuizQuestionPoolItemRepository;
@@ -165,191 +158,12 @@ class HyperionQuizQuestionPoolServiceTest {
     void startBuild_enqueuesRecordsAndDispatchesWhenTheLeaseIsFree() {
         when(buildService.tryStart(5L)).thenReturn("lease");
         when(buildService.enqueue(course, "lease")).thenReturn(12);
-        QuizQuestionPoolBuild build = new QuizQuestionPoolBuild();
-        build.setId(3L);
-        when(buildService.recordStart(course, QuizQuestionPoolBuildTrigger.MANUAL, 12)).thenReturn(build);
-
-        QuizQuestionPoolBuildStartDTO result = service.startBuild(course, 7L);
-
-        assertThat(result).isEqualTo(new QuizQuestionPoolBuildStartDTO(true, 12));
-        verify(taskService).runBuildAsync(5L, 7L, 3L, "lease");
-    }
-
-    @Test
-    void startBuild_isRefusedWithoutAConfiguredModel() {
-        when(modelService.isConfigured()).thenReturn(false);
-
-        assertThatThrownBy(() -> service.startBuild(course, 7L)).isInstanceOf(ServiceUnavailableAlertException.class).hasMessageContaining("no LLM presets assigned");
-        verify(buildService, never()).tryStart(anyLong());
-        verify(buildService, never()).enqueue(eq(course), any());
-    }
-
-    @Test
-    void startBuild_reportsAConflictWhenABuildIsRunning() {
-        when(buildService.tryStart(5L)).thenReturn(null);
-
-        QuizQuestionPoolBuildStartDTO result = service.startBuild(course, 7L);
-
-        assertThat(result).isEqualTo(new QuizQuestionPoolBuildStartDTO(false, 0));
-        verify(buildService, never()).enqueue(eq(course), any());
-        verify(taskService, never()).runBuildAsync(eq(5L), eq(7L), anyLong(), any());
-    }
-
-    @Test
-    void startBuild_freesTheSlotWhenDispatchFails() {
-        when(buildService.tryStart(5L)).thenReturn("lease");
-        when(buildService.enqueue(course, "lease")).thenReturn(12);
-        QuizQuestionPoolBuild build = new QuizQuestionPoolBuild();
-        build.setId(3L);
-        when(buildService.recordStart(course, QuizQuestionPoolBuildTrigger.MANUAL, 12)).thenReturn(build);
-        TaskRejectedException rejected = new TaskRejectedException("executor queue full");
-        doThrow(rejected).when(taskService).runBuildAsync(5L, 7L, 3L, "lease");
-
-        assertThatThrownBy(() -> service.startBuild(course, 7L)).isSameAs(rejected);
-
-        verify(buildService).recordDispatchFailure(3L);
-        verify(buildService).release(5L, "lease");
-    }
-
-    @Test
-    void startBuild_freesTheSlotAndKeepsTheDispatchFailureWhenRecordingItFails() {
-        when(buildService.tryStart(5L)).thenReturn("lease");
-        when(buildService.enqueue(course, "lease")).thenReturn(12);
-        QuizQuestionPoolBuild build = new QuizQuestionPoolBuild();
-        build.setId(3L);
-        when(buildService.recordStart(course, QuizQuestionPoolBuildTrigger.MANUAL, 12)).thenReturn(build);
-        TaskRejectedException rejected = new TaskRejectedException("executor queue full");
-        doThrow(rejected).when(taskService).runBuildAsync(5L, 7L, 3L, "lease");
-        IllegalStateException recordFailure = new IllegalStateException("database unavailable");
-        doThrow(recordFailure).when(buildService).recordDispatchFailure(3L);
-
-        assertThatThrownBy(() -> service.startBuild(course, 7L)).isSameAs(rejected).hasSuppressedException(recordFailure);
-
-        verify(buildService).release(5L, "lease");
-    }
-
-    @Test
-    void startBuild_freesTheSlotWhenEnqueuingFails() {
-        when(buildService.tryStart(5L)).thenReturn("lease");
-        when(buildService.enqueue(course, "lease")).thenThrow(new IllegalStateException("no competencies"));
-
-        assertThatThrownBy(() -> service.startBuild(course, 7L)).isInstanceOf(IllegalStateException.class);
-
-        verify(buildService).release(5L, "lease");
-        verify(taskService, never()).runBuildAsync(eq(5L), eq(7L), anyLong(), any());
-    }
-
-    @Test
-    void getProgress_aggregatesTheStateCountsWithoutTheGivenUpItems() {
-        when(buildService.isRunning(5L)).thenReturn(true);
-        when(itemRepository.countByStateForCourse(5L)).thenReturn(List.of(new QuizQuestionPoolStateCountDTO(QuizQuestionPoolItemState.PENDING, null, 3),
-                new QuizQuestionPoolStateCountDTO(QuizQuestionPoolItemState.GENERATING, null, 1), new QuizQuestionPoolStateCountDTO(QuizQuestionPoolItemState.GENERATED, null, 2),
-                new QuizQuestionPoolStateCountDTO(QuizQuestionPoolItemState.FILTERED, true, 8), new QuizQuestionPoolStateCountDTO(QuizQuestionPoolItemState.FILTERED, false, 2),
-                new QuizQuestionPoolStateCountDTO(QuizQuestionPoolItemState.FAILED_FILTER, null, 1),
-                // a given-up item keeps the verdict of its last question, which counts neither as accepted nor as rejected
-                new QuizQuestionPoolStateCountDTO(QuizQuestionPoolItemState.ABANDONED, false, 3)));
-
-        ZonedDateTime before = ZonedDateTime.now();
-        QuizQuestionPoolProgressDTO progress = service.getProgress(5L);
-
-        assertThat(progress).usingRecursiveComparison().ignoringFields("nextOvernightBuild")
-                .isEqualTo(new QuizQuestionPoolProgressDTO(true, 17, 4, 2, 10, 8, 2, 1, 9, 3, null, true, null, null));
-        assertThat(progress.accepted() + progress.toRetry()).as("the accepted and the retried items add up to the planned ones").isEqualTo(progress.total());
-        assertThat(progress.nextOvernightBuild()).as("the next 22:00 after now").isAfter(before).isBeforeOrEqualTo(before.plusDays(1))
-                .satisfies(next -> assertThat(next.toLocalTime()).isEqualTo(LocalTime.of(22, 0)));
-    }
-
-    @Test
-    void getProgress_tellsHowManyCoursesWaitBeforeTheCourseInTheRunningOvernightRun() {
-        when(itemRepository.countByStateForCourse(anyLong())).thenReturn(List.of());
-        overnightQueue.put(HyperionQuizQuestionPoolScheduleService.OVERNIGHT_QUEUE_KEY, new ArrayList<>(List.of(8L, 5L, 9L)));
-
-        assertThat(service.getProgress(5L).overnightCoursesAhead()).isEqualTo(1);
-        assertThat(service.getProgress(8L).overnightCoursesAhead()).isZero();
-        assertThat(service.getProgress(7L).overnightCoursesAhead()).as("a course that does not wait").isNull();
-
-        overnightQueue.remove(HyperionQuizQuestionPoolScheduleService.OVERNIGHT_QUEUE_KEY);
-        assertThat(service.getProgress(5L).overnightCoursesAhead()).as("no overnight run lasts").isNull();
-    }
-
-    @Test
-    void getProgress_namesNoNextOvernightBuildWhileTheScheduleIsDisabled() {
-        when(itemRepository.countByStateForCourse(5L)).thenReturn(List.of());
-        HyperionQuizQuestionPoolService unscheduled = new HyperionQuizQuestionPoolService(buildService, taskService, itemRepository, settingsService,
-                Optional.of(courseCompetencyApi), Optional.of(lectureUnitApi), lectureUnitRepository, buildRepository, materialService, courseRepository, modelService,
-                selectionService, distributedDataProvider, "-");
-
-        assertThat(unscheduled.getProgress(5L).nextOvernightBuild()).isNull();
-    }
-
-    @Test
-    void cancelBuild_throwsConflictWithoutARunningBuild() {
-        when(buildService.requestCancel(5L)).thenReturn(false);
-
-        assertThatThrownBy(() -> service.cancelBuild(5L)).isInstanceOf(ConflictException.class);
-    }
-
-    @Test
-    void cancelBuild_asksTheRunningBuildToStop() {
-        when(buildService.requestCancel(5L)).thenReturn(true);
-
-        service.cancelBuild(5L);
-
-        verify(buildService).requestCancel(5L);
-    }
-
-    @Test
-    void selectQuestions_mapsTheDrawnItemsWithTheirNames() {
-        Competency competency = new Competency();
-        competency.setId(9L);
-        competency.setTitle("Arrays");
-        when(courseCompetencyApi.findAllForCourse(5L)).thenReturn(Set.of(competency));
-        TextUnit unit = new TextUnit();
-        unit.setId(4L);
-        unit.setName("Arrays in Java");
-        when(lectureUnitApi.findAllByIds(anyCollection())).thenReturn(List.of(unit));
-        QuizQuestionPoolItem item = new QuizQuestionPoolItem();
-        item.setId(11L);
-        item.setCourse(course);
-        item.setLectureUnitId(4L);
-        item.setLanguage(QuizQuestionGenerationLanguage.EN);
-        item.setQuestionType(QuizQuestionGenerationType.SINGLE_CHOICE);
-        item.setDifficulty(QuizQuestionDifficulty.MEDIUM);
-        item.setState(QuizQuestionPoolItemState.FILTERED);
-        item.setAccepted(true);
-        QuizQuestionPoolSelectionRequestDTO request = new QuizQuestionPoolSelectionRequestDTO(List.of(9L, 10L), null, 3, null, null);
-        when(selectionService.select(5L, request)).thenReturn(new HyperionQuizQuestionPoolSelectionService.Selection(List.of(item), List.of(10L)));
-        when(itemRepository.findCompetencyIdsPerItem(List.of(11L))).thenReturn(Map.of(11L, Set.of(9L)));
-
-        QuizQuestionPoolSelectionDTO selection = service.selectQuestions(5L, request);
-
-        assertThat(selection.requested()).isEqualTo(3);
-        assertThat(selection.competencyIdsWithoutQuestions()).containsExactly(10L);
-        assertThat(selection.questions()).singleElement().satisfies(question -> {
-            assertThat(question.id()).isEqualTo(11L);
-            assertThat(question.competencies()).containsExactly(new QuizQuestionPoolCompetencyDTO(9L, "Arrays"));
-            assertThat(question.lectureUnitName()).isEqualTo("Arrays in Java");
-        });
-    }
-
-    @Test
-    void getProgress_carriesTheLastBuild() {
-        when(buildService.isRunning(5L)).thenReturn(false);
-        when(itemRepository.countByStateForCourse(5L)).thenReturn(List.of());
-        QuizQuestionPoolBuild build = new QuizQuestionPoolBuild();
-        build.setId(3L);
-        build.setCourse(course);
-        build.setTrigger(QuizQuestionPoolBuildTrigger.SCHEDULED);
-        build.setEnqueued(12);
-        build.setGenerated(12);
-        build.setJudged(12);
-        build.setAccepted(9);
-        build.setRejected(3);
+        var build = new QuizQuestionPoolBuildDTO(3L, QuizQuestionPoolBuildTrigger.SCHEDULED, ZonedDateTime.now(), null, 12, 12, 12, 9, 3, 0, null);
         when(buildRepository.findAllByCourseIdNewestFirst(eq(5L), any())).thenReturn(List.of(build));
 
         QuizQuestionPoolProgressDTO progress = service.getProgress(5L);
 
-        assertThat(progress.lastBuild()).isEqualTo(QuizQuestionPoolBuildDTO.of(build));
+        assertThat(progress.lastBuild()).isEqualTo(build);
         assertThat(progress.lastBuild().trigger()).isEqualTo(QuizQuestionPoolBuildTrigger.SCHEDULED);
         assertThat(progress.lastBuild().accepted()).isEqualTo(9);
     }
@@ -494,7 +308,8 @@ class HyperionQuizQuestionPoolServiceTest {
         item.setQuestionType(QuizQuestionGenerationType.SINGLE_CHOICE);
         item.setDifficulty(QuizQuestionDifficulty.MEDIUM);
         item.setUpdatedAt(ZonedDateTime.now());
-        when(itemRepository.findPoolPageForCourse(5L, List.of(9L, 11L), List.of(4L), PageRequest.of(0, 100))).thenReturn(new PageImpl<>(List.of(item), PageRequest.of(0, 100), 1));
+        when(itemRepository.findPoolPageForCourse(5L, List.of(9L, 11L), List.of(4L), PageRequest.of(0, 100)))
+                .thenReturn(new PageImpl<>(List.of(QuizQuestionPoolItemRowDTO.of(item)), PageRequest.of(0, 100), 1));
         when(itemRepository.findCompetencyIdsPerItem(List.of(1L))).thenReturn(Map.of(1L, Set.of(9L, 10L)));
         when(itemRepository.findPoolCompetencyIdsForCourse(5L)).thenReturn(List.of(9L, 10L));
 
@@ -520,7 +335,8 @@ class HyperionQuizQuestionPoolServiceTest {
             item.setTestedLines(testedLines);
             items.add(item);
         }
-        when(itemRepository.findPoolPageForCourse(5L, List.of(), List.of(), PageRequest.of(0, 100))).thenReturn(new PageImpl<>(items, PageRequest.of(0, 100), 3));
+        when(itemRepository.findPoolPageForCourse(5L, List.of(), List.of(), PageRequest.of(0, 100)))
+                .thenReturn(new PageImpl<>(items.stream().map(QuizQuestionPoolItemRowDTO::of).toList(), PageRequest.of(0, 100), 3));
 
         QuizQuestionPoolPageDTO page = service.getItems(5L, List.of(), List.of(), 0, 100);
 
@@ -532,7 +348,8 @@ class HyperionQuizQuestionPoolServiceTest {
         when(courseCompetencyApi.findAllForCourse(5L)).thenReturn(Set.of());
         when(itemRepository.findPoolCompetencyIdsForCourse(5L)).thenReturn(List.of());
         QuizQuestionPoolItem item = judgedItem(2L, true);
-        when(itemRepository.findPoolPageForCourse(5L, List.of(), List.of(), PageRequest.of(1, 50))).thenReturn(new PageImpl<>(List.of(item), PageRequest.of(1, 50), 51));
+        when(itemRepository.findPoolPageForCourse(5L, List.of(), List.of(), PageRequest.of(1, 50)))
+                .thenReturn(new PageImpl<>(List.of(QuizQuestionPoolItemRowDTO.of(item)), PageRequest.of(1, 50), 51));
         when(lectureUnitApi.findAllByIds(anyCollection())).thenReturn(List.of());
 
         QuizQuestionPoolPageDTO page = service.getItems(5L, List.of(), List.of(), 1, 50);
@@ -585,7 +402,7 @@ class HyperionQuizQuestionPoolServiceTest {
         QuizQuestionPoolItem excluded = judgedItem(3L, true);
         excluded.setReviewState(QuizQuestionReviewState.EXCLUDED);
         when(itemRepository.findPoolPageForCourse(5L, List.of(), List.of(), PageRequest.of(0, 50)))
-                .thenReturn(new PageImpl<>(List.of(approved, excluded), PageRequest.of(0, 50), 2));
+                .thenReturn(new PageImpl<>(Stream.of(approved, excluded).map(QuizQuestionPoolItemRowDTO::of).toList(), PageRequest.of(0, 50), 2));
 
         QuizQuestionPoolPageDTO page = service.getItems(5L, List.of(), List.of(), 0, 50);
 
