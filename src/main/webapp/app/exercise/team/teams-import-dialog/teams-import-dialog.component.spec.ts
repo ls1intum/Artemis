@@ -13,7 +13,7 @@ import { TeamsImportDialogComponent } from 'app/exercise/team/teams-import-dialo
 import { TeamsImportFromFileFormComponent } from 'app/exercise/team/teams-import-dialog/teams-import-from-file-form.component';
 import { flatMap } from 'lodash-es';
 import { MockProvider } from 'ng-mocks';
-import { of, throwError } from 'rxjs';
+import { EMPTY, of, throwError } from 'rxjs';
 import { mockExercise, mockSourceExercise, mockSourceTeamStudents, mockSourceTeams, mockTeam, mockTeamStudents, mockTeams } from 'test/helpers/mocks/service/mock-team.service';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 import { TranslateService } from '@ngx-translate/core';
@@ -61,7 +61,7 @@ describe('TeamsImportDialogComponent', () => {
 
         await TestBed.configureTestingModule({
             providers: [
-                MockProvider(TeamService),
+                MockProvider(TeamService, { findAllByExerciseId: () => EMPTY }),
                 MockProvider(AlertService),
                 { provide: TumAetUiDialogRef, useValue: { close: dialogRefCloseSpy } },
                 { provide: TumAetUiDialogConfig, useValue: dialogConfig },
