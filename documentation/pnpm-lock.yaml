@@ -226,6 +226,7 @@ patchedDependencies:
   '@docusaurus/bundler@3.10.2': 41585cb97cbbcefe9b24f3f9a13d1bad2a1559fba7ff6f1e850bdfd9fedafb28
   braces@3.0.3: d5329670db5eefc81f5515f35df5a73eedc746914db0236eba1dcc2ecb5d5a86
   domutils@4.1.2: 91dd86fcb89396b598d600220b57a7907c4a28732f9f2fe181f00e797eabc7a5
+  webpack-dev-server@6.2.1: ca9a6e42b637775ea30df3e111540c77b6f8a317a6662491e418484c02078a88
 
 importers:
 
@@ -7721,7 +7722,7 @@ snapshots:
       update-notifier: 6.0.2
       webpack: 5.113.0(@swc/core@1.16.30)(@swc/html@1.16.30)(clean-css@5.3.3)(cssnano@6.1.2(postcss@8.5.35))(csso@5.0.5)(lightningcss@1.33.0)(postcss@8.5.35)(svgo@4.1.0)
       webpack-bundle-analyzer: 4.10.2
-      webpack-dev-server: 6.2.1(supports-color@8.1.1)(webpack@5.113.0(@swc/core@1.16.30)(@swc/html@1.16.30)(clean-css@5.3.3)(cssnano@6.1.2(postcss@8.5.35))(csso@5.0.5)(lightningcss@1.33.0)(postcss@8.5.35)(svgo@4.1.0))
+      webpack-dev-server: 6.2.1(patch_hash=ca9a6e42b637775ea30df3e111540c77b6f8a317a6662491e418484c02078a88)(supports-color@8.1.1)(webpack@5.113.0(@swc/core@1.16.30)(@swc/html@1.16.30)(clean-css@5.3.3)(cssnano@6.1.2(postcss@8.5.35))(csso@5.0.5)(lightningcss@1.33.0)(postcss@8.5.35)(svgo@4.1.0))
       webpack-merge: 6.0.1
     optionalDependencies:
       '@docusaurus/faster': 3.10.2(@docusaurus/types@3.10.2(@swc/core@1.16.30)(@swc/html@1.16.30)(clean-css@5.3.3)(cssnano@6.1.2(postcss@8.5.35))(csso@5.0.5)(lightningcss@1.33.0)(postcss@8.5.35)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(supports-color@8.1.1)(svgo@4.1.0))(clean-css@5.3.3)(cssnano@6.1.2(postcss@8.5.35))(csso@5.0.5)(postcss@8.5.35)(svgo@4.1.0)
@@ -13727,7 +13728,7 @@ snapshots:
       - bufferutil
       - utf-8-validate
 
-  webpack-dev-server@6.2.1(supports-color@8.1.1)(webpack@5.113.0(@swc/core@1.16.30)(@swc/html@1.16.30)(clean-css@5.3.3)(cssnano@6.1.2(postcss@8.5.35))(csso@5.0.5)(lightningcss@1.33.0)(postcss@8.5.35)(svgo@4.1.0)):
+  webpack-dev-server@6.2.1(patch_hash=ca9a6e42b637775ea30df3e111540c77b6f8a317a6662491e418484c02078a88)(supports-color@8.1.1)(webpack@5.113.0(@swc/core@1.16.30)(@swc/html@1.16.30)(clean-css@5.3.3)(cssnano@6.1.2(postcss@8.5.35))(csso@5.0.5)(lightningcss@1.33.0)(postcss@8.5.35)(svgo@4.1.0)):
     dependencies:
       '@types/bonjour': 3.5.13
       '@types/connect-history-api-fallback': 1.5.4

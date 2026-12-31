@@ -98,7 +98,8 @@ overrides:
   undici: '8.14.1'
   uuid: '14.0.3'
   webpack: '5.113.0'
-  # Kept on the 5.x line (docs' webpack tooling requires ^5; 6.x is an API break).
+  # Docusaurus asks for ^5.2.2, but 5.x brings sockjs with a vulnerable websocket-driver (GHSA-mxfr-rg9v-vp3c, GHSA-pgmr-8h6h-x8vv).
+  # 6.x needs the patch below to start with Rspack. Run `pnpm start` after every update, because the docs build does not use it.
   webpack-dev-server: '6.2.1'
   # Must stay >= 7.5.16 and >= 8.23.4 respectively, which fixed GHSA-8862-65x6-997w and GHSA-25qv-j4h4-x525.
   'ws@>=7.0.0 <7.5.16': '7.5.16'
@@ -113,6 +114,8 @@ patchedDependencies:
   # css-select and cheerio-select use domutils as their adapter when indexing the docs.
   # Restore its isTag re-export until both use domhandler directly.
   domutils@4.1.2: ../config/pnpm/patches/domutils@4.1.2.patch
+  # Docusaurus runs the development server with Rspack, which lacks webpack's `cli` colour helpers. Take them from webpack instead.
+  webpack-dev-server@6.2.1: ../config/pnpm/patches/webpack-dev-server@6.2.1.patch
 
 allowBuilds:
   '@swc/core': true
