@@ -2,6 +2,7 @@ package de.tum.cit.aet.artemis.exercise.web;
 
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -188,8 +189,9 @@ public class ParticipationRetrievalResource {
         if (submissions.isEmpty()) {
             return Map.of();
         }
-        return submissionRepository.findResultRowsWithAssessorBySubmissionIds(submissions.stream().map(submission -> submission.submission().id()).toList()).stream().collect(
-                Collectors.groupingBy(row -> row.result().submissionId(), Collectors.mapping(row -> DetailedResultDTO.of(row.result(), row.assessor()), Collectors.toList())));
+        return submissionRepository.findResultRowsWithAssessorBySubmissionIds(submissions.stream().map(submission -> submission.submission().id()).toList()).stream()
+                .collect(Collectors.groupingBy(row -> row.result().submissionId(),
+                        Collectors.mapping(row -> DetailedResultDTO.of(row.result(), row.assessor()), Collectors.toCollection(ArrayList::new))));
     }
 
     /**

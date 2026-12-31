@@ -1,6 +1,7 @@
 package de.tum.cit.aet.artemis.exam.dto;
 
 import java.time.ZonedDateTime;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -83,7 +84,7 @@ public record LockedExamSubmissionDTO(Long id, ZonedDateTime submissionDate, Str
      * @return one entry per locked submission, in the same order
      */
     public static List<LockedExamSubmissionDTO> of(List<LockedSubmissionRowDTO> rows) {
-        return rows.stream().collect(Collectors.groupingBy(LockedSubmissionRowDTO::submissionId, LinkedHashMap::new, Collectors.toList())).values().stream()
+        return rows.stream().collect(Collectors.groupingBy(LockedSubmissionRowDTO::submissionId, LinkedHashMap::new, Collectors.toCollection(ArrayList::new))).values().stream()
                 .map(LockedExamSubmissionDTO::ofSubmission).toList();
     }
 

@@ -1184,7 +1184,9 @@ public class ParticipationService {
     }
 
     private static Collection<List<StudentDetailRowDTO>> groupByParticipation(List<StudentDetailRowDTO> rows) {
-        return rows.stream().collect(Collectors.groupingBy(row -> row.row().participation().id(), LinkedHashMap::new, Collectors.toList())).values();
+        Map<Long, List<StudentDetailRowDTO>> rowsByParticipation = rows.stream()
+                .collect(Collectors.groupingBy(row -> row.row().participation().id(), LinkedHashMap::new, Collectors.toCollection(ArrayList::new)));
+        return rowsByParticipation.values();
     }
 
     /**
@@ -1376,7 +1378,7 @@ public class ParticipationService {
         Set<Long> teamIds = participationById.values().stream().map(ParticipationRowDTO::teamId).filter(Objects::nonNull).collect(Collectors.toSet());
         Map<Long, List<UserNameAndLoginDTO>> membersByTeamId = teamIds.isEmpty() ? Map.of()
                 : teamRepository.findMembersByTeamIds(teamIds).stream().collect(Collectors.groupingBy(TeamMemberRowDTO::teamId,
-                        Collectors.mapping(member -> new UserNameAndLoginDTO(member.login(), member.firstName(), member.lastName()), Collectors.toList())));
+                        Collectors.mapping(member -> new UserNameAndLoginDTO(member.login(), member.firstName(), member.lastName()), Collectors.toCollection(ArrayList::new))));
         Map<Long, LatestSubmissionRowDTO> latestSubmissions = studentParticipationRepository.findLatestSubmissionRowsByIds(ids).stream()
                 .collect(Collectors.toMap(LatestSubmissionRowDTO::participationId, Function.identity()));
 

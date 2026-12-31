@@ -1145,7 +1145,7 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
                         LEFT JOIN team.owner teamOwner
                     WHERE e.id = :exerciseId
                         AND (student.id = :studentId
-                            OR (:teamMode = TRUE AND EXISTS (SELECT 1 FROM Team memberTeam JOIN memberTeam.students member WHERE memberTeam.id = team.id AND member.id = :studentId)))
+                            OR (:teamMode = TRUE AND EXISTS (SELECT 1 FROM Team memberTeam JOIN memberTeam.students teamStudent WHERE memberTeam.id = team.id AND teamStudent.id = :studentId)))
                     ORDER BY p.id, s.id
                     """)
     List<StudentDetailRowDTO> findDetailRowsByExerciseIdAndStudentId(@Param("exerciseId") long exerciseId, @Param("studentId") long studentId, @Param("teamMode") boolean teamMode);
@@ -2410,7 +2410,12 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
      * @param ids the participation ids
      * @return the participations
      */
-    @Query("SELECT " + PARTICIPATION_ROW + " FROM StudentParticipation p " + JOIN_PARTICIPATION_ROW + " WHERE p.id IN :ids")
+    @Query("SELECT " + PARTICIPATION_ROW + """
+
+            FROM StudentParticipation p
+            """ + JOIN_PARTICIPATION_ROW + """
+            WHERE p.id IN :ids
+            """)
     List<ParticipationRowDTO> findRowsByIds(@Param("ids") Collection<Long> ids);
 
     /**

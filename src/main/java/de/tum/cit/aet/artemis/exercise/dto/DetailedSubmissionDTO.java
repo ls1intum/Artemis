@@ -9,6 +9,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 
 import de.tum.cit.aet.artemis.core.domain.Language;
 import de.tum.cit.aet.artemis.core.util.JsonObjectMapper;
+import de.tum.cit.aet.artemis.exercise.domain.ExerciseType;
 import de.tum.cit.aet.artemis.exercise.domain.Submission;
 import de.tum.cit.aet.artemis.exercise.domain.SubmissionType;
 import de.tum.cit.aet.artemis.modeling.domain.ModelingSubmission;
@@ -66,13 +67,17 @@ public record DetailedSubmissionDTO(Long id, String submissionExerciseType, @Nul
     }
 
     private static @Nullable Boolean isEmpty(SubmissionRowDTO submission) {
-        return switch (submission.exerciseType()) {
-            case TEXT -> submission.text() == null || submission.text().isEmpty();
-            case MODELING -> ModelingSubmission.isEmpty(submission.model(), submission.explanationText(), JsonObjectMapper.get());
-            case FILE_UPLOAD -> submission.filePath() == null;
-            case PROGRAMMING -> false;
+        ExerciseType type = submission.exerciseType();
+        if (type == ExerciseType.QUIZ) {
             // the response of a quiz submission has no value for "empty"
-            case QUIZ -> null;
-        };
+            return null;
+        }
+        if (type == ExerciseType.TEXT) {
+            return submission.text() == null || submission.text().isEmpty();
+        }
+        if (type == ExerciseType.MODELING) {
+            return ModelingSubmission.isEmpty(submission.model(), submission.explanationText(), JsonObjectMapper.get());
+        }
+        return type == ExerciseType.FILE_UPLOAD && submission.filePath() == null;
     }
 }

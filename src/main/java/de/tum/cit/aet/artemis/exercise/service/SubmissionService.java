@@ -224,7 +224,7 @@ public class SubmissionService {
     }
 
     private static Map<Long, List<SubmissionResultRowDTO>> groupBySubmission(Stream<SubmissionResultRowDTO> results) {
-        return results.collect(Collectors.groupingBy(SubmissionResultRowDTO::submissionId, HashMap::new, Collectors.toList()));
+        return results.collect(Collectors.groupingBy(SubmissionResultRowDTO::submissionId, HashMap::new, Collectors.toCollection(ArrayList::new)));
     }
 
     private List<SubmissionWithResultsRowDTO> withSubmissions(Map<Long, List<SubmissionResultRowDTO>> resultsBySubmission, @Nullable Map<Long, Integer> submissionCounts) {

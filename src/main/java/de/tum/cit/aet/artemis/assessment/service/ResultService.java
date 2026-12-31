@@ -543,7 +543,7 @@ public class ResultService {
      */
     public List<Result> resultsForExercise(Exercise exercise, boolean withSubmissions) {
         Map<Long, List<GradingResultRowDTO>> resultsByParticipation = studentParticipationRepository.findGradingResultRowsByExerciseId(exercise.getId()).stream()
-                .collect(Collectors.groupingBy(GradingResultRowDTO::participationId, LinkedHashMap::new, Collectors.toList()));
+                .collect(Collectors.groupingBy(GradingResultRowDTO::participationId, LinkedHashMap::new, Collectors.toCollection(ArrayList::new)));
         List<Long> relevantResultIds = resultsByParticipation.values().stream().flatMap(results -> submissionFilterService.getLatestResultForExport(results, exercise).stream())
                 .filter(result -> !withSubmissions || Boolean.TRUE.equals(result.submitted())).map(GradingResultRowDTO::resultId).toList();
         if (relevantResultIds.isEmpty()) {

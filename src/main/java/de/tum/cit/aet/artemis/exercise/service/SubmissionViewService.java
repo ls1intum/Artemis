@@ -2,6 +2,7 @@ package de.tum.cit.aet.artemis.exercise.service;
 
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -140,7 +141,7 @@ public class SubmissionViewService {
             return List.of();
         }
         Map<Long, List<FeedbackItemDTO>> feedbackByResult = feedbackRepository.findRowsByResultIds(results.stream().map(SubmissionResultRowDTO::id).toList()).stream()
-                .collect(Collectors.groupingBy(FeedbackRowDTO::resultId, Collectors.mapping(FeedbackRowDTO::feedback, Collectors.toList())));
+                .collect(Collectors.groupingBy(FeedbackRowDTO::resultId, Collectors.mapping(FeedbackRowDTO::feedback, Collectors.toCollection(ArrayList::new))));
         return results.stream().map(result -> new ResultWithFeedbackDTO(result, feedbackByResult.getOrDefault(result.id(), List.of()), null)).toList();
     }
 
