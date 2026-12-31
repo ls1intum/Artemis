@@ -394,14 +394,12 @@ public abstract class Submission extends DomainObject implements Comparable<Subm
     public abstract String getSubmissionExerciseType();
 
     /**
-     * In case user calls for correctionRound 0, but more manual results already exists
-     * and they have not requested a specific result, remove any other results
+     * In case user calls for correctionRound 0, but more manual results already exists, remove any other results
      *
      * @param correctionRound for which not to remove results
-     * @param resultId        specific resultId
      */
-    public void removeNotNeededResults(int correctionRound, Long resultId) {
-        if (correctionRound == 0 && resultId == null && getResults().size() >= 2) {
+    public void removeNotNeededResults(int correctionRound) {
+        if (correctionRound == 0 && getResults().size() >= 2) {
             var remainingResults = new HashSet<Result>();
             var firstManualResult = getFirstManualResult();
             if (firstManualResult != null) {

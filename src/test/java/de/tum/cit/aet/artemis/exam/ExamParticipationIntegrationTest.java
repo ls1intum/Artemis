@@ -1264,7 +1264,7 @@ class ExamParticipationIntegrationTest extends AbstractSpringIntegrationJenkinsL
     }
 
     private void verifyExamScorePages(String url, ExamScoresDTO scores) throws Exception {
-        var page = request.postWithResponseBody(url, new ScorePageRequestDTO(0, 1, "login", true, null, null, null, null, null), ExamPage.class, HttpStatus.OK, null);
+        var page = request.queryWithResponseBody(url, new ScorePageRequestDTO(0, 1, "login", true, null, null, null, null, null), ExamPage.class, HttpStatus.OK);
         assertThat(page.rows()).hasSize(1);
         assertThat(page.total()).isEqualTo(scores.studentResults().size());
         assertThat(page.summary().buckets().stream().mapToInt(ExamScoreSummaryDTO.ExamScoreBucketDTO::count).sum()).isEqualTo(page.total());
@@ -1274,15 +1274,15 @@ class ExamParticipationIntegrationTest extends AbstractSpringIntegrationJenkinsL
         assertThat(scores.studentResults()).contains(row);
         String sort = "exerciseGroupIdToExerciseResult." + scores.exerciseGroups().getFirst().id() + ".achievedPoints";
         queryInterceptor.startQueryCount();
-        var filtered = request.postWithResponseBody(url, new ScorePageRequestDTO(0, 10, sort, false, row.login(), null, null, row.submitted(), page.snapshot()), ExamPage.class,
-                HttpStatus.OK, null);
+        var filtered = request.queryWithResponseBody(url, new ScorePageRequestDTO(0, 10, sort, false, row.login(), null, null, row.submitted(), page.snapshot()), ExamPage.class,
+                HttpStatus.OK);
         assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.startsWith("select ") && !sql.contains(" from lti_platform_configuration ")).singleElement()
                 .satisfies(sql -> assertThat(sql).contains("user_course_role", "join exam").doesNotContain("password_hash"));
         assertThat(filtered.rows()).contains(row);
         assertThat(filtered.summary()).isNull();
         assertThat(filtered.snapshot()).isEqualTo(page.snapshot());
-        var opposite = request.postWithResponseBody(url, new ScorePageRequestDTO(0, 10, "name", true, row.login(), null, null, !row.submitted(), page.snapshot()), ExamPage.class,
-                HttpStatus.OK, null);
+        var opposite = request.queryWithResponseBody(url, new ScorePageRequestDTO(0, 10, "name", true, row.login(), null, null, !row.submitted(), page.snapshot()), ExamPage.class,
+                HttpStatus.OK);
         assertThat(opposite.rows()).isNullOrEmpty();
     }
 

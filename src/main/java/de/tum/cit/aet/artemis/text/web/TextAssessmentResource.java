@@ -12,6 +12,7 @@ import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -37,7 +38,6 @@ import de.tum.cit.aet.artemis.assessment.domain.ComplaintResponse;
 import de.tum.cit.aet.artemis.assessment.domain.ExampleParticipation;
 import de.tum.cit.aet.artemis.assessment.domain.Feedback;
 import de.tum.cit.aet.artemis.assessment.domain.FeedbackType;
-import de.tum.cit.aet.artemis.assessment.domain.GradingCriterion;
 import de.tum.cit.aet.artemis.assessment.domain.GradingInstruction;
 import de.tum.cit.aet.artemis.assessment.domain.LongFeedbackText;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
@@ -399,87 +399,91 @@ public class TextAssessmentResource extends AssessmentResource {
     }
 
     /**
-     * GET text-submissions/:submissionId/for-assessment
-     * Given a submissionId, the method retrieves from the database all the data needed by the tutor to assess the submission. If the tutor has already started
-     * assessing the submission, then we also return all the results the tutor has already inserted. If another tutor has already started working on this submission, the system
-     * returns that draft with its assessor without claiming it, so that it can only be read, like for the other exercise types
-     * In case an instructors calls, the resultId is used first. In case the resultId is not set, the correctionRound is used.
-     * In case neither resultId nor correctionRound are set, the first correctionRound is used.
+     * GET text-submissions/:submissionId/for-assessment : get the submission with a specific assessment, which only instructors may select.
      *
-     * @param submissionId    the id of the submission we want
-     * @param correctionRound correction round for which we want the submission
-     * @param resultId        if result already exists, we want to get the submission for this specific result
-     * @return a Participation with relevant data for a tutor or instructor to assess the submission
+     * @param submissionId the id of the submission we want
+     * @param resultId     the id of the assessment
+     * @return a Participation with the data an instructor needs to look at or change the assessment
      */
     @GetMapping("text-submissions/{submissionId}/for-assessment")
     @EnforceAtLeastStudent
     @ManualConfig
-    public ResponseEntity<TextParticipationDTO> retrieveParticipationForSubmission(@PathVariable Long submissionId,
-            @RequestParam(value = "correction-round", defaultValue = "0") int correctionRound, @RequestParam(value = "resultId", required = false) Long resultId) {
+    public ResponseEntity<TextParticipationDTO> retrieveParticipationForSubmission(@PathVariable Long submissionId, @RequestParam Long resultId) {
         log.debug("REST request to get data for tutors text assessment submission: {}", submissionId);
+        final User user = userRepository.getUserWithAuthorities();
+        final var textSubmission = findSubmissionToAssessElseThrow(submissionId, user, resultId);
+        final Result result = textSubmission.getManualResultsById(resultId);
+        if (result == null) {
+            return ResponseEntity.badRequest()
+                    .headers(HeaderUtil.createFailureAlert(applicationName, true, "TextSubmission", "ResultNotFound", "No Result was found for the given ID."))
+                    .body((TextParticipationDTO) null);
+        }
+        textSubmission.setResults(Set.of(result));
+        return assessmentResponse(textSubmission, result, user);
+    }
+
+    /**
+     * POST text-submissions/:submissionId/lock : open the submission for assessment and lock it for the current user. If the tutor has already started assessing the submission, the
+     * assessment is returned as the tutor left it. If another tutor has already started working on this submission, the system returns that draft with its assessor without claiming
+     * it, so that it can only be read, like for the other exercise types
+     *
+     * @param submissionId    the id of the submission to assess
+     * @param correctionRound the correction round of the assessment
+     * @return a Participation with relevant data for a tutor or instructor to assess the submission
+     */
+    @PostMapping("text-submissions/{submissionId}/lock")
+    @EnforceAtLeastStudent
+    @ManualConfig
+    public ResponseEntity<TextParticipationDTO> lockTextSubmission(@PathVariable Long submissionId,
+            @RequestParam(value = "correction-round", defaultValue = "0") int correctionRound) {
+        log.debug("REST request to lock text submission {} for assessment", submissionId);
+        final User user = userRepository.getUserWithAuthorities();
+        final var textSubmission = findSubmissionToAssessElseThrow(submissionId, user, null);
+        final var exercise = textSubmission.getParticipation().getExercise();
+        textSubmissionService.checkCorrectionRoundIsValidElseThrow(exercise, submissionId, correctionRound);
+
+        // A draft of another tutor is not rejected here: like for the other exercise types, the lock keeps its assessor, the editor opens read-only
+        // and saving is rejected by AssessmentService.isAllowedToCreateOrOverrideResult.
+        if (exercise.isTeamMode() && textSubmission.getResultForCorrectionRound(correctionRound) == null) {
+            // team tutors start the assessment of a selected submission here instead of through the random selection, which checks the limit
+            textSubmissionService.checkSubmissionLockLimit(exercise.getCourseViaExerciseGroupOrCourseMemberElseThrow().getId());
+        }
+        // A claim or creation that races with this snapshot is checked under the submission lock.
+        textSubmissionService.lockTextSubmissionToBeAssessed(textSubmission, correctionRound);
+        textSubmission.removeNotNeededResults(correctionRound);
+        return assessmentResponse(textSubmission, textSubmission.getResultForCorrectionRound(correctionRound), user);
+    }
+
+    private TextSubmission findSubmissionToAssessElseThrow(long submissionId, User user, @Nullable Long resultId) {
         var textSubmission = textSubmissionRepository.findByIdWithParticipationExerciseResultAssessorAssessmentNoteElseThrow(submissionId);
         // An example has no student whose work could be assessed. Going on would start a draft on it, although only editors may change its assessment.
         if (!(textSubmission.getParticipation() instanceof StudentParticipation participation)) {
             throw new EntityNotFoundException("Student participation", "of text submission " + submissionId);
         }
         final var exercise = participation.getExercise();
-        final User user = userRepository.getUserWithAuthorities();
         checkAuthorization(exercise, user);
-        final boolean isAtLeastInstructorForExercise = authCheckService.isAtLeastInstructorForExercise(exercise, user);
 
         // return forbidden if caller is not allowed to assess
         authCheckService.checkIsAllowedToAssessExerciseElseThrow(exercise, user, resultId);
         textSubmissionService.checkThatAssessmentIsPossibleElseThrow(exercise, participation);
-        textSubmissionService.checkCorrectionRoundIsValidElseThrow(exercise, submissionId, correctionRound);
+        return textSubmission;
+    }
 
-        Result result;
-        if (resultId != null) {
-            // in case resultId is set we get result by id
-            result = textSubmission.getManualResultsById(resultId);
-
-            if (result == null) {
-                return ResponseEntity.badRequest()
-                        .headers(HeaderUtil.createFailureAlert(applicationName, true, "TextSubmission", "ResultNotFound", "No Result was found for the given ID."))
-                        .body((TextParticipationDTO) null);
-            }
-        }
-        else {
-            // in case no resultId is set we get result by correctionRound
-            result = textSubmission.getResultForCorrectionRound(correctionRound);
-
-            // A draft of another tutor is not rejected here: like for the other exercise types, the lock keeps its assessor, the editor opens read-only
-            // and saving is rejected by AssessmentService.isAllowedToCreateOrOverrideResult.
-            if (result == null && exercise.isTeamMode()) {
-                // team tutors start the assessment of a selected submission here instead of through the random selection, which checks the limit
-                textSubmissionService.checkSubmissionLockLimit(exercise.getCourseViaExerciseGroupOrCourseMemberElseThrow().getId());
-            }
-            // A claim or creation that races with this snapshot is checked under the submission lock.
-            textSubmissionService.lockTextSubmissionToBeAssessed(textSubmission, correctionRound);
-            result = textSubmission.getResultForCorrectionRound(correctionRound);
-        }
+    private ResponseEntity<TextParticipationDTO> assessmentResponse(TextSubmission textSubmission, Result result, User user) {
+        final var participation = (StudentParticipation) textSubmission.getParticipation();
+        final var exercise = participation.getExercise();
+        final boolean isAtLeastInstructorForExercise = authCheckService.isAtLeastInstructorForExercise(exercise, user);
 
         // prepare and load in all feedbacks
         textAssessmentService.prepareSubmissionForAssessment(textSubmission, result);
 
-        Set<GradingCriterion> gradingCriteria = gradingCriterionRepository.findByExerciseIdWithEagerGradingCriteria(exercise.getId());
-        exercise.setGradingCriteria(gradingCriteria);
+        exercise.setGradingCriteria(gradingCriterionRepository.findByExerciseIdWithEagerGradingCriteria(exercise.getId()));
         // Remove sensitive information of submission depending on user
         textSubmissionService.hideDetails(textSubmission, user);
 
         // Prepare for Response: Set Submissions and Results of Participation to include requested only.
         participation.setSubmissions(Set.of(textSubmission));
         textSubmission.getResults().forEach(res -> res.setSubmission(null));
-
-        // set result again as it was changed
-        if (resultId != null) {
-            result = textSubmission.getManualResultsById(resultId);
-            textSubmission.setResults(Set.of(result));
-        }
-        else {
-            textSubmission.getResultForCorrectionRound(correctionRound);
-        }
-
-        textSubmission.removeNotNeededResults(correctionRound, resultId);
 
         // the assessment editor gates feedback suggestions on the course's Athena setting
         CourseAthenaConfigDTO athenaConfig = courseAthenaConfigRepository.findConfigForExercise(exercise);

@@ -2524,7 +2524,7 @@ class ProgrammingExerciseParticipationIntegrationTest extends AbstractProgrammin
             var path = "/api/programming/programming-exercises/" + programmingExercise.getId() + "/files-content-commit-details/selected?commitId=" + studentCommitHash
                     + "&participationId=" + participation.getId();
 
-            Map<?, ?> files = request.postWithResponseBody(path, Set.of("student/Example.java"), Map.class, HttpStatus.OK);
+            Map<?, ?> files = request.queryWithResponseBody(path, Set.of("student/Example.java"), Map.class, HttpStatus.OK);
 
             assertThat(files.get("student/Example.java")).isEqualTo("class StudentExample {}\n");
         }
@@ -2537,7 +2537,7 @@ class ProgrammingExerciseParticipationIntegrationTest extends AbstractProgrammin
             var path = "/api/programming/programming-exercises/" + programmingExercise.getId() + "/files-content-commit-details/selected?commitId=HEAD&participationId="
                     + participation.getId();
 
-            request.postWithResponseBody(path, Set.of("student/Example.java"), Map.class, HttpStatus.FORBIDDEN);
+            request.queryWithResponseBody(path, Set.of("student/Example.java"), Map.class, HttpStatus.FORBIDDEN);
         }
 
         @Test
@@ -2571,7 +2571,7 @@ class ProgrammingExerciseParticipationIntegrationTest extends AbstractProgrammin
             var path = "/api/programming/programming-exercises/" + programmingExercise.getId() + "/files-content-commit-details/selected?commitId=" + studentCommitHash
                     + "&participationId=" + participation.getId();
 
-            Map<?, ?> files = request.postWithResponseBody(path, Set.of("student/Example.java"), Map.class, HttpStatus.OK);
+            Map<?, ?> files = request.queryWithResponseBody(path, Set.of("student/Example.java"), Map.class, HttpStatus.OK);
 
             assertThat(files).hasSize(1);
             assertThat(files.get("student/Example.java")).isEqualTo("class StudentExample {}\n");
@@ -2583,7 +2583,7 @@ class ProgrammingExerciseParticipationIntegrationTest extends AbstractProgrammin
             var path = "/api/programming/programming-exercises/" + programmingExercise.getId() + "/files-content-commit-details/selected?commitId=" + studentCommitHash
                     + "&participationId=" + participation.getId();
 
-            Map<?, ?> files = request.postWithResponseBody(path, Set.of("student/file with spaces.txt", "student/pages/[id].tsx"), Map.class, HttpStatus.OK);
+            Map<?, ?> files = request.queryWithResponseBody(path, Set.of("student/file with spaces.txt", "student/pages/[id].tsx"), Map.class, HttpStatus.OK);
 
             assertThat(files.get("student/file with spaces.txt")).isEqualTo("content with spaces");
             assertThat(files.get("student/pages/[id].tsx")).isEqualTo("export const Page = () => null;");
@@ -2595,7 +2595,7 @@ class ProgrammingExerciseParticipationIntegrationTest extends AbstractProgrammin
             var path = "/api/programming/programming-exercises/" + programmingExercise.getId() + "/files-content-commit-details/selected?commitId=" + studentCommitHash
                     + "&participationId=" + participation.getId();
 
-            Map<?, ?> files = request.postWithResponseBody(path, Set.of("student/Example.java", "student/check.sh"), Map.class, HttpStatus.OK);
+            Map<?, ?> files = request.queryWithResponseBody(path, Set.of("student/Example.java", "student/check.sh"), Map.class, HttpStatus.OK);
 
             assertThat(files).hasSize(2);
             assertThat(files.get("student/Example.java")).isEqualTo("class StudentExample {}\n");
@@ -2608,7 +2608,7 @@ class ProgrammingExerciseParticipationIntegrationTest extends AbstractProgrammin
             var path = "/api/programming/programming-exercises/" + programmingExercise.getId() + "/files-content-commit-details/selected?commitId=" + studentCommitHash
                     + "&participationId=" + participation.getId();
 
-            Map<?, ?> files = request.postWithResponseBody(path, Set.of("student/../README.md", "student/Example.java"), Map.class, HttpStatus.OK);
+            Map<?, ?> files = request.queryWithResponseBody(path, Set.of("student/../README.md", "student/Example.java"), Map.class, HttpStatus.OK);
 
             assertThat(files).hasSize(1);
             assertThat(files.get("student/Example.java")).isEqualTo("class StudentExample {}\n");
@@ -2624,7 +2624,7 @@ class ProgrammingExerciseParticipationIntegrationTest extends AbstractProgrammin
                 filePaths.add("student/File" + i + ".java");
             }
 
-            request.postWithResponseBody(path, filePaths, Map.class, HttpStatus.BAD_REQUEST);
+            request.queryWithResponseBody(path, filePaths, Map.class, HttpStatus.BAD_REQUEST);
         }
 
         @Test
@@ -2660,7 +2660,7 @@ class ProgrammingExerciseParticipationIntegrationTest extends AbstractProgrammin
             String content = template ? "class TemplateDetail {}" : "class SolutionDetail {}";
             var files = request.getMap(basePath + commit + "&participationId=" + actual.getId(), HttpStatus.OK, String.class, String.class);
             assertThat(files).containsEntry(path, content);
-            var selected = request.postWithResponseBody(basePath.replace("?commitId=", "/selected?commitId=") + commit + "&participationId=" + actual.getId(), Set.of(path),
+            var selected = request.queryWithResponseBody(basePath.replace("?commitId=", "/selected?commitId=") + commit + "&participationId=" + actual.getId(), Set.of(path),
                     Map.class, HttpStatus.OK);
             assertThat(selected).hasSize(1);
             assertThat(selected.get(path)).isEqualTo(content);
@@ -2673,7 +2673,7 @@ class ProgrammingExerciseParticipationIntegrationTest extends AbstractProgrammin
             var actual = template ? programmingExercise.getTemplateParticipation() : programmingExercise.getSolutionParticipation();
             String commit = template ? templateCommitHash : solutionCommitHash;
             request.getMap(basePath + commit + "&participationId=" + actual.getId(), HttpStatus.FORBIDDEN, String.class, String.class);
-            request.postWithResponseBody(basePath.replace("?commitId=", "/selected?commitId=") + commit + "&participationId=" + actual.getId(), Set.of("template/Example.java"),
+            request.queryWithResponseBody(basePath.replace("?commitId=", "/selected?commitId=") + commit + "&participationId=" + actual.getId(), Set.of("template/Example.java"),
                     Map.class, HttpStatus.FORBIDDEN);
         }
 

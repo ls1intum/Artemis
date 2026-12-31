@@ -430,13 +430,13 @@ class SubmissionServiceTest extends AbstractSpringIntegrationIndependentBatchTes
     void modelingAssessmentReadsDoNotGrowWithEligibleStudents() {
         var first = participationUtilService.addSubmission(examModelingExercise, new ModelingSubmission().submitted(true), TEST_PREFIX + "student1");
         queryInterceptor.startQueryCount();
-        assertThat(modelingSubmissionService.findRandomSubmissionWithoutExistingAssessment(false, 0, examModelingExercise, true)).contains((ModelingSubmission) first);
+        assertThat(modelingSubmissionService.findRandomSubmissionWithoutExistingAssessment(0, examModelingExercise)).contains((ModelingSubmission) first);
         long single = queryInterceptor.getQueryCount();
 
         participationUtilService.addSubmission(examModelingExercise, new ModelingSubmission().submitted(true), TEST_PREFIX + "student2");
         participationUtilService.addSubmission(examModelingExercise, new ModelingSubmission().submitted(true), TEST_PREFIX + "student3");
         queryInterceptor.startQueryCount();
-        assertThat(modelingSubmissionService.findRandomSubmissionWithoutExistingAssessment(false, 0, examModelingExercise, true)).isPresent();
+        assertThat(modelingSubmissionService.findRandomSubmissionWithoutExistingAssessment(0, examModelingExercise)).isPresent();
         assertThat(queryInterceptor.getQueryCount()).isEqualTo(single);
     }
 

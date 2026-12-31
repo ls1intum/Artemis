@@ -15,6 +15,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -151,16 +152,14 @@ public class SubmissionResource {
     }
 
     /**
-     * GET /test-run-submissions : get test run submission for an exercise.
-     * <p>
-     * Only returns the users test run submission for a specific exercise
+     * POST /test-run-submissions/lock : open the latest submission of the current user's own test run for assessment. The assessment is created if it does not exist yet.
      *
      * @param exerciseId exerciseID for which all submissions should be returned
      * @return the ResponseEntity with status 200 (OK) and the list of the latest test run submission in body
      */
-    @GetMapping("exercises/{exerciseId}/test-run-submissions")
+    @PostMapping("exercises/{exerciseId}/test-run-submissions/lock")
     @EnforceAtLeastEditorInExercise
-    public ResponseEntity<List<SubmissionResponseDTO>> getTestRunSubmissionsForAssessment(@PathVariable Long exerciseId) {
+    public ResponseEntity<List<SubmissionResponseDTO>> lockTestRunSubmissions(@PathVariable Long exerciseId) {
         log.debug("REST request to get all test run submissions for exercise {}", exerciseId);
         Exercise exercise = exerciseRepository.findByIdElseThrow(exerciseId);
         if (!exercise.isExamExercise()) {

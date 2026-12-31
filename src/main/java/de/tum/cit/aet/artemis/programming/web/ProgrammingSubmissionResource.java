@@ -9,6 +9,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.LongFunction;
 import java.util.stream.Collectors;
 
 import org.slf4j.Logger;
@@ -408,14 +409,14 @@ public class ProgrammingSubmissionResource {
     }
 
     /**
-     * GET /programming-submissions/:submissionId/lock : get the programmingSubmissions participation by its id and locks the corresponding submission for assessment
+     * POST /programming-submissions/:submissionId/lock : get the programmingSubmissions participation by its id and locks the corresponding submission for assessment
      *
      * @param submissionId    the id of the participation to retrieve
      * @param correctionRound correction round for which we prepare the submission
      * @return the ResponseEntity with status 200 (OK) and with body the programmingSubmissions participation
      */
     @FeatureUsage(UserFeature.MANUAL_ASSESSMENT)
-    @GetMapping("programming-submissions/{submissionId}/lock")
+    @PostMapping("programming-submissions/{submissionId}/lock")
     @EnforceAtLeastStudent
     @ManualConfig
     public ResponseEntity<ProgrammingSubmissionForTutorAssessmentDTO> lockAndGetProgrammingSubmission(@PathVariable Long submissionId,
@@ -496,20 +497,40 @@ public class ProgrammingSubmissionResource {
     }
 
     /**
-     * GET /programming-submission-without-assessment : get one Programming Submission without assessment.
+     * GET /programming-submission-without-assessment : get one Programming Submission without assessment, to show whether there is still something to assess. The order in which
+     * submissions should be assessed is not considered.
      *
      * @param exerciseId      the id of the exercise
-     * @param lockSubmission  optional value to define if the submission should be locked and has the value of false if not set manually
      * @param correctionRound the correction round for which we want to find the submission
-     * @return the ResponseEntity with status 200 (OK) and the list of Programming Submissions in body
+     * @return the ResponseEntity with status 200 (OK) and the Programming Submission in body, which is empty when none is left
      */
     @FeatureUsage(UserFeature.MANUAL_ASSESSMENT)
     @GetMapping("exercises/{exerciseId}/programming-submission-without-assessment")
     @EnforceAtLeastTutorInExercise
     public ResponseEntity<ProgrammingSubmissionForTutorAssessmentDTO> getProgrammingSubmissionWithoutAssessment(@PathVariable Long exerciseId,
-            @RequestParam(value = "lock", defaultValue = "false") boolean lockSubmission, @RequestParam(value = "correction-round", defaultValue = "0") int correctionRound) {
+            @RequestParam(value = "correction-round", defaultValue = "0") int correctionRound) {
         log.debug("REST request to get a programming submission without assessment");
+        return findNextSubmission(exerciseId, correctionRound, true, submissionId -> (ProgrammingSubmission) submissionRepository.findByIdWithResultsElseThrow(submissionId));
+    }
 
+    /**
+     * POST /programming-submission-without-assessment/lock : select the Programming Submission that should be assessed next and lock it for the current user.
+     *
+     * @param exerciseId      the id of the exercise
+     * @param correctionRound the correction round for which we want to find the submission
+     * @return the ResponseEntity with status 200 (OK) and the locked Programming Submission in body, which is empty when none is left
+     */
+    @FeatureUsage(UserFeature.MANUAL_ASSESSMENT)
+    @PostMapping("exercises/{exerciseId}/programming-submission-without-assessment/lock")
+    @EnforceAtLeastTutorInExercise
+    public ResponseEntity<ProgrammingSubmissionForTutorAssessmentDTO> lockProgrammingSubmissionWithoutAssessment(@PathVariable Long exerciseId,
+            @RequestParam(value = "correction-round", defaultValue = "0") int correctionRound) {
+        log.debug("REST request to lock a programming submission without assessment");
+        return findNextSubmission(exerciseId, correctionRound, false, submissionId -> programmingSubmissionService.lockAndGetProgrammingSubmission(submissionId, correctionRound));
+    }
+
+    private ResponseEntity<ProgrammingSubmissionForTutorAssessmentDTO> findNextSubmission(long exerciseId, int correctionRound, boolean ignoreOrder,
+            LongFunction<ProgrammingSubmission> loader) {
         final ProgrammingExercise programmingExercise = programmingExerciseRepository.findByIdWithTemplateAndSolutionParticipationElseThrow(exerciseId);
 
         Set<GradingCriterion> gradingCriteria = gradingCriterionRepository.findByExerciseIdWithEagerGradingCriteria(exerciseId);
@@ -526,7 +547,7 @@ public class ProgrammingSubmissionResource {
         CourseAthenaConfigDTO athenaConfig = courseAthenaConfigRepository.findConfigForExercise(programmingExercise);
         // TODO Check if submission has newly created manual result for this and endpoint and endpoint above
         Long submissionId = programmingSubmissionService
-                .selectSubmissionForAssessment(programmingExercise, athenaConfig, !lockSubmission, programmingExercise.isExamExercise(), correctionRound).orElse(null);
+                .selectSubmissionForAssessment(programmingExercise, athenaConfig, ignoreOrder, programmingExercise.isExamExercise(), correctionRound).orElse(null);
 
         // Check if tutors can start assessing the students submission
         programmingSubmissionService.checkIfExerciseDueDateIsReached(programmingExercise);
@@ -536,8 +557,7 @@ public class ProgrammingSubmissionResource {
             return ResponseEntity.ok().body(null);
         }
 
-        ProgrammingSubmission submission = lockSubmission ? programmingSubmissionService.lockAndGetProgrammingSubmission(submissionId, correctionRound)
-                : (ProgrammingSubmission) submissionRepository.findByIdWithResultsElseThrow(submissionId);
+        ProgrammingSubmission submission = loader.apply(submissionId);
         programmingSubmissionService.hideDetails(submission, user);
         // Only the manual results belong in the response. Filtering happens in the mapper, never by mutating the
         // managed submission, whose result collection is mapped with orphanRemoval.

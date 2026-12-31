@@ -25,7 +25,6 @@ import org.springframework.web.bind.annotation.RestController;
 
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
-import de.tum.cit.aet.artemis.assessment.domain.GradingCriterion;
 import de.tum.cit.aet.artemis.assessment.repository.GradingCriterionRepository;
 import de.tum.cit.aet.artemis.core.dto.UserNameDTO;
 import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
@@ -42,7 +41,6 @@ import de.tum.cit.aet.artemis.course.dto.CourseAthenaConfigDTO;
 import de.tum.cit.aet.artemis.course.repository.CourseAthenaConfigRepository;
 import de.tum.cit.aet.artemis.exam.api.ExamSubmissionApi;
 import de.tum.cit.aet.artemis.exam.config.ExamApiNotPresentException;
-import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
 import de.tum.cit.aet.artemis.exercise.dto.ExerciseDataDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ExerciseParticipationRowDTO;
@@ -334,60 +332,69 @@ public class TextSubmissionResource extends AbstractSubmissionResource {
     }
 
     /**
-     * GET /text-submission-without-assessment : get one textSubmission without assessment.
+     * GET /text-submission-without-assessment : get one textSubmission without assessment, to show whether there is still something to assess. The order in which submissions should
+     * be assessed is not considered.
      *
-     * @param exerciseId                      exerciseID for which a submission should be returned
-     * @param correctionRound                 correctionRound for which submissions without a result should be returned
-     *                                            TODO: Replace ?head=true with HTTP HEAD request
-     * @param skipAssessmentOrderOptimization optional value to define if the assessment queue should be skipped. Use if only checking for needed assessments.
-     * @param lockSubmission                  optional value to define if the submission should be locked and has the value of false if not set manually
-     * @return the ResponseEntity with status 200 (OK) and the list of textSubmissions in body
+     * @param exerciseId      exerciseID for which a submission should be returned
+     * @param correctionRound correctionRound for which submissions without a result should be returned
+     * @return the ResponseEntity with status 200 (OK) and the textSubmission in body, which is empty when none is left
      */
     @FeatureUsage(UserFeature.MANUAL_ASSESSMENT)
     @GetMapping("exercises/{exerciseId}/text-submission-without-assessment")
     @EnforceAtLeastTutorInExercise
     public ResponseEntity<TextSubmissionWithoutAssessmentDTO> getTextSubmissionWithoutAssessment(@PathVariable Long exerciseId,
-            @RequestParam(value = "head", defaultValue = "false") boolean skipAssessmentOrderOptimization,
-            @RequestParam(value = "lock", defaultValue = "false") boolean lockSubmission, @RequestParam(value = "correction-round", defaultValue = "0") int correctionRound) {
+            @RequestParam(value = "correction-round", defaultValue = "0") int correctionRound) {
         log.debug("REST request to get a text submission without assessment");
-        Exercise exercise = exerciseRepository.findByIdElseThrow(exerciseId);
-        if (!(exercise instanceof TextExercise)) {
+        TextExercise exercise = findExerciseWithNextSubmissionElseThrow(exerciseId, correctionRound);
+        CourseAthenaConfigDTO athenaConfig = courseAthenaConfigRepository.findConfigForExercise(exercise);
+        return textSubmissionService.getRandomTextSubmissionEligibleForNewAssessment(exercise, athenaConfig, true, exercise.isExamExercise(), correctionRound)
+                .map(textSubmission -> nextSubmissionResponse(textSubmission, exercise, athenaConfig)).orElseGet(() -> ResponseEntity.ok(null));
+    }
+
+    /**
+     * POST /text-submission-without-assessment/lock : select the textSubmission that should be assessed next and lock it for the current user.
+     *
+     * @param exerciseId      exerciseID for which a submission should be returned
+     * @param correctionRound correctionRound for which submissions without a result should be returned
+     * @return the ResponseEntity with status 200 (OK) and the locked textSubmission in body, which is empty when none is left
+     */
+    @FeatureUsage(UserFeature.MANUAL_ASSESSMENT)
+    @PostMapping("exercises/{exerciseId}/text-submission-without-assessment/lock")
+    @EnforceAtLeastTutorInExercise
+    public ResponseEntity<TextSubmissionWithoutAssessmentDTO> lockTextSubmissionWithoutAssessment(@PathVariable Long exerciseId,
+            @RequestParam(value = "correction-round", defaultValue = "0") int correctionRound) {
+        log.debug("REST request to lock a text submission without assessment");
+        TextExercise exercise = findExerciseWithNextSubmissionElseThrow(exerciseId, correctionRound);
+        // Before the selection: it asks Athena which submission to hand out next, and again for the response, where the
+        // assessment editor gates the feedback suggestions on the same setting.
+        CourseAthenaConfigDTO athenaConfig = courseAthenaConfigRepository.findConfigForExercise(exercise);
+        return textSubmissionService.getRandomTextSubmissionEligibleForNewAssessment(exercise, athenaConfig, false, exercise.isExamExercise(), correctionRound)
+                .map(selectedSubmission -> {
+                    var textSubmission = textSubmissionService.lockTextSubmissionToBeAssessed(selectedSubmission.getId(), correctionRound);
+                    textAssessmentService.prepareSubmissionForAssessment(textSubmission, textSubmission.getResultForCorrectionRound(correctionRound));
+                    return nextSubmissionResponse(textSubmission, exercise, athenaConfig);
+                }).orElseGet(() -> ResponseEntity.ok(null));
+    }
+
+    private TextExercise findExerciseWithNextSubmissionElseThrow(long exerciseId, int correctionRound) {
+        if (!(exerciseRepository.findByIdElseThrow(exerciseId) instanceof TextExercise exercise)) {
             throw new BadRequestAlertException("The exerciseId does not belong to a text exercise", ENTITY_NAME, "wrongExerciseType");
         }
-
         // Check if tutors can start assessing the students submission
         textSubmissionService.checkIfExerciseDueDateIsReached(exercise);
         textSubmissionService.checkCorrectionRoundIsValidElseThrow(exercise, correctionRound);
 
         // Check if the limit of simultaneously locked submissions has been reached
         textSubmissionService.checkSubmissionLockLimit(exercise.getCourseViaExerciseGroupOrCourseMember().getId());
+        return exercise;
+    }
 
-        // Before the selection: it asks Athena which submission to hand out next, and again for the response, where the
-        // assessment editor gates the feedback suggestions on the same setting.
-        CourseAthenaConfigDTO athenaConfig = courseAthenaConfigRepository.findConfigForExercise(exercise);
-        Optional<TextSubmission> optionalTextSubmission = textSubmissionService.getRandomTextSubmissionEligibleForNewAssessment((TextExercise) exercise, athenaConfig,
-                skipAssessmentOrderOptimization, exercise.isExamExercise(), correctionRound);
-
-        // No more unassessed submissions
-        if (optionalTextSubmission.isEmpty()) {
-            return ResponseEntity.ok((TextSubmissionWithoutAssessmentDTO) null);
-        }
-
-        TextSubmission textSubmission = optionalTextSubmission.get();
-
-        if (lockSubmission) {
-            textSubmission = textSubmissionService.lockTextSubmissionToBeAssessed(textSubmission.getId(), correctionRound);
-            textAssessmentService.prepareSubmissionForAssessment(textSubmission, textSubmission.getResultForCorrectionRound(correctionRound));
-        }
-
-        Set<GradingCriterion> gradingCriteria = gradingCriterionRepository.findByExerciseIdWithEagerGradingCriteria(exerciseId);
-        exercise.setGradingCriteria(gradingCriteria);
+    private ResponseEntity<TextSubmissionWithoutAssessmentDTO> nextSubmissionResponse(TextSubmission textSubmission, TextExercise exercise, CourseAthenaConfigDTO athenaConfig) {
+        exercise.setGradingCriteria(gradingCriterionRepository.findByExerciseIdWithEagerGradingCriteria(exercise.getId()));
 
         // Make sure the exercise is connected to the participation in the json response
         final StudentParticipation studentParticipation = (StudentParticipation) textSubmission.getParticipation();
         studentParticipation.setExercise(exercise);
-        textSubmission.getParticipation().getExercise().setGradingCriteria(gradingCriteria);
-        // Remove sensitive information of submission depending on user
 
         // The client resolves the participation via submission.participation; it carries the exercise and the locked
         // submission with its results. Tutors must not see the student (double-blind); instructors may, matching the
@@ -395,7 +402,7 @@ public class TextSubmissionResource extends AbstractSubmissionResource {
         boolean includeStudent = authCheckService.isAtLeastInstructorForExercise(exercise, null);
         studentParticipation.setSubmissions(Set.of(textSubmission));
         TextParticipationDTO participationDTO = TextParticipationDTO.of(studentParticipation, includeStudent)
-                .withExercise(TextExerciseResponseDTO.ofForAssessment((TextExercise) exercise, athenaConfig));
+                .withExercise(TextExerciseResponseDTO.ofForAssessment(exercise, athenaConfig));
         return ResponseEntity.ok().body(TextSubmissionWithoutAssessmentDTO.of(textSubmission, participationDTO));
     }
 

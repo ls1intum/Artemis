@@ -3,11 +3,11 @@ package de.tum.cit.aet.artemis.modeling.web;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
-import java.util.Set;
 
 import jakarta.validation.Valid;
 
 import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -25,7 +25,6 @@ import org.springframework.web.bind.annotation.RestController;
 
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
-import de.tum.cit.aet.artemis.assessment.domain.GradingCriterion;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.assessment.repository.GradingCriterionRepository;
 import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
@@ -264,15 +263,10 @@ public class ModelingSubmissionResource extends AbstractSubmissionResource {
     }
 
     /**
-     * GET /modeling-submissions/{submissionId}/for-assessment : Gets an existing modelingSubmission with result. If no result exists for this submission a new empty result object
-     * might be created and assigned to the submission (when the user is at least a tutor).
-     * In case an instructors calls, the resultId is used first. In case the resultId is not set, the correctionRound is used.
-     * In case neither resultId nor correctionRound is set, the first correctionRound is used.
+     * GET /modeling-submissions/{submissionId}/for-assessment : get the submission with a specific assessment, which only instructors may select.
      *
-     * @param submissionId    the id of the modelingSubmission to retrieve
-     * @param correctionRound correction round for which we prepare the submission
-     * @param resultId        the resultId for which we want to get the submission
-     * @param withoutResults  No result will be created or loaded and the exercise won't be locked when this is set
+     * @param submissionId the id of the modelingSubmission to retrieve
+     * @param resultId     the id of the assessment
      * @return the ResponseEntity with status 200 (OK) and with body the modelingSubmission for the given id, or with status 404 (Not Found) if the modelingSubmission could not be
      *         found
      */
@@ -280,56 +274,57 @@ public class ModelingSubmissionResource extends AbstractSubmissionResource {
     @GetMapping("modeling-submissions/{submissionId}/for-assessment")
     @EnforceAtLeastStudent
     @ManualConfig
-    public ResponseEntity<ModelingSubmissionResponseDTO> getModelingSubmissionForAssessment(@PathVariable Long submissionId,
-            @RequestParam(value = "correction-round", defaultValue = "0") int correctionRound, @RequestParam(value = "resultId", required = false) Long resultId,
-            @RequestParam(value = "withoutResults", defaultValue = "false") boolean withoutResults) {
+    public ResponseEntity<ModelingSubmissionResponseDTO> getModelingSubmissionForAssessment(@PathVariable Long submissionId, @RequestParam Long resultId) {
         log.debug("REST request to get ModelingSubmission with id: {}", submissionId);
+        final User user = userRepository.getUserWithAuthorities();
+        var modelingExercise = findExerciseToAssessElseThrow(submissionId, user, resultId);
 
-        var modelingSubmission = modelingSubmissionRepository.findByIdElseThrow(submissionId);
-        if (!(modelingSubmission.getParticipation() instanceof StudentParticipation studentParticipation)) {
+        var modelingSubmission = (ModelingSubmission) submissionRepository.findOneWithEagerResultAndFeedbackAndAssessmentNote(submissionId);
+        if (modelingSubmission.getManualResultsById(resultId) == null) {
+            return ResponseEntity.badRequest()
+                    .headers(HeaderUtil.createFailureAlert(applicationName, true, "ModelingSubmission", "ResultNotFound", "No Result was found for the given ID.")).body(null);
+        }
+        return assessmentResponse(modelingSubmission, modelingExercise, user);
+    }
+
+    /**
+     * POST /modeling-submissions/{submissionId}/lock : open the submission for assessment and lock it for the current user, unless another assessor already works on it.
+     *
+     * @param submissionId    the id of the modelingSubmission to assess
+     * @param correctionRound the correction round of the assessment
+     * @return the ResponseEntity with status 200 (OK) and with body the modelingSubmission for the given id, or with status 404 (Not Found) if the modelingSubmission could not be
+     *         found
+     */
+    @FeatureUsage(UserFeature.MANUAL_ASSESSMENT)
+    @PostMapping("modeling-submissions/{submissionId}/lock")
+    @EnforceAtLeastStudent
+    @ManualConfig
+    public ResponseEntity<ModelingSubmissionResponseDTO> lockModelingSubmission(@PathVariable Long submissionId,
+            @RequestParam(value = "correction-round", defaultValue = "0") int correctionRound) {
+        log.debug("REST request to lock ModelingSubmission with id: {}", submissionId);
+        final User user = userRepository.getUserWithAuthorities();
+        var modelingExercise = findExerciseToAssessElseThrow(submissionId, user, null);
+        modelingSubmissionService.checkCorrectionRoundIsValidElseThrow(modelingExercise, submissionId, correctionRound);
+
+        var modelingSubmission = modelingSubmissionService.lockAndGetModelingSubmission(submissionId, modelingExercise, correctionRound);
+        modelingSubmission.removeNotNeededResults(correctionRound);
+        return assessmentResponse(modelingSubmission, modelingExercise, user);
+    }
+
+    private ModelingExercise findExerciseToAssessElseThrow(long submissionId, User user, @Nullable Long resultId) {
+        if (!(modelingSubmissionRepository.findByIdElseThrow(submissionId).getParticipation() instanceof StudentParticipation studentParticipation)) {
             throw new EntityNotFoundException("Student participation", "of modeling submission " + submissionId);
         }
         var modelingExercise = (ModelingExercise) studentParticipation.getExercise();
-
-        final User user = userRepository.getUserWithAuthorities();
-
         authCheckService.checkIsAllowedToAssessExerciseElseThrow(modelingExercise, user, resultId);
-
         modelingSubmissionService.checkThatAssessmentIsPossibleElseThrow(modelingExercise, studentParticipation);
-        modelingSubmissionService.checkCorrectionRoundIsValidElseThrow(modelingExercise, submissionId, correctionRound);
+        return modelingExercise;
+    }
 
-        // now we can assume the user is at least a tutor for the underlying exercise
-        var gradingCriteria = gradingCriterionRepository.findByExerciseIdWithEagerGradingCriteria(modelingExercise.getId());
-        modelingExercise.setGradingCriteria(gradingCriteria);
-
-        if (!withoutResults) {
-            // load submission with results either by resultId or by correctionRound
-            if (resultId != null) {
-                // load the submission with additional needed properties
-                modelingSubmission = (ModelingSubmission) submissionRepository.findOneWithEagerResultAndFeedbackAndAssessmentNote(submissionId);
-                // check if result exists
-                Result result = modelingSubmission.getManualResultsById(resultId);
-                if (result == null) {
-                    return ResponseEntity.badRequest()
-                            .headers(HeaderUtil.createFailureAlert(applicationName, true, "ModelingSubmission", "ResultNotFound", "No Result was found for the given ID."))
-                            .body(null);
-                }
-            }
-            else {
-                // load and potentially lock the submission with additional needed properties by correctionRound
-                modelingSubmission = modelingSubmissionService.lockAndGetModelingSubmission(submissionId, modelingExercise, correctionRound);
-            }
-        }
-
-        // Make sure the exercise is connected to the participation in the json response
-        studentParticipation.setExercise(modelingExercise);
-        modelingSubmission.getParticipation().getExercise().setGradingCriteria(gradingCriteria);
-        // prepare modelingSubmission for response
+    private ResponseEntity<ModelingSubmissionResponseDTO> assessmentResponse(ModelingSubmission modelingSubmission, ModelingExercise modelingExercise, User user) {
+        // needed to show the grading criteria in the assessment view
+        modelingSubmission.getParticipation().getExercise().setGradingCriteria(gradingCriterionRepository.findByExerciseIdWithEagerGradingCriteria(modelingExercise.getId()));
         modelingSubmissionService.hideDetails(modelingSubmission, user);
-        // Don't remove results when they were not requested in the first place
-        if (!withoutResults) {
-            modelingSubmission.removeNotNeededResults(correctionRound, resultId);
-        }
 
         // the assessment editor gates feedback suggestions on the course's Athena setting
         CourseAthenaConfigDTO athenaConfig = courseAthenaConfigRepository.findConfigForExercise(modelingExercise);
@@ -343,49 +338,58 @@ public class ModelingSubmissionResource extends AbstractSubmissionResource {
      * assessment enabled
      *
      * @param exerciseId      id of the exercise for which the modeling submission should be returned
-     * @param lockSubmission  optional value to define if the submission should be locked and has the value of false if not set manually
      * @param correctionRound correctionRound for which submissions without a result should be returned
-     * @return the ResponseEntity with status 200 (OK) and a modeling submission without assessment in body
+     * @return the ResponseEntity with status 200 (OK) and a modeling submission without assessment in body, which is empty when none is left
      */
     @FeatureUsage(UserFeature.MANUAL_ASSESSMENT)
     @GetMapping("exercises/{exerciseId}/modeling-submission-without-assessment")
     @EnforceAtLeastTutorInExercise
     public ResponseEntity<ModelingSubmissionResponseDTO> getModelingSubmissionWithoutAssessment(@PathVariable Long exerciseId,
-            @RequestParam(value = "lock", defaultValue = "false") boolean lockSubmission, @RequestParam(value = "correction-round", defaultValue = "0") int correctionRound) {
-
+            @RequestParam(value = "correction-round", defaultValue = "0") int correctionRound) {
         log.debug("REST request to get a modeling submission without assessment");
-        final var exercise = exerciseRepository.findByIdElseThrow(exerciseId);
         final var user = userRepository.getUserWithCourseRolesAndAuthorities();
+        final var modelingExercise = findExerciseWithNextSubmissionElseThrow(exerciseId, correctionRound, user);
+        return nextSubmissionResponse(modelingSubmissionService.findRandomSubmissionWithoutExistingAssessment(correctionRound, modelingExercise), modelingExercise, user);
+    }
 
-        if (!(exercise instanceof final ModelingExercise modelingExercise)) {
+    /**
+     * POST /modeling-submission-without-assessment/lock : select one modeling submission without assessment and lock it for the current user.
+     *
+     * @param exerciseId      id of the exercise for which the modeling submission should be returned
+     * @param correctionRound correctionRound for which submissions without a result should be returned
+     * @return the ResponseEntity with status 200 (OK) and the locked modeling submission in body, which is empty when none is left
+     */
+    @FeatureUsage(UserFeature.MANUAL_ASSESSMENT)
+    @PostMapping("exercises/{exerciseId}/modeling-submission-without-assessment/lock")
+    @EnforceAtLeastTutorInExercise
+    public ResponseEntity<ModelingSubmissionResponseDTO> lockModelingSubmissionWithoutAssessment(@PathVariable Long exerciseId,
+            @RequestParam(value = "correction-round", defaultValue = "0") int correctionRound) {
+        log.debug("REST request to lock a modeling submission without assessment");
+        final var user = userRepository.getUserWithCourseRolesAndAuthorities();
+        final var modelingExercise = findExerciseWithNextSubmissionElseThrow(exerciseId, correctionRound, user);
+        return nextSubmissionResponse(modelingSubmissionService.lockRandomSubmissionWithoutExistingAssessment(correctionRound, modelingExercise), modelingExercise, user);
+    }
+
+    private ModelingExercise findExerciseWithNextSubmissionElseThrow(long exerciseId, int correctionRound, User user) {
+        if (!(exerciseRepository.findByIdElseThrow(exerciseId) instanceof final ModelingExercise modelingExercise)) {
             throw new BadRequestAlertException("The exerciseId does not belong to a modeling exercise", ENTITY_NAME, "wrongExerciseType");
         }
-
-        final var isExamMode = modelingExercise.isExamExercise();
-
         // Check if tutors can start assessing the students submission
-        this.modelingSubmissionService.checkIfExerciseDueDateIsReached(exercise);
-        this.modelingSubmissionService.checkCorrectionRoundIsValidElseThrow(exercise, correctionRound);
+        modelingSubmissionService.checkIfExerciseDueDateIsReached(modelingExercise);
+        modelingSubmissionService.checkCorrectionRoundIsValidElseThrow(modelingExercise, correctionRound);
 
         // Check if the limit of simultaneously locked submissions has been reached
-        modelingSubmissionService.checkSubmissionLockLimit(exercise.getCourseViaExerciseGroupOrCourseMember().getId(), user.getId());
+        modelingSubmissionService.checkSubmissionLockLimit(modelingExercise.getCourseViaExerciseGroupOrCourseMember().getId(), user.getId());
+        return modelingExercise;
+    }
 
-        var submission = modelingSubmissionService.findRandomSubmissionWithoutExistingAssessment(lockSubmission, correctionRound, modelingExercise, isExamMode).orElse(null);
-
-        CourseAthenaConfigDTO athenaConfig = null;
-        if (submission != null) {
-            // needed to show the grading criteria in the assessment view
-            Set<GradingCriterion> gradingCriteria = gradingCriterionRepository.findByExerciseIdWithEagerGradingCriteria(exerciseId);
-            modelingExercise.setGradingCriteria(gradingCriteria);
-            // Make sure the exercise is connected to the participation in the json response
-            submission.getParticipation().setExercise(modelingExercise);
-            this.modelingSubmissionService.hideDetails(submission, user);
-            athenaConfig = courseAthenaConfigRepository.findConfigForExercise(modelingExercise);
+    private ResponseEntity<ModelingSubmissionResponseDTO> nextSubmissionResponse(Optional<ModelingSubmission> submission, ModelingExercise modelingExercise, User user) {
+        if (submission.isEmpty()) {
+            return ResponseEntity.ok(null);
         }
-
-        // Tutors must not see the student behind a submission (double-blind); instructors may.
-        boolean includeStudent = authCheckService.isAtLeastInstructorForExercise(modelingExercise, user);
-        return ResponseEntity.ok(ModelingSubmissionResponseDTO.of(submission, includeStudent, athenaConfig));
+        // Make sure the exercise is connected to the participation in the json response
+        submission.get().getParticipation().setExercise(modelingExercise);
+        return assessmentResponse(submission.get(), modelingExercise, user);
     }
 
     /**
