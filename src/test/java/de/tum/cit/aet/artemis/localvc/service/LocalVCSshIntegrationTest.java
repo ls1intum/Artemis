@@ -69,7 +69,7 @@ import de.tum.cit.aet.artemis.programming.AbstractProgrammingIntegrationLocalCIL
 import de.tum.cit.aet.artemis.programming.domain.AuthenticationMechanism;
 import de.tum.cit.aet.artemis.programming.domain.RepositoryType;
 import de.tum.cit.aet.artemis.programming.domain.UserSshPublicKey;
-import de.tum.cit.aet.artemis.programming.domain.VcsAccessLog;
+import de.tum.cit.aet.artemis.programming.dto.VcsAccessLogEntryDTO;
 import de.tum.cit.aet.artemis.programming.util.RepositoryExportTestUtil;
 import de.tum.cit.aet.artemis.programming.web.repository.RepositoryActionType;
 
@@ -509,9 +509,9 @@ class LocalVCSshIntegrationTest extends AbstractProgrammingIntegrationLocalCILoc
                 .setTransportConfigCallback(transport -> ((SshTransport) transport).setSshSessionFactory(sessionFactory)).call()) {
             // The entry is written when the command is over, which is just after the client has its answer, so the test waits for it.
             assertThat(awaitAccessLog(participation.getId(), 1)).singleElement().satisfies(entry -> {
-                assertThat(entry.getRepositoryActionType()).isEqualTo(RepositoryActionType.CLONE);
-                assertThat(entry.getAuthenticationMechanism()).isEqualTo(AuthenticationMechanism.SSH);
-                assertThat(entry.getUser().getId()).isEqualTo(instructor.getId());
+                assertThat(entry.repositoryActionType()).isEqualTo(RepositoryActionType.CLONE);
+                assertThat(entry.authenticationMechanism()).isEqualTo(AuthenticationMechanism.SSH);
+                assertThat(entry.userId()).isEqualTo(instructor.getId());
             });
 
             String commit = localVCLocalCITestService.commitFile(tempDir.resolve("clone"), clone, "pushed-by-the-instructor.txt");
@@ -519,9 +519,9 @@ class LocalVCSshIntegrationTest extends AbstractProgrammingIntegrationLocalCILoc
                     .setTransportConfigCallback(transport -> ((SshTransport) transport).setSshSessionFactory(sessionFactory)).call();
 
             var entries = awaitAccessLog(participation.getId(), 2);
-            assertThat(entries).extracting(VcsAccessLog::getRepositoryActionType).containsExactly(RepositoryActionType.CLONE, RepositoryActionType.PUSH);
-            assertThat(entries.getLast().getCommitHash()).as("the push carries the commit it delivered").isEqualTo(commit);
-            assertThat(entries.getLast().getUser().getId()).isEqualTo(instructor.getId());
+            assertThat(entries).extracting(VcsAccessLogEntryDTO::repositoryActionType).containsExactly(RepositoryActionType.CLONE, RepositoryActionType.PUSH);
+            assertThat(entries.getLast().commitHash()).as("the push carries the commit it delivered").isEqualTo(commit);
+            assertThat(entries.getLast().userId()).isEqualTo(instructor.getId());
 
             // A commit that arrives from elsewhere is transferred by the next fetch, which is a pull, once, whatever number of connections JGit opens.
             try (Git otherClone = Git.cloneRepository().setURI(repositoryUri).setDirectory(tempDir.resolve("other-clone").toFile())
@@ -534,30 +534,30 @@ class LocalVCSshIntegrationTest extends AbstractProgrammingIntegrationLocalCILoc
             awaitAccessLog(participation.getId(), 4);
             clone.fetch().setTransportConfigCallback(transport -> ((SshTransport) transport).setSshSessionFactory(sessionFactory)).call();
 
-            assertThat(awaitAccessLog(participation.getId(), 5)).extracting(VcsAccessLog::getRepositoryActionType).containsExactly(RepositoryActionType.CLONE,
+            assertThat(awaitAccessLog(participation.getId(), 5)).extracting(VcsAccessLogEntryDTO::repositoryActionType).containsExactly(RepositoryActionType.CLONE,
                     RepositoryActionType.PUSH, RepositoryActionType.CLONE, RepositoryActionType.PUSH, RepositoryActionType.PULL);
 
             // Fetching and pushing again moves nothing, which is still an access to the repository and is written, with the newest commit as it is now.
             clone.fetch().setTransportConfigCallback(transport -> ((SshTransport) transport).setSshSessionFactory(sessionFactory)).call();
             var afterFetch = awaitAccessLog(participation.getId(), 6);
-            assertThat(afterFetch.getLast().getRepositoryActionType()).isEqualTo(RepositoryActionType.READ);
-            assertThat(afterFetch.getLast().getCommitHash()).as("the newest commit is the one the previous pull received").isEqualTo(afterFetch.get(4).getCommitHash());
+            assertThat(afterFetch.getLast().repositoryActionType()).isEqualTo(RepositoryActionType.READ);
+            assertThat(afterFetch.getLast().commitHash()).as("the newest commit is the one the previous pull received").isEqualTo(afterFetch.get(4).commitHash());
             clone.push().setRemote(repositoryUri).setRefSpecs(new RefSpec("HEAD:refs/heads/" + localVCLocalCITestService.getDefaultBranch()))
                     .setTransportConfigCallback(transport -> ((SshTransport) transport).setSshSessionFactory(sessionFactory)).call();
             var afterPush = awaitAccessLog(participation.getId(), 7);
-            assertThat(afterPush.getLast().getRepositoryActionType()).isEqualTo(RepositoryActionType.WRITE);
-            assertThat(afterPush.getLast().getUser().getId()).isEqualTo(instructor.getId());
+            assertThat(afterPush.getLast().repositoryActionType()).isEqualTo(RepositoryActionType.WRITE);
+            assertThat(afterPush.getLast().userId()).isEqualTo(instructor.getId());
         }
     }
 
     /**
      * The entries that people caused. A build agent that clones for the build job of a push writes an entry of its own, with no user, at a moment nobody controls.
      */
-    private List<VcsAccessLog> accessLogOfPeople(long participationId) {
-        return vcsAccessLogRepository.findAllByParticipationId(participationId).stream().filter(entry -> entry.getUser() != null).toList();
+    private List<VcsAccessLogEntryDTO> accessLogOfPeople(long participationId) {
+        return vcsAccessLogRepository.findAllByParticipationId(participationId).stream().filter(entry -> entry.userId() != null).toList();
     }
 
-    private List<VcsAccessLog> awaitAccessLog(long participationId, int count) {
+    private List<VcsAccessLogEntryDTO> awaitAccessLog(long participationId, int count) {
         await().atMost(Duration.ofSeconds(10)).until(() -> accessLogOfPeople(participationId).size() >= count);
         return accessLogOfPeople(participationId);
     }

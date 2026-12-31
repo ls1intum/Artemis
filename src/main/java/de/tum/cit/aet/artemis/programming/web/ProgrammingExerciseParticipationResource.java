@@ -70,13 +70,11 @@ import de.tum.cit.aet.artemis.exercise.service.ParticipationAuthorizationCheckSe
 import de.tum.cit.aet.artemis.localci.service.SharedQueueManagementService;
 import de.tum.cit.aet.artemis.localci.service.ci.ContinuousIntegrationTriggerService;
 import de.tum.cit.aet.artemis.localvc.service.LocalVCRepositoryUri;
-import de.tum.cit.aet.artemis.programming.domain.AbstractVcsAccessLogEntry;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseParticipation;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseStudentParticipation;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingSubmission;
 import de.tum.cit.aet.artemis.programming.domain.RepositoryType;
-import de.tum.cit.aet.artemis.programming.domain.VcsAccessLog;
 import de.tum.cit.aet.artemis.programming.dto.CommitHistoryDTO;
 import de.tum.cit.aet.artemis.programming.dto.CommitInfoDTO;
 import de.tum.cit.aet.artemis.programming.dto.PendingProgrammingSubmissionDTO;
@@ -87,6 +85,7 @@ import de.tum.cit.aet.artemis.programming.dto.ProgrammingSubmissionWithResultsDT
 import de.tum.cit.aet.artemis.programming.dto.RepoNameProgrammingStudentParticipationDTO;
 import de.tum.cit.aet.artemis.programming.dto.ResultResponseDTO;
 import de.tum.cit.aet.artemis.programming.dto.VcsAccessLogDTO;
+import de.tum.cit.aet.artemis.programming.dto.VcsAccessLogEntryDTO;
 import de.tum.cit.aet.artemis.programming.repository.AuxiliaryRepositoryRepository;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseBuildConfigRepository;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseRepository;
@@ -574,9 +573,7 @@ public class ProgrammingExerciseParticipationResource {
         authCheckService.checkHasAtLeastRoleForExerciseElseThrow(Role.INSTRUCTOR, exercise, null);
         participationAuthCheckService.checkCanAccessParticipationElseThrow(participation);
         log.info("Fetching VCS access logs for participation ID: {}", participationId);
-        List<VcsAccessLog> vcsAccessLogs = vcsAccessLogRepository.get().findAllByParticipationId(participationId);
-        var vcsAccessLogDTOs = VcsAccessLogOperations.oneEntryPerOperation(vcsAccessLogs).stream().map(VcsAccessLogDTO::of).toList();
-        return ResponseEntity.ok(vcsAccessLogDTOs);
+        return ResponseEntity.ok(toDTOs(vcsAccessLogRepository.get().findAllByParticipationId(participationId)));
     }
 
     /**
@@ -796,7 +793,7 @@ public class ProgrammingExerciseParticipationResource {
             return ResponseEntity.badRequest().build();
         }
         log.info("Fetching VCS access logs for exercise ID: {} and repository type: {}", exerciseId, repositoryType);
-        List<? extends AbstractVcsAccessLogEntry> entries = switch (repositoryType) {
+        List<VcsAccessLogEntryDTO> entries = switch (repositoryType) {
             case TEMPLATE, SOLUTION -> {
                 ProgrammingExercise programmingExercise = programmingExerciseRepository.findByIdWithTemplateAndSolutionParticipationAndAuxiliaryRepositoriesElseThrow(exerciseId);
                 authCheckService.checkHasAtLeastRoleForExerciseElseThrow(Role.INSTRUCTOR, programmingExercise, null);
@@ -820,7 +817,7 @@ public class ProgrammingExerciseParticipationResource {
         return ResponseEntity.ok(toDTOs(entries));
     }
 
-    private static <T extends AbstractVcsAccessLogEntry> List<VcsAccessLogDTO> toDTOs(List<T> entries) {
+    private static List<VcsAccessLogDTO> toDTOs(List<VcsAccessLogEntryDTO> entries) {
         return VcsAccessLogOperations.oneEntryPerOperation(entries).stream().map(VcsAccessLogDTO::of).toList();
     }
 
