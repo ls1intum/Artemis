@@ -23,12 +23,16 @@ import org.springframework.web.bind.annotation.RestController;
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
 import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
+import de.tum.cit.aet.artemis.core.security.RateLimitType;
 import de.tum.cit.aet.artemis.core.security.annotations.EnforceAtLeastStudent;
+import de.tum.cit.aet.artemis.core.security.annotations.LimitRequestsPerMinute;
 import de.tum.cit.aet.artemis.core.security.annotations.enforceRoleInCourse.EnforceAtLeastEditorInCourse;
 import de.tum.cit.aet.artemis.core.security.annotations.enforceRoleInExercise.EnforceAtLeastEditorInExercise;
 import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;
 import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
 import de.tum.cit.aet.artemis.hyperion.config.HyperionExerciseGenerationEnabled;
+import de.tum.cit.aet.artemis.hyperion.dto.ExerciseBriefQuestionDTO;
+import de.tum.cit.aet.artemis.hyperion.dto.ExerciseBriefRequestDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.ExerciseGenerationCapabilitiesDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.ExerciseGenerationEffortProfileDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.ExerciseGenerationFileChangeDTO;
@@ -103,6 +107,20 @@ public class HyperionExerciseGenerationResource {
         this.generationRevertService = generationRevertService;
         this.effortProfileService = effortProfileService;
         this.metadataSuggestionService = metadataSuggestionService;
+    }
+
+    /**
+     * Suggests optional clarifications without provisioning an exercise or starting generation.
+     *
+     * @param courseId the course in which the caller is authoring
+     * @param request  the current exercise brief
+     * @return up to three questions with suggested answers, empty when the brief needs no clarification
+     */
+    @PostMapping("courses/{courseId}/programming-exercises/generation/brief-questions")
+    @EnforceAtLeastEditorInCourse
+    @LimitRequestsPerMinute(type = RateLimitType.AI_SEARCH_PIPELINE, perUser = true)
+    public ResponseEntity<List<ExerciseBriefQuestionDTO>> suggestBriefQuestions(@PathVariable long courseId, @Valid @RequestBody ExerciseBriefRequestDTO request) {
+        return ResponseEntity.ok(metadataSuggestionService.suggestBriefQuestions(courseId, request.prompt()));
     }
 
     /**

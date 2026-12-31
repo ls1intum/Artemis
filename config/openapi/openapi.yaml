@@ -5279,6 +5279,28 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ExerciseGenerationMetadataSuggestionResponse'}
+  /api/hyperion/courses/{courseId}/programming-exercises/generation/brief-questions:
+    post:
+      tags: [hyperion-exercise-generation]
+      operationId: HyperionExerciseGeneration_suggestBriefQuestions
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ExerciseBriefRequest'}
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/ExerciseBriefQuestion'}
   /api/hyperion/courses/{courseId}/problem-statements/rewrite:
     post:
       tags: [hyperion-problem-statement]
@@ -20254,6 +20276,17 @@ components:
         difficulty: {$ref: '#/components/schemas/DifficultyLevel'}
         maxPoints: {type: number, format: double}
       required: [difficulty, maxPoints, packageName, shortName, title]
+    ExerciseBriefRequest:
+      type: object
+      properties:
+        prompt: {type: string, maxLength: 8000, minLength: 0}
+      required: [prompt]
+    ExerciseBriefQuestion:
+      type: object
+      properties:
+        question: {type: string, maxLength: 180}
+        recommendation: {type: string, maxLength: 300}
+      required: [question, recommendation]
     ProblemStatementRewriteRequest:
       type: object
       description: Request to rewrite a problem statement

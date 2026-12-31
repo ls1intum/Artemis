@@ -304,6 +304,61 @@
                     "harnessUnsupported": "This exercise does not use the current Ares 2 test harness for Gradle or Maven. Migrate and review its test harness manually before using AI authoring. Artemis does not automatically change the exercise security policy.",
                     "harnessUnavailable": "Artemis could not read the test harness. Check repository read access and try again. This error does not require a harness migration.",
                     "preparationOnly": "AI authoring is available only during preparation, before student exams or test runs are assigned."
+                },
+                "interview": {
+                    "ask": "Clarify with AI",
+                    "optional": "Optional · Up to three questions with suggested answers",
+                    "title": "Clarify your brief",
+                    "hint": "Keep or edit each suggested answer. Your brief will include each question and answer unless you skip it.",
+                    "loading": "AI is checking your brief for open questions…",
+                    "skip": "Skip",
+                    "include": "Include",
+                    "apply": "Add answers to brief",
+                    "keep": "Keep original brief",
+                    "empty": "AI found no open questions. You can still edit your brief.",
+                    "failed": "AI could not suggest questions. You can continue with your original brief.",
+                    "tooLong": "These answers would make the brief too long. Shorten an answer or skip a question."
+                },
+                "briefSources": {
+                    "source": "Choose a starting point for your brief",
+                    "use": "Insert into brief",
+                    "append": "Add to brief",
+                    "goals": "Course competencies",
+                    "select": "Choose course competencies",
+                    "help": "Add the selected goals as editable text. This keeps the course links unchanged.",
+                    "loading": "Loading course competencies…",
+                    "empty": "This course has no competencies yet.",
+                    "failed": "Could not load competencies. You can still write a brief or choose an example.",
+                    "tooLong": "This would make the brief too long. Shorten it or choose fewer goals.",
+                    "objectives": "Students should practise the following skills.",
+                    "template": {
+                        "label": "Guided template",
+                        "text": "My students already know [prerequisites].\nThey should learn to [observable skill].\nGive them [starter code]. Leave [key decisions] to them.\nAsk them to build [task] with [rules and limits].\nShow one example where [input] leads to [output].\nTest whether their solution handles [common mistake]."
+                    },
+                    "postage": {
+                        "label": "Beginner · Parcel Postage",
+                        "text": "Beginners who know comparisons should turn a pricing table into correct decisions at the boundaries. Supply a function signature and leave the body to students. Return postage in cents for an integer weight in grams. Charge 250 for 1–500 g, 400 for 501–1000 g and 650 for 1001–2000 g. Reject all other weights with an exception. Show why 500 and 501 g cost different amounts. Test both sides of each boundary and invalid inputs."
+                    },
+                    "account": {
+                        "label": "Beginner · Bank Account",
+                        "text": "Students know methods and variables. They should learn to protect the state of an object. Supply a BankAccount class with a balance query and methods for deposits and withdrawals. Students choose how to store the balance in whole cents. Start at zero. Reject non-positive amounts and withdrawals above the current balance without changing it. Show one transaction sequence. Test exact withdrawals, rejected operations and independent accounts."
+                    },
+                    "stations": {
+                        "label": "Intermediate · Weather Stations",
+                        "text": "Students know lists and loops. They should group readings by station and compare fractional means. Supply a reading type and a function signature. Leave the aggregation to students. Return all distinct station names tied for the highest mean in ascending, case-sensitive order. Count repeated readings, preserve the input and return an empty list for empty input. Show a tie with unequal group sizes. Test negative temperatures, close means and a case where ranking by maximum gives a different result."
+                    },
+                    "stack": {
+                        "label": "Intermediate · Generic Stack",
+                        "text": "Students should apply generic types to implement a bounded stack. Provide the public operations for push, pop, peek and size. Students choose the internal representation. Accept a positive capacity and reject overflow or underflow with exceptions. Show how peek preserves the top element. Test last-in first-out order, reuse after a pop, two element types and unchanged state after errors."
+                    },
+                    "booking": {
+                        "label": "Advanced · Room Booking",
+                        "text": "Students should derive an overlap check and maintain independent booking state. Supply operations to reserve, cancel and query free minutes per room. Let students design the representation. Use half-open intervals within a 1440-minute day. Reject overlaps and cancel only exact bookings. Show that [30, 50) and [50, 65) can coexist while [49, 51) conflicts. Leave the overlap formula to students. Test containment, failed cancellation, free time and independent rooms."
+                    },
+                    "routes": {
+                        "label": "Advanced · Route Planner",
+                        "text": "Students know graphs and priority queues. They should design a shortest-path algorithm for a directed transit network with positive integer travel times. Supply a graph and a function signature. Ask for the minimum journey time, zero for identical endpoints and a distinct result for unreachable stops. Show an indirect route that beats a direct one. Leave the algorithm to students. Test cycles, disconnected stops and routes with equal costs."
+                    }
                 }
             },
             "jobs": {
