@@ -27,8 +27,8 @@ import { Mock, Mocked, afterEach, beforeEach, describe, expect, it, vi } from 'v
 import { FeatureToggle, FeatureToggleService } from 'app/foundation/feature-toggle/feature-toggle.service';
 
 const STUDENT_TOKEN_URL = '/api/account/student-git-token';
-const LOAD_STUDENT_TOKEN = `GET ${STUDENT_TOKEN_URL}?participationId=7`;
-const CREATE_STUDENT_TOKEN = `PUT ${STUDENT_TOKEN_URL}?participationId=7`;
+const LOAD_STUDENT_TOKEN = `GET text ${STUDENT_TOKEN_URL}?participationId=7`;
+const CREATE_STUDENT_TOKEN = `PUT text ${STUDENT_TOKEN_URL}?participationId=7`;
 
 describe('CodeButtonComponent', () => {
     let fixture: ComponentFixture<CodeButtonComponent>;
@@ -50,7 +50,7 @@ describe('CodeButtonComponent', () => {
     const user = Object.assign(new User(undefined, 'student', 'Student', 'Example', 'student@example.com'), { name: 'Student Example' });
 
     let theiaFeatureActive: boolean;
-    /** Answers the requests for the Git token of a student; the argument is the method and the URL. */
+    /** Answers the requests for the Git token of a student; the argument is the method, the type in which the answer is read, and the URL. */
     let answerStudentTokenRequest: Mock<(request: string) => Observable<HttpResponse<string>>>;
     let profileInfo: ProfileInfo;
 
@@ -59,7 +59,7 @@ describe('CodeButtonComponent', () => {
         extraLargeBreakpoint = new BehaviorSubject<BreakpointState>({ matches: false, breakpoints: {} });
         answerStudentTokenRequest = vi.fn();
         const studentTokenInterceptor: HttpInterceptorFn = (request, next) =>
-            request.url.startsWith(STUDENT_TOKEN_URL) ? answerStudentTokenRequest(`${request.method} ${request.urlWithParams}`) : next(request);
+            request.url.startsWith(STUDENT_TOKEN_URL) ? answerStudentTokenRequest(`${request.method} ${request.responseType} ${request.urlWithParams}`) : next(request);
         await TestBed.configureTestingModule({
             imports: [CodeButtonComponent],
             providers: [
