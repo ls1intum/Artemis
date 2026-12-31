@@ -6,20 +6,21 @@ import { CourseManagementStatisticsDTO } from 'app/course/shared/entities/course
 import { ExerciseManagementStatisticsDto } from 'app/exercise/statistics/exercise-management-statistics-dto';
 import { map } from 'rxjs/operators';
 import { round } from 'app/foundation/util/utils';
-import { convertDateFromServer } from 'app/foundation/util/date.utils';
+import { convertDateStringFromServer } from 'app/foundation/util/date.utils';
 import { cloneWith } from 'app/foundation/util/deep-clone.util';
 import { ExerciseService } from 'app/exercise/services/exercise.service';
+import { exerciseTypeByValue } from 'app/exercise/shared/util/enum-by-value.util';
 import { StatisticsApi } from 'app/openapi/api/statistics-api';
+import { CourseManagementStatistics } from 'app/openapi/model/course-management-statistics';
 import { ExerciseManagementStatistics } from 'app/openapi/model/exercise-management-statistics';
 
 @Service()
 export class StatisticsService {
     private http = inject(HttpClient);
     private readonly statisticsApi = inject(StatisticsApi);
+    private readonly exerciseService = inject(ExerciseService);
 
-    private basePath = 'management/statistics/';
-    private resourceUrl = 'api/core/' + this.basePath;
-    private adminResourceUrl = 'api/admin/' + this.basePath;
+    private readonly adminResourceUrl = 'api/admin/management/statistics/';
 
     /**
      * Sends a GET request to retrieve the data for a graph based on the graphType in the last *span* days and the given period
@@ -33,18 +34,10 @@ export class StatisticsService {
     }
 
     /**
-     * Sends a GET request to retrieve data needed for the course statistics
+     * Loads the average scores of a course and its exercises
      */
     getCourseStatistics(courseId: number): Observable<CourseManagementStatisticsDTO> {
-        const params = new HttpParams().set('courseId', '' + courseId);
-        return this.http.get<CourseManagementStatisticsDTO>(`${this.resourceUrl}course-statistics`, { params }).pipe(
-            map((res: CourseManagementStatisticsDTO) => {
-                // The server leaves the list out while no exercise of the course has an average score yet.
-                res.averageScoresOfExercises ??= [];
-                StatisticsService.convertExerciseCategoriesOfCourseManagementStatisticsFromServer(res);
-                return StatisticsService.convertCourseManagementStatisticDatesFromServer(res);
-            }),
-        );
+        return this.statisticsApi.getCourseStatistics(courseId).pipe(map((statistics) => this.convertCourseStatisticsFromServer(statistics)));
     }
 
     /**
@@ -62,16 +55,19 @@ export class StatisticsService {
         });
     }
 
-    private static convertCourseManagementStatisticDatesFromServer(dto: CourseManagementStatisticsDTO): CourseManagementStatisticsDTO {
-        dto.averageScoresOfExercises.forEach((averageScores) => {
-            averageScores.releaseDate = convertDateFromServer(averageScores.releaseDate);
-        });
-        return dto;
-    }
-
-    private static convertExerciseCategoriesOfCourseManagementStatisticsFromServer(res: CourseManagementStatisticsDTO): CourseManagementStatisticsDTO {
-        // The server sends the categories of an exercise as JSON strings, the way they are stored, not as objects.
-        res.averageScoresOfExercises.forEach((avgScoresOfExercise) => ExerciseService.parseExerciseCategories(avgScoresOfExercise));
-        return res;
+    private convertCourseStatisticsFromServer(statistics: CourseManagementStatistics): CourseManagementStatisticsDTO {
+        return {
+            averageScoreOfCourse: statistics.averageScoreOfCourse,
+            // The server leaves the list out while no exercise of the course has an average score yet.
+            averageScoresOfExercises: (statistics.averageScoresOfExercises ?? []).map((exercise) => ({
+                exerciseId: exercise.exerciseId,
+                exerciseName: exercise.exerciseName ?? '',
+                releaseDate: convertDateStringFromServer(exercise.releaseDate),
+                averageScore: exercise.averageScore,
+                exerciseType: exerciseTypeByValue[exercise.exerciseType],
+                // The server sends the categories of an exercise as JSON strings, the way they are stored, not as objects.
+                categories: exercise.categories && this.exerciseService.convertExerciseCategoriesAsStringFromServer(exercise.categories),
+            })),
+        };
     }
 }
