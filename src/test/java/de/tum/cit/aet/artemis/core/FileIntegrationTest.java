@@ -71,6 +71,7 @@ import de.tum.cit.aet.artemis.core.util.FilePathConverter;
 import de.tum.cit.aet.artemis.core.util.FileSystemLocation;
 import de.tum.cit.aet.artemis.exam.domain.StudentExam;
 import de.tum.cit.aet.artemis.exam.dto.ExamUserDTO;
+import de.tum.cit.aet.artemis.exam.repository.ExamUserRepository;
 import de.tum.cit.aet.artemis.exam.test_repository.ExamTestRepository;
 import de.tum.cit.aet.artemis.exam.test_repository.StudentExamTestRepository;
 import de.tum.cit.aet.artemis.exam.util.ExamUtilService;
@@ -131,6 +132,9 @@ class FileIntegrationTest extends AbstractSpringIntegrationIndependentTest {
 
     @Autowired
     private ExamUtilService examUtilService;
+
+    @Autowired
+    private ExamUserRepository examUserRepository;
 
     @Autowired
     private QuizExerciseUtilService quizExerciseUtilService;
@@ -206,6 +210,17 @@ class FileIntegrationTest extends AbstractSpringIntegrationIndependentTest {
         userUtilService.changeUser(TEST_PREFIX + "student1");
         request.get("%s%s".formatted(ARTEMIS_FILE_PATH_PREFIX, examUser.signingImagePath()), HttpStatus.FORBIDDEN, byte[].class);
         request.get("/api/core/files/exam-users/" + examUser.id() + "/image.png", HttpStatus.FORBIDDEN, byte[].class);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testGetExamUserFilesNotFoundWithoutSignatureAndImage() throws Exception {
+        var course = courseUtilService.addEnrolledEmptyCourse(TEST_PREFIX);
+        var exam = examUtilService.setupExamWithExerciseGroupsExercisesRegisteredStudents(TEST_PREFIX, course, 1);
+        long examUserId = examUserRepository.findAllByExamId(exam.getId()).getFirst().getId();
+
+        request.get("/api/core/files/exam-users/" + examUserId + "/signatures/signature.png", HttpStatus.NOT_FOUND, byte[].class);
+        request.get("/api/core/files/exam-users/" + examUserId + "/image.png", HttpStatus.NOT_FOUND, byte[].class);
     }
 
     @Test

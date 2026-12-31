@@ -52,13 +52,10 @@ public record ExerciseDataDTO(ExerciseFieldsDTO fields, @Nullable ExerciseCourse
     }
 
     /**
-     * @return the course of the exercise, directly or through its exam, null if it was not loaded
+     * @return the course of the exercise, directly or through its exam, which must be loaded
      */
-    public @Nullable ExerciseCourseDTO courseOrExamCourse() {
-        if (!isExamExercise()) {
-            return course;
-        }
-        return exerciseGroup.exam() == null ? null : exerciseGroup.exam().course();
+    public ExerciseCourseDTO courseOrExamCourse() {
+        return isExamExercise() ? exerciseGroup.exam().course() : course;
     }
 
     /**
