@@ -2149,6 +2149,12 @@ class TextExerciseIntegrationTest extends AbstractSpringIntegrationIndependentTe
     }
 
     @Test
+    @WithMockUser(username = "admin", roles = "ADMIN")
+    void shouldReturnNotFoundForPlagiarismResultOfMissingExerciseAsAdmin() throws Exception {
+        request.get("/api/text/text-exercises/10000000/plagiarism-result", HttpStatus.NOT_FOUND, String.class);
+    }
+
+    @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testGetPlagiarismResult_isNotAtLeastInstructorInCourse_forbidden() throws Exception {
         request.get("/api/text/text-exercises/" + unenrolledTextExercise.getId() + "/plagiarism-result", HttpStatus.FORBIDDEN, String.class);

@@ -408,9 +408,7 @@
                     "label": "Sections",
                     "complete": "complete",
                     "needsAttention": "needs attention",
-                    "empty": "empty",
-                    "position": "{{current}} of {{total}}",
-                    "toFix": "{{count}} to fix"
+                    "empty": "empty"
                 },
                 "sections": {
                     "general": "General",
