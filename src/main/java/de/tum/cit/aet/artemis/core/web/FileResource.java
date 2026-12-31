@@ -30,6 +30,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -502,30 +503,22 @@ public class FileResource {
      * GET /files/attachments/lectures/{lectureId}/merge-pdf : Get the lecture units
      * PDF attachments merged
      *
-     * @param lectureId ID of the lecture, the lecture units belongs to
+     * @param lectureId       ID of the lecture, the lecture units belongs to
+     * @param markAsCompleted whether the user completes the merged lecture units. The default is only meant for the iOS and Android apps: a GET request must not write, so
+     *                            other clients send false and use {@link #completeMergedLecturePdfUnits(Long)}. Remove the parameter as soon as the apps do the same.
      * @return The merged PDF file, 403 if the logged-in user is not allowed to
      *         access it, or 404 if the files to be merged do not exist
      */
     @GetMapping("files/attachments/lectures/{lectureId}/merge-pdf")
     @EnforceAtLeastStudent
-    public ResponseEntity<byte[]> getLecturePdfAttachmentsMerged(@PathVariable Long lectureId) {
+    public ResponseEntity<byte[]> getLecturePdfAttachmentsMerged(@PathVariable Long lectureId, @RequestParam(defaultValue = "true") boolean markAsCompleted) {
         log.debug("REST request to get merged pdf files for a lecture with id : {}", lectureId);
         LectureRepositoryApi api = lectureRepositoryApi.orElseThrow(() -> new LectureApiNotPresentException(LectureRepositoryApi.class));
         LectureUnitApi unitApi = lectureUnitApi.orElseThrow(() -> new LectureApiNotPresentException(LectureUnitApi.class));
         LectureAttachmentApi attachmentApi = lectureAttachmentApi.orElseThrow(() -> new LectureApiNotPresentException(LectureAttachmentApi.class));
 
         User user = userRepository.getUserWithCourseRolesAndAuthorities();
-        Lecture lecture = api.findByIdElseThrow(lectureId);
-
-        authorizationCheckService.checkHasAtLeastRoleForLectureElseThrow(Role.STUDENT, lecture, user);
-
-        // Below teaching assistant, a unit contributes only if its attachment is available as well, as on the routes that serve a single attachment
-        boolean staff = authorizationCheckService.isAtLeastTeachingAssistantInCourse(lecture.getCourse(), user);
-        List<AttachmentVideoUnit> lectureAttachments = attachmentApi.findAllByLectureIdAndAttachmentTypeElseThrow(lectureId, AttachmentType.FILE).stream()
-                .filter(unit -> authorizationCheckService.isAllowedToSeeLectureUnit(unit, user) && (staff || unit.getAttachment().isVisibleToStudents())
-                        && "pdf".equals(StringUtils.substringAfterLast(unit.getAttachment().getLink(), ".")))
-                // External PDF links contribute no stored file and must not be marked complete by downloading the lecture's own PDFs.
-                .filter(unit -> unit.getAttachment().getStudentVersion() != null || unit.getAttachment().fileLocation().isPresent()).toList();
+        List<AttachmentVideoUnit> lectureAttachments = findUnitsOfMergedPdfElseThrow(lectureId, user);
 
         attachmentApi.ensureStudentVersionsAvailable(lectureAttachments);
 
@@ -549,8 +542,45 @@ public class FileResource {
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();
         }
 
-        unitApi.setCompletedForAllLectureUnits(lectureAttachments, user, true);
+        if (markAsCompleted) {
+            unitApi.setCompletedForAllLectureUnits(lectureAttachments, user, true);
+        }
         return ResponseEntity.ok().contentType(MediaType.APPLICATION_PDF).body(file.get());
+    }
+
+    /**
+     * PUT /files/attachments/lectures/{lectureId}/merge-pdf/completion : Mark the lecture units whose files are in the merged PDF as completed. The client calls it after the
+     * download.
+     *
+     * @param lectureId ID of the lecture, the lecture units belongs to
+     * @return 200, or 403 if the logged-in user is not allowed to access the lecture
+     */
+    @UsageInteraction(FeatureInteraction.AUTOMATIC)
+    @PutMapping("files/attachments/lectures/{lectureId}/merge-pdf/completion")
+    @EnforceAtLeastStudent
+    public ResponseEntity<Void> completeMergedLecturePdfUnits(@PathVariable Long lectureId) {
+        log.debug("REST request to complete the lecture units of the merged pdf file for a lecture with id : {}", lectureId);
+        LectureUnitApi unitApi = lectureUnitApi.orElseThrow(() -> new LectureApiNotPresentException(LectureUnitApi.class));
+        User user = userRepository.getUserWithCourseRolesAndAuthorities();
+        unitApi.setCompletedForAllLectureUnits(findUnitsOfMergedPdfElseThrow(lectureId, user), user, true);
+        return ResponseEntity.ok().build();
+    }
+
+    /** Finds the units with a stored PDF file that the user may see. */
+    private List<AttachmentVideoUnit> findUnitsOfMergedPdfElseThrow(long lectureId, User user) {
+        LectureRepositoryApi api = lectureRepositoryApi.orElseThrow(() -> new LectureApiNotPresentException(LectureRepositoryApi.class));
+        LectureAttachmentApi attachmentApi = lectureAttachmentApi.orElseThrow(() -> new LectureApiNotPresentException(LectureAttachmentApi.class));
+        Lecture lecture = api.findByIdElseThrow(lectureId);
+
+        authorizationCheckService.checkHasAtLeastRoleForLectureElseThrow(Role.STUDENT, lecture, user);
+
+        // Below teaching assistant, a unit contributes only if its attachment is available as well, as on the routes that serve a single attachment
+        boolean staff = authorizationCheckService.isAtLeastTeachingAssistantInCourse(lecture.getCourse(), user);
+        return attachmentApi.findAllByLectureIdAndAttachmentTypeElseThrow(lectureId, AttachmentType.FILE).stream()
+                .filter(unit -> authorizationCheckService.isAllowedToSeeLectureUnit(unit, user) && (staff || unit.getAttachment().isVisibleToStudents())
+                        && "pdf".equals(StringUtils.substringAfterLast(unit.getAttachment().getLink(), ".")))
+                // External PDF links contribute no stored file and must not be marked complete by downloading the lecture's own PDFs.
+                .filter(unit -> unit.getAttachment().getStudentVersion() != null || unit.getAttachment().fileLocation().isPresent()).toList();
     }
 
     /**
