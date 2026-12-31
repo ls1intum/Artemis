@@ -8,7 +8,7 @@ import { CredentialRevocationConfirmationService } from 'app/account/shared/cred
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { Observable, of, throwError } from 'rxjs';
-import { HttpResponse, provideHttpClient } from '@angular/common/http';
+import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ActivatedRoute, Router, RouterState } from '@angular/router';
 import { TranslateService } from '@ngx-translate/core';
@@ -258,8 +258,8 @@ describe('UserManagementUpdateComponent', () => {
         });
 
         it.each(['ä'.repeat(37), '€'.repeat(25), '😀'.repeat(19), 'ä'.repeat(36) + 'a'])('should reject a password over 72 bytes: %s', async (password) => {
-            const createSpy = vi.spyOn(adminUserService, 'create').mockReturnValue(of(new HttpResponse({ body: component.user() })));
-            const updateSpy = vi.spyOn(adminUserService, 'update').mockReturnValue(of(new HttpResponse({ body: component.user() })));
+            const createSpy = vi.spyOn(adminUserService, 'create').mockReturnValue(of(component.user()));
+            const updateSpy = vi.spyOn(adminUserService, 'update').mockReturnValue(of(component.user()));
             const confirmSpy = vi.spyOn(TestBed.inject(CredentialRevocationConfirmationService), 'confirm');
             component.revokeCredentials.set(true);
             component.editForm.patchValue({ password });
@@ -275,7 +275,7 @@ describe('UserManagementUpdateComponent', () => {
 
         it.each(['ä'.repeat(36), '€'.repeat(24), '😀'.repeat(18)])('should submit a password at the 72-byte limit: %s', async (password) => {
             const method = isNew ? 'create' : 'update';
-            const saveSpy = vi.spyOn(adminUserService, method).mockReturnValue(of(new HttpResponse({ body: component.user() })));
+            const saveSpy = vi.spyOn(adminUserService, method).mockReturnValue(of(component.user()));
             component.editForm.patchValue({ password });
 
             expect(component.editForm.valid).toBe(true);
@@ -323,7 +323,7 @@ describe('UserManagementUpdateComponent', () => {
             component.editForm.patchValue({ firstName: 'New' });
             await component.save();
 
-            const request = httpMock.expectOne({ method: 'PUT', url: 'api/account/admin/users' });
+            const request = httpMock.expectOne({ method: 'PUT', url: '/api/account/admin/users' });
             expect(JSON.parse(String(request.request.serializeBody()))).toEqual({
                 id: 7,
                 login: 'user',
@@ -344,13 +344,7 @@ describe('UserManagementUpdateComponent', () => {
         it('should call update service when saving existing user', async () => {
             const existingUser = new User(123);
             const createSpy = vi.spyOn(adminUserService, 'create');
-            const updateSpy = vi.spyOn(adminUserService, 'update').mockReturnValue(
-                of(
-                    new HttpResponse({
-                        body: existingUser,
-                    }),
-                ),
-            );
+            const updateSpy = vi.spyOn(adminUserService, 'update').mockReturnValue(of(existingUser));
             component.user.set(existingUser);
             component.user().login = 'test_user';
             // @ts-ignore - accessing private method for testing
@@ -370,7 +364,7 @@ describe('UserManagementUpdateComponent', () => {
         it('should request credential revocation when explicitly selected for an existing user password change', async () => {
             const existingUser = new User(123);
             const createSpy = vi.spyOn(adminUserService, 'create');
-            const updateSpy = vi.spyOn(adminUserService, 'update').mockReturnValue(of(new HttpResponse({ body: existingUser })));
+            const updateSpy = vi.spyOn(adminUserService, 'update').mockReturnValue(of(existingUser));
             component.user.set(existingUser);
             component.user().login = 'test_user';
             // @ts-ignore - accessing private method for testing
@@ -434,7 +428,7 @@ describe('UserManagementUpdateComponent', () => {
             const confirmation = TestBed.inject(CredentialRevocationConfirmationService);
             const confirmSpy = vi.spyOn(confirmation, 'confirm');
             const existingUser = new User(123);
-            vi.spyOn(adminUserService, 'update').mockReturnValue(of(new HttpResponse({ body: existingUser })));
+            vi.spyOn(adminUserService, 'update').mockReturnValue(of(existingUser));
             component.user.set(existingUser);
             component.user().login = 'test_user';
             // @ts-ignore - accessing private method for testing
@@ -453,7 +447,7 @@ describe('UserManagementUpdateComponent', () => {
             // sent, silently changing it while revokeCredentials was forced to false — a real credential
             // change that left the user's other credentials intact.
             const existingUser = new User(123);
-            const updateSpy = vi.spyOn(adminUserService, 'update').mockReturnValue(of(new HttpResponse({ body: existingUser })));
+            const updateSpy = vi.spyOn(adminUserService, 'update').mockReturnValue(of(existingUser));
             component.user.set(existingUser);
             component.user().login = 'test_user';
             // @ts-ignore - accessing private method for testing
@@ -530,7 +524,7 @@ describe('UserManagementUpdateComponent', () => {
 
         it('should never request credential revocation without a replacement password', async () => {
             const existingUser = new User(123);
-            const updateSpy = vi.spyOn(adminUserService, 'update').mockReturnValue(of(new HttpResponse({ body: existingUser })));
+            const updateSpy = vi.spyOn(adminUserService, 'update').mockReturnValue(of(existingUser));
             component.user.set(existingUser);
             component.user().login = 'test_user';
             // @ts-ignore - accessing private method for testing
@@ -566,16 +560,155 @@ describe('UserManagementUpdateComponent', () => {
             await component.save();
 
             const httpMock = TestBed.inject(HttpTestingController);
-            const request = httpMock.expectOne({ method: 'POST', url: 'api/account/admin/users' });
+            const request = httpMock.expectOne({ method: 'POST', url: '/api/account/admin/users' });
             expect(request.request.serializeBody()).not.toContain('"password"');
             request.flush({ id: 123, login: 'random-password-user', internal: true }, { status: 201, statusText: 'Created' });
             expect(component.isSaving()).toBe(false);
             httpMock.verify();
         });
 
+        describe('body of the request', () => {
+            const filledIn = { login: 'new_user', firstName: 'New', lastName: 'User', email: 'new@example.org' };
+            const existingUser = {
+                id: 7,
+                login: 'user',
+                name: 'First Last',
+                firstName: 'First',
+                lastName: 'Last',
+                email: 'user@tum.de',
+                visibleRegistrationNumber: '01234567',
+                imageUrl: 'image.png',
+                activated: true,
+                langKey: 'de',
+                internal: true,
+                isTestUser: false,
+                testUser: false,
+                authorities: ['ROLE_ADMIN', 'ROLE_USER'],
+                courseRoles: [{ courseId: 3, roles: ['STUDENT'] }],
+                createdBy: 'admin',
+                createdDate: '2026-01-02T03:04:05Z',
+                lastModifiedBy: 'admin',
+                lastModifiedDate: '2026-01-03T03:04:05Z',
+            };
+            let httpMock: HttpTestingController;
+
+            beforeEach(() => {
+                httpMock = TestBed.inject(HttpTestingController);
+            });
+
+            function openNewUser() {
+                parentRoute.data = of({ user: new User() });
+                component.ngOnInit();
+            }
+
+            function openExistingUser(userFromServer: object, organizations: Organization[]) {
+                adminUserService.findUser('user').subscribe((user) => (parentRoute.data = of({ user })));
+                httpMock.expectOne({ method: 'GET', url: '/api/account/admin/users/user' }).flush(userFromServer);
+                component.ngOnInit();
+                httpMock.expectOne({ url: 'api/admin/organizations/users/7' }).flush(organizations);
+            }
+
+            async function savedBody(method: 'POST' | 'PUT') {
+                await component.save();
+                const { request } = httpMock.expectOne({ method, url: '/api/account/admin/users' });
+                return JSON.parse(String(request.serializeBody()));
+            }
+
+            it('should have the typed password and every chosen value of a new internal user', async () => {
+                openNewUser();
+                component.shouldRandomizePassword(false);
+                component.editForm.patchValue({ internal: true });
+                component.editForm.patchValue(filledIn);
+                component.editForm.patchValue({ password: 'made-up-Password-1', visibleRegistrationNumber: '01234567', langKey: 'de', isTestUser: true, activated: true });
+                component.toggleAuthority('ROLE_USER');
+                component.onOrgSelected({ id: 5, name: 'TUM' });
+
+                expect(await savedBody('POST')).toEqual({
+                    login: 'new_user',
+                    firstName: 'New',
+                    lastName: 'User',
+                    email: 'new@example.org',
+                    visibleRegistrationNumber: '01234567',
+                    activated: true,
+                    isTestUser: true,
+                    langKey: 'de',
+                    authorities: ['ROLE_USER'],
+                    internal: true,
+                    organizations: [{ id: 5, name: 'TUM' }],
+                    password: 'made-up-Password-1',
+                });
+            });
+
+            it('should have no password for a new external user', async () => {
+                openNewUser();
+                component.editForm.patchValue(filledIn);
+
+                expect(await savedBody('POST')).toEqual({ login: 'new_user', firstName: 'New', lastName: 'User', email: 'new@example.org', langKey: 'en' });
+            });
+
+            it('should have the new password and the choice to revoke credentials of an existing user', async () => {
+                openExistingUser(existingUser, [{ id: 5, name: 'TUM', shortName: 'tum', emailPattern: '.*@tum.de' }]);
+                component.shouldRandomizePassword(false);
+                component.editForm.patchValue({ password: 'made-up-Password-1' });
+                component.revokeCredentials.set(true);
+
+                expect(await savedBody('PUT')).toEqual({
+                    id: 7,
+                    login: 'user',
+                    firstName: 'First',
+                    lastName: 'Last',
+                    email: 'user@tum.de',
+                    visibleRegistrationNumber: '01234567',
+                    activated: true,
+                    isTestUser: false,
+                    langKey: 'de',
+                    authorities: ['ROLE_ADMIN', 'ROLE_USER'],
+                    internal: true,
+                    organizations: [{ id: 5, name: 'TUM', shortName: 'tum', emailPattern: '.*@tum.de' }],
+                    password: 'made-up-Password-1',
+                    revokeCredentials: true,
+                });
+            });
+
+            it('should have the cleared values of an existing external user', async () => {
+                openExistingUser(
+                    {
+                        id: 7,
+                        login: 'user',
+                        firstName: 'First',
+                        email: 'user@tum.de',
+                        activated: true,
+                        langKey: 'en',
+                        internal: false,
+                        isTestUser: true,
+                        testUser: true,
+                        authorities: ['ROLE_USER'],
+                    },
+                    [],
+                );
+                component.editForm.patchValue({ activated: false, isTestUser: false });
+
+                expect(await savedBody('PUT')).toEqual({
+                    id: 7,
+                    login: 'user',
+                    firstName: 'First',
+                    lastName: '',
+                    email: 'user@tum.de',
+                    visibleRegistrationNumber: '',
+                    activated: false,
+                    isTestUser: false,
+                    langKey: 'en',
+                    authorities: ['ROLE_USER'],
+                    internal: false,
+                    organizations: [],
+                    revokeCredentials: false,
+                });
+            });
+        });
+
         it('should call create service when saving new user', async () => {
             const newUser = new User();
-            const createSpy = vi.spyOn(adminUserService, 'create').mockReturnValue(of(new HttpResponse({ body: newUser })));
+            const createSpy = vi.spyOn(adminUserService, 'create').mockReturnValue(of(newUser));
             const updateSpy = vi.spyOn(adminUserService, 'update');
             component.user.set(newUser);
             // @ts-ignore - accessing private method for testing
@@ -715,7 +848,7 @@ describe('UserManagementUpdateComponent', () => {
             // @ts-ignore - accessing private method for testing
             component.initializeForm();
 
-            vi.spyOn(adminUserService, 'update').mockReturnValue(of(new HttpResponse({ body: component.user() })));
+            vi.spyOn(adminUserService, 'update').mockReturnValue(of(component.user()));
 
             await component.save();
 
@@ -745,7 +878,7 @@ describe('UserManagementUpdateComponent', () => {
             // @ts-ignore - accessing private method for testing
             component.initializeForm();
 
-            vi.spyOn(adminUserService, 'update').mockReturnValue(of(new HttpResponse({ body: component.user() })));
+            vi.spyOn(adminUserService, 'update').mockReturnValue(of(component.user()));
 
             await component.save();
 
@@ -783,7 +916,7 @@ describe('UserManagementUpdateComponent', () => {
             const existingUser = new User(123);
             existingUser.login = 'test_user';
             existingUser.organizations = [{ id: 1 }] as Organization[];
-            vi.spyOn(adminUserService, 'update').mockReturnValue(of(new HttpResponse({ body: existingUser })));
+            vi.spyOn(adminUserService, 'update').mockReturnValue(of(existingUser));
             component.user.set(existingUser);
             // @ts-ignore - accessing private method for testing
             component.initializeForm();

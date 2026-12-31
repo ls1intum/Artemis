@@ -8,6 +8,7 @@ import { User } from 'app/account/user/user.model';
 import { COURSE_ROLE_SLUGS, CourseForRoleAssignment, CourseRoleName } from 'app/account/user/shared/user-course-role.model';
 import { UserFilter } from 'app/admin/user-management/user-management.component';
 import { AdminUserApi } from 'app/openapi/api/admin-user-api';
+import { ManagedUser } from 'app/openapi/model/managed-user';
 import { SortingOrder } from 'app/openapi/model/sorting-order';
 import { User as UserFromServer } from 'app/openapi/model/user';
 import { UserCourseRole } from 'app/openapi/model/user-course-role';
@@ -38,31 +39,52 @@ function toUser(userFromServer: UserFromServer): User {
     return user;
 }
 
+/**
+ * Turns a user of the edit form into the body that creates or updates a user.
+ * It has only the values of the form. The server keeps the others, such as the picture, or sets them itself, such as the dates.
+ */
+function toManagedUser(user: User): ManagedUser {
+    return {
+        id: user.id,
+        login: user.login ?? '',
+        firstName: user.firstName,
+        lastName: user.lastName,
+        email: user.email,
+        visibleRegistrationNumber: user.visibleRegistrationNumber,
+        activated: user.activated,
+        langKey: user.langKey,
+        internal: user.internal,
+        isTestUser: user.isTestUser,
+        authorities: user.authorities,
+        organizations: user.organizations,
+        password: user.password,
+        revokeCredentials: user.revokeCredentials,
+    };
+}
+
 @Service()
 export class AdminUserService {
     private readonly http = inject(HttpClient);
     private readonly adminUserApi = inject(AdminUserApi);
-
-    private readonly resourceUrl = 'api/account/admin/users';
 
     private readonly courseResourceUrl = 'api/course/courses';
 
     /**
      * Create a user on the server.
      * @param user The user to create.
-     * @return Observable<HttpResponse<User>> with the created user as body.
+     * @return The created user.
      */
-    create(user: User): Observable<HttpResponse<User>> {
-        return this.http.post<User>(this.resourceUrl, user, { observe: 'response' });
+    create(user: User): Observable<User> {
+        return this.adminUserApi.createUser(toManagedUser(user)).pipe(map(toUser));
     }
 
     /**
      * Update a user on the server: this should only be used when the authorities are included, otherwise they might be lost on the server
      * @param user The user to update.
-     * @return Observable<HttpResponse<User>> with the updated user as body.
+     * @return The updated user.
      */
-    update(user: User): Observable<HttpResponse<User>> {
-        return this.http.put<User>(this.resourceUrl, user, { observe: 'response' });
+    update(user: User): Observable<User> {
+        return this.adminUserApi.updateUser(toManagedUser(user)).pipe(map(toUser));
     }
 
     /**

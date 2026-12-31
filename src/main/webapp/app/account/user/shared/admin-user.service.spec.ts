@@ -13,7 +13,6 @@ import { AuthorityFilter, OriginFilter, RegistrationNumberFilter, StatusFilter, 
 describe('AdminUserService', () => {
     let adminService: AdminUserService;
     let httpMock: HttpTestingController;
-    const resourceUrl = 'api/account/admin/users';
 
     beforeEach(() => {
         TestBed.configureTestingModule({
@@ -147,31 +146,54 @@ describe('AdminUserService', () => {
         });
     });
 
-    describe('create', () => {
-        it('should create a new user', () => {
-            const user = new User(undefined, 'newuser', 'First', 'Last', 'email@test.com');
+    describe('create and update', () => {
+        it.each([
+            ['create', 'POST'],
+            ['update', 'PUT'],
+        ] as const)('should %s a user with only the values that an administrator can change', (action, method) => {
+            const user = new User(
+                7,
+                'user',
+                'First',
+                'Last',
+                'user@tum.de',
+                true,
+                'en',
+                ['ROLE_USER'],
+                'admin',
+                new Date('2026-01-02T03:04:05Z'),
+                'admin',
+                new Date(),
+                undefined,
+                'image.png',
+            );
+            user.name = 'First Last';
+            user.internal = true;
+            user.isTestUser = true;
+            user.visibleRegistrationNumber = '01234567';
+            user.courseRoles = [{ courseId: 3, roles: ['STUDENT'] }];
+            user.organizations = [{ id: 5, name: 'TUM' }];
+            let received: User | undefined;
 
-            adminService.create(user).subscribe((response) => {
-                expect(response.body?.login).toBe('newuser');
+            adminService[action](user).subscribe((savedUser) => (received = savedUser));
+
+            const req = httpMock.expectOne({ method, url: '/api/account/admin/users' });
+            expect(JSON.parse(String(req.request.serializeBody()))).toEqual({
+                id: 7,
+                login: 'user',
+                firstName: 'First',
+                lastName: 'Last',
+                email: 'user@tum.de',
+                visibleRegistrationNumber: '01234567',
+                activated: true,
+                langKey: 'en',
+                internal: true,
+                isTestUser: true,
+                authorities: ['ROLE_USER'],
+                organizations: [{ id: 5, name: 'TUM' }],
             });
-
-            const req = httpMock.expectOne({ method: 'POST', url: resourceUrl });
-            expect(req.request.body).toEqual(user);
-            req.flush(new User(1, 'newuser'));
-        });
-    });
-
-    describe('update', () => {
-        it('should update a user', () => {
-            const user = new User(1, 'existinguser', 'Updated', 'Name');
-
-            adminService.update(user).subscribe((response) => {
-                expect(response.body?.firstName).toBe('Updated');
-            });
-
-            const req = httpMock.expectOne({ method: 'PUT', url: resourceUrl });
-            expect(req.request.body).toEqual(user);
-            req.flush(new User(1, 'existinguser', 'Updated', 'Name'));
+            req.flush({ id: 7, login: 'user', internal: true, lastModifiedDate: '2026-01-02T03:04:05Z' });
+            expect(received).toStrictEqual({ id: 7, login: 'user', internal: true, lastModifiedDate: new Date('2026-01-02T03:04:05Z') });
         });
     });
 
