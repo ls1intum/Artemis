@@ -22,7 +22,7 @@ system, and neither of the last two counts as use. The interaction follows from 
 `@UsageInteraction` overrides it; every override is listed at the end. See
 [Feature Usage Analysis](/developer/feature-usage) for how the tracking works.
 
-Currently 20 product areas, 156 features, 1253 REST endpoints in 32 modules, and 75 interaction overrides.
+Currently 20 product areas, 156 features, 1251 REST endpoints in 32 modules, and 78 interaction overrides.
 
 ## Courses
 
@@ -595,7 +595,6 @@ Also recorded outside REST by `LocalVCUsageTrackingService`.
 
 | Module | Resource | Actions | Views | Automatic | System |
 |--------|----------|--------:|------:|----------:|-------:|
-| assessment | `GradeStepResource` | 0 | 2 | 0 | 0 |
 | assessment | `GradingScaleResource` | 6 | 3 | 0 | 0 |
 
 ### Bonus
@@ -1545,6 +1544,12 @@ The endpoints whose calls do not count the way their HTTP verb suggests, grouped
 * `QUERY api/programming/programming-exercises/{exerciseId}/export-repos-by-participation-ids/{participationIds}` (`PROGRAMMING_IMPORT_EXPORT`)
 * `QUERY api/programming/programming-exercises/{exerciseId}/export-repos-by-participation-ids/{participationIds}/for-instructor` (`PROGRAMMING_IMPORT_EXPORT`)
 * `QUERY api/text/text-exercises/{exerciseId}/export-submissions` (`TEXT_AUTHORING`)
+
+### Counted as views
+
+* `POST api/global-search/admin/courses/{courseId}/browser` (`INGESTION_DASHBOARD`)
+* `POST api/metis/exercises/{exerciseId}/check/refresh` (`METIS_COMPREHENSION_CHECK`)
+* `POST api/videosource/courses/{courseId}/binding/refresh` (`LECTURE_AUTHORING`)
 
 ### Counted as automatic calls
 

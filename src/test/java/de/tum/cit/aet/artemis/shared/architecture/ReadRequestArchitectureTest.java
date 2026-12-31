@@ -25,7 +25,9 @@ import de.tum.cit.aet.artemis.course.domain.Course;
 class ReadRequestArchitectureTest extends AbstractArchitectureTest {
 
     /** The handlers that may still write, with the reason. */
-    private static final Map<String, String> EXCEPTIONS = Map.of();
+    private static final Map<String, String> EXCEPTIONS = Map.of(
+            // TUM.Live redirects the browser of the instructor to this address after the approval, and a redirect is always a GET. The single-use state protects it.
+            "videosource GocastApprovalCallbackResource.completeApproval", "Redirect of the browser after the approval in TUM.Live");
 
     @Test
     void getAndQueryRequestsShouldNotWrite() {

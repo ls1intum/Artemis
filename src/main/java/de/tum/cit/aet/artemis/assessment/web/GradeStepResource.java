@@ -2,9 +2,9 @@ package de.tum.cit.aet.artemis.assessment.web;
 
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import java.util.stream.Collectors;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -25,12 +25,12 @@ import de.tum.cit.aet.artemis.assessment.domain.GradingScale;
 import de.tum.cit.aet.artemis.assessment.dto.GradeDTO;
 import de.tum.cit.aet.artemis.assessment.dto.GradeStepDTO;
 import de.tum.cit.aet.artemis.assessment.dto.GradeStepsDTO;
-import de.tum.cit.aet.artemis.assessment.repository.GradeStepRepository;
+import de.tum.cit.aet.artemis.assessment.dto.GradingScaleSettingsDTO;
 import de.tum.cit.aet.artemis.assessment.repository.GradingScaleRepository;
 import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
+import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.core.security.Role;
 import de.tum.cit.aet.artemis.core.security.annotations.EnforceAtLeastStudent;
-import de.tum.cit.aet.artemis.core.security.annotations.enforceRoleInCourse.EnforceAtLeastInstructorInCourse;
 import de.tum.cit.aet.artemis.core.service.AuthorizationCheckService;
 import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;
 import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
@@ -59,8 +59,6 @@ public class GradeStepResource {
 
     private final GradingScaleRepository gradingScaleRepository;
 
-    private final GradeStepRepository gradeStepRepository;
-
     private final CourseRepository courseRepository;
 
     private final Optional<ExamRepositoryApi> examRepositoryApi;
@@ -71,11 +69,10 @@ public class GradeStepResource {
 
     private final StudentParticipationRepository studentParticipationRepository;
 
-    public GradeStepResource(GradingScaleRepository gradingScaleRepository, GradeStepRepository gradeStepRepository, AuthorizationCheckService authCheckService,
-            CourseRepository courseRepository, Optional<ExamRepositoryApi> examRepositoryApi, UserRepository userRepository, Optional<PlagiarismCaseApi> plagiarismCaseApi,
+    public GradeStepResource(GradingScaleRepository gradingScaleRepository, AuthorizationCheckService authCheckService, CourseRepository courseRepository,
+            Optional<ExamRepositoryApi> examRepositoryApi, UserRepository userRepository, Optional<PlagiarismCaseApi> plagiarismCaseApi,
             StudentParticipationRepository studentParticipationRepository) {
         this.gradingScaleRepository = gradingScaleRepository;
-        this.gradeStepRepository = gradeStepRepository;
         this.authCheckService = authCheckService;
         this.courseRepository = courseRepository;
         this.examRepositoryApi = examRepositoryApi;
@@ -97,7 +94,7 @@ public class GradeStepResource {
         log.debug("REST request to get all grade steps for course: {}", courseId);
         Course course = courseRepository.findByIdElseThrow(courseId);
         authCheckService.checkHasAtLeastRoleInCourseElseThrow(Role.STUDENT, course, null);
-        Optional<GradingScale> gradingScale = gradingScaleRepository.findByCourseId(courseId);
+        Optional<GradingScaleSettingsDTO> gradingScale = gradingScaleRepository.findSettingsByCourseId(courseId);
         if (gradingScale.isEmpty()) {
             return ResponseEntity.ok(null);
         }
@@ -125,7 +122,8 @@ public class GradeStepResource {
             throw new AccessForbiddenException("The exam does not belong to the course");
         }
         authCheckService.checkHasAtLeastRoleInCourseElseThrow(Role.STUDENT, course, null);
-        GradingScale gradingScale = gradingScaleRepository.findByExamIdOrElseThrow(examId);
+        GradingScaleSettingsDTO gradingScale = gradingScaleRepository.findSettingsByExamId(examId)
+                .orElseThrow(() -> new EntityNotFoundException("Grading scale of exam " + examId + " not found"));
         if (exam.getExamMode().isReal() && !exam.resultsPublished()) {
             throw new AccessForbiddenException();
         }
@@ -133,63 +131,12 @@ public class GradeStepResource {
         return ResponseEntity.ok(gradeStepsDTO);
     }
 
-    private GradeStepsDTO prepareGradeStepsDTO(GradingScale gradingScale, Integer maxPoints, String title) {
-        Set<GradeStep> gradeSteps = gradingScale.getGradeSteps();
-        for (GradeStep gradeStep : gradeSteps) {
-            gradeStep.setGradingScale(null);
-        }
-        var newGradeSteps = gradeSteps.stream().map(GradeStepDTO::of).collect(Collectors.toSet());
-        return new GradeStepsDTO(title, gradingScale.getGradeType(), newGradeSteps, maxPoints, gradingScale.getPlagiarismGradeOrDefault(),
-                gradingScale.getNoParticipationGradeOrDefault(), gradingScale.getPresentationsNumber(), gradingScale.getPresentationsWeight());
-    }
-
-    /**
-     * GET /courses/{courseId}/grading-scale/grade-steps/{gradeStepId} : Find a grade step for the grading scale of a course by ID
-     *
-     * @param courseId    the course to which the grading scale belongs
-     * @param gradeStepId the grade step within the grading scale
-     * @return ResponseEntity with status 200 (Ok) with body the grade steps if the grading scale and grade step exist and 404 (Not found) otherwise
-     */
-    @GetMapping("courses/{courseId}/grading-scale/grade-steps/{gradeStepId}")
-    @EnforceAtLeastInstructorInCourse
-    public ResponseEntity<GradeStepDTO> getGradeStepsByIdForCourse(@PathVariable Long courseId, @PathVariable Long gradeStepId) {
-        // TODO: no client usages found, is it even used anymore?
-
-        log.debug("REST request to get grade step {} for course: {}", gradeStepId, courseId);
-        GradingScale gradingScale = gradingScaleRepository.findByCourseIdOrElseThrow(courseId);
-        var gradeStep = gradeStepRepository.findByIdElseThrow(gradeStepId);
-        checkGradeStepBelongsToGradingScale(gradeStep, gradingScale);
-        return ResponseEntity.ok(GradeStepDTO.of(gradeStep));
-    }
-
-    /**
-     * GET /courses/{courseId}/grading-scale/exams/{examId}/grade-steps/{gradeStepId} : Find a grade step for the grading scale of a course
-     *
-     * @param courseId    the course to which the exam belongs
-     * @param examId      the exam to which the grading scale belongs
-     * @param gradeStepId the grade step within the grading scale
-     * @return ResponseEntity with status 200 (Ok) with body the grade steps if the grading scale and grade step exist and 404 (Not found) otherwise
-     */
-    @GetMapping("courses/{courseId}/exams/{examId}/grading-scale/grade-steps/{gradeStepId}")
-    @EnforceAtLeastInstructorInCourse
-    public ResponseEntity<GradeStepDTO> getGradeStepsByIdForExam(@PathVariable Long courseId, @PathVariable Long examId, @PathVariable Long gradeStepId) {
-        // TODO: no client usages found, is it even used anymore?
-
-        log.debug("REST request to get grade step {} for exam: {}", gradeStepId, examId);
-        ExamRepositoryApi api = examRepositoryApi.orElseThrow(() -> new ExamApiNotPresentException(ExamRepositoryApi.class));
-        if (!api.findCourseIdById(examId).filter(courseId::equals).isPresent()) {
-            throw new AccessForbiddenException("The exam does not belong to the course");
-        }
-        GradingScale gradingScale = gradingScaleRepository.findByExamIdOrElseThrow(examId);
-        var gradeStep = gradeStepRepository.findByIdElseThrow(gradeStepId);
-        checkGradeStepBelongsToGradingScale(gradeStep, gradingScale);
-        return ResponseEntity.ok(GradeStepDTO.of(gradeStep));
-    }
-
-    private void checkGradeStepBelongsToGradingScale(GradeStep gradeStep, GradingScale gradingScale) {
-        if (gradeStep.getGradingScale() == null || !gradeStep.getGradingScale().getId().equals(gradingScale.getId())) {
-            throw new AccessForbiddenException("The grade step does not belong to the grading scale");
-        }
+    private GradeStepsDTO prepareGradeStepsDTO(GradingScaleSettingsDTO gradingScale, Integer maxPoints, String title) {
+        Set<GradeStepDTO> gradeSteps = gradingScaleRepository.findGradeStepsByGradingScaleId(gradingScale.id());
+        String plagiarismGrade = Objects.requireNonNullElse(gradingScale.plagiarismGrade(), GradingScale.DEFAULT_PLAGIARISM_GRADE);
+        String noParticipationGrade = Objects.requireNonNullElse(gradingScale.noParticipationGrade(), GradingScale.DEFAULT_NO_PARTICIPATION_GRADE);
+        return new GradeStepsDTO(title, gradingScale.gradeType(), gradeSteps, maxPoints, plagiarismGrade, noParticipationGrade, gradingScale.presentationsNumber(),
+                gradingScale.presentationsWeight());
     }
 
     /**
