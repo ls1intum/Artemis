@@ -239,16 +239,17 @@ public interface CompetencyProgressRepository extends ArtemisJpaRepository<Compe
     long countByCompetencyAndMastered(@Param("competencyId") long competencyId, @Param("masteryThreshold") int masteryThreshold);
 
     @Query("""
-            SELECT cp
-            FROM CourseCompetency c
-                LEFT JOIN CompetencyRelation cr ON cr.tailCompetency = c
-                LEFT JOIN CourseCompetency priorC ON priorC = cr.headCompetency
-                LEFT JOIN FETCH CompetencyProgress cp ON cp.competency = priorC
-            WHERE cr.type <> de.tum.cit.aet.artemis.atlas.domain.competency.RelationType.MATCHES
-                AND cp.user = :user
-                AND c = :competency
+            SELECT cp.confidence
+            FROM CompetencyProgress cp
+            WHERE cp.user = :user
+                AND cp.competency IN (
+                    SELECT cr.headCompetency
+                    FROM CompetencyRelation cr
+                    WHERE cr.type <> de.tum.cit.aet.artemis.atlas.domain.competency.RelationType.MATCHES
+                        AND cr.tailCompetency = :competency
+                )
             """)
-    Set<CompetencyProgress> findAllPriorByCompetencyId(@Param("competency") CourseCompetency competency, @Param("user") User userId);
+    List<Double> findPriorConfidences(@Param("competency") CourseCompetency competency, @Param("user") User user);
 
     /**
      * Find all competency progress records for a course for export.

@@ -447,7 +447,7 @@ class AccountResourceIntegrationTest extends AbstractSpringIntegrationIndependen
         // make request
         LinkedMultiValueMap<String, String> params = new LinkedMultiValueMap<>();
         params.add("key", testActivationKey);
-        request.get("/api/core/public/activate", HttpStatus.OK, String.class, params);
+        request.postWithoutResponseBody("/api/core/public/activate", HttpStatus.OK, params);
 
         // check result
         Optional<User> updatedUser = userTestRepository.findById(user.getId());
@@ -465,7 +465,7 @@ class AccountResourceIntegrationTest extends AbstractSpringIntegrationIndependen
             // make request
             LinkedMultiValueMap<String, String> params = new LinkedMultiValueMap<>();
             params.add("key", testActivationKey);
-            request.get("/api/core/public/activate", HttpStatus.FORBIDDEN, String.class, params);
+            request.postWithoutResponseBody("/api/core/public/activate", HttpStatus.FORBIDDEN, params);
         });
     }
 
@@ -473,7 +473,7 @@ class AccountResourceIntegrationTest extends AbstractSpringIntegrationIndependen
     void activateAccountNoUser() throws Exception {
         LinkedMultiValueMap<String, String> params = new LinkedMultiValueMap<>();
         params.add("key", "");
-        request.get("/api/core/public/activate", HttpStatus.BAD_REQUEST, String.class, params);
+        request.postWithoutResponseBody("/api/core/public/activate", HttpStatus.BAD_REQUEST, params);
     }
 
     @Test

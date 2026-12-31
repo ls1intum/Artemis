@@ -8,7 +8,7 @@ import de.tum.cit.aet.artemis.atlas.domain.profile.CourseLearnerProfile;
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
 public record LearningPreferencesDTO(int aimForGradeOrBonus, int timeInvestment, int repetitionIntensity) {
 
-    public static LearningPreferencesDTO of(CourseLearnerProfile profile) {
-        return new LearningPreferencesDTO(profile.getAimForGradeOrBonus(), profile.getTimeInvestment(), profile.getRepetitionIntensity());
-    }
+    /** The preferences of a user who has no profile for the course. */
+    public static final LearningPreferencesDTO DEFAULT = new LearningPreferencesDTO(CourseLearnerProfile.DEFAULT_PROFILE_VALUE, CourseLearnerProfile.DEFAULT_PROFILE_VALUE,
+            CourseLearnerProfile.DEFAULT_PROFILE_VALUE);
 }

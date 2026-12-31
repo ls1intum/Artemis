@@ -121,44 +121,46 @@ describe('Post Service', () => {
                 page: 3,
                 pageSize: 50,
             });
-            expect(url).toBe(`${messagesUrl}?conversationIds=32%2C31&authorIds=42%2C41&searchText=a+b%26c&postSortCriterion=CREATION_DATE&sortingOrder=DESCENDING&page=3&size=50`);
+            expect(url).toBe(
+                `${messagesUrl}?conversationIds=32%2C31&authorIds=42%2C41&searchText=a+b%26c&postSortCriterion=CREATION_DATE&sortingOrder=DESCENDING&markAsRead=false&page=3&size=50`,
+            );
         });
 
         it.each(['filterToCourseWide', 'filterToUnresolved', 'filterToAnsweredOrReacted', 'pinnedOnly', 'filterToUnverifiedIris'] as const)(
             'sends %s only when it is on',
             (name) => {
-                expect(requestedUrl({ conversationIds: [31], [name]: true })).toBe(`${messagesUrl}?conversationIds=31&${name}=true`);
-                expect(requestedUrl({ conversationIds: [31], [name]: false })).toBe(`${messagesUrl}?conversationIds=31`);
+                expect(requestedUrl({ conversationIds: [31], [name]: true })).toBe(`${messagesUrl}?conversationIds=31&${name}=true&markAsRead=false`);
+                expect(requestedUrl({ conversationIds: [31], [name]: false })).toBe(`${messagesUrl}?conversationIds=31&markAsRead=false`);
             },
         );
 
         it('leaves out an empty search and the page when paging is off', () => {
-            expect(requestedUrl({ conversationIds: [31], searchText: '', pagingEnabled: false, page: 0, pageSize: 50 })).toBe(`${messagesUrl}?conversationIds=31`);
+            expect(requestedUrl({ conversationIds: [31], searchText: '', pagingEnabled: false, page: 0, pageSize: 50 })).toBe(`${messagesUrl}?conversationIds=31&markAsRead=false`);
         });
 
         it('leaves out an empty list of authors, which a search without chosen authors has', () => {
-            expect(requestedUrl({ conversationIds: [31], authorIds: [] })).toBe(`${messagesUrl}?conversationIds=31`);
+            expect(requestedUrl({ conversationIds: [31], authorIds: [] })).toBe(`${messagesUrl}?conversationIds=31&markAsRead=false`);
         });
 
         it('keeps a missing body missing, so that it does not count as an empty list', () => {
             let body: Post[] | null | undefined;
             service.getPosts(11, { conversationIds: [31] }).subscribe((posts) => (body = posts.body));
-            httpMock.expectOne(`${messagesUrl}?conversationIds=31`).flush(null);
+            httpMock.expectOne(`${messagesUrl}?conversationIds=31&markAsRead=false`).flush(null);
             expect(body).toBeNull();
         });
 
         it('leaves out an empty list of conversations, which the server refuses either way', () => {
-            expect(requestedUrl({ conversationIds: [] })).toBe(messagesUrl);
+            expect(requestedUrl({ conversationIds: [] })).toBe(`${messagesUrl}?markAsRead=false`);
         });
 
         it('asks for the first page', () => {
-            expect(requestedUrl({ conversationIds: [31], pagingEnabled: true, page: 0, pageSize: 50 })).toBe(`${messagesUrl}?conversationIds=31&page=0&size=50`);
+            expect(requestedUrl({ conversationIds: [31], pagingEnabled: true, page: 0, pageSize: 50 })).toBe(`${messagesUrl}?conversationIds=31&markAsRead=false&page=0&size=50`);
         });
 
         it('keeps the total number of messages next to the converted page', () => {
             let page: HttpResponse<Post[]> | undefined;
             service.getPosts(11, { conversationIds: [31] }).subscribe((res) => (page = res));
-            httpMock.expectOne(`${messagesUrl}?conversationIds=31`).flush([response], { headers: { 'X-Total-Count': '120' } });
+            httpMock.expectOne(`${messagesUrl}?conversationIds=31&markAsRead=false`).flush([response], { headers: { 'X-Total-Count': '120' } });
 
             expect(page?.headers.get('X-Total-Count')).toBe('120');
             expect(page?.body?.[0].creationDate?.toISOString()).toBe('2026-12-29T10:00:00.000Z');

@@ -921,7 +921,7 @@ public class LearningPathRecommendationService {
     }
 
     private double loadPriorConfidence(CourseCompetency competency, User user) {
-        return competencyProgressRepository.findAllPriorByCompetencyId(competency, user).stream().mapToDouble(CompetencyProgress::getConfidence).average().orElse(0);
+        return competencyProgressRepository.findPriorConfidences(competency, user).stream().mapToDouble(Double::doubleValue).average().orElse(0);
     }
 
     private ExerciseProgress exerciseProgress(CourseCompetency competency, User user, RecommendationState state) {

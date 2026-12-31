@@ -210,6 +210,8 @@ public interface ChannelRepository extends ArtemisJpaRepository<Channel, Long> {
 
     boolean existsChannelByNameAndCourseId(String name, Long courseId);
 
+    boolean existsByIdAndIsCourseWideTrue(long channelId);
+
     boolean existsByCourseIdAndNameIn(Long courseId, Collection<String> names);
 
     @Query("""

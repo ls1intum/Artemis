@@ -189,7 +189,7 @@ public class PublicAccountResource {
     }
 
     /**
-     * {@code GET /activate} : activate the registered user.
+     * {@code POST /activate} : activate the registered user.
      * <p>
      * The only way an activation key is ever redeemed, and gated behind the self-registration feature just like the mail that
      * carries the key. That is why an unactivated account is only ever meaningful for an internal account on an instance with
@@ -200,7 +200,7 @@ public class PublicAccountResource {
      * @throws BadRequestAlertException {@code 400 (Bad Request)} if the activation key is invalid or expired.
      */
     @FeatureUsage(UserFeature.REGISTRATION_PASSWORD)
-    @GetMapping("activate")
+    @PostMapping("activate")
     @EnforceNothing
     @LimitRequestsPerMinute(type = RateLimitType.ACCOUNT_MANAGEMENT)
     public ResponseEntity<Void> activateAccount(@RequestParam("key") String key) {

@@ -27,7 +27,10 @@ class ReadRequestArchitectureTest extends AbstractArchitectureTest {
     /** The handlers that may still write, with the reason. */
     private static final Map<String, String> EXCEPTIONS = Map.of(
             // TUM.Live redirects the browser of the instructor to this address after the approval, and a redirect is always a GET. The single-use state protects it.
-            "videosource GocastApprovalCallbackResource.completeApproval", "Redirect of the browser after the approval in TUM.Live");
+            "videosource GocastApprovalCallbackResource.completeApproval", "Redirect of the browser after the approval in TUM.Live",
+            "calendar CalendarResource.getCalendarEventSubscriptionToken", "iOS app, until it uses PUT", "communication ConversationMessageResource.getMessages",
+            "iOS and Android apps, until they send markAsRead=false", "core FileResource.getLecturePdfAttachmentsMerged",
+            "iOS and Android apps, until they send markAsCompleted=false");
 
     @Test
     void getAndQueryRequestsShouldNotWrite() {

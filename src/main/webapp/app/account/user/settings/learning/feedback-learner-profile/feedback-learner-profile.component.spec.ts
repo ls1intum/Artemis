@@ -43,7 +43,7 @@ describe('FeedbackLearnerProfileComponent', () => {
         learnerProfileApi = TestBed.inject(LearnerProfileApi);
         alertService = TestBed.inject(AlertService);
 
-        vi.spyOn(learnerProfileApi, 'getOrCreateLearnerProfile').mockReturnValue(of(mockProfile));
+        vi.spyOn(learnerProfileApi, 'getLearnerProfile').mockReturnValue(of(mockProfile));
         vi.spyOn(learnerProfileApi, 'updateLearnerProfile').mockReturnValue(of(mockProfile));
 
         fixture.detectChanges();
@@ -153,7 +153,7 @@ describe('FeedbackLearnerProfileComponent', () => {
                 statusText: 'Internal Server Error',
             });
             const addAlertSpy = vi.spyOn(alertService, 'addAlert');
-            vi.spyOn(learnerProfileApi, 'getOrCreateLearnerProfile').mockReturnValue(throwError(() => httpError));
+            vi.spyOn(learnerProfileApi, 'getLearnerProfile').mockReturnValue(throwError(() => httpError));
 
             // Act
             await component['initializeFeedbackLearnerProfileComponent']();
@@ -172,7 +172,7 @@ describe('FeedbackLearnerProfileComponent', () => {
             // Arrange
             const genericError = new Error('Network error');
             const addAlertSpy = vi.spyOn(alertService, 'addAlert');
-            vi.spyOn(learnerProfileApi, 'getOrCreateLearnerProfile').mockReturnValue(throwError(() => genericError));
+            vi.spyOn(learnerProfileApi, 'getLearnerProfile').mockReturnValue(throwError(() => genericError));
 
             // Act
             await component['initializeFeedbackLearnerProfileComponent']();
@@ -222,7 +222,7 @@ describe('FeedbackLearnerProfileComponent', () => {
         };
 
         // Mock the API to return our new profile
-        vi.spyOn(learnerProfileApi, 'getOrCreateLearnerProfile').mockReturnValue(of(newProfile));
+        vi.spyOn(learnerProfileApi, 'getLearnerProfile').mockReturnValue(of(newProfile));
 
         // Act
         await component['initializeFeedbackLearnerProfileComponent']();
@@ -275,7 +275,7 @@ describe('FeedbackLearnerProfileComponent', () => {
                 feedbackDetail: 1,
                 feedbackFormality: 3,
             };
-            vi.spyOn(learnerProfileApi, 'getOrCreateLearnerProfile').mockReturnValue(of(profile));
+            vi.spyOn(learnerProfileApi, 'getLearnerProfile').mockReturnValue(of(profile));
 
             // Act
             await component['initializeFeedbackLearnerProfileComponent']();
@@ -386,7 +386,7 @@ describe('FeedbackLearnerProfileComponent', () => {
         });
 
         it('should reload the profile once onboarding completes', async () => {
-            const loadSpy = vi.spyOn(learnerProfileApi, 'getOrCreateLearnerProfile');
+            const loadSpy = vi.spyOn(learnerProfileApi, 'getLearnerProfile');
             loadSpy.mockClear();
 
             component.onOnboardingCompleted();

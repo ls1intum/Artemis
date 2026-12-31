@@ -165,11 +165,16 @@ public class ConversationMessageResource {
      *
      * @param pageable          pagination settings to fetch messages in smaller batches
      * @param postContextFilter request param for filtering messages
+     * @param markAsRead        whether loading one conversation without a search text marks it as read. The default is only meant for the iOS and Android apps: a GET request must
+     *                              not write, so other clients send false and mark the conversation as read with the endpoint for it. Remove the parameter as soon as the apps do
+     *                              the same.
      * @param principal         contains the login of the user for the purpose of logging
      * @return ResponseEntity with status 200 (OK) and with body all posts for course, that match the specified context
      *         or 400 (Bad Request) if the checks on user, course or post validity fail
      */
-    @Operation(summary = "List messages of one or more conversations", description = "Loading one conversation without a search text also marks it as read for the caller.")
+    @Operation(summary = "List messages of one or more conversations", description = """
+            Loading one conversation without a search text also marks it as read for the caller, unless markAsRead is false. \
+            Send false and mark the conversation as read with a separate request.""")
     // postSortCriterion and sortingOrder order the messages. The page has no effect on the order, so its sort parameter stays out of the specification.
     @Parameter(name = "page", in = ParameterIn.QUERY, description = "Zero-based page index (0..N)", schema = @Schema(type = "integer", defaultValue = "0", minimum = "0"))
     @Parameter(name = "size", in = ParameterIn.QUERY, description = "The size of the page to be returned", schema = @Schema(type = "integer", defaultValue = "20", minimum = "1"))
@@ -181,7 +186,7 @@ public class ConversationMessageResource {
     @GetMapping("courses/{courseId}/messages")
     @EnforceAtLeastStudent
     public ResponseEntity<List<PostResponseDTO>> getMessages(@Parameter(hidden = true) Pageable pageable, @ParameterObject PostContextFilterDTO postContextFilter,
-            Principal principal) {
+            @RequestParam(defaultValue = "true") boolean markAsRead, Principal principal) {
         long timeNanoStart = System.nanoTime();
         Page<PostResponseDTO> posts;
 
@@ -192,7 +197,7 @@ public class ConversationMessageResource {
         var viewer = authorizationCheckService.getCurrentCourseViewerElseThrow(courseId);
 
         if (postContextFilter.conversationIds() != null && postContextFilter.conversationIds().length > 0) {
-            posts = conversationMessagingService.getMessages(pageable, postContextFilter, viewer);
+            posts = conversationMessagingService.getMessages(pageable, postContextFilter, viewer, markAsRead);
         }
         else {
             throw new BadRequestAlertException("Messages must be associated with at least one conversation", conversationMessagingService.getEntityName(), "conversationMissing");

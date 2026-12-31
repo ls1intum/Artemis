@@ -22,6 +22,7 @@ import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -34,11 +35,13 @@ import de.tum.cit.aet.artemis.admin.dto.RequestDataExportDTO;
 import de.tum.cit.aet.artemis.admin.repository.DataExportRepository;
 import de.tum.cit.aet.artemis.admin.service.export.DataExportCreationService;
 import de.tum.cit.aet.artemis.admin.service.export.DataExportService;
+import de.tum.cit.aet.artemis.core.domain.FeatureInteraction;
 import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.core.security.annotations.EnforceAdmin;
 import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;
+import de.tum.cit.aet.artemis.core.service.featureusage.UsageInteraction;
 import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
 import de.tum.cit.aet.artemis.core.web.util.PaginationUtil;
 
@@ -113,7 +116,7 @@ public class AdminDataExportResource {
     }
 
     /**
-     * GET /data-exports/{dataExportId}/download: Download a data export as admin.
+     * GET /data-exports/{dataExportId}/download: Download a data export as admin. The client records the download with {@link #markDataExportAsDownloadedAsAdmin(long)}.
      *
      * @param dataExportId the id of the data export to download
      * @return the ResponseEntity with status 200 (OK) and with body the resource containing the data export zip file
@@ -123,12 +126,7 @@ public class AdminDataExportResource {
     @GetMapping("data-exports/{dataExportId}/download")
     public ResponseEntity<Resource> downloadDataExportAsAdmin(@PathVariable long dataExportId) {
         log.debug("REST request to download data export {} as admin", dataExportId);
-        DataExport dataExport = dataExportRepository.findByIdWithUser(dataExportId).orElseThrow(() -> new EntityNotFoundException("DataExport", dataExportId));
-
-        // Check if the export can be downloaded (has a file and is in the right state)
-        if (dataExport.getFilePath() == null) {
-            throw new AccessForbiddenException("Data export file is not available (may have been deleted or not yet created)");
-        }
+        DataExport dataExport = findDataExportWithFileElseThrow(dataExportId);
         dataExportService.checkDataExportCanBeDownloadedElseThrow(dataExport);
 
         Resource resource = dataExportService.downloadDataExport(dataExport);
@@ -138,6 +136,30 @@ public class AdminDataExportResource {
         headers.setContentDisposition(contentDisposition);
         return ResponseEntity.ok().contentLength(finalZipFile.length()).headers(headers).contentType(MediaType.APPLICATION_OCTET_STREAM).header("filename", finalZipFile.getName())
                 .body(resource);
+    }
+
+    /**
+     * PUT /data-exports/{dataExportId}/mark-as-downloaded: Store that an admin downloaded the data export with the given id.
+     *
+     * @param dataExportId the id of the downloaded data export
+     * @return the ResponseEntity with status 200 (OK)
+     * @throws EntityNotFoundException  if the data export could not be found
+     * @throws AccessForbiddenException if the data export cannot be downloaded
+     */
+    @UsageInteraction(FeatureInteraction.AUTOMATIC)
+    @PutMapping("data-exports/{dataExportId}/mark-as-downloaded")
+    public ResponseEntity<Void> markDataExportAsDownloadedAsAdmin(@PathVariable long dataExportId) {
+        log.debug("REST request to mark data export {} as downloaded as admin", dataExportId);
+        dataExportService.recordDownload(findDataExportWithFileElseThrow(dataExportId));
+        return ResponseEntity.ok().build();
+    }
+
+    private DataExport findDataExportWithFileElseThrow(long dataExportId) {
+        DataExport dataExport = dataExportRepository.findByIdWithUser(dataExportId).orElseThrow(() -> new EntityNotFoundException("DataExport", dataExportId));
+        if (dataExport.getFilePath() == null) {
+            throw new AccessForbiddenException("Data export file is not available (may have been deleted or not yet created)");
+        }
+        return dataExport;
     }
 
     /**

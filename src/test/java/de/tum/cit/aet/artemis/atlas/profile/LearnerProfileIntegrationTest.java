@@ -48,10 +48,27 @@ class LearnerProfileIntegrationTest extends AbstractAtlasIntegrationTest {
     @Test
     @WithMockUser(username = STUDENT1_OF_COURSE, roles = "USER")
     void shouldReturnCourseProfilesForUser() throws Exception {
-        Set<CourseLearnerProfileDTO> response = request.getSet("/api/atlas/course-learner-profiles", HttpStatus.OK, CourseLearnerProfileDTO.class);
-
         CourseLearnerProfile profile = courseLearnerProfileOfStudent();
-        assertThat(response).contains(CourseLearnerProfileDTO.of(profile));
+
+        assertThat(createMissingCourseLearnerProfiles()).contains(CourseLearnerProfileDTO.of(profile));
+        assertThat(courseLearnerProfileOfStudent().getId()).isEqualTo(profile.getId());
+    }
+
+    @Test
+    @WithMockUser(username = STUDENT1_OF_COURSE, roles = "USER")
+    void shouldCreateMissingCourseProfileOnlyOnce() throws Exception {
+        course.setLearningPathsEnabled(true);
+        courseRepository.save(course);
+        courseLearnerProfileRepository.deleteAllByCourseId(course.getId());
+
+        var firstResponse = createMissingCourseLearnerProfiles();
+
+        assertThat(firstResponse).contains(CourseLearnerProfileDTO.of(courseLearnerProfileOfStudent()));
+        assertThat(createMissingCourseLearnerProfiles()).isEqualTo(firstResponse);
+    }
+
+    private Set<CourseLearnerProfileDTO> createMissingCourseLearnerProfiles() throws Exception {
+        return request.postSetWithResponseBody("/api/atlas/course-learner-profiles", null, CourseLearnerProfileDTO.class, HttpStatus.OK);
     }
 
     @Test

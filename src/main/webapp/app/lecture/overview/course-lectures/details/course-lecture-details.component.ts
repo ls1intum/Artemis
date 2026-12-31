@@ -358,20 +358,19 @@ export class CourseLectureDetailsComponent implements OnInit, OnDestroy {
     }
 
     downloadMergedFiles(): void {
-        if (this.lectureId) {
+        const lectureId = this.lectureId;
+        if (lectureId) {
             this.fileService
-                .downloadMergedFile(this.lectureId)
+                .downloadMergedFile(lectureId)
                 .pipe(
-                    tap((blob) => {
-                        downloadStream(blob.body, 'application/pdf', this.lecture()?.title ?? 'Lecture');
-                        this.loadData();
-                    }),
+                    tap((blob) => downloadStream(blob.body, 'application/pdf', this.lecture()?.title ?? 'Lecture')),
                     catchError(() => {
                         this.alertService.error('artemisApp.courseOverview.lectureDetails.downloadMergedPdfError');
                         return EMPTY;
                     }),
+                    switchMap(() => this.fileService.completeUnitsOfMergedFile(lectureId)),
                 )
-                .subscribe();
+                .subscribe(() => this.loadData());
         }
     }
 
