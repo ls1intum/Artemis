@@ -6,6 +6,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
 import org.springframework.data.jpa.repository.Modifying;
@@ -16,7 +17,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 import de.tum.cit.aet.artemis.account.domain.AgentToken;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
-import org.jspecify.annotations.Nullable;
 
 @Profile(PROFILE_CORE)
 @Lazy

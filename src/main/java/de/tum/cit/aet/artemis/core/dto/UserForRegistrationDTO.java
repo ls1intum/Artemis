@@ -9,8 +9,8 @@ import org.springframework.data.domain.Page;
 import com.fasterxml.jackson.annotation.JsonInclude;
 
 import de.tum.cit.aet.artemis.account.domain.User;
-import de.tum.cit.aet.artemis.core.util.ServedFileUrl;
 import de.tum.cit.aet.artemis.account.dto.UserContactDTO;
+import de.tum.cit.aet.artemis.core.util.ServedFileUrl;
 
 /**
  * Generic DTO for displaying a user in a registration modal (search + register flow).

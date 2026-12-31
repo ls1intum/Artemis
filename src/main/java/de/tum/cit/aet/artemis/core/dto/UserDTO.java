@@ -3,6 +3,7 @@ package de.tum.cit.aet.artemis.core.dto;
 import static de.tum.cit.aet.artemis.core.config.Constants.USERNAME_MAX_LENGTH;
 import static de.tum.cit.aet.artemis.core.config.Constants.USERNAME_MIN_LENGTH;
 
+import java.time.Instant;
 import java.time.ZonedDateTime;
 import java.util.HashSet;
 import java.util.List;
@@ -27,7 +28,6 @@ import de.tum.cit.aet.artemis.admin.dto.AuditingEntityDTO;
 import de.tum.cit.aet.artemis.core.config.Constants;
 import de.tum.cit.aet.artemis.core.domain.AiSelectionDecision;
 import de.tum.cit.aet.artemis.core.domain.UserCourseRole;
-import java.time.Instant;
 import de.tum.cit.aet.artemis.core.util.ServedFileUrl;
 
 /**

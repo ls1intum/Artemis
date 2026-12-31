@@ -18,8 +18,8 @@ import de.tum.cit.aet.artemis.account.domain.PasskeyType;
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.dto.PasskeyDTO;
 import de.tum.cit.aet.artemis.account.repository.PasskeyCredentialsRepository;
-import de.tum.cit.aet.artemis.core.domain.converter.BytesConverter;
 import de.tum.cit.aet.artemis.account.repository.PasskeyCredentialsRepository.PasskeyCredentialRow;
+import de.tum.cit.aet.artemis.core.domain.converter.BytesConverter;
 
 /**
  * Repository implementation for managing user credentials in the context of WebAuthn authentication.

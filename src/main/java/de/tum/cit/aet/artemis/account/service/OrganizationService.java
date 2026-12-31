@@ -23,6 +23,7 @@ import de.tum.cit.aet.artemis.account.dto.OrganizationCourseDTO;
 import de.tum.cit.aet.artemis.account.dto.OrganizationDTO;
 import de.tum.cit.aet.artemis.account.dto.OrganizationMemberDTO;
 import de.tum.cit.aet.artemis.account.dto.OrganizationRequestDTO;
+import de.tum.cit.aet.artemis.account.dto.UserContactDTO;
 import de.tum.cit.aet.artemis.account.repository.OrganizationRepository;
 import de.tum.cit.aet.artemis.account.repository.OrganizationSpecs;
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
@@ -31,7 +32,6 @@ import de.tum.cit.aet.artemis.core.dto.UserForRegistrationDTO;
 import de.tum.cit.aet.artemis.core.dto.pageablesearch.SearchTermPageableSearchDTO;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.course.repository.CourseRepository;
-import de.tum.cit.aet.artemis.account.dto.UserContactDTO;
 
 /**
  * Service implementation for managing Organization entities

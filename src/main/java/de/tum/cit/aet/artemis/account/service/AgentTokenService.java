@@ -138,10 +138,8 @@ public class AgentTokenService {
      * @return the tokens, without secrets
      */
     public List<AgentTokenDTO> list(User user) {
-        return agentTokenRepository.findActiveByUserId(user.getId()).stream()
-                .map(token -> new AgentTokenDTO(token.id(), token.name(), token.tokenPrefix(), sortedScopeNames(token.scopes()), token.createdDate(), token.expiryDate(),
-                        token.lastUsedDate()))
-                .toList();
+        return agentTokenRepository.findActiveByUserId(user.getId()).stream().map(token -> new AgentTokenDTO(token.id(), token.name(), token.tokenPrefix(),
+                sortedScopeNames(token.scopes()), token.createdDate(), token.expiryDate(), token.lastUsedDate())).toList();
     }
 
     /**
@@ -235,8 +233,8 @@ public class AgentTokenService {
      * Returns the names of the scopes of a token according to their declaration sequence in the enum.
      */
     private static List<String> sortedScopeNames(String joinedScopes) {
-        return Arrays.stream(joinedScopes.split(","))
-                .sorted(Comparator.comparingInt(scope -> AgentScope.fromValue(scope).map(AgentScope::ordinal).orElse(Integer.MAX_VALUE))).toList();
+        return Arrays.stream(joinedScopes.split(",")).sorted(Comparator.comparingInt(scope -> AgentScope.fromValue(scope).map(AgentScope::ordinal).orElse(Integer.MAX_VALUE)))
+                .toList();
     }
 
     private static String hash(String secret) {

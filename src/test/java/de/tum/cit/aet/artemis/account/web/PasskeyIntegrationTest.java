@@ -34,13 +34,13 @@ import de.tum.cit.aet.artemis.account.domain.PasskeyCredential;
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.dto.PasskeyAdminDTO;
 import de.tum.cit.aet.artemis.account.dto.PasskeyDTO;
+import de.tum.cit.aet.artemis.account.test_repository.PasskeyCredentialsTestRepository;
 import de.tum.cit.aet.artemis.account.util.PasskeyCredentialUtilService;
 import de.tum.cit.aet.artemis.account.util.WebAuthnClientSimulator;
 import de.tum.cit.aet.artemis.account.util.WebAuthnClientSimulator.AuthenticationResponse;
 import de.tum.cit.aet.artemis.account.util.WebAuthnClientSimulator.RegistrationResponse;
 import de.tum.cit.aet.artemis.account.util.WebAuthnClientSimulator.VirtualAuthenticator;
 import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentTest;
-import de.tum.cit.aet.artemis.account.test_repository.PasskeyCredentialsTestRepository;
 
 /**
  * Integration tests for WebAuthn/Passkey functionality.

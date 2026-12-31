@@ -1,6 +1,7 @@
 package de.tum.cit.aet.artemis.communication.dto;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+
 import de.tum.cit.aet.artemis.account.domain.User;
 
 /**
