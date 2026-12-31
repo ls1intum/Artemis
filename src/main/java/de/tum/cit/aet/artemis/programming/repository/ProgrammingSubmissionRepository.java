@@ -344,12 +344,16 @@ public interface ProgrammingSubmissionRepository extends ArtemisJpaRepository<Pr
     Optional<ProgrammingSubmission> findWithEagerBuildLogEntriesById(long submissionId);
 
     @Query("""
-            SELECT s
+            SELECT new de.tum.cit.aet.artemis.programming.repository.ProgrammingSubmissionRepository$SubmissionOfResult(s.id, p.id, p.exercise.id, s.buildFailed)
             FROM ProgrammingSubmission s
                 LEFT JOIN FETCH s.results r
             WHERE r.id = :resultId
             """)
-    Optional<ProgrammingSubmission> findByResultId(@Param("resultId") long resultId);
+    Optional<SubmissionOfResult> findSubmissionOfResult(@Param("resultId") long resultId);
+    /** What reading the build logs of a result needs to know about its submission. */
+    record SubmissionOfResult(long id, long participationId, long exerciseId, boolean buildFailed) {
+    }
+
 
     /**
      * Get the programming submission with the given id from the database. The submission is loaded together with exercise it belongs to, its result, the feedback of the result and
@@ -373,11 +377,6 @@ public interface ProgrammingSubmissionRepository extends ArtemisJpaRepository<Pr
     @NonNull
     default ProgrammingSubmission findByIdWithResultsFeedbacksAssessorAndAssessmentNote(long submissionId) {
         return getValueElseThrow(findWithEagerResultsFeedbacksAssessorAndAssessmentNoteById(submissionId), submissionId);
-    }
-
-    @NonNull
-    default ProgrammingSubmission findByResultIdElseThrow(long resultId) {
-        return getValueElseThrow(findByResultId(resultId));
     }
 
     /**
