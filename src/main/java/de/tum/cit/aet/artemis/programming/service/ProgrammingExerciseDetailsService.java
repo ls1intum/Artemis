@@ -160,10 +160,10 @@ public class ProgrammingExerciseDetailsService {
         DetailedExercise detailedExercise = findWithParticipationsElseThrow(exerciseId);
         var participationIds = detailedExercise.participationIds();
         Map<Long, List<ResultResponseDTO>> results = withSubmissionResults ? programmingSubmissionRepository.findResultRowsByParticipationIds(participationIds).stream()
-                .collect(Collectors.groupingBy(ProgrammingResultRowDTO::submissionId, Collectors.mapping(row -> row.toDto(null), Collectors.toList()))) : null;
+                .collect(Collectors.groupingBy(ProgrammingResultRowDTO::submissionId, Collectors.mapping(row -> row.toDto(null), Collectors.toUnmodifiableList()))) : null;
         Map<Long, List<ProgrammingSubmissionWithResultsDTO>> submissions = programmingSubmissionRepository.findRowsByParticipationIds(participationIds).stream()
                 .collect(Collectors.groupingBy(ProgrammingSubmissionRowDTO::participationId,
-                        Collectors.mapping(row -> row.toDto(results == null ? null : results.getOrDefault(row.id(), List.of())), Collectors.toList())));
+                        Collectors.mapping(row -> row.toDto(results == null ? null : results.getOrDefault(row.id(), List.of())), Collectors.toUnmodifiableList())));
         var relations = new ProgrammingExerciseRelationsDTO(null,
                 withGradingCriteria ? GradingCriterionDTO.ofAll(gradingCriterionRepository.findByExerciseIdWithEagerGradingCriteria(exerciseId)) : null, null,
                 auxiliaryRepositoryRepository.findDetailsByExerciseId(exerciseId),
