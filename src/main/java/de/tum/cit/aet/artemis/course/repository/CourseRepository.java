@@ -765,14 +765,7 @@ public interface CourseRepository extends ArtemisJpaRepository<Course, Long>, Jp
      * @return true if the user is member of at least one organization of the course. false otherwise
      */
     default boolean checkIfUserIsMemberOfCourseOrganizations(User user, Course course) {
-        boolean isMember = false;
-        for (Organization organization : findWithEagerOrganizationsElseThrow(course.getId()).getOrganizations()) {
-            if (user.getOrganizations().contains(organization)) {
-                isMember = true;
-                break;
-            }
-        }
-        return isMember;
+        return findWithEagerOrganizationsElseThrow(course.getId()).getOrganizations().stream().anyMatch(user.getOrganizations()::contains);
     }
 
     @Query("""
