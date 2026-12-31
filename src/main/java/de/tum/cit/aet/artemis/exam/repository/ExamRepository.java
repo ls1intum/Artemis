@@ -851,13 +851,15 @@ public interface ExamRepository extends ArtemisJpaRepository<Exam, Long> {
 
     /**
      * Changes the end date and the working time of an exam and no other column, unless another request changed them since the exam was loaded.
+     * The change is also refused if a student has more working time than the longest one that was checked, because the checks of the publication dates do not cover it.
      *
-     * @param examId              the id of the exam
-     * @param endDate             the new end date
-     * @param workingTime         the new working time in seconds
-     * @param originalEndDate     the end date that was loaded
-     * @param originalWorkingTime the working time that was loaded
-     * @return the number of updated rows, zero if the end date or the working time changed in the meantime or the exam no longer exists
+     * @param examId                    the id of the exam
+     * @param endDate                   the new end date
+     * @param workingTime               the new working time in seconds
+     * @param originalEndDate           the end date that was loaded
+     * @param originalWorkingTime       the working time that was loaded
+     * @param longestStudentWorkingTime the longest working time of a student exam that was loaded, in seconds
+     * @return the number of updated rows, zero if the end date or a working time changed in the meantime or the exam no longer exists
      */
     @Modifying
     @Transactional // ok because of modifying query
@@ -868,7 +870,14 @@ public interface ExamRepository extends ArtemisJpaRepository<Exam, Long> {
             WHERE e.id = :examId
                 AND e.endDate = :originalEndDate
                 AND e.workingTime = :originalWorkingTime
+                AND NOT EXISTS (
+                    SELECT s.id
+                    FROM StudentExam s
+                    WHERE s.exam.id = :examId
+                        AND s.workingTime > :longestStudentWorkingTime
+                )
             """)
     int updateEndDateAndWorkingTime(@Param("examId") long examId, @Param("endDate") ZonedDateTime endDate, @Param("workingTime") int workingTime,
-            @Param("originalEndDate") ZonedDateTime originalEndDate, @Param("originalWorkingTime") int originalWorkingTime);
+            @Param("originalEndDate") ZonedDateTime originalEndDate, @Param("originalWorkingTime") int originalWorkingTime,
+            @Param("longestStudentWorkingTime") int longestStudentWorkingTime);
 }

@@ -1683,13 +1683,13 @@ public class ExamService {
         var now = now();
 
         var studentExams = exam.getStudentExams();
-        // Track original working times so we can include them in the notification sent after saving
-        var originalWorkingTimes = new HashMap<Long, Integer>();
         for (var studentExam : studentExams) {
-            int originalStudentWorkingTime = studentExam.getWorkingTime();
-            originalWorkingTimes.put(studentExam.getId(), originalStudentWorkingTime);
-            studentExam.setWorkingTime(ExamDateService.projectWorkingTimeAfterDurationChange(originalStudentWorkingTime, originalRegularWorkingTime, workingTimeChange));
+            studentExam.setWorkingTime(ExamDateService.projectWorkingTimeAfterDurationChange(studentExam.getWorkingTime(), originalRegularWorkingTime, workingTimeChange));
         }
+        // Students see the working time before and after the change. Both are read from the database, because an individual working time could have changed
+        // after the student exams were loaded and is rescaled as well.
+        boolean notifyStudents = now.isAfter(exam.getVisibleDate());
+        Map<Long, Integer> originalWorkingTimes = notifyStudents ? findStoredWorkingTimes(exam.getId()) : Map.of();
         // Important: persist all student exams BEFORE sending WebSocket notifications.
         // The client uses a REST fallback (GET /student-exams/live-events) to recover missed events.
         // If we send WebSocket messages before saving, a client that immediately calls the REST
@@ -1699,16 +1699,21 @@ public class ExamService {
                 SecurityUtils.getCurrentUserLogin().orElse(Constants.SYSTEM_ACCOUNT), Instant.now());
 
         // Notify students about the working time changes via WebSocket live events
-        if (now.isAfter(exam.getVisibleDate())) {
-            // An individual working time that changed after the student exams were loaded was rescaled as well, so the students get the stored values
-            Map<Long, Integer> storedWorkingTimes = studentExamRepository.findIdsAndWorkingTimesByExamId(exam.getId()).stream()
-                    .collect(Collectors.toMap(StudentExamIdAndWorkingTimeDTO::studentExamId, StudentExamIdAndWorkingTimeDTO::workingTime));
+        if (notifyStudents) {
+            Map<Long, Integer> newWorkingTimes = findStoredWorkingTimes(exam.getId());
             for (var studentExam : studentExams) {
-                studentExam.setWorkingTime(storedWorkingTimes.getOrDefault(studentExam.getId(), studentExam.getWorkingTime()));
-                int originalStudentWorkingTime = originalWorkingTimes.get(studentExam.getId());
-                examLiveEventsService.createAndSendWorkingTimeUpdateEvent(studentExam, studentExam.getWorkingTime(), originalStudentWorkingTime, true);
+                // A student exam that was deleted in the meantime has no stored working time
+                if (originalWorkingTimes.containsKey(studentExam.getId()) && newWorkingTimes.containsKey(studentExam.getId())) {
+                    studentExam.setWorkingTime(newWorkingTimes.get(studentExam.getId()));
+                    examLiveEventsService.createAndSendWorkingTimeUpdateEvent(studentExam, studentExam.getWorkingTime(), originalWorkingTimes.get(studentExam.getId()), true);
+                }
             }
         }
+    }
+
+    private Map<Long, Integer> findStoredWorkingTimes(long examId) {
+        return studentExamRepository.findIdsAndWorkingTimesByExamId(examId).stream()
+                .collect(Collectors.toMap(StudentExamIdAndWorkingTimeDTO::studentExamId, StudentExamIdAndWorkingTimeDTO::workingTime));
     }
 
     /**

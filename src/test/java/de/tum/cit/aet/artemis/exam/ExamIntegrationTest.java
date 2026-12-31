@@ -6,16 +6,21 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.assertj.core.api.Assertions.within;
 import static org.awaitility.Awaitility.await;
+import static org.mockito.AdditionalAnswers.delegatesTo;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeastOnce;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.springframework.http.HttpStatus.CREATED;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -50,9 +55,13 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.security.test.context.support.WithMockUser;
+import org.springframework.test.util.AopTestUtils;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
 
@@ -112,6 +121,7 @@ import de.tum.cit.aet.artemis.exam.dto.StudentExamDTO;
 import de.tum.cit.aet.artemis.exam.dto.StudentExamForConductionDTO;
 import de.tum.cit.aet.artemis.exam.dto.SuspiciousExamSessionsDTO;
 import de.tum.cit.aet.artemis.exam.dto.UpcomingExamDTO;
+import de.tum.cit.aet.artemis.exam.repository.ExamRepository;
 import de.tum.cit.aet.artemis.exam.repository.ExamUserRepository;
 import de.tum.cit.aet.artemis.exam.service.ExamArchiveService;
 import de.tum.cit.aet.artemis.exam.service.ExamDateService;
@@ -172,6 +182,10 @@ import de.tum.cit.aet.artemis.tutorialgroup.domain.TutorParticipationStatus;
 class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTest {
 
     private static final String TEST_PREFIX = "examint";
+
+    @Autowired
+    @Qualifier("examResource")
+    private Object examResource;
 
     @Autowired
     private AsyncDeletionTestUtilService asyncDeletionTestUtilService;
@@ -1588,8 +1602,10 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
         examService.updateStudentExamsAndRescheduleExercises(loadedExam, 3600, 300);
 
         assertThat(studentExamRepository.findByIdElseThrow(studentExam.getId()).getWorkingTime()).isEqualTo(5850);
-        assertThat(examLiveEventRepository.findAllByStudentExamId(studentExam.getId())).singleElement().isInstanceOfSatisfying(WorkingTimeUpdateEvent.class,
-                event -> assertThat(event.getNewWorkingTime()).isEqualTo(5850));
+        assertThat(examLiveEventRepository.findAllByStudentExamId(studentExam.getId())).singleElement().isInstanceOfSatisfying(WorkingTimeUpdateEvent.class, event -> {
+            assertThat(event.getOldWorkingTime()).isEqualTo(5400);
+            assertThat(event.getNewWorkingTime()).isEqualTo(5850);
+        });
     }
 
     @Test
@@ -1602,13 +1618,53 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
         changedMeanwhile.setExaminer("New examiner");
         examRepository.save(changedMeanwhile);
 
-        assertThat(examRepository.updateEndDateAndWorkingTime(exam1.getId(), newEndDate, newWorkingTime, loadedExam.getEndDate(), loadedExam.getWorkingTime())).isOne();
-        assertThat(examRepository.updateEndDateAndWorkingTime(exam1.getId(), newEndDate, newWorkingTime, loadedExam.getEndDate(), loadedExam.getWorkingTime())).isZero();
+        assertThat(examRepository.updateEndDateAndWorkingTime(exam1.getId(), newEndDate, newWorkingTime, loadedExam.getEndDate(), loadedExam.getWorkingTime(),
+                loadedExam.getWorkingTime())).isOne();
+        assertThat(examRepository.updateEndDateAndWorkingTime(exam1.getId(), newEndDate, newWorkingTime, loadedExam.getEndDate(), loadedExam.getWorkingTime(),
+                loadedExam.getWorkingTime())).isZero();
 
         Exam updatedExam = examRepository.findByIdElseThrow(exam1.getId());
         assertThat(updatedExam.getEndDate().toInstant()).isEqualTo(newEndDate.toInstant());
         assertThat(updatedExam.getWorkingTime()).isEqualTo(newWorkingTime);
         assertThat(updatedExam.getExaminer()).isEqualTo("New examiner");
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = { true, false })
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testUpdateExamWorkingTime_conflictIfAWorkingTimeChangedAfterTheChecks(boolean studentGetsMoreTime) throws Exception {
+        Exam exam = examUtilService.addExam(course1, now().plusMinutes(10), now().plusMinutes(20), now().plusMinutes(80));
+        exam.setWorkingTime(3600);
+        exam.setExamSummaryPublicationDate(exam.getStartDate().plusSeconds(5400));
+        examRepository.save(exam);
+        StudentExam studentExam = examUtilService.addStudentExamWithUserAndWorkingTime(exam, student1, 3600);
+        Exam storedExam = examRepository.findByIdElseThrow(exam.getId());
+
+        // 4800 seconds are allowed, but the extension of the exam to 4200 seconds would turn them into 5600 seconds, after the publication of the summary
+        Runnable changeByAnotherRequest = studentGetsMoreTime ? () -> studentExamRepository.updateWorkingTime(studentExam.getId(), 4800, TEST_PREFIX + "instructor1", Instant.now())
+                : () -> examRepository.updateEndDateAndWorkingTime(exam.getId(), storedExam.getEndDate().plusSeconds(60), 3660, storedExam.getEndDate(), 3600, 3600);
+        ExamRepository changingRepository = mock(ExamRepository.class, delegatesTo(examRepository));
+        doAnswer(invocation -> {
+            changeByAnotherRequest.run();
+            return examRepository.updateEndDateAndWorkingTime(invocation.getArgument(0), invocation.getArgument(1), invocation.getArgument(2), invocation.getArgument(3),
+                    invocation.getArgument(4), invocation.getArgument(5));
+        }).when(changingRepository).updateEndDateAndWorkingTime(eq(exam.getId()), any(), anyInt(), any(), anyInt(), anyInt());
+
+        Object resource = AopTestUtils.getUltimateTargetObject(examResource);
+        Object originalRepository = ReflectionTestUtils.getField(resource, "examRepository");
+        try {
+            ReflectionTestUtils.setField(resource, "examRepository", changingRepository);
+            request.performMvcRequest(
+                    patch("/api/exam/courses/" + course1.getId() + "/exams/" + exam.getId() + "/working-time").contentType(MediaType.APPLICATION_JSON).content("600"))
+                    .andExpect(status().isConflict()).andExpect(jsonPath("$.errorKey").value("examWorkingTimeChanged"));
+        }
+        finally {
+            ReflectionTestUtils.setField(resource, "examRepository", originalRepository);
+        }
+
+        // only the change of the other request is stored
+        assertThat(examRepository.findByIdElseThrow(exam.getId()).getWorkingTime()).isEqualTo(studentGetsMoreTime ? 3600 : 3660);
+        assertThat(studentExamRepository.findByIdElseThrow(studentExam.getId()).getWorkingTime()).isEqualTo(studentGetsMoreTime ? 4800 : 3600);
     }
 
     @Test

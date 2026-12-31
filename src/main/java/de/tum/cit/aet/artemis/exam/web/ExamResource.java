@@ -492,8 +492,10 @@ public class ExamResource {
         checkExamSummaryPublicationDateAfterIndividualEndDatesElseThrow(exam, originalExamDuration, exam.getExampleSolutionPublicationDate());
         checkExamForWorkingTimeConflictsElseThrow(exam);
         // The student exams are rescaled relative to their stored working times, so only one of two overlapping changes of the same duration may continue.
-        if (examRepository.updateEndDateAndWorkingTime(examId, exam.getEndDate(), exam.getWorkingTime(), originalEndDate, originalWorkingTime) == 0) {
-            throw new ConflictException("The working time of the exam was changed by another request.", ENTITY_NAME, "examWorkingTimeChanged");
+        // A student who got more time since the exam was loaded was not part of the checks above, so the change is refused before anything is stored.
+        int longestStudentWorkingTime = exam.getStudentExams().stream().mapToInt(StudentExam::getWorkingTime).max().orElse(originalRegularWorkingTime);
+        if (examRepository.updateEndDateAndWorkingTime(examId, exam.getEndDate(), exam.getWorkingTime(), originalEndDate, originalWorkingTime, longestStudentWorkingTime) == 0) {
+            throw new ConflictException("The working time of the exam or of a student was changed by another request.", ENTITY_NAME, "examWorkingTimeChanged");
         }
 
         // 2. Re-calculate the working times of all student exams
