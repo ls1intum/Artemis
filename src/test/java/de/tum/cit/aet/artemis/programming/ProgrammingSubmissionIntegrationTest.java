@@ -395,13 +395,10 @@ class ProgrammingSubmissionIntegrationTest extends AbstractProgrammingIntegratio
         // Note: the participations above have no submissions, so they are not triggered
         // TODO: write another test with participations with submissions and make sure those are actually triggered
 
-        // due to the async function call on the server, we need to wait here until the server has saved the changes
-        await().until(() -> !programmingExerciseRepository.findById(exercise.getId()).orElseThrow().getTestCasesChanged());
-        var optionalUpdatedProgrammingExercise = programmingExerciseRepository.findById(exercise.getId());
-        assertThat(optionalUpdatedProgrammingExercise).isPresent();
-        ProgrammingExercise updatedProgrammingExercise = optionalUpdatedProgrammingExercise.get();
-        assertThat(updatedProgrammingExercise.getTestCasesChanged()).isFalse();
-        verify(websocketMessagingService).sendMessage(topic("/topic/programming-exercises/" + exercise.getId() + "/test-cases-changed"), eq(false));
+        // The asynchronous build updates the flag before publishing the websocket message.
+        String topicName = "/topic/programming-exercises/" + exercise.getId() + "/test-cases-changed";
+        await().untilAsserted(() -> verify(websocketMessagingService).sendMessage(topic(topicName), eq(false)));
+        assertThat(programmingExerciseRepository.findById(exercise.getId()).orElseThrow().getTestCasesChanged()).isFalse();
     }
 
     @Test

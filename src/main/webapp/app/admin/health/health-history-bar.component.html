@@ -6,7 +6,7 @@
 >
     @for (beat of beats(); track $index) {
         <span
-            class="w-1.5 min-w-px flex-1 rounded-sm"
+            class="w-1.5 min-w-px flex-1 rounded"
             [class]="barClass(beat.status)"
             [attr.data-status]="beat.status"
             [attr.title]="

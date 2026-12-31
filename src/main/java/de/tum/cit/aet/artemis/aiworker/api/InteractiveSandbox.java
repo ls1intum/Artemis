@@ -21,6 +21,14 @@ public interface InteractiveSandbox {
     void copyIn(String sessionId, String destinationPath, InputStream tarArchive);
 
     /**
+     * Clears the workspace and installs the supplied archive, including empty directories, in one exchange.
+     *
+     * @param sessionId  the session handle
+     * @param tarArchive the complete replacement workspace
+     */
+    void replaceWorkspace(String sessionId, InputStream tarArchive);
+
+    /**
      * Reads a file or directory without changing the workspace.
      *
      * @param sessionId the session handle
@@ -32,7 +40,7 @@ public interface InteractiveSandbox {
     TarArchiveInputStream copyOut(String sessionId, String path);
 
     /**
-     * Restarts the container, discarding its writable tmpfs mounts and killing every process started by prior commands.
+     * Stops processes started by prior commands and clears the writable mounts without restarting the container. A failed reset invalidates the session.
      *
      * @param sessionId the session handle
      */

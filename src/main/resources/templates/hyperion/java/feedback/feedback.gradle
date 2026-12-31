@@ -1,0 +1,15 @@
+// Take the classpaths and the agent arguments from the same Gradle project used for final verification.
+gradle.beforeProject { project ->
+    project.tasks.register('hyperionFeedback') {
+        doLast {
+            def runtime = project.configurations.testRuntimeClasspath
+            def aspect = project.configurations.aspect.singleFile
+            def args = project.tasks.test.jvmArgumentProviders.collectMany { it.asArguments() as List }
+            def classpath = runtime + project.tasks.compileJava.ajc.classpath
+            def options = ['-cp', classpath.asPath, '-Daspect=' + aspect.absolutePath,
+                           '-Dmain.path=' + project.configurations.compileClasspath.asPath,
+                           '-Dtest.path=' + project.configurations.testCompileClasspath.asPath]
+            new File('/tmp/hyperion-feedback/java.args').text = (args + options).join('\n')
+        }
+    }
+}

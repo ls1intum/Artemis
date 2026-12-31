@@ -2,7 +2,7 @@
     "error": {
         "titleInvalid": "The title is invalid. Use only letters, digits, spaces, hyphens and underscores.",
         "titlePatternInvalid": "The title contains characters that are not allowed.",
-        "titleLengthInvalid": "The title is not set or is too short.",
+        "titleLengthInvalid": "The title must have between 3 and 255 characters.",
         "checkoutDirectoriesInvalid": "The checkout directory of a repository contains characters that are not allowed.",
         "lifetimeTooLong": "The token is valid for longer than allowed. Choose a shorter lifetime.",
         "tooManyTokens": "You reached the maximum number of tokens. Revoke a token you no longer use first.",
@@ -512,7 +512,8 @@
         "invalidBuildContainerRepository": "The repository selection of the build container {{ container }} contains an entry without a repository type.",
         "namedBuildContainerRepository": "The build container {{ container }} selects the repository {{ repository }} by name. A build container selects repositories by type only, and the type Auxiliary provides every auxiliary repository.",
         "buildContainerMemorySwapBelowMemory": "The build container {{ container }} would run with a memory swap limit of {{ memorySwap }} MB below its memory limit of {{ memory }} MB. Set its memory swap limit as well, or leave the memory limit to the exercise.",
-        "reEvaluationIncomplete": "The exercise was saved, but {{ count }} score(s) could not be updated. Affected participation IDs: {{ participationIds }}. Do not reload this page, and save with re-evaluation again. If you deleted a grading instruction together with its feedback, correct these results by hand instead.",
+        "reEvaluationIncomplete": "{{ count }} score(s) could not be updated, everything else is saved. Affected: {{ participants }}. To update them, an instructor can open these assessments and select Override Assessment.",
+        "gradingCriterionTooLong": "The title of a criterion and the grading scale of an instruction can have at most 255 characters.",
         "competencyGenerationFailed": "The generation could not be started. Please try again later. If the issue persists, contact the administrators.",
         "competencyRelationCircular": "This relation would create a circle between the competencies. Reload the page to see the current relations.",
         "sharingInfoMissing": "The sharing platform information is missing.",

@@ -57,7 +57,7 @@
     align-items: center;
     padding: 0.2rem 0.55rem;
     border: 1px solid var(--tumaet-ui-border-color);
-    border-radius: var(--tumaet-ui-radius-md);
+    border-radius: var(--radius-lg);
     background: var(--tumaet-ui-hover-background);
     color: var(--tumaet-ui-muted-color);
     font-size: var(--text-xs);
@@ -88,7 +88,7 @@
     align-items: center;
     padding: 0.35rem 0.65rem;
     border: 1px solid var(--tumaet-ui-border-color);
-    border-radius: var(--tumaet-ui-radius-md);
+    border-radius: var(--radius-lg);
     background: var(--tumaet-ui-content-background);
     white-space: nowrap;
 }

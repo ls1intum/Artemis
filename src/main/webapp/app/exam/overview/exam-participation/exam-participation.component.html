@@ -57,7 +57,7 @@
                         (onPageChanged)="onPageChange($event)"
                     />
                     <!-- exercises -->
-                    <div class="exam-content bg-(--module-bg) rounded-lg" data-testid="exam-content">
+                    <div class="exam-content bg-(--module-bg) rounded" data-testid="exam-content">
                         <!--
                             The scroll container is a flex item of the card, so its height comes from the card, not from the viewport.
                             Its column is exactly as tall as the container, or taller when the exercise is (see `.exam-content__column`), so
@@ -182,7 +182,7 @@
                     />
 
                     <!-- Only the top padding: the cover brings the 12px inset on the sides (and below) itself, so it lines up with the bar above. -->
-                    <div class="bg-(--module-bg) end-view content-exam-height rounded-lg pt-3" data-testid="exam-end-view">
+                    <div class="bg-(--module-bg) end-view content-exam-height rounded pt-3" data-testid="exam-end-view">
                         <jhi-exam-participation-cover
                             [startView]="false"
                             [exam]="exam()"
@@ -220,7 +220,7 @@
                 whose layout was already reset) the card fills the card of the shell it is shown in.
             -->
             <div class="exam-background-wrapper bg-(--body-bg)" [class.exam-background-wrapper--test-run]="!!testRunId() || !examLayoutActive()">
-                <div class="submissionSuccessfulHint bg-(--module-bg) rounded-lg p-3">
+                <div class="submissionSuccessfulHint bg-(--module-bg) rounded p-3">
                     <fa-icon [icon]="faCheckCircle" class="check" />
                     <h2 class="mt-3 mb-2 text-lg font-semibold" jhiTranslate="artemisApp.examParticipation.submissionSuccessful.title"></h2>
                     <p jhiTranslate="artemisApp.examParticipation.submissionSuccessful.noActionRequired"></p>
@@ -248,7 +248,7 @@
             </div>
         }
         @if (showExamSummary()) {
-            <div data-testid="exam-summary-scroll" [class]="!testRunId() ? 'exam-summary-scroll rounded-lg' : ''">
+            <div data-testid="exam-summary-scroll" [class]="!testRunId() ? 'exam-summary-scroll rounded' : ''">
                 <jhi-exam-participation-summary
                     [studentExam]="studentExam()"
                     [isSidebarCollapsed]="isSidebarCollapsed()"

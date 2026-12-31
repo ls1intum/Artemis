@@ -264,6 +264,18 @@ class HyperionExerciseGenerationResourceIntegrationTest extends AbstractSpringIn
     }
 
     @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void draftPreview_studentCannotReadGradingMaterial() throws Exception {
+        request.performMvcRequest(get("/api/hyperion/programming-exercises/{exerciseId}/generate-exercise/artifacts", exerciseId)).andExpect(status().isForbidden());
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "editor1", roles = "USER")
+    void draftPreview_editorWithoutARetainedRunReceivesNotFound() throws Exception {
+        request.performMvcRequest(get("/api/hyperion/programming-exercises/{exerciseId}/generate-exercise/artifacts", exerciseId)).andExpect(status().isNotFound());
+    }
+
+    @Test
     @WithAnonymousUser
     void getExerciseGenerationStatus_anonymous_returnsUnauthorized() throws Exception {
         request.performMvcRequest(get("/api/hyperion/programming-exercises/{exerciseId}/generate-exercise/status", exerciseId)).andExpect(status().isUnauthorized());

@@ -40,7 +40,7 @@
     bottom: -0.375rem; /* ← Adjust this for height */
     left: -0.75rem; /* ← Adjust this for width */
     right: -0.75rem; /* ← Adjust this for width */
-    border-radius: 0.27rem;
+    border-radius: var(--radius-lg);
     z-index: -1;
     transition: background-color 0.15s;
 }
@@ -87,6 +87,6 @@
     left: -0.25rem; /* ← Adjust for width */
     right: -0.25rem; /* ← Adjust for width */
     background: color-mix(in srgb, var(--text-on-dark) 20%, transparent);
-    border-radius: 0.27rem;
+    border-radius: var(--radius);
     z-index: -1;
 }

@@ -12,7 +12,8 @@ it" — the template is where students actually read while coding.
 
 ## TODO placement
 
-Anchor each stubbed seam with `// TODO: <exact Observable responsibility from the Testing Strategy>` INSIDE its owner member body, placing it
+Write a distinct, short imperative instruction for each stubbed task, such as `// TODO: Cancel the requested booking.`
+Keep test setup, hidden cases and grading instructions in the test plan. Place the TODO INSIDE its owner member body,
 at the assigned change location (above the placeholder throw for a new unfinished body) — never between the javadoc and the signature,
 never between an annotation and the signature. Never put the specification's seam ID (`S1`, ...) in the comment: students read the
 TODO, but the statement never defines seam IDs, and the Testing Strategy already links each seam to its owner. Every unfinished member of a
@@ -20,7 +21,7 @@ stubbed owner carries a TODO; the same wording may repeat within that owner when
 never leave one on code that is already complete, and never leave authoring or design notes in any file.
 
 The exception is a stubbed owner whose approved Public API marks a member `/** @studentCreates */`, either because declaring it is the learning objective or because its signature needs an absent type. Omit only the marked members; retain the owner's supplied fields, constructors, and working operations. Keep it compile-safe and put
-one TODO in its class body where students add the missing declarations. Never restore the missing type, use `Object`, edit the specification, or anchor the absent type's work there.
+one distinct TODO per task in its class body where students add the missing declarations. Never restore the missing type, use `Object`, edit the specification, or anchor the absent type's work there.
 
 ## Types students must create
 

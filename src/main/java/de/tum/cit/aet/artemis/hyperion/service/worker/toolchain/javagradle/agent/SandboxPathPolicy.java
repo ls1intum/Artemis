@@ -2,6 +2,7 @@ package de.tum.cit.aet.artemis.hyperion.service.worker.toolchain.javagradle.agen
 
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -161,6 +162,58 @@ final class SandboxPathPolicy {
      */
     static String deniedCommand(String explanation) {
         return "ERROR: the command was not run. " + explanation;
+    }
+
+    /** Validates structured mutations in the same order, retaining the operation in root-path errors. */
+    static @Nullable String writablePathRejection(String path, @Nullable String safe, String operation, @Nullable GenerationStage stage, @Nullable Set<String> writableRoots) {
+        if (safe == null) {
+            return invalidPathError(path);
+        }
+        if (!isWritableGenerationPath(safe)) {
+            return "ERROR: " + operation
+                    + " only SPEC.md, test-plan.json, problem-statement.md, or files inside solution/, template/, or tests/. Workspace build infrastructure is managed by Artemis.";
+        }
+        String stageRejection = stageWriteRejection(safe, stage, writableRoots);
+        if (stageRejection != null) {
+            return stageRejection;
+        }
+        return isManagedBuildInfrastructurePath(safe) ? immutableHarnessError(safe) : null;
+    }
+
+    /** Staged writes are restricted to the current artifact. A repair can further restrict the writable roots. */
+    static @Nullable String stageWriteRejection(String path, @Nullable GenerationStage stage, @Nullable Set<String> writableRoots) {
+        if (stage == null) {
+            if (writableRoots == null || writableRoots.stream().anyMatch(root -> path.equals(root) || path.startsWith(root + "/"))) {
+                return null;
+            }
+            return "ERROR: the current repair cannot write '" + path
+                    + "'. Fix only the artifact surface implicated by the reviewed finding; verification will identify any concrete cross-artifact correction that is also needed.";
+        }
+        boolean allowed = switch (stage) {
+            case SPEC -> path.equals("SPEC.md");
+            case TESTS -> path.startsWith("solution/") || path.startsWith("template/") || path.startsWith("tests/") || path.equals("test-plan.json");
+            case STATEMENT -> path.equals("problem-statement.md");
+        };
+        if (allowed) {
+            return null;
+        }
+        return "ERROR: the current " + stage + " stage cannot write '" + path
+                + "'. Finish only this stage's artifact (or correct an earlier dependency); the dedicated later stage will author this file with its own instructions and gate.";
+    }
+
+    /** The wrapper snapshots these and rolls them back by comparison, because write intent cannot be guessed from arbitrary shell command text. */
+    static List<String> protectedWriteBoundaryPaths(@Nullable GenerationStage stage, @Nullable Set<String> writableRoots) {
+        if (stage != null) {
+            return switch (stage) {
+                case SPEC -> List.of("solution", "template", "tests", "test-plan.json", "problem-statement.md");
+                case TESTS -> List.of("SPEC.md", "problem-statement.md");
+                case STATEMENT -> List.of("SPEC.md", "solution", "template", "tests", "test-plan.json");
+            };
+        }
+        if (writableRoots == null) {
+            return List.of();
+        }
+        return List.of("SPEC.md", "solution", "template", "tests", "test-plan.json", "problem-statement.md").stream().filter(path -> !writableRoots.contains(path)).toList();
     }
 
     static String invalidPathError(String path) {

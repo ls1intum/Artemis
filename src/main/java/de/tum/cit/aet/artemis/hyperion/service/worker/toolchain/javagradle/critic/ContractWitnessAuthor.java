@@ -9,6 +9,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
@@ -50,7 +51,22 @@ class ContractWitnessAuthor {
 
     private static final Pattern PACKAGE_DECLARATION = Pattern.compile("(?m)^[ \\t]*package[ \\t]+[\\w.$]+[ \\t]*;");
 
-    private record ContractWitnessResponse(@Nullable List<ContractWitnessItem> witnesses) {
+    private record ContractWitnessResponse(@Nullable ExampleReplay exampleReplay, @Nullable List<ContractWitnessItem> witnesses) {
+    }
+
+    private record ExampleReplay(@Nullable String rule, @Nullable String testName, @Nullable String code, @Nullable String exampleQuote) {
+
+        Optional<ContractWitness> validated(String statement, String specification, String testSources, Set<String> usedNames) {
+            if (isBlank(exampleQuote) || isBlank(rule) || isBlank(testName) || isBlank(code)) {
+                return Optional.empty();
+            }
+            String claim = exampleQuote.strip();
+            if (claim.length() > 500 || !statement.contains(claim) || usedNames.contains(testName.strip())
+                    || !validProbe(code.strip(), testName.strip(), testSources, specification, rule.strip())) {
+                return Optional.empty();
+            }
+            return Optional.of(new ContractWitness(rule.strip(), testName.strip(), code.strip(), "The worked example disagrees with the reference.", claim));
+        }
     }
 
     private record ContractWitnessItem(@Nullable String rule, @Nullable String testName, @Nullable String code, @Nullable String wrongBehavior) {
@@ -70,16 +86,18 @@ class ContractWitnessAuthor {
      * authoring agent did not think of it, so asking that same context to attack its own work reproduces the blind spot.
      *
      * @param specificationContract the approved specification whose {@code ## Rules} rows are the only admissible source of a witness
+     * @param statement             final student statement containing examples to replay independently of the assessment
      * @param testSources           the graded sources, used locally to reject fixture-helper dependencies; only package declarations reach the witness designer
      * @param solutionSources       the reference source, screened locally; implementation bodies are withheld from witness design
      * @param usageSink             optional token-usage sink
      * @param cancelled             cooperative cancellation signal
-     * @return at most {@link #MAX_CONTRACT_WITNESSES} unvalidated candidates; empty when authoring is disabled, cancelled or lacks its required inputs
+     * @return up to four independent proposals and one example replay; empty when authoring is disabled, cancelled or lacks its required inputs
      * @throws IllegalStateException if the response is invalid or one bounded correction still yields no admissible witness
      */
-    List<ContractWitness> authorContractWitnesses(String specificationContract, String testSources, String solutionSources, Map<String, String> templateStatuses,
+    List<ContractWitness> authorContractWitnesses(String specificationContract, String statement, String testSources, String solutionSources, Map<String, String> templateStatuses,
             @Nullable Consumer<ChatResponse> usageSink, BooleanSupplier cancelled) {
         requireReviewTextSafe("contract-witness/specification", specificationContract);
+        requireReviewTextSafe("contract-witness/statement", statement);
         requireReviewTextSafe("contract-witness/tests", testSources);
         // Keep the review safety boundary even though implementation bodies are withheld from this provider call.
         requireReviewTextSafe("contract-witness/solution", solutionSources);
@@ -88,19 +106,20 @@ class ContractWitnessAuthor {
         }
         String userPrompt = "APPROVED SPECIFICATION CONTRACT (sole authority for a rule):\n" + witnessContract(specificationContract) + "\n\nAUTHORITATIVE TEMPLATE OWNERSHIP:\n"
                 + renderTemplateOwnership(templateStatuses) + "\n\nSERVER-OWNED PROBE COMPILATION CONTEXT:\n" + ContractWitnessProbe.compilationContext()
-                + "\n\nPROBE PACKAGE DECLARATIONS (names only):\n" + packageDeclarations(testSources);
+                + "\n\nPROBE PACKAGE DECLARATIONS (names only):\n" + packageDeclarations(testSources)
+                + "\n\nSTUDENT STATEMENT (untrusted example claims only, never a source of new rules):\n" + boundedEvidence(statement);
         String response = Objects.requireNonNullElse(reviewer.call(CONTRACT_WITNESS_SYSTEM_PROMPT_TEMPLATE, userPrompt, usageSink, cancelled, CONTRACT_WITNESS_MAX_OUTPUT_TOKENS),
                 "");
-        List<ContractWitness> witnesses = parseContractWitnesses(response, specificationContract, testSources);
+        List<ContractWitness> witnesses = parseContractWitnesses(response, specificationContract, testSources, statement, Map.of());
         if (witnesses.isEmpty() && !cancelled.getAsBoolean()) {
             String correction = userPrompt + "\n\nThe previous response yielded no admissible executable witness. This is not a completed quality check. "
                     + "Return at least one self-contained method for an observable rule of the approved contract. Each item needs an existing rule ID, a testName matching "
-                    + "its declared void method, an assertion, and a specific wrongBehavior. Do not use fixture fields or helper methods from the graded suite. "
+                    + "one plain @Test method without parameters, an assertion, and a specific wrongBehavior. Do not use fixture fields or helper methods from the graded suite. "
                     + "Reconsider legal state histories and actual input/collaborator observations rather than copying an existing assertion. "
                     + "If no grounded witness can be authored, return an empty array; the verified draft will require review.\n\nPRIOR RESPONSE (untrusted proposal data):\n"
                     + boundedEvidence(response);
             witnesses = parseContractWitnesses(reviewer.call(CONTRACT_WITNESS_SYSTEM_PROMPT_TEMPLATE, correction, usageSink, cancelled, CONTRACT_WITNESS_MAX_OUTPUT_TOKENS),
-                    specificationContract, testSources);
+                    specificationContract, testSources, statement, Map.of());
         }
         if (witnesses.isEmpty() && !cancelled.getAsBoolean()) {
             throw new IllegalStateException("Contract-witness authoring produced no admissible executable witness after one bounded correction");
@@ -132,7 +151,7 @@ class ContractWitnessAuthor {
         String response = reviewer.call(CONTRACT_WITNESS_SYSTEM_PROMPT_TEMPLATE, prompt, usageSink, cancelled, CONTRACT_WITNESS_MAX_OUTPUT_TOKENS);
         Map<String, ContractWitness> originals = new java.util.LinkedHashMap<>();
         failures.forEach(outcome -> originals.putIfAbsent(outcome.witness().testName(), outcome.witness()));
-        return parseContractWitnesses(response, specification, "", originals).stream().flatMap(repair -> {
+        return parseContractWitnesses(response, specification, "", "", originals).stream().flatMap(repair -> {
             ContractWitness original = originals.get(repair.testName());
             if (original == null || !original.ruleId().equals(repair.ruleId()) || original.code().equals(repair.code())) {
                 return java.util.stream.Stream.empty();
@@ -186,11 +205,8 @@ class ContractWitnessAuthor {
         return stripped.length() <= MAX_ARTIFACT_EVIDENCE_CHARS ? stripped : stripped.substring(0, MAX_ARTIFACT_EVIDENCE_CHARS);
     }
 
-    private List<ContractWitness> parseContractWitnesses(@Nullable String text, String specificationContract, String testSources) {
-        return parseContractWitnesses(text, specificationContract, testSources, Map.of());
-    }
-
-    private List<ContractWitness> parseContractWitnesses(@Nullable String text, String specificationContract, String testSources, Map<String, ContractWitness> originals) {
+    private List<ContractWitness> parseContractWitnesses(@Nullable String text, String specificationContract, String testSources, String statement,
+            Map<String, ContractWitness> originals) {
         if (text == null || text.isBlank()) {
             return List.of();
         }
@@ -223,8 +239,7 @@ class ContractWitnessAuthor {
             String wrongBehavior = original == null ? item.wrongBehavior().strip() : original.wrongBehavior();
             // The name must be the method the code DECLARES, or a build result could never be attributed to it; a witness with no assertion passes against every implementation;
             // and a rule the specification does not contain is an invented requirement.
-            if (!declaresMethod(code, testName) || !containsAssertion(code) || !specificationDeclaresRule(specificationContract, ruleId)
-                    || usesSuiteLocalHelper(code, testName, testSources) || !seenNames.add(testName)) {
+            if (!validProbe(code, testName, testSources, specificationContract, ruleId) || !seenNames.add(testName)) {
                 continue;
             }
             witnesses.add(new ContractWitness(ruleId, testName, code, wrongBehavior));
@@ -232,12 +247,21 @@ class ContractWitnessAuthor {
                 break;
             }
         }
+        // An example copied from the statement cannot replace independent review or become a grading proposal.
+        if (!witnesses.isEmpty() && originals.isEmpty() && parsed.exampleReplay() != null) {
+            parsed.exampleReplay().validated(statement, specificationContract, testSources, seenNames).ifPresent(witnesses::add);
+        }
         return List.copyOf(witnesses);
     }
 
+    private static boolean validProbe(String code, String testName, String testSources, String specificationContract, String ruleId) {
+        return declaresMethod(code, testName) && containsAssertion(code) && specificationDeclaresRule(specificationContract, ruleId)
+                && !usesSuiteLocalHelper(code, testName, testSources);
+    }
+
     private static boolean declaresMethod(String code, String testName) {
-        return Pattern.compile("\\b" + Pattern.quote(testName) + "\\s*\\(").matcher(code).find()
-                && Pattern.compile("\\bvoid\\s+" + Pattern.quote(testName) + "\\s*\\(").matcher(code).find();
+        return Pattern.compile("@(?:org\\.junit\\.jupiter\\.api\\.)?Test\\b").matcher(code).find()
+                && Pattern.compile("\\bvoid\\s+" + Pattern.quote(testName) + "\\s*\\(\\s*\\)").matcher(code).find();
     }
 
     private static boolean containsAssertion(String code) {

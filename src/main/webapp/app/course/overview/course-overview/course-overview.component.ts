@@ -492,6 +492,10 @@ export class CourseOverviewComponent extends BaseCourseContainerComponent implem
             sidebarItems.push(faqItem);
         }
 
+        if (tabs?.presentations) {
+            sidebarItems.push(this.sidebarItemService.getPresentationsItem());
+        }
+
         sidebarItems.push(this.sidebarItemService.getNotificationSettingsItem());
 
         sidebarItems.unshift(this.sidebarItemService.getHomeItem());

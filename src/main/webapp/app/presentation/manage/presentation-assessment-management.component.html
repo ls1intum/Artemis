@@ -27,7 +27,7 @@
         </div>
 
         <main
-            class="presentation-content rounded-md border border-(--border-color) bg-(--module-bg)"
+            class="presentation-content rounded border border-(--border-color) bg-(--module-bg)"
             [attr.aria-busy]="(!contentReady() || isLoadingStudentRows()) && !presentationLoadFailed()"
         >
             @if (presentationLoadFailed() || (contentReady() && studentRowsLoadFailed())) {
