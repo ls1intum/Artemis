@@ -489,13 +489,15 @@ class CleanupIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCTest
         createTextBlockForFeedback(feedbackNonLatestRated);
         participationUtilService.addFeedbackToResult(feedbackNonLatestRated, nonLatestRated);
 
-        var latestNonRated = participationUtilService.generateResult(submission, instructor);
+        // The newer results belong to a later submission of the same participation, as they do after another hand-in.
+        var laterSubmission = participationUtilService.addSubmission(participation, ParticipationFactory.generateProgrammingSubmission(true));
+        var latestNonRated = participationUtilService.generateResult(laterSubmission, instructor);
         latestNonRated.setRated(false);
         var feedbackLatestNonRated = createFeedbackWithLinkedLongFeedback(latestNonRated);
         createTextBlockForFeedback(feedbackLatestNonRated);
         participationUtilService.addFeedbackToResult(feedbackLatestNonRated, latestNonRated);
 
-        var latestRated = participationUtilService.generateResult(submission, instructor); // rated, overall newest id
+        var latestRated = participationUtilService.generateResult(laterSubmission, instructor); // rated, overall newest id
         var feedbackLatestRated = createFeedbackWithLinkedLongFeedback(latestRated);
         createTextBlockForFeedback(feedbackLatestRated);
         participationUtilService.addFeedbackToResult(feedbackLatestRated, latestRated);
