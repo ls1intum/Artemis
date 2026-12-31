@@ -1013,11 +1013,11 @@ public interface StudentExamRepository extends ArtemisJpaRepository<StudentExam,
             @Param("modifiedAt") Instant modifiedAt);
 
     /**
-     * Rescales the working times of all student exams of an exam to a new exam duration, based on the working times stored at that moment.
+     * Rescales the working times of student exams to a new exam duration, based on the working times stored at that moment.
      * The result is rounded half up, exactly like in {@code ExamDateService.projectWorkingTimeAfterDurationChange}. ROUND is not used,
      * because PostgreSQL rounds a double precision value half to even. A working time without an extension follows the duration, also if the original duration is zero.
      *
-     * @param examId           the id of the exam
+     * @param studentExamIds   the ids of the student exams that existed before the exam was changed, later ones already have the new duration
      * @param originalDuration the exam duration in seconds before the change
      * @param newDuration      the exam duration in seconds after the change
      * @param modifiedBy       who changed the student exam, which saving the entity would record through auditing
@@ -1033,9 +1033,9 @@ public interface StudentExamRepository extends ArtemisJpaRepository<StudentExam,
                 END,
                 s.lastModifiedBy = :modifiedBy,
                 s.lastModifiedDate = :modifiedAt
-            WHERE s.exam.id = :examId
+            WHERE s.id IN :studentExamIds
             """)
-    void rescaleWorkingTimesByExamId(@Param("examId") long examId, @Param("originalDuration") int originalDuration, @Param("newDuration") int newDuration,
+    void rescaleWorkingTimes(@Param("studentExamIds") Collection<Long> studentExamIds, @Param("originalDuration") int originalDuration, @Param("newDuration") int newDuration,
             @Param("modifiedBy") String modifiedBy, @Param("modifiedAt") Instant modifiedAt);
 
     @Query("""

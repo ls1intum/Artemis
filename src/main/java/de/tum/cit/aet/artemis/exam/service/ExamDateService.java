@@ -257,7 +257,7 @@ public class ExamDateService {
      * extension into account: a student without an extension simply follows the duration change, while an extension is
      * rescaled proportionally so it keeps its share of the (new) regular working time.
      * <p>
-     * {@link StudentExamRepository#rescaleWorkingTimesByExamId} applies the same calculation to every student exam in the
+     * {@link StudentExamRepository#rescaleWorkingTimes} applies the same calculation to every student exam in the
      * database; the validation uses this function, so the two have to stay equal. Monotonically
      * non-decreasing in {@code currentWorkingTime}, so projecting the largest current working time yields the largest
      * new one.

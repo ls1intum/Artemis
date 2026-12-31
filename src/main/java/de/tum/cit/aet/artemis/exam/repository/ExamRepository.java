@@ -858,7 +858,7 @@ public interface ExamRepository extends ArtemisJpaRepository<Exam, Long> {
      * @param workingTime               the new working time in seconds
      * @param originalEndDate           the end date that was loaded
      * @param originalWorkingTime       the working time that was loaded
-     * @param longestStudentWorkingTime the longest working time of a student exam that was loaded, in seconds
+     * @param longestStudentWorkingTime the longest working time of a student exam that was loaded, in seconds, without test runs
      * @return the number of updated rows, zero if the end date or a working time changed in the meantime or the exam no longer exists
      */
     @Modifying
@@ -874,6 +874,7 @@ public interface ExamRepository extends ArtemisJpaRepository<Exam, Long> {
                     SELECT s.id
                     FROM StudentExam s
                     WHERE s.exam.id = :examId
+                        AND s.testRun IS NOT TRUE
                         AND s.workingTime > :longestStudentWorkingTime
                 )
             """)

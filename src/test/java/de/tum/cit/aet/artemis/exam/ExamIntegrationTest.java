@@ -1638,6 +1638,10 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
         exam.setExamSummaryPublicationDate(exam.getStartDate().plusSeconds(5400));
         examRepository.save(exam);
         StudentExam studentExam = examUtilService.addStudentExamWithUserAndWorkingTime(exam, student1, 3600);
+        // a long test run is not part of the checks and must not hide that the student got more time
+        StudentExam testRun = examUtilService.addStudentExamWithUserAndWorkingTime(exam, TEST_PREFIX + "instructor1", 7200);
+        testRun.setTestRun(true);
+        studentExamRepository.save(testRun);
         Exam storedExam = examRepository.findByIdElseThrow(exam.getId());
 
         // 4800 seconds are allowed, but the extension of the exam to 4200 seconds would turn them into 5600 seconds, after the publication of the summary
@@ -1665,6 +1669,19 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
         // only the change of the other request is stored
         assertThat(examRepository.findByIdElseThrow(exam.getId()).getWorkingTime()).isEqualTo(studentGetsMoreTime ? 3600 : 3660);
         assertThat(studentExamRepository.findByIdElseThrow(studentExam.getId()).getWorkingTime()).isEqualTo(studentGetsMoreTime ? 4800 : 3600);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testUpdateStudentExams_doesNotRescaleAnAttemptCreatedAfterTheChange() {
+        StudentExam existing = examUtilService.addStudentExamWithUserAndWorkingTime(exam1, student1, 3600);
+        Exam loadedExam = examRepository.findOneWithEagerExercisesGroupsAndStudentExams(exam1.getId());
+        StudentExam createdMeanwhile = examUtilService.addStudentExamWithUserAndWorkingTime(exam1, TEST_PREFIX + "student2", 3900);
+
+        examService.updateStudentExamsAndRescheduleExercises(loadedExam, 3600, 300);
+
+        assertThat(studentExamRepository.findByIdElseThrow(existing.getId()).getWorkingTime()).isEqualTo(3900);
+        assertThat(studentExamRepository.findByIdElseThrow(createdMeanwhile.getId()).getWorkingTime()).isEqualTo(3900);
     }
 
     @Test

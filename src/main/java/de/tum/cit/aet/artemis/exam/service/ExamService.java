@@ -1695,8 +1695,9 @@ public class ExamService {
         // If we send WebSocket messages before saving, a client that immediately calls the REST
         // endpoint on receiving the message might not find the event in the database yet.
         // The database rescales the current values and writes only the working time, so a hand-in after the student exams were loaded is kept.
-        studentExamRepository.rescaleWorkingTimesByExamId(exam.getId(), originalRegularWorkingTime, originalRegularWorkingTime + workingTimeChange,
-                SecurityUtils.getCurrentUserLogin().orElse(Constants.SYSTEM_ACCOUNT), Instant.now());
+        // A practice attempt that is created after the exam was stored already has the new working time, so only the loaded student exams are rescaled.
+        studentExamRepository.rescaleWorkingTimes(studentExams.stream().map(StudentExam::getId).toList(), originalRegularWorkingTime,
+                originalRegularWorkingTime + workingTimeChange, SecurityUtils.getCurrentUserLogin().orElse(Constants.SYSTEM_ACCOUNT), Instant.now());
 
         // Notify students about the working time changes via WebSocket live events
         if (notifyStudents) {
