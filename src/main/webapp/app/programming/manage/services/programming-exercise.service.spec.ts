@@ -656,7 +656,7 @@ describe('ProgrammingExercise Service', () => {
         });
 
         const url = `${localCIResourceUrl}/timeline/automatic-after-due-date-preview`;
-        const req = httpMock.expectOne({ method: 'POST', url });
+        const req = httpMock.expectOne({ method: 'QUERY', url });
         req.flush(isoDate);
     });
 
@@ -671,7 +671,7 @@ describe('ProgrammingExercise Service', () => {
         });
 
         const url = `${localCIResourceUrl}/timeline/automatic-after-due-date-preview`;
-        const req = httpMock.expectOne({ method: 'POST', url });
+        const req = httpMock.expectOne({ method: 'QUERY', url });
         req.flush(null);
     });
 

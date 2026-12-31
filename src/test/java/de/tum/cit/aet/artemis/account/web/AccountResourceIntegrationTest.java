@@ -146,7 +146,7 @@ class AccountResourceIntegrationTest extends AbstractSpringIntegrationIndependen
     @WithAnonymousUser
     void checkEmailAllowedAppliesTheConfiguredRestrictionToTheLowercaseAddress(String email, boolean expected) throws Throwable {
         ConfigUtil.testWithChangedConfig(emailChangeService, "allowedEmailPattern", Optional.of(Pattern.compile("[a-z]+@example\\.com")), () -> {
-            var result = request.postWithResponseBody("/api/core/public/email-allowed", new EmailAllowedRequestDTO(email), EmailAllowedDTO.class, HttpStatus.OK);
+            var result = request.queryWithResponseBody("/api/core/public/email-allowed", new EmailAllowedRequestDTO(email), EmailAllowedDTO.class, HttpStatus.OK);
 
             assertThat(result.allowed()).isEqualTo(expected);
         });
@@ -156,7 +156,7 @@ class AccountResourceIntegrationTest extends AbstractSpringIntegrationIndependen
     @WithAnonymousUser
     void checkEmailAllowedRejectsMalformedAddressesEvenWhenTheRestrictionMatches() throws Throwable {
         ConfigUtil.testWithChangedConfig(emailChangeService, "allowedEmailPattern", Optional.of(Pattern.compile(".*@example\\.com")), () -> {
-            var result = request.postWithResponseBody("/api/core/public/email-allowed", new EmailAllowedRequestDTO("ada@@example.com"), EmailAllowedDTO.class, HttpStatus.OK);
+            var result = request.queryWithResponseBody("/api/core/public/email-allowed", new EmailAllowedRequestDTO("ada@@example.com"), EmailAllowedDTO.class, HttpStatus.OK);
 
             assertThat(result.allowed()).isFalse();
         });
@@ -166,7 +166,7 @@ class AccountResourceIntegrationTest extends AbstractSpringIntegrationIndependen
     @WithAnonymousUser
     void checkEmailAllowedAcceptsEveryAddressWithoutRestriction() throws Throwable {
         ConfigUtil.testWithChangedConfig(emailChangeService, "allowedEmailPattern", Optional.empty(), () -> {
-            var result = request.postWithResponseBody("/api/core/public/email-allowed", new EmailAllowedRequestDTO("anyone@anywhere.org"), EmailAllowedDTO.class, HttpStatus.OK);
+            var result = request.queryWithResponseBody("/api/core/public/email-allowed", new EmailAllowedRequestDTO("anyone@anywhere.org"), EmailAllowedDTO.class, HttpStatus.OK);
 
             assertThat(result.allowed()).isTrue();
         });
@@ -177,10 +177,10 @@ class AccountResourceIntegrationTest extends AbstractSpringIntegrationIndependen
     void checkEmailAllowedUnderstandsAPatternThatJavaScriptCannotRead() throws Throwable {
         // A leading inline flag and a Unicode property class are valid in Java and a SyntaxError in a browser, which is why the server answers.
         ConfigUtil.testWithChangedConfig(emailChangeService, "allowedEmailPattern", Optional.of(Pattern.compile("(?i)[\\p{L}.]+@Example\\.com")), () -> {
-            assertThat(request.postWithResponseBody("/api/core/public/email-allowed", new EmailAllowedRequestDTO("Ädä.Löve@example.COM"), EmailAllowedDTO.class, HttpStatus.OK)
+            assertThat(request.queryWithResponseBody("/api/core/public/email-allowed", new EmailAllowedRequestDTO("Ädä.Löve@example.COM"), EmailAllowedDTO.class, HttpStatus.OK)
                     .allowed()).isTrue();
             assertThat(
-                    request.postWithResponseBody("/api/core/public/email-allowed", new EmailAllowedRequestDTO("ada1@example.com"), EmailAllowedDTO.class, HttpStatus.OK).allowed())
+                    request.queryWithResponseBody("/api/core/public/email-allowed", new EmailAllowedRequestDTO("ada1@example.com"), EmailAllowedDTO.class, HttpStatus.OK).allowed())
                     .isFalse();
         });
     }
@@ -192,7 +192,7 @@ class AccountResourceIntegrationTest extends AbstractSpringIntegrationIndependen
             String longestAddress = "a".repeat(64) + "@" + "b".repeat(31) + ".com";
             assertThat(longestAddress).hasSize(100);
 
-            var result = request.postWithResponseBody("/api/core/public/email-allowed", new EmailAllowedRequestDTO(longestAddress), EmailAllowedDTO.class, HttpStatus.OK);
+            var result = request.queryWithResponseBody("/api/core/public/email-allowed", new EmailAllowedRequestDTO(longestAddress), EmailAllowedDTO.class, HttpStatus.OK);
 
             assertThat(result.allowed()).isTrue();
         });
@@ -201,8 +201,8 @@ class AccountResourceIntegrationTest extends AbstractSpringIntegrationIndependen
     @Test
     @WithAnonymousUser
     void checkEmailAllowedRejectsAnAddressThatIsTooLongAndAMissingAddress() throws Exception {
-        request.postWithoutLocation("/api/core/public/email-allowed", new EmailAllowedRequestDTO("a".repeat(101) + "@example.com"), HttpStatus.BAD_REQUEST, null);
-        request.postWithoutLocation("/api/core/public/email-allowed", new EmailAllowedRequestDTO(null), HttpStatus.BAD_REQUEST, null);
+        request.query("/api/core/public/email-allowed", new EmailAllowedRequestDTO("a".repeat(101) + "@example.com"), HttpStatus.BAD_REQUEST);
+        request.query("/api/core/public/email-allowed", new EmailAllowedRequestDTO(null), HttpStatus.BAD_REQUEST);
     }
 
     @Test

@@ -31,7 +31,6 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.util.StringUtils;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -62,6 +61,7 @@ import de.tum.cit.aet.artemis.core.service.AuthorizationCheckService;
 import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;
 import de.tum.cit.aet.artemis.core.service.featureusage.UsageInteraction;
 import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
+import de.tum.cit.aet.artemis.core.web.annotation.QueryMapping;
 import de.tum.cit.aet.artemis.exercise.domain.participation.Participation;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
 import de.tum.cit.aet.artemis.exercise.dto.SubmissionDTO;
@@ -720,7 +720,7 @@ public class ProgrammingExerciseParticipationResource {
     }
 
     /**
-     * POST /programming-exercises/{exerciseId}/files-content-commit-details/selected : Get selected files at a commit for the commit details view.
+     * QUERY /programming-exercises/{exerciseId}/files-content-commit-details/selected : Get selected files at a commit for the commit details view.
      *
      * @param exerciseId      the id of the programming exercise
      * @param commitId        the commit from which to retrieve the files
@@ -728,8 +728,7 @@ public class ProgrammingExerciseParticipationResource {
      * @param filePaths       the repository-relative file paths to retrieve
      * @return the requested text files that exist at the commit
      */
-    @UsageInteraction(FeatureInteraction.VIEW)
-    @PostMapping("programming-exercises/{exerciseId}/files-content-commit-details/selected")
+    @QueryMapping("programming-exercises/{exerciseId}/files-content-commit-details/selected")
     @EnforceAtLeastStudent
     public ResponseEntity<Map<String, String>> getSelectedParticipationRepositoryFilesAtCommit(@PathVariable long exerciseId, @RequestParam String commitId,
             @RequestParam long participationId, @RequestBody Set<String> filePaths) {

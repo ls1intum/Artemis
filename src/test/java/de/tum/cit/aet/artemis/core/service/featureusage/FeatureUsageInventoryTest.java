@@ -117,7 +117,7 @@ class FeatureUsageInventoryTest extends AbstractSpringIntegrationIndependentTest
         });
         // one endpoint of each interaction the verb cannot tell on its own
         assertThat(interactionOf("GET api/course/courses/{courseId}/title")).isEqualTo(FeatureInteraction.AUTOMATIC);
-        assertThat(interactionOf("POST api/exercise/problem-statement/render")).isEqualTo(FeatureInteraction.VIEW);
+        assertThat(interactionOf("POST,QUERY api/exercise/problem-statement/render")).isEqualTo(FeatureInteraction.VIEW);
         assertThat(interactionOf("GET .well-known/apple-app-site-association")).isEqualTo(FeatureInteraction.SYSTEM);
         assertThat(interactionOf("GET api/course/courses/{courseId}/for-overview")).isEqualTo(FeatureInteraction.VIEW);
         assertThat(interactionOf("POST api/course/courses/{courseId}/enroll")).isEqualTo(FeatureInteraction.ACTION);

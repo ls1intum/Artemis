@@ -639,7 +639,7 @@ class ProgrammingExerciseExportServiceTest extends AbstractSpringIntegrationLoca
         RepositoryExportTestUtil.writeFilesAndPush(repository, Map.of("pom.xml", pom, ".project", project), "project files");
         var options = new RepositoryExportOptionsDTO(false, false, false, null, false, true, false, false, false);
 
-        File archive = request.postWithResponseBodyFile(exportByParticipationIdsUrl(programmingExercise, participation), options, HttpStatus.OK);
+        File archive = request.queryWithResponseBodyFile(exportByParticipationIdsUrl(programmingExercise, participation), options, HttpStatus.OK);
 
         byte[] zip = Files.readAllBytes(archive.toPath());
         assertThat(ZipTestUtil.listEntryNames(zip)).noneMatch(name -> name.contains(TEST_PREFIX + "student1"));
@@ -662,7 +662,7 @@ class ProgrammingExerciseExportServiceTest extends AbstractSpringIntegrationLoca
 
     private void assertExportByParticipantIdentifiersForbidden() throws Exception {
         seedStudentParticipations(TEST_PREFIX + "student1");
-        request.post("/api/programming/programming-exercises/" + programmingExercise.getId() + "/export-repos-by-participant-identifiers/" + TEST_PREFIX + "student1",
+        request.query("/api/programming/programming-exercises/" + programmingExercise.getId() + "/export-repos-by-participant-identifiers/" + TEST_PREFIX + "student1",
                 new RepositoryExportOptionsDTO(), HttpStatus.FORBIDDEN);
     }
 
@@ -670,7 +670,7 @@ class ProgrammingExerciseExportServiceTest extends AbstractSpringIntegrationLoca
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void exportByParticipantIdentifiers_asInstructor_keepsNamedExport() throws Exception {
         seedStudentParticipations(TEST_PREFIX + "student1");
-        File archive = request.postWithResponseBodyFile(
+        File archive = request.queryWithResponseBodyFile(
                 "/api/programming/programming-exercises/" + programmingExercise.getId() + "/export-repos-by-participant-identifiers/" + TEST_PREFIX + "student1",
                 new RepositoryExportOptionsDTO(), HttpStatus.OK);
         assertThat(ZipTestUtil.readEntryAsString(Files.readAllBytes(archive.toPath()), TEST_PREFIX + "student1/src/Main.java")).isEqualTo("public class Main {}");
@@ -680,7 +680,7 @@ class ProgrammingExerciseExportServiceTest extends AbstractSpringIntegrationLoca
     @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
     void exportByParticipationIds_asTutor_cannotExportAll() throws Exception {
         var participation = seedStudentParticipationOnTopOfTheExerciseSetup(TEST_PREFIX + "student1");
-        request.post(exportByParticipationIdsUrl(programmingExercise, participation), ARCHIVAL_OPTIONS, HttpStatus.FORBIDDEN);
+        request.query(exportByParticipationIdsUrl(programmingExercise, participation), ARCHIVAL_OPTIONS, HttpStatus.FORBIDDEN);
     }
 
     @Test
@@ -689,7 +689,7 @@ class ProgrammingExerciseExportServiceTest extends AbstractSpringIntegrationLoca
         var participation = seedStudentParticipations(TEST_PREFIX + "student1").getFirst();
         var otherCourse = programmingExerciseUtilService.addEnrolledCourseWithOneProgrammingExercise(TEST_PREFIX);
         var otherExercise = ExerciseUtilService.getFirstExerciseWithType(otherCourse, ProgrammingExercise.class);
-        request.post(exportByParticipationIdsUrl(otherExercise, participation), new RepositoryExportOptionsDTO(), HttpStatus.FORBIDDEN);
+        request.query(exportByParticipationIdsUrl(otherExercise, participation), new RepositoryExportOptionsDTO(), HttpStatus.FORBIDDEN);
     }
 
     @Test
@@ -727,7 +727,7 @@ class ProgrammingExerciseExportServiceTest extends AbstractSpringIntegrationLoca
     void exportByParticipationIds_asInstructor_stillAnonymizesTheTutorOperation() throws Exception {
         var participation = seedStudentParticipationOnTopOfTheExerciseSetup(TEST_PREFIX + "student1");
         var options = new RepositoryExportOptionsDTO(false, false, false, null, false, true, false, false, false);
-        File archive = request.postWithResponseBodyFile(exportByParticipationIdsUrl(programmingExercise, participation), options, HttpStatus.OK);
+        File archive = request.queryWithResponseBodyFile(exportByParticipationIdsUrl(programmingExercise, participation), options, HttpStatus.OK);
         byte[] zip = Files.readAllBytes(archive.toPath());
         assertThat(ZipTestUtil.listEntryNames(zip)).noneMatch(name -> name.contains(TEST_PREFIX + "student1"));
         assertThat(ZipTestUtil.readEntryAsString(zip, "-student-submission.git/src/Main.java")).isEqualTo("public class Main {}");
@@ -737,7 +737,7 @@ class ProgrammingExerciseExportServiceTest extends AbstractSpringIntegrationLoca
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void exportByParticipationIds_asInstructor_cannotSelectAllThroughTutorOperation() throws Exception {
         var participation = seedStudentParticipationOnTopOfTheExerciseSetup(TEST_PREFIX + "student1");
-        request.post(exportByParticipationIdsUrl(programmingExercise, participation), ARCHIVAL_OPTIONS, HttpStatus.FORBIDDEN);
+        request.query(exportByParticipationIdsUrl(programmingExercise, participation), ARCHIVAL_OPTIONS, HttpStatus.FORBIDDEN);
     }
 
     @Test
@@ -806,21 +806,21 @@ class ProgrammingExerciseExportServiceTest extends AbstractSpringIntegrationLoca
     void instructorSelectedExportKeepsIdentifiedHistoryAndRejectsForeignParticipation() throws Exception {
         var participation = seedStudentParticipations(TEST_PREFIX + "student1").getFirst();
         var options = new RepositoryExportOptionsDTO();
-        var archive = request.postWithResponseBodyFile(exportByParticipationIdsUrl(programmingExercise, participation) + "/for-instructor", options, HttpStatus.OK);
+        var archive = request.queryWithResponseBodyFile(exportByParticipationIdsUrl(programmingExercise, participation) + "/for-instructor", options, HttpStatus.OK);
         byte[] zip = Files.readAllBytes(archive.toPath());
         assertThat(ZipTestUtil.readEntryAsString(zip, TEST_PREFIX + "student1/src/Main.java")).isEqualTo("public class Main {}");
         assertThat(ZipTestUtil.readEntryAsString(zip, TEST_PREFIX + "student1/.git/HEAD")).isNotBlank();
         var otherCourse = programmingExerciseUtilService.addEnrolledCourseWithOneProgrammingExercise(TEST_PREFIX);
         var other = ExerciseUtilService.getFirstExerciseWithType(otherCourse, ProgrammingExercise.class);
-        request.post(exportByParticipationIdsUrl(other, participation) + "/for-instructor", options, HttpStatus.FORBIDDEN);
-        request.post(exportByParticipationIdsUrl(programmingExercise, participation) + "/for-instructor", ARCHIVAL_OPTIONS, HttpStatus.FORBIDDEN);
+        request.query(exportByParticipationIdsUrl(other, participation) + "/for-instructor", options, HttpStatus.FORBIDDEN);
+        request.query(exportByParticipationIdsUrl(programmingExercise, participation) + "/for-instructor", ARCHIVAL_OPTIONS, HttpStatus.FORBIDDEN);
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
     void tutorCannotUseIdentifiedSingleOrSelectedExport() throws Exception {
         var participation = seedStudentParticipations(TEST_PREFIX + "student1").getFirst();
-        request.post(exportByParticipationIdsUrl(programmingExercise, participation) + "/for-instructor", new RepositoryExportOptionsDTO(), HttpStatus.FORBIDDEN);
+        request.query(exportByParticipationIdsUrl(programmingExercise, participation) + "/for-instructor", new RepositoryExportOptionsDTO(), HttpStatus.FORBIDDEN);
         request.getFile(
                 "/api/programming/programming-exercises/" + programmingExercise.getId() + "/export-student-repository/for-instructor?participationId=" + participation.getId(),
                 HttpStatus.FORBIDDEN);
@@ -832,7 +832,7 @@ class ProgrammingExerciseExportServiceTest extends AbstractSpringIntegrationLoca
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void instructorAllExportKeepsEverySelectedAndUnselectedParticipant() throws Exception {
         seedStudentParticipations(TEST_PREFIX + "student1", TEST_PREFIX + "student2");
-        File archive = request.postWithResponseBodyFile("/api/programming/programming-exercises/" + programmingExercise.getId() + "/export-repos-by-participant-identifiers/ALL",
+        File archive = request.queryWithResponseBodyFile("/api/programming/programming-exercises/" + programmingExercise.getId() + "/export-repos-by-participant-identifiers/ALL",
                 ARCHIVAL_OPTIONS, HttpStatus.OK);
         byte[] zip = Files.readAllBytes(archive.toPath());
         assertThat(ZipTestUtil.readEntryAsString(zip, TEST_PREFIX + "student1/src/Main.java")).isEqualTo("public class Main {}");

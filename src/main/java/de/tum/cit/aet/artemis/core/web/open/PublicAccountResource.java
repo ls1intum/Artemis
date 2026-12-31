@@ -62,6 +62,7 @@ import de.tum.cit.aet.artemis.core.security.jwt.TokenProvider;
 import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;
 import de.tum.cit.aet.artemis.core.service.featureusage.UsageInteraction;
 import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
+import de.tum.cit.aet.artemis.core.web.annotation.QueryMapping;
 import de.tum.cit.aet.artemis.notification.dto.MailRecipientDTO;
 import de.tum.cit.aet.artemis.notification.service.notifications.MailService;
 
@@ -142,7 +143,7 @@ public class PublicAccountResource {
      */
     @FeatureUsage(UserFeature.REGISTRATION_PASSWORD)
     @UsageInteraction(FeatureInteraction.AUTOMATIC)
-    @PostMapping("email-allowed")
+    @QueryMapping("email-allowed")
     @EnforceNothing
     @LimitRequestsPerMinute(type = RateLimitType.EMAIL_ADDRESS_CHECK)
     public ResponseEntity<EmailAllowedDTO> checkEmailAllowed(@Valid @RequestBody EmailAllowedRequestDTO request) {

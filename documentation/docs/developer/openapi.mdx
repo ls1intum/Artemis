@@ -131,6 +131,9 @@ with `springdoc.paths-to-exclude` in `gradle/openapi.gradle`. `OpenApiOperationI
 and on such a clash in every pull request. When you regenerate, `pruneOpenApiSpec` fails on a numbered operation id, and on an id
 without the prefix of its tag, which happens when another customizer sets the id.
 
+OpenAPI 3.1 has no field for the HTTP method `QUERY`. The specification documents a `@QueryMapping` handler as `post` with the
+extension `x-http-method: QUERY`, and the generator then writes `http.request('QUERY', ...)`.
+
 ## Quiz Specification Check
 
 The generated client is built from the committed `config/openapi/openapi.yaml`. If a pull request changes a quiz endpoint or DTO

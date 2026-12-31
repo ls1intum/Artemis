@@ -122,8 +122,10 @@ public abstract class AbstractModuleResourceArchitectureTest extends AbstractArc
 
     @Test
     void shouldCorrectlyUseRequestMappingAnnotations() {
+        // QueryMapping and similar annotations are composed of RequestMapping and are no controllers
         // allow empty should since some modules do not have any REST controllers
-        classesOfThisModuleThat().areAnnotatedWith(RequestMapping.class).should(haveCorrectRequestMappingPathForClasses()).allowEmptyShould(true).check(productionClasses);
+        classesOfThisModuleThat().areAnnotatedWith(RequestMapping.class).and().areNotAnnotations().should(haveCorrectRequestMappingPathForClasses()).allowEmptyShould(true)
+                .check(productionClasses);
         for (var annotation : annotationClasses) {
             methods().that().areAnnotatedWith(annotation).should(haveCorrectRequestMappingPathForMethods(annotation)).allowEmptyShould(true).check(productionClasses);
         }

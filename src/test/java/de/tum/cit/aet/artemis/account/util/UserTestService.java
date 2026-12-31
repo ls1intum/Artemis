@@ -254,7 +254,7 @@ public class UserTestService {
                 .collect(Collectors.toSet());
 
         var logins = users.stream().map(User::getLogin).filter(login -> !login.equals(currentUserLogin)).toList();
-        var bulkImpact = request.postWithResponseBody("/api/account/admin/users/deletion-impact", new BulkUserDeletionImpactRequestDTO(logins), BulkUserDeletionImpactDTO.class,
+        var bulkImpact = request.queryWithResponseBody("/api/account/admin/users/deletion-impact", new BulkUserDeletionImpactRequestDTO(logins), BulkUserDeletionImpactDTO.class,
                 HttpStatus.OK);
         var confirmations = bulkImpact.users().stream().map(impact -> new UserDeletionConfirmationDTO(impact.login(), impact.impactFingerprint())).toList();
         request.delete("/api/account/admin/users", HttpStatus.OK, new BulkUserDeletionRequestDTO(confirmations));

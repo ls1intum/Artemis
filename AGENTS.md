@@ -54,6 +54,9 @@ These are Artemis-specific rules. The linked guidelines give reasons and excepti
   `@OneToOne` to LAZY; do not grow `FIELDS_ALLOWED_TO_FETCH_EAGERLY`. [database](documentation/docs/developer/guidelines/database.mdx)
 - Return a DTO projection from a query whose result is only read; load entities only to change and save them.
   `EntityReadArchitectureTest` checks this. [database](documentation/docs/developer/guidelines/database.mdx#entities-only-for-writes)
+- GET and QUERY handlers must not write, except for logging in an `@Async` method. Use `@QueryMapping` instead of
+  `@PostMapping` for a request that only reads but needs a body. `ReadRequestArchitectureTest` checks the writes.
+  [REST API guideline](documentation/docs/developer/guidelines/rest-api.mdx#controller-method-guidelines)
 - Do not fetch a lazy configuration through its parent entity, even with `@EntityGraph` or
   `JOIN FETCH`. A dependent configuration keeps the parent's key; the parent has no inverse
   `@OneToOne` field. Read it through its own repository. [database](documentation/docs/developer/guidelines/database.mdx)

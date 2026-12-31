@@ -92,6 +92,7 @@ import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
 import de.tum.cit.aet.artemis.core.service.messaging.InstanceMessageSendService;
 import de.tum.cit.aet.artemis.core.util.HeaderUtil;
 import de.tum.cit.aet.artemis.core.util.TimeLogUtil;
+import de.tum.cit.aet.artemis.core.web.annotation.QueryMapping;
 import de.tum.cit.aet.artemis.core.web.util.PaginationUtil;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.course.dto.CourseWithIdDTO;
@@ -1025,8 +1026,7 @@ public class ExamResource {
      * @return the matching rows and, on a fresh calculation, statistics for the complete roster
      */
     @FeatureUsage(UserFeature.EXAM_SCORES)
-    @UsageInteraction(FeatureInteraction.VIEW)
-    @PostMapping("courses/{courseId}/exams/{examId}/scores/page")
+    @QueryMapping("courses/{courseId}/exams/{examId}/scores/page")
     @EnforceAtLeastStudent
     @ManualConfig
     public ResponseEntity<ScorePageDTO<StudentResultDTO, ExamScoreSummaryDTO>> getExamScorePage(@PathVariable Long courseId, @PathVariable Long examId,

@@ -31,7 +31,8 @@ export class SubmissionExportService {
         if (exerciseType === ExerciseType.FILE_UPLOAD) {
             return this.fileUploadExerciseApi.exportFileUploadSubmissions(exerciseId, toSubmissionExportOptionsRequest(repositoryExportOptions));
         }
-        return this.http.post(`${this.resourceUrl}/${this.getExerciseUrl(exerciseType, exerciseId)}/export-submissions`, repositoryExportOptions, {
+        return this.http.request('QUERY', `${this.resourceUrl}/${this.getExerciseUrl(exerciseType, exerciseId)}/export-submissions`, {
+            body: repositoryExportOptions,
             observe: 'response',
             responseType: 'blob',
         });

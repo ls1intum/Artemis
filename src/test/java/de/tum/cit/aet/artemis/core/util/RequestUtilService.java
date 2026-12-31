@@ -436,6 +436,47 @@ public class RequestUtilService {
         return tmpFile;
     }
 
+    /**
+     * Sends a QUERY request, which reads like a GET request but has a body.
+     *
+     * @param path           the URL to send the request to
+     * @param body           the body of the request
+     * @param expectedStatus the expected status of the response
+     * @return the response
+     * @throws Exception if the request fails
+     */
+    public MockHttpServletResponse query(String path, Object body, HttpStatus expectedStatus) throws Exception {
+        var request = MockMvcRequestBuilders.request(HttpMethod.QUERY, new URI(path)).contentType(MediaType.APPLICATION_JSON).content(mapper.writeValueAsString(body));
+        MvcResult result = performMvcRequest(request).andExpect(status().is(expectedStatus.value())).andReturn();
+        restoreSecurityContext();
+        return result.getResponse();
+    }
+
+    public String queryWithResponseBodyString(String path, Object body, HttpStatus expectedStatus) throws Exception {
+        MockHttpServletResponse response = query(path, body, expectedStatus);
+        return expectedStatus.is2xxSuccessful() ? response.getContentAsString() : null;
+    }
+
+    public <R> R queryWithResponseBody(String path, Object body, Class<R> responseType, HttpStatus expectedStatus) throws Exception {
+        String content = queryWithResponseBodyString(path, body, expectedStatus);
+        return content == null || content.isBlank() ? null : mapper.readValue(content, responseType);
+    }
+
+    public <R> List<R> queryListWithResponseBody(String path, Object body, Class<R> listElementType, HttpStatus expectedStatus) throws Exception {
+        String content = queryWithResponseBodyString(path, body, expectedStatus);
+        return content == null ? null : mapper.readValue(content, mapper.getTypeFactory().constructCollectionType(List.class, listElementType));
+    }
+
+    public File queryWithResponseBodyFile(String path, Object body, HttpStatus expectedStatus) throws Exception {
+        MockHttpServletResponse response = query(path, body, expectedStatus);
+        if (!expectedStatus.is2xxSuccessful()) {
+            return null;
+        }
+        File file = File.createTempFile(response.getHeader("filename"), "", tempPath.toFile());
+        FileUtils.writeByteArrayToFile(file, response.getContentAsByteArray());
+        return file;
+    }
+
     public <T, R> R postWithResponseBody(String path, T body, Class<R> responseType) throws Exception {
         String jsonBody = mapper.writeValueAsString(body);
         MvcResult res = performMvcRequest(MockMvcRequestBuilders.post(new URI(path)).contentType(MediaType.APPLICATION_JSON).content(jsonBody)).andReturn();

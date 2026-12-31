@@ -22,7 +22,7 @@ system, and neither of the last two counts as use. The interaction follows from 
 `@UsageInteraction` overrides it; every override is listed at the end. See
 [Feature Usage Analysis](/developer/feature-usage) for how the tracking works.
 
-Currently 20 product areas, 156 features, 1253 REST endpoints in 32 modules, and 84 interaction overrides.
+Currently 20 product areas, 156 features, 1253 REST endpoints in 32 modules, and 78 interaction overrides.
 
 ## Courses
 
@@ -182,7 +182,7 @@ Currently 20 product areas, 156 features, 1253 REST endpoints in 32 modules, and
 | Module | Resource | Actions | Views | Automatic | System |
 |--------|----------|--------:|------:|----------:|-------:|
 | exercise | `ExerciseResource` | 0 | 4 | 1 | 0 |
-| exercise | `ProblemStatementRenderingResource` | 1 | 2 | 0 | 0 |
+| exercise | `ProblemStatementRenderingResource` | 0 | 3 | 0 | 0 |
 | programming | `PlantUmlResource` | 0 | 0 | 2 | 0 |
 
 ### Start and practice
@@ -1103,7 +1103,7 @@ Also recorded outside REST by `AthenaFeedbackSuggestionsService`.
 
 | Module | Resource | Actions | Views | Automatic | System |
 |--------|----------|--------:|------:|----------:|-------:|
-| hyperion | `HyperionAuthoringRunResource` | 1 | 2 | 0 | 0 |
+| hyperion | `HyperionAuthoringRunResource` | 0 | 3 | 0 | 0 |
 | hyperion | `HyperionExerciseGenerationResource` | 4 | 5 | 0 | 0 |
 
 ### AI generation monitoring
@@ -1542,21 +1542,12 @@ The endpoints whose calls do not count the way their HTTP verb suggests, grouped
 * `GET api/programming/programming-exercises/{exerciseId}/check-plagiarism` (`PLAGIARISM_CHECKS`)
 * `GET api/programming/programming-exercises/{exerciseId}/check-plagiarism-jplag-report` (`PLAGIARISM_CHECKS`)
 * `GET api/text/text-exercises/{exerciseId}/check-plagiarism` (`PLAGIARISM_CHECKS`)
-
-### Counted as views
-
-* `POST api/account/admin/users/deletion-impact` (`USER_MANAGEMENT`)
-* `POST api/assessment/courses/{courseId}/grade-scores/page` (`COURSE_SCORES`)
-* `POST api/exam/courses/{courseId}/exams/{examId}/scores/page` (`EXAM_SCORES`)
-* `POST api/exercise/problem-statement/render` (`EXERCISE_DETAILS`)
-* `POST api/iris/lecture-search` (`GLOBAL_SEARCH`)
-* `POST api/localci/programming-exercises/timeline/automatic-after-due-date-preview` (`PROGRAMMING_AUTHORING`)
-* `POST api/modeling/apollon/convert-to-pdf` (`MODELING_EXERCISES`)
-* `POST api/programming/programming-exercises/{exerciseId}/files-content-commit-details/selected` (`PROGRAMMING_REPOSITORY_HISTORY`)
-* `POST api/programming/sharing/import/basket/exercise-details` (`SHARING_PLATFORM`)
-* `POST api/quiz/courses/{courseId}/training-questions` (`QUIZ_TRAINING`)
-* `POST api/quiz/exercises/{exerciseId}/submissions/preview` (`QUIZ_AUTHORING`)
-* `POST api/sandbox/programming-exercises/{exerciseId}/policies/preview` (`PROGRAMMING_SECURITY_FRAMEWORK`)
+* `QUERY api/fileupload/file-upload-exercises/{exerciseId}/export-submissions` (`FILE_UPLOAD_AUTHORING`)
+* `QUERY api/modeling/modeling-exercises/{exerciseId}/export-submissions` (`MODELING_AUTHORING`)
+* `QUERY api/programming/programming-exercises/{exerciseId}/export-repos-by-participant-identifiers/{participantIdentifiers}` (`PROGRAMMING_IMPORT_EXPORT`)
+* `QUERY api/programming/programming-exercises/{exerciseId}/export-repos-by-participation-ids/{participationIds}` (`PROGRAMMING_IMPORT_EXPORT`)
+* `QUERY api/programming/programming-exercises/{exerciseId}/export-repos-by-participation-ids/{participationIds}/for-instructor` (`PROGRAMMING_IMPORT_EXPORT`)
+* `QUERY api/text/text-exercises/{exerciseId}/export-submissions` (`TEXT_AUTHORING`)
 
 ### Counted as automatic calls
 
@@ -1608,11 +1599,11 @@ The endpoints whose calls do not count the way their HTTP verb suggests, grouped
 * `GET api/tutorialgroup/tutorial-groups/{tutorialGroupId}/title` (`TUTORIAL_GROUPS`)
 * `PATCH api/communication/courses/{courseId}/conversations/{conversationId}/mark-as-read` (`CONVERSATION_ORGANIZATION`)
 * `POST api/core/public/client-errors` (`MONITORING`)
-* `POST api/core/public/email-allowed` (`REGISTRATION_PASSWORD`)
 * `POST api/iris/chat/sessions/current` (`IRIS_CHAT`)
 * `POST api/iris/tutor-suggestion/posts/{postId}/sessions/current` (`IRIS_TUTOR_SUGGESTIONS`)
 * `POST api/lecture/lecture-units/{lectureUnitId}/tumlive-upload/file` (`LECTURE_VIDEO`)
 * `PUT api/notification/courses/{courseId}/seen` (`COURSE_NOTIFICATIONS`)
+* `QUERY api/core/public/email-allowed` (`REGISTRATION_PASSWORD`)
 
 ### Counted as system calls
 
