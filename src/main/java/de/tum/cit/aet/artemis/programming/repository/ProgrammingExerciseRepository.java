@@ -9,6 +9,7 @@ import static org.springframework.data.jpa.repository.EntityGraph.EntityGraphTyp
 import java.time.ZonedDateTime;
 import java.util.Collection;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Matcher;
@@ -36,24 +37,35 @@ import de.tum.cit.aet.artemis.core.repository.base.FetchOptions;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.deimos.dto.DeimosExerciseRouteDTO;
 import de.tum.cit.aet.artemis.deimos.dto.DeimosExerciseScopeInfoDTO;
+import de.tum.cit.aet.artemis.exercise.domain.ExerciseMode;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise_;
+import de.tum.cit.aet.artemis.exercise.domain.IncludedInOverallScore;
 import de.tum.cit.aet.artemis.exercise.domain.InitializationState;
 import de.tum.cit.aet.artemis.exercise.domain.SubmissionType;
+import de.tum.cit.aet.artemis.exercise.dto.ExerciseCategoryDTO;
+import de.tum.cit.aet.artemis.exercise.dto.ExerciseVariantGroupReferenceDTO;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseParticipation;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseStudentParticipation;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseTask;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseTestCase;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise_;
+import de.tum.cit.aet.artemis.programming.domain.ProgrammingLanguage;
 import de.tum.cit.aet.artemis.programming.domain.SolutionProgrammingExerciseParticipation;
 import de.tum.cit.aet.artemis.programming.domain.StaticCodeAnalysisCategory;
 import de.tum.cit.aet.artemis.programming.domain.TemplateProgrammingExerciseParticipation;
 import de.tum.cit.aet.artemis.programming.dto.ExerciseAndCourseTitlesDTO;
 import de.tum.cit.aet.artemis.programming.dto.GitRepositoryAccessDTO;
 import de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseChatDTO;
+import de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseCourseDTO;
+import de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseExamGroupDTO;
+import de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseExamGroupDTO.ProgrammingExerciseExamDTO;
+import de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseListItemDTO;
 import de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseNamesDTO;
+import de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseResponseDTO;
 import de.tum.cit.aet.artemis.programming.dto.ProgrammingSubmissionWithResultsDTO;
 import de.tum.cit.aet.artemis.programming.dto.ResultResponseDTO;
+import de.tum.cit.aet.artemis.programming.dto.TemplateSolutionParticipationDTO;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseRepository.ProgrammingExerciseFetchOptions;
 
 /**
@@ -267,27 +279,131 @@ public interface ProgrammingExerciseRepository extends DynamicSpecificationRepos
             """)
     List<Long> findIdsByCourseId(long courseId);
 
-    @EntityGraph(attributePaths = { "categories", "exerciseVariantGroup" })
-    List<ProgrammingExercise> findAllWithCategoriesByCourseId(Long courseId);
+    /** The id of an exercise that matches a search, for the query that filters, sorts and pages. */
+    record SearchedExerciseId(Long id) {
+    }
 
-    record ListParticipations(long exerciseId, Long templateId, String templateUri, String templatePlan, InitializationState templateState, Long solutionId, String solutionUri,
-            String solutionPlan, InitializationState solutionState) {
+    /** The fields of a programming exercise in the course list and in the search. */
+    record ListExercise(Long id, String title, String shortName, ProgrammingLanguage programmingLanguage, ZonedDateTime releaseDate, ZonedDateTime startDate, ZonedDateTime dueDate,
+            ZonedDateTime assessmentDueDate, ZonedDateTime exampleSolutionPublicationDate, ZonedDateTime buildAndTestStudentSubmissionsAfterDueDate, AssessmentType assessmentType,
+            Double maxPoints, Double bonusPoints, IncludedInOverallScore includedInOverallScore, Boolean presentationScoreEnabled, ExerciseMode mode, Boolean testCasesChanged,
+            Boolean allowOfflineIde, Boolean allowOnlineEditor, Boolean allowOnlineIde, String projectKey) {
+
+        /**
+         * @param categories    the categories, null if the list does not show them
+         * @param course        the course of a course exercise, null if the list does not show it
+         * @param exerciseGroup the exercise group of an exam exercise
+         * @param template      the template participation, null if there is none or the list does not show it
+         * @param solution      the solution participation, null if there is none or the list does not show it
+         * @param variantGroup  the variant group, null if there is none or the list does not show it
+         * @return the list entry with the same defaults as the getters of the exercise
+         */
+        public ProgrammingExerciseListItemDTO toListItem(@Nullable Set<String> categories, @Nullable ProgrammingExerciseCourseDTO course,
+                @Nullable ProgrammingExerciseExamGroupDTO exerciseGroup, @Nullable TemplateSolutionParticipationDTO template, @Nullable TemplateSolutionParticipationDTO solution,
+                @Nullable ExerciseVariantGroupReferenceDTO variantGroup) {
+            return new ProgrammingExerciseListItemDTO(id, ProgrammingExerciseResponseDTO.TYPE, title, shortName, programmingLanguage, categories, releaseDate, startDate, dueDate,
+                    assessmentDueDate, exampleSolutionPublicationDate, buildAndTestStudentSubmissionsAfterDueDate,
+                    Objects.requireNonNullElse(assessmentType, AssessmentType.AUTOMATIC), maxPoints, bonusPoints, includedInOverallScore, presentationScoreEnabled, mode,
+                    mode == ExerciseMode.TEAM, Boolean.TRUE.equals(testCasesChanged), allowOfflineIde, allowOnlineEditor, allowOnlineIde, projectKey, course, exerciseGroup,
+                    template, solution, variantGroup);
+        }
+    }
+
+    String LIST_EXERCISE = """
+            new de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseRepository$ListExercise(
+                e.id, e.title, e.shortName, e.programmingLanguage, e.releaseDate, e.startDate, e.dueDate, e.assessmentDueDate, e.exampleSolutionPublicationDate,
+                e.buildAndTestStudentSubmissionsAfterDueDate, e.assessmentType, e.maxPoints, e.bonusPoints, e.includedInOverallScore, e.presentationScoreEnabled, e.mode,
+                e.testCasesChanged, e.allowOfflineIde, e.allowOnlineEditor, e.allowOnlineIde, e.projectKey)
+            """;
+
+    record ListParticipations(Long templateId, String templateUri, String templatePlan, InitializationState templateState, Long solutionId, String solutionUri, String solutionPlan,
+            InitializationState solutionState) {
+    }
+
+    /** An exercise in the list of a course. The fields of the variant group are null if the exercise has none. */
+    record CourseListExercise(ListExercise exercise, ListParticipations participations, ExerciseVariantGroupReferenceDTO variantGroup) {
     }
 
     /**
-     * Project both sides without loading the participations and their exercise as entities.
+     * Project the exercises of a course with both participations and the variant group, without loading any of them as entities.
      *
      * @param courseId the course to list
-     * @return the template and solution metadata per exercise
+     * @return one row per exercise
      */
     @Query("""
-            SELECT e.id, t.id, t.repositoryUri, t.buildPlanId, t.initializationState, s.id, s.repositoryUri, s.buildPlanId, s.initializationState
+            SELECT new de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseRepository$CourseListExercise(
+                """ + LIST_EXERCISE + """
+                , new de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseRepository$ListParticipations(
+                    t.id, t.repositoryUri, t.buildPlanId, t.initializationState, s.id, s.repositoryUri, s.buildPlanId, s.initializationState),
+                new de.tum.cit.aet.artemis.exercise.dto.ExerciseVariantGroupReferenceDTO(
+                    g.id, g.title, g.maxPoints, g.releaseDate, g.startDate, g.dueDate, g.assessmentDueDate, g.exampleSolutionPublicationDate))
             FROM ProgrammingExercise e
                 LEFT JOIN e.templateParticipations t
                 LEFT JOIN e.solutionParticipations s
+                LEFT JOIN e.exerciseVariantGroup g
+            WHERE e.course.id = :courseId
+            ORDER BY e.id
+            """)
+    List<CourseListExercise> findCourseListExercises(@Param("courseId") long courseId);
+
+    /**
+     * Fetched separately, so that the categories do not multiply the rows of the exercises.
+     *
+     * @param courseId the course to list
+     * @return one row per exercise and category
+     */
+    @Query("""
+            SELECT new de.tum.cit.aet.artemis.exercise.dto.ExerciseCategoryDTO(e.id, category)
+            FROM ProgrammingExercise e
+                JOIN e.categories category
             WHERE e.course.id = :courseId
             """)
-    List<ListParticipations> findListParticipations(@Param("courseId") long courseId);
+    List<ExerciseCategoryDTO> findCategoriesByCourseId(@Param("courseId") long courseId);
+
+    /** A search result. The course is the one of the exam for an exam exercise. The fields of the exercise group and the exam are null for a course exercise. */
+    record SearchedExercise(ListExercise exercise, ProgrammingExerciseCourseDTO course, Long exerciseGroupId, String exerciseGroupTitle, Boolean exerciseGroupMandatory,
+            ProgrammingExerciseExamDTO exam) {
+
+        /**
+         * @return the list entry, which shows the course either directly or below the exam
+         */
+        public ProgrammingExerciseListItemDTO toListItem() {
+            if (exerciseGroupId == null) {
+                return exercise.toListItem(null, course, null, null, null, null);
+            }
+            var exerciseGroup = new ProgrammingExerciseExamGroupDTO(exerciseGroupId, exerciseGroupTitle, exerciseGroupMandatory, exam.withCourse(course));
+            return exercise.toListItem(null, null, exerciseGroup, null, null, null);
+        }
+    }
+
+    /**
+     * Project the exercises on one page of a search together with their course and exam.
+     *
+     * @param exerciseIds the exercises on the page
+     * @return one row per exercise, in no particular order
+     */
+    @Query("""
+            SELECT new de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseRepository$SearchedExercise(
+                """ + LIST_EXERCISE + """
+                , new de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseCourseDTO(
+                    c.id, c.title, c.description, c.shortName, c.startDate, c.endDate, c.enrollmentStartDate, c.enrollmentEndDate, c.unenrollmentEndDate, c.semester,
+                    c.testCourse, c.language, c.defaultProgrammingLanguage, c.onlineCourse, c.courseInformationSharingConfiguration, c.maxComplaints, c.maxTeamComplaints,
+                    c.maxComplaintTimeDays, c.maxRequestMoreFeedbackTimeDays, c.maxComplaintTextLimit, c.maxComplaintResponseTextLimit, c.accuracyOfScores, c.presentationScore,
+                    c.enrollmentEnabled, c.unenrollmentEnabled, c.onboardingDone, c.learningPathsEnabled, c.color, c.courseIcon, c.enrollmentConfirmationMessage,
+                    c.courseArchivePath, c.maxPoints, c.timeZone, c.courseInformationSharingMessagingCodeOfConduct),
+                g.id, g.title, g.isMandatory,
+                new de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseExamGroupDTO$ProgrammingExerciseExamDTO(
+                    exam.id, exam.title, exam.examMode, exam.examWithAttendanceCheck, exam.visibleDate, exam.startDate, exam.endDate, exam.publishResultsDate,
+                    exam.examStudentReviewStart, exam.examStudentReviewEnd, exam.examSummaryPublicationDate, exam.exampleSolutionPublicationDate, exam.gracePeriod,
+                    exam.workingTime, exam.startText, exam.endText, exam.confirmationStartText, exam.confirmationEndText, exam.examMaxPoints, exam.numberOfExercisesInExam,
+                    exam.numberOfCorrectionRoundsInExam, exam.randomizeExerciseOrder, exam.examiner, exam.moduleNumber, exam.courseName, exam.examArchivePath))
+            FROM ProgrammingExercise e
+                LEFT JOIN e.exerciseGroup g
+                LEFT JOIN g.exam exam
+                JOIN Course c ON c.id = COALESCE(e.course.id, exam.course.id)
+            WHERE e.id IN :exerciseIds
+            """)
+    List<SearchedExercise> findSearchedExercises(@Param("exerciseIds") Collection<Long> exerciseIds);
 
     /** Only the latest submission and result fields shown in the exercise list. */
     record LatestSubmission(long participationId, Long id, SubmissionType type, Boolean submitted, ZonedDateTime date, String commitHash, boolean buildFailed, Long resultId,
@@ -813,15 +929,13 @@ public interface ProgrammingExerciseRepository extends DynamicSpecificationRepos
      * Loads authorization context for a bounded set of destinations in one query, without participation or repository data.
      *
      * @param exerciseIds destination ids
-     * @return exercises with course and exam ownership loaded
+     * @return the titles of the exercises with the course that owns each of them, directly or through its exam
      */
     @Query("""
             SELECT pe
             FROM ProgrammingExercise pe
-                LEFT JOIN FETCH pe.course
-                LEFT JOIN FETCH pe.exerciseGroup eg
-                LEFT JOIN FETCH eg.exam e
-                LEFT JOIN FETCH e.course
+                LEFT JOIN pe.exerciseGroup eg
+                LEFT JOIN eg.exam e
             WHERE pe.id IN :exerciseIds
             """)
     List<ProgrammingExercise> findAllWithEagerCourseAndExamByIdIn(@Param("exerciseIds") Set<Long> exerciseIds);

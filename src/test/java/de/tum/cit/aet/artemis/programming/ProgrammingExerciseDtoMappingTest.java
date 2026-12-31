@@ -60,7 +60,6 @@ import de.tum.cit.aet.artemis.programming.domain.submissionpolicy.SubmissionPena
 import de.tum.cit.aet.artemis.programming.domain.submissionpolicy.SubmissionPolicy;
 import de.tum.cit.aet.artemis.programming.dto.CreateProgrammingExerciseDTO;
 import de.tum.cit.aet.artemis.programming.dto.ImportProgrammingExerciseRequestDTO;
-import de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseListItemDTO;
 import de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseRequestDTO;
 import de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseResponseDTO;
 import de.tum.cit.aet.artemis.programming.dto.ProgrammingParticipationLatestResultDTO;
@@ -259,8 +258,6 @@ class ProgrammingExerciseDtoMappingTest {
         assertThat(dto.title()).isEqualTo("Loop variants");
         assertThat(dto.maxPoints()).isEqualTo(12.0);
         assertThat(dto.dueDate()).isEqualTo(group.getDueDate());
-        // The member collection must never travel: it would drag the whole exercise graph back into the response.
-        assertThat(ProgrammingExerciseListItemDTO.of(exercise).exerciseVariantGroup()).isEqualTo(dto);
     }
 
     @Test

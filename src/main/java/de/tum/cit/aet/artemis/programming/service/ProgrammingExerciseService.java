@@ -38,6 +38,7 @@ import de.tum.cit.aet.artemis.core.dto.pageablesearch.SearchTermPageableSearchDT
 import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.core.util.PageUtil;
 import de.tum.cit.aet.artemis.exercise.domain.InitializationState;
+import de.tum.cit.aet.artemis.exercise.dto.ExerciseCategoryDTO;
 import de.tum.cit.aet.artemis.exercise.service.ExerciseSpecificationService;
 import de.tum.cit.aet.artemis.programming.domain.AuxiliaryRepository;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
@@ -49,8 +50,10 @@ import de.tum.cit.aet.artemis.programming.dto.ProgrammingSubmissionWithResultsDT
 import de.tum.cit.aet.artemis.programming.dto.TemplateSolutionParticipationDTO;
 import de.tum.cit.aet.artemis.programming.repository.AuxiliaryRepositoryRepository;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseRepository;
+import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseRepository.CourseListExercise;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseRepository.LatestSubmission;
-import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseRepository.ListParticipations;
+import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseRepository.SearchedExercise;
+import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseRepository.SearchedExerciseId;
 import de.tum.cit.aet.artemis.programming.repository.SolutionProgrammingExerciseParticipationRepository;
 import de.tum.cit.aet.artemis.programming.repository.TemplateProgrammingExerciseParticipationRepository;
 
@@ -125,8 +128,8 @@ public class ProgrammingExerciseService {
      * @param user           The user for whom to fetch all available exercises
      * @return A wrapper object containing a list of all found exercises and the total number of pages
      */
-    public SearchResultPageDTO<ProgrammingExercise> getAllOnPageWithSize(final SearchTermPageableSearchDTO<String> search, final boolean isCourseFilter, final boolean isExamFilter,
-            final User user) {
+    public SearchResultPageDTO<ProgrammingExerciseListItemDTO> getAllOnPageWithSize(final SearchTermPageableSearchDTO<String> search, final boolean isCourseFilter,
+            final boolean isExamFilter, final User user) {
         if (!isCourseFilter && !isExamFilter) {
             return new SearchResultPageDTO<>(List.of(), 0);
         }
@@ -146,7 +149,7 @@ public class ProgrammingExerciseService {
      * @param programmingLanguage The result will only include exercises in this language
      * @return A wrapper object containing a list of all found exercises and the total number of pages
      */
-    public SearchResultPageDTO<ProgrammingExercise> getAllWithSCAOnPageWithSize(SearchTermPageableSearchDTO<String> search, boolean isCourseFilter, boolean isExamFilter,
+    public SearchResultPageDTO<ProgrammingExerciseListItemDTO> getAllWithSCAOnPageWithSize(SearchTermPageableSearchDTO<String> search, boolean isCourseFilter, boolean isExamFilter,
             ProgrammingLanguage programmingLanguage, User user) {
         if (!isCourseFilter && !isExamFilter) {
             return new SearchResultPageDTO<>(List.of(), 0);
@@ -158,9 +161,23 @@ public class ProgrammingExerciseService {
         return getAllOnPageForSpecification(pageable, specification);
     }
 
-    private SearchResultPageDTO<ProgrammingExercise> getAllOnPageForSpecification(PageRequest pageable, Specification<ProgrammingExercise> specification) {
-        Page<ProgrammingExercise> exercisePage = programmingExerciseRepository.findAll(specification, pageable);
-        return new SearchResultPageDTO<>(exercisePage.getContent(), exercisePage.getTotalPages());
+    private SearchResultPageDTO<ProgrammingExerciseListItemDTO> getAllOnPageForSpecification(PageRequest pageable, Specification<ProgrammingExercise> specification) {
+        Page<Long> idPage = programmingExerciseRepository.findBy(specification, query -> query.as(SearchedExerciseId.class).page(pageable)).map(SearchedExerciseId::id);
+        return new SearchResultPageDTO<>(loadSearchedExercises(idPage.getContent()), idPage.getTotalPages());
+    }
+
+    /**
+     * Load the exercises of one page. A second query is needed, because the query of the search can only be typed to flat fields.
+     *
+     * @param exerciseIds the exercises on the page, in the order of the search
+     * @return the list entries in the same order
+     */
+    private List<ProgrammingExerciseListItemDTO> loadSearchedExercises(List<Long> exerciseIds) {
+        if (exerciseIds.isEmpty()) {
+            return List.of();
+        }
+        var exercises = programmingExerciseRepository.findSearchedExercises(exerciseIds).stream().collect(Collectors.toMap(row -> row.exercise().id(), Function.identity()));
+        return exerciseIds.stream().map(exercises::get).filter(Objects::nonNull).map(SearchedExercise::toListItem).toList();
     }
 
     /**
@@ -276,32 +293,33 @@ public class ProgrammingExerciseService {
      * @return the programming exercises with their latest template and solution results
      */
     public List<ProgrammingExerciseListItemDTO> getCourseExerciseList(long courseId) {
-        var exercises = programmingExerciseRepository.findAllWithCategoriesByCourseId(courseId);
+        var exercises = programmingExerciseRepository.findCourseListExercises(courseId);
         if (exercises.isEmpty()) {
             return List.of();
         }
-        var participations = programmingExerciseRepository.findListParticipations(courseId).stream().collect(Collectors.toMap(ListParticipations::exerciseId, Function.identity()));
-        var ids = participations.values().stream().flatMap(row -> Stream.of(row.templateId(), row.solutionId())).filter(Objects::nonNull).collect(Collectors.toSet());
+        Map<Long, Set<String>> categories = programmingExerciseRepository.findCategoriesByCourseId(courseId).stream()
+                .collect(Collectors.groupingBy(ExerciseCategoryDTO::exerciseId, Collectors.mapping(ExerciseCategoryDTO::category, Collectors.toSet())));
+        var ids = exercises.stream().map(CourseListExercise::participations).flatMap(row -> Stream.of(row.templateId(), row.solutionId())).filter(Objects::nonNull)
+                .collect(Collectors.toSet());
         var latest = ids.isEmpty() ? List.<LatestSubmission>of() : programmingExerciseRepository.findLatestSubmissions(ids);
         var submissions = latest.stream().collect(Collectors.toMap(LatestSubmission::participationId, LatestSubmission::toDto));
-        return exercises.stream().map(exercise -> courseListItem(exercise, participations.get(exercise.getId()), submissions)).toList();
+        return exercises.stream().map(exercise -> courseListItem(exercise, categories.getOrDefault(exercise.exercise().id(), Set.of()), submissions)).toList();
     }
 
     /**
      * The course list omits the already known course and includes only the latest submission per participation.
      *
-     * @param exercise an exercise in the course
-     * @param row      the projected participation fields
-     * @param latest   the latest submission per participation
+     * @param exercise   an exercise in the course
+     * @param categories the categories of the exercise
+     * @param latest     the latest submission per participation
      * @return the list entry for the exercise
      */
-    private static ProgrammingExerciseListItemDTO courseListItem(ProgrammingExercise exercise, ListParticipations row, Map<Long, ProgrammingSubmissionWithResultsDTO> latest) {
-        if (row == null) {
-            return ProgrammingExerciseListItemDTO.of(exercise, null, null, null);
-        }
+    private static ProgrammingExerciseListItemDTO courseListItem(CourseListExercise exercise, Set<String> categories, Map<Long, ProgrammingSubmissionWithResultsDTO> latest) {
+        var row = exercise.participations();
         var template = participation(row.templateId(), TemplateSolutionParticipationDTO.TYPE_TEMPLATE, row.templateUri(), row.templatePlan(), row.templateState(), latest);
         var solution = participation(row.solutionId(), TemplateSolutionParticipationDTO.TYPE_SOLUTION, row.solutionUri(), row.solutionPlan(), row.solutionState(), latest);
-        return ProgrammingExerciseListItemDTO.of(exercise, null, template, solution);
+        var variantGroup = exercise.variantGroup().id() == null ? null : exercise.variantGroup();
+        return exercise.exercise().toListItem(categories, null, null, template, solution, variantGroup);
     }
 
     private static TemplateSolutionParticipationDTO participation(Long id, String type, String uri, String plan, InitializationState state,
