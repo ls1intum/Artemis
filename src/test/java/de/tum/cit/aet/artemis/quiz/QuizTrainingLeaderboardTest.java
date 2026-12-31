@@ -1,6 +1,7 @@
 package de.tum.cit.aet.artemis.quiz;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.http.HttpStatus.NOT_FOUND;
 import static org.springframework.http.HttpStatus.OK;
 
 import java.time.ZoneOffset;
@@ -125,6 +126,12 @@ class QuizTrainingLeaderboardTest extends AbstractSpringIntegrationIndependentTe
         assertThat(leaderboardEntryDTO.getFirst().answeredWrong()).isEqualTo(10);
         assertThat(leaderboardEntryDTO.getFirst().score()).isEqualTo(50);
         assertThat(leaderboardEntryDTO.getFirst().rank()).isEqualTo(1);
+    }
+
+    @Test
+    @WithMockUser(username = "admin", roles = "ADMIN")
+    void shouldReturnNotFoundForLeaderboardOfMissingCourseAsAdmin() throws Exception {
+        request.get("/api/quiz/courses/-1/training/leaderboard", NOT_FOUND, LeaderboardWithCurrentUserEntryDTO.class);
     }
 
     @Test
