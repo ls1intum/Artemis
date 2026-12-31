@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.never;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -22,6 +23,8 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.MockedStatic;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.test.context.support.WithMockUser;
+
+import tools.jackson.databind.node.ObjectNode;
 
 import de.tum.cit.aet.artemis.admin.dto.PrivacyStatementDTO;
 import de.tum.cit.aet.artemis.core.domain.Language;
@@ -41,6 +44,7 @@ class PrivacyStatementResourceIntegrationTest extends AbstractSpringIntegrationI
 
     @Test
     void testGetPrivacyStatement_unsupportedLanguageBadRequest() throws Exception {
+        request.get("/api/core/public/privacy-statement", HttpStatus.BAD_REQUEST, PrivacyStatementDTO.class);
         request.get("/api/core/public/privacy-statement?language=fr", HttpStatus.BAD_REQUEST, PrivacyStatementDTO.class);
     }
 
@@ -143,19 +147,20 @@ class PrivacyStatementResourceIntegrationTest extends AbstractSpringIntegrationI
     @Test
     @WithMockUser(username = TEST_PREFIX + "admin", roles = "ADMIN")
     void testGetPrivacyStatementForUpdate_unsupportedLanguageBadRequest() throws Exception {
+        request.get("/api/admin/privacy-statement-for-update", HttpStatus.BAD_REQUEST, PrivacyStatementDTO.class);
         request.get("/api/admin/privacy-statement-for-update?language=fr", HttpStatus.BAD_REQUEST, PrivacyStatementDTO.class);
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "admin", roles = "ADMIN")
     void testGetPrivacyStatementForUpdateFileDoesntExist() throws Exception {
-        PrivacyStatementDTO response;
+        ObjectNode response;
         try (MockedStatic<Files> mockedFiles = mockStatic(Files.class)) {
             mockedFiles.when(() -> Files.exists(any())).thenReturn(false);
-            response = request.get("/api/admin/privacy-statement-for-update?language=de", HttpStatus.OK, PrivacyStatementDTO.class);
+            response = request.get("/api/admin/privacy-statement-for-update?language=de", HttpStatus.OK, ObjectNode.class);
         }
-        assertThat(response.text()).isNull();
-        assertThat(response.language()).isEqualTo(Language.GERMAN);
+        assertThat(response.has("text")).isFalse();
+        assertThat(response.path("language").asString()).isEqualTo("GERMAN");
     }
 
     @ParameterizedTest
@@ -185,25 +190,24 @@ class PrivacyStatementResourceIntegrationTest extends AbstractSpringIntegrationI
     @ParameterizedTest
     @EnumSource(value = Language.class, names = { "GERMAN", "ENGLISH" })
     @WithMockUser(username = TEST_PREFIX + "admin", roles = "ADMIN")
-    void testGetPrivacyStatementForUpdateReturnsCorrectFileContent(Language language) throws Exception {
-        PrivacyStatementDTO response;
-        try (MockedStatic<Files> mockedFiles = mockStatic(Files.class)) {
+    void testPrivacyStatementForUpdateCanBeEditedAndSent(Language language) throws Exception {
+        String filename = "privacy_statement_" + language.getShortName() + ".md";
+        String text = language == Language.GERMAN ? "Datenschutzerklärung" : "Privacy Statement";
+        try (MockedStatic<Files> mockedFiles = mockStatic(Files.class); MockedStatic<FileUtils> mockedFileUtils = mockStatic(FileUtils.class)) {
             mockedFiles.when(() -> Files.exists(any())).thenReturn(true);
-            if ("de".equals(language.getShortName())) {
-                mockedFiles.when(() -> Files.readString(argThat(path -> path.toString().contains("_de")))).thenReturn("Datenschutzerklärung");
-            }
-            else {
-                mockedFiles.when(() -> Files.readString(argThat(path -> path.toString().contains("_en")))).thenReturn("Privacy Statement");
-            }
-            response = request.get("/api/admin/privacy-statement-for-update?language=" + language.getShortName(), HttpStatus.OK, PrivacyStatementDTO.class);
-        }
+            mockedFiles.when(() -> Files.readString(argThat(path -> path.endsWith(filename)))).thenReturn(text);
 
-        assertThat(response.language()).isEqualTo(language);
-        if ("de".equals(language.getShortName())) {
-            assertThat(response.text()).isEqualTo("Datenschutzerklärung");
-        }
-        else {
-            assertThat(response.text()).isEqualTo("Privacy Statement");
+            // The client changes the text of the document it received and sends everything else back as it is.
+            ObjectNode document = request.get("/api/admin/privacy-statement-for-update?language=" + language.getShortName(), HttpStatus.OK, ObjectNode.class);
+            assertThat(document.path("type").asString()).isEqualTo("PRIVACY_STATEMENT");
+            assertThat(document.path("language").asString()).isEqualTo(language.name());
+            assertThat(document.path("text").asString()).isEqualTo(text);
+            document.put("text", "# New text");
+            ObjectNode saved = request.putWithResponseBody("/api/admin/privacy-statement", document, ObjectNode.class, HttpStatus.OK);
+
+            assertThat(saved).isEqualTo(document);
+            mockedFileUtils.verify(() -> FileUtils.writeStringToFile(argThat(file -> file.toPath().endsWith(filename)), eq("# New text"), eq(StandardCharsets.UTF_8)));
+            mockedFiles.verify(() -> Files.createDirectories(any()), never());
         }
     }
 
@@ -211,23 +215,6 @@ class PrivacyStatementResourceIntegrationTest extends AbstractSpringIntegrationI
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testUpdatePrivacyStatement_instructorAccessForbidden() throws Exception {
         request.put("/api/admin/privacy-statement", new PrivacyStatementDTO("", Language.GERMAN), HttpStatus.FORBIDDEN);
-    }
-
-    @Test
-    @WithMockUser(username = TEST_PREFIX + "admin", roles = "ADMIN")
-    void testUpdatePrivacyStatement_writesFile_ReturnsUpdatedFileContent() throws Exception {
-        PrivacyStatementDTO requestBody = new PrivacyStatementDTO("Datenschutzerklärung", Language.GERMAN);
-        try (MockedStatic<Files> mockedFiles = mockStatic(Files.class); MockedStatic<FileUtils> mockedFileUtils = mockStatic(FileUtils.class)) {
-            mockedFiles.when(() -> Files.exists(any())).thenReturn(true);
-
-            PrivacyStatementDTO response = request.putWithResponseBody("/api/admin/privacy-statement", requestBody, PrivacyStatementDTO.class, HttpStatus.OK);
-            mockedFileUtils.verify(() -> FileUtils.writeStringToFile(argThat(file -> file.toString().contains("_de")), anyString(), eq(StandardCharsets.UTF_8)));
-            // we explicitly check the method calls to ensure createDirectories is not called when the directory exists
-            mockedFiles.verify(() -> Files.exists(any()));
-            mockedFiles.verifyNoMoreInteractions();
-            assertThat(response.language()).isEqualTo(Language.GERMAN);
-            assertThat(response.text()).isEqualTo("Datenschutzerklärung");
-        }
     }
 
     @Test

@@ -130,6 +130,13 @@ class OpenApiSpecificationTest {
                 "delete /api/account/profile-picture", "put /api/account/users/select-llm-usage");
     }
 
+    @Test
+    void applicationSpecificationExposesExactlyTheLegalDocumentOperationsOfCoreAndAdmin() {
+        assertThat(operationsWithPrefix("/api/core/")).containsExactlyInAnyOrder("get /api/core/public/imprint", "get /api/core/public/privacy-statement");
+        assertThat(operationsWithPrefix("/api/admin/")).containsExactlyInAnyOrder("get /api/admin/imprint-for-update", "put /api/admin/imprint",
+                "get /api/admin/privacy-statement-for-update", "put /api/admin/privacy-statement");
+    }
+
     /**
      * The whole {@code fileupload.web} package is scanned, without a path exclusion.
      */
