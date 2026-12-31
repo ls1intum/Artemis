@@ -22,6 +22,7 @@ import de.tum.cit.aet.artemis.atlas.domain.LearningObject;
 import de.tum.cit.aet.artemis.atlas.domain.competency.Competency;
 import de.tum.cit.aet.artemis.atlas.domain.competency.CompetencyExerciseLink;
 import de.tum.cit.aet.artemis.atlas.domain.competency.CompetencyLearningObjectLink;
+import de.tum.cit.aet.artemis.atlas.dto.CompetencyLearningObjectsDTO;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.exercise.domain.participation.Participation;
 import de.tum.cit.aet.artemis.exercise.participation.util.ParticipationUtilService;
@@ -67,6 +68,7 @@ class LearningObjectServiceTest extends AbstractSpringIntegrationIndependentBatc
     @WithMockUser(username = TEST_PREFIX + "student1")
     void batchProgressRoundsEachExerciseAndKeepsQueryCountBounded(int count) {
         var competency = new Competency();
+        competency.setId(1L);
         competency.setCourse(course);
         course.setAccuracyOfScores(1);
         var exercises = exerciseRepository.saveAll(IntStream.range(0, count).mapToObj(index -> {
@@ -81,7 +83,7 @@ class LearningObjectServiceTest extends AbstractSpringIntegrationIndependentBatc
             participationUtilService.createSubmissionAndResult(participation, 81, false);
         }
         queryInterceptor.startQueryCount();
-        var progress = learningObjectService.getExerciseProgress(competency, student);
+        var progress = learningObjectService.getExerciseProgress(CompetencyLearningObjectsDTO.of(competency, student), student);
 
         // Each 2.43 rounds to 2.4 before summing, whereas 4.86 would round to 4.9.
         int scored = Math.min(2, count);

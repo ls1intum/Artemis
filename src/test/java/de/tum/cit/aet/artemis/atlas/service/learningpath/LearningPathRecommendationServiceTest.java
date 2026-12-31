@@ -26,7 +26,9 @@ import de.tum.cit.aet.artemis.atlas.domain.competency.CompetencyExerciseLink;
 import de.tum.cit.aet.artemis.atlas.domain.competency.CompetencyProgress;
 import de.tum.cit.aet.artemis.atlas.domain.competency.CourseCompetency;
 import de.tum.cit.aet.artemis.atlas.domain.competency.RelationType;
+import de.tum.cit.aet.artemis.atlas.dto.CompetencyLearningObjectsDTO;
 import de.tum.cit.aet.artemis.atlas.dto.CompetencyRelationDTO;
+import de.tum.cit.aet.artemis.atlas.dto.LearningObjectDTO;
 import de.tum.cit.aet.artemis.atlas.dto.LearningPathNavigationObjectDTO;
 import de.tum.cit.aet.artemis.atlas.dto.LearningPathNavigationObjectDTO.LearningObjectType;
 import de.tum.cit.aet.artemis.atlas.dto.LearningPreferencesDTO;
@@ -34,6 +36,7 @@ import de.tum.cit.aet.artemis.atlas.service.LearningObjectService;
 import de.tum.cit.aet.artemis.atlas.service.LearningObjectService.ExerciseProgress;
 import de.tum.cit.aet.artemis.atlas.service.learningpath.LearningPathRecommendationService.RecommendationState;
 import de.tum.cit.aet.artemis.atlas.test_repository.CompetencyProgressTestRepository;
+import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.exercise.domain.DifficultyLevel;
 import de.tum.cit.aet.artemis.exercise.domain.IncludedInOverallScore;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
@@ -55,7 +58,7 @@ class LearningPathRecommendationServiceTest {
         objects = mock(LearningObjectService.class);
         progress = mock(CompetencyProgressTestRepository.class);
         relations = mock(de.tum.cit.aet.artemis.atlas.repository.CompetencyRelationRepository.class);
-        service = new LearningPathRecommendationService(relations, objects, progress, null, null);
+        service = new LearningPathRecommendationService(relations, objects, progress, null, null, null, null);
         user.setId(1L);
     }
 
@@ -71,15 +74,10 @@ class LearningPathRecommendationServiceTest {
         competency.setExerciseLinks(Set.of(new CompetencyExerciseLink(competency, easy, 1.0), new CompetencyExerciseLink(competency, medium, 0.5),
                 new CompetencyExerciseLink(competency, hard, 0.3), new CompetencyExerciseLink(competency, completed, 1.0)));
         var profile = new LearningPreferencesDTO(aim, 0, 0);
-        var result = service.getRecommendedOrderOfLearningObjects(user, profile, competency, 1.0, true, () -> new ExerciseProgress(Set.of(completed.getId()), 0));
-        assertThat(result).doesNotContain(completed).contains(easy, hard);
-        assertThat(result.indexOf(easy)).isLessThan(result.indexOf(hard));
-        if (aim == 5) {
-            assertThat(result).containsExactly(easy, medium, hard);
-        }
-        else {
-            assertThat(result).containsExactly(easy, hard);
-        }
+        var result = service.getRecommendedOrderOfLearningObjects(profile, CompetencyLearningObjectsDTO.of(competency, user), 1.0, true,
+                () -> new ExerciseProgress(Set.of(completed.getId()), 0));
+        assertThat(result).extracting(LearningObjectDTO::id)
+                .containsExactlyElementsOf(aim == 5 ? List.of(easy.getId(), medium.getId(), hard.getId()) : List.of(easy.getId(), hard.getId()));
     }
 
     @Test
@@ -104,7 +102,7 @@ class LearningPathRecommendationServiceTest {
         var first = exercise(10L, DifficultyLevel.EASY, IncludedInOverallScore.INCLUDED_COMPLETELY);
         var second = exercise(11L, DifficultyLevel.MEDIUM, IncludedInOverallScore.INCLUDED_COMPLETELY);
         competency.setExerciseLinks(Set.of(new CompetencyExerciseLink(competency, first, 1.0), new CompetencyExerciseLink(competency, second, 0.5)));
-        when(objects.getExerciseProgress(competency, user)).thenReturn(new ExerciseProgress(Set.of(), 0));
+        when(objects.getExerciseProgress(CompetencyLearningObjectsDTO.of(competency, user), user)).thenReturn(new ExerciseProgress(Set.of(), 0));
         var state = state(Map.of(2L, competency), List.of(2L), Map.of(2L, 10d));
         var profile = new LearningPreferencesDTO(0, 0, 0);
         Set<CourseCompetency> competencies = Set.of(competency);
@@ -116,7 +114,7 @@ class LearningPathRecommendationServiceTest {
         assertThat(service.findLearningObject(user, competencies, profile, state, List.of(), result)).isNull();
         assertThat(service.findLearningObject(user, competencies, profile, state, List.of(),
                 new LearningPathNavigationObjectDTO(999L, false, "missing", 2L, LearningObjectType.EXERCISE, false, false))).isNull();
-        verify(objects).getExerciseProgress(competency, user);
+        verify(objects).getExerciseProgress(CompetencyLearningObjectsDTO.of(competency, user), user);
     }
 
     @Test
@@ -143,8 +141,8 @@ class LearningPathRecommendationServiceTest {
         var pending = exercise(11L, DifficultyLevel.EASY, IncludedInOverallScore.INCLUDED_COMPLETELY);
         mastered.setExerciseLinks(Set.of(new CompetencyExerciseLink(mastered, done, 1.0)));
         open.setExerciseLinks(Set.of(new CompetencyExerciseLink(open, pending, 1.0)));
-        when(objects.getExerciseProgress(mastered, user)).thenReturn(new ExerciseProgress(Set.of(10L), 10));
-        when(objects.getExerciseProgress(open, user)).thenReturn(new ExerciseProgress(Set.of(), 0));
+        when(objects.getExerciseProgress(CompetencyLearningObjectsDTO.of(mastered, user), user)).thenReturn(new ExerciseProgress(Set.of(10L), 10));
+        when(objects.getExerciseProgress(CompetencyLearningObjectsDTO.of(open, user), user)).thenReturn(new ExerciseProgress(Set.of(), 0));
         var state = state(Map.of(1L, mastered, 2L, open), List.of(2L), Map.of(1L, 1d, 2L, 0d));
 
         var next = service.findLearningObject(user, Set.of(mastered, open), new LearningPreferencesDTO(0, 0, 0), state, List.of(),
@@ -161,7 +159,7 @@ class LearningPathRecommendationServiceTest {
         competency.setMasteryThreshold(100);
         var exercise = exercise(10L, DifficultyLevel.EASY, IncludedInOverallScore.INCLUDED_COMPLETELY);
         competency.setExerciseLinks(Set.of(new CompetencyExerciseLink(competency, exercise, 1.0)));
-        when(objects.getExerciseProgress(competency, user)).thenReturn(new ExerciseProgress(Set.of(10L), 10));
+        when(objects.getExerciseProgress(CompetencyLearningObjectsDTO.of(competency, user), user)).thenReturn(new ExerciseProgress(Set.of(10L), 10));
         var profile = new LearningPreferencesDTO(0, 0, 0);
 
         assertThat(service.findPreviousLearningObject(user, Set.of(competency), profile, state(Map.of(2L, competency), List.of(), Map.of(2L, 1d)), null).id()).isEqualTo(10L);
@@ -177,7 +175,7 @@ class LearningPathRecommendationServiceTest {
         var first = exercise(10L, DifficultyLevel.EASY, IncludedInOverallScore.INCLUDED_COMPLETELY);
         var second = exercise(11L, DifficultyLevel.MEDIUM, IncludedInOverallScore.INCLUDED_COMPLETELY);
         competency.setExerciseLinks(Set.of(new CompetencyExerciseLink(competency, first, 1.0), new CompetencyExerciseLink(competency, second, 0.5)));
-        when(objects.getExerciseProgress(competency, user)).thenReturn(new ExerciseProgress(Set.of(), 0));
+        when(objects.getExerciseProgress(CompetencyLearningObjectsDTO.of(competency, user), user)).thenReturn(new ExerciseProgress(Set.of(), 0));
         var state = state(Map.of(2L, competency), List.of(2L), Map.of(2L, 100d));
         LearningPathNavigationObjectDTO current = position.equals("none") ? null
                 : new LearningPathNavigationObjectDTO(position.equals("second") ? 11L : 10L, true, "Current", 2L, LearningObjectType.EXERCISE, position.equals("repeat"), false);
@@ -245,10 +243,10 @@ class LearningPathRecommendationServiceTest {
         var first = competency(1L);
         first.setMasteryThreshold(100);
         when(relations.findForRecommendations(Set.of(1L))).thenReturn(Set.of(new CompetencyRelationDTO(1L, 1L, 2L, RelationType.EXTENDS)));
-        when(objects.getExerciseProgress(first, user)).thenReturn(new ExerciseProgress(Set.of(), 0));
+        when(objects.getExerciseProgress(CompetencyLearningObjectsDTO.of(first, user), user)).thenReturn(new ExerciseProgress(Set.of(), 0));
         var state = service.getRecommendedOrderOfNotMasteredCompetencies(Set.of(first));
         assertThat(service.getOrderOfLearningObjectsForCompetency(first, user, new LearningPreferencesDTO(0, 0, 0), false, state)).isEmpty();
-        verify(progress).findAllPriorByCompetencyId(first, user);
+        verify(progress).findPriorConfidences(1L, 1L);
         verifyNoMoreInteractions(progress);
     }
 
@@ -261,6 +259,9 @@ class LearningPathRecommendationServiceTest {
     private Competency competency(long id) {
         var competency = new Competency();
         competency.setId(id);
+        var course = new Course();
+        course.setId(1L);
+        competency.setCourse(course);
         return competency;
     }
 

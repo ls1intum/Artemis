@@ -39,6 +39,7 @@ import de.tum.cit.aet.artemis.atlas.domain.LearningObject;
 import de.tum.cit.aet.artemis.atlas.domain.competency.CompetencyLearningObjectLink;
 import de.tum.cit.aet.artemis.atlas.domain.competency.CompetencyProgress;
 import de.tum.cit.aet.artemis.atlas.domain.competency.CourseCompetency;
+import de.tum.cit.aet.artemis.atlas.dto.CompetencyLearningObjectsDTO;
 import de.tum.cit.aet.artemis.atlas.dto.CourseCompetencyProgressDTO;
 import de.tum.cit.aet.artemis.atlas.dto.metrics.CompetencyExerciseMasteryCalculationDTO;
 import de.tum.cit.aet.artemis.atlas.dto.metrics.CompetencyLectureUnitMasteryCalculationDTO;
@@ -951,16 +952,16 @@ public class CompetencyProgressService {
      * @param competency the competency to check
      * @return true if the competency can be mastered without completing any exercises, false otherwise
      */
-    public static boolean canBeMasteredWithoutExercises(@NonNull CourseCompetency competency) {
-        double numberOfLectureUnits = competency.getLectureUnitLinks().size();
-        double numberOfLearningObjects = numberOfLectureUnits + competency.getExerciseLinks().size();
+    public static boolean canBeMasteredWithoutExercises(@NonNull CompetencyLearningObjectsDTO competency) {
+        double numberOfLectureUnits = competency.lectureUnits().size();
+        double numberOfLearningObjects = numberOfLectureUnits + competency.exercises().size();
         if (numberOfLearningObjects == 0) {
             return true;
         }
 
         double achievableProgressScore = numberOfLectureUnits / numberOfLearningObjects * 100;
         // Without exercises, the confidence score is 1 and the mastery is equal to the progress
-        return achievableProgressScore >= competency.getMasteryThreshold();
+        return achievableProgressScore >= competency.competency().masteryThreshold();
     }
 
     /**

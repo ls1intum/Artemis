@@ -26,17 +26,21 @@ import org.springframework.stereotype.Service;
 
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.atlas.config.AtlasEnabled;
-import de.tum.cit.aet.artemis.atlas.domain.LearningObject;
-import de.tum.cit.aet.artemis.atlas.domain.competency.CompetencyExerciseLink;
-import de.tum.cit.aet.artemis.atlas.domain.competency.CompetencyLectureUnitLink;
 import de.tum.cit.aet.artemis.atlas.domain.competency.CompetencyProgress;
 import de.tum.cit.aet.artemis.atlas.domain.competency.CourseCompetency;
 import de.tum.cit.aet.artemis.atlas.domain.competency.Prerequisite;
 import de.tum.cit.aet.artemis.atlas.domain.competency.RelationType;
 import de.tum.cit.aet.artemis.atlas.domain.profile.PreferenceScale;
+import de.tum.cit.aet.artemis.atlas.dto.CompetencyLearningObjectsDTO;
+import de.tum.cit.aet.artemis.atlas.dto.CompetencyLearningObjectsDTO.RecommendableExerciseDTO;
+import de.tum.cit.aet.artemis.atlas.dto.CompetencyLearningObjectsDTO.RecommendableUnitDTO;
+import de.tum.cit.aet.artemis.atlas.dto.CompetencyMasteryDTO;
 import de.tum.cit.aet.artemis.atlas.dto.CompetencyRelationDTO;
+import de.tum.cit.aet.artemis.atlas.dto.LearningObjectDTO;
 import de.tum.cit.aet.artemis.atlas.dto.LearningPathNavigationObjectDTO;
 import de.tum.cit.aet.artemis.atlas.dto.LearningPreferencesDTO;
+import de.tum.cit.aet.artemis.atlas.repository.CompetencyExerciseLinkRepository;
+import de.tum.cit.aet.artemis.atlas.repository.CompetencyLectureUnitLinkRepository;
 import de.tum.cit.aet.artemis.atlas.repository.CompetencyProgressRepository;
 import de.tum.cit.aet.artemis.atlas.repository.CompetencyRelationRepository;
 import de.tum.cit.aet.artemis.atlas.repository.CourseCompetencyRepository;
@@ -44,11 +48,8 @@ import de.tum.cit.aet.artemis.atlas.repository.CourseLearnerProfileRepository;
 import de.tum.cit.aet.artemis.atlas.service.LearningObjectService;
 import de.tum.cit.aet.artemis.atlas.service.LearningObjectService.ExerciseProgress;
 import de.tum.cit.aet.artemis.atlas.service.competency.CompetencyProgressService;
-import de.tum.cit.aet.artemis.exercise.domain.BaseExercise;
 import de.tum.cit.aet.artemis.exercise.domain.DifficultyLevel;
-import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.domain.IncludedInOverallScore;
-import de.tum.cit.aet.artemis.lecture.domain.LectureUnit;
 
 /**
  * Service Implementation for the recommendation of competencies and learning objects in learning paths.
@@ -67,6 +68,10 @@ public class LearningPathRecommendationService {
     private final CourseCompetencyRepository courseCompetencyRepository;
 
     private final CourseLearnerProfileRepository courseLearnerProfileRepository;
+
+    private final CompetencyExerciseLinkRepository competencyExerciseLinkRepository;
+
+    private final CompetencyLectureUnitLinkRepository competencyLectureUnitLinkRepository;
 
     /**
      * Base utility that is used to calculate a competencies' utility with respect to the earliest due date of the competency.
@@ -113,12 +118,15 @@ public class LearningPathRecommendationService {
 
     protected LearningPathRecommendationService(CompetencyRelationRepository competencyRelationRepository, LearningObjectService learningObjectService,
             CompetencyProgressRepository competencyProgressRepository, CourseCompetencyRepository courseCompetencyRepository,
-            CourseLearnerProfileRepository courseLearnerProfileRepository) {
+            CourseLearnerProfileRepository courseLearnerProfileRepository, CompetencyExerciseLinkRepository competencyExerciseLinkRepository,
+            CompetencyLectureUnitLinkRepository competencyLectureUnitLinkRepository) {
         this.competencyRelationRepository = competencyRelationRepository;
         this.learningObjectService = learningObjectService;
         this.competencyProgressRepository = competencyProgressRepository;
         this.courseCompetencyRepository = courseCompetencyRepository;
         this.courseLearnerProfileRepository = courseLearnerProfileRepository;
+        this.competencyExerciseLinkRepository = competencyExerciseLinkRepository;
+        this.competencyLectureUnitLinkRepository = competencyLectureUnitLinkRepository;
     }
 
     /**
@@ -244,7 +252,7 @@ public class LearningPathRecommendationService {
         for (CourseCompetency competency : competencies) {
             var learningObjects = getLearningObjects.apply(competency);
             for (var learningObject : learningObjects) {
-                if (currentLearningObject != null && currentLearningObject.equalsLearningObject(learningObject.object(), competency)) {
+                if (currentLearningObject != null && currentLearningObject.equalsLearningObject(learningObject.object(), competency.getId())) {
                     foundCurrentLearningObject = true;
                     continue;
                 }
@@ -339,7 +347,7 @@ public class LearningPathRecommendationService {
     private LearningPathNavigationObjectDTO getPreviousLearningObjectInCompetency(LearningPathNavigationObjectDTO currentLearningObject, CourseCompetency competency,
             List<RecommendedObject> learningObjects) {
         for (int j = 1; j < learningObjects.size(); j++) {
-            if (currentLearningObject.equalsLearningObject(learningObjects.get(j).object(), competency)) {
+            if (currentLearningObject.equalsLearningObject(learningObjects.get(j).object(), competency.getId())) {
                 return learningObjects.get(j - 1).toNavigationObject(false, competency.getId());
             }
         }
@@ -566,35 +574,34 @@ public class LearningPathRecommendationService {
     private List<RecommendedObject> getRecommendedOrderOfLearningObjects(User user, LearningPreferencesDTO courseLearnerProfile, CourseCompetency competency,
             RecommendationState state, boolean repeatedTests) {
         final var combinedPriorConfidence = computeCombinedPriorConfidence(competency, state);
-        return getRecommendedOrderOfLearningObjects(user, courseLearnerProfile, competency, combinedPriorConfidence, repeatedTests, () -> exerciseProgress(competency, user, state))
-                .stream().map(object -> new RecommendedObject(object, false)).toList();
+        var learningObjects = CompetencyLearningObjectsDTO.of(competency, user);
+        return getRecommendedOrderOfLearningObjects(courseLearnerProfile, learningObjects, combinedPriorConfidence, repeatedTests,
+                () -> exerciseProgress(learningObjects, user, state)).stream().map(object -> new RecommendedObject(object, false)).toList();
     }
 
     /**
      * Analyzes the current progress within the learning path and generates a recommended ordering of uncompleted learning objects in a competency.
      * The ordering is based on the competency link weights in decreasing order
      *
-     * @param user                    the user that should be analyzed
      * @param courseLearnerProfile    the profile the user keeps for the course of the competency
-     * @param competency              the competency
+     * @param competency              the competency with its learning objects
      * @param combinedPriorConfidence the combined confidence of the user for the prior competencies
      * @param repeatedTests           whether the learning object is meant as a repeated test
      * @param progressSupplier        only read scores when pending exercises are needed
      * @return the recommended ordering of learning objects
      */
-    List<LearningObject> getRecommendedOrderOfLearningObjects(User user, LearningPreferencesDTO courseLearnerProfile, CourseCompetency competency, double combinedPriorConfidence,
-            boolean repeatedTests, Supplier<ExerciseProgress> progressSupplier) {
-        var pendingLectureUnits = competency.getLectureUnitLinks().stream().sorted(Comparator.comparingDouble(CompetencyLectureUnitLink::getWeight).reversed())
-                .map(CompetencyLectureUnitLink::getLectureUnit).filter(lectureUnit -> !lectureUnit.isCompletedFor(user)).toList();
-        List<LearningObject> recommendedOrder = new ArrayList<>(pendingLectureUnits);
+    List<LearningObjectDTO> getRecommendedOrderOfLearningObjects(LearningPreferencesDTO courseLearnerProfile, CompetencyLearningObjectsDTO competency,
+            double combinedPriorConfidence, boolean repeatedTests, Supplier<ExerciseProgress> progressSupplier) {
+        var pendingLectureUnits = competency.lectureUnits().stream().filter(unit -> !unit.completed()).sorted(Comparator.comparingDouble(RecommendableUnitDTO::weight).reversed())
+                .map(RecommendableUnitDTO::learningObject).toList();
+        List<LearningObjectDTO> recommendedOrder = new ArrayList<>(pendingLectureUnits);
 
         // early return if competency can be trivially mastered
         if (CompetencyProgressService.canBeMasteredWithoutExercises(competency)) {
             return recommendedOrder;
         }
 
-        final var optionalCompetencyProgress = competency.getUserProgress().stream().findAny();
-        final double weightedConfidence = computeWeightedConfidence(combinedPriorConfidence, optionalCompetencyProgress);
+        final double weightedConfidence = computeWeightedConfidence(combinedPriorConfidence, competency.competency());
 
         var progress = progressSupplier.get();
         var numberOfRequiredExercisePointsToMaster = calculateNumberOfExercisePointsRequiredToMaster(progress.points(), competency, weightedConfidence);
@@ -602,12 +609,12 @@ public class LearningPathRecommendationService {
             numberOfRequiredExercisePointsToMaster *= 1 + courseLearnerProfile.repetitionIntensity() / 10.0;
         }
 
-        final var pendingExercises = competency.getExerciseLinks().stream().filter(link -> !progress.completedIds().contains(link.getExercise().getId()))
-                .sorted(getExerciseOrderComparator(courseLearnerProfile.aimForGradeOrBonus())).map(CompetencyExerciseLink::getExercise).toList();
+        final var pendingExercises = competency.exercises().stream().filter(exercise -> !progress.completedIds().contains(exercise.id()))
+                .sorted(getExerciseOrderComparator(courseLearnerProfile.aimForGradeOrBonus())).toList();
 
-        final var pendingExercisePoints = pendingExercises.stream().mapToDouble(BaseExercise::getMaxPoints).sum();
+        final var pendingExercisePoints = pendingExercises.stream().mapToDouble(RecommendableExerciseDTO::maxPoints).sum();
 
-        Map<DifficultyLevel, List<Exercise>> difficultyLevelMap = generateDifficultyLevelMap(pendingExercises);
+        Map<DifficultyLevel, List<RecommendableExerciseDTO>> difficultyLevelMap = generateDifficultyLevelMap(pendingExercises);
         if (numberOfRequiredExercisePointsToMaster >= pendingExercisePoints) {
             scheduleAllExercises(recommendedOrder, difficultyLevelMap);
             return recommendedOrder;
@@ -624,10 +631,14 @@ public class LearningPathRecommendationService {
      * @param recommendedOrder   the list storing the recommended order of learning objects
      * @param difficultyLevelMap a map from difficulty level to a set of corresponding exercises
      */
-    private void scheduleAllExercises(List<LearningObject> recommendedOrder, Map<DifficultyLevel, List<Exercise>> difficultyLevelMap) {
+    private void scheduleAllExercises(List<LearningObjectDTO> recommendedOrder, Map<DifficultyLevel, List<RecommendableExerciseDTO>> difficultyLevelMap) {
         for (var difficulty : DifficultyLevel.values()) {
-            recommendedOrder.addAll(difficultyLevelMap.get(difficulty));
+            addExercises(recommendedOrder, difficultyLevelMap.get(difficulty));
         }
+    }
+
+    private static void addExercises(List<LearningObjectDTO> recommendedOrder, List<RecommendableExerciseDTO> exercises) {
+        exercises.stream().map(RecommendableExerciseDTO::learningObject).forEach(recommendedOrder::add);
     }
 
     /**
@@ -637,11 +648,11 @@ public class LearningPathRecommendationService {
      * @param recommendedExercisePointDistribution an array containing the number of exercise points that should be scheduled per difficulty (easy to hard)
      * @param difficultyMap                        a map from difficulty level to a set of corresponding exercises
      */
-    private void distributeExercisesByDistribution(List<LearningObject> recommendedOrder, double[] recommendedExercisePointDistribution,
-            Map<DifficultyLevel, List<Exercise>> difficultyMap, LearningPreferencesDTO courseLearnerProfile) {
-        final var easyExercises = new ArrayList<Exercise>();
-        final var mediumExercises = new ArrayList<Exercise>();
-        final var hardExercises = new ArrayList<Exercise>();
+    private void distributeExercisesByDistribution(List<LearningObjectDTO> recommendedOrder, double[] recommendedExercisePointDistribution,
+            Map<DifficultyLevel, List<RecommendableExerciseDTO>> difficultyMap, LearningPreferencesDTO courseLearnerProfile) {
+        final var easyExercises = new ArrayList<RecommendableExerciseDTO>();
+        final var mediumExercises = new ArrayList<RecommendableExerciseDTO>();
+        final var hardExercises = new ArrayList<RecommendableExerciseDTO>();
 
         // choose as many exercises from the correct difficulty level as possible
         final var missingEasy = selectExercisesWithDifficulty(difficultyMap, DifficultyLevel.EASY, recommendedExercisePointDistribution[0], easyExercises, courseLearnerProfile);
@@ -664,9 +675,9 @@ public class LearningPathRecommendationService {
             selectExercisesWithDifficulty(difficultyMap, DifficultyLevel.HARD, numberOfMissingExercisePoints, hardExercises, courseLearnerProfile);
         }
 
-        recommendedOrder.addAll(easyExercises);
-        recommendedOrder.addAll(mediumExercises);
-        recommendedOrder.addAll(hardExercises);
+        addExercises(recommendedOrder, easyExercises);
+        addExercises(recommendedOrder, mediumExercises);
+        addExercises(recommendedOrder, hardExercises);
     }
 
     /**
@@ -681,11 +692,11 @@ public class LearningPathRecommendationService {
      * - Appends selected exercises to {@code selectedExercises}
      * - Removes the same exercises from {@code exercisesByDifficulty[difficulty]}
      */
-    private static double selectExercisesWithDifficulty(Map<DifficultyLevel, List<Exercise>> exercisesByDifficulty, DifficultyLevel difficulty,
-            double targetPointsForThisDifficulty, List<Exercise> selectedExercises, LearningPreferencesDTO learnerProfile) {
+    private static double selectExercisesWithDifficulty(Map<DifficultyLevel, List<RecommendableExerciseDTO>> exercisesByDifficulty, DifficultyLevel difficulty,
+            double targetPointsForThisDifficulty, List<RecommendableExerciseDTO> selectedExercises, LearningPreferencesDTO learnerProfile) {
 
         // Always operate on the list for the requested difficulty (may be empty).
-        final List<Exercise> availableAtThisDifficulty = exercisesByDifficulty.getOrDefault(difficulty, List.of());
+        final List<RecommendableExerciseDTO> availableAtThisDifficulty = exercisesByDifficulty.getOrDefault(difficulty, List.of());
 
         // Convert stored int to enum (falls back to MEDIUM if an unknown value appears).
         final PreferenceScale preference = toPreferenceScale(learnerProfile.aimForGradeOrBonus());
@@ -694,11 +705,11 @@ public class LearningPathRecommendationService {
         double remainingPointsToSchedule = targetPointsForThisDifficulty;
 
         // We accumulate here, and only mutate the source list after selection completes.
-        final List<Exercise> picked = new ArrayList<>();
+        final List<RecommendableExerciseDTO> picked = new ArrayList<>();
 
-        for (Exercise exercise : availableAtThisDifficulty) {
+        for (RecommendableExerciseDTO exercise : availableAtThisDifficulty) {
             final double pointsBeforeThisExercise = remainingPointsToSchedule;
-            remainingPointsToSchedule -= exercise.getMaxPoints();
+            remainingPointsToSchedule -= exercise.maxPoints();
 
             final boolean neededToReachTarget = pointsBeforeThisExercise >= 0;
             final boolean allowedByPreference = isEligibleByPreference(preference, exercise);
@@ -736,10 +747,10 @@ public class LearningPathRecommendationService {
      * - MEDIUM_HIGH: accept COMPLETELY exercises even when the target is already exceeded
      * - Others: no extra acceptance (only accept while still needed)
      */
-    private static boolean isEligibleByPreference(PreferenceScale preference, Exercise exercise) {
+    private static boolean isEligibleByPreference(PreferenceScale preference, RecommendableExerciseDTO exercise) {
         return switch (preference) {
-            case HIGH -> exercise.getIncludedInOverallScore() == INCLUDED_COMPLETELY || exercise.getIncludedInOverallScore() == INCLUDED_AS_BONUS;
-            case MEDIUM_HIGH -> exercise.getIncludedInOverallScore() == INCLUDED_COMPLETELY;
+            case HIGH -> exercise.includedInOverallScore() == INCLUDED_COMPLETELY || exercise.includedInOverallScore() == INCLUDED_AS_BONUS;
+            case MEDIUM_HIGH -> exercise.includedInOverallScore() == INCLUDED_COMPLETELY;
             default -> false;
         };
     }
@@ -759,12 +770,12 @@ public class LearningPathRecommendationService {
      * @param aimForGradeOrBonus the aim for grade or bonus
      * @return the comparator that orders the exercise based on the preference
      */
-    private static Comparator<CompetencyExerciseLink> getExerciseOrderComparator(int aimForGradeOrBonus) {
-        Comparator<CompetencyExerciseLink> exerciseComparator = Comparator.comparingDouble(exerciseLink -> (COMPETENCY_LINK_WEIGHT_TO_GRADE_AIM_RATIO * exerciseLink.getWeight())
-                + aimForGradeOrBonus * getIncludeInOverallScoreWeight(exerciseLink.getExercise().getIncludedInOverallScore()));
+    private static Comparator<RecommendableExerciseDTO> getExerciseOrderComparator(int aimForGradeOrBonus) {
+        Comparator<RecommendableExerciseDTO> exerciseComparator = Comparator.comparingDouble(exercise -> (COMPETENCY_LINK_WEIGHT_TO_GRADE_AIM_RATIO * exercise.weight())
+                + aimForGradeOrBonus * getIncludeInOverallScoreWeight(exercise.includedInOverallScore()));
         exerciseComparator = exerciseComparator.reversed();
 
-        exerciseComparator = exerciseComparator.thenComparing(exerciseLink -> exerciseLink.getExercise().getTitle());
+        exerciseComparator = exerciseComparator.thenComparing(exercise -> exercise.learningObject().name());
         return exerciseComparator;
     }
 
@@ -798,14 +809,14 @@ public class LearningPathRecommendationService {
      * @param weightedConfidence the weighted confidence of the current and prior competencies
      * @return the predicted number of exercise points required to master the given competency
      */
-    private static double calculateNumberOfExercisePointsRequiredToMaster(double currentPoints, CourseCompetency competency, double weightedConfidence) {
+    private static double calculateNumberOfExercisePointsRequiredToMaster(double currentPoints, CompetencyLearningObjectsDTO competency, double weightedConfidence) {
         // we assume that the student may perform slightly worse than previously and dampen the confidence for the prediction process
         weightedConfidence *= 0.9;
-        Set<Exercise> exercises = competency.getExerciseLinks().stream().map(CompetencyExerciseLink::getExercise).collect(Collectors.toSet());
-        double maxPoints = exercises.stream().mapToDouble(Exercise::getMaxPoints).sum();
-        double lectureUnits = competency.getLectureUnitLinks().size();
+        var exercises = competency.exercises();
+        double maxPoints = exercises.stream().mapToDouble(RecommendableExerciseDTO::maxPoints).sum();
+        double lectureUnits = competency.lectureUnits().size();
         double learningObjects = lectureUnits + exercises.size();
-        double masteryThreshold = competency.getMasteryThreshold();
+        double masteryThreshold = competency.competency().masteryThreshold();
 
         double neededProgress = masteryThreshold / weightedConfidence;
         double maxLectureUnitProgress = lectureUnits / learningObjects * 100;
@@ -823,14 +834,14 @@ public class LearningPathRecommendationService {
      * @param exercises the exercises that should be contained in the map
      * @return a map from difficulty level to a set of corresponding exercises
      */
-    private static Map<DifficultyLevel, List<Exercise>> generateDifficultyLevelMap(List<Exercise> exercises) {
-        Map<DifficultyLevel, List<Exercise>> difficultyLevelMap = new HashMap<>();
+    private static Map<DifficultyLevel, List<RecommendableExerciseDTO>> generateDifficultyLevelMap(List<RecommendableExerciseDTO> exercises) {
+        Map<DifficultyLevel, List<RecommendableExerciseDTO>> difficultyLevelMap = new HashMap<>();
         for (var difficulty : DifficultyLevel.values()) {
             difficultyLevelMap.put(difficulty, new ArrayList<>());
         }
 
         exercises.forEach(exercise -> {
-            var difficulty = exercise.getDifficulty();
+            var difficulty = exercise.difficulty();
             // if no difficulty is set, assume medium difficulty level
             if (difficulty == null) {
                 difficulty = DifficultyLevel.MEDIUM;
@@ -881,11 +892,9 @@ public class LearningPathRecommendationService {
      * @return the recommended order of learning objects
      */
     public List<LearningPathNavigationObjectDTO> getOrderOfLearningObjectsForCompetency(long competencyId, User user) {
-        CourseCompetency competency = courseCompetencyRepository.findByIdWithExercisesAndLectureUnitsElseThrow(competencyId);
-        // Unlike a full navigation, this endpoint starts with a single competency without progress or completions.
-        competency.setUserProgress(competencyProgressRepository.findByCompetencyIdAndUserId(competencyId, user.getId()).map(Set::of).orElse(Set.of()));
-        learningObjectService.setLectureUnitCompletions(lectureUnitsOf(competency), user);
-        return orderLearningObjects(competency, user, courseLearnerProfileOf(user, competency), false, loadPriorConfidence(competency, user),
+        var competency = CompetencyLearningObjectsDTO.of(courseCompetencyRepository.findMasteryOfUserElseThrow(competencyId, user.getId()),
+                competencyLectureUnitLinkRepository.findLinkedLectureUnits(competencyId, user.getId()), competencyExerciseLinkRepository.findLinkedExercises(competencyId));
+        return orderLearningObjects(competency, courseLearnerProfileOf(user, competency.competency().courseId()), false, loadPriorConfidence(competencyId, user),
                 learningObjectService.getExerciseProgress(competency, user)).stream().map(object -> object.toNavigationObject(false, competencyId)).toList();
     }
 
@@ -897,12 +906,12 @@ public class LearningPathRecommendationService {
      * one that almost no caller wants. A caller that examines several competencies reads it once and passes it in,
      * since the competencies of one navigation all belong to the same course.
      *
-     * @param user       the user for which the recommendation should be generated
-     * @param competency the competency whose course the profile belongs to
+     * @param user     the user for which the recommendation should be generated
+     * @param courseId the course of the competency
      * @return the profile that shapes the recommendation
      */
-    private LearningPreferencesDTO courseLearnerProfileOf(User user, CourseCompetency competency) {
-        return courseLearnerProfileRepository.findPreferences(user.getId(), competency.getCourse().getId()).orElseGet(() -> new LearningPreferencesDTO(0, 0, 0));
+    private LearningPreferencesDTO courseLearnerProfileOf(User user, long courseId) {
+        return courseLearnerProfileRepository.findPreferences(user.getId(), courseId).orElseGet(() -> new LearningPreferencesDTO(0, 0, 0));
     }
 
     /**
@@ -916,37 +925,32 @@ public class LearningPathRecommendationService {
         double confidence = state.competencyIdMap.keySet().containsAll(priors)
                 ? priors.stream().map(state.competencyIdMap::get).flatMap(prior -> prior.getUserProgress().stream()).mapToDouble(CompetencyProgress::getConfidence).average()
                         .orElse(0)
-                : loadPriorConfidence(competency, user);
-        return orderLearningObjects(competency, user, courseLearnerProfile, repeatedTests, confidence, exerciseProgress(competency, user, state));
+                : loadPriorConfidence(competency.getId(), user);
+        var learningObjects = CompetencyLearningObjectsDTO.of(competency, user);
+        return orderLearningObjects(learningObjects, courseLearnerProfile, repeatedTests, confidence, exerciseProgress(learningObjects, user, state));
     }
 
-    private double loadPriorConfidence(CourseCompetency competency, User user) {
-        return competencyProgressRepository.findAllPriorByCompetencyId(competency, user).stream().mapToDouble(CompetencyProgress::getConfidence).average().orElse(0);
+    private double loadPriorConfidence(long competencyId, User user) {
+        return competencyProgressRepository.findPriorConfidences(competencyId, user.getId()).stream().mapToDouble(Double::doubleValue).average().orElse(0);
     }
 
-    private ExerciseProgress exerciseProgress(CourseCompetency competency, User user, RecommendationState state) {
-        return state.exerciseProgress.computeIfAbsent(competency.getId(), ignored -> learningObjectService.getExerciseProgress(competency, user));
+    private ExerciseProgress exerciseProgress(CompetencyLearningObjectsDTO competency, User user, RecommendationState state) {
+        return state.exerciseProgress.computeIfAbsent(competency.competency().competencyId(), ignored -> learningObjectService.getExerciseProgress(competency, user));
     }
 
-    private static Set<LectureUnit> lectureUnitsOf(CourseCompetency competency) {
-        return competency.getLectureUnitLinks().stream().map(CompetencyLectureUnitLink::getLectureUnit).collect(Collectors.toSet());
-    }
-
-    private List<RecommendedObject> orderLearningObjects(CourseCompetency competency, User user, LearningPreferencesDTO courseLearnerProfile, boolean repeatedTests,
+    private List<RecommendedObject> orderLearningObjects(CompetencyLearningObjectsDTO competency, LearningPreferencesDTO courseLearnerProfile, boolean repeatedTests,
             double combinedPriorConfidence, ExerciseProgress progress) {
-        double weightedConfidence = computeWeightedConfidence(combinedPriorConfidence, competency.getUserProgress().stream().findFirst());
-        Set<LectureUnit> lectureUnits = lectureUnitsOf(competency);
-        Stream<LectureUnit> completedLectureUnits = lectureUnits.stream().filter(lectureUnit -> lectureUnit.isCompletedFor(user));
-        Stream<Exercise> completedExercises = competency.getExerciseLinks().stream().map(CompetencyExerciseLink::getExercise)
-                .filter(exercise -> progress.completedIds().contains(exercise.getId()));
-        var completed = Stream.<LearningObject>concat(completedLectureUnits, completedExercises).map(object -> new RecommendedObject(object, true));
-        var pending = getRecommendedOrderOfLearningObjects(user, courseLearnerProfile, competency, weightedConfidence, repeatedTests, () -> progress).stream()
+        double weightedConfidence = computeWeightedConfidence(combinedPriorConfidence, competency.competency());
+        var completedLectureUnits = competency.lectureUnits().stream().filter(RecommendableUnitDTO::completed).map(RecommendableUnitDTO::learningObject);
+        var completedExercises = competency.exercises().stream().filter(exercise -> progress.completedIds().contains(exercise.id())).map(RecommendableExerciseDTO::learningObject);
+        var completed = Stream.concat(completedLectureUnits, completedExercises).map(object -> new RecommendedObject(object, true));
+        var pending = getRecommendedOrderOfLearningObjects(courseLearnerProfile, competency, weightedConfidence, repeatedTests, () -> progress).stream()
                 .map(object -> new RecommendedObject(object, false));
         return Stream.concat(completed, pending).toList();
     }
 
     /** Keep the completion decision from ordering when rendering the same object in navigation. */
-    record RecommendedObject(LearningObject object, boolean completed) {
+    record RecommendedObject(LearningObjectDTO object, boolean completed) {
 
         LearningPathNavigationObjectDTO toNavigationObject(boolean repeatedTest, long competencyId) {
             return LearningPathNavigationObjectDTO.of(object, repeatedTest, completed, competencyId);
@@ -957,17 +961,14 @@ public class LearningPathRecommendationService {
      * Computes the weighted confidence of a competency based on the progress of the user and the confidence of the prior competencies.
      * With a higher progress in the current competency, the confidence of the prior competencies is weighted less.
      *
-     * @param combinedPriorConfidence    the average confidence of all prior competencies
-     * @param optionalCompetencyProgress the progress of the user within the competency
+     * @param combinedPriorConfidence the average confidence of all prior competencies
+     * @param competency              the competency with the progress of the user
      * @return the weighted confidence of the competency
      */
-    private double computeWeightedConfidence(double combinedPriorConfidence, Optional<CompetencyProgress> optionalCompetencyProgress) {
-        if (optionalCompetencyProgress.isPresent()) {
-            final var competencyProgress = optionalCompetencyProgress.get();
-            return (competencyProgress.getProgress() * competencyProgress.getConfidence()) + (1 - competencyProgress.getProgress()) * combinedPriorConfidence;
-        }
-        else {
+    private static double computeWeightedConfidence(double combinedPriorConfidence, CompetencyMasteryDTO competency) {
+        if (competency.progress() == null || competency.confidence() == null) {
             return combinedPriorConfidence;
         }
+        return (competency.progress() * competency.confidence()) + (1 - competency.progress()) * combinedPriorConfidence;
     }
 }

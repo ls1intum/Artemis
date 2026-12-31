@@ -21,11 +21,9 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
-import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.atlas.config.AtlasEnabled;
 import de.tum.cit.aet.artemis.atlas.domain.CompetencyProgressConfidenceReason;
 import de.tum.cit.aet.artemis.atlas.domain.competency.CompetencyProgress;
-import de.tum.cit.aet.artemis.atlas.domain.competency.CourseCompetency;
 import de.tum.cit.aet.artemis.atlas.dto.CompetencyProgressDTO;
 import de.tum.cit.aet.artemis.atlas.dto.export.CompetencyProgressExportDTO;
 import de.tum.cit.aet.artemis.atlas.dto.export.UserCompetencyProgressExportDTO;
@@ -83,14 +81,6 @@ public interface CompetencyProgressRepository extends ArtemisJpaRepository<Compe
             WHERE cp.id.competencyId = :competencyId
             """)
     Set<Long> findUserIdsWithProgressByCompetencyId(long competencyId);
-
-    @Query("""
-            SELECT cp
-            FROM CompetencyProgress cp
-            WHERE cp.competency.id = :competencyId
-                AND cp.user.id = :userId
-            """)
-    Optional<CompetencyProgress> findByCompetencyIdAndUserId(@Param("competencyId") long competencyId, @Param("userId") long userId);
 
     /**
      * Run a refresh against a plain snapshot. Conditional updates reject stale values, and a failure
@@ -229,16 +219,17 @@ public interface CompetencyProgressRepository extends ArtemisJpaRepository<Compe
     long countByCompetencyAndMastered(@Param("competencyId") long competencyId, @Param("masteryThreshold") int masteryThreshold);
 
     @Query("""
-            SELECT cp
-            FROM CourseCompetency c
-                LEFT JOIN CompetencyRelation cr ON cr.tailCompetency = c
-                LEFT JOIN CourseCompetency priorC ON priorC = cr.headCompetency
-                LEFT JOIN FETCH CompetencyProgress cp ON cp.competency = priorC
-            WHERE cr.type <> de.tum.cit.aet.artemis.atlas.domain.competency.RelationType.MATCHES
-                AND cp.user = :user
-                AND c = :competency
+            SELECT cp.confidence
+            FROM CompetencyProgress cp
+            WHERE cp.user.id = :userId
+                AND cp.competency.id IN (
+                    SELECT cr.headCompetency.id
+                    FROM CompetencyRelation cr
+                    WHERE cr.tailCompetency.id = :competencyId
+                        AND cr.type <> de.tum.cit.aet.artemis.atlas.domain.competency.RelationType.MATCHES
+                )
             """)
-    Set<CompetencyProgress> findAllPriorByCompetencyId(@Param("competency") CourseCompetency competency, @Param("user") User userId);
+    List<Double> findPriorConfidences(long competencyId, long userId);
 
     /**
      * Find all competency progress records for a course for export.

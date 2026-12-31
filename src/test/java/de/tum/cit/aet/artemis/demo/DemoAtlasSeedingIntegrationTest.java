@@ -33,9 +33,9 @@ import de.tum.cit.aet.artemis.atlas.dto.CompetencyProgressDTO;
 import de.tum.cit.aet.artemis.atlas.dto.CourseCompetencyResponseDTO;
 import de.tum.cit.aet.artemis.atlas.dto.LearningPathDTO;
 import de.tum.cit.aet.artemis.atlas.repository.CompetencyExerciseLinkRepository;
-import de.tum.cit.aet.artemis.atlas.repository.CompetencyProgressRepository;
 import de.tum.cit.aet.artemis.atlas.repository.CompetencyRelationRepository;
 import de.tum.cit.aet.artemis.atlas.repository.CourseCompetencyRepository;
+import de.tum.cit.aet.artemis.atlas.test_repository.CompetencyProgressTestRepository;
 import de.tum.cit.aet.artemis.atlas.test_repository.LearningPathTestRepository;
 import de.tum.cit.aet.artemis.communication.api.CommunicationDemoApi;
 import de.tum.cit.aet.artemis.course.api.CourseApi;
@@ -124,7 +124,7 @@ class DemoAtlasSeedingIntegrationTest extends AbstractSpringIntegrationIndepende
     private CompetencyExerciseLinkRepository competencyExerciseLinkRepository;
 
     @Autowired
-    private CompetencyProgressRepository competencyProgressRepository;
+    private CompetencyProgressTestRepository competencyProgressRepository;
 
     @Autowired
     private LearningPathTestRepository learningPathRepository;
@@ -351,7 +351,7 @@ class DemoAtlasSeedingIntegrationTest extends AbstractSpringIntegrationIndepende
      * The learning objects that the competency with the given title is linked to, by their id, with the weight of their link.
      */
     private Links links(String title) {
-        CourseCompetency competency = courseCompetencyRepository.findByIdWithExercisesAndLectureUnitsElseThrow(competency(title).getId());
+        CourseCompetency competency = courseCompetencyRepository.findByIdWithExercisesAndLectureUnitsBidirectionalElseThrow(competency(title).getId());
         return new Links(competency.getExerciseLinks().stream().collect(Collectors.toMap(link -> link.getExercise().getId(), CompetencyExerciseLink::getWeight)),
                 competency.getLectureUnitLinks().stream().collect(Collectors.toMap(link -> link.getLectureUnit().getId(), CompetencyLectureUnitLink::getWeight)));
     }

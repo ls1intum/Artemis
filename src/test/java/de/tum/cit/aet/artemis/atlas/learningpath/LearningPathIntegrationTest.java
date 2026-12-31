@@ -15,8 +15,10 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -44,6 +46,8 @@ import de.tum.cit.aet.artemis.assessment.domain.GradingCriterion;
 import de.tum.cit.aet.artemis.atlas.AbstractAtlasIntegrationTest;
 import de.tum.cit.aet.artemis.atlas.domain.LearningObject;
 import de.tum.cit.aet.artemis.atlas.domain.competency.Competency;
+import de.tum.cit.aet.artemis.atlas.domain.competency.CompetencyExerciseLink;
+import de.tum.cit.aet.artemis.atlas.domain.competency.CompetencyLectureUnitLink;
 import de.tum.cit.aet.artemis.atlas.domain.competency.CompetencyRelation;
 import de.tum.cit.aet.artemis.atlas.domain.competency.CourseCompetency;
 import de.tum.cit.aet.artemis.atlas.domain.competency.RelationType;
@@ -67,7 +71,9 @@ import de.tum.cit.aet.artemis.atlas.service.competency.CompetencyProgressService
 import de.tum.cit.aet.artemis.atlas.service.learningpath.LearningPathService;
 import de.tum.cit.aet.artemis.core.domain.CourseRole;
 import de.tum.cit.aet.artemis.course.domain.Course;
+import de.tum.cit.aet.artemis.exercise.domain.DifficultyLevel;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
+import de.tum.cit.aet.artemis.exercise.domain.IncludedInOverallScore;
 import de.tum.cit.aet.artemis.lecture.domain.Lecture;
 import de.tum.cit.aet.artemis.lecture.domain.LectureUnit;
 import de.tum.cit.aet.artemis.lecture.domain.TextUnit;
@@ -443,12 +449,12 @@ class LearningPathIntegrationTest extends AbstractAtlasIntegrationTest {
         final var newCompetency = restCall.apply(this);
 
         final var student = userTestRepository.findOneByLogin(STUDENT1_OF_COURSE).orElseThrow();
-        final var learningPathOptional = learningPathRepositoryService.findWithEagerCompetenciesByCourseIdAndUserId(course.getId(), student.getId());
-        assertThat(learningPathOptional).isPresent();
-        assertThat(learningPathOptional.get().competencies()).as("should contain new competency").extracting(CourseCompetency::getId).contains(newCompetency.id());
-        assertThat(learningPathOptional.get().competencies()).as("should not remove old competencies").hasSize(competencies.length + 1);
+        assertThat(learningPathRepository.findByCourseIdAndUserId(course.getId(), student.getId())).isPresent();
+        final var learningPathCompetencies = courseCompetencyRepository.findAllForCourse(course.getId());
+        assertThat(learningPathCompetencies).as("should contain new competency").extracting(CourseCompetency::getId).contains(newCompetency.id());
+        assertThat(learningPathCompetencies).as("should not remove old competencies").hasSize(competencies.length + 1);
         final var oldCompetencies = Set.of(competencies[0], competencies[1], competencies[2], competencies[3], competencies[4]);
-        assertThat(learningPathOptional.get().competencies()).as("should not remove old competencies").containsAll(oldCompetencies);
+        assertThat(learningPathCompetencies).as("should not remove old competencies").containsAll(oldCompetencies);
     }
 
     @Test
@@ -460,7 +466,7 @@ class LearningPathIntegrationTest extends AbstractAtlasIntegrationTest {
         createCompetencyRESTCall();
 
         final var student = userTestRepository.findOneByLogin(STUDENT1_OF_COURSE).orElseThrow();
-        var learningPath = learningPathRepositoryService.findWithEagerCompetenciesByCourseIdAndUserIdElseThrow(course.getId(), student.getId()).learningPath();
+        var learningPath = learningPathRepository.findByCourseIdAndUserIdElseThrow(course.getId(), student.getId());
         assertThat(learningPath.getProgress()).as("contains no completed competency").isEqualTo(0);
     }
 
@@ -1194,6 +1200,59 @@ class LearningPathIntegrationTest extends AbstractAtlasIntegrationTest {
     @WithMockUser(username = STUDENT1_OF_COURSE, roles = "USER")
     void testGetLearningObjectsForCompetencyMultipleObjects() throws Exception {
         assertLearningObjectOrder();
+    }
+
+    @ParameterizedTest
+    @CsvSource({ "100, 0, 0, Easy;Easy bonus;Without difficulty;Hard", "100, 5, 0.6, Easy bonus;Easy;Hard", "80, 0, 0.6, Easy;Hard", "80, 3, 0.6, Easy bonus;Hard",
+            "80, 5, 0.6, Easy bonus;Easy;Hard", "60, 0, 0.9, Easy;Hard", "60, 5, 0.9, Easy bonus;Easy;Hard", "20, 4, 0.6, ''" })
+    @WithMockUser(username = STUDENT1_OF_COURSE, roles = "USER")
+    void learningObjectsOfACompetency_startWithTheCompletedOnesAndContainTheExercisesNeededToMasterIt(int masteryThreshold, int aimForGradeOrBonus, double confidence,
+            String expectedExercises) throws Exception {
+        course = learningPathUtilService.enableAndGenerateLearningPathsForCourse(course);
+        var student = userTestRepository.findOneByLogin(STUDENT1_OF_COURSE).orElseThrow();
+        var competency = competencyUtilService.updateMasteryThreshold(competencies[4], masteryThreshold);
+        var profile = courseLearnerProfileRepository.findByUserIdAndCourseId(student.getId(), course.getId()).orElseThrow();
+        profile.setAimForGradeOrBonus(aimForGradeOrBonus);
+        courseLearnerProfileRepository.save(profile);
+        competencyProgressUtilService.createCompetencyProgress(competencies[3], student, 40, 0.8);
+        if (confidence > 0) {
+            competencyProgressUtilService.createCompetencyProgress(competency, student, 10, confidence);
+        }
+        var completedUnit = createAndLinkTextUnit(lecture, student, competency, true);
+        var completedExercise = createAndLinkTextExercise(competency, true);
+        var easy = createLinkedExercise(competency, "Easy", DifficultyLevel.EASY, IncludedInOverallScore.INCLUDED_COMPLETELY, 1);
+        createLinkedExercise(competency, "Easy bonus", DifficultyLevel.EASY, IncludedInOverallScore.INCLUDED_AS_BONUS, 0.5);
+        createLinkedExercise(competency, "Without difficulty", null, IncludedInOverallScore.NOT_INCLUDED, 0.5);
+        createLinkedExercise(competency, "Hard", DifficultyLevel.HARD, IncludedInOverallScore.INCLUDED_COMPLETELY, 0.5);
+        var unreleasedUnit = lectureUtilService.createTextUnit(lecture);
+        unreleasedUnit.setReleaseDate(future(3));
+        unreleasedUnit = textUnitRepository.save(unreleasedUnit);
+        competencyLectureUnitLinkRepository.save(new CompetencyLectureUnitLink(competency, unreleasedUnit, 0.5));
+        var exerciseUnit = lectureUtilService.createExerciseUnit(easy, lecture);
+        competencyLectureUnitLinkRepository.save(new CompetencyLectureUnitLink(competency, exerciseUnit, 1));
+        String learningPathUrl = "/api/atlas/learning-paths/" + learningPathRepository.findByCourseIdAndUserIdElseThrow(course.getId(), student.getId()).getId();
+
+        var learningObjects = request.getList(learningPathUrl + "/competencies/" + competency.getId() + "/learning-objects", HttpStatus.OK, LearningPathNavigationObjectDTO.class);
+
+        long competencyId = competency.getId();
+        // a unit without a name on the wire is not released yet
+        assertThat(learningObjects).startsWith(LearningPathNavigationObjectDTO.of(completedUnit, false, true, competencyId),
+                LearningPathNavigationObjectDTO.of(completedExercise, false, true, competencyId),
+                new LearningPathNavigationObjectDTO(exerciseUnit.getId(), false, "Easy", competencyId, LearningPathNavigationObjectDTO.LearningObjectType.LECTURE, false, false),
+                new LearningPathNavigationObjectDTO(unreleasedUnit.getId(), false, null, competencyId, LearningPathNavigationObjectDTO.LearningObjectType.LECTURE, false, true));
+        assertThat(learningObjects.stream().skip(4).map(LearningPathNavigationObjectDTO::name).collect(Collectors.joining(";"))).isEqualTo(expectedExercises);
+        assertThat(learningObjects.stream().skip(4)).allMatch(object -> object.type() == LearningPathNavigationObjectDTO.LearningObjectType.EXERCISE && !object.completed());
+    }
+
+    private TextExercise createLinkedExercise(Competency competency, String title, @Nullable DifficultyLevel difficulty, IncludedInOverallScore includedInOverallScore,
+            double weight) {
+        var exercise = textExerciseUtilService.createIndividualTextExercise(course, past(1), future(1), future(2));
+        exercise.setTitle(title);
+        exercise.setDifficulty(difficulty);
+        exercise.setIncludedInOverallScore(includedInOverallScore);
+        exercise = (TextExercise) exerciseRepository.save(exercise);
+        competencyExerciseLinkRepository.save(new CompetencyExerciseLink(competency, exercise, weight));
+        return exercise;
     }
 
     private void assertLearningObjectOrder() throws Exception {

@@ -18,6 +18,7 @@ import de.tum.cit.aet.artemis.atlas.domain.LearningObject;
 import de.tum.cit.aet.artemis.atlas.domain.competency.CourseCompetency;
 import de.tum.cit.aet.artemis.atlas.dto.CompetencyContributionDTO;
 import de.tum.cit.aet.artemis.atlas.dto.CompetencyGraphNodeDTO;
+import de.tum.cit.aet.artemis.atlas.dto.CompetencyMasteryDTO;
 import de.tum.cit.aet.artemis.atlas.dto.CompetencyTitleDTO;
 import de.tum.cit.aet.artemis.atlas.dto.CourseCompetencyOverviewDTO;
 import de.tum.cit.aet.artemis.atlas.dto.metrics.CompetencyExerciseMasteryCalculationDTO;
@@ -190,15 +191,12 @@ public interface CourseCompetencyRepository extends ArtemisJpaRepository<CourseC
     List<MasteryLectureUnitDTO> findMasteryLectureUnits(@Param("competencyIds") Set<Long> competencyIds, @Param("userIds") Set<Long> userIds);
 
     @Query("""
-            SELECT c
+            SELECT c.id, c.course.id, c.masteryThreshold, c.course.accuracyOfScores, cp.progress, cp.confidence
             FROM CourseCompetency c
-                LEFT JOIN FETCH c.lectureUnitLinks lul
-                LEFT JOIN FETCH lul.lectureUnit
-                LEFT JOIN FETCH c.exerciseLinks e
-                LEFT JOIN FETCH e.exercise
+                LEFT JOIN CompetencyProgress cp ON cp.competency = c AND cp.user.id = :userId
             WHERE c.id = :competencyId
             """)
-    Optional<CourseCompetency> findByIdWithExercisesAndLectureUnits(@Param("competencyId") long competencyId);
+    Optional<CompetencyMasteryDTO> findMasteryOfUser(long competencyId, long userId);
 
     @Query("""
             SELECT c
@@ -396,8 +394,8 @@ public interface CourseCompetencyRepository extends ArtemisJpaRepository<CourseC
             """)
     List<ExerciseLink> findExerciseLinksForCourse(@Param("courseId") long courseId);
 
-    default CourseCompetency findByIdWithExercisesAndLectureUnitsElseThrow(long competencyId) {
-        return getValueElseThrow(findByIdWithExercisesAndLectureUnits(competencyId), competencyId);
+    default CompetencyMasteryDTO findMasteryOfUserElseThrow(long competencyId, long userId) {
+        return getArbitraryValueElseThrow(findMasteryOfUser(competencyId, userId), Long.toString(competencyId));
     }
 
     default CourseCompetency findByIdWithExercisesAndLectureUnitsBidirectionalElseThrow(long competencyId) {
