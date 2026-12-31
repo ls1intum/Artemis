@@ -46,7 +46,7 @@ public class Exam extends DomainObject {
     private ExamMode examMode = ExamMode.REAL;
 
     @Deprecated(forRemoval = true)
-    @Column(name = "test_exam")
+    @Column(name = "test_exam", nullable = false)
     private boolean practiceExam;
 
     /**
@@ -117,8 +117,8 @@ public class Exam extends DomainObject {
     @Column(name = "max_points")
     private Integer examMaxPoints;
 
-    @Column(name = "randomize_exercise_order")
-    private Boolean randomizeExerciseOrder;
+    @Column(name = "randomize_exercise_order", nullable = false)
+    private boolean randomizeExerciseOrder = false;
 
     /**
      * From all exercise groups connected to the exam, this number of exercises is randomly
@@ -155,7 +155,8 @@ public class Exam extends DomainObject {
     @OneToMany(mappedBy = "exam", cascade = CascadeType.REMOVE, orphanRemoval = true, fetch = FetchType.LAZY)
     private Set<StudentExam> studentExams = new HashSet<>();
 
-    @Column(name = "exam_archive_path")
+    // Written only by ExamRepository.updateExamArchivePath. Saving an exam that was loaded earlier must not reset it.
+    @Column(name = "exam_archive_path", updatable = false)
     private String examArchivePath;
 
     @OneToMany(mappedBy = "exam", cascade = CascadeType.REMOVE, orphanRemoval = true, fetch = FetchType.LAZY)
@@ -327,11 +328,11 @@ public class Exam extends DomainObject {
         this.numberOfCorrectionRoundsInExam = numberOfCorrectionRoundsInExam;
     }
 
-    public Boolean getRandomizeExerciseOrder() {
+    public boolean getRandomizeExerciseOrder() {
         return randomizeExerciseOrder;
     }
 
-    public void setRandomizeExerciseOrder(Boolean randomizeExerciseOrder) {
+    public void setRandomizeExerciseOrder(boolean randomizeExerciseOrder) {
         this.randomizeExerciseOrder = randomizeExerciseOrder;
     }
 
@@ -465,10 +466,6 @@ public class Exam extends DomainObject {
 
     public String getExamArchivePath() {
         return examArchivePath;
-    }
-
-    public void setExamArchivePath(String examArchivePath) {
-        this.examArchivePath = examArchivePath;
     }
 
     /**

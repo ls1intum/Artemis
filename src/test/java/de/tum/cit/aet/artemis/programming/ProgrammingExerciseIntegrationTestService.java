@@ -1253,8 +1253,8 @@ public class ProgrammingExerciseIntegrationTestService {
         programmingExercise.setId(null);
         programmingExercise.setTitle("New title");
         programmingExercise.setShortName("NewShortname");
-        programmingExercise.setStaticCodeAnalysisEnabled(null);
-        request.post("/api/programming/programming-exercises/setup", CreateProgrammingExerciseDTO.of(programmingExercise, buildConfig), HttpStatus.BAD_REQUEST);
+        request.post("/api/programming/programming-exercises/setup", withoutStaticCodeAnalysisFlag(CreateProgrammingExerciseDTO.of(programmingExercise, buildConfig)),
+                HttpStatus.BAD_REQUEST);
     }
 
     void createProgrammingExercise_staticCodeAnalysisAndSequential_badRequest() throws Exception {
@@ -1458,9 +1458,15 @@ public class ProgrammingExerciseIntegrationTestService {
     void importProgrammingExercise_staticCodeAnalysisMustBeSet_badRequest() throws Exception {
         var id = programmingExercise.getId();
         programmingExercise.setId(null);
-        programmingExercise.setStaticCodeAnalysisEnabled(null);
-        request.post("/api/programming/programming-exercises/import?sourceExerciseId=" + id, ImportProgrammingExerciseRequestDTO.of(programmingExercise, null),
-                HttpStatus.BAD_REQUEST);
+        request.post("/api/programming/programming-exercises/import?sourceExerciseId=" + id,
+                withoutStaticCodeAnalysisFlag(ImportProgrammingExerciseRequestDTO.of(programmingExercise, null)), HttpStatus.BAD_REQUEST);
+    }
+
+    private Map<String, Object> withoutStaticCodeAnalysisFlag(Object requestBody) {
+        Map<String, Object> fields = request.getObjectMapper().convertValue(requestBody, new TypeReference<>() {
+        });
+        assertThat(fields.remove("staticCodeAnalysisEnabled")).isNotNull();
+        return fields;
     }
 
     void importProgrammingExercise_scaChanged_badRequest() throws Exception {

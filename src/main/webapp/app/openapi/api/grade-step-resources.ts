@@ -28,8 +28,8 @@ const BASE_PATH = '';
  * Creates a reactive HTTP resource that automatically refetches when signals change.
  * @param courseId
  */
-export function getAllGradeStepsForCourseResource(courseId: Signal<number | undefined> | number): HttpResourceRef<GradeSteps | undefined> {
-    return httpResource<GradeSteps>(() => {
+export function getAllGradeStepsForCourseResource(courseId: Signal<number | undefined> | number): HttpResourceRef<(GradeSteps) | null | undefined> {
+    return httpResource<(GradeSteps) | null>(() => {
         const courseIdValue = typeof courseId === 'function' ? courseId() : courseId;
         if (courseIdValue === undefined) {
             return undefined;
@@ -74,8 +74,8 @@ export interface GetGradeStepByPercentageForCourseParams {
  * @param courseId
  * @param params Optional signal containing query parameters
  */
-export function getGradeStepByPercentageForCourseResource(courseId: Signal<number | undefined> | number, params: Signal<GetGradeStepByPercentageForCourseParams>): HttpResourceRef<Grade | undefined> {
-    return httpResource<Grade>(() => {
+export function getGradeStepByPercentageForCourseResource(courseId: Signal<number | undefined> | number, params: Signal<GetGradeStepByPercentageForCourseParams>): HttpResourceRef<(Grade) | null | undefined> {
+    return httpResource<(Grade) | null>(() => {
         const courseIdValue = typeof courseId === 'function' ? courseId() : courseId;
         if (courseIdValue === undefined) {
             return undefined;
@@ -105,8 +105,8 @@ export interface GetGradeStepByPercentageForExamParams {
  * @param examId
  * @param params Optional signal containing query parameters
  */
-export function getGradeStepByPercentageForExamResource(courseId: Signal<number | undefined> | number, examId: Signal<number | undefined> | number, params: Signal<GetGradeStepByPercentageForExamParams>): HttpResourceRef<Grade | undefined> {
-    return httpResource<Grade>(() => {
+export function getGradeStepByPercentageForExamResource(courseId: Signal<number | undefined> | number, examId: Signal<number | undefined> | number, params: Signal<GetGradeStepByPercentageForExamParams>): HttpResourceRef<(Grade) | null | undefined> {
+    return httpResource<(Grade) | null>(() => {
         const courseIdValue = typeof courseId === 'function' ? courseId() : courseId;
         if (courseIdValue === undefined) {
             return undefined;

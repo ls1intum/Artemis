@@ -81,41 +81,47 @@ public final class OpenApiSpecification {
     }
 
     /**
-     * Asserts that a successful JSON response is valid against the specification of its endpoint. Endpoints that are not part of the specification are skipped.
+     * Asserts that a successful response is valid against the specification of its endpoint: a JSON body matches the schema, and an empty body is documented. Endpoints that are
+     * not part of the specification are skipped.
      *
      * @param result the answered request
      */
     static void assertValidResponse(MvcResult result) throws Exception {
         MockHttpServletResponse response = result.getResponse();
         Object pattern = result.getRequest().getAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE);
-        if (pattern == null || !HttpStatus.valueOf(response.getStatus()).is2xxSuccessful() || response.getContentType() == null
-                || !MediaType.parseMediaType(response.getContentType()).isCompatibleWith(MediaType.APPLICATION_JSON)) {
+        if (pattern == null || !HttpStatus.valueOf(response.getStatus()).is2xxSuccessful()) {
             return;
         }
         // Spring keeps the regular expression of a path variable in the pattern, the specification only has the name of the variable.
         String path = pattern.toString().replaceAll("\\{(\\w+):[^{}]*}", "{$1}");
         String endpoint = "/paths/" + path.replace("~", "~0").replace("/", "~1") + "/" + result.getRequest().getMethod().toLowerCase(Locale.ROOT);
-        String body = response.getContentAsString(StandardCharsets.UTF_8);
         String schemaPointer = responseSchema(endpoint, response.getStatus());
-        if (schemaPointer == null || body.isBlank()) {
+        if (schemaPointer == null) {
             return;
         }
-        assertThat(validate(schemaPointer, JSON.readTree(body))).as("""
-                The response of %s %s does not match config/openapi/openapi.yaml, so the generated client would misread it.
-                Correct the annotations of the DTO (for example @Nullable for a value that can be missing) and generate the specification and the client again.""",
-                result.getRequest().getMethod(), pattern).isEmpty();
+        String body = response.getContentAsString(StandardCharsets.UTF_8);
+        if (body.isBlank()) {
+            assertThat(validate(schemaPointer, JSON.nullNode())).as("""
+                    %s %s answers %s without a body, but config/openapi/openapi.yaml promises one, so the generated client would not expect null.
+                    Annotate the handler with @NullableSuccessBody, or document the 204 with @ApiResponse, and generate the specification and the client again.""",
+                    result.getRequest().getMethod(), pattern, response.getStatus()).isEmpty();
+        }
+        else if (response.getContentType() != null && MediaType.parseMediaType(response.getContentType()).isCompatibleWith(MediaType.APPLICATION_JSON)) {
+            assertThat(validate(schemaPointer, JSON.readTree(body))).as("""
+                    The response of %s %s does not match config/openapi/openapi.yaml, so the generated client would misread it.
+                    Correct the annotations of the DTO (for example @Nullable for a value that can be missing) and generate the specification and the client again.""",
+                    result.getRequest().getMethod(), pattern).isEmpty();
+        }
     }
 
     /**
      * springdoc declares 200 for a handler without an {@code @ApiResponse}, also when it answers with another success code. The body is the same, so its schema is used then.
+     *
+     * @return the JSON pointer of the schema, or null if the response is documented without a JSON body or not at all
      */
     private static String responseSchema(String endpoint, int status) {
-        for (int declaredStatus : new int[] { status, HttpStatus.OK.value() }) {
-            String pointer = endpoint + "/responses/" + declaredStatus + "/content/application~1json/schema";
-            if (!SPECIFICATION.at(pointer).isMissingNode()) {
-                return pointer;
-            }
-        }
-        return null;
+        boolean statusIsDeclared = !SPECIFICATION.at(endpoint + "/responses/" + status).isMissingNode();
+        String pointer = endpoint + "/responses/" + (statusIsDeclared ? status : HttpStatus.OK.value()) + "/content/application~1json/schema";
+        return SPECIFICATION.at(pointer).isMissingNode() ? null : pointer;
     }
 }

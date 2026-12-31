@@ -92,14 +92,13 @@ public class GenerationSeedService {
         var savedTests = testCases.findByExerciseId(exercise.getId());
         var baseline = savedTests.stream().filter(GenerationSeedService::isGraded).map(ProgrammingExerciseTestCase::getTestName).filter(name -> name != null && !name.isBlank())
                 .collect(Collectors.toSet());
-        var hidden = savedTests.stream().filter(test -> Boolean.TRUE.equals(test.isActive()) && test.isAfterDueDate())
-                .filter(test -> test.getType() != ProgrammingExerciseTestCaseType.STRUCTURAL).map(test -> test.getTestName()).filter(name -> name != null && !name.isBlank())
-                .collect(Collectors.toSet());
+        var hidden = savedTests.stream().filter(test -> test.isActive() && test.isAfterDueDate()).filter(test -> test.getType() != ProgrammingExerciseTestCaseType.STRUCTURAL)
+                .map(test -> test.getTestName()).filter(name -> name != null && !name.isBlank()).collect(Collectors.toSet());
         return new Seed(new WorkspaceSnapshot(files), Map.copyOf(heads), new GradingContext(exercise.getDueDate() != null, baseline, hidden));
     }
 
     private static boolean isGraded(ProgrammingExerciseTestCase test) {
-        return Boolean.TRUE.equals(test.isActive()) && !test.isInvisible() && test.getType() != ProgrammingExerciseTestCaseType.STRUCTURAL
+        return test.isActive() && !test.isInvisible() && test.getType() != ProgrammingExerciseTestCaseType.STRUCTURAL
                 && (test.getBonusPoints() > 0 || (test.getWeight() != null && test.getWeight() > 0 && test.getBonusMultiplier() > 0));
     }
 
@@ -109,7 +108,7 @@ public class GenerationSeedService {
      */
     public boolean hasIncompatibleVariantTests(ProgrammingExercise exercise) {
         var savedTests = testCases.findByExerciseId(exercise.getId());
-        if (savedTests.stream().filter(test -> Boolean.TRUE.equals(test.isActive()))
+        if (savedTests.stream().filter(ProgrammingExerciseTestCase::isActive)
                 .anyMatch(test -> test.isInvisible() || test.isAfterDueDate() || !GradingContext.isStructuredTestName(test.getTestName()))) {
             return true;
         }

@@ -131,8 +131,8 @@ export interface GetTextSubmissionWithoutAssessmentParams {
  * @param exerciseId
  * @param params Optional signal containing query parameters
  */
-export function getTextSubmissionWithoutAssessmentResource(exerciseId: Signal<number | undefined> | number, params?: Signal<GetTextSubmissionWithoutAssessmentParams>): HttpResourceRef<TextSubmissionWithoutAssessment | undefined> {
-    return httpResource<TextSubmissionWithoutAssessment>(() => {
+export function getTextSubmissionWithoutAssessmentResource(exerciseId: Signal<number | undefined> | number, params?: Signal<GetTextSubmissionWithoutAssessmentParams>): HttpResourceRef<(TextSubmissionWithoutAssessment) | null | undefined> {
+    return httpResource<(TextSubmissionWithoutAssessment) | null>(() => {
         const exerciseIdValue = typeof exerciseId === 'function' ? exerciseId() : exerciseId;
         if (exerciseIdValue === undefined) {
             return undefined;

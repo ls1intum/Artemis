@@ -80,14 +80,26 @@
             </tumaet-ui-message>
         }
 
+        @if (visible() && !busy() && !createdExercise()) {
+            <jhi-hyperion-brief-sources
+                [hidden]="interviewing()"
+                [courseId]="courseId()"
+                [maximumLength]="maximumBriefLength"
+                [brief]="brief()"
+                (briefChange)="brief.set($event); briefInput.focus()"
+            />
+        }
         <section aria-labelledby="hyperion-brief-label">
             <label id="hyperion-brief-label" for="hyperion-brief" class="mb-2 font-semibold">{{ 'artemisApp.hyperion.generation.brief.label' | artemisTranslate }}</label>
             <p id="hyperion-brief-hint" class="mb-2 text-sm text-muted-color" jhiTranslate="artemisApp.hyperion.generation.brief.hint"></p>
             <textarea
+                #briefInput
                 id="hyperion-brief"
                 tumAetUiTextarea
-                class="min-h-56 w-full resize-y"
-                rows="9"
+                class="w-full resize-y"
+                [class.min-h-56]="!interviewing()"
+                [rows]="interviewing() ? 2 : 9"
+                [readOnly]="interviewing()"
                 [attr.maxlength]="maximumBriefLength"
                 [disabled]="busy() || createdExercise() !== undefined"
                 [ngModel]="brief()"
@@ -111,6 +123,35 @@
             </div>
         </section>
 
+        @if (interviewing()) {
+            <jhi-hyperion-brief-interview
+                [courseId]="courseId()"
+                [brief]="brief()"
+                [maximumLength]="maximumBriefLength"
+                (applied)="brief.set($event); briefInput.focus()"
+                (dismissed)="interview.set($event); briefInput.focus()"
+            />
+        } @else if (visible() && !busy() && !createdExercise()) {
+            <div class="flex flex-wrap items-center gap-2">
+                <tumaet-ui-button
+                    severity="secondary"
+                    variant="outlined"
+                    [disabled]="!briefLength() || briefLength() > maximumBriefLength"
+                    (clicked)="interview.set('active')"
+                    data-testid="hyperion-clarify-brief"
+                >
+                    <span jhiTranslate="artemisApp.hyperion.generation.interview.ask"></span>
+                </tumaet-ui-button>
+                @if (interview() === 'failed') {
+                    <span role="alert" class="text-state-danger" data-testid="hyperion-questions-failed" jhiTranslate="artemisApp.hyperion.generation.interview.failed"></span>
+                } @else if (interview() === 'empty') {
+                    <output data-testid="hyperion-questions-empty" jhiTranslate="artemisApp.hyperion.generation.interview.empty"></output>
+                } @else {
+                    <span class="text-muted-color" jhiTranslate="artemisApp.hyperion.generation.interview.optional"></span>
+                }
+            </div>
+        }
+
         <p class="sr-only m-0" role="status">
             @if (provisioning()) {
                 <span jhiTranslate="artemisApp.hyperion.generation.brief.preparing"></span>
@@ -119,6 +160,7 @@
 
         <p
             class="m-0 text-sm text-muted-color"
+            [hidden]="interviewing()"
             jhiTranslate="artemisApp.hyperion.generation.brief.consequences"
             [translateValues]="typicalBandParams"
             data-testid="hyperion-brief-commitment"
@@ -126,11 +168,13 @@
     </div>
 
     <ng-template #footer>
-        <tumaet-ui-button severity="secondary" variant="outlined" size="small" [disabled]="busy()" (clicked)="back()" data-testid="hyperion-brief-back">
-            <span jhiTranslate="entity.action.back"></span>
-        </tumaet-ui-button>
-        <tumaet-ui-button severity="primary" size="small" [disabled]="!canGenerate()" [loading]="provisioning()" (clicked)="generate()" data-testid="hyperion-brief-generate">
-            <span jhiTranslate="artemisApp.hyperion.generation.brief.generate"></span>
-        </tumaet-ui-button>
+        @if (!interviewing()) {
+            <tumaet-ui-button severity="secondary" variant="outlined" size="small" [disabled]="busy()" (clicked)="back()" data-testid="hyperion-brief-back">
+                <span jhiTranslate="entity.action.back"></span>
+            </tumaet-ui-button>
+            <tumaet-ui-button severity="primary" size="small" [disabled]="!canGenerate()" [loading]="provisioning()" (clicked)="generate()" data-testid="hyperion-brief-generate">
+                <span jhiTranslate="artemisApp.hyperion.generation.brief.generate"></span>
+            </tumaet-ui-button>
+        }
     </ng-template>
 </tumaet-ui-dialog>

@@ -597,7 +597,7 @@ final class GenerationJobReplayStore {
     }
 
     /**
-     * Whether this run actually retained an unsaved candidate the caller may read back. Read from the retained snapshot rather than remembered from when the run ended, so the
+     * Whether this run actually retained a candidate the caller may read back. Read from the retained snapshot rather than remembered from when the run ended, so the
      * status can never promise work that the retention bounds dropped, that a newer run superseded, or whose TTL has since expired.
      */
     private boolean hasRetainedArtifacts(String key, String jobId, User user) {
@@ -621,7 +621,9 @@ final class GenerationJobReplayStore {
             for (String slot : List.of(key, liveKey(key))) {
                 GenerationJobService.JobArtifacts retained = artifactMap().get(slot);
                 if (retained != null && retained.jobId().equals(jobId)) {
-                    artifactMap().remove(slot, retained);
+                    // The exercise lock covers every writer. A snapshot from an older build can have a different serialized
+                    // shape, so comparing re-encoded bytes here would leave it readable after undo.
+                    artifactMap().remove(slot);
                 }
             }
             usageMap().remove(jobId);
@@ -677,7 +679,7 @@ final class GenerationJobReplayStore {
     }
 
     /** Retains the current run's candidate with the terminal replay TTL, without allowing a superseded worker to replace it. */
-    boolean retainUnsavedArtifacts(long exerciseId, String jobId, String userLogin, ExerciseGenerationRetainedArtifactsDTO artifacts) {
+    boolean retainArtifacts(long exerciseId, String jobId, String userLogin, ExerciseGenerationRetainedArtifactsDTO artifacts) {
         if (artifacts.isEmpty()) {
             return false;
         }

@@ -74,7 +74,7 @@ public final class LanguageGenerationProfile {
     }
 
     static boolean isSupported(@Nullable ProgrammingExercise exercise, @Nullable ProgrammingExerciseBuildConfig buildConfig, ProgrammingLanguageConfiguration images) {
-        return exercise != null && !exercise.isExamExercise() && profileFor(exercise) != null && !Boolean.TRUE.equals(exercise.isStaticCodeAnalysisEnabled()) && buildConfig != null
+        return exercise != null && !exercise.isExamExercise() && profileFor(exercise) != null && !exercise.isStaticCodeAnalysisEnabled() && buildConfig != null
                 && !buildConfig.hasSequentialTestRuns() && (exercise.getProgrammingLanguage() == ProgrammingLanguage.JAVA || usesDefaultBuild(exercise, buildConfig, images));
     }
 

@@ -266,6 +266,21 @@ class LearningPathIntegrationTest extends AbstractAtlasIntegrationTest {
 
     @Test
     @WithMockUser(username = INSTRUCTOR_OF_COURSE, roles = "USER")
+    void testEnableLearningPathsKeepsCourseSettingsThatWereSavedMeanwhile() {
+        final var courseReadBefore = courseRepository.findWithEagerCompetenciesAndPrerequisitesByIdElseThrow(course.getId());
+        final var courseSavedMeanwhile = courseRepository.findByIdElseThrow(course.getId());
+        courseSavedMeanwhile.setTitle("Title saved meanwhile");
+        courseRepository.save(courseSavedMeanwhile);
+
+        learningPathService.enableLearningPathsForCourse(courseReadBefore);
+
+        final var updatedCourse = courseRepository.findByIdElseThrow(course.getId());
+        assertThat(updatedCourse.getLearningPathsEnabled()).isTrue();
+        assertThat(updatedCourse.getTitle()).isEqualTo("Title saved meanwhile");
+    }
+
+    @Test
+    @WithMockUser(username = INSTRUCTOR_OF_COURSE, roles = "USER")
     void testEnableLearningPathsWithNoCompetencies() throws Exception {
         var courseWithoutCompetencies = courseUtilService.createEnrolledCourse(TEST_PREFIX);
         enableLearningPathsRESTCall(courseWithoutCompetencies);

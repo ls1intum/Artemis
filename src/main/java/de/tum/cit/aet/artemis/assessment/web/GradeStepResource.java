@@ -27,6 +27,7 @@ import de.tum.cit.aet.artemis.assessment.dto.GradeStepDTO;
 import de.tum.cit.aet.artemis.assessment.dto.GradeStepsDTO;
 import de.tum.cit.aet.artemis.assessment.repository.GradeStepRepository;
 import de.tum.cit.aet.artemis.assessment.repository.GradingScaleRepository;
+import de.tum.cit.aet.artemis.core.config.openapi.NullableSuccessBody;
 import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.artemis.core.security.Role;
 import de.tum.cit.aet.artemis.core.security.annotations.EnforceAtLeastStudent;
@@ -88,11 +89,12 @@ public class GradeStepResource {
      * GET /courses/{courseId}/grading-scale/grade-steps : Find all grade steps for the grading scale of a course
      *
      * @param courseId the course to which the grading scale belongs
-     * @return ResponseEntity with status 200 (Ok) with body a list of grade steps if the grading scale exists and 404 (Not found) otherwise
+     * @return the ResponseEntity with status 200 (OK) and with body the grade steps, or with an empty body if the course has no grading scale
      */
     @FeatureUsage(UserFeature.STUDENT_COURSE_STATISTICS)
     @GetMapping("courses/{courseId}/grading-scale/grade-steps")
     @EnforceAtLeastStudent
+    @NullableSuccessBody
     public ResponseEntity<GradeStepsDTO> getAllGradeStepsForCourse(@PathVariable Long courseId) {
         log.debug("REST request to get all grade steps for course: {}", courseId);
         Course course = courseRepository.findByIdElseThrow(courseId);
@@ -199,11 +201,12 @@ public class GradeStepResource {
      * @param courseId        the course to which the grading scale belongs
      * @param gradePercentage the overall percentage to match to the course grading scale
      * @param bonusPercentage the percentage of attainable points earned, used for bonus scales when supplied
-     * @return ResponseEntity with status 200 (Ok) with body the grade if the grading scale and grade step exist and 404 (Not found) otherwise
+     * @return the ResponseEntity with status 200 (OK) and with body the grade, or with an empty body if the course has no grading scale
      */
     @FeatureUsage(UserFeature.STUDENT_COURSE_STATISTICS)
     @GetMapping("courses/{courseId}/grading-scale/match-grade-step")
     @EnforceAtLeastStudent
+    @NullableSuccessBody
     public ResponseEntity<GradeDTO> getGradeStepByPercentageForCourse(@PathVariable Long courseId, @RequestParam Double gradePercentage,
             @RequestParam(required = false) Double bonusPercentage) {
         log.debug("REST request to get grade step for grade percentage {} for course: {}", gradePercentage, courseId);
@@ -239,11 +242,12 @@ public class GradeStepResource {
      * @param courseId        the course to which the exam belongs
      * @param examId          the exam to which the grading scale belongs
      * @param gradePercentage the grade percentage the has to be mapped to a grade step
-     * @return ResponseEntity with status 200 (Ok) with body the grade if the grading scale and grade step exist and 404 (Not found) otherwise
+     * @return the ResponseEntity with status 200 (OK) and with body the grade, or with an empty body if the exam has no grading scale
      */
     @FeatureUsage(UserFeature.EXAM_RESULTS)
     @GetMapping("courses/{courseId}/exams/{examId}/grading-scale/match-grade-step")
     @EnforceAtLeastStudent
+    @NullableSuccessBody
     public ResponseEntity<GradeDTO> getGradeStepByPercentageForExam(@PathVariable Long courseId, @PathVariable Long examId, @RequestParam Double gradePercentage) {
         log.debug("REST request to get grade step for grade percentage {} for exam: {}", gradePercentage, examId);
         ExamRepositoryApi api = examRepositoryApi.orElseThrow(() -> new ExamApiNotPresentException(ExamRepositoryApi.class));

@@ -2,7 +2,7 @@ import dayjs from 'dayjs/esm';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { LiveAnnouncer } from '@angular/cdk/a11y';
 import { HttpErrorResponse, HttpResponse, provideHttpClient } from '@angular/common/http';
-import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideRouter } from '@angular/router';
 import { TranslateService, provideTranslateService } from '@ngx-translate/core';
 import { BehaviorSubject, EMPTY, Observable, Subject, of, throwError } from 'rxjs';
@@ -28,6 +28,7 @@ import { ExerciseGenerationLiveUsage } from 'app/openapi/model/exercise-generati
 import { ExerciseGenerationUsage } from 'app/openapi/model/exercise-generation-usage';
 import { DifficultyLevel, ExerciseType } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { ProgrammingExercise, ProgrammingLanguage, ProjectType } from 'app/programming/shared/entities/programming-exercise.model';
+import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
 
 const EXERCISE_ID = 42;
 const COURSE_ID = 7;
@@ -154,6 +155,86 @@ describe('HyperionRunInspectorComponent', () => {
         fixture.detectChanges();
         return fixture;
     }
+
+    describe('teaching review', () => {
+        const url = '/api/hyperion/programming-exercises/42/generate-exercise/artifacts';
+        const tab = 'hyperion-artifacts-tab-teaching';
+        const finished = () =>
+            event({
+                type: 'DONE',
+                completionStatus: 'NEEDS_REVIEW',
+                liveExerciseChanged: true,
+                savedExerciseVersionId: 7,
+                verdict: { mechanicallyVerified: true, solutionPassed: true, templateFailed: true, testCount: 1, reasons: [] },
+            });
+        const saved = (): Partial<HyperionGenerationStatus> => ({
+            mode: 'GENERATE',
+            input: { prompt: 'Learning goals:\n- Implement bounded push\n- Analyze sorting complexity' },
+            artifactsRetained: true,
+            events: [finished()],
+        });
+
+        it('loads the matched saved snapshot on demand, flags gaps, and links to the existing exercise form', async () => {
+            const http = TestBed.inject(HttpTestingController);
+            vi.spyOn(TestBed.inject(ProfileService), 'isModuleFeatureActive').mockReturnValue(true);
+            routeData.value.programmingExercise.course = { id: COURSE_ID };
+            const translate = TestBed.inject(TranslateService);
+            translate.setTranslation('en', hyperionGenerationEn, true);
+            translate.setTranslation('de', hyperionGenerationDe, true);
+            render(status(saved()));
+            http.expectNone(url);
+            testId(tab)!.click();
+            TestBed.tick();
+            http.expectOne(url).flush({
+                jobId: 'job-1',
+                savedExerciseVersionId: 7,
+                completeness: 'COMPLETE',
+                problemStatement: '[task][Implement bounded push](testPush)\nReject overflow.',
+                assessedTests: { testPush: 'S1' },
+                files: [],
+            });
+            await fixture.whenStable();
+            fixture.detectChanges();
+            const review = fixture.nativeElement.querySelector('jhi-hyperion-teaching-review');
+            expect(review.textContent).toContain('testPush');
+            expect(review.textContent).toContain('Could not locate the student work');
+            expect(review.textContent).toContain('No task matched this wording');
+            expect(testId('hyperion-goal-checklist')?.getAttribute('href')).toBe('/course-management/7/programming-exercises/42/edit');
+            translate.use('de');
+            fixture.detectChanges();
+            expect(review.textContent).toContain('Keine Aufgabe passt');
+            http.verify();
+        });
+
+        it('offers the owner a manual check when evidence is unavailable and omits the link without Atlas', () => {
+            vi.spyOn(TestBed.inject(ProfileService), 'isModuleFeatureActive').mockReturnValue(false);
+            render(status({ ...saved(), artifactsRetained: false }));
+            testId(tab)!.click();
+            TestBed.tick();
+            expect(fixture.nativeElement.textContent).toContain('teaching.unavailable');
+            expect(testId('hyperion-goal-checklist')).toBeNull();
+            TestBed.inject(HttpTestingController).expectNone(url);
+        });
+
+        it.each([
+            { ownedByCaller: false },
+            { mode: 'ADAPT' as const },
+            { input: undefined },
+            { events: [{ ...finished(), completionStatus: 'PARTIAL' as const }] },
+            { events: [event({ type: 'ERROR' })] },
+        ])('never offers private evidence for %o', (changes) => {
+            render(status({ ...saved(), ...changes }));
+            expect(testId(tab)).toBeNull();
+            TestBed.inject(HttpTestingController).expectNone(url);
+        });
+
+        it('does not request the snapshot after the owner loses editor access', () => {
+            routeData.value.programmingExercise.isAtLeastEditor = false;
+            render(status(saved()));
+            expect(testId(tab)).toBeNull();
+            TestBed.inject(HttpTestingController).expectNone(url);
+        });
+    });
 
     it('renders an expired variant from durable history without inventing queued work or fresh usage', () => {
         const archived = status({

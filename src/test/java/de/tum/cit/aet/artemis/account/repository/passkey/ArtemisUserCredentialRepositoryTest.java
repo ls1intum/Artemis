@@ -2,23 +2,32 @@ package de.tum.cit.aet.artemis.account.repository.passkey;
 
 import static de.tum.cit.aet.artemis.account.authentication.CredentialRecordFactory.createCredentialRecord;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.AdditionalAnswers.delegatesTo;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.mock;
 
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.web.webauthn.api.CredentialRecord;
+import org.springframework.security.web.webauthn.api.ImmutableCredentialRecord;
 
 import de.tum.cit.aet.artemis.account.domain.Authority;
 import de.tum.cit.aet.artemis.account.domain.PasskeyCredential;
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.repository.PasskeyCredentialsRepository;
+import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentTest;
 
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
@@ -28,6 +37,9 @@ class ArtemisUserCredentialRepositoryTest extends AbstractSpringIntegrationIndep
 
     @Autowired
     private ArtemisUserCredentialRepository artemisUserCredentialRepository;
+
+    @Autowired
+    private ArtemisPublicKeyCredentialUserEntityRepository userEntityRepository;
 
     @Autowired
     private PasskeyCredentialsRepository passkeyCredentialsRepository;
@@ -124,24 +136,66 @@ class ArtemisUserCredentialRepositoryTest extends AbstractSpringIntegrationIndep
         assertThat(savedCredential.get().getLabel()).isEqualTo(testCase.getLabel());
     }
 
+    private static CredentialRecord afterLogin(CredentialRecord credentialRecord, Instant lastUsed) {
+        return ImmutableCredentialRecord.fromCredentialRecord(credentialRecord).signatureCount(7).lastUsed(lastUsed).build();
+    }
+
     @ParameterizedTest
     @EnumSource(UserTestCase.class)
-    void testUpdatePasskey(UserTestCase testCase) {
-        // Arrange
+    void testLoginWithPasskey(UserTestCase testCase) {
         User user = getUserForTestCase(testCase);
-        CredentialRecord initialCredential = createCredentialRecord(user, "initial-label");
-        artemisUserCredentialRepository.save(initialCredential);
+        CredentialRecord credentialRecord = createCredentialRecord(user, testCase.getLabel());
+        artemisUserCredentialRepository.save(credentialRecord);
+        // A super administrator can own a passkey that is not approved yet, for example one registered before the promotion
+        PasskeyCredential registered = passkeyCredentialsRepository.findByCredentialId(credentialRecord.getCredentialId().toBase64UrlString()).orElseThrow();
+        passkeyCredentialsRepository.updateSuperAdminApproval(registered.getId(), false, "test", Instant.now());
+        Instant lastUsed = Instant.now().plusSeconds(60).truncatedTo(ChronoUnit.SECONDS);
 
-        // Create updated credential record with same credential ID but different label
-        CredentialRecord updatedCredential = createCredentialRecord(user, "updated-label", initialCredential.getCredentialId());
+        artemisUserCredentialRepository.save(afterLogin(artemisUserCredentialRepository.findByCredentialId(credentialRecord.getCredentialId()), lastUsed));
 
-        // Act
-        artemisUserCredentialRepository.save(updatedCredential);
+        PasskeyCredential afterLogin = passkeyCredentialsRepository.findByCredentialId(registered.getCredentialId()).orElseThrow();
+        assertThat(afterLogin.getSignatureCount()).isEqualTo(7);
+        assertThat(afterLogin.getLastUsed()).isEqualTo(lastUsed);
+        assertThat(afterLogin.isSuperAdminApproved()).isEqualTo(testCase.isExpectedAutoApproval());
+        assertThat(afterLogin.getLabel()).isEqualTo(testCase.getLabel());
+    }
 
-        // Assert
-        Optional<PasskeyCredential> savedCredential = passkeyCredentialsRepository.findByCredentialId(updatedCredential.getCredentialId().toBase64UrlString());
-        assertThat(savedCredential).isPresent();
-        assertThat(savedCredential.get().isSuperAdminApproved()).isEqualTo(testCase.isExpectedAutoApproval());
-        assertThat(savedCredential.get().getLabel()).isEqualTo("updated-label");
+    @Test
+    void testLoginKeepsLabelAndApprovalThatChangedMeanwhile() {
+        CredentialRecord credentialRecord = createCredentialRecord(adminUser, "old label");
+        artemisUserCredentialRepository.save(credentialRecord);
+        String credentialId = credentialRecord.getCredentialId().toBase64UrlString();
+        PasskeyCredentialsRepository repository = mock(PasskeyCredentialsRepository.class, delegatesTo(passkeyCredentialsRepository));
+        doAnswer(invocation -> {
+            Optional<PasskeyCredential> readBefore = passkeyCredentialsRepository.findByCredentialId(credentialId);
+            passkeyCredentialsRepository.updateLabel(readBefore.orElseThrow().getId(), "new label", "test", Instant.now());
+            passkeyCredentialsRepository.updateSuperAdminApproval(readBefore.orElseThrow().getId(), true, "test", Instant.now());
+            return readBefore;
+        }).when(repository).findByCredentialId(credentialId);
+
+        new ArtemisUserCredentialRepository(userEntityRepository, repository, userTestRepository).save(afterLogin(credentialRecord, Instant.now()));
+
+        PasskeyCredential afterLogin = passkeyCredentialsRepository.findByCredentialId(credentialId).orElseThrow();
+        assertThat(afterLogin.getSignatureCount()).isEqualTo(7);
+        assertThat(afterLogin.getLabel()).isEqualTo("new label");
+        assertThat(afterLogin.isSuperAdminApproved()).isTrue();
+    }
+
+    @Test
+    void testLoginFailsIfThePasskeyWasDeletedMeanwhile() {
+        CredentialRecord credentialRecord = createCredentialRecord(regularUser, "deleted");
+        artemisUserCredentialRepository.save(credentialRecord);
+        String credentialId = credentialRecord.getCredentialId().toBase64UrlString();
+        PasskeyCredentialsRepository repository = mock(PasskeyCredentialsRepository.class, delegatesTo(passkeyCredentialsRepository));
+        doAnswer(invocation -> {
+            Optional<PasskeyCredential> readBefore = passkeyCredentialsRepository.findByCredentialId(credentialId);
+            passkeyCredentialsRepository.delete(readBefore.orElseThrow());
+            return readBefore;
+        }).when(repository).findByCredentialId(credentialId);
+        var credentialRepository = new ArtemisUserCredentialRepository(userEntityRepository, repository, userTestRepository);
+
+        assertThatThrownBy(() -> credentialRepository.save(afterLogin(credentialRecord, Instant.now()))).isInstanceOf(EntityNotFoundException.class);
+
+        assertThat(passkeyCredentialsRepository.findByCredentialId(credentialId)).isEmpty();
     }
 }

@@ -216,6 +216,8 @@ public class AgentSystemPrompt {
               contract-visible signatures, including all final enum constants. This is the final graded contract, not an intermediate starter or an earlier task's API.
               Declare nested types inside the enclosing declaration in the same block. Give each its own bare-name Design row. Copy a given nested declaration
               unchanged between solution and starter, including its documentation, while stubbing the enclosing type's assigned work.
+              When the brief supplies the API or asks for body work only, use a stubbed owner and write the supplied signatures without ownership tags.
+              A bare `/** @studentCreates */` removes the entire declaration. Never use it to identify an unfinished body or add text to the tag.
               Use `{ ... }` for constructor bodies and semicolons for method signatures. List fields only when deliberately public and graded. Private state is not a reflective API.
               Write every annotation the code must carry into its declaration, such as `@Test` on each method of a test class students write; structural checks compare
               annotations exactly.

@@ -95,8 +95,8 @@ public class Course extends DomainObject {
     @Column(name = "default_programming_language")
     private ProgrammingLanguage defaultProgrammingLanguage;
 
-    @Column(name = "online_course")
-    private Boolean onlineCourse = false;
+    @Column(name = "online_course", nullable = false)
+    private boolean onlineCourse = false;
 
     // The online course configuration, the tutorial groups configuration, the course configuration and the Athena
     // configuration are not associations of the course: each one holds the key to its course. Read them through
@@ -135,8 +135,8 @@ public class Course extends DomainObject {
     @Column(name = "course_icon")
     private String courseIcon;
 
-    @Column(name = "registration_enabled") // TODO: rename column in database
-    private Boolean enrollmentEnabled;
+    @Column(name = "registration_enabled", nullable = false) // TODO: rename column in database
+    private boolean enrollmentEnabled = false;
 
     @Column(name = "registration_confirmation_message") // TODO: rename column in database
     private String enrollmentConfirmationMessage;
@@ -343,7 +343,7 @@ public class Course extends DomainObject {
     }
 
     public boolean isOnlineCourse() {
-        return Boolean.TRUE.equals(onlineCourse);
+        return onlineCourse;
     }
 
     public void setOnlineCourse(boolean onlineCourse) {
@@ -449,11 +449,11 @@ public class Course extends DomainObject {
         this.courseIcon = FileSystemLocation.storedFilename(courseIcon);
     }
 
-    public Boolean isEnrollmentEnabled() {
+    public boolean isEnrollmentEnabled() {
         return enrollmentEnabled;
     }
 
-    public void setEnrollmentEnabled(Boolean enrollmentEnabled) {
+    public void setEnrollmentEnabled(boolean enrollmentEnabled) {
         this.enrollmentEnabled = enrollmentEnabled;
     }
 

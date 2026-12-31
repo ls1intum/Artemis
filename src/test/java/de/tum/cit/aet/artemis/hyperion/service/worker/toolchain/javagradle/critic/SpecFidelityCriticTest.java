@@ -186,7 +186,7 @@ class SpecFidelityCriticTest {
         }
     }
 
-    private record GoalInventoryFixture(List<GoalQuoteFixture> goals) {
+    private record GoalInventoryFixture(List<GoalQuoteFixture> goals, List<BriefLearningGoals.SuppliedDeclaration> suppliedDeclarations) {
     }
 
     private static ChatResponse exactRawResponse(String body) {
@@ -409,8 +409,8 @@ class SpecFidelityCriticTest {
                 if (input.startsWith("{\"brief\":")) {
                     // These existing specification fixtures use one whole-brief goal. Dedicated coverage tests supply atomic inventories.
                     BriefGoalRequestFixture request = FIXTURE_MAPPER.readValue(input, BriefGoalRequestFixture.class);
-                    return exactRawResponse(FIXTURE_MAPPER
-                            .writeValueAsString(new GoalInventoryFixture(List.of(new GoalQuoteFixture(request.brief(), BriefLearningGoals.ConstructorBaseline.UNSPECIFIED)))));
+                    return exactRawResponse(FIXTURE_MAPPER.writeValueAsString(
+                            new GoalInventoryFixture(List.of(new GoalQuoteFixture(request.brief(), BriefLearningGoals.ConstructorBaseline.UNSPECIFIED)), List.of())));
                 }
                 return responses.get(Math.min(responseIndex.getAndIncrement(), responses.size() - 1));
             });

@@ -55,7 +55,9 @@ public abstract class Conversation extends DomainObject {
     @Column(name = "creation_date", updatable = false)
     private ZonedDateTime creationDate = ZonedDateTime.now();
 
-    @Column(name = "last_message_date")
+    // Not updatable through the entity: a save of a loaded conversation must not reset the date of a message that was posted meanwhile. Only
+    // ConversationRepository.updateLastMessageDateAsync changes it on an existing row.
+    @Column(name = "last_message_date", updatable = false)
     private ZonedDateTime lastMessageDate;
 
     public Conversation(Long id, User creator, Set<ConversationParticipant> conversationParticipants, Set<Post> posts, Course course, ZonedDateTime creationDate,

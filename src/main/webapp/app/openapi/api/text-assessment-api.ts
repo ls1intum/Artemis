@@ -76,9 +76,9 @@ export class TextAssessmentApi {
      * @param submissionId
      * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
      */
-    getExampleResultForEditor(exerciseId: number, submissionId: number, options?: import('./request-options').RequestOptions): Observable<TextExampleResult> {
+    getExampleResultForEditor(exerciseId: number, submissionId: number, options?: import('./request-options').RequestOptions): Observable<(TextExampleResult) | null> {
         const url = `${this.basePath}/api/text/exercises/${exerciseId}/submissions/${submissionId}/example-result/for-editor`;
-        return this.http.get<TextExampleResult>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
+        return this.http.get<(TextExampleResult) | null>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 
     /**
@@ -88,9 +88,9 @@ export class TextAssessmentApi {
      * @param submissionId
      * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
      */
-    getExampleResultForTutor(exerciseId: number, submissionId: number, options?: import('./request-options').RequestOptions): Observable<TextExampleResult> {
+    getExampleResultForTutor(exerciseId: number, submissionId: number, options?: import('./request-options').RequestOptions): Observable<(TextExampleResult) | null> {
         const url = `${this.basePath}/api/text/exercises/${exerciseId}/submissions/${submissionId}/example-result`;
-        return this.http.get<TextExampleResult>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
+        return this.http.get<(TextExampleResult) | null>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 
     /**

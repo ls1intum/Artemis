@@ -367,7 +367,7 @@ public class RepositoryAccessService {
     }
 
     public void checkHasAccessToOfflineIDEElseThrow(ProgrammingExercise exercise, User user) throws AccessForbiddenException {
-        if (Boolean.FALSE.equals(exercise.isAllowOfflineIde()) && authorizationCheckService.isOnlyStudentInCourse(getCourseOrThrow(exercise), user)) {
+        if (!exercise.isAllowOfflineIde() && authorizationCheckService.isOnlyStudentInCourse(getCourseOrThrow(exercise), user)) {
             throw new AccessForbiddenException();
         }
     }
