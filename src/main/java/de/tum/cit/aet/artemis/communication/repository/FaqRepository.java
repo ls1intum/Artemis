@@ -19,6 +19,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import de.tum.cit.aet.artemis.communication.domain.Faq;
 import de.tum.cit.aet.artemis.communication.domain.FaqState;
+import de.tum.cit.aet.artemis.communication.dto.FaqCategoryRowDTO;
 import de.tum.cit.aet.artemis.communication.dto.FaqFingerprintInputDTO;
 import de.tum.cit.aet.artemis.communication.dto.FaqImportCandidateDTO;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
@@ -79,8 +80,14 @@ public interface FaqRepository extends ArtemisJpaRepository<Faq, Long> {
             """)
     Set<String> findAllCategoriesByCourseIdAndState(@Param("courseId") Long courseId, @Param("faqState") FaqState faqState);
 
-    @EntityGraph(type = LOAD, attributePaths = "categories")
-    List<Faq> findAllByCourseIdAndFaqStateOrderByCreatedDateDesc(Long courseId, FaqState faqState);
+    @Query("""
+            SELECT faq.id, faq.questionTitle, faq.questionAnswer, faq.faqState, category
+            FROM Faq faq
+                LEFT JOIN faq.categories category
+            WHERE faq.course.id = :courseId AND faq.faqState = :faqState
+            ORDER BY faq.createdDate DESC
+            """)
+    List<FaqCategoryRowDTO> findRowsByCourseIdAndState(@Param("courseId") long courseId, @Param("faqState") FaqState faqState);
 
     @Transactional // ok because of delete
     @Modifying

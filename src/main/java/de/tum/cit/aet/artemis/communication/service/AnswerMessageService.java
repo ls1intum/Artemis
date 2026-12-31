@@ -374,12 +374,8 @@ public class AnswerMessageService extends PostingService {
         return answerPostRepository.findAnswerMessageByIdElseThrow(answerMessageId);
     }
 
-    public List<AnswerPost> findByIdIn(List<Long> answerMessageIds) {
-        return answerPostRepository.findByIdIn(answerMessageIds);
-    }
-
     /**
-     * Same as {@link #findByIdIn(List)} but filters out unverified Iris-generated answers when the
+     * Finds the answers with the given ids and filters out unverified Iris-generated answers when the
      * requesting user is not at least a tutor in the given course. Used to prevent students from
      * resolving unverified Iris content via direct id lookup (e.g. when following a forwarded link).
      *
