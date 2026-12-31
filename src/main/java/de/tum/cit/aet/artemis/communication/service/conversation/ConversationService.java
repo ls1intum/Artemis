@@ -261,10 +261,10 @@ public class ConversationService {
     }
 
     /**
-     * Marks a conversation as read for the user and tells the user's other sessions about it. The caller has checked that the user may read the conversation. A user who opens a
-     * course-wide channel for the first time becomes a participant. In every other conversation a participant is a member, so a missing one is never created: the user may have
-     * been
-     * removed since the check of the caller, and must not get the access back.
+     * Marks a conversation as read for the user and tells the user's other sessions about it. The caller checks the access.
+     * <p>
+     * Only a course-wide channel gets a missing participant, on the first visit. In every other conversation the participant is the membership: creating one would give the access
+     * back to a user who was removed after the check of the caller.
      *
      * @param courseId       the id of the course of the conversation
      * @param conversationId the id of the conversation
