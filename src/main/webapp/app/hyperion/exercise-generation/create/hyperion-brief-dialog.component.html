@@ -55,12 +55,13 @@
         }
 
         @if (visible() && !busy() && !createdExercise()) {
-            <jhi-hyperion-brief-sources [courseId]="courseId()" [maximumLength]="maximumBriefLength" [(brief)]="brief" />
+            <jhi-hyperion-brief-sources [courseId]="courseId()" [maximumLength]="maximumBriefLength" [brief]="brief()" (briefChange)="brief.set($event); briefInput.focus()" />
         }
         <section aria-labelledby="hyperion-brief-label">
             <label id="hyperion-brief-label" for="hyperion-brief" class="mb-2 font-semibold">{{ 'artemisApp.hyperion.generation.brief.label' | artemisTranslate }}</label>
             <p id="hyperion-brief-hint" class="mb-2 text-sm text-muted-color" jhiTranslate="artemisApp.hyperion.generation.brief.hint"></p>
             <textarea
+                #briefInput
                 id="hyperion-brief"
                 tumAetUiTextarea
                 class="min-h-56 w-full resize-y"

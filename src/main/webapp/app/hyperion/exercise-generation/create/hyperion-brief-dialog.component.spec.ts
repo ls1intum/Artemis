@@ -107,6 +107,39 @@ describe('HyperionBriefDialogComponent', () => {
         expect(suggestMetadataSpy).not.toHaveBeenCalled();
     });
 
+    it('lets a keyboard user insert an example and sends the edited text on both start attempts', async () => {
+        setupSucceeds();
+        const start = vi
+            .spyOn(generationService, 'generate')
+            .mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 503 })))
+            .mockReturnValueOnce(of({ jobId: 'retry-job' }));
+        await fixture.whenStable();
+        const trigger = query('hyperion-brief-source')!.querySelector('button')!;
+        trigger.focus();
+        for (const key of ['End', 'Enter']) {
+            trigger.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
+            fixture.detectChanges();
+        }
+        const insert = query('hyperion-brief-insert')!.querySelector('button')!;
+        insert.focus();
+        insert.click();
+        fixture.detectChanges();
+        await fixture.whenStable();
+        const textarea = query('hyperion-brief-input') as HTMLTextAreaElement;
+        expect(document.activeElement).toBe(textarea);
+        expect(textarea.value).toContain('routes.text');
+        const edited = textarea.value + ' Include a disconnected station.';
+        textarea.value = edited;
+        textarea.dispatchEvent(new Event('input'));
+        component.generate();
+        component.retryStart();
+        expect(suggestMetadataSpy).toHaveBeenCalledExactlyOnceWith(COURSE_ID, edited, ProjectType.GRADLE_GRADLE);
+        expect(start).toHaveBeenCalledTimes(2);
+        for (const [, request] of start.mock.calls) {
+            expect(request.prompt).toBe(edited);
+        }
+    });
+
     it('clears the brief when navigating to a different course', () => {
         component.brief.set(BRIEF);
         fixture.componentRef.setInput('courseId', COURSE_ID + 1);
