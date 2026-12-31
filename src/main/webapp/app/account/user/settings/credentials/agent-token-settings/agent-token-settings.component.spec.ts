@@ -67,6 +67,8 @@ describe('AgentTokenSettingsComponent', () => {
     it('loads tokens and scopes when the components mount', () => {
         fixture.detectChanges();
         expect((fixture.nativeElement as HTMLElement).querySelector('[data-testid="agent-token-row"]')?.textContent).toContain(existingToken.name);
+        expect(component.tokensResource.value()).toEqual([existingToken]);
+        expect(creationDialog.scopesResource.value()?.map(({ scope }) => scope)).toEqual(['courses:read', 'competencies:write']);
     });
 
     it('only allows creating a token with a name, a scope and a lifetime', async () => {

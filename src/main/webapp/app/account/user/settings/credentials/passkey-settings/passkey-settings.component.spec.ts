@@ -262,6 +262,20 @@ describe('PasskeySettingsComponent', () => {
         expect(editingInput).not.toBeNull();
     });
 
+    it('should offer to edit and save the name of a passkey that the server returned without a label', async () => {
+        const { label: _label, ...passkeyWithoutLabel } = mockPasskeys[0];
+        await answerPasskeys([passkeyWithoutLabel]);
+        fixture.detectChanges();
+        const element = fixture.nativeElement as HTMLElement;
+
+        element.querySelector<HTMLButtonElement>('button[aria-label="entity.action.edit"]')!.click();
+        fixture.detectChanges();
+        await fixture.whenStable();
+
+        expect(element.querySelector<HTMLInputElement>('input[type="text"]')?.value).toBe('');
+        expect(element.querySelector<HTMLButtonElement>('button[aria-label="entity.action.save"]')?.disabled).toBe(false);
+    });
+
     it('should display approved badge for admin when passkey is super admin approved', () => {
         const approvedPasskey: DisplayedPasskey = {
             credentialId: '123',

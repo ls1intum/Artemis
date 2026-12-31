@@ -846,11 +846,28 @@ describe('AccountService', () => {
             httpMock.verify();
         });
 
-        it('should delete user VCS access token', () => {
-            accountService.deleteUserVcsAccessToken().subscribe(() => {});
+        const deleteTokenRequest = { method: 'DELETE', url: '/api/account/user-vcs-access-token' };
+        const expiryDate = '2030-01-01T12:00:00Z';
 
-            const req = httpMock.expectOne({ method: 'DELETE', url: '/api/account/user-vcs-access-token' });
-            req.flush(null);
+        beforeEach(() => {
+            accountService.userIdentity.set({ id: 1, internal: true, vcsAccessTokenExpiryDate: expiryDate });
+        });
+
+        it('should clear the expiry date of the personal token after deleting it', () => {
+            accountService.deleteUserVcsAccessToken().subscribe();
+            httpMock.expectOne(deleteTokenRequest).flush(null);
+
+            expect(accountService.userIdentity()).toEqual({ id: 1, internal: true, vcsAccessTokenExpiryDate: undefined });
+        });
+
+        it('should keep the expiry date of the personal token when deleting it fails', () => {
+            const error = vi.fn();
+
+            accountService.deleteUserVcsAccessToken().subscribe({ error });
+            httpMock.expectOne(deleteTokenRequest).flush(null, { status: 500, statusText: 'Server Error' });
+
+            expect(error).toHaveBeenCalledOnce();
+            expect(accountService.userIdentity()?.vcsAccessTokenExpiryDate).toBe(expiryDate);
         });
     });
 
