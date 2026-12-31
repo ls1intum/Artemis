@@ -281,11 +281,11 @@ public class TextExerciseResource {
             }
         }
 
-        // We want to have the preliminary feedback before the assessment due date too
-        boolean onlyAthenaResults = !staffView && !ExerciseDateService.isAfterAssessmentDueDate(exercise);
-        var submissions = submissionViewService.withResults(submissionRepository.findRowsByParticipationId(participationId)).stream().map(submission -> submission.withResults(
-                selectEditorResults(submission.results(), resultId, onlyAthenaResults).stream().map(result -> staffView ? result : result.withoutSensitiveInformation()).toList()))
-                .toList();
+        boolean assessmentPeriodOver = ExerciseDateService.isAfterAssessmentDueDate(exercise);
+        var submissions = submissionViewService.withResults(submissionRepository.findRowsByParticipationId(participationId)).stream().map(submission -> {
+            var visibleResults = staffView ? submission.results() : selectResultsForOwner(submission.results(), assessmentPeriodOver);
+            return submission.withResults(selectEditorResults(visibleResults, resultId));
+        }).toList();
         if (resultId != null && submissions.stream().allMatch(submission -> submission.results().isEmpty())) {
             throw new EntityNotFoundException("Result", resultId);
         }
@@ -308,16 +308,29 @@ public class TextExerciseResource {
     }
 
     /**
+     * Leaves out what the owner of a submission may not see: assessments before the assessment due date, drafts of assessments at any time, and the internal details of every
+     * result. Athena requests remain, because we want to have the preliminary feedback before the assessment due date too, but unfinished and failed ones have no feedback.
+     * A finished assessment has no assessor anymore once the account of the assessor is deleted, so only its completion date counts.
+     *
+     * @param results              the results of the submission, ordered by id
+     * @param assessmentPeriodOver whether the assessment due date is over
+     * @return the results for the owner in the same order
+     */
+    private static List<ResultWithFeedbackDTO> selectResultsForOwner(List<ResultWithFeedbackDTO> results, boolean assessmentPeriodOver) {
+        return results.stream().filter(result -> result.result().isAthenaBased() || assessmentPeriodOver && result.result().completionDate() != null)
+                .map(ResultWithFeedbackDTO::withoutSensitiveInformation)
+                .map(result -> result.result().isAthenaBased() && !Boolean.TRUE.equals(result.result().successful()) ? result.withoutFeedback() : result).toList();
+    }
+
+    /**
      * Selects the results of a submission that the text editor shows. Athena requests remain in the response for pending-request guards and quota calculations, but an
      * unfinished or failed request must not displace the latest assessment.
      *
-     * @param results           the results of the submission, ordered by id
-     * @param resultId          the id of the requested result, or null for the latest assessment and all Athena requests
-     * @param onlyAthenaResults whether other results are still withheld
+     * @param visibleResults the results that the viewer may see, ordered by id
+     * @param resultId       the id of the requested result, or null for the latest assessment and all Athena requests
      * @return the results to show
      */
-    private static List<ResultWithFeedbackDTO> selectEditorResults(List<ResultWithFeedbackDTO> results, @Nullable Long resultId, boolean onlyAthenaResults) {
-        var visibleResults = results.stream().filter(result -> !onlyAthenaResults || result.result().isAthenaBased()).toList();
+    private static List<ResultWithFeedbackDTO> selectEditorResults(List<ResultWithFeedbackDTO> visibleResults, @Nullable Long resultId) {
         if (resultId != null) {
             return visibleResults.stream().filter(result -> result.result().id() == resultId).toList();
         }

@@ -142,13 +142,13 @@ class EditorReadAccessIntegrationTest extends AbstractSpringIntegrationIndepende
                 submissions-with-results/for-staff | instructor1 | A M1 M0 A participant solution instructions
                 modeling-submissions/result | student1 | M1
                 modeling-submissions/result/for-instructor | instructor1 | M1+assessor+note+details
-                file-upload-editor | student1 | A+details M0+details M1 participant solution
+                file-upload-editor | student1 | A M0 M1 participant solution
                 file-upload-editor/for-staff | tutor1 | A+details M0+details M1+assessor+details solution
                 file-upload-editor/for-staff | instructor1 | A+details M0+details M1+assessor+details participant solution
                 file-upload-submissions/result | student1 | M1 participant
                 file-upload-submissions/result/for-instructor | instructor1 | M1+assessor+note+details participant
                 """), arguments(Scenario.DRAFT, """
-                text-editor | student1 | A A M1 participant
+                text-editor | student1 | A A M0 participant
                 text-editor/for-staff | tutor1 | A A+details M1+assessor+details
                 text-editor/for-staff | instructor1 | A A+details M1+assessor+details participant
                 latest-modeling-submission | student1 | A M0 participant
@@ -172,7 +172,7 @@ class EditorReadAccessIntegrationTest extends AbstractSpringIntegrationIndepende
                 submissions-with-results/for-staff | instructor1 | A M1 M0 A participant solution instructions
                 modeling-submissions/result | student1, student2 | M1
                 modeling-submissions/result/for-instructor | instructor1 | M1+assessor+note+details
-                file-upload-editor | student1, student2 | A+details M0+details M1 participant
+                file-upload-editor | student1, student2 | A M0 M1 participant
                 file-upload-editor/for-staff | tutor1 | A+details M0+details M1+assessor+details
                 file-upload-editor/for-staff | instructor1 | A+details M0+details M1+assessor+details participant
                 file-upload-submissions/result | student1, student2 | M1 participant
@@ -221,7 +221,7 @@ class EditorReadAccessIntegrationTest extends AbstractSpringIntegrationIndepende
                 submissions-with-results/for-staff | instructor1 | A M1 M0 A participant solution instructions
                 modeling-submissions/result | student1 | M1
                 modeling-submissions/result/for-instructor | instructor1 | M1+assessor+note+details
-                file-upload-editor | student1 | A+details M0+details M1 participant solution
+                file-upload-editor | student1 | A M0 M1 participant solution
                 file-upload-editor/for-staff | tutor1 | A+details M0+details M1+assessor+details solution
                 file-upload-editor/for-staff | instructor1 | A+details M0+details M1+assessor+details participant solution
                 file-upload-submissions/result | student1 | M1 participant
@@ -310,6 +310,58 @@ class EditorReadAccessIntegrationTest extends AbstractSpringIntegrationIndepende
 
         assertThat(describeAccess(url, "student2")).isEqualTo("M0");
         assertThat(describeAccess(url, "student3")).isEqualTo(REFUSED);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void ownerGetsNoGradingInstructionDetailsOfAnyCorrectionRound() throws Exception {
+        Exercise exercise = createExercise("file-upload", courseUtilService.createEnrolledCourse(TEST_PREFIX), null, Scenario.ASSESSED);
+        StudentParticipation participation = createParticipation(exercise, Scenario.ASSESSED);
+        createSubmissions(exercise, participation, Scenario.ASSESSED);
+        String url = "/api/fileupload/participations/" + participation.getId() + "/file-upload-editor";
+
+        assertThat(describeAccess(url, "student1")).isEqualTo("A M0 M1 participant solution");
+        assertThat(describeAccess(url + "/for-staff", "tutor1")).isEqualTo("A+details M0+details M1+assessor+details solution");
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void draftOfTextAssessmentIsOnlyVisibleToStaff() throws Exception {
+        Exercise exercise = createExercise("text", courseUtilService.createEnrolledCourse(TEST_PREFIX), null, Scenario.DRAFT);
+        exercise.setAssessmentDueDate(null);
+        exercise = exerciseRepository.save(exercise);
+        StudentParticipation participation = createParticipation(exercise, Scenario.DRAFT);
+        Submission submission = createSubmission(exercise, participation, base.minusHours(6));
+        addResult(submission, exercise, null, 0, null, "tutor1");
+        long draftId = submissionRepository.findResultRowsBySubmissionIds(List.of(submission.getId())).getFirst().id();
+        String url = "/api/text/participations/" + participation.getId() + "/text-editor";
+
+        assertThat(describeAccess(url, "student1")).isEqualTo("no results participant");
+        assertThat(request.performMvcRequest(get(url + "?resultId=" + draftId)).andReturn().getResponse().getStatus()).isEqualTo(404);
+        assertThat(describeAccess(url + "/for-staff", "tutor1")).isEqualTo("M0+assessor");
+        assertThat(describeAccess(url + "/for-staff?resultId=" + draftId, "tutor1")).isEqualTo("M0+assessor");
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void failedAthenaRequestHasNoFeedbackForTheOwner() throws Exception {
+        Exercise exercise = createExercise("text", courseUtilService.createEnrolledCourse(TEST_PREFIX), null, Scenario.ASSESSED);
+        StudentParticipation participation = createParticipation(exercise, Scenario.ASSESSED);
+        Submission submission = createSubmission(exercise, participation, base.minusHours(6));
+        addResult(submission, exercise, null, null, base.minusHours(5), null);
+        Result failedRequest = submissionRepository.findWithEagerResultsAndAssessorById(submission.getId()).orElseThrow().getResults().iterator().next();
+        failedRequest.setSuccessful(false);
+        resultRepository.save(failedRequest);
+
+        String url = "/api/text/participations/" + participation.getId() + "/text-editor";
+        assertThat(findFirstResult(url, "student1").has("feedbacks")).isFalse();
+        assertThat(findFirstResult(url + "/for-staff", "tutor1").path("feedbacks")).hasSize(2);
+    }
+
+    private JsonNode findFirstResult(String url, String viewer) throws Exception {
+        userUtilService.changeUser(TEST_PREFIX + viewer);
+        String body = request.performMvcRequest(get(url)).andReturn().getResponse().getContentAsString();
+        return request.getObjectMapper().readTree(body).path("submissions").path(0).path("results").path(0);
     }
 
     private String describeAccess(String url, String viewer) throws Exception {

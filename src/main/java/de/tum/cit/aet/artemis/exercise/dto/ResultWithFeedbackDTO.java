@@ -32,4 +32,8 @@ public record ResultWithFeedbackDTO(SubmissionResultRowDTO result, List<Feedback
     public ResultWithFeedbackDTO withoutAssessor() {
         return new ResultWithFeedbackDTO(result.withoutAssessor(), feedbacks, assessmentNote);
     }
+
+    public ResultWithFeedbackDTO withoutFeedback() {
+        return new ResultWithFeedbackDTO(result, List.of(), assessmentNote);
+    }
 }

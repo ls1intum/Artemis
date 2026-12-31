@@ -417,20 +417,18 @@ public class FileUploadSubmissionResource extends AbstractSubmissionResource {
     }
 
     /**
-     * Selects the results that the file upload editor shows: none while the latest one is unfinished or the assessment due date is not over. Only the latest result names its
-     * assessor, and only to staff.
+     * Selects the results that the file upload editor shows: none while the latest one is unfinished or the assessment due date is not over. The owner gets no internal details
+     * of any of them. Staff see the assessor of the latest one.
      */
     private static List<ResultWithFeedbackDTO> selectEditorResults(List<ResultWithFeedbackDTO> results, ExerciseContextDTO exercise, boolean staffView) {
         if (results.isEmpty() || !results.getLast().result().isAssessed() || !ExerciseDateService.isAfterAssessmentDueDate(exercise)) {
             return List.of();
         }
+        if (!staffView) {
+            return results.stream().map(ResultWithFeedbackDTO::withoutSensitiveInformation).toList();
+        }
         ResultWithFeedbackDTO latestResult = results.getLast();
-        return results.stream().map(result -> {
-            if (result != latestResult) {
-                return result.withoutAssessor();
-            }
-            return staffView ? result : result.withoutSensitiveInformation();
-        }).toList();
+        return results.stream().map(result -> result == latestResult ? result : result.withoutAssessor()).toList();
     }
 
     /**
