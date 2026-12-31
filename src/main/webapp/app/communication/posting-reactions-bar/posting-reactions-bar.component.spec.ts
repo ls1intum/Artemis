@@ -16,6 +16,7 @@ import { EmojiData } from '@ctrl/ngx-emoji-mart/ngx-emoji';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { DisplayPriority } from 'app/openapi/model/display-priority';
 import { UserRole } from 'app/openapi/model/user-role';
+import { toPost } from 'app/communication/service/posting-dto-mapper';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 import { TranslateService } from '@ngx-translate/core';
 import { Router } from '@angular/router';
@@ -663,6 +664,24 @@ describe('PostingReactionsBarComponent', () => {
         component.toggleResolvesPost();
         expect(component.getResolvesPost()).toEqual(!previousState);
         expect(communicationServiceUpdateAnswerPostMock).toHaveBeenCalledOnce();
+    });
+
+    it('should let the author of a question mark an answer as resolving after the messages are loaded from the server', () => {
+        const conversation = { id: 31, type: 'channel' } as const;
+        const flags = { isSaved: false, hasForwardedMessages: false };
+        const question = toPost({
+            ...flags,
+            id: 11,
+            author: { id: communicationUser1.id!, bot: false },
+            conversation,
+            resolved: false,
+            answers: [{ ...flags, id: 21, author: { id: 999, bot: false }, resolvesPost: false, verified: false, post: { id: 11, conversation } }],
+        });
+        communicationServiceUserIsAtLeastTutorStub.mockReturnValue(false);
+        fixture.componentRef.setInput('posting', AnswerPost.withSameValues(question.answers![0]));
+        fixture.changeDetectorRef.detectChanges();
+
+        expect(getResolveButton()).not.toBeNull();
     });
 
     it('should create a Reaction with answerPost when posting type is answerPost', () => {
