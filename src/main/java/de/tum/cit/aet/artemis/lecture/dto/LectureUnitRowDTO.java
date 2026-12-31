@@ -7,6 +7,7 @@ import org.jspecify.annotations.Nullable;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 
+import de.tum.cit.aet.artemis.core.util.ServedFileUrl;
 import de.tum.cit.aet.artemis.course.domain.CourseInformationSharingConfiguration;
 import de.tum.cit.aet.artemis.lecture.domain.AttachmentType;
 import de.tum.cit.aet.artemis.lecture.domain.LectureUnit;
@@ -34,8 +35,8 @@ public record LectureUnitRowDTO(long id, String type, @Nullable String name, @Nu
     /** @return the fields that the lecture page shows */
     public LectureUnitContentDTO toContent() {
         var attachment = attachmentId == null ? null
-                : new LectureDetailsDTO.AttachmentDTO(attachmentId, attachmentName, attachmentLink, attachmentReleaseDate, attachmentUploadDate, attachmentVersion, attachmentType,
-                        attachmentStudentVersion, displayPageNumbers);
+                : new LectureDetailsDTO.AttachmentDTO(attachmentId, attachmentName, ServedFileUrl.attachmentVideoUnitFile(id, attachmentLink), attachmentReleaseDate,
+                        attachmentUploadDate, attachmentVersion, attachmentType, ServedFileUrl.studentVersionSlides(id, attachmentStudentVersion), displayPageNumbers);
         ZonedDateTime shownReleaseDate = releaseDate == null ? attachmentReleaseDate : releaseDate;
         return new LectureUnitContentDTO(id, type, name, shownReleaseDate, isVisibleToStudents(), description, source, content, attachment);
     }

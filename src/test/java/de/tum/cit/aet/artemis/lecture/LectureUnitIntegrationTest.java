@@ -340,6 +340,24 @@ class LectureUnitIntegrationTest extends AbstractSpringIntegrationIndependentBat
     }
 
     @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void getLectureUnitById_shouldReturnTheUrlsOfTheFiles() throws Exception {
+        var attachment = attachmentVideoUnit.getAttachment();
+        attachment.setLink("slides.pdf");
+        attachment = attachmentRepository.save(attachment);
+        // saving the entity never writes the student version
+        assertThat(attachmentRepository.updateStudentVersionIfUnchangedSince(attachment.getId(), "slides-student.pdf", attachment.getVersion(), attachment.getSha256Hash(), null))
+                .isOne();
+
+        var unit = (LectureDetailsDTO.AttachmentUnitDTO) request.get("/api/lecture/lecture-units/" + attachmentVideoUnit.getId(), HttpStatus.OK,
+                LectureDetailsDTO.LectureUnitDetailsDTO.class);
+
+        String directory = "attachments/attachment-video-units/" + attachmentVideoUnit.getId() + "/";
+        assertThat(unit.attachment().link()).isEqualTo(directory + "slides.pdf");
+        assertThat(unit.attachment().studentVersion()).isEqualTo(directory + "student/slides-student.pdf");
+    }
+
+    @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void getLectureUnitById_attachmentVideoUnit_asInstructor_shouldCarryTheAttachment() throws Exception {
         var unit = request.get("/api/lecture/lecture-units/" + attachmentVideoUnit.getId(), HttpStatus.OK, LectureDetailsDTO.LectureUnitDetailsDTO.class);
