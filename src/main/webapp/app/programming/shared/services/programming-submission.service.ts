@@ -1054,10 +1054,9 @@ export class ProgrammingSubmissionService implements IProgrammingSubmissionServi
         if (correctionRound !== 0) {
             params = params.set('correction-round', correctionRound.toString());
         }
-        if (lock) {
-            params = params.set('lock', 'true');
-        }
-        return this.http.get<ProgrammingSubmission | undefined>(url, { params });
+        return lock
+            ? this.http.post<ProgrammingSubmission | undefined>(`${url}/lock`, undefined, { params })
+            : this.http.get<ProgrammingSubmission | undefined>(url, { params });
     }
 
     /**
@@ -1070,7 +1069,7 @@ export class ProgrammingSubmissionService implements IProgrammingSubmissionServi
         if (correctionRound > 0) {
             params = params.set('correction-round', correctionRound.toString());
         }
-        return this.http.get<ProgrammingSubmission>(`api/programming/programming-submissions/${submissionId}/lock`, { params });
+        return this.http.post<ProgrammingSubmission>(`api/programming/programming-submissions/${submissionId}/lock`, undefined, { params });
     }
 
     private static convertArrayResponse(res: HttpResponse<ProgrammingSubmission[]>): HttpResponse<ProgrammingSubmission[]> {

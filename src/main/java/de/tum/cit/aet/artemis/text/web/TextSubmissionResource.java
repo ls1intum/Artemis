@@ -332,7 +332,8 @@ public class TextSubmissionResource extends AbstractSubmissionResource {
     }
 
     /**
-     * GET /text-submission-without-assessment : get one textSubmission without assessment, to show whether there is still something to assess. The order in which submissions should
+     * GET /text-submission-without-assessment : get one textSubmission without assessment, to show whether there is still something to assess. The order in which submissions
+     * should
      * be assessed is not considered.
      *
      * @param exerciseId      exerciseID for which a submission should be returned

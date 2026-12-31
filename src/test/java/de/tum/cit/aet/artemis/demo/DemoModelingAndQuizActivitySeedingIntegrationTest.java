@@ -137,8 +137,7 @@ class DemoModelingAndQuizActivitySeedingIntegrationTest extends AbstractSpringIn
                 }));
 
         // What a tutor gets when they start the next assessment on the assessment dashboard of the exercise.
-        assertThat(modelingSubmissionService.findRandomSubmissionWithoutExistingAssessment(0, exercise)).as("the submissions are in the assessment queue")
-                .isPresent();
+        assertThat(modelingSubmissionService.findRandomSubmissionWithoutExistingAssessment(0, exercise)).as("the submissions are in the assessment queue").isPresent();
     }
 
     @Test

@@ -679,7 +679,7 @@ export class ExerciseAssessmentDashboardComponent implements OnInit, OnDestroy {
     private getAllTutorAssessedSubmissionsForCorrectionRound(correctionRound: number): void {
         let submissionsObservable: Observable<HttpResponse<Submission[]>> = of();
         if (this.isTestRun()) {
-            submissionsObservable = this.submissionService.getTestRunSubmissionsForExercise(this.exerciseId());
+            submissionsObservable = this.submissionService.lockTestRunSubmissionsForExercise(this.exerciseId());
         } else {
             // TODO: This could be one generic endpoint.
             switch (this.exercise().type) {
@@ -779,7 +779,7 @@ export class ExerciseAssessmentDashboardComponent implements OnInit, OnDestroy {
         let submissionObservable: Observable<Submission | undefined> = of();
         switch (this.exercise().type) {
             case ExerciseType.TEXT:
-                submissionObservable = this.textSubmissionService.getSubmissionWithoutAssessment(this.exerciseId(), 'head', correctionRound);
+                submissionObservable = this.textSubmissionService.getSubmissionWithoutAssessment(this.exerciseId(), false, correctionRound);
                 break;
             case ExerciseType.MODELING:
                 submissionObservable = this.modelingSubmissionService.getSubmissionWithoutAssessment(this.exerciseId(), undefined, correctionRound);

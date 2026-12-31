@@ -86,16 +86,16 @@ describe('Submission Service', () => {
         req.flush(returnedFromService);
     });
 
-    it('should get test run submission for a given exercise', () => {
+    it('should open the test run submission for a given exercise', () => {
         const exerciseId = 1;
 
         const returnedFromService = [submission];
         let converted: Submission | undefined;
         service
-            .getTestRunSubmissionsForExercise(exerciseId)
+            .lockTestRunSubmissionsForExercise(exerciseId)
             .pipe(take(1))
             .subscribe((resp) => (converted = resp.body![0]));
-        const req = httpMock.expectOne({ url: `api/exercise/exercises/${exerciseId}/test-run-submissions`, method: 'GET' });
+        const req = httpMock.expectOne({ url: `api/exercise/exercises/${exerciseId}/test-run-submissions/lock`, method: 'POST' });
         req.flush(returnedFromService);
 
         // convertSubmissionFromServer returns a detached copy, so the response no longer shares its results with the

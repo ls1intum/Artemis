@@ -105,7 +105,7 @@ export class ProgrammingExerciseService {
      */
     checkPlagiarism(exerciseId: number, options?: PlagiarismOptions): Observable<PlagiarismResultDTO> {
         return this.http
-            .get<PlagiarismResultDTO>(`${this.resourceUrl}/${exerciseId}/check-plagiarism`, {
+            .post<PlagiarismResultDTO>(`${this.resourceUrl}/${exerciseId}/check-plagiarism`, undefined, {
                 observe: 'response',
                 params: deepClone(options?.toParams()),
             })

@@ -137,8 +137,8 @@ class TeamAssessmentIntegrationTest extends AbstractSpringIntegrationIndependent
         assertThat(queue.getFirst().submission().model()).isNull();
         assertThat(manualResults(own)).isEmpty();
 
-        request.get(assessmentStartUrl(type, other.getId()), HttpStatus.FORBIDDEN, String.class);
-        request.get(assessmentStartUrl(type, own.getId()), HttpStatus.OK, String.class);
+        request.postWithoutBody(assessmentStartUrl(type, other.getId()), HttpStatus.FORBIDDEN, String.class);
+        request.postWithoutBody(assessmentStartUrl(type, own.getId()), HttpStatus.OK, String.class);
         Result draft = manualResults(own).getFirst();
         assertThat(request.getList(queueUrl(exercise), HttpStatus.OK, AssessmentQueueTeamDTO.class).getFirst().submission().results())
                 .filteredOn(result -> result.assessor() != null).extracting(result -> result.assessor().id()).containsExactly(tutor1.getId());
@@ -146,7 +146,7 @@ class TeamAssessmentIntegrationTest extends AbstractSpringIntegrationIndependent
         userUtilService.changeUser(TEST_PREFIX + "instructor1");
         assertThat(request.getList(queueUrl(exercise), HttpStatus.OK, AssessmentQueueTeamDTO.class)).extracting(AssessmentQueueTeamDTO::shortName).containsExactlyInAnyOrder("own",
                 "other");
-        request.get(assessmentStartUrl(type, own.getId()), HttpStatus.OK, String.class);
+        request.postWithoutBody(assessmentStartUrl(type, own.getId()), HttpStatus.OK, String.class);
         assertThat(resultRepository.findByIdWithEagerFeedbacksAndAssessor(draft.getId()).orElseThrow().getAssessor()).isEqualTo(tutor1);
         assertThat(manualResults(other)).isEmpty();
     }
@@ -164,16 +164,16 @@ class TeamAssessmentIntegrationTest extends AbstractSpringIntegrationIndependent
         studentParticipationRepository.save(participation);
 
         assertThat(request.getList(queueUrl(exercise), HttpStatus.OK, AssessmentQueueTeamDTO.class)).extracting(entry -> entry.submission().id()).containsExactly(regular.getId());
-        request.get(assessmentStartUrl(type, extended.getId()), HttpStatus.FORBIDDEN, String.class);
+        request.postWithoutBody(assessmentStartUrl(type, extended.getId()), HttpStatus.FORBIDDEN, String.class);
         assertThat(manualResults(extended)).isEmpty();
-        request.get(assessmentStartUrl(type, regular.getId()), HttpStatus.OK, String.class);
+        request.postWithoutBody(assessmentStartUrl(type, regular.getId()), HttpStatus.OK, String.class);
         Long draftId = manualResults(regular).getFirst().getId();
 
         exercise.setDueDate(ZonedDateTime.now().plusDays(1));
         exerciseRepository.save(exercise);
         assertThat(request.getList(queueUrl(exercise), HttpStatus.OK, AssessmentQueueTeamDTO.class)).extracting(AssessmentQueueTeamDTO::shortName).containsExactly("own");
         // programming exercises allow no manual result before the due date at all, which is not specific to teams
-        request.get(assessmentStartUrl(type, regular.getId()), type == ExerciseType.PROGRAMMING ? HttpStatus.FORBIDDEN : HttpStatus.OK, String.class);
+        request.postWithoutBody(assessmentStartUrl(type, regular.getId()), type == ExerciseType.PROGRAMMING ? HttpStatus.FORBIDDEN : HttpStatus.OK, String.class);
         assertThat(manualResults(regular)).extracting(Result::getId).containsExactly(draftId);
     }
 
@@ -185,7 +185,7 @@ class TeamAssessmentIntegrationTest extends AbstractSpringIntegrationIndependent
         exercise.setBuildAndTestStudentSubmissionsAfterDueDate(ZonedDateTime.now().plusDays(1));
         exerciseRepository.save(exercise);
         assertThat(request.getList(queueUrl(exercise), HttpStatus.OK, AssessmentQueueTeamDTO.class)).isEmpty();
-        request.get(assessmentStartUrl(ExerciseType.PROGRAMMING, submission.getId()), HttpStatus.FORBIDDEN, String.class);
+        request.postWithoutBody(assessmentStartUrl(ExerciseType.PROGRAMMING, submission.getId()), HttpStatus.FORBIDDEN, String.class);
 
         exercise.setBuildAndTestStudentSubmissionsAfterDueDate(null);
         exercise.setAssessmentType(AssessmentType.AUTOMATIC);
@@ -242,7 +242,7 @@ class TeamAssessmentIntegrationTest extends AbstractSpringIntegrationIndependent
         older.setSubmissionDate(latest.getSubmissionDate().minusHours(1));
         participationUtilService.addSubmission((StudentParticipation) latest.getParticipation(), older);
 
-        var opened = request.get(assessmentStartUrl(ExerciseType.PROGRAMMING, older.getId()), HttpStatus.OK, ProgrammingSubmissionForTutorAssessmentDTO.class);
+        var opened = request.postWithoutBody(assessmentStartUrl(ExerciseType.PROGRAMMING, older.getId()), HttpStatus.OK, ProgrammingSubmissionForTutorAssessmentDTO.class);
         assertThat(opened.id()).isEqualTo(latest.getId());
         assertThat(manualResults(older)).isEmpty();
     }
@@ -257,10 +257,10 @@ class TeamAssessmentIntegrationTest extends AbstractSpringIntegrationIndependent
         exercise.setDueDate(ZonedDateTime.now().plusDays(1));
         exerciseRepository.save(exercise);
 
-        request.get(assessmentStartUrl(ExerciseType.TEXT, submission.getId()), HttpStatus.OK, String.class);
+        request.postWithoutBody(assessmentStartUrl(ExerciseType.TEXT, submission.getId()), HttpStatus.OK, String.class);
         assertThat(manualResults(submission)).singleElement().satisfies(result -> assertThat(result.getAssessor()).isEqualTo(tutor1));
         userUtilService.changeUser(TEST_PREFIX + "tutor2");
-        request.get(assessmentStartUrl(ExerciseType.TEXT, submission.getId()), HttpStatus.OK, String.class);
+        request.postWithoutBody(assessmentStartUrl(ExerciseType.TEXT, submission.getId()), HttpStatus.OK, String.class);
         assertThat(manualResults(submission)).singleElement().satisfies(result -> assertThat(result.getAssessor()).isEqualTo(tutor1));
     }
 
@@ -278,11 +278,11 @@ class TeamAssessmentIntegrationTest extends AbstractSpringIntegrationIndependent
         completed.setCompletionDate(ZonedDateTime.now());
         resultRepository.save(completed);
 
-        request.get(assessmentStartUrl(ExerciseType.TEXT, completedSubmission.getId()), HttpStatus.OK, String.class);
+        request.postWithoutBody(assessmentStartUrl(ExerciseType.TEXT, completedSubmission.getId()), HttpStatus.OK, String.class);
         assertThat(submissionService.getLockedSubmissions(course.getId())).hasSize(Math.toIntExact(MAX_NUMBER_OF_LOCKED_SUBMISSIONS_PER_TUTOR));
 
         userUtilService.changeUser(TEST_PREFIX + "tutor2");
-        request.get(assessmentStartUrl(ExerciseType.TEXT, completedSubmission.getId()), HttpStatus.FORBIDDEN, String.class);
+        request.postWithoutBody(assessmentStartUrl(ExerciseType.TEXT, completedSubmission.getId()), HttpStatus.FORBIDDEN, String.class);
         Result saved = resultRepository.findByIdWithEagerFeedbacksAndAssessor(completed.getId()).orElseThrow();
         assertThat(saved.getAssessor()).isNull();
         assertThat(saved.getAssessmentType()).isEqualTo(AssessmentType.SEMI_AUTOMATIC);
@@ -375,9 +375,9 @@ class TeamAssessmentIntegrationTest extends AbstractSpringIntegrationIndependent
 
     private static String assessmentStartUrl(ExerciseType type, Long submissionId) {
         return switch (type) {
-            case TEXT -> "/api/text/text-submissions/" + submissionId + "/for-assessment";
-            case MODELING -> "/api/modeling/modeling-submissions/" + submissionId + "/for-assessment";
-            case FILE_UPLOAD -> "/api/fileupload/file-upload-submissions/" + submissionId;
+            case TEXT -> "/api/text/text-submissions/" + submissionId + "/lock";
+            case MODELING -> "/api/modeling/modeling-submissions/" + submissionId + "/lock";
+            case FILE_UPLOAD -> "/api/fileupload/file-upload-submissions/" + submissionId + "/lock";
             case PROGRAMMING -> "/api/programming/programming-submissions/" + submissionId + "/lock";
             default -> throw new IllegalArgumentException("Unsupported assessment type: " + type);
         };

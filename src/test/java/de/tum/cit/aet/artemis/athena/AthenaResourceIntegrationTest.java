@@ -503,8 +503,7 @@ class AthenaResourceIntegrationTest extends AbstractAthenaTest {
         athenaRequestMockProvider.mockSelectSubmissionsAndExpect("text", proposedSubmission.getId());
 
         var params = new LinkedMultiValueMap<String, String>();
-        params.add("lock", "true");
-        var selected = request.get("/api/text/exercises/" + pastDueDateExercise.getId() + "/text-submission-without-assessment", HttpStatus.OK,
+        var selected = request.postWithoutBody("/api/text/exercises/" + pastDueDateExercise.getId() + "/text-submission-without-assessment/lock", HttpStatus.OK,
                 TextSubmissionWithoutAssessmentDTO.class, params);
 
         // Athena has to have been asked at all: without the configuration the endpoint skips it and picks at random,

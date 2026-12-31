@@ -423,8 +423,10 @@ public class TextAssessmentResource extends AssessmentResource {
     }
 
     /**
-     * POST text-submissions/:submissionId/lock : open the submission for assessment and lock it for the current user. If the tutor has already started assessing the submission, the
-     * assessment is returned as the tutor left it. If another tutor has already started working on this submission, the system returns that draft with its assessor without claiming
+     * POST text-submissions/:submissionId/lock : open the submission for assessment and lock it for the current user. If the tutor has already started assessing the submission,
+     * the
+     * assessment is returned as the tutor left it. If another tutor has already started working on this submission, the system returns that draft with its assessor without
+     * claiming
      * it, so that it can only be read, like for the other exercise types
      *
      * @param submissionId    the id of the submission to assess

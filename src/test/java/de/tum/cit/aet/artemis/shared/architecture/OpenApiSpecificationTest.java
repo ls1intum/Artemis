@@ -136,10 +136,11 @@ class OpenApiSpecificationTest {
                 "put /api/fileupload/file-upload-exercises/{exerciseId}/re-evaluate", "post /api/fileupload/exercises/{exerciseId}/file-upload-submissions",
                 "get /api/fileupload/file-upload-submissions/{submissionId}", "get /api/fileupload/exercises/{exerciseId}/file-upload-submissions",
                 "get /api/fileupload/exercises/{exerciseId}/file-upload-submissions/assessed-by-me",
-                "get /api/fileupload/exercises/{exerciseId}/file-upload-submission-without-assessment", "get /api/fileupload/participations/{participationId}/file-upload-editor",
-                "get /api/fileupload/participations/{participationId}/file-upload-editor/for-staff", "get /api/fileupload/file-upload-submissions/{submissionId}/result",
-                "get /api/fileupload/file-upload-submissions/{submissionId}/result/for-instructor", "put /api/fileupload/file-upload-submissions/{submissionId}/feedback",
-                "put /api/fileupload/file-upload-submissions/{submissionId}/assessment-after-complaint",
+                "get /api/fileupload/exercises/{exerciseId}/file-upload-submission-without-assessment",
+                "post /api/fileupload/exercises/{exerciseId}/file-upload-submission-without-assessment/lock", "post /api/fileupload/file-upload-submissions/{submissionId}/lock",
+                "get /api/fileupload/participations/{participationId}/file-upload-editor", "get /api/fileupload/participations/{participationId}/file-upload-editor/for-staff",
+                "get /api/fileupload/file-upload-submissions/{submissionId}/result", "get /api/fileupload/file-upload-submissions/{submissionId}/result/for-instructor",
+                "put /api/fileupload/file-upload-submissions/{submissionId}/feedback", "put /api/fileupload/file-upload-submissions/{submissionId}/assessment-after-complaint",
                 "put /api/fileupload/file-upload-submissions/{submissionId}/cancel-assessment",
                 "delete /api/fileupload/participations/{participationId}/file-upload-submissions/{submissionId}/results/{resultId}");
     }

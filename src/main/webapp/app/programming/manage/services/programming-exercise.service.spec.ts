@@ -433,7 +433,7 @@ describe('ProgrammingExercise Service', () => {
         { uri: 'template-files-content', method: 'getTemplateRepositoryTestFilesWithContent' },
         { uri: 'solution-files-content', method: 'getSolutionRepositoryTestFilesWithContent' },
         { uri: 'with-participations', method: 'findWithTemplateAndSolutionParticipationAndResults' },
-        { uri: 'check-plagiarism', method: 'checkPlagiarism' },
+        { uri: 'check-plagiarism', method: 'checkPlagiarism', httpMethod: 'POST' },
         { uri: 'plagiarism-result', method: 'getLatestPlagiarismResult' },
         { uri: 'test-case-state', method: 'getProgrammingExerciseTestCaseState' },
     ])('should call correct exercise endpoint', (test) => {
@@ -449,7 +449,7 @@ describe('ProgrammingExercise Service', () => {
         const urlMatcher = (reqUrl: string) => reqUrl.startsWith(url);
 
         const req = httpMock.expectOne((request) => {
-            return request.method === 'GET' && urlMatcher(request.url);
+            return request.method === (test.httpMethod ?? 'GET') && urlMatcher(request.url);
         });
 
         req.flush({});

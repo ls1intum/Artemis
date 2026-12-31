@@ -176,9 +176,10 @@ export class SubmissionService {
         return res;
     }
 
-    getTestRunSubmissionsForExercise(exerciseId: number): Observable<HttpResponse<Submission[]>> {
+    /** Opens the submission of the user's own test run for assessment; the server creates the assessment if there is none yet. */
+    lockTestRunSubmissionsForExercise(exerciseId: number): Observable<HttpResponse<Submission[]>> {
         return this.http
-            .get<TextSubmission[]>(`api/exercise/exercises/${exerciseId}/test-run-submissions`, {
+            .post<TextSubmission[]>(`api/exercise/exercises/${exerciseId}/test-run-submissions/lock`, undefined, {
                 observe: 'response',
             })
             .pipe(map((res: HttpResponse<TextSubmission[]>) => this.convertArrayResponse(res)));

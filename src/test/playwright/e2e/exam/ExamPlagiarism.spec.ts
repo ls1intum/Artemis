@@ -42,7 +42,7 @@ test.describe('Exam plagiarism', { tag: '@slow' }, () => {
 
         // The check reports the pair with a similarity of one hundred percent.
         await login(instructor);
-        const check = await page.request.get(`api/text/text-exercises/${exercise.id}/check-plagiarism?similarityThreshold=50&minimumScore=0&minimumSize=5`, { timeout: 120_000 });
+        const check = await page.request.post(`api/text/text-exercises/${exercise.id}/check-plagiarism?similarityThreshold=50&minimumScore=0&minimumSize=5`, { timeout: 120_000 });
         expect(check.status(), await check.text()).toBe(200);
         const comparisons = (await check.json()).plagiarismResult.comparisons;
         expect(comparisons, 'the two identical texts are one comparison').toHaveLength(1);

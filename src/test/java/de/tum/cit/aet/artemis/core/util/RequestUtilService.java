@@ -763,9 +763,21 @@ public class RequestUtilService {
         return tmpFile.toFile();
     }
 
-    @SuppressWarnings("unchecked")
     public <T> T get(String path, HttpStatus expectedStatus, Class<T> responseType, @NonNull MultiValueMap<String, String> params, HttpHeaders httpHeaders) throws Exception {
-        MvcResult res = performMvcRequest(MockMvcRequestBuilders.get(new URI(path)).params(params).headers(httpHeaders)).andExpect(status().is(expectedStatus.value())).andReturn();
+        return performWithoutBody(MockMvcRequestBuilders.get(new URI(path)).params(params).headers(httpHeaders), expectedStatus, responseType);
+    }
+
+    public <T> T postWithoutBody(String path, HttpStatus expectedStatus, Class<T> responseType) throws Exception {
+        return postWithoutBody(path, expectedStatus, responseType, new LinkedMultiValueMap<>());
+    }
+
+    public <T> T postWithoutBody(String path, HttpStatus expectedStatus, Class<T> responseType, @NonNull MultiValueMap<String, String> params) throws Exception {
+        return performWithoutBody(MockMvcRequestBuilders.post(new URI(path)).params(params), expectedStatus, responseType);
+    }
+
+    @SuppressWarnings("unchecked")
+    private <T> T performWithoutBody(AbstractMockHttpServletRequestBuilder<?> requestBuilder, HttpStatus expectedStatus, Class<T> responseType) throws Exception {
+        MvcResult res = performMvcRequest(requestBuilder).andExpect(status().is(expectedStatus.value())).andReturn();
         restoreSecurityContext();
 
         // default charset is iso-8859-1 since v5.2.0 but we want utf-8

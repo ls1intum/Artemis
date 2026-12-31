@@ -530,8 +530,8 @@ class TextSubmissionIntegrationTest extends AbstractSpringIntegrationIndependent
         User user = userUtilService.getUserByLogin(TEST_PREFIX + "tutor1");
         textSubmission = textExerciseUtilService.saveTextSubmission(finishedTextExercise, textSubmission, TEST_PREFIX + "student1");
 
-        TextSubmissionWithoutAssessmentDTO storedSubmission = request.get("/api/text/exercises/" + finishedTextExercise.getId() + "/text-submission-without-assessment?lock=true",
-                HttpStatus.OK, TextSubmissionWithoutAssessmentDTO.class);
+        TextSubmissionWithoutAssessmentDTO storedSubmission = request.postWithoutBody(
+                "/api/text/exercises/" + finishedTextExercise.getId() + "/text-submission-without-assessment/lock", HttpStatus.OK, TextSubmissionWithoutAssessmentDTO.class);
 
         assertThat(storedSubmission).as("submission was found").isNotNull();
         assertThat(storedSubmission.id()).as("submission id is correct").isEqualTo(textSubmission.getId());

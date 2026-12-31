@@ -1079,7 +1079,7 @@ class ProgrammingExerciseParticipationIntegrationTest extends AbstractProgrammin
     }
 
     @ParameterizedTest
-    @ValueSource(strings = { "lock", "without-assessment", "without-assessment?lock=true" })
+    @ValueSource(strings = { "lock", "without-assessment", "without-assessment/lock" })
     @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
     void testNestedParticipationPrivacyForAssessmentResponses(String endpoint) throws Exception {
         var result = createResultForParticipationPrivacyTest(false);
@@ -1092,7 +1092,7 @@ class ProgrammingExerciseParticipationIntegrationTest extends AbstractProgrammin
         String url = endpoint.equals("lock") ? "/api/programming/programming-submissions/" + submission.getId() + "/lock"
                 : "/api/programming/exercises/" + programmingExercise.getId() + "/programming-submission-" + endpoint;
 
-        JsonNode response = getJson(url);
+        JsonNode response = endpoint.endsWith("lock") ? request.postWithoutBody(url, HttpStatus.OK, JsonNode.class) : getJson(url);
 
         assertThat(response.path("id").asLong()).isPositive();
         assertNestedParticipantIdentity(response.path("participation"), participation, false, false);

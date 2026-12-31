@@ -381,8 +381,8 @@ class FileUploadSubmissionIntegrationTest extends AbstractFileUploadIntegrationT
         assertThat(submittedFileUploadSubmission.getSubmissionDate()).as("first submission is in-time").isBefore(releasedFileUploadExercise.getDueDate());
         assertThat(lateFileUploadSubmission.getSubmissionDate()).as("second submission is late").isAfter(releasedFileUploadExercise.getDueDate());
 
-        FileUploadSubmissionDTO storedSubmission = request.get(
-                "/api/fileupload/exercises/" + releasedFileUploadExercise.getId() + "/file-upload-submission-without-assessment?lock=true", HttpStatus.OK,
+        FileUploadSubmissionDTO storedSubmission = request.postWithoutBody(
+                "/api/fileupload/exercises/" + releasedFileUploadExercise.getId() + "/file-upload-submission-without-assessment/lock", HttpStatus.OK,
                 FileUploadSubmissionDTO.class);
 
         assertThat(storedSubmission.id()).as("submission was found").isEqualTo(lateSubmission.getId());
@@ -394,8 +394,8 @@ class FileUploadSubmissionIntegrationTest extends AbstractFileUploadIntegrationT
     void testGetSubmissionWithoutAssessmentWithoutSubmissionLock() throws Exception {
         exerciseUtilService.updateExerciseDueDate(releasedFileUploadExercise.getId(), ZonedDateTime.now().minusHours(1));
 
-        FileUploadSubmissionDTO storedSubmission = request.get(
-                "/api/fileupload/exercises/" + releasedFileUploadExercise.getId() + "/file-upload-submission-without-assessment?lock=true", HttpStatus.NOT_FOUND,
+        FileUploadSubmissionDTO storedSubmission = request.postWithoutBody(
+                "/api/fileupload/exercises/" + releasedFileUploadExercise.getId() + "/file-upload-submission-without-assessment/lock", HttpStatus.NOT_FOUND,
                 FileUploadSubmissionDTO.class);
 
         assertThat(storedSubmission).as("no submission present and therefore none locked").isNull();
@@ -720,7 +720,8 @@ class FileUploadSubmissionIntegrationTest extends AbstractFileUploadIntegrationT
         fileUploadSubmission = fileUploadExerciseUtilService.addFileUploadSubmission(releasedFileUploadExercise, fileUploadSubmission, TEST_PREFIX + "student1");
 
         long submissionID = fileUploadSubmission.getId();
-        FileUploadSubmissionDTO receivedSubmission = request.get("/api/fileupload/file-upload-submissions/" + submissionID, HttpStatus.OK, FileUploadSubmissionDTO.class);
+        FileUploadSubmissionDTO receivedSubmission = request.postWithoutBody("/api/fileupload/file-upload-submissions/" + submissionID + "/lock", HttpStatus.OK,
+                FileUploadSubmissionDTO.class);
 
         assertThat(receivedSubmission.id()).isEqualTo(submissionID);
     }
@@ -734,7 +735,8 @@ class FileUploadSubmissionIntegrationTest extends AbstractFileUploadIntegrationT
         Result result = participationUtilService.addResultToSubmission(studentParticipation, fileUploadSubmission);
 
         long submissionID = fileUploadSubmission.getId();
-        FileUploadSubmissionDTO receivedSubmission = request.get("/api/fileupload/file-upload-submissions/" + submissionID, HttpStatus.OK, FileUploadSubmissionDTO.class);
+        FileUploadSubmissionDTO receivedSubmission = request.postWithoutBody("/api/fileupload/file-upload-submissions/" + submissionID + "/lock", HttpStatus.OK,
+                FileUploadSubmissionDTO.class);
 
         assertThat(receivedSubmission.id()).isEqualTo(submissionID);
         assertThat(receivedSubmission.results()).extracting(resultDTO -> resultDTO.id()).containsExactly(result.getId());
@@ -764,7 +766,8 @@ class FileUploadSubmissionIntegrationTest extends AbstractFileUploadIntegrationT
         fileUploadSubmission = fileUploadExerciseUtilService.saveFileUploadSubmissionWithResultAndAssessor(releasedFileUploadExercise, fileUploadSubmission,
                 TEST_PREFIX + "student1", TEST_PREFIX + "tutor1");
         long submissionID = fileUploadSubmission.getId();
-        FileUploadSubmissionDTO receivedSubmission = request.get("/api/fileupload/file-upload-submissions/" + submissionID, HttpStatus.OK, FileUploadSubmissionDTO.class);
+        FileUploadSubmissionDTO receivedSubmission = request.postWithoutBody("/api/fileupload/file-upload-submissions/" + submissionID + "/lock", HttpStatus.OK,
+                FileUploadSubmissionDTO.class);
 
         assertThat(receivedSubmission.id()).isEqualTo(submissionID);
         assertThat(receivedSubmission.results()).hasSize(1);
@@ -781,7 +784,8 @@ class FileUploadSubmissionIntegrationTest extends AbstractFileUploadIntegrationT
         fileUploadSubmission = fileUploadExerciseUtilService.addFileUploadSubmission(releasedFileUploadExercise, fileUploadSubmission, TEST_PREFIX + "student1");
 
         long submissionID = fileUploadSubmission.getId();
-        FileUploadSubmissionDTO receivedSubmission = request.get("/api/fileupload/file-upload-submissions/" + submissionID, HttpStatus.FORBIDDEN, FileUploadSubmissionDTO.class);
+        FileUploadSubmissionDTO receivedSubmission = request.postWithoutBody("/api/fileupload/file-upload-submissions/" + submissionID + "/lock", HttpStatus.FORBIDDEN,
+                FileUploadSubmissionDTO.class);
 
         assertThat(receivedSubmission).isNull();
     }

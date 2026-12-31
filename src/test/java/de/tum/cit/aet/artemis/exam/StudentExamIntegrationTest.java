@@ -1356,7 +1356,8 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         exam2 = examUtilService.addExam(course2, examVisibleDate, examStartDate, examEndDate);
         var exam = examUtilService.addTextModelingProgrammingExercisesToExam(exam2, false, false);
         var testRun = examUtilService.setupTestRunForExamWithExerciseGroupsForInstructor(exam, instructor, exam.getExerciseGroups());
-        JsonNode response = request.get("/api/exercise/exercises/" + testRun.getExercises().getFirst().getId() + "/test-run-submissions", HttpStatus.OK, JsonNode.class);
+        JsonNode response = request.postWithoutBody("/api/exercise/exercises/" + testRun.getExercises().getFirst().getId() + "/test-run-submissions/lock", HttpStatus.OK,
+                JsonNode.class);
         assertThat(response.isArray()).isTrue();
         assertThat(response).isNotEmpty();
         JsonNode listed = response.get(0);
@@ -1395,7 +1396,7 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         var testCase = programmingExerciseUtilService.addTestCaseToProgrammingExercise(programmingExercise, "testRunTest");
         participationUtilService.addTestCaseFeedbackToResult(automaticResult, testCase, false, "test-run failure message");
 
-        JsonNode wire = request.get("/api/exercise/exercises/" + programmingExercise.getId() + "/test-run-submissions", HttpStatus.OK, JsonNode.class);
+        JsonNode wire = request.postWithoutBody("/api/exercise/exercises/" + programmingExercise.getId() + "/test-run-submissions/lock", HttpStatus.OK, JsonNode.class);
         List<SubmissionResponseDTO> response = objectMapper.readerForListOf(SubmissionResponseDTO.class).readValue(wire);
 
         assertThat(response).hasSize(1);
@@ -1423,7 +1424,7 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
     void testGetAllTestRunSubmissionsForExercise_notExamExercise() throws Exception {
         course2 = courseUtilService.addEnrolledEmptyCourse(TEST_PREFIX);
         var exercise = programmingExerciseUtilService.addProgrammingExerciseToCourse(course2, false);
-        request.getList("/api/exercise/exercises/" + exercise.getId() + "/test-run-submissions", HttpStatus.FORBIDDEN, SubmissionResponseDTO.class);
+        request.postListWithResponseBody("/api/exercise/exercises/" + exercise.getId() + "/test-run-submissions/lock", null, SubmissionResponseDTO.class, HttpStatus.FORBIDDEN);
     }
 
     @Test
@@ -1438,7 +1439,8 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         var exam = examUtilService.addTextModelingProgrammingExercisesToExam(exam2, false, false);
         var testRun = examUtilService.setupTestRunForExamWithExerciseGroupsForInstructor(exam, instructor, exam.getExerciseGroups());
         userUtilService.changeUser(TEST_PREFIX + "student2");
-        request.getList("/api/exercise/exercises/" + testRun.getExercises().getFirst().getId() + "/test-run-submissions", HttpStatus.FORBIDDEN, SubmissionResponseDTO.class);
+        request.postListWithResponseBody("/api/exercise/exercises/" + testRun.getExercises().getFirst().getId() + "/test-run-submissions/lock", null, SubmissionResponseDTO.class,
+                HttpStatus.FORBIDDEN);
     }
 
     @Test
@@ -1450,9 +1452,9 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         var examEndDate = ZonedDateTime.now().plusMinutes(3);
         exam2 = examUtilService.addExam(course2, examVisibleDate, examStartDate, examEndDate);
         var exam = examUtilService.addTextModelingProgrammingExercisesToExam(exam2, false, false);
-        final var latestSubmissions = request.getList(
-                "/api/exercise/exercises/" + exam.getExerciseGroups().getFirst().getExercises().iterator().next().getId() + "/test-run-submissions", HttpStatus.OK,
-                SubmissionResponseDTO.class);
+        final var latestSubmissions = request.postListWithResponseBody(
+                "/api/exercise/exercises/" + exam.getExerciseGroups().getFirst().getExercises().iterator().next().getId() + "/test-run-submissions/lock", null,
+                SubmissionResponseDTO.class, HttpStatus.OK);
         assertThat(latestSubmissions).isEmpty();
     }
 

@@ -980,11 +980,10 @@ class ModelingAssessmentIntegrationTest extends AbstractSpringIntegrationIndepen
 
         // request to manually assess latest submission (correction round: 0)
         LinkedMultiValueMap<String, String> params = new LinkedMultiValueMap<>();
-        params.add("lock", "true");
         params.add("correction-round", "0");
         queryInterceptor.startQueryCount();
-        ModelingSubmissionResponseDTO submissionWithoutFirstAssessment = request.get("/api/modeling/exercises/" + exercise.getId() + "/modeling-submission-without-assessment",
-                HttpStatus.OK, ModelingSubmissionResponseDTO.class, params);
+        ModelingSubmissionResponseDTO submissionWithoutFirstAssessment = request.postWithoutBody(
+                "/api/modeling/exercises/" + exercise.getId() + "/modeling-submission-without-assessment/lock", HttpStatus.OK, ModelingSubmissionResponseDTO.class, params);
         assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains(" from participation ") && sql.contains("correction_round") && sql.contains("count("))
                 .hasSize(1).allSatisfy(sql -> assertThat(sql).doesNotContain("initialization_state", " join jhi_user "));
         // verify that no new submission was created
@@ -1050,11 +1049,10 @@ class ModelingAssessmentIntegrationTest extends AbstractSpringIntegrationIndepen
 
         userUtilService.changeUser(TEST_PREFIX + "tutor2");
         LinkedMultiValueMap<String, String> paramsSecondCorrection = new LinkedMultiValueMap<>();
-        paramsSecondCorrection.add("lock", "true");
         paramsSecondCorrection.add("correction-round", "1");
 
-        final var submissionWithoutSecondAssessment = request.get("/api/modeling/exercises/" + exercise.getId() + "/modeling-submission-without-assessment", HttpStatus.OK,
-                ModelingSubmissionResponseDTO.class, paramsSecondCorrection);
+        final var submissionWithoutSecondAssessment = request.postWithoutBody("/api/modeling/exercises/" + exercise.getId() + "/modeling-submission-without-assessment/lock",
+                HttpStatus.OK, ModelingSubmissionResponseDTO.class, paramsSecondCorrection);
 
         // verify that the submission is not new
         assertThat(submissionWithoutSecondAssessment.id()).isEqualTo(submission.getId());

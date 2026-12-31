@@ -755,7 +755,7 @@ class ProgrammingSubmissionIntegrationTest extends AbstractProgrammingIntegratio
                 HttpStatus.CREATED);
 
         userUtilService.changeUser(TEST_PREFIX + "tutor1");
-        JsonNode response = objectMapper.readTree(request.get("/api/programming/programming-submissions/" + submission.getId() + "/lock", HttpStatus.OK, String.class));
+        JsonNode response = objectMapper.readTree(request.postWithoutBody("/api/programming/programming-submissions/" + submission.getId() + "/lock", HttpStatus.OK, String.class));
 
         assertThat(response.get("results")).as("the complaint is answered through the result it is about").hasSize(1);
         assertThat(response.get("results").get(0).get("id").asLong()).isEqualTo(automaticResult.getId());
@@ -771,7 +771,7 @@ class ProgrammingSubmissionIntegrationTest extends AbstractProgrammingIntegratio
         exercise = programmingExerciseRepository.save(exercise);
         exerciseUtilService.updateExerciseDueDate(exercise.getId(), ZonedDateTime.now().minusHours(1));
 
-        JsonNode response = objectMapper.readTree(request.get("/api/programming/programming-submissions/" + submission.getId() + "/lock", HttpStatus.OK, String.class));
+        JsonNode response = objectMapper.readTree(request.postWithoutBody("/api/programming/programming-submissions/" + submission.getId() + "/lock", HttpStatus.OK, String.class));
 
         var participation = response.get("participation");
         var exerciseNode = participation.get("exercise");
@@ -807,7 +807,7 @@ class ProgrammingSubmissionIntegrationTest extends AbstractProgrammingIntegratio
         var submissions = submissionRepository.findAll();
 
         String url = "/api/programming/programming-submissions/" + submission.getId() + "/lock";
-        var storedSubmission = request.get(url, HttpStatus.OK, ProgrammingSubmissionForTutorAssessmentDTO.class);
+        var storedSubmission = request.postWithoutBody(url, HttpStatus.OK, ProgrammingSubmissionForTutorAssessmentDTO.class);
 
         // Make sure no new submissions are created
         var latestSubmissions = submissionRepository.findAll();
@@ -836,7 +836,8 @@ class ProgrammingSubmissionIntegrationTest extends AbstractProgrammingIntegratio
         final var paramMap = new LinkedMultiValueMap<String, String>();
         // the course exercise has one correction round, but the result of the complaint response exists and can be opened
         paramMap.add("correction-round", "1");
-        request.get("/api/programming/programming-submissions/" + submission.getId() + "/lock", HttpStatus.OK, ProgrammingSubmissionForTutorAssessmentDTO.class, paramMap);
+        request.postWithoutBody("/api/programming/programming-submissions/" + submission.getId() + "/lock", HttpStatus.OK, ProgrammingSubmissionForTutorAssessmentDTO.class,
+                paramMap);
 
         assertThat(resultRepository.countBySubmissionId(submission.getId())).as("opening the existing result creates no further result").isEqualTo(numberOfResults);
     }
@@ -858,7 +859,7 @@ class ProgrammingSubmissionIntegrationTest extends AbstractProgrammingIntegratio
 
         String url = "/api/programming/programming-submissions/" + outdatedSubmission.getId() + "/lock";
         for (int request = 1; request <= 3; request++) {
-            var response = this.request.get(url, HttpStatus.OK, ProgrammingSubmissionForTutorAssessmentDTO.class);
+            var response = this.request.postWithoutBody(url, HttpStatus.OK, ProgrammingSubmissionForTutorAssessmentDTO.class);
 
             assertThat(response.id()).as("the manual result is created on the submission of the latest commit, request %d", request).isEqualTo(latestSubmission.getId());
             assertThat(response.results().getFirst().feedbacks()).extracting(ProgrammingAssessmentFeedbackDTO::detailText).contains("latest commit failure");
@@ -888,7 +889,7 @@ class ProgrammingSubmissionIntegrationTest extends AbstractProgrammingIntegratio
 
         String url = "/api/programming/programming-submissions/" + newerSubmission.getId() + "/lock";
         queryInterceptor.startQueryCount();
-        var response = request.get(url, HttpStatus.OK, ProgrammingSubmissionForTutorAssessmentDTO.class);
+        var response = request.postWithoutBody(url, HttpStatus.OK, ProgrammingSubmissionForTutorAssessmentDTO.class);
         assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains(" from submission ") && sql.contains(" join feedback ")).hasSize(1);
 
         assertThat(response.id()).as("the result of the correction round is reopened where it is").isEqualTo(assessedSubmission.getId());
@@ -937,7 +938,7 @@ class ProgrammingSubmissionIntegrationTest extends AbstractProgrammingIntegratio
         participationUtilService.addTestCaseFeedbackToResult(automaticResult, testCase, false, "lock failure message");
 
         String url = "/api/programming/programming-submissions/" + submission.getId() + "/lock";
-        var storedSubmission = request.get(url, HttpStatus.OK, ProgrammingSubmissionForTutorAssessmentDTO.class);
+        var storedSubmission = request.postWithoutBody(url, HttpStatus.OK, ProgrammingSubmissionForTutorAssessmentDTO.class);
 
         assertThat(storedSubmission.results()).hasSize(1);
         var draft = storedSubmission.results().getFirst();
@@ -966,7 +967,7 @@ class ProgrammingSubmissionIntegrationTest extends AbstractProgrammingIntegratio
         assertThat(submission.getLatestResult()).isNull();
 
         String url = "/api/programming/programming-submissions/" + submission.getId() + "/lock";
-        var storedSubmission = request.get(url, HttpStatus.OK, ProgrammingSubmissionForTutorAssessmentDTO.class);
+        var storedSubmission = request.postWithoutBody(url, HttpStatus.OK, ProgrammingSubmissionForTutorAssessmentDTO.class);
 
         // Make sure that the stored submission has a semi-automatic assessment by tutor 1
         assertThat(storedSubmission.results()).singleElement().satisfies(result -> {
@@ -999,7 +1000,7 @@ class ProgrammingSubmissionIntegrationTest extends AbstractProgrammingIntegratio
         assertThat(submission.getLatestResult().getAssessmentType()).isEqualTo(AssessmentType.AUTOMATIC);
 
         String url = "/api/programming/programming-submissions/" + submission.getId() + "/lock?correction-round=0";
-        var storedSubmission = request.get(url, HttpStatus.OK, ProgrammingSubmissionForTutorAssessmentDTO.class);
+        var storedSubmission = request.postWithoutBody(url, HttpStatus.OK, ProgrammingSubmissionForTutorAssessmentDTO.class);
 
         // Make sure that the stored submission has a latest manual assessment by tutor 1
         assertThat(storedSubmission.results()).singleElement().satisfies(manualResult -> {
@@ -1016,8 +1017,8 @@ class ProgrammingSubmissionIntegrationTest extends AbstractProgrammingIntegratio
         exerciseUtilService.updateExerciseDueDate(exercise.getId(), ZonedDateTime.now().minusHours(1));
         final Result resultBefore = resultRepository.findDistinctBySubmissionId(submission.getId()).orElseThrow();
 
-        String url = "/api/programming/exercises/" + exercise.getId() + "/programming-submission-without-assessment?lock=true&correction-round=-1";
-        request.get(url, HttpStatus.BAD_REQUEST, ProgrammingSubmissionForTutorAssessmentDTO.class);
+        String url = "/api/programming/exercises/" + exercise.getId() + "/programming-submission-without-assessment/lock?correction-round=-1";
+        request.postWithoutBody(url, HttpStatus.BAD_REQUEST, ProgrammingSubmissionForTutorAssessmentDTO.class);
 
         assertThat(resultRepository.countBySubmissionId(submission.getId())).as("no result is created for a negative correction round").isOne();
         final Result resultAfter = resultRepository.findDistinctBySubmissionId(submission.getId()).orElseThrow();
@@ -1038,7 +1039,7 @@ class ProgrammingSubmissionIntegrationTest extends AbstractProgrammingIntegratio
         var submissions = submissionRepository.findAll();
 
         String url = "/api/programming/programming-submissions/" + submission.getId() + "/lock";
-        request.get(url, HttpStatus.FORBIDDEN, ProgrammingSubmissionForTutorAssessmentDTO.class);
+        request.postWithoutBody(url, HttpStatus.FORBIDDEN, ProgrammingSubmissionForTutorAssessmentDTO.class);
 
         // Make sure no new submissions are created
         var latestSubmissions = submissionRepository.findAll();
@@ -1122,8 +1123,8 @@ class ProgrammingSubmissionIntegrationTest extends AbstractProgrammingIntegratio
 
         exerciseUtilService.updateExerciseDueDate(exercise.getId(), ZonedDateTime.now().minusHours(1));
 
-        String url = "/api/programming/exercises/" + exercise.getId() + "/programming-submission-without-assessment?lock=true";
-        var storedSubmission = request.get(url, HttpStatus.OK, ProgrammingSubmissionForTutorAssessmentDTO.class);
+        String url = "/api/programming/exercises/" + exercise.getId() + "/programming-submission-without-assessment/lock";
+        var storedSubmission = request.postWithoutBody(url, HttpStatus.OK, ProgrammingSubmissionForTutorAssessmentDTO.class);
 
         assertThat(storedSubmission.results()).as("result is set").hasSize(1);
         var lockedResult = storedSubmission.results().getFirst();
@@ -1160,8 +1161,8 @@ class ProgrammingSubmissionIntegrationTest extends AbstractProgrammingIntegratio
         participationUtilService.addTestCaseFeedbackToResult(automaticResult, testCase, false, "failed");
         exerciseUtilService.updateExerciseDueDate(exercise.getId(), ZonedDateTime.now().minusHours(1));
 
-        String url = "/api/programming/exercises/" + exercise.getId() + "/programming-submission-without-assessment?lock=true";
-        JsonNode body = objectMapper.readTree(request.get(url, HttpStatus.OK, String.class));
+        String url = "/api/programming/exercises/" + exercise.getId() + "/programming-submission-without-assessment/lock";
+        JsonNode body = objectMapper.readTree(request.postWithoutBody(url, HttpStatus.OK, String.class));
 
         assertThat(body.get("results")).hasSize(1);
         JsonNode lockedResult = body.get("results").get(0);
@@ -1197,7 +1198,7 @@ class ProgrammingSubmissionIntegrationTest extends AbstractProgrammingIntegratio
         participationUtilService.addResultToSubmission(AssessmentType.SEMI_AUTOMATIC, ZonedDateTime.now().minusHours(1).minusMinutes(30), submission);
 
         String url = "/api/programming/programming-submissions/" + submission.getId() + "/lock";
-        assertThatDb(() -> request.get(url, HttpStatus.OK, String.class)).hasBeenCalledAtMostTimes(20);
+        assertThatDb(() -> request.postWithoutBody(url, HttpStatus.OK, String.class)).hasBeenCalledAtMostTimes(20);
     }
 
     @Test
@@ -1272,12 +1273,10 @@ class ProgrammingSubmissionIntegrationTest extends AbstractProgrammingIntegratio
         final var tutor = userUtilService.getUserByLogin(TEST_PREFIX + "tutor1");
         participationUtilService.addResultToSubmission(submission, AssessmentType.SEMI_AUTOMATIC, tutor);
 
-        String url = "/api/programming/exercises/" + exercise.getId() + "/programming-submission-without-assessment?lock=" + lock;
+        String url = "/api/programming/exercises/" + exercise.getId() + "/programming-submission-without-assessment";
 
-        var storedSubmission = request.get(url, HttpStatus.OK, ProgrammingSubmissionForTutorAssessmentDTO.class);
-        assertThat(storedSubmission).isNull();
-        // The dashboard reads "no submission left to assess" from a genuinely empty 200 body, not from an empty object.
-        assertThat(request.get(url, HttpStatus.OK, String.class)).isNullOrEmpty();
+        // The client reads "no submission left to assess" from a genuinely empty 200 body, not from an empty object.
+        assertThat(lock ? request.postWithoutBody(url + "/lock", HttpStatus.OK, String.class) : request.get(url, HttpStatus.OK, String.class)).isNullOrEmpty();
     }
 
     private void createTenLockedSubmissionsForExercise(String assessor) {
