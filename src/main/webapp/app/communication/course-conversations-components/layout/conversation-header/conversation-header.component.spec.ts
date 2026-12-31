@@ -306,15 +306,13 @@ examples.forEach((activeConversation) => {
 });
 
 describe('ConversationHeaderComponent with answers of the server', () => {
-    it('shows the new name and the lock after the channel was renamed and made private in the detail dialog', () => {
-        const dialogClosed = new Subject<boolean>();
+    beforeEach(() => {
         TestBed.configureTestingModule({
             providers: [
                 CourseConversationsService,
                 provideHttpClient(),
                 provideHttpClientTesting(),
                 provideRouter([]),
-                MockProvider(TumAetUiDialogService),
                 MockProvider(WebsocketService, { subscribe: () => EMPTY }),
                 MockProvider(AlertService),
                 { provide: AccountService, useClass: MockAccountService },
@@ -322,6 +320,15 @@ describe('ConversationHeaderComponent with answers of the server', () => {
                 { provide: TranslateService, useClass: MockTranslateService },
             ],
         });
+    });
+
+    afterEach(() => {
+        vi.useRealTimers();
+        vi.restoreAllMocks();
+    });
+
+    it('shows the new name and the lock after the channel was renamed and made private in the detail dialog', () => {
+        const dialogClosed = new Subject<boolean>();
         vi.spyOn(TestBed.inject(TumAetUiDialogService), 'open').mockReturnValue({ onClose: dialogClosed } as unknown as TumAetUiDialogRef);
         const service = TestBed.inject(CourseConversationsService);
         const httpMock = TestBed.inject(HttpTestingController);
@@ -345,5 +352,37 @@ describe('ConversationHeaderComponent with answers of the server', () => {
 
         expect(title.textContent.trim()).toBe('sprint-planning');
         expect(title.querySelector('[data-icon="lock"]')).not.toBeNull();
+    });
+
+    it('shows the new name after the channel was renamed and the detail dialog was closed with Escape', async () => {
+        vi.useFakeTimers();
+        const conversationsUrl = '/api/communication/courses/1/conversations';
+        const service = TestBed.inject(CourseConversationsService);
+        const dialogService = TestBed.inject(TumAetUiDialogService);
+        const httpMock = TestBed.inject(HttpTestingController);
+        service.setUpConversationService({ id: 1 } as Course).subscribe();
+        httpMock.expectOne(conversationsUrl).flush([{ type: 'channel', id: 3, name: 'project-kickoff', isPublic: true, hasChannelModerationRights: true }]);
+        service.setActiveConversation(3);
+        const fixture = TestBed.createComponent(ConversationHeaderComponent);
+        fixture.detectChanges();
+        const title = fixture.nativeElement.querySelector('[data-testid="conversation-name"]') as HTMLElement;
+        title.click();
+        await vi.advanceTimersByTimeAsync(0);
+        fixture.detectChanges();
+
+        const nameInput = document.querySelector('#name-input') as HTMLInputElement;
+        nameInput.value = 'sprint-planning';
+        nameInput.dispatchEvent(new Event('input'));
+        await vi.advanceTimersByTimeAsync(1000);
+        httpMock.expectOne({ method: 'PUT', url: '/api/communication/courses/1/channels/3' }).flush({ type: 'channel', id: 3, name: 'sprint-planning' });
+        document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+        await vi.advanceTimersByTimeAsync(100);
+        expect(dialogService.hasOpenDialogs()).toBe(false);
+        httpMock
+            .match({ method: 'GET', url: conversationsUrl })
+            .forEach((request) => request.flush([{ type: 'channel', id: 3, name: 'sprint-planning', isPublic: true, hasChannelModerationRights: true }]));
+        fixture.detectChanges();
+
+        expect(title.textContent.trim()).toBe('sprint-planning');
     });
 });
