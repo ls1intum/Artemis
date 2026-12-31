@@ -2279,6 +2279,7 @@ class ProgrammingExerciseParticipationIntegrationTest extends AbstractProgrammin
         var practiceParticipation = ParticipationFactory.generateProgrammingExerciseStudentParticipation(InitializationState.INITIALIZED, programmingExercise,
                 userUtilService.getUserByLogin(login));
         practiceParticipation.setPracticeMode(true);
+        practiceParticipation.setAttempt(1);
         practiceParticipation.setRepositoryUri(localVCLocalCITestService.buildLocalVCUri(login, projectKey, practiceSlug));
         practiceParticipation = studentParticipationRepository.save(practiceParticipation);
         doNothing().when(localCITriggerService).triggerBuild(any(ProgrammingExerciseParticipation.class), eq(true));
