@@ -130,7 +130,7 @@ export class ConversationOptionsComponent implements OnInit, OnDestroy {
 
     openConversationDetailDialog() {
         const conversation = this.conversation();
-        const ref = this.dialogService.open(
+        const ref = this.dialogService.open<ConversationDetailDialogComponent>(
             ConversationDetailDialogComponent,
             cloneWith(defaultFirstLayerDialogOptions, {
                 ariaLabel: this.conversationService.getConversationName(conversation, true) || this.translateService.instant('artemisApp.dialogs.conversationDetail.tabs.settings'),
@@ -143,7 +143,8 @@ export class ConversationOptionsComponent implements OnInit, OnDestroy {
         );
         ref.onClose
             .pipe(
-                filter((result) => !!result),
+                // Escape and a click outside close the dialog without a result, even if it already saved changes.
+                filter((result) => !!result || ref.componentInstance.changesWerePerformed()),
                 takeUntil(this.ngUnsubscribe),
             )
             .subscribe(() => {
