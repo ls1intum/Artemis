@@ -219,8 +219,7 @@ public class GradeStepResource {
             gradeStep = new GradeStep();
             gradeStep.setGradeName(gradingScale.getNoParticipationGradeOrDefault());
         }
-        else if (plagiarismCaseApi.isPresent() && plagiarismCaseApi.get().findByCourseIdAndStudentId(courseId, user.getId()).stream()
-                .anyMatch(plagiarismCase -> PlagiarismVerdict.PLAGIARISM.equals(plagiarismCase.getVerdict()))) {
+        else if (plagiarismCaseApi.isPresent() && plagiarismCaseApi.get().existsByCourseIdAndStudentIdAndVerdict(courseId, user.getId(), PlagiarismVerdict.PLAGIARISM)) {
             gradeStep = new GradeStep();
             gradeStep.setGradeName(gradingScale.getPlagiarismGradeOrDefault());
         }

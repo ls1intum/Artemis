@@ -1,15 +1,12 @@
 package de.tum.cit.aet.artemis.plagiarism.repository;
 
-import static org.springframework.data.jpa.repository.EntityGraph.EntityGraphType.LOAD;
-
 import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 
-import org.jspecify.annotations.Nullable;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Lazy;
-import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -19,6 +16,7 @@ import org.springframework.transaction.annotation.Transactional;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 import de.tum.cit.aet.artemis.plagiarism.config.PlagiarismEnabled;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismResult;
+import de.tum.cit.aet.artemis.plagiarism.dto.PlagiarismResultRowDTO;
 
 /**
  * Spring Data JPA repository for the PlagiarismResult entity.
@@ -29,27 +27,6 @@ import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismResult;
 public interface PlagiarismResultRepository extends ArtemisJpaRepository<PlagiarismResult, Long> {
 
     Optional<PlagiarismResult> findFirstByExerciseIdOrderByLastModifiedDateDesc(long exerciseId);
-
-    @EntityGraph(type = LOAD, attributePaths = { "comparisons", "comparisons.submissions" })
-    PlagiarismResult findPlagiarismResultById(long plagiarismResultId);
-
-    /**
-     * Finds the first plagiarism result by exercise ID, including its comparisons, ordered by last modified date in descending order.
-     * If no plagiarism result is found, this method returns null. This method avoids in-memory paging by retrieving the result directly from the database.
-     *
-     * @param exerciseId the ID of the exercise to find the plagiarism result for
-     * @return the first {@code PlagiarismResult} with comparisons, ordered by last modified date in descending order,
-     *         or null if no result is found
-     */
-    @Nullable
-    default PlagiarismResult findFirstWithComparisonsByExerciseIdOrderByLastModifiedDateDescOrNull(long exerciseId) {
-        var plagiarismResultIdOrEmpty = findFirstByExerciseIdOrderByLastModifiedDateDesc(exerciseId);
-        if (plagiarismResultIdOrEmpty.isEmpty()) {
-            return null;
-        }
-        var id = plagiarismResultIdOrEmpty.get().getId();
-        return findPlagiarismResultById(id);
-    }
 
     /**
      * prepare the result for sending it as JSON to the client by removing unnecessary values
@@ -104,4 +81,22 @@ public interface PlagiarismResultRepository extends ArtemisJpaRepository<Plagiar
             WHERE result.exercise.id IN :exerciseIds
             """)
     Set<Long> findExerciseIdsWithResults(@Param("exerciseIds") Collection<Long> exerciseIds);
+
+    @Query("""
+            SELECT result.id, result.duration, result.createdDate, result.createdBy
+            FROM PlagiarismResult result
+            WHERE result.exercise.id = :exerciseId
+            ORDER BY result.lastModifiedDate DESC
+            LIMIT 1
+            """)
+    Optional<PlagiarismResultRowDTO> findLatestRowByExerciseId(@Param("exerciseId") long exerciseId);
+
+    @Query("""
+            SELECT VALUE(frequency)
+            FROM PlagiarismResult result
+                JOIN result.similarityDistribution frequency
+            WHERE result.id = :plagiarismResultId
+            ORDER BY KEY(frequency)
+            """)
+    List<Integer> findSimilarityDistribution(@Param("plagiarismResultId") long plagiarismResultId);
 }

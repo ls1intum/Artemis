@@ -2,7 +2,6 @@ package de.tum.cit.aet.artemis.plagiarism.repository;
 
 import java.time.Instant;
 import java.util.List;
-import java.util.Optional;
 
 import org.jspecify.annotations.Nullable;
 import org.springframework.context.annotation.Conditional;
@@ -17,8 +16,9 @@ import org.springframework.transaction.annotation.Transactional;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 import de.tum.cit.aet.artemis.plagiarism.config.PlagiarismEnabled;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismCase;
-import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismComparisonSide;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismSubmission;
+import de.tum.cit.aet.artemis.plagiarism.dto.PlagiarismSubmissionElementRowDTO;
+import de.tum.cit.aet.artemis.plagiarism.dto.PlagiarismSubmissionRowDTO;
 
 /**
  * Spring Data JPA repository for the PlagiarismCase entity.
@@ -105,20 +105,45 @@ public interface PlagiarismSubmissionRepository extends ArtemisJpaRepository<Pla
     List<Instant> findComparisonCreatedDates(@Param("exerciseId") long exerciseId, @Param("participationId") long participationId, @Param("studentLogin") String studentLogin,
             @Param("plagiarismSubmissionId") @Nullable Long plagiarismSubmissionId, Pageable limit);
 
+    @Query("""
+            SELECT submission.plagiarismComparison.id, submission.side, submission.id, submission.submissionId, submission.studentLogin, submission.size, submission.score
+            FROM PlagiarismSubmission submission
+            WHERE submission.plagiarismComparison.id = :comparisonId
+            """)
+    List<PlagiarismSubmissionRowDTO> findRowsByComparisonId(@Param("comparisonId") long comparisonId);
+
+    @Query("""
+            SELECT submission.plagiarismComparison.id, submission.side, submission.id, submission.submissionId, submission.studentLogin, submission.size, submission.score
+            FROM PlagiarismSubmission submission
+            WHERE submission.plagiarismComparison.plagiarismResult.id = :plagiarismResultId
+            """)
+    List<PlagiarismSubmissionRowDTO> findRowsByResultId(@Param("plagiarismResultId") long plagiarismResultId);
+
+    @Query("""
+            SELECT element.plagiarismSubmission.id, element.id, element.column, element.line, element.file, element.length, element.endLine, element.endColumn
+            FROM PlagiarismSubmissionElement element
+            WHERE element.plagiarismSubmission.plagiarismComparison.id = :comparisonId
+            ORDER BY element.id
+            """)
+    List<PlagiarismSubmissionElementRowDTO> findElementsByComparisonId(@Param("comparisonId") long comparisonId);
+
     /**
-     * One side of a comparison with its elements loaded. The two sides are read one at a time because their element
-     * lists are bags, and a single query cannot fetch two of those.
+     * Counts the submissions in the comparisons of a plagiarism result whose user still exists.
+     * A deleted user keeps the account with a flag. A team has no user, unless a user has its short name as login.
      *
-     * @param comparisonId the comparison the submission belongs to
-     * @param side         which of the two submissions of the comparison to read
-     * @return the submission, if the comparison has one on that side
+     * @param plagiarismResultId the plagiarism result
+     * @return the number of submissions of existing users
      */
     @Query("""
-            SELECT submission
-            FROM PlagiarismSubmission submission
-                LEFT JOIN FETCH submission.elements
-            WHERE submission.plagiarismComparison.id = :comparisonId
-                AND submission.side = :side
+            SELECT COUNT(DISTINCT plagiarismSubmission.id)
+            FROM PlagiarismSubmission plagiarismSubmission
+                JOIN Submission submission ON submission.id = plagiarismSubmission.submissionId
+                JOIN StudentParticipation participation ON participation.id = submission.participation.id
+                LEFT JOIN participation.student student
+                LEFT JOIN participation.team team
+                JOIN User user ON user.login = COALESCE(student.login, team.shortName)
+            WHERE plagiarismSubmission.plagiarismComparison.plagiarismResult.id = :plagiarismResultId
+                AND user.deleted = FALSE
             """)
-    Optional<PlagiarismSubmission> findWithElementsByComparisonIdAndSide(@Param("comparisonId") long comparisonId, @Param("side") PlagiarismComparisonSide side);
+    long countOfExistingUsersByResultId(@Param("plagiarismResultId") long plagiarismResultId);
 }

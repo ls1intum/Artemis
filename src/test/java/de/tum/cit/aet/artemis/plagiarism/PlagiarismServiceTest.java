@@ -6,7 +6,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
-import java.util.Optional;
 import java.util.Set;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -15,21 +14,17 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
 import de.tum.cit.aet.artemis.account.domain.User;
-import de.tum.cit.aet.artemis.account.test_repository.UserTestRepository;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.core.service.AuthorizationCheckService;
 import de.tum.cit.aet.artemis.exercise.domain.Submission;
 import de.tum.cit.aet.artemis.exercise.domain.Team;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
-import de.tum.cit.aet.artemis.exercise.test_repository.SubmissionTestRepository;
-import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismComparison;
-import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismResult;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismStatus;
-import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismSubmission;
 import de.tum.cit.aet.artemis.plagiarism.repository.PlagiarismComparisonRepository;
-import de.tum.cit.aet.artemis.plagiarism.repository.PlagiarismResultRepository;
+import de.tum.cit.aet.artemis.plagiarism.repository.PlagiarismSubmissionRepository;
 import de.tum.cit.aet.artemis.plagiarism.service.PlagiarismCaseService;
 import de.tum.cit.aet.artemis.plagiarism.service.PlagiarismService;
+import de.tum.cit.aet.artemis.plagiarism.test_repository.PlagiarismResultTestRepository;
 import de.tum.cit.aet.artemis.text.domain.TextExercise;
 import de.tum.cit.aet.artemis.text.domain.TextSubmission;
 
@@ -43,11 +38,9 @@ class PlagiarismServiceTest {
 
     private AuthorizationCheckService authCheckService;
 
-    private SubmissionTestRepository submissionRepository;
+    private PlagiarismSubmissionRepository plagiarismSubmissionRepository;
 
-    private UserTestRepository userRepository;
-
-    private PlagiarismResultRepository resultRepository;
+    private PlagiarismResultTestRepository resultRepository;
 
     private PlagiarismService service;
 
@@ -56,10 +49,9 @@ class PlagiarismServiceTest {
         comparisonRepository = mock(PlagiarismComparisonRepository.class);
         plagiarismCaseService = mock(PlagiarismCaseService.class);
         authCheckService = mock(AuthorizationCheckService.class);
-        submissionRepository = mock(SubmissionTestRepository.class);
-        userRepository = mock(UserTestRepository.class);
-        resultRepository = mock(PlagiarismResultRepository.class);
-        service = new PlagiarismService(comparisonRepository, plagiarismCaseService, authCheckService, submissionRepository, userRepository, resultRepository);
+        plagiarismSubmissionRepository = mock(PlagiarismSubmissionRepository.class);
+        resultRepository = mock(PlagiarismResultTestRepository.class);
+        service = new PlagiarismService(comparisonRepository, plagiarismCaseService, authCheckService, plagiarismSubmissionRepository, resultRepository);
     }
 
     private static Submission submissionWithScore(Double score) {
@@ -133,52 +125,5 @@ class PlagiarismServiceTest {
 
         // the case service checks the verdicts and changes the status together with the cases, so the status must not be written without this check
         verifyNoMoreInteractions(comparisonRepository, plagiarismCaseService);
-    }
-
-    @Test
-    void getNumberOfPotentialPlagiarismCasesForExercise_skipsSubmissionsOfDeletedAndUnknownUsers() {
-        var active = submissionOf(1L, "active", false);
-        var deleted = submissionOf(2L, "deleted", true);
-        var unknown = submissionOf(3L, "unknown", null);
-        var comparison = new PlagiarismComparison();
-        comparison.setSubmissionA(plagiarismSubmission(active));
-        comparison.setSubmissionB(plagiarismSubmission(deleted));
-        var otherComparison = new PlagiarismComparison();
-        otherComparison.setSubmissionA(plagiarismSubmission(active));
-        otherComparison.setSubmissionB(plagiarismSubmission(unknown));
-        var latestResult = new PlagiarismResult();
-        latestResult.setId(9L);
-        when(resultRepository.findFirstByExerciseIdOrderByLastModifiedDateDesc(EXERCISE_ID)).thenReturn(Optional.of(latestResult));
-        when(comparisonRepository.findAllByPlagiarismResultId(9L)).thenReturn(Set.of(comparison, otherComparison));
-
-        assertThat(service.getNumberOfPotentialPlagiarismCasesForExercise(EXERCISE_ID)).as("one plagiarism submission of the active user per comparison").isEqualTo(2);
-    }
-
-    /**
-     * Creates a submission of a user with the given login that the repositories return; {@code deleted == null} means the user does not exist (anymore).
-     */
-    private Submission submissionOf(long id, String login, Boolean deleted) {
-        var user = new User();
-        user.setLogin(login);
-        var participation = new StudentParticipation();
-        participation.setParticipant(user);
-        var submission = new TextSubmission();
-        submission.setId(id);
-        submission.setParticipation(participation);
-        when(submissionRepository.findById(id)).thenReturn(Optional.of(submission));
-        if (deleted == null) {
-            when(userRepository.findOneByLogin(login)).thenReturn(Optional.empty());
-        }
-        else {
-            user.setDeleted(deleted);
-            when(userRepository.findOneByLogin(login)).thenReturn(Optional.of(user));
-        }
-        return submission;
-    }
-
-    private static PlagiarismSubmission plagiarismSubmission(Submission submission) {
-        var plagiarismSubmission = new PlagiarismSubmission();
-        plagiarismSubmission.setSubmissionId(submission.getId());
-        return plagiarismSubmission;
     }
 }
