@@ -2178,11 +2178,11 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
      * Grouping is done by feedback detail text and test case name, and the maximum feedback count is returned.
      *
      * @param exerciseId The ID of the exercise for which the maximum feedback count is to be retrieved.
-     * @return The maximum count of feedback occurrences for the given exercise.
+     * @return The maximum count of feedback occurrences for the given exercise, 0 if there is no negative feedback.
      */
     // TODO: move this query to a more appropriate repository, either feedbackRepository or exerciseRepository
     @Query("""
-            SELECT MAX(feedbackCounts.feedbackCount)
+            SELECT COALESCE(MAX(feedbackCounts.feedbackCount), 0)
             FROM (
                 SELECT COUNT(f.id) AS feedbackCount
                 FROM ProgrammingExerciseStudentParticipation p
