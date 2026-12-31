@@ -53,7 +53,6 @@ api/conversation-resources.ts
 api/course-competency-api.ts
 api/course-competency-resources.ts
 api/course-learner-profile-api.ts
-api/course-learner-profile-resources.ts
 api/course-notification-api.ts
 api/course-notification-resources.ts
 api/exam-api.ts
@@ -89,7 +88,6 @@ api/global-notification-setting-resources.ts
 api/global-search-api.ts
 api/global-search-resources.ts
 api/gocast-integration-api.ts
-api/gocast-integration-resources.ts
 api/grade-step-api.ts
 api/grade-step-resources.ts
 api/grading-scale-api.ts
@@ -214,7 +212,6 @@ api/standardized-competency-api.ts
 api/standardized-competency-resources.ts
 api/student-exam-api.ts
 api/student-exam-conduction-api.ts
-api/student-exam-conduction-resources.ts
 api/student-exam-resources.ts
 api/text-assessment-api.ts
 api/text-assessment-resources.ts

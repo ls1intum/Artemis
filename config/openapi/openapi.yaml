@@ -9,6 +9,272 @@ tags:
 - {name: Global Search Resource, description: 'Weaviate-based semantic search across
     courses, exercises, lectures, lecture units, exams, FAQs, and communication channels'}
 paths:
+  /api/quiz/courses/{courseId}/training-questions:
+    post:
+      tags: [quiz-training]
+      operationId: QuizTraining_getQuizQuestionsForPractice
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: page
+        in: query
+        description: Zero-based page index (0..N)
+        required: false
+        schema: {type: integer, default: 0, minimum: 0}
+      - name: size
+        in: query
+        description: The size of the page to be returned
+        required: false
+        schema: {type: integer, default: 20, minimum: 1}
+      - name: sort
+        in: query
+        description: 'Sorting criteria in the format: property,(asc|desc). Default
+          sort order is ascending. Multiple sort criteria are supported.'
+        required: false
+        schema:
+          type: array
+          items: {type: string}
+      - name: isNewSession
+        in: query
+        required: true
+        schema: {type: boolean}
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: array
+              items: {type: integer, format: int64}
+              uniqueItems: true
+        required: true
+      responses:
+        '200':
+          description: OK
+          headers:
+            X-Has-Next:
+              style: simple
+              schema: {type: boolean}
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/QuizQuestionTraining'}
+      x-http-method: QUERY
+  /api/text/text-exercises/{exerciseId}/export-submissions:
+    post:
+      tags: [text-exercise-export-import]
+      operationId: TextExerciseExportImport_exportTextSubmissions
+      parameters:
+      - name: exerciseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/SubmissionExportOptions'}
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {type: string, format: binary}
+      x-http-method: QUERY
+  /api/sandbox/programming-exercises/{exerciseId}/policies/preview:
+    post:
+      tags: [sandbox-policy]
+      operationId: SandboxPolicy_previewPolicies
+      parameters:
+      - name: exerciseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/SandboxPolicyChange'}
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SandboxPolicyPreview'}
+      x-http-method: QUERY
+  /api/quiz/exercises/{exerciseId}/submissions/preview:
+    post:
+      tags: [quiz-submission]
+      operationId: QuizSubmission_submitForPreview
+      parameters:
+      - name: exerciseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/QuizSubmissionFromStudent'}
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ResultAfterEvaluationWithSubmission'}
+      x-http-method: QUERY
+  /api/modeling/modeling-exercises/{exerciseId}/export-submissions:
+    post:
+      tags: [modeling-exercise]
+      operationId: ModelingExercise_exportSubmissions
+      parameters:
+      - name: exerciseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/SubmissionExportOptions'}
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {type: string, format: binary}
+      x-http-method: QUERY
+  /api/modeling/apollon/convert-to-pdf:
+    post:
+      tags: [apollon-conversion]
+      operationId: ApollonConversion_convertApollonModel
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ApollonModel'}
+        required: true
+      responses:
+        '503':
+          description: Service Unavailable
+          content:
+            application/json:
+              schema: {type: object}
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {type: string, format: binary}
+      x-http-method: QUERY
+  /api/iris/lecture-search:
+    post:
+      tags: [iris-global-search]
+      operationId: IrisGlobalSearch_search
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/GlobalSearchLectureRequest'}
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/PyrisLectureSearchResult'}
+      x-http-method: QUERY
+  /api/hyperion/authoring-runs/access:
+    post:
+      tags: [hyperion-authoring-run]
+      operationId: HyperionAuthoringRun_checkAuthoringRunAccess
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: array
+              items: {type: string, maxLength: 128, minLength: 1}
+              maxItems: 500
+              minItems: 1
+        required: true
+      responses:
+        '200':
+          description: Currently authorized run identities
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {type: string, maxLength: 128}
+                maxItems: 500
+      x-http-method: QUERY
+  /api/fileupload/file-upload-exercises/{exerciseId}/export-submissions:
+    post:
+      tags: [file-upload-exercise]
+      operationId: FileUploadExercise_exportFileUploadSubmissions
+      parameters:
+      - name: exerciseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/SubmissionExportOptions'}
+        required: true
+      responses:
+        '200':
+          description: The zip file of the submissions; its name is in the filename
+            header
+          content:
+            application/octet-stream:
+              schema: {type: string, format: binary}
+      x-http-method: QUERY
+  /api/exam/courses/{courseId}/exams/{examId}/scores/page:
+    post:
+      tags: [exam]
+      operationId: Exam_getExamScorePage
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: examId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ScorePageRequest'}
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ScorePageDTOStudentResultDTOExamScoreSummary'}
+      x-http-method: QUERY
+  /api/assessment/courses/{courseId}/grade-scores/page:
+    post:
+      tags: [participant-score]
+      operationId: ParticipantScore_getCourseScorePage
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ScorePageRequest'}
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ScorePageDTOCourseScoreRowDTOCourseScoreSummary'}
+      x-http-method: QUERY
   /api/tutorialgroup/courses/{courseId}/tutorial-groups/{tutorialGroupId}:
     get:
       tags: [tutorial-group]
@@ -2190,6 +2456,25 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/StudentExam'}
+  /api/exam/courses/{courseId}/exams/{examId}/own-student-exam:
+    put:
+      tags: [exam]
+      operationId: Exam_getOrCreateOwnStudentExam
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: examId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/OwnStudentExam'}
   /api/exam/courses/{courseId}/exams/{examId}/exercises/{exerciseId}/exercise-group:
     put:
       tags: [exercise-group]
@@ -2729,6 +3014,26 @@ paths:
         '403': {description: 'The caller may not delete this answer, or the channel
             is archived.'}
         '404': {description: The course or the answer does not exist.}
+  /api/calendar/subscription-token:
+    get:
+      tags: [calendar]
+      operationId: Calendar_getCalendarEventSubscriptionToken
+      responses:
+        '200':
+          description: OK
+          content:
+            text/plain:
+              schema: {type: string}
+      deprecated: true
+    put:
+      tags: [calendar]
+      operationId: Calendar_getOrCreateCalendarEventSubscriptionToken
+      responses:
+        '200':
+          description: OK
+          content:
+            text/plain:
+              schema: {type: string}
   /api/atlas/science:
     put:
       tags: [science]
@@ -2792,8 +3097,9 @@ paths:
     get:
       tags: [learner-profile]
       summary: Get your learner profile
-      description: Creates the profile if the caller has none yet.
-      operationId: LearnerProfile_getOrCreateLearnerProfile
+      description: Returns the default values with the id 0 if the caller has no profile
+        yet.
+      operationId: LearnerProfile_getLearnerProfile
       responses:
         '200':
           description: The learner profile
@@ -2804,7 +3110,8 @@ paths:
       tags: [learner-profile]
       summary: Update your feedback preferences
       description: Stores feedbackDetail and feedbackFormality and marks the preferences
-        as set up. id and hasSetupFeedbackPreferences are not read.
+        as set up. Creates the profile if the caller has none yet. id and hasSetupFeedbackPreferences
+        are not read.
       operationId: LearnerProfile_updateLearnerProfile
       requestBody:
         content:
@@ -2818,7 +3125,6 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/LearnerProfile'}
         '400': {description: A preference is not between 1 and 3.}
-        '404': {description: The caller has no learner profile yet.}
   /api/atlas/courses/{courseId}/prerequisites:
     get:
       tags: [prerequisite]
@@ -2911,6 +3217,60 @@ paths:
         '403': {description: 'The caller lacks the required role or access to the
             learning path, or the LearningPaths feature toggle is disabled.'}
         '404': {description: The course does not exist.}
+  /api/atlas/courses/{courseId}/course-competencies/{competencyId}/student-progress:
+    get:
+      tags: [course-competency]
+      summary: Get your progress in a course competency
+      description: Returns the stored progress of the caller.
+      operationId: CourseCompetency_getCompetencyStudentProgress
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: competencyId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: The progress. The response has no body if there is none.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                - {$ref: '#/components/schemas/CompetencyProgress'}
+                - {type: 'null'}
+        '400': {description: The competency does not belong to the course.}
+        '403': {description: The caller lacks the required role in the course.}
+        '404': {description: The competency does not exist.}
+    put:
+      tags: [course-competency]
+      summary: Recalculate your progress in a course competency
+      description: Calculates the progress of the caller again, stores it and returns
+        it.
+      operationId: CourseCompetency_recalculateCompetencyStudentProgress
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: competencyId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: The progress. The response has no body if there is none.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                - {$ref: '#/components/schemas/CompetencyProgress'}
+                - {type: 'null'}
+        '400': {description: The competency does not belong to the course.}
+        '403': {description: The caller lacks the required role in the course.}
+        '404': {description: The competency does not exist.}
   /api/atlas/courses/{courseId}/competencies:
     get:
       tags: [competency]
@@ -3493,6 +3853,21 @@ paths:
         schema: {type: integer, format: int64}
       responses:
         '200': {description: OK}
+  /api/videosource/courses/{courseId}/binding/refresh:
+    post:
+      tags: [gocast-integration]
+      operationId: GocastIntegration_refreshBinding
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/GocastBinding'}
   /api/videosource/courses/{courseId}/binding/approval:
     post:
       tags: [gocast-integration]
@@ -3701,26 +4076,52 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/TutorialGroupConfiguration'}
-  /api/text/text-exercises/{exerciseId}/export-submissions:
+  /api/text/text-submissions/{submissionId}/lock:
     post:
-      tags: [text-exercise-export-import]
-      operationId: TextExerciseExportImport_exportTextSubmissions
+      tags: [text-assessment]
+      operationId: TextAssessment_lockTextSubmission
       parameters:
-      - name: exerciseId
+      - name: submissionId
         in: path
         required: true
         schema: {type: integer, format: int64}
-      requestBody:
-        content:
-          application/json:
-            schema: {$ref: '#/components/schemas/SubmissionExportOptions'}
-        required: true
+      - name: correction-round
+        in: query
+        required: false
+        schema: {type: integer, format: int32, default: 0}
       responses:
         '200':
           description: OK
           content:
             application/json:
-              schema: {type: string, format: binary}
+              schema: {$ref: '#/components/schemas/TextParticipation'}
+  /api/text/text-exercises/{exerciseId}/check-plagiarism:
+    post:
+      tags: [text-exercise-plagiarism]
+      operationId: TextExercisePlagiarism_checkPlagiarism
+      parameters:
+      - name: exerciseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: similarityThreshold
+        in: query
+        required: true
+        schema: {type: integer, format: int32}
+      - name: minimumScore
+        in: query
+        required: true
+        schema: {type: integer, format: int32}
+      - name: minimumSize
+        in: query
+        required: true
+        schema: {type: integer, format: int32}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PlagiarismResult'}
   /api/text/text-exercises/import:
     post:
       tags: [text-exercise-export-import]
@@ -3784,26 +4185,25 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/Result'}
-  /api/sandbox/programming-exercises/{exerciseId}/policies/preview:
+  /api/text/exercises/{exerciseId}/text-submission-without-assessment/lock:
     post:
-      tags: [sandbox-policy]
-      operationId: SandboxPolicy_previewPolicies
+      tags: [text-submission]
+      operationId: TextSubmission_lockTextSubmissionWithoutAssessment
       parameters:
       - name: exerciseId
         in: path
         required: true
         schema: {type: integer, format: int64}
-      requestBody:
-        content:
-          application/json:
-            schema: {$ref: '#/components/schemas/SandboxPolicyChange'}
-        required: true
+      - name: correction-round
+        in: query
+        required: false
+        schema: {type: integer, format: int32, default: 0}
       responses:
         '200':
           description: OK
           content:
             application/json:
-              schema: {$ref: '#/components/schemas/SandboxPolicyPreview'}
+              schema: {$ref: '#/components/schemas/TextSubmissionWithoutAssessment'}
   /api/sandbox/programming-exercises/{exerciseId}/configuration/resume-processing:
     post:
       tags: [sandbox]
@@ -3915,26 +4315,6 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/StudentQuizParticipation'}
-  /api/quiz/exercises/{exerciseId}/submissions/preview:
-    post:
-      tags: [quiz-submission]
-      operationId: QuizSubmission_submitForPreview
-      parameters:
-      - name: exerciseId
-        in: path
-        required: true
-        schema: {type: integer, format: int64}
-      requestBody:
-        content:
-          application/json:
-            schema: {$ref: '#/components/schemas/QuizSubmissionFromStudent'}
-        required: true
-      responses:
-        '200':
-          description: OK
-          content:
-            application/json:
-              schema: {$ref: '#/components/schemas/ResultAfterEvaluationWithSubmission'}
   /api/quiz/exercises/{exerciseId}/submissions/practice:
     post:
       tags: [quiz-submission]
@@ -4010,57 +4390,6 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/QuizExerciseDetails'}
-  /api/quiz/courses/{courseId}/training-questions:
-    post:
-      tags: [quiz-training]
-      operationId: QuizTraining_getQuizQuestionsForPractice
-      parameters:
-      - name: courseId
-        in: path
-        required: true
-        schema: {type: integer, format: int64}
-      - name: page
-        in: query
-        description: Zero-based page index (0..N)
-        required: false
-        schema: {type: integer, default: 0, minimum: 0}
-      - name: size
-        in: query
-        description: The size of the page to be returned
-        required: false
-        schema: {type: integer, default: 20, minimum: 1}
-      - name: sort
-        in: query
-        description: 'Sorting criteria in the format: property,(asc|desc). Default
-          sort order is ascending. Multiple sort criteria are supported.'
-        required: false
-        schema:
-          type: array
-          items: {type: string}
-      - name: isNewSession
-        in: query
-        required: true
-        schema: {type: boolean}
-      requestBody:
-        content:
-          application/json:
-            schema:
-              type: array
-              items: {type: integer, format: int64}
-              uniqueItems: true
-        required: true
-      responses:
-        '200':
-          description: OK
-          headers:
-            X-Has-Next:
-              style: simple
-              schema: {type: boolean}
-          content:
-            application/json:
-              schema:
-                type: array
-                items: {$ref: '#/components/schemas/QuizQuestionTraining'}
   /api/quiz/courses/{courseId}/training-questions/{trainingQuestionId}/submit:
     post:
       tags: [quiz-training]
@@ -4269,26 +4598,25 @@ paths:
           content:
             application/problem+json:
               schema: {type: object}
-  /api/modeling/modeling-exercises/{exerciseId}/export-submissions:
+  /api/modeling/modeling-submissions/{submissionId}/lock:
     post:
-      tags: [modeling-exercise]
-      operationId: ModelingExercise_exportSubmissions
+      tags: [modeling-submission]
+      operationId: ModelingSubmission_lockModelingSubmission
       parameters:
-      - name: exerciseId
+      - name: submissionId
         in: path
         required: true
         schema: {type: integer, format: int64}
-      requestBody:
-        content:
-          application/json:
-            schema: {$ref: '#/components/schemas/SubmissionExportOptions'}
-        required: true
+      - name: correction-round
+        in: query
+        required: false
+        schema: {type: integer, format: int32, default: 0}
       responses:
         '200':
           description: OK
           content:
             application/json:
-              schema: {type: string, format: binary}
+              schema: {$ref: '#/components/schemas/ModelingSubmissionResponse'}
   /api/modeling/modeling-exercises/import:
     post:
       tags: [modeling-exercise]
@@ -4309,26 +4637,25 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ModelingExerciseResponse'}
-  /api/modeling/apollon/convert-to-pdf:
+  /api/modeling/exercises/{exerciseId}/modeling-submission-without-assessment/lock:
     post:
-      tags: [apollon-conversion]
-      operationId: ApollonConversion_convertApollonModel
-      requestBody:
-        content:
-          application/json:
-            schema: {$ref: '#/components/schemas/ApollonModel'}
+      tags: [modeling-submission]
+      operationId: ModelingSubmission_lockModelingSubmissionWithoutAssessment
+      parameters:
+      - name: exerciseId
+        in: path
         required: true
+        schema: {type: integer, format: int64}
+      - name: correction-round
+        in: query
+        required: false
+        schema: {type: integer, format: int32, default: 0}
       responses:
-        '503':
-          description: Service Unavailable
-          content:
-            application/json:
-              schema: {type: object}
         '200':
           description: OK
           content:
             application/json:
-              schema: {type: string, format: binary}
+              schema: {$ref: '#/components/schemas/ModelingSubmissionResponse'}
   /api/metis/exercises/{exerciseId}/questions/{questionId}/regenerate:
     post:
       tags: [metis-question-review]
@@ -4402,6 +4729,21 @@ paths:
     post:
       tags: [metis-student-check]
       operationId: MetisStudentCheck_startOwnCheck
+      parameters:
+      - name: exerciseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MetisStudentCheck'}
+  /api/metis/exercises/{exerciseId}/check/refresh:
+    post:
+      tags: [metis-student-check]
+      operationId: MetisStudentCheck_refreshOwnCheck
       parameters:
       - name: exerciseId
         in: path
@@ -4892,23 +5234,6 @@ paths:
         required: true
       responses:
         '202': {description: Search answer requested}
-  /api/iris/lecture-search:
-    post:
-      tags: [iris-global-search]
-      operationId: IrisGlobalSearch_search
-      requestBody:
-        content:
-          application/json:
-            schema: {$ref: '#/components/schemas/GlobalSearchLectureRequest'}
-        required: true
-      responses:
-        '200':
-          description: OK
-          content:
-            application/json:
-              schema:
-                type: array
-                items: {$ref: '#/components/schemas/PyrisLectureSearchResult'}
   /api/iris/chat/sessions:
     post:
       tags: [iris-chat-session]
@@ -5451,35 +5776,52 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/AssessmentCriteriaGenerationResponse'}
-  /api/hyperion/authoring-runs/access:
-    post:
-      tags: [hyperion-authoring-run]
-      operationId: HyperionAuthoringRun_checkAuthoringRunAccess
-      requestBody:
-        content:
-          application/json:
-            schema:
-              type: array
-              items: {type: string, maxLength: 128, minLength: 1}
-              maxItems: 500
-              minItems: 1
-        required: true
-      responses:
-        '200':
-          description: Currently authorized run identities
-          content:
-            application/json:
-              schema:
-                type: array
-                items: {type: string, maxLength: 128}
-                maxItems: 500
   /api/global-search/admin/coverage/refresh:
     post:
       tags: [ingestion-coverage]
       operationId: IngestionCoverage_refreshCoverage
+      parameters:
+      - name: onlyIfStale
+        in: query
+        required: false
+        schema: {type: boolean, default: false}
       responses:
-        '200': {description: Coverage recomputation completed}
+        '200': {description: Coverage is up to date}
         '503': {description: Coverage could not be recomputed}
+  /api/global-search/admin/courses/{courseId}/browser:
+    post:
+      tags: [ingestion-browser]
+      operationId: IngestionBrowser_openCourseBrowser
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CourseBrowserData'}
+  /api/fileupload/file-upload-submissions/{submissionId}/lock:
+    post:
+      tags: [file-upload-submission]
+      operationId: FileUploadSubmission_lockFileUploadSubmission
+      parameters:
+      - name: submissionId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: correction-round
+        in: query
+        required: false
+        schema: {type: integer, format: int32, default: 0}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/FileUploadSubmission'}
   /api/fileupload/file-upload-exercises:
     get:
       tags: [file-upload-exercise]
@@ -5531,27 +5873,6 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/FileUploadExercise'}
-  /api/fileupload/file-upload-exercises/{exerciseId}/export-submissions:
-    post:
-      tags: [file-upload-exercise]
-      operationId: FileUploadExercise_exportFileUploadSubmissions
-      parameters:
-      - name: exerciseId
-        in: path
-        required: true
-        schema: {type: integer, format: int64}
-      requestBody:
-        content:
-          application/json:
-            schema: {$ref: '#/components/schemas/SubmissionExportOptions'}
-        required: true
-      responses:
-        '200':
-          description: The zip file of the submissions; its name is in the filename
-            header
-          content:
-            application/octet-stream:
-              schema: {type: string, format: binary}
   /api/fileupload/file-upload-exercises/import:
     post:
       tags: [file-upload-exercise]
@@ -5625,6 +5946,25 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/FileUploadSubmission'}
+  /api/fileupload/exercises/{exerciseId}/file-upload-submission-without-assessment/lock:
+    post:
+      tags: [file-upload-submission]
+      operationId: FileUploadSubmission_lockFileUploadSubmissionWithoutAssessment
+      parameters:
+      - name: exerciseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: correction-round
+        in: query
+        required: false
+        schema: {type: integer, format: int32, default: 0}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/FileUploadSubmission'}
   /api/exam/rooms/admin/upload:
     post:
       tags: [admin-exam-room-management]
@@ -5643,6 +5983,29 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ExamRoomUploadInformation'}
+  /api/exam/courses/{courseId}/exams/{examId}/test-runs/{testRunId}/conduction:
+    post:
+      tags: [student-exam-conduction]
+      operationId: StudentExamConduction_startTestRunConduction
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: examId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: testRunId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/StudentExamForConduction'}
   /api/exam/courses/{courseId}/exams/{examId}/test-runs:
     get:
       tags: [student-exam]
@@ -5777,6 +6140,52 @@ paths:
         schema: {type: integer, format: int64}
       responses:
         '200': {description: OK}
+  /api/exam/courses/{courseId}/exams/{examId}/student-exams/{studentExamId}/conduction:
+    post:
+      tags: [student-exam-conduction]
+      operationId: StudentExamConduction_startStudentExamConduction
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: examId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: studentExamId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/StudentExamForConduction'}
+  /api/exam/courses/{courseId}/exams/{examId}/student-exams/{studentExamId}/conduction/for-instructor:
+    post:
+      tags: [student-exam-conduction]
+      operationId: StudentExamConduction_startStudentExamConductionForInstructor
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: examId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: studentExamId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/StudentExamForConduction'}
   /api/exam/courses/{courseId}/exams/{examId}/student-exams/submit:
     post:
       tags: [student-exam]
@@ -5846,30 +6255,6 @@ paths:
         schema: {type: integer, format: int64}
       responses:
         '200': {description: OK}
-  /api/exam/courses/{courseId}/exams/{examId}/scores/page:
-    post:
-      tags: [exam]
-      operationId: Exam_getExamScorePage
-      parameters:
-      - name: courseId
-        in: path
-        required: true
-        schema: {type: integer, format: int64}
-      - name: examId
-        in: path
-        required: true
-        schema: {type: integer, format: int64}
-      requestBody:
-        content:
-          application/json:
-            schema: {$ref: '#/components/schemas/ScorePageRequest'}
-        required: true
-      responses:
-        '200':
-          description: OK
-          content:
-            application/json:
-              schema: {$ref: '#/components/schemas/ScorePageDTOStudentResultDTOExamScoreSummary'}
   /api/exam/courses/{courseId}/exams/{examId}/reseat-student:
     post:
       tags: [exam-room-distribution]
@@ -6256,7 +6641,8 @@ paths:
       tags: [conversation-message]
       summary: List messages of one or more conversations
       description: Loading one conversation without a search text also marks it as
-        read for the caller.
+        read for the caller, unless markAsRead is false. Send false and mark the conversation
+        as read with a separate request.
       operationId: ConversationMessage_getMessages
       parameters:
       - name: courseId
@@ -6311,6 +6697,10 @@ paths:
         in: query
         required: false
         schema: {type: boolean}
+      - name: markAsRead
+        in: query
+        required: false
+        schema: {type: boolean, default: true}
       - name: page
         in: query
         description: Zero-based page index (0..N)
@@ -7531,6 +7921,23 @@ paths:
               schema:
                 type: array
                 items: {$ref: '#/components/schemas/CourseCompetencyResponse'}
+  /api/atlas/course-learner-profiles:
+    post:
+      tags: [course-learner-profile]
+      summary: Create your missing course learner profiles
+      description: Creates a missing profile for each active course with learning
+        paths that the caller can access. Returns all profiles of the active courses
+        in which the caller is a student.
+      operationId: CourseLearnerProfile_createMissingCourseLearnerProfiles
+      responses:
+        '200':
+          description: The course learner profiles, in no particular order
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/CourseLearnerProfile'}
+                uniqueItems: true
   /api/atlas/agent/courses/{courseId}/chat:
     post:
       tags: [atlas-agent]
@@ -7808,26 +8215,6 @@ paths:
               schema:
                 type: array
                 items: {$ref: '#/components/schemas/PresentationAssessmentInstance'}
-  /api/assessment/courses/{courseId}/grade-scores/page:
-    post:
-      tags: [participant-score]
-      operationId: ParticipantScore_getCourseScorePage
-      parameters:
-      - name: courseId
-        in: path
-        required: true
-        schema: {type: integer, format: int64}
-      requestBody:
-        content:
-          application/json:
-            schema: {$ref: '#/components/schemas/ScorePageRequest'}
-        required: true
-      responses:
-        '200':
-          description: OK
-          content:
-            application/json:
-              schema: {$ref: '#/components/schemas/ScorePageDTOCourseScoreRowDTOCourseScoreSummary'}
   /api/assessment/courses/{courseId}/exams/{examId}/bonuses:
     get:
       tags: [bonus]
@@ -8080,6 +8467,7 @@ paths:
       tags: [conversation]
       summary: Mark a conversation as read
       description: Marks all messages of the conversation as read for the caller.
+        A caller who opens a course-wide channel for the first time joins it.
       operationId: Conversation_markAsRead
       parameters:
       - name: courseId
@@ -8221,31 +8609,6 @@ paths:
         '403': {description: 'The caller lacks the required role in the course, or
             the token lacks a scope this operation needs.'}
         '404': {description: The relation or the course does not exist.}
-  /api/videosource/courses/{courseId}/binding:
-    get:
-      tags: [gocast-integration]
-      operationId: GocastIntegration_getBinding
-      parameters:
-      - name: courseId
-        in: path
-        required: true
-        schema: {type: integer, format: int64}
-      responses:
-        '200':
-          description: OK
-          content:
-            application/json:
-              schema: {$ref: '#/components/schemas/GocastBinding'}
-    delete:
-      tags: [gocast-integration]
-      operationId: GocastIntegration_unlink
-      parameters:
-      - name: courseId
-        in: path
-        required: true
-        schema: {type: integer, format: int64}
-      responses:
-        '204': {description: The course was disconnected.}
   /api/tutorialgroup/tutorial-groups/{tutorialGroupId}/title:
     get:
       tags: [tutorial-group]
@@ -8539,13 +8902,9 @@ paths:
         in: path
         required: true
         schema: {type: integer, format: int64}
-      - name: correction-round
-        in: query
-        required: false
-        schema: {type: integer, format: int32, default: 0}
       - name: resultId
         in: query
-        required: false
+        required: true
         schema: {type: integer, format: int64}
       responses:
         '200':
@@ -8634,33 +8993,6 @@ paths:
           content:
             application/json:
               schema: {type: string, format: binary}
-  /api/text/text-exercises/{exerciseId}/check-plagiarism:
-    get:
-      tags: [text-exercise-plagiarism]
-      operationId: TextExercisePlagiarism_checkPlagiarism
-      parameters:
-      - name: exerciseId
-        in: path
-        required: true
-        schema: {type: integer, format: int64}
-      - name: similarityThreshold
-        in: query
-        required: true
-        schema: {type: integer, format: int32}
-      - name: minimumScore
-        in: query
-        required: true
-        schema: {type: integer, format: int32}
-      - name: minimumSize
-        in: query
-        required: true
-        schema: {type: integer, format: int32}
-      responses:
-        '200':
-          description: OK
-          content:
-            application/json:
-              schema: {$ref: '#/components/schemas/PlagiarismResult'}
   /api/text/participations/{participationId}/text-editor/for-staff:
     get:
       tags: [text-exercise]
@@ -8729,14 +9061,6 @@ paths:
         in: path
         required: true
         schema: {type: integer, format: int64}
-      - name: head
-        in: query
-        required: false
-        schema: {type: boolean, default: false}
-      - name: lock
-        in: query
-        required: false
-        schema: {type: boolean, default: false}
       - name: correction-round
         in: query
         required: false
@@ -9596,18 +9920,10 @@ paths:
         in: path
         required: true
         schema: {type: integer, format: int64}
-      - name: correction-round
-        in: query
-        required: false
-        schema: {type: integer, format: int32, default: 0}
       - name: resultId
         in: query
-        required: false
+        required: true
         schema: {type: integer, format: int64}
-      - name: withoutResults
-        in: query
-        required: false
-        schema: {type: boolean, default: false}
       responses:
         '200':
           description: OK
@@ -9706,10 +10022,6 @@ paths:
         in: path
         required: true
         schema: {type: integer, format: int64}
-      - name: lock
-        in: query
-        required: false
-        schema: {type: boolean, default: false}
       - name: correction-round
         in: query
         required: false
@@ -9872,21 +10184,6 @@ paths:
               schema:
                 type: array
                 items: {$ref: '#/components/schemas/MetisQuestion'}
-  /api/metis/exercises/{exerciseId}/check:
-    get:
-      tags: [metis-student-check]
-      operationId: MetisStudentCheck_getOwnCheck
-      parameters:
-      - name: exerciseId
-        in: path
-        required: true
-        schema: {type: integer, format: int64}
-      responses:
-        '200':
-          description: OK
-          content:
-            application/json:
-              schema: {$ref: '#/components/schemas/MetisStudentCheck'}
   /api/metis/courses/{courseId}/tutorial-groups:
     get:
       tags: [metis-exercise-config]
@@ -10953,21 +11250,6 @@ paths:
               schema:
                 type: array
                 items: {$ref: '#/components/schemas/IndexedEntityRecord'}
-  /api/global-search/admin/courses/{courseId}/browser:
-    get:
-      tags: [ingestion-browser]
-      operationId: IngestionBrowser_getCourseBrowserData
-      parameters:
-      - name: courseId
-        in: path
-        required: true
-        schema: {type: integer, format: int64}
-      responses:
-        '200':
-          description: OK
-          content:
-            application/json:
-              schema: {$ref: '#/components/schemas/CourseBrowserData'}
   /api/fileupload/participations/{participationId}/file-upload-editor:
     get:
       tags: [file-upload-submission]
@@ -11007,13 +11289,9 @@ paths:
         in: path
         required: true
         schema: {type: integer, format: int64}
-      - name: correction-round
-        in: query
-        required: false
-        schema: {type: integer, format: int32, default: 0}
       - name: resultId
         in: query
-        required: false
+        required: true
         schema: {type: integer, format: int64}
       responses:
         '200':
@@ -11111,10 +11389,6 @@ paths:
         in: path
         required: true
         schema: {type: integer, format: int64}
-      - name: lock
-        in: query
-        required: false
-        schema: {type: boolean, default: false}
       - name: correction-round
         in: query
         required: false
@@ -11122,15 +11396,12 @@ paths:
       responses:
         '200':
           description: The submission, or an empty body if none is eligible for assessment
-            and lock is false
           content:
             application/json:
               schema:
                 oneOf:
                 - {$ref: '#/components/schemas/FileUploadSubmission'}
                 - {type: 'null'}
-        '404': {description: No submission is eligible for assessment and lock is
-            true}
   /api/fileupload/courses/{courseId}/file-upload-exercises:
     get:
       tags: [file-upload-exercise]
@@ -11378,29 +11649,6 @@ paths:
                 type: array
                 items: {$ref: '#/components/schemas/ExamUserAttendanceCheck'}
                 uniqueItems: true
-  /api/exam/courses/{courseId}/exams/{examId}/test-runs/{testRunId}/conduction:
-    get:
-      tags: [student-exam-conduction]
-      operationId: StudentExamConduction_getTestRunForConduction
-      parameters:
-      - name: courseId
-        in: path
-        required: true
-        schema: {type: integer, format: int64}
-      - name: examId
-        in: path
-        required: true
-        schema: {type: integer, format: int64}
-      - name: testRunId
-        in: path
-        required: true
-        schema: {type: integer, format: int64}
-      responses:
-        '200':
-          description: OK
-          content:
-            application/json:
-              schema: {$ref: '#/components/schemas/StudentExamForConduction'}
   /api/exam/courses/{courseId}/exams/{examId}/suspicious-sessions:
     get:
       tags: [exam]
@@ -11609,52 +11857,6 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/StudentExamWithGrade'}
-  /api/exam/courses/{courseId}/exams/{examId}/student-exams/{studentExamId}/conduction:
-    get:
-      tags: [student-exam-conduction]
-      operationId: StudentExamConduction_getStudentExamForConduction
-      parameters:
-      - name: courseId
-        in: path
-        required: true
-        schema: {type: integer, format: int64}
-      - name: examId
-        in: path
-        required: true
-        schema: {type: integer, format: int64}
-      - name: studentExamId
-        in: path
-        required: true
-        schema: {type: integer, format: int64}
-      responses:
-        '200':
-          description: OK
-          content:
-            application/json:
-              schema: {$ref: '#/components/schemas/StudentExamForConduction'}
-  /api/exam/courses/{courseId}/exams/{examId}/student-exams/{studentExamId}/conduction/for-instructor:
-    get:
-      tags: [student-exam-conduction]
-      operationId: StudentExamConduction_getStudentExamForInstructorConduction
-      parameters:
-      - name: courseId
-        in: path
-        required: true
-        schema: {type: integer, format: int64}
-      - name: examId
-        in: path
-        required: true
-        schema: {type: integer, format: int64}
-      - name: studentExamId
-        in: path
-        required: true
-        schema: {type: integer, format: int64}
-      responses:
-        '200':
-          description: OK
-          content:
-            application/json:
-              schema: {$ref: '#/components/schemas/StudentExamForConduction'}
   /api/exam/courses/{courseId}/exams/{examId}/student-exams/{studentExamId}/athena-feedback-usage:
     get:
       tags: [student-exam]
@@ -11928,25 +12130,6 @@ paths:
                 type: array
                 items: {$ref: '#/components/schemas/ExamRoomForDistribution'}
                 uniqueItems: true
-  /api/exam/courses/{courseId}/exams/{examId}/own-student-exam:
-    get:
-      tags: [exam]
-      operationId: Exam_getOwnStudentExam
-      parameters:
-      - name: courseId
-        in: path
-        required: true
-        schema: {type: integer, format: int64}
-      - name: examId
-        in: path
-        required: true
-        schema: {type: integer, format: int64}
-      responses:
-        '200':
-          description: OK
-          content:
-            application/json:
-              schema: {$ref: '#/components/schemas/OwnStudentExam'}
   /api/exam/courses/{courseId}/exams/{examId}/longest-working-time:
     get:
       tags: [student-exam]
@@ -12962,16 +13145,6 @@ paths:
         '403': {description: The caller may not read one of the answers.}
         '404': {description: 'None of the answers exists, or Iris wrote them and no
             tutor has approved them yet.'}
-  /api/calendar/subscription-token:
-    get:
-      tags: [calendar]
-      operationId: Calendar_getCalendarEventSubscriptionToken
-      responses:
-        '200':
-          description: OK
-          content:
-            text/plain:
-              schema: {type: string}
   /api/calendar/courses/{courseId}/calendar-events:
     get:
       tags: [calendar]
@@ -13659,39 +13832,6 @@ paths:
         '403': {description: 'The caller lacks the required role in the course, or
             the token lacks a scope this operation needs.'}
         '404': {description: The competency does not exist.}
-  /api/atlas/courses/{courseId}/course-competencies/{competencyId}/student-progress:
-    get:
-      tags: [course-competency]
-      summary: Get your progress in a course competency
-      description: Returns the stored progress of the caller. Set refresh=true to
-        calculate it again first.
-      operationId: CourseCompetency_getCompetencyStudentProgress
-      parameters:
-      - name: courseId
-        in: path
-        required: true
-        schema: {type: integer, format: int64}
-      - name: competencyId
-        in: path
-        required: true
-        schema: {type: integer, format: int64}
-      - name: refresh
-        in: query
-        required: false
-        schema: {type: boolean, default: false}
-      responses:
-        '200':
-          description: The progress. The response has no body if there is none.
-          content:
-            application/json:
-              schema:
-                oneOf:
-                - {$ref: '#/components/schemas/CompetencyProgress'}
-                - {type: 'null'}
-        '400': {description: 'The competency does not belong to the course, or refresh
-            is not a boolean.'}
-        '403': {description: The caller lacks the required role in the course.}
-        '404': {description: The competency does not exist.}
   /api/atlas/courses/{courseId}/course-competencies/{competencyId}/course-progress:
     get:
       tags: [course-competency]
@@ -13799,23 +13939,6 @@ paths:
         schema: {type: integer, format: int64}
       responses:
         '200': {description: OK}
-  /api/atlas/course-learner-profiles:
-    get:
-      tags: [course-learner-profile]
-      summary: List your course learner profiles
-      description: Returns the profiles of the active courses in which the caller
-        is a student. Creates a missing profile for each active course with learning
-        paths that the caller can access, and returns it too.
-      operationId: CourseLearnerProfile_getCourseLearnerProfiles
-      responses:
-        '200':
-          description: The course learner profiles, in no particular order
-          content:
-            application/json:
-              schema:
-                type: array
-                items: {$ref: '#/components/schemas/CourseLearnerProfile'}
-                uniqueItems: true
   /api/atlas/course-competencies/{competencyId}/title:
     get:
       tags: [course-competency]
@@ -14599,25 +14722,6 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/GradeSteps'}
-  /api/assessment/courses/{courseId}/grading-scale/grade-steps/{gradeStepId}:
-    get:
-      tags: [grade-step]
-      operationId: GradeStep_getGradeStepsByIdForCourse
-      parameters:
-      - name: courseId
-        in: path
-        required: true
-        schema: {type: integer, format: int64}
-      - name: gradeStepId
-        in: path
-        required: true
-        schema: {type: integer, format: int64}
-      responses:
-        '200':
-          description: OK
-          content:
-            application/json:
-              schema: {$ref: '#/components/schemas/GradeStep'}
   /api/assessment/courses/{courseId}/grade-scores:
     get:
       tags: [participant-score]
@@ -14690,29 +14794,6 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/GradeSteps'}
-  /api/assessment/courses/{courseId}/exams/{examId}/grading-scale/grade-steps/{gradeStepId}:
-    get:
-      tags: [grade-step]
-      operationId: GradeStep_getGradeStepsByIdForExam
-      parameters:
-      - name: courseId
-        in: path
-        required: true
-        schema: {type: integer, format: int64}
-      - name: examId
-        in: path
-        required: true
-        schema: {type: integer, format: int64}
-      - name: gradeStepId
-        in: path
-        required: true
-        schema: {type: integer, format: int64}
-      responses:
-        '200':
-          description: OK
-          content:
-            application/json:
-              schema: {$ref: '#/components/schemas/GradeStep'}
   /api/assessment/courses/{courseId}/exams/{examId}/bonuses/calculate-raw:
     get:
       tags: [bonus]
@@ -14815,6 +14896,17 @@ paths:
               schema:
                 type: array
                 items: {$ref: '#/components/schemas/WorkerStatus'}
+  /api/videosource/courses/{courseId}/binding:
+    delete:
+      tags: [gocast-integration]
+      operationId: GocastIntegration_unlink
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '204': {description: The course was disconnected.}
   /api/tutorialgroup/courses/{courseId}/tutorial-groups/{tutorialGroupId}/deregister/{studentLogin}:
     delete:
       tags: [tutorial-group]
@@ -15248,6 +15340,851 @@ paths:
               schema: {$ref: '#/components/schemas/Lti13AuthenticationResponse'}
 components:
   schemas:
+    AnswerOptionWithSolution:
+      allOf:
+      - {$ref: '#/components/schemas/AnswerOptionWithoutSolution'}
+      - type: object
+        properties:
+          explanation: {type: string}
+          isCorrect: {type: boolean}
+    AnswerOptionWithoutSolution:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        text: {type: string}
+        hint: {type: string}
+        invalid: {type: boolean}
+      x-parent: true
+    DragAndDropMapping:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        dragItemIndex: {type: integer, format: int32}
+        dropLocationIndex: {type: integer, format: int32}
+        invalid: {type: boolean}
+        dragItem: {$ref: '#/components/schemas/DragItem'}
+        dropLocation: {$ref: '#/components/schemas/DropLocation'}
+    DragAndDropQuizQuestionWithSolution:
+      required: [type]
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        title: {type: string}
+        text: {type: string}
+        hint: {type: string}
+        points: {type: number, format: double}
+        scoringType: {$ref: '#/components/schemas/ScoringType'}
+        randomizeOrder: {type: boolean}
+        invalid: {type: boolean}
+        type:
+          type: string
+          default: drag-and-drop
+          enum: [drag-and-drop]
+        explanation: {type: string}
+        backgroundFilePath: {type: string}
+        dropLocations:
+          type: array
+          items: {$ref: '#/components/schemas/DropLocation'}
+        dragItems:
+          type: array
+          items: {$ref: '#/components/schemas/DragItem'}
+        correctMappings:
+          type: array
+          items: {$ref: '#/components/schemas/DragAndDropMapping'}
+    DragItem:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        pictureFilePath: {type: string}
+        text: {type: string}
+        invalid: {type: boolean}
+    DropLocation:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        posX: {type: number, format: double}
+        posY: {type: number, format: double}
+        width: {type: number, format: double}
+        height: {type: number, format: double}
+        invalid: {type: boolean}
+    MultipleChoiceQuizQuestionWithSolution:
+      required: [type]
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        title: {type: string}
+        text: {type: string}
+        hint: {type: string}
+        points: {type: number, format: double}
+        scoringType: {$ref: '#/components/schemas/ScoringType'}
+        randomizeOrder: {type: boolean}
+        invalid: {type: boolean}
+        type:
+          type: string
+          default: multiple-choice
+          enum: [multiple-choice]
+        explanation: {type: string}
+        answerOptions:
+          type: array
+          items: {$ref: '#/components/schemas/AnswerOptionWithSolution'}
+        singleChoice: {type: boolean}
+    QuizQuestionTraining:
+      type: object
+      properties:
+        quizQuestionWithSolutionDTO: {$ref: '#/components/schemas/QuizQuestionWithSolution'}
+        isRated: {type: boolean}
+        questionIds:
+          type: array
+          items: {type: integer, format: int64}
+          uniqueItems: true
+        isNewSession: {type: boolean}
+        id: {type: integer, format: int64}
+      required: [quizQuestionWithSolutionDTO]
+    QuizQuestionWithSolution:
+      discriminator:
+        propertyName: type
+        mapping: {multiple-choice: '#/components/schemas/MultipleChoiceQuizQuestionWithSolution',
+          drag-and-drop: '#/components/schemas/DragAndDropQuizQuestionWithSolution',
+          short-answer: '#/components/schemas/ShortAnswerQuizQuestionWithSolution'}
+      oneOf:
+      - {$ref: '#/components/schemas/MultipleChoiceQuizQuestionWithSolution'}
+      - {$ref: '#/components/schemas/DragAndDropQuizQuestionWithSolution'}
+      - {$ref: '#/components/schemas/ShortAnswerQuizQuestionWithSolution'}
+      properties:
+        type: {type: string}
+      required: [type]
+    ScoringType:
+      type: string
+      enum: [ALL_OR_NOTHING, PROPORTIONAL_WITH_PENALTY, PROPORTIONAL_WITHOUT_PENALTY]
+    ShortAnswerMapping:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        shortAnswerSpotIndex: {type: integer, format: int32}
+        shortAnswerSolutionIndex: {type: integer, format: int32}
+        invalid: {type: boolean}
+        solution: {$ref: '#/components/schemas/ShortAnswerSolution'}
+        spot: {$ref: '#/components/schemas/ShortAnswerSpot'}
+    ShortAnswerQuizQuestionWithSolution:
+      required: [type]
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        title: {type: string}
+        text: {type: string}
+        hint: {type: string}
+        points: {type: number, format: double}
+        scoringType: {$ref: '#/components/schemas/ScoringType'}
+        randomizeOrder: {type: boolean}
+        invalid: {type: boolean}
+        type:
+          type: string
+          default: short-answer
+          enum: [short-answer]
+        explanation: {type: string}
+        spots:
+          type: array
+          items: {$ref: '#/components/schemas/ShortAnswerSpot'}
+        solutions:
+          type: array
+          items: {$ref: '#/components/schemas/ShortAnswerSolution'}
+        similarityValue: {type: integer, format: int32}
+        matchLetterCase: {type: boolean}
+        correctMappings:
+          type: array
+          items: {$ref: '#/components/schemas/ShortAnswerMapping'}
+    ShortAnswerSolution:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        text: {type: string}
+        invalid: {type: boolean}
+    ShortAnswerSpot:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        spotNr: {type: integer, format: int32}
+        width: {type: integer, format: int32}
+        invalid: {type: boolean}
+    SubmissionExportOptions:
+      type: object
+      properties:
+        exportAllParticipants: {type: boolean}
+        filterLateSubmissions: {type: boolean}
+        filterLateSubmissionsDate: {type: string, format: date-time}
+        participantIdentifierList: {type: string}
+      required: [exportAllParticipants, filterLateSubmissions]
+    SandboxCommandPermission:
+      type: object
+      properties:
+        command: {type: string}
+        arguments:
+          type: array
+          items: {type: string}
+    SandboxFilePermission:
+      type: object
+      properties:
+        path: {type: string}
+        read: {type: boolean}
+        overwrite: {type: boolean}
+        create: {type: boolean}
+        execute: {type: boolean}
+        delete: {type: boolean}
+    SandboxNetworkPermission:
+      type: object
+      properties:
+        host: {type: string}
+        port: {type: integer, format: int32}
+        open: {type: boolean}
+        send: {type: boolean}
+        receive: {type: boolean}
+    SandboxPackagePermission:
+      type: object
+      properties:
+        packageName: {type: string}
+    SandboxPolicyChange:
+      type: object
+      properties:
+        baseCommitHash: {type: string}
+        commitMessage: {type: string}
+        policies:
+          type: array
+          items: {$ref: '#/components/schemas/SandboxPolicyChangeEntry'}
+        removedPolicyPaths:
+          type: array
+          items: {type: string}
+    SandboxPolicyChangeEntry:
+      type: object
+      properties:
+        previousPolicyPath: {type: string}
+        document: {$ref: '#/components/schemas/SandboxPolicyDocument'}
+        assignedTests:
+          type: array
+          items: {type: string}
+    SandboxPolicyDocument:
+      type: object
+      properties:
+        policyPath: {type: string}
+        languageConfiguration: {type: string}
+        supervisedPackage: {type: string}
+        mainClass: {type: string}
+        testClasses:
+          type: array
+          items: {type: string}
+        files:
+          type: array
+          items: {$ref: '#/components/schemas/SandboxFilePermission'}
+        network:
+          type: array
+          items: {$ref: '#/components/schemas/SandboxNetworkPermission'}
+        commands:
+          type: array
+          items: {$ref: '#/components/schemas/SandboxCommandPermission'}
+        threads:
+          type: array
+          items: {$ref: '#/components/schemas/SandboxThreadPermission'}
+        packages:
+          type: array
+          items: {$ref: '#/components/schemas/SandboxPackagePermission'}
+        timeouts:
+          type: array
+          items: {type: string}
+    SandboxThreadPermission:
+      type: object
+      properties:
+        threadClass: {type: string}
+        maxThreads: {type: integer, format: int32}
+    CompatibilityVerdict:
+      type: string
+      enum: [COMPATIBLE, INCOMPATIBLE, UNVERIFIED]
+    SandboxPolicyPreview:
+      type: object
+      properties:
+        files:
+          type: array
+          items: {$ref: '#/components/schemas/SandboxPolicyPreviewFile'}
+        frameworkVersion: {type: string}
+        verdict: {$ref: '#/components/schemas/CompatibilityVerdict'}
+        problems:
+          type: array
+          items: {type: string}
+        assignmentProblem: {type: string}
+    SandboxPolicyPreviewFile:
+      type: object
+      properties:
+        path: {type: string}
+        previousPath: {type: string}
+        before: {type: string}
+        after: {type: string}
+    DragAndDropMappingReEvaluate:
+      type: object
+      properties:
+        dragItemId: {type: integer, format: int64}
+        dropLocationId: {type: integer, format: int64}
+      required: [dragItemId, dropLocationId]
+    DragAndDropSubmittedAnswerFromStudent:
+      required: [mappings, questionId, type]
+      type: object
+      properties:
+        questionId: {type: integer, format: int64}
+        mappings:
+          type: array
+          items: {$ref: '#/components/schemas/DragAndDropMappingReEvaluate'}
+        type:
+          type: string
+          default: drag-and-drop
+          enum: [drag-and-drop]
+    MultipleChoiceSubmittedAnswerFromStudent:
+      required: [questionId, selectedOptions, type]
+      type: object
+      properties:
+        questionId: {type: integer, format: int64}
+        selectedOptions:
+          type: array
+          items: {type: integer, format: int64}
+          uniqueItems: true
+        type:
+          type: string
+          default: multiple-choice
+          enum: [multiple-choice]
+    QuizSubmissionFromStudent:
+      type: object
+      properties:
+        submittedAnswers:
+          type: array
+          items: {$ref: '#/components/schemas/SubmittedAnswerFromStudent'}
+          uniqueItems: true
+      required: [submittedAnswers]
+    ShortAnswerSubmittedAnswerFromStudent:
+      required: [questionId, submittedTexts, type]
+      type: object
+      properties:
+        questionId: {type: integer, format: int64}
+        submittedTexts:
+          type: array
+          items: {$ref: '#/components/schemas/ShortAnswerSubmittedTextFromStudent'}
+        type:
+          type: string
+          default: short-answer
+          enum: [short-answer]
+    ShortAnswerSubmittedTextFromStudent:
+      type: object
+      properties:
+        text: {type: string, maxLength: 255, minLength: 0}
+        spotId: {type: integer, format: int64}
+      required: [spotId, text]
+    SubmittedAnswerFromStudent:
+      discriminator:
+        propertyName: type
+        mapping: {multiple-choice: '#/components/schemas/MultipleChoiceSubmittedAnswerFromStudent',
+          drag-and-drop: '#/components/schemas/DragAndDropSubmittedAnswerFromStudent',
+          short-answer: '#/components/schemas/ShortAnswerSubmittedAnswerFromStudent'}
+      oneOf:
+      - {$ref: '#/components/schemas/MultipleChoiceSubmittedAnswerFromStudent'}
+      - {$ref: '#/components/schemas/DragAndDropSubmittedAnswerFromStudent'}
+      - {$ref: '#/components/schemas/ShortAnswerSubmittedAnswerFromStudent'}
+      properties:
+        type: {type: string}
+      required: [type]
+    AssessmentType:
+      type: string
+      enum: [AUTOMATIC, SEMI_AUTOMATIC, MANUAL, AUTOMATIC_ATHENA]
+    CourseForQuizExercise:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        title: {type: string}
+        description: {type: string}
+        shortName: {type: string}
+        startDate: {type: string, format: date-time}
+        endDate: {type: string, format: date-time}
+        enrollmentStartDate: {type: string, format: date-time}
+        enrollmentEndDate: {type: string, format: date-time}
+        unenrollmentEndDate: {type: string, format: date-time}
+        semester: {type: string}
+        testCourse: {type: boolean}
+        language: {$ref: '#/components/schemas/Language'}
+        defaultProgrammingLanguage: {$ref: '#/components/schemas/ProgrammingLanguage'}
+        onlineCourse: {type: boolean}
+        courseInformationSharingConfiguration: {$ref: '#/components/schemas/CourseInformationSharingConfiguration'}
+        maxComplaints: {type: integer, format: int32}
+        maxTeamComplaints: {type: integer, format: int32}
+        maxComplaintTimeDays: {type: integer, format: int32}
+        maxRequestMoreFeedbackTimeDays: {type: integer, format: int32}
+        maxComplaintTextLimit: {type: integer, format: int32}
+        maxComplaintResponseTextLimit: {type: integer, format: int32}
+        complaintsEnabled: {type: boolean}
+        requestMoreFeedbackEnabled: {type: boolean}
+        accuracyOfScores: {type: integer, format: int32}
+        presentationScore: {type: integer, format: int32}
+        athenaGradingFeedbackEnabled: {type: boolean}
+        athenaFormativeFeedbackEnabled: {type: boolean}
+    CourseInformationSharingConfiguration:
+      type: string
+      enum: [DISABLED, COMMUNICATION_AND_MESSAGING, COMMUNICATION_ONLY]
+    DifficultyLevel:
+      type: string
+      enum: [EASY, MEDIUM, HARD]
+    DomainObject:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+    DragAndDropSubmittedAnswerAfterEvaluation:
+      required: [type]
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        scoreInPoints: {type: number, format: double}
+        quizQuestion: {$ref: '#/components/schemas/QuizQuestionWithSolution'}
+        mappings:
+          type: array
+          items: {$ref: '#/components/schemas/DragAndDropMapping'}
+          uniqueItems: true
+        type:
+          type: string
+          default: drag-and-drop
+          enum: [drag-and-drop]
+    ExerciseMode:
+      type: string
+      enum: [INDIVIDUAL, TEAM]
+    ExerciseVariantGroupReference:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        title: {type: string}
+        maxPoints: {type: number, format: double}
+        releaseDate: {type: string, format: date-time}
+        startDate: {type: string, format: date-time}
+        dueDate: {type: string, format: date-time}
+        assessmentDueDate: {type: string, format: date-time}
+        exampleSolutionPublicationDate: {type: string, format: date-time}
+    IncludedInOverallScore:
+      type: string
+      enum: [INCLUDED_COMPLETELY, INCLUDED_AS_BONUS, NOT_INCLUDED]
+    InitializationState:
+      type: string
+      enum: [UNINITIALIZED, REPO_COPIED, REPO_CONFIGURED, INACTIVE, BUILD_PLAN_COPIED,
+        BUILD_PLAN_CONFIGURED, INITIALIZED, FINISHED]
+    Language:
+      type: string
+      enum: [ENGLISH, GERMAN]
+    MultipleChoiceSubmittedAnswerAfterEvaluation:
+      required: [type]
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        scoreInPoints: {type: number, format: double}
+        quizQuestion: {$ref: '#/components/schemas/QuizQuestionWithSolution'}
+        selectedOptions:
+          type: array
+          items: {$ref: '#/components/schemas/AnswerOptionWithSolution'}
+          uniqueItems: true
+        type:
+          type: string
+          default: multiple-choice
+          enum: [multiple-choice]
+    ProgrammingLanguage:
+      type: string
+      enum: [EMPTY, JAVA, PYTHON, C, HASKELL, KOTLIN, VHDL, ASSEMBLER, SWIFT, OCAML,
+        JAVASCRIPT, C_SHARP, C_PLUS_PLUS, SQL, R, TYPESCRIPT, RUST, GO, MATLAB, BASH,
+        RUBY, POWERSHELL, ADA, DART, PHP]
+    QuizBatch:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        startTime: {type: string, format: date-time}
+        started: {type: boolean}
+        ended: {type: boolean}
+      x-parent: true
+    QuizExerciseWithSolution:
+      allOf:
+      - {$ref: '#/components/schemas/QuizExerciseWithoutQuestions'}
+      - type: object
+        properties:
+          quizQuestions:
+            type: array
+            items: {$ref: '#/components/schemas/QuizQuestionWithSolution'}
+      x-parent: true
+    QuizExerciseWithoutQuestions:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        title: {type: string}
+        shortName: {type: string}
+        releaseDate: {type: string, format: date-time}
+        startDate: {type: string, format: date-time}
+        dueDate: {type: string, format: date-time}
+        assessmentDueDate: {type: string, format: date-time}
+        difficulty: {$ref: '#/components/schemas/DifficultyLevel'}
+        visibleToStudents: {type: boolean}
+        course: {$ref: '#/components/schemas/CourseForQuizExercise'}
+        type: {type: string}
+        randomizeQuestionOrder: {type: boolean}
+        quizMode: {$ref: '#/components/schemas/QuizMode'}
+        duration: {type: integer, format: int32}
+        quizBatches:
+          type: array
+          items: {$ref: '#/components/schemas/QuizBatch'}
+          uniqueItems: true
+        quizStarted: {type: boolean}
+        quizEnded: {type: boolean}
+        includedInOverallScore: {$ref: '#/components/schemas/IncludedInOverallScore'}
+        mode: {$ref: '#/components/schemas/ExerciseMode'}
+        maxPoints: {type: number, format: double}
+        bonusPoints: {type: number, format: double}
+        exerciseVariantGroup: {$ref: '#/components/schemas/ExerciseVariantGroupReference'}
+      x-parent: true
+    QuizMode:
+      type: string
+      enum: [SYNCHRONIZED, BATCHED, INDIVIDUAL]
+    QuizSubmissionAfterEvaluation:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        submissionExerciseType: {type: string}
+        submitted: {type: boolean}
+        type: {$ref: '#/components/schemas/SubmissionType'}
+        submissionDate: {type: string, format: date-time}
+        scoreInPoints: {type: number, format: double}
+        submittedAnswers:
+          type: array
+          items: {$ref: '#/components/schemas/SubmittedAnswerAfterEvaluation'}
+          uniqueItems: true
+        results:
+          type: array
+          items: {$ref: '#/components/schemas/ResultAfterEvaluation'}
+      x-parent: true
+    QuizSubmissionForResult:
+      allOf:
+      - {$ref: '#/components/schemas/QuizSubmissionAfterEvaluation'}
+      - type: object
+        properties:
+          participation: {$ref: '#/components/schemas/StudentQuizParticipationWithSolutions'}
+    ResultAfterEvaluation:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        completionDate: {type: string, format: date-time}
+        successful: {type: boolean}
+        score: {type: number, format: double}
+        rated: {type: boolean}
+        assessmentType: {$ref: '#/components/schemas/AssessmentType'}
+      x-parent: true
+    ResultAfterEvaluationWithSubmission:
+      allOf:
+      - {$ref: '#/components/schemas/ResultAfterEvaluation'}
+      - type: object
+        properties:
+          submission: {$ref: '#/components/schemas/QuizSubmissionForResult'}
+    ShortAnswerSubmittedAnswerAfterEvaluation:
+      required: [type]
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        scoreInPoints: {type: number, format: double}
+        quizQuestion: {$ref: '#/components/schemas/QuizQuestionWithSolution'}
+        submittedTexts:
+          type: array
+          items: {$ref: '#/components/schemas/ShortAnswerSubmittedText'}
+          uniqueItems: true
+        type:
+          type: string
+          default: short-answer
+          enum: [short-answer]
+    ShortAnswerSubmittedText:
+      type: object
+      properties:
+        text: {type: string}
+        isCorrect: {type: boolean}
+        spot: {$ref: '#/components/schemas/ShortAnswerSpot'}
+    StudentQuizParticipationWithSolutions:
+      required: [quizQuestionsType]
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        type: {type: string}
+        initializationState: {$ref: '#/components/schemas/InitializationState'}
+        initializationDate: {type: string, format: date-time}
+        student: {$ref: '#/components/schemas/DomainObject'}
+        exercise: {$ref: '#/components/schemas/QuizExerciseWithSolution'}
+        submissions:
+          type: array
+          items: {$ref: '#/components/schemas/QuizSubmissionAfterEvaluation'}
+          uniqueItems: true
+        quizQuestionsType:
+          type: string
+          default: after-quiz-end
+          enum: [after-quiz-end]
+    SubmissionType:
+      type: string
+      enum: [MANUAL, TIMEOUT, TEST, OTHER, INSTRUCTOR, EXTERNAL]
+    SubmittedAnswerAfterEvaluation:
+      discriminator:
+        propertyName: type
+        mapping: {multiple-choice: '#/components/schemas/MultipleChoiceSubmittedAnswerAfterEvaluation',
+          drag-and-drop: '#/components/schemas/DragAndDropSubmittedAnswerAfterEvaluation',
+          short-answer: '#/components/schemas/ShortAnswerSubmittedAnswerAfterEvaluation'}
+      oneOf:
+      - {$ref: '#/components/schemas/MultipleChoiceSubmittedAnswerAfterEvaluation'}
+      - {$ref: '#/components/schemas/DragAndDropSubmittedAnswerAfterEvaluation'}
+      - {$ref: '#/components/schemas/ShortAnswerSubmittedAnswerAfterEvaluation'}
+      properties:
+        type: {type: string}
+      required: [type]
+    ApollonModel:
+      type: object
+      properties:
+        model: {type: string, maxLength: 1000000, minLength: 0}
+      required: [model]
+    GlobalSearchLectureRequest:
+      type: object
+      properties:
+        query: {type: string, minLength: 1}
+        limit: {type: integer, format: int32, maximum: 20, minimum: 1}
+        courseIds:
+          type: array
+          items: {type: integer, format: int64}
+          maxItems: 100
+          minItems: 0
+        excludeCourseIds:
+          type: array
+          items: {type: integer, format: int64}
+          maxItems: 100
+          minItems: 0
+      required: [limit, query]
+    LectureSearchCourse:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        name: {type: string}
+      required: [id, name]
+    LectureSearchLecture:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        name: {type: string}
+      required: [id, name]
+    LectureSearchLectureUnit:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        name: {type: string}
+        link: {type: string}
+        pageNumber: {type: integer, format: int32}
+        sourceType: {type: string}
+        queryParams:
+          type: object
+          additionalProperties: {}
+        displayMeta: {type: string}
+      required: [id, link, name, pageNumber, sourceType]
+    PyrisLectureSearchResult:
+      type: object
+      properties:
+        course: {$ref: '#/components/schemas/LectureSearchCourse'}
+        lecture: {$ref: '#/components/schemas/LectureSearchLecture'}
+        lectureUnit: {$ref: '#/components/schemas/LectureSearchLectureUnit'}
+        snippet: {type: string}
+      required: [course, lecture, lectureUnit]
+    ScorePageRequest:
+      type: object
+      properties:
+        page: {type: integer, format: int32, minimum: 0}
+        size: {type: integer, format: int32, maximum: 100, minimum: 1}
+        sort: {type: string, maxLength: 100, minLength: 0}
+        ascending: {type: boolean}
+        search: {type: string, maxLength: 255, minLength: 0}
+        minScore: {type: number, format: double}
+        maxScore: {type: number, format: double}
+        submitted: {type: boolean}
+        snapshot: {type: string, format: uuid}
+      required: [sort]
+    BonusResult:
+      type: object
+      properties:
+        bonusStrategy: {$ref: '#/components/schemas/BonusStrategy'}
+        bonusFromTitle: {type: string}
+        studentPointsOfBonusSource: {type: number, format: double}
+        bonusGrade: {type: string}
+        finalPoints: {type: number, format: double}
+        finalGrade: {type: string}
+        mostSeverePlagiarismVerdict: {$ref: '#/components/schemas/PlagiarismVerdict'}
+        achievedPresentationScore: {type: number, format: double}
+        presentationScoreThreshold: {type: integer, format: int32}
+        pending: {type: boolean, readOnly: true}
+    BonusStrategy:
+      type: string
+      enum: [GRADES_DISCRETE, GRADES_CONTINUOUS, POINTS]
+    ExamExerciseTotals:
+      type: object
+      properties:
+        groupId: {type: integer, format: int64}
+        exerciseId: {type: integer, format: int64}
+        submitted: {type: boolean}
+        nonEmpty: {type: boolean}
+        count: {type: integer, format: int32}
+        scored: {type: integer, format: int32}
+        points: {type: number, format: double}
+    ExamScoreBucket:
+      type: object
+      properties:
+        submitted: {type: boolean}
+        passed: {type: boolean}
+        nonEmpty: {type: boolean}
+        count: {type: integer, format: int32}
+        points:
+          type: array
+          items: {type: number, format: double}
+        scores:
+          type: array
+          items: {type: number, format: double}
+        firstPoints:
+          type: array
+          items: {type: number, format: double}
+        grades:
+          type: array
+          items: {type: string}
+        firstGrades:
+          type: array
+          items: {type: string}
+        finalGrades:
+          type: array
+          items: {type: string}
+    ExamScoreSummary:
+      type: object
+      properties:
+        examId: {type: integer, format: int64}
+        title: {type: string}
+        maxPoints: {type: integer, format: int32}
+        averagePointsAchieved: {type: number, format: double}
+        hasSecondCorrectionAndStarted: {type: boolean}
+        exerciseGroups:
+          type: array
+          items: {$ref: '#/components/schemas/ExamScoresExerciseGroup'}
+        perAttemptMaxima: {type: boolean}
+        bonusStrategy: {$ref: '#/components/schemas/BonusStrategy'}
+        presentationScoreThreshold: {type: integer, format: int32}
+        plagiarism: {type: boolean}
+        bonusPlagiarism: {type: boolean}
+        buckets:
+          type: array
+          items: {$ref: '#/components/schemas/ExamScoreBucket'}
+        exerciseTotals:
+          type: array
+          items: {$ref: '#/components/schemas/ExamExerciseTotals'}
+    ExamScoresExerciseGroup:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        title: {type: string}
+        maxPoints: {type: number, format: double}
+        numberOfParticipants: {type: integer, format: int64}
+        containedExercises:
+          type: array
+          items: {$ref: '#/components/schemas/ExerciseInfo'}
+    ExerciseInfo:
+      type: object
+      properties:
+        exerciseId: {type: integer, format: int64}
+        title: {type: string}
+        maxPoints: {type: number, format: double}
+        numberOfParticipants: {type: integer, format: int64}
+        exerciseType: {type: string}
+    ExerciseResult:
+      type: object
+      properties:
+        exerciseId: {type: integer, format: int64}
+        title: {type: string}
+        maxScore: {type: number, format: double}
+        achievedScore: {type: number, format: double}
+        achievedPoints: {type: number, format: double}
+        hasNonEmptySubmission: {type: boolean}
+    PlagiarismVerdict:
+      type: string
+      enum: [PLAGIARISM, POINT_DEDUCTION, WARNING, NO_PLAGIARISM]
+    ScorePageDTOStudentResultDTOExamScoreSummary:
+      type: object
+      properties:
+        rows:
+          type: array
+          items: {$ref: '#/components/schemas/StudentResult'}
+        total: {type: integer, format: int32}
+        page: {type: integer, format: int32}
+        snapshot: {type: string, format: uuid}
+        summary: {$ref: '#/components/schemas/ExamScoreSummary'}
+    StudentResult:
+      type: object
+      properties:
+        userId: {type: integer, format: int64}
+        name: {type: string}
+        email: {type: string}
+        login: {type: string}
+        registrationNumber: {type: string}
+        submitted: {type: boolean}
+        overallPointsAchieved: {type: number, format: double}
+        overallScoreAchieved: {type: number, format: double}
+        overallGrade: {type: string}
+        overallGradeInFirstCorrection: {type: string}
+        hasPassed: {type: boolean}
+        overallPointsAchievedInFirstCorrection: {type: number, format: double}
+        gradeWithBonus: {$ref: '#/components/schemas/BonusResult'}
+        exerciseGroupIdToExerciseResult:
+          type: object
+          additionalProperties: {$ref: '#/components/schemas/ExerciseResult'}
+        mostSeverePlagiarismVerdict: {$ref: '#/components/schemas/PlagiarismVerdict'}
+        maxPoints: {type: number, format: double}
+    CourseGradeInformationStudent:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        login: {type: string}
+        firstName: {type: string}
+        lastName: {type: string}
+        name: {type: string}
+        registrationNumber: {type: string}
+        email: {type: string}
+      required: [id, name]
+    CourseScoreRow:
+      type: object
+      properties:
+        student: {$ref: '#/components/schemas/CourseGradeInformationStudent'}
+        points: {$ref: '#/components/schemas/StudentCoursePoints'}
+        score: {type: number, format: double}
+        totalPoints: {type: number, format: double}
+        participated: {type: integer, format: int32}
+        successful: {type: integer, format: int32}
+        plagiarism: {type: boolean}
+    CourseScoreSummary:
+      type: object
+      properties:
+        includedPoints:
+          type: array
+          items: {type: number, format: double}
+        totalPoints:
+          type: array
+          items: {type: number, format: double}
+        average: {$ref: '#/components/schemas/StudentCoursePoints'}
+        averageParticipated: {type: number, format: double}
+        averageSuccessful: {type: number, format: double}
+    ScorePageDTOCourseScoreRowDTOCourseScoreSummary:
+      type: object
+      properties:
+        rows:
+          type: array
+          items: {$ref: '#/components/schemas/CourseScoreRow'}
+        total: {type: integer, format: int32}
+        page: {type: integer, format: int32}
+        snapshot: {type: string, format: uuid}
+        summary: {$ref: '#/components/schemas/CourseScoreSummary'}
+    StudentCoursePoints:
+      type: object
+      properties:
+        overallPoints: {type: number, format: double}
+        uncappedPoints: {type: number, format: double}
+        presentationPoints: {type: number, format: double}
+        pointsByType:
+          type: object
+          additionalProperties: {type: number, format: double}
+      required: [overallPoints, presentationPoints, uncappedPoints]
     CreateOrUpdateTutorialGroupRequest:
       type: object
       properties:
@@ -15342,12 +16279,6 @@ components:
         weight: {type: number, format: double}
         generatedByAi: {type: boolean, readOnly: true}
       required: [weight]
-    DifficultyLevel:
-      type: string
-      enum: [EASY, MEDIUM, HARD]
-    ExerciseMode:
-      type: string
-      enum: [INDIVIDUAL, TEAM]
     GradingCriterion:
       type: object
       properties:
@@ -15365,9 +16296,6 @@ components:
         instructionDescription: {type: string}
         feedback: {type: string}
         usageCount: {type: integer, format: int32}
-    IncludedInOverallScore:
-      type: string
-      enum: [INCLUDED_COMPLETELY, INCLUDED_AS_BONUS, NOT_INCLUDED]
     PlagiarismDetectionConfig:
       type: object
       properties:
@@ -15428,64 +16356,17 @@ components:
       properties:
         id: {type: integer, format: int64}
         note: {type: string}
-    AssessmentType:
-      type: string
-      enum: [AUTOMATIC, SEMI_AUTOMATIC, MANUAL, AUTOMATIC_ATHENA]
     Course:
       type: object
       properties:
         id: {type: integer, format: int64}
         accuracyOfScores: {type: integer, format: int32}
-    CourseForQuizExercise:
-      type: object
-      properties:
-        id: {type: integer, format: int64}
-        title: {type: string}
-        description: {type: string}
-        shortName: {type: string}
-        startDate: {type: string, format: date-time}
-        endDate: {type: string, format: date-time}
-        enrollmentStartDate: {type: string, format: date-time}
-        enrollmentEndDate: {type: string, format: date-time}
-        unenrollmentEndDate: {type: string, format: date-time}
-        semester: {type: string}
-        testCourse: {type: boolean}
-        language: {$ref: '#/components/schemas/Language'}
-        defaultProgrammingLanguage: {$ref: '#/components/schemas/ProgrammingLanguage'}
-        onlineCourse: {type: boolean}
-        courseInformationSharingConfiguration: {$ref: '#/components/schemas/CourseInformationSharingConfiguration'}
-        maxComplaints: {type: integer, format: int32}
-        maxTeamComplaints: {type: integer, format: int32}
-        maxComplaintTimeDays: {type: integer, format: int32}
-        maxRequestMoreFeedbackTimeDays: {type: integer, format: int32}
-        maxComplaintTextLimit: {type: integer, format: int32}
-        maxComplaintResponseTextLimit: {type: integer, format: int32}
-        complaintsEnabled: {type: boolean}
-        requestMoreFeedbackEnabled: {type: boolean}
-        accuracyOfScores: {type: integer, format: int32}
-        presentationScore: {type: integer, format: int32}
-        athenaGradingFeedbackEnabled: {type: boolean}
-        athenaFormativeFeedbackEnabled: {type: boolean}
-    CourseInformationSharingConfiguration:
-      type: string
-      enum: [DISABLED, COMMUNICATION_AND_MESSAGING, COMMUNICATION_ONLY]
     ExamMode:
       type: string
       enum: [REAL, PRACTICE, PRACTICE_WITH_SUPERVISED_SESSION]
     ExerciseType:
       type: string
       enum: [text, programming, modeling, file-upload, quiz]
-    ExerciseVariantGroupReference:
-      type: object
-      properties:
-        id: {type: integer, format: int64}
-        title: {type: string}
-        maxPoints: {type: number, format: double}
-        releaseDate: {type: string, format: date-time}
-        startDate: {type: string, format: date-time}
-        dueDate: {type: string, format: date-time}
-        assessmentDueDate: {type: string, format: date-time}
-        exampleSolutionPublicationDate: {type: string, format: date-time}
     Feedback:
       type: object
       properties:
@@ -15507,13 +16388,6 @@ components:
     FeedbackType:
       type: string
       enum: [MANUAL, MANUAL_UNREFERENCED, AUTOMATIC_ADAPTED, AUTOMATIC]
-    InitializationState:
-      type: string
-      enum: [UNINITIALIZED, REPO_COPIED, REPO_CONFIGURED, INACTIVE, BUILD_PLAN_COPIED,
-        BUILD_PLAN_CONFIGURED, INITIALIZED, FINISHED]
-    Language:
-      type: string
-      enum: [ENGLISH, GERMAN]
     Participation:
       type: object
       properties:
@@ -15565,11 +16439,6 @@ components:
     ProgrammingExerciseTestCaseType:
       type: string
       enum: [STRUCTURAL, BEHAVIORAL, DEFAULT]
-    ProgrammingLanguage:
-      type: string
-      enum: [EMPTY, JAVA, PYTHON, C, HASKELL, KOTLIN, VHDL, ASSEMBLER, SWIFT, OCAML,
-        JAVASCRIPT, C_SHARP, C_PLUS_PLUS, SQL, R, TYPESCRIPT, RUST, GO, MATLAB, BASH,
-        RUBY, POWERSHELL, ADA, DART, PHP]
     Result:
       type: object
       properties:
@@ -15624,9 +16493,6 @@ components:
         isProcessing: {type: boolean}
         buildStartDate: {type: string, format: date-time}
         estimatedCompletionDate: {type: string, format: date-time}
-    SubmissionType:
-      type: string
-      enum: [MANUAL, TIMEOUT, TEST, OTHER, INSTRUCTOR, EXTERNAL]
     Team:
       type: object
       properties:
@@ -15820,89 +16686,6 @@ components:
         text: {type: string, maxLength: 30000, minLength: 0}
         language: {$ref: '#/components/schemas/Language'}
         submitted: {type: boolean}
-    SandboxCommandPermission:
-      type: object
-      properties:
-        command: {type: string}
-        arguments:
-          type: array
-          items: {type: string}
-    SandboxFilePermission:
-      type: object
-      properties:
-        path: {type: string}
-        read: {type: boolean}
-        overwrite: {type: boolean}
-        create: {type: boolean}
-        execute: {type: boolean}
-        delete: {type: boolean}
-    SandboxNetworkPermission:
-      type: object
-      properties:
-        host: {type: string}
-        port: {type: integer, format: int32}
-        open: {type: boolean}
-        send: {type: boolean}
-        receive: {type: boolean}
-    SandboxPackagePermission:
-      type: object
-      properties:
-        packageName: {type: string}
-    SandboxPolicyChange:
-      type: object
-      properties:
-        baseCommitHash: {type: string}
-        commitMessage: {type: string}
-        policies:
-          type: array
-          items: {$ref: '#/components/schemas/SandboxPolicyChangeEntry'}
-        removedPolicyPaths:
-          type: array
-          items: {type: string}
-    SandboxPolicyChangeEntry:
-      type: object
-      properties:
-        previousPolicyPath: {type: string}
-        document: {$ref: '#/components/schemas/SandboxPolicyDocument'}
-        assignedTests:
-          type: array
-          items: {type: string}
-    SandboxPolicyDocument:
-      type: object
-      properties:
-        policyPath: {type: string}
-        languageConfiguration: {type: string}
-        supervisedPackage: {type: string}
-        mainClass: {type: string}
-        testClasses:
-          type: array
-          items: {type: string}
-        files:
-          type: array
-          items: {$ref: '#/components/schemas/SandboxFilePermission'}
-        network:
-          type: array
-          items: {$ref: '#/components/schemas/SandboxNetworkPermission'}
-        commands:
-          type: array
-          items: {$ref: '#/components/schemas/SandboxCommandPermission'}
-        threads:
-          type: array
-          items: {$ref: '#/components/schemas/SandboxThreadPermission'}
-        packages:
-          type: array
-          items: {$ref: '#/components/schemas/SandboxPackagePermission'}
-        timeouts:
-          type: array
-          items: {type: string}
-    SandboxThreadPermission:
-      type: object
-      properties:
-        threadClass: {type: string}
-        maxThreads: {type: integer, format: int32}
-    CompatibilityVerdict:
-      type: string
-      enum: [COMPATIBLE, INCOMPATIBLE, UNVERIFIED]
     PolicyFileProblem:
       type: string
       enum: [INVALID_PATH, MISSING, TOO_LARGE, UNPARSEABLE, TEST_CLASS_LIST_NOT_FOUND]
@@ -16016,14 +16799,6 @@ components:
         releaseDate: {type: string, format: date-time}
         startDate: {type: string, format: date-time}
         dueDate: {type: string, format: date-time}
-    QuizBatch:
-      type: object
-      properties:
-        id: {type: integer, format: int64}
-        startTime: {type: string, format: date-time}
-        started: {type: boolean}
-        ended: {type: boolean}
-      x-parent: true
     QuizBatchWithPassword:
       allOf:
       - {$ref: '#/components/schemas/QuizBatch'}
@@ -16055,12 +16830,6 @@ components:
         id: {type: integer, format: int64}
         dragItemTempId: {type: integer, format: int64}
         dropLocationTempId: {type: integer, format: int64}
-    DragAndDropMappingReEvaluate:
-      type: object
-      properties:
-        dragItemId: {type: integer, format: int64}
-        dropLocationId: {type: integer, format: int64}
-      required: [dragItemId, dropLocationId]
     DragAndDropQuestionFromEditor:
       required: [correctMappings, dragItems, dropLocations, points, scoringType, title,
         type]
@@ -16228,9 +16997,6 @@ components:
           type: string
           default: re-evaluate
           enum: [re-evaluate]
-    QuizMode:
-      type: string
-      enum: [SYNCHRONIZED, BATCHED, INDIVIDUAL]
     QuizQuestionFromEditor:
       discriminator:
         propertyName: type
@@ -16255,9 +17021,6 @@ components:
       properties:
         type: {type: string}
       required: [type]
-    ScoringType:
-      type: string
-      enum: [ALL_OR_NOTHING, PROPORTIONAL_WITH_PENALTY, PROPORTIONAL_WITHOUT_PENALTY]
     ShortAnswerMappingFromEditor:
       type: object
       properties:
@@ -16393,21 +17156,6 @@ components:
           type: string
           default: update
           enum: [update]
-    AnswerOptionWithSolution:
-      allOf:
-      - {$ref: '#/components/schemas/AnswerOptionWithoutSolution'}
-      - type: object
-        properties:
-          explanation: {type: string}
-          isCorrect: {type: boolean}
-    AnswerOptionWithoutSolution:
-      type: object
-      properties:
-        id: {type: integer, format: int64}
-        text: {type: string}
-        hint: {type: string}
-        invalid: {type: boolean}
-      x-parent: true
     CompetencyExerciseLink:
       type: object
       properties:
@@ -16433,58 +17181,6 @@ components:
       type: object
       properties:
         id: {type: integer, format: int64}
-    DragAndDropMapping:
-      type: object
-      properties:
-        id: {type: integer, format: int64}
-        dragItemIndex: {type: integer, format: int32}
-        dropLocationIndex: {type: integer, format: int32}
-        invalid: {type: boolean}
-        dragItem: {$ref: '#/components/schemas/DragItem'}
-        dropLocation: {$ref: '#/components/schemas/DropLocation'}
-    DragAndDropQuizQuestionWithSolution:
-      required: [type]
-      type: object
-      properties:
-        id: {type: integer, format: int64}
-        title: {type: string}
-        text: {type: string}
-        hint: {type: string}
-        points: {type: number, format: double}
-        scoringType: {$ref: '#/components/schemas/ScoringType'}
-        randomizeOrder: {type: boolean}
-        invalid: {type: boolean}
-        type:
-          type: string
-          default: drag-and-drop
-          enum: [drag-and-drop]
-        explanation: {type: string}
-        backgroundFilePath: {type: string}
-        dropLocations:
-          type: array
-          items: {$ref: '#/components/schemas/DropLocation'}
-        dragItems:
-          type: array
-          items: {$ref: '#/components/schemas/DragItem'}
-        correctMappings:
-          type: array
-          items: {$ref: '#/components/schemas/DragAndDropMapping'}
-    DragItem:
-      type: object
-      properties:
-        id: {type: integer, format: int64}
-        pictureFilePath: {type: string}
-        text: {type: string}
-        invalid: {type: boolean}
-    DropLocation:
-      type: object
-      properties:
-        id: {type: integer, format: int64}
-        posX: {type: number, format: double}
-        posY: {type: number, format: double}
-        width: {type: number, format: double}
-        height: {type: number, format: double}
-        invalid: {type: boolean}
     ExamWithIdAndCourse:
       type: object
       properties:
@@ -16495,27 +17191,6 @@ components:
       properties:
         id: {type: integer, format: int64}
         exam: {$ref: '#/components/schemas/ExamWithIdAndCourse'}
-    MultipleChoiceQuizQuestionWithSolution:
-      required: [type]
-      type: object
-      properties:
-        id: {type: integer, format: int64}
-        title: {type: string}
-        text: {type: string}
-        hint: {type: string}
-        points: {type: number, format: double}
-        scoringType: {$ref: '#/components/schemas/ScoringType'}
-        randomizeOrder: {type: boolean}
-        invalid: {type: boolean}
-        type:
-          type: string
-          default: multiple-choice
-          enum: [multiple-choice]
-        explanation: {type: string}
-        answerOptions:
-          type: array
-          items: {$ref: '#/components/schemas/AnswerOptionWithSolution'}
-        singleChoice: {type: boolean}
     QuizExerciseDetails:
       allOf:
       - {$ref: '#/components/schemas/QuizExerciseWithoutQuestions'}
@@ -16540,98 +17215,6 @@ components:
           isEditable: {type: boolean}
           canBeEvaluated: {type: boolean}
           exerciseGroup: {$ref: '#/components/schemas/ExerciseGroupWithIdAndExam'}
-    QuizExerciseWithoutQuestions:
-      type: object
-      properties:
-        id: {type: integer, format: int64}
-        title: {type: string}
-        shortName: {type: string}
-        releaseDate: {type: string, format: date-time}
-        startDate: {type: string, format: date-time}
-        dueDate: {type: string, format: date-time}
-        assessmentDueDate: {type: string, format: date-time}
-        difficulty: {$ref: '#/components/schemas/DifficultyLevel'}
-        visibleToStudents: {type: boolean}
-        course: {$ref: '#/components/schemas/CourseForQuizExercise'}
-        type: {type: string}
-        randomizeQuestionOrder: {type: boolean}
-        quizMode: {$ref: '#/components/schemas/QuizMode'}
-        duration: {type: integer, format: int32}
-        quizBatches:
-          type: array
-          items: {$ref: '#/components/schemas/QuizBatch'}
-          uniqueItems: true
-        quizStarted: {type: boolean}
-        quizEnded: {type: boolean}
-        includedInOverallScore: {$ref: '#/components/schemas/IncludedInOverallScore'}
-        mode: {$ref: '#/components/schemas/ExerciseMode'}
-        maxPoints: {type: number, format: double}
-        bonusPoints: {type: number, format: double}
-        exerciseVariantGroup: {$ref: '#/components/schemas/ExerciseVariantGroupReference'}
-      x-parent: true
-    QuizQuestionWithSolution:
-      discriminator:
-        propertyName: type
-        mapping: {multiple-choice: '#/components/schemas/MultipleChoiceQuizQuestionWithSolution',
-          drag-and-drop: '#/components/schemas/DragAndDropQuizQuestionWithSolution',
-          short-answer: '#/components/schemas/ShortAnswerQuizQuestionWithSolution'}
-      oneOf:
-      - {$ref: '#/components/schemas/MultipleChoiceQuizQuestionWithSolution'}
-      - {$ref: '#/components/schemas/DragAndDropQuizQuestionWithSolution'}
-      - {$ref: '#/components/schemas/ShortAnswerQuizQuestionWithSolution'}
-      properties:
-        type: {type: string}
-      required: [type]
-    ShortAnswerMapping:
-      type: object
-      properties:
-        id: {type: integer, format: int64}
-        shortAnswerSpotIndex: {type: integer, format: int32}
-        shortAnswerSolutionIndex: {type: integer, format: int32}
-        invalid: {type: boolean}
-        solution: {$ref: '#/components/schemas/ShortAnswerSolution'}
-        spot: {$ref: '#/components/schemas/ShortAnswerSpot'}
-    ShortAnswerQuizQuestionWithSolution:
-      required: [type]
-      type: object
-      properties:
-        id: {type: integer, format: int64}
-        title: {type: string}
-        text: {type: string}
-        hint: {type: string}
-        points: {type: number, format: double}
-        scoringType: {$ref: '#/components/schemas/ScoringType'}
-        randomizeOrder: {type: boolean}
-        invalid: {type: boolean}
-        type:
-          type: string
-          default: short-answer
-          enum: [short-answer]
-        explanation: {type: string}
-        spots:
-          type: array
-          items: {$ref: '#/components/schemas/ShortAnswerSpot'}
-        solutions:
-          type: array
-          items: {$ref: '#/components/schemas/ShortAnswerSolution'}
-        similarityValue: {type: integer, format: int32}
-        matchLetterCase: {type: boolean}
-        correctMappings:
-          type: array
-          items: {$ref: '#/components/schemas/ShortAnswerMapping'}
-    ShortAnswerSolution:
-      type: object
-      properties:
-        id: {type: integer, format: int64}
-        text: {type: string}
-        invalid: {type: boolean}
-    ShortAnswerSpot:
-      type: object
-      properties:
-        id: {type: integer, format: int64}
-        spotNr: {type: integer, format: int32}
-        width: {type: integer, format: int32}
-        invalid: {type: boolean}
     LeaderboardSetting:
       type: object
       properties:
@@ -16844,12 +17427,6 @@ components:
           type: string
           default: short-answer
           enum: [short-answer]
-    ShortAnswerSubmittedText:
-      type: object
-      properties:
-        text: {type: string}
-        isCorrect: {type: boolean}
-        spot: {$ref: '#/components/schemas/ShortAnswerSpot'}
     SubmittedAnswerBeforeEvaluation:
       discriminator:
         propertyName: type
@@ -16975,9 +17552,6 @@ components:
     PlagiarismStatus:
       type: string
       enum: [CONFIRMED, DENIED, NONE]
-    PlagiarismVerdict:
-      type: string
-      enum: [PLAGIARISM, POINT_DEDUCTION, WARNING, NO_PLAGIARISM]
     PlagiarismVerdictRequest:
       type: object
       properties:
@@ -18194,6 +18768,44 @@ components:
         user: {$ref: '#/components/schemas/UserName'}
         exam: {$ref: '#/components/schemas/ExamForStudentExam'}
       required: [id, testRun]
+    ExamForOwnStudentExam:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        title: {type: string}
+        examMode: {$ref: '#/components/schemas/ExamMode'}
+        examWithAttendanceCheck: {type: boolean}
+        visibleDate: {type: string, format: date-time}
+        startDate: {type: string, format: date-time}
+        endDate: {type: string, format: date-time}
+        gracePeriod: {type: integer, format: int32}
+        workingTime: {type: integer, format: int32}
+        startText: {type: string}
+        endText: {type: string}
+        confirmationStartText: {type: string}
+        confirmationEndText: {type: string}
+        examMaxPoints: {type: integer, format: int32}
+        numberOfExercisesInExam: {type: integer, format: int32}
+        examiner: {type: string}
+        moduleNumber: {type: string}
+        courseName: {type: string}
+        examSummaryPublicationDate: {type: string, format: date-time}
+        publishResultsDate: {type: string, format: date-time}
+        course: {$ref: '#/components/schemas/CourseForStudentExam'}
+    OwnStudentExam:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        workingTime: {type: integer, format: int32}
+        started: {type: boolean}
+        startedDate: {type: string, format: date-time}
+        submitted: {type: boolean}
+        submissionDate: {type: string, format: date-time}
+        testRun: {type: boolean}
+        ended: {type: boolean}
+        user: {$ref: '#/components/schemas/UserName'}
+        exam: {$ref: '#/components/schemas/ExamForOwnStudentExam'}
+      required: [id, testRun]
     ExamExerciseGroupAssignment:
       type: object
       properties:
@@ -18816,9 +19428,6 @@ components:
       properties:
         name: {type: string}
         login: {type: string}
-    BonusStrategy:
-      type: string
-      enum: [GRADES_DISCRETE, GRADES_CONTINUOUS, POINTS]
     GradeType:
       type: string
       enum: [NONE, BONUS, GRADE]
@@ -18941,6 +19550,21 @@ components:
           uniqueItems: true
         course: {$ref: '#/components/schemas/CourseForBonus'}
         exam: {$ref: '#/components/schemas/ExamForBonus'}
+    GocastBindingConnectionStatus:
+      type: string
+      enum: [UNLINKED, PENDING, EXPIRED, ACTIVE, REVOKED]
+    GocastBinding:
+      type: object
+      properties:
+        available: {type: boolean}
+        status: {$ref: '#/components/schemas/GocastBindingConnectionStatus'}
+        courseId: {type: integer, format: int64}
+        courseName: {type: string}
+        courseSlug: {type: string}
+        courseVisibility: {type: string}
+        expiresAt: {type: string, format: date-time}
+        upstreamUnavailable: {type: boolean}
+      required: [available, status, upstreamUnavailable]
     GocastApprovalStart:
       type: object
       properties:
@@ -18976,71 +19600,117 @@ components:
     TutorialGroupImportErrors:
       type: string
       enum: [NO_TITLE, NO_USER_FOUND, MULTIPLE_REGISTRATIONS]
-    SubmissionExportOptions:
+    TextParticipation:
       type: object
       properties:
-        exportAllParticipants: {type: boolean}
-        filterLateSubmissions: {type: boolean}
-        filterLateSubmissionsDate: {type: string, format: date-time}
-        participantIdentifierList: {type: string}
-      required: [exportAllParticipants, filterLateSubmissions]
-    SandboxPolicyPreview:
-      type: object
-      properties:
-        files:
+        id: {type: integer, format: int64}
+        type: {type: string}
+        testRun: {type: boolean}
+        initializationState: {$ref: '#/components/schemas/InitializationState'}
+        initializationDate: {type: string, format: date-time}
+        individualDueDate: {type: string, format: date-time}
+        student: {$ref: '#/components/schemas/UserName'}
+        team: {$ref: '#/components/schemas/Team'}
+        exercise: {$ref: '#/components/schemas/TextExerciseResponse'}
+        submissions:
           type: array
-          items: {$ref: '#/components/schemas/SandboxPolicyPreviewFile'}
-        frameworkVersion: {type: string}
-        verdict: {$ref: '#/components/schemas/CompatibilityVerdict'}
-        problems:
-          type: array
-          items: {type: string}
-        assignmentProblem: {type: string}
-    SandboxPolicyPreviewFile:
+          items: {$ref: '#/components/schemas/TextSubmissionAssessment'}
+      required: [id, testRun]
+    TextSubmissionAssessment:
       type: object
       properties:
-        path: {type: string}
-        previousPath: {type: string}
-        before: {type: string}
-        after: {type: string}
+        id: {type: integer, format: int64}
+        submitted: {type: boolean}
+        submissionDate: {type: string, format: date-time}
+        text: {type: string}
+        language: {$ref: '#/components/schemas/Language'}
+        blocks:
+          type: array
+          items: {$ref: '#/components/schemas/TextBlock'}
+        results:
+          type: array
+          items: {$ref: '#/components/schemas/Result'}
+    PlagiarismComparison:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        submissionA: {$ref: '#/components/schemas/PlagiarismSubmission'}
+        submissionB: {$ref: '#/components/schemas/PlagiarismSubmission'}
+        matches:
+          type: array
+          items: {$ref: '#/components/schemas/PlagiarismMatch'}
+          uniqueItems: true
+        similarity: {type: number, format: double}
+        status: {$ref: '#/components/schemas/PlagiarismStatus'}
+      required: [id, similarity]
+    PlagiarismMatch:
+      type: object
+      properties:
+        startA: {type: integer, format: int32}
+        startB: {type: integer, format: int32}
+        length: {type: integer, format: int32}
+      required: [length, startA, startB]
+    PlagiarismResult:
+      type: object
+      properties:
+        plagiarismResult: {$ref: '#/components/schemas/PlagiarismResultDetails'}
+        plagiarismResultStats: {$ref: '#/components/schemas/PlagiarismResultStats'}
+    PlagiarismResultDetails:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        comparisons:
+          type: array
+          items: {$ref: '#/components/schemas/PlagiarismComparison'}
+        duration: {type: integer, format: int64}
+        similarityDistribution:
+          type: array
+          items: {type: integer, format: int32}
+        createdDate: {type: string, format: date-time}
+    PlagiarismResultStats:
+      type: object
+      properties:
+        numberOfDetectedSubmissions: {type: integer, format: int32}
+        averageSimilarity: {type: number, format: double}
+        maximalSimilarity: {type: number, format: double}
+        createdBy: {type: string}
+    PlagiarismSubmission:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        submissionId: {type: integer, format: int64}
+        studentLogin: {type: string}
+        elements:
+          type: array
+          items: {$ref: '#/components/schemas/PlagiarismSubmissionElement'}
+        size: {type: integer, format: int32}
+        score: {type: number, format: double}
+      required: [id, size, submissionId]
+    PlagiarismSubmissionElement:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        column: {type: integer, format: int32}
+        line: {type: integer, format: int32}
+        file: {type: string}
+        length: {type: integer, format: int32}
+        endLine: {type: integer, format: int32}
+        endColumn: {type: integer, format: int32}
+      required: [column, id, length, line]
+    TextSubmissionWithoutAssessment:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        submitted: {type: boolean}
+        submissionDate: {type: string, format: date-time}
+        text: {type: string}
+        language: {$ref: '#/components/schemas/Language'}
+        participation: {$ref: '#/components/schemas/TextParticipation'}
+      required: [id, participation]
     QuizBatchJoin:
       type: object
       properties:
         password: {type: string}
-    DomainObject:
-      type: object
-      properties:
-        id: {type: integer, format: int64}
-    DragAndDropSubmittedAnswerAfterEvaluation:
-      required: [type]
-      type: object
-      properties:
-        id: {type: integer, format: int64}
-        scoreInPoints: {type: number, format: double}
-        quizQuestion: {$ref: '#/components/schemas/QuizQuestionWithSolution'}
-        mappings:
-          type: array
-          items: {$ref: '#/components/schemas/DragAndDropMapping'}
-          uniqueItems: true
-        type:
-          type: string
-          default: drag-and-drop
-          enum: [drag-and-drop]
-    MultipleChoiceSubmittedAnswerAfterEvaluation:
-      required: [type]
-      type: object
-      properties:
-        id: {type: integer, format: int64}
-        scoreInPoints: {type: number, format: double}
-        quizQuestion: {$ref: '#/components/schemas/QuizQuestionWithSolution'}
-        selectedOptions:
-          type: array
-          items: {$ref: '#/components/schemas/AnswerOptionWithSolution'}
-          uniqueItems: true
-        type:
-          type: string
-          default: multiple-choice
-          enum: [multiple-choice]
     QuizExerciseWithQuestions:
       allOf:
       - {$ref: '#/components/schemas/QuizExerciseWithoutQuestions'}
@@ -19050,57 +19720,6 @@ components:
             type: array
             items: {$ref: '#/components/schemas/QuizQuestionWithoutSolution'}
       x-parent: true
-    QuizExerciseWithSolution:
-      allOf:
-      - {$ref: '#/components/schemas/QuizExerciseWithoutQuestions'}
-      - type: object
-        properties:
-          quizQuestions:
-            type: array
-            items: {$ref: '#/components/schemas/QuizQuestionWithSolution'}
-      x-parent: true
-    QuizSubmissionAfterEvaluation:
-      type: object
-      properties:
-        id: {type: integer, format: int64}
-        submissionExerciseType: {type: string}
-        submitted: {type: boolean}
-        type: {$ref: '#/components/schemas/SubmissionType'}
-        submissionDate: {type: string, format: date-time}
-        scoreInPoints: {type: number, format: double}
-        submittedAnswers:
-          type: array
-          items: {$ref: '#/components/schemas/SubmittedAnswerAfterEvaluation'}
-          uniqueItems: true
-        results:
-          type: array
-          items: {$ref: '#/components/schemas/ResultAfterEvaluation'}
-      x-parent: true
-    ResultAfterEvaluation:
-      type: object
-      properties:
-        id: {type: integer, format: int64}
-        completionDate: {type: string, format: date-time}
-        successful: {type: boolean}
-        score: {type: number, format: double}
-        rated: {type: boolean}
-        assessmentType: {$ref: '#/components/schemas/AssessmentType'}
-      x-parent: true
-    ShortAnswerSubmittedAnswerAfterEvaluation:
-      required: [type]
-      type: object
-      properties:
-        id: {type: integer, format: int64}
-        scoreInPoints: {type: number, format: double}
-        quizQuestion: {$ref: '#/components/schemas/QuizQuestionWithSolution'}
-        submittedTexts:
-          type: array
-          items: {$ref: '#/components/schemas/ShortAnswerSubmittedText'}
-          uniqueItems: true
-        type:
-          type: string
-          default: short-answer
-          enum: [short-answer]
     StudentQuizParticipation:
       discriminator:
         propertyName: quizQuestionsType
@@ -19132,24 +19751,6 @@ components:
           type: string
           default: live-quiz
           enum: [live-quiz]
-    StudentQuizParticipationWithSolutions:
-      required: [quizQuestionsType]
-      type: object
-      properties:
-        id: {type: integer, format: int64}
-        type: {type: string}
-        initializationState: {$ref: '#/components/schemas/InitializationState'}
-        initializationDate: {type: string, format: date-time}
-        student: {$ref: '#/components/schemas/DomainObject'}
-        exercise: {$ref: '#/components/schemas/QuizExerciseWithSolution'}
-        submissions:
-          type: array
-          items: {$ref: '#/components/schemas/QuizSubmissionAfterEvaluation'}
-          uniqueItems: true
-        quizQuestionsType:
-          type: string
-          default: after-quiz-end
-          enum: [after-quiz-end]
     StudentQuizParticipationWithoutQuestions:
       required: [quizQuestionsType]
       type: object
@@ -19168,95 +19769,6 @@ components:
           type: string
           default: before-quiz-start
           enum: [before-quiz-start]
-    SubmittedAnswerAfterEvaluation:
-      discriminator:
-        propertyName: type
-        mapping: {multiple-choice: '#/components/schemas/MultipleChoiceSubmittedAnswerAfterEvaluation',
-          drag-and-drop: '#/components/schemas/DragAndDropSubmittedAnswerAfterEvaluation',
-          short-answer: '#/components/schemas/ShortAnswerSubmittedAnswerAfterEvaluation'}
-      oneOf:
-      - {$ref: '#/components/schemas/MultipleChoiceSubmittedAnswerAfterEvaluation'}
-      - {$ref: '#/components/schemas/DragAndDropSubmittedAnswerAfterEvaluation'}
-      - {$ref: '#/components/schemas/ShortAnswerSubmittedAnswerAfterEvaluation'}
-      properties:
-        type: {type: string}
-      required: [type]
-    DragAndDropSubmittedAnswerFromStudent:
-      required: [mappings, questionId, type]
-      type: object
-      properties:
-        questionId: {type: integer, format: int64}
-        mappings:
-          type: array
-          items: {$ref: '#/components/schemas/DragAndDropMappingReEvaluate'}
-        type:
-          type: string
-          default: drag-and-drop
-          enum: [drag-and-drop]
-    MultipleChoiceSubmittedAnswerFromStudent:
-      required: [questionId, selectedOptions, type]
-      type: object
-      properties:
-        questionId: {type: integer, format: int64}
-        selectedOptions:
-          type: array
-          items: {type: integer, format: int64}
-          uniqueItems: true
-        type:
-          type: string
-          default: multiple-choice
-          enum: [multiple-choice]
-    QuizSubmissionFromStudent:
-      type: object
-      properties:
-        submittedAnswers:
-          type: array
-          items: {$ref: '#/components/schemas/SubmittedAnswerFromStudent'}
-          uniqueItems: true
-      required: [submittedAnswers]
-    ShortAnswerSubmittedAnswerFromStudent:
-      required: [questionId, submittedTexts, type]
-      type: object
-      properties:
-        questionId: {type: integer, format: int64}
-        submittedTexts:
-          type: array
-          items: {$ref: '#/components/schemas/ShortAnswerSubmittedTextFromStudent'}
-        type:
-          type: string
-          default: short-answer
-          enum: [short-answer]
-    ShortAnswerSubmittedTextFromStudent:
-      type: object
-      properties:
-        text: {type: string, maxLength: 255, minLength: 0}
-        spotId: {type: integer, format: int64}
-      required: [spotId, text]
-    SubmittedAnswerFromStudent:
-      discriminator:
-        propertyName: type
-        mapping: {multiple-choice: '#/components/schemas/MultipleChoiceSubmittedAnswerFromStudent',
-          drag-and-drop: '#/components/schemas/DragAndDropSubmittedAnswerFromStudent',
-          short-answer: '#/components/schemas/ShortAnswerSubmittedAnswerFromStudent'}
-      oneOf:
-      - {$ref: '#/components/schemas/MultipleChoiceSubmittedAnswerFromStudent'}
-      - {$ref: '#/components/schemas/DragAndDropSubmittedAnswerFromStudent'}
-      - {$ref: '#/components/schemas/ShortAnswerSubmittedAnswerFromStudent'}
-      properties:
-        type: {type: string}
-      required: [type]
-    QuizSubmissionForResult:
-      allOf:
-      - {$ref: '#/components/schemas/QuizSubmissionAfterEvaluation'}
-      - type: object
-        properties:
-          participation: {$ref: '#/components/schemas/StudentQuizParticipationWithSolutions'}
-    ResultAfterEvaluationWithSubmission:
-      allOf:
-      - {$ref: '#/components/schemas/ResultAfterEvaluation'}
-      - type: object
-        properties:
-          submission: {$ref: '#/components/schemas/QuizSubmissionForResult'}
     AnswerOptionCreate:
       type: object
       properties:
@@ -19433,18 +19945,6 @@ components:
         spotNr: {type: integer, format: int32}
         width: {type: integer, format: int32, exclusiveMinimum: 0}
       required: [spotNr, tempID, width]
-    QuizQuestionTraining:
-      type: object
-      properties:
-        quizQuestionWithSolutionDTO: {$ref: '#/components/schemas/QuizQuestionWithSolution'}
-        isRated: {type: boolean}
-        questionIds:
-          type: array
-          items: {type: integer, format: int64}
-          uniqueItems: true
-        isNewSession: {type: boolean}
-        id: {type: integer, format: int64}
-      required: [quizQuestionWithSolutionDTO]
     PlagiarismPostCreation:
       type: object
       properties:
@@ -19524,11 +20024,6 @@ components:
         secretKey: {type: string}
         algorithm: {type: string}
       required: [algorithm, secretKey]
-    ApollonModel:
-      type: object
-      properties:
-        model: {type: string, maxLength: 1000000, minLength: 0}
-      required: [model]
     MetisQuestionApprovalRequest:
       type: object
       properties:
@@ -19734,55 +20229,6 @@ components:
           maxItems: 100
           minItems: 0
       required: [limit, query, runId]
-    GlobalSearchLectureRequest:
-      type: object
-      properties:
-        query: {type: string, minLength: 1}
-        limit: {type: integer, format: int32, maximum: 20, minimum: 1}
-        courseIds:
-          type: array
-          items: {type: integer, format: int64}
-          maxItems: 100
-          minItems: 0
-        excludeCourseIds:
-          type: array
-          items: {type: integer, format: int64}
-          maxItems: 100
-          minItems: 0
-      required: [limit, query]
-    LectureSearchCourse:
-      type: object
-      properties:
-        id: {type: integer, format: int64}
-        name: {type: string}
-      required: [id, name]
-    LectureSearchLecture:
-      type: object
-      properties:
-        id: {type: integer, format: int64}
-        name: {type: string}
-      required: [id, name]
-    LectureSearchLectureUnit:
-      type: object
-      properties:
-        id: {type: integer, format: int64}
-        name: {type: string}
-        link: {type: string}
-        pageNumber: {type: integer, format: int32}
-        sourceType: {type: string}
-        queryParams:
-          type: object
-          additionalProperties: {}
-        displayMeta: {type: string}
-      required: [id, link, name, pageNumber, sourceType]
-    PyrisLectureSearchResult:
-      type: object
-      properties:
-        course: {$ref: '#/components/schemas/LectureSearchCourse'}
-        lecture: {$ref: '#/components/schemas/LectureSearchLecture'}
-        lectureUnit: {$ref: '#/components/schemas/LectureSearchLectureUnit'}
-        snippet: {type: string}
-      required: [course, lecture, lectureUnit]
     IrisGlobalSearchHandoff:
       type: object
       properties:
@@ -20483,6 +20929,83 @@ components:
         usageCount: {type: integer, format: int32, description: Maximum number of
             uses, minimum: 0}
       required: [credits, feedback, gradingScale, instructionDescription, usageCount]
+    CourseBrowserData:
+      type: object
+      properties:
+        entities:
+          type: array
+          items: {$ref: '#/components/schemas/IndexedEntity'}
+        contentPresence:
+          type: array
+          items: {$ref: '#/components/schemas/IndexedContentPresence'}
+        missingEntities:
+          type: array
+          items: {$ref: '#/components/schemas/MissingEntity'}
+        contentGaps:
+          type: array
+          items: {$ref: '#/components/schemas/MissingContent'}
+        typeCounts:
+          type: array
+          items: {$ref: '#/components/schemas/IngestionTypeCount'}
+      required: [contentGaps, contentPresence, entities, missingEntities, typeCounts]
+    IndexedContentPresence:
+      type: object
+      properties:
+        key: {type: string}
+        unitIds:
+          type: array
+          items: {type: integer, format: int64}
+          uniqueItems: true
+        orphanedUnitIds:
+          type: array
+          items: {type: integer, format: int64}
+          uniqueItems: true
+      required: [key, orphanedUnitIds, unitIds]
+    IndexedEntity:
+      type: object
+      properties:
+        type: {type: string}
+        entityId: {type: integer, format: int64}
+        title:
+          type: [string, 'null']
+        lectureId:
+          type: [integer, 'null']
+          format: int64
+        ingestedAt:
+          type: [string, 'null']
+          format: date-time
+        expected: {type: boolean}
+      required: [entityId, expected, type]
+    IngestionTypeCount:
+      type: object
+      properties:
+        type: {type: string}
+        expected: {type: integer, format: int64}
+        indexed: {type: integer, format: int64}
+        missing: {type: integer, format: int64}
+        orphaned: {type: integer, format: int64}
+      required: [expected, indexed, missing, orphaned, type]
+    MissingContent:
+      type: object
+      properties:
+        lectureUnitId: {type: integer, format: int64}
+        title:
+          type: [string, 'null']
+        kind:
+          type: string
+          enum: [slides, transcript]
+      required: [kind, lectureUnitId]
+    MissingEntity:
+      type: object
+      properties:
+        type: {type: string}
+        entityId: {type: integer, format: int64}
+        title:
+          type: [string, 'null']
+        lectureId:
+          type: [integer, 'null']
+          format: int64
+      required: [entityId, type]
     FileUploadExerciseInput:
       type: object
       properties:
@@ -20539,6 +21062,181 @@ components:
           type: array
           items: {type: string}
       required: [uploadedFileName, uploadedRoomNames]
+    ExamExerciseForConduction:
+      type: object
+      properties:
+        type: {type: string}
+        id: {type: integer, format: int64}
+        title: {type: string}
+        shortName: {type: string}
+        maxPoints: {type: number, format: double}
+        bonusPoints: {type: number, format: double}
+        difficulty: {$ref: '#/components/schemas/DifficultyLevel'}
+        mode: {$ref: '#/components/schemas/ExerciseMode'}
+        teamMode: {type: boolean}
+        exerciseType: {$ref: '#/components/schemas/ExerciseType'}
+        includedInOverallScore: {$ref: '#/components/schemas/IncludedInOverallScore'}
+        problemStatement: {type: string}
+        presentationScoreEnabled: {type: boolean}
+        secondCorrectionEnabled: {type: boolean}
+        allowComplaintsForAutomaticAssessments: {type: boolean}
+        allowFeedbackRequests: {type: boolean}
+        visibleToStudents: {type: boolean}
+        exerciseGroup: {$ref: '#/components/schemas/ExerciseGroupForConduction'}
+        studentParticipations:
+          type: array
+          items: {$ref: '#/components/schemas/StudentParticipationForConduction'}
+        duration: {type: integer, format: int32}
+        quizStarted: {type: boolean}
+        quizEnded: {type: boolean}
+        quizMode: {$ref: '#/components/schemas/QuizMode'}
+        randomizeQuestionOrder: {type: boolean}
+        quizQuestions:
+          type: array
+          items: {$ref: '#/components/schemas/QuizQuestionForExam'}
+        allowOfflineIde: {type: boolean}
+        allowOnlineEditor: {type: boolean}
+        allowOnlineIde: {type: boolean}
+        assessmentType: {$ref: '#/components/schemas/AssessmentType'}
+        packageName: {type: string}
+        programmingLanguage: {$ref: '#/components/schemas/ProgrammingLanguage'}
+        projectKey: {type: string}
+        projectType: {$ref: '#/components/schemas/ProjectType'}
+        releaseTestsWithExampleSolution: {type: boolean}
+        showTestNamesToStudents: {type: boolean}
+        staticCodeAnalysisEnabled: {type: boolean}
+        submissionPolicy: {$ref: '#/components/schemas/SubmissionPolicyForConduction'}
+        testCasesChanged: {type: boolean}
+        diagramType: {$ref: '#/components/schemas/DiagramType'}
+        filePattern: {type: string}
+    ExamForConduction:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        title: {type: string}
+        moduleNumber: {type: string}
+        courseName: {type: string}
+        examiner: {type: string}
+        examMode: {$ref: '#/components/schemas/ExamMode'}
+        examWithAttendanceCheck: {type: boolean}
+        visibleDate: {type: string, format: date-time}
+        startDate: {type: string, format: date-time}
+        endDate: {type: string, format: date-time}
+        gracePeriod: {type: integer, format: int32}
+        workingTime: {type: integer, format: int32}
+        startText: {type: string}
+        endText: {type: string}
+        confirmationStartText: {type: string}
+        confirmationEndText: {type: string}
+        examMaxPoints: {type: integer, format: int32}
+        randomizeExerciseOrder: {type: boolean}
+        numberOfExercisesInExam: {type: integer, format: int32}
+        numberOfCorrectionRoundsInExam: {type: integer, format: int32}
+        course: {$ref: '#/components/schemas/CourseForStudentExam'}
+      x-parent: true
+    ExamSessionForConduction:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        sessionToken: {type: string}
+        initialSession: {type: boolean}
+        createdDate: {type: string, format: date-time}
+    ExerciseGroupForConduction:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        title: {type: string}
+        isMandatory: {type: boolean}
+    QuizQuestionForExam:
+      anyOf:
+      - {$ref: '#/components/schemas/QuizQuestionWithSolution'}
+      - {$ref: '#/components/schemas/QuizQuestionWithoutSolution'}
+      description: 'Exam quiz question projection: solution-hidden during conduction
+        and before results are published, full solutions afterwards (and on test runs)'
+    ResultForConduction:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        completionDate: {type: string, format: date-time}
+        successful: {type: boolean}
+        score: {type: number, format: double}
+        rated: {type: boolean}
+        testCaseCount: {type: integer, format: int32}
+        passedTestCaseCount: {type: integer, format: int32}
+        codeIssueCount: {type: integer, format: int32}
+        exerciseId: {type: integer, format: int64}
+        assessmentType: {$ref: '#/components/schemas/AssessmentType'}
+        hasComplaint: {type: boolean}
+    StudentExamForConduction:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        workingTime: {type: integer, format: int32}
+        started: {type: boolean}
+        startedDate: {type: string, format: date-time}
+        submitted: {type: boolean}
+        submissionDate: {type: string, format: date-time}
+        testRun: {type: boolean}
+        ended: {type: boolean}
+        finished: {type: boolean}
+        createdDate: {type: string, format: date-time}
+        user: {$ref: '#/components/schemas/UserName'}
+        exam: {$ref: '#/components/schemas/ExamForConduction'}
+        examSessions:
+          type: array
+          items: {$ref: '#/components/schemas/ExamSessionForConduction'}
+        exercises:
+          type: array
+          items: {$ref: '#/components/schemas/ExamExerciseForConduction'}
+    StudentParticipationForConduction:
+      type: object
+      properties:
+        type: {type: string}
+        id: {type: integer, format: int64}
+        initializationState: {$ref: '#/components/schemas/InitializationState'}
+        initializationDate: {type: string, format: date-time}
+        testRun: {type: boolean}
+        attempt: {type: integer, format: int32}
+        participantIdentifier: {type: string}
+        participantName: {type: string}
+        student: {$ref: '#/components/schemas/UserName'}
+        submissionCount: {type: integer, format: int32}
+        submissions:
+          type: array
+          items: {$ref: '#/components/schemas/SubmissionForConduction'}
+        repositoryUri: {type: string}
+        userIndependentRepositoryUri: {type: string}
+        branch: {type: string}
+        buildPlanId: {type: string}
+    SubmissionForConduction:
+      type: object
+      properties:
+        submissionExerciseType: {type: string}
+        id: {type: integer, format: int64}
+        submitted: {type: boolean}
+        empty: {type: boolean}
+        submissionDate: {type: string, format: date-time}
+        results:
+          type: array
+          items: {$ref: '#/components/schemas/ResultForConduction'}
+        text: {type: string}
+        model: {type: string}
+        explanationText: {type: string}
+        scoreInPoints: {type: number, format: double}
+        submittedAnswers:
+          type: array
+          items: {$ref: '#/components/schemas/SubmittedAnswerAfterEvaluation'}
+        filePath: {type: string}
+        commitHash: {type: string}
+        buildFailed: {type: boolean}
+    SubmissionPolicyForConduction:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        type: {type: string}
+        active: {type: boolean}
+        submissionLimit: {type: integer, format: int32}
+        exceedingPenalty: {type: number, format: double}
     CreateTestRun:
       type: object
       properties:
@@ -20681,147 +21379,6 @@ components:
         submissionExerciseType:
           type: string
           enum: [text]
-    ScorePageRequest:
-      type: object
-      properties:
-        page: {type: integer, format: int32, minimum: 0}
-        size: {type: integer, format: int32, maximum: 100, minimum: 1}
-        sort: {type: string, maxLength: 100, minLength: 0}
-        ascending: {type: boolean}
-        search: {type: string, maxLength: 255, minLength: 0}
-        minScore: {type: number, format: double}
-        maxScore: {type: number, format: double}
-        submitted: {type: boolean}
-        snapshot: {type: string, format: uuid}
-      required: [sort]
-    BonusResult:
-      type: object
-      properties:
-        bonusStrategy: {$ref: '#/components/schemas/BonusStrategy'}
-        bonusFromTitle: {type: string}
-        studentPointsOfBonusSource: {type: number, format: double}
-        bonusGrade: {type: string}
-        finalPoints: {type: number, format: double}
-        finalGrade: {type: string}
-        mostSeverePlagiarismVerdict: {$ref: '#/components/schemas/PlagiarismVerdict'}
-        achievedPresentationScore: {type: number, format: double}
-        presentationScoreThreshold: {type: integer, format: int32}
-        pending: {type: boolean, readOnly: true}
-    ExamExerciseTotals:
-      type: object
-      properties:
-        groupId: {type: integer, format: int64}
-        exerciseId: {type: integer, format: int64}
-        submitted: {type: boolean}
-        nonEmpty: {type: boolean}
-        count: {type: integer, format: int32}
-        scored: {type: integer, format: int32}
-        points: {type: number, format: double}
-    ExamScoreBucket:
-      type: object
-      properties:
-        submitted: {type: boolean}
-        passed: {type: boolean}
-        nonEmpty: {type: boolean}
-        count: {type: integer, format: int32}
-        points:
-          type: array
-          items: {type: number, format: double}
-        scores:
-          type: array
-          items: {type: number, format: double}
-        firstPoints:
-          type: array
-          items: {type: number, format: double}
-        grades:
-          type: array
-          items: {type: string}
-        firstGrades:
-          type: array
-          items: {type: string}
-        finalGrades:
-          type: array
-          items: {type: string}
-    ExamScoreSummary:
-      type: object
-      properties:
-        examId: {type: integer, format: int64}
-        title: {type: string}
-        maxPoints: {type: integer, format: int32}
-        averagePointsAchieved: {type: number, format: double}
-        hasSecondCorrectionAndStarted: {type: boolean}
-        exerciseGroups:
-          type: array
-          items: {$ref: '#/components/schemas/ExamScoresExerciseGroup'}
-        perAttemptMaxima: {type: boolean}
-        bonusStrategy: {$ref: '#/components/schemas/BonusStrategy'}
-        presentationScoreThreshold: {type: integer, format: int32}
-        plagiarism: {type: boolean}
-        bonusPlagiarism: {type: boolean}
-        buckets:
-          type: array
-          items: {$ref: '#/components/schemas/ExamScoreBucket'}
-        exerciseTotals:
-          type: array
-          items: {$ref: '#/components/schemas/ExamExerciseTotals'}
-    ExamScoresExerciseGroup:
-      type: object
-      properties:
-        id: {type: integer, format: int64}
-        title: {type: string}
-        maxPoints: {type: number, format: double}
-        numberOfParticipants: {type: integer, format: int64}
-        containedExercises:
-          type: array
-          items: {$ref: '#/components/schemas/ExerciseInfo'}
-    ExerciseInfo:
-      type: object
-      properties:
-        exerciseId: {type: integer, format: int64}
-        title: {type: string}
-        maxPoints: {type: number, format: double}
-        numberOfParticipants: {type: integer, format: int64}
-        exerciseType: {type: string}
-    ExerciseResult:
-      type: object
-      properties:
-        exerciseId: {type: integer, format: int64}
-        title: {type: string}
-        maxScore: {type: number, format: double}
-        achievedScore: {type: number, format: double}
-        achievedPoints: {type: number, format: double}
-        hasNonEmptySubmission: {type: boolean}
-    ScorePageDTOStudentResultDTOExamScoreSummary:
-      type: object
-      properties:
-        rows:
-          type: array
-          items: {$ref: '#/components/schemas/StudentResult'}
-        total: {type: integer, format: int32}
-        page: {type: integer, format: int32}
-        snapshot: {type: string, format: uuid}
-        summary: {$ref: '#/components/schemas/ExamScoreSummary'}
-    StudentResult:
-      type: object
-      properties:
-        userId: {type: integer, format: int64}
-        name: {type: string}
-        email: {type: string}
-        login: {type: string}
-        registrationNumber: {type: string}
-        submitted: {type: boolean}
-        overallPointsAchieved: {type: number, format: double}
-        overallScoreAchieved: {type: number, format: double}
-        overallGrade: {type: string}
-        overallGradeInFirstCorrection: {type: string}
-        hasPassed: {type: boolean}
-        overallPointsAchievedInFirstCorrection: {type: number, format: double}
-        gradeWithBonus: {$ref: '#/components/schemas/BonusResult'}
-        exerciseGroupIdToExerciseResult:
-          type: object
-          additionalProperties: {$ref: '#/components/schemas/ExerciseResult'}
-        mostSeverePlagiarismVerdict: {$ref: '#/components/schemas/PlagiarismVerdict'}
-        maxPoints: {type: number, format: double}
     ReseatInformation:
       type: object
       properties:
@@ -21408,59 +21965,6 @@ components:
           minItems: 1
         assessorLogin: {type: string, maxLength: 50, minLength: 0}
       required: [language, mode, presentationDate, studentLogins]
-    CourseGradeInformationStudent:
-      type: object
-      properties:
-        id: {type: integer, format: int64}
-        login: {type: string}
-        firstName: {type: string}
-        lastName: {type: string}
-        name: {type: string}
-        registrationNumber: {type: string}
-        email: {type: string}
-      required: [id, name]
-    CourseScoreRow:
-      type: object
-      properties:
-        student: {$ref: '#/components/schemas/CourseGradeInformationStudent'}
-        points: {$ref: '#/components/schemas/StudentCoursePoints'}
-        score: {type: number, format: double}
-        totalPoints: {type: number, format: double}
-        participated: {type: integer, format: int32}
-        successful: {type: integer, format: int32}
-        plagiarism: {type: boolean}
-    CourseScoreSummary:
-      type: object
-      properties:
-        includedPoints:
-          type: array
-          items: {type: number, format: double}
-        totalPoints:
-          type: array
-          items: {type: number, format: double}
-        average: {$ref: '#/components/schemas/StudentCoursePoints'}
-        averageParticipated: {type: number, format: double}
-        averageSuccessful: {type: number, format: double}
-    ScorePageDTOCourseScoreRowDTOCourseScoreSummary:
-      type: object
-      properties:
-        rows:
-          type: array
-          items: {$ref: '#/components/schemas/CourseScoreRow'}
-        total: {type: integer, format: int32}
-        page: {type: integer, format: int32}
-        snapshot: {type: string, format: uuid}
-        summary: {$ref: '#/components/schemas/CourseScoreSummary'}
-    StudentCoursePoints:
-      type: object
-      properties:
-        overallPoints: {type: number, format: double}
-        uncappedPoints: {type: number, format: double}
-        presentationPoints: {type: number, format: double}
-        pointsByType:
-          type: object
-          additionalProperties: {type: number, format: double}
-      required: [overallPoints, presentationPoints, uncappedPoints]
     ComplaintRequest:
       type: object
       properties:
@@ -21591,21 +22095,6 @@ components:
         responseText: {type: string}
         complaintIsAccepted: {type: boolean}
         action: {$ref: '#/components/schemas/ComplaintAction'}
-    GocastBindingConnectionStatus:
-      type: string
-      enum: [UNLINKED, PENDING, EXPIRED, ACTIVE, REVOKED]
-    GocastBinding:
-      type: object
-      properties:
-        available: {type: boolean}
-        status: {$ref: '#/components/schemas/GocastBindingConnectionStatus'}
-        courseId: {type: integer, format: int64}
-        courseName: {type: string}
-        courseSlug: {type: string}
-        courseVisibility: {type: string}
-        expiresAt: {type: string, format: date-time}
-        upstreamUnavailable: {type: boolean}
-      required: [available, status, upstreamUnavailable]
     TutorialGroupSessionStatus:
       type: string
       enum: [ACTIVE, CANCELLED]
@@ -21725,36 +22214,6 @@ components:
         freePeriodId: {type: integer, format: int64}
         count: {type: integer, format: int64}
       required: [count, freePeriodId]
-    TextParticipation:
-      type: object
-      properties:
-        id: {type: integer, format: int64}
-        type: {type: string}
-        testRun: {type: boolean}
-        initializationState: {$ref: '#/components/schemas/InitializationState'}
-        initializationDate: {type: string, format: date-time}
-        individualDueDate: {type: string, format: date-time}
-        student: {$ref: '#/components/schemas/UserName'}
-        team: {$ref: '#/components/schemas/Team'}
-        exercise: {$ref: '#/components/schemas/TextExerciseResponse'}
-        submissions:
-          type: array
-          items: {$ref: '#/components/schemas/TextSubmissionAssessment'}
-      required: [id, testRun]
-    TextSubmissionAssessment:
-      type: object
-      properties:
-        id: {type: integer, format: int64}
-        submitted: {type: boolean}
-        submissionDate: {type: string, format: date-time}
-        text: {type: string}
-        language: {$ref: '#/components/schemas/Language'}
-        blocks:
-          type: array
-          items: {$ref: '#/components/schemas/TextBlock'}
-        results:
-          type: array
-          items: {$ref: '#/components/schemas/Result'}
     SortingOrder:
       type: string
       enum: [ASCENDING, DESCENDING]
@@ -21802,83 +22261,6 @@ components:
         examTitle: {type: string}
         exerciseGroup: {$ref: '#/components/schemas/TextExerciseExamGroup'}
       required: [id]
-    PlagiarismComparison:
-      type: object
-      properties:
-        id: {type: integer, format: int64}
-        submissionA: {$ref: '#/components/schemas/PlagiarismSubmission'}
-        submissionB: {$ref: '#/components/schemas/PlagiarismSubmission'}
-        matches:
-          type: array
-          items: {$ref: '#/components/schemas/PlagiarismMatch'}
-          uniqueItems: true
-        similarity: {type: number, format: double}
-        status: {$ref: '#/components/schemas/PlagiarismStatus'}
-      required: [id, similarity]
-    PlagiarismMatch:
-      type: object
-      properties:
-        startA: {type: integer, format: int32}
-        startB: {type: integer, format: int32}
-        length: {type: integer, format: int32}
-      required: [length, startA, startB]
-    PlagiarismResult:
-      type: object
-      properties:
-        plagiarismResult: {$ref: '#/components/schemas/PlagiarismResultDetails'}
-        plagiarismResultStats: {$ref: '#/components/schemas/PlagiarismResultStats'}
-    PlagiarismResultDetails:
-      type: object
-      properties:
-        id: {type: integer, format: int64}
-        comparisons:
-          type: array
-          items: {$ref: '#/components/schemas/PlagiarismComparison'}
-        duration: {type: integer, format: int64}
-        similarityDistribution:
-          type: array
-          items: {type: integer, format: int32}
-        createdDate: {type: string, format: date-time}
-    PlagiarismResultStats:
-      type: object
-      properties:
-        numberOfDetectedSubmissions: {type: integer, format: int32}
-        averageSimilarity: {type: number, format: double}
-        maximalSimilarity: {type: number, format: double}
-        createdBy: {type: string}
-    PlagiarismSubmission:
-      type: object
-      properties:
-        id: {type: integer, format: int64}
-        submissionId: {type: integer, format: int64}
-        studentLogin: {type: string}
-        elements:
-          type: array
-          items: {$ref: '#/components/schemas/PlagiarismSubmissionElement'}
-        size: {type: integer, format: int32}
-        score: {type: number, format: double}
-      required: [id, size, submissionId]
-    PlagiarismSubmissionElement:
-      type: object
-      properties:
-        id: {type: integer, format: int64}
-        column: {type: integer, format: int32}
-        line: {type: integer, format: int32}
-        file: {type: string}
-        length: {type: integer, format: int32}
-        endLine: {type: integer, format: int32}
-        endColumn: {type: integer, format: int32}
-      required: [column, id, length, line]
-    TextSubmissionWithoutAssessment:
-      type: object
-      properties:
-        id: {type: integer, format: int64}
-        submitted: {type: boolean}
-        submissionDate: {type: string, format: date-time}
-        text: {type: string}
-        language: {$ref: '#/components/schemas/Language'}
-        participation: {$ref: '#/components/schemas/TextParticipation'}
-      required: [id, participation]
     ExampleTextSubmission:
       type: object
       properties:
@@ -23789,15 +24171,6 @@ components:
           items: {$ref: '#/components/schemas/IngestionTypeCount'}
       required: [active, computedAt, courseId, courseTitle, coverageGapScore, lastIngestedAt,
         releaseDate, semester, status, typeCounts]
-    IngestionTypeCount:
-      type: object
-      properties:
-        type: {type: string}
-        expected: {type: integer, format: int64}
-        indexed: {type: integer, format: int64}
-        missing: {type: integer, format: int64}
-        orphaned: {type: integer, format: int64}
-      required: [expected, indexed, missing, orphaned, type]
     IndexedContentObject:
       type: object
       properties:
@@ -23820,74 +24193,6 @@ components:
         properties:
           type: object
           additionalProperties: {}
-      required: [entityId, type]
-    CourseBrowserData:
-      type: object
-      properties:
-        entities:
-          type: array
-          items: {$ref: '#/components/schemas/IndexedEntity'}
-        contentPresence:
-          type: array
-          items: {$ref: '#/components/schemas/IndexedContentPresence'}
-        missingEntities:
-          type: array
-          items: {$ref: '#/components/schemas/MissingEntity'}
-        contentGaps:
-          type: array
-          items: {$ref: '#/components/schemas/MissingContent'}
-        typeCounts:
-          type: array
-          items: {$ref: '#/components/schemas/IngestionTypeCount'}
-      required: [contentGaps, contentPresence, entities, missingEntities, typeCounts]
-    IndexedContentPresence:
-      type: object
-      properties:
-        key: {type: string}
-        unitIds:
-          type: array
-          items: {type: integer, format: int64}
-          uniqueItems: true
-        orphanedUnitIds:
-          type: array
-          items: {type: integer, format: int64}
-          uniqueItems: true
-      required: [key, orphanedUnitIds, unitIds]
-    IndexedEntity:
-      type: object
-      properties:
-        type: {type: string}
-        entityId: {type: integer, format: int64}
-        title:
-          type: [string, 'null']
-        lectureId:
-          type: [integer, 'null']
-          format: int64
-        ingestedAt:
-          type: [string, 'null']
-          format: date-time
-        expected: {type: boolean}
-      required: [entityId, expected, type]
-    MissingContent:
-      type: object
-      properties:
-        lectureUnitId: {type: integer, format: int64}
-        title:
-          type: [string, 'null']
-        kind:
-          type: string
-          enum: [slides, transcript]
-      required: [kind, lectureUnitId]
-    MissingEntity:
-      type: object
-      properties:
-        type: {type: string}
-        entityId: {type: integer, format: int64}
-        title:
-          type: [string, 'null']
-        lectureId:
-          type: [integer, 'null']
-          format: int64
       required: [entityId, type]
     SearchResultPageDTOFileUploadExercise:
       type: object
@@ -24041,181 +24346,6 @@ components:
         didCheckLogin: {type: boolean}
         didCheckRegistrationNumber: {type: boolean}
         attendanceChecked: {type: boolean}
-    ExamExerciseForConduction:
-      type: object
-      properties:
-        type: {type: string}
-        id: {type: integer, format: int64}
-        title: {type: string}
-        shortName: {type: string}
-        maxPoints: {type: number, format: double}
-        bonusPoints: {type: number, format: double}
-        difficulty: {$ref: '#/components/schemas/DifficultyLevel'}
-        mode: {$ref: '#/components/schemas/ExerciseMode'}
-        teamMode: {type: boolean}
-        exerciseType: {$ref: '#/components/schemas/ExerciseType'}
-        includedInOverallScore: {$ref: '#/components/schemas/IncludedInOverallScore'}
-        problemStatement: {type: string}
-        presentationScoreEnabled: {type: boolean}
-        secondCorrectionEnabled: {type: boolean}
-        allowComplaintsForAutomaticAssessments: {type: boolean}
-        allowFeedbackRequests: {type: boolean}
-        visibleToStudents: {type: boolean}
-        exerciseGroup: {$ref: '#/components/schemas/ExerciseGroupForConduction'}
-        studentParticipations:
-          type: array
-          items: {$ref: '#/components/schemas/StudentParticipationForConduction'}
-        duration: {type: integer, format: int32}
-        quizStarted: {type: boolean}
-        quizEnded: {type: boolean}
-        quizMode: {$ref: '#/components/schemas/QuizMode'}
-        randomizeQuestionOrder: {type: boolean}
-        quizQuestions:
-          type: array
-          items: {$ref: '#/components/schemas/QuizQuestionForExam'}
-        allowOfflineIde: {type: boolean}
-        allowOnlineEditor: {type: boolean}
-        allowOnlineIde: {type: boolean}
-        assessmentType: {$ref: '#/components/schemas/AssessmentType'}
-        packageName: {type: string}
-        programmingLanguage: {$ref: '#/components/schemas/ProgrammingLanguage'}
-        projectKey: {type: string}
-        projectType: {$ref: '#/components/schemas/ProjectType'}
-        releaseTestsWithExampleSolution: {type: boolean}
-        showTestNamesToStudents: {type: boolean}
-        staticCodeAnalysisEnabled: {type: boolean}
-        submissionPolicy: {$ref: '#/components/schemas/SubmissionPolicyForConduction'}
-        testCasesChanged: {type: boolean}
-        diagramType: {$ref: '#/components/schemas/DiagramType'}
-        filePattern: {type: string}
-    ExamForConduction:
-      type: object
-      properties:
-        id: {type: integer, format: int64}
-        title: {type: string}
-        moduleNumber: {type: string}
-        courseName: {type: string}
-        examiner: {type: string}
-        examMode: {$ref: '#/components/schemas/ExamMode'}
-        examWithAttendanceCheck: {type: boolean}
-        visibleDate: {type: string, format: date-time}
-        startDate: {type: string, format: date-time}
-        endDate: {type: string, format: date-time}
-        gracePeriod: {type: integer, format: int32}
-        workingTime: {type: integer, format: int32}
-        startText: {type: string}
-        endText: {type: string}
-        confirmationStartText: {type: string}
-        confirmationEndText: {type: string}
-        examMaxPoints: {type: integer, format: int32}
-        randomizeExerciseOrder: {type: boolean}
-        numberOfExercisesInExam: {type: integer, format: int32}
-        numberOfCorrectionRoundsInExam: {type: integer, format: int32}
-        course: {$ref: '#/components/schemas/CourseForStudentExam'}
-      x-parent: true
-    ExamSessionForConduction:
-      type: object
-      properties:
-        id: {type: integer, format: int64}
-        sessionToken: {type: string}
-        initialSession: {type: boolean}
-        createdDate: {type: string, format: date-time}
-    ExerciseGroupForConduction:
-      type: object
-      properties:
-        id: {type: integer, format: int64}
-        title: {type: string}
-        isMandatory: {type: boolean}
-    QuizQuestionForExam:
-      anyOf:
-      - {$ref: '#/components/schemas/QuizQuestionWithSolution'}
-      - {$ref: '#/components/schemas/QuizQuestionWithoutSolution'}
-      description: 'Exam quiz question projection: solution-hidden during conduction
-        and before results are published, full solutions afterwards (and on test runs)'
-    ResultForConduction:
-      type: object
-      properties:
-        id: {type: integer, format: int64}
-        completionDate: {type: string, format: date-time}
-        successful: {type: boolean}
-        score: {type: number, format: double}
-        rated: {type: boolean}
-        testCaseCount: {type: integer, format: int32}
-        passedTestCaseCount: {type: integer, format: int32}
-        codeIssueCount: {type: integer, format: int32}
-        exerciseId: {type: integer, format: int64}
-        assessmentType: {$ref: '#/components/schemas/AssessmentType'}
-        hasComplaint: {type: boolean}
-    StudentExamForConduction:
-      type: object
-      properties:
-        id: {type: integer, format: int64}
-        workingTime: {type: integer, format: int32}
-        started: {type: boolean}
-        startedDate: {type: string, format: date-time}
-        submitted: {type: boolean}
-        submissionDate: {type: string, format: date-time}
-        testRun: {type: boolean}
-        ended: {type: boolean}
-        finished: {type: boolean}
-        createdDate: {type: string, format: date-time}
-        user: {$ref: '#/components/schemas/UserName'}
-        exam: {$ref: '#/components/schemas/ExamForConduction'}
-        examSessions:
-          type: array
-          items: {$ref: '#/components/schemas/ExamSessionForConduction'}
-        exercises:
-          type: array
-          items: {$ref: '#/components/schemas/ExamExerciseForConduction'}
-    StudentParticipationForConduction:
-      type: object
-      properties:
-        type: {type: string}
-        id: {type: integer, format: int64}
-        initializationState: {$ref: '#/components/schemas/InitializationState'}
-        initializationDate: {type: string, format: date-time}
-        testRun: {type: boolean}
-        attempt: {type: integer, format: int32}
-        participantIdentifier: {type: string}
-        participantName: {type: string}
-        student: {$ref: '#/components/schemas/UserName'}
-        submissionCount: {type: integer, format: int32}
-        submissions:
-          type: array
-          items: {$ref: '#/components/schemas/SubmissionForConduction'}
-        repositoryUri: {type: string}
-        userIndependentRepositoryUri: {type: string}
-        branch: {type: string}
-        buildPlanId: {type: string}
-    SubmissionForConduction:
-      type: object
-      properties:
-        submissionExerciseType: {type: string}
-        id: {type: integer, format: int64}
-        submitted: {type: boolean}
-        empty: {type: boolean}
-        submissionDate: {type: string, format: date-time}
-        results:
-          type: array
-          items: {$ref: '#/components/schemas/ResultForConduction'}
-        text: {type: string}
-        model: {type: string}
-        explanationText: {type: string}
-        scoreInPoints: {type: number, format: double}
-        submittedAnswers:
-          type: array
-          items: {$ref: '#/components/schemas/SubmittedAnswerAfterEvaluation'}
-        filePath: {type: string}
-        commitHash: {type: string}
-        buildFailed: {type: boolean}
-    SubmissionPolicyForConduction:
-      type: object
-      properties:
-        id: {type: integer, format: int64}
-        type: {type: string}
-        active: {type: boolean}
-        submissionLimit: {type: integer, format: int32}
-        exceedingPenalty: {type: number, format: double}
     ExamSession:
       type: object
       properties:
@@ -24499,44 +24629,6 @@ components:
         combinedDefaultCapacity: {type: integer, format: int32}
         combinedMaximumCapacity: {type: integer, format: int32}
       required: [combinedDefaultCapacity, combinedMaximumCapacity]
-    ExamForOwnStudentExam:
-      type: object
-      properties:
-        id: {type: integer, format: int64}
-        title: {type: string}
-        examMode: {$ref: '#/components/schemas/ExamMode'}
-        examWithAttendanceCheck: {type: boolean}
-        visibleDate: {type: string, format: date-time}
-        startDate: {type: string, format: date-time}
-        endDate: {type: string, format: date-time}
-        gracePeriod: {type: integer, format: int32}
-        workingTime: {type: integer, format: int32}
-        startText: {type: string}
-        endText: {type: string}
-        confirmationStartText: {type: string}
-        confirmationEndText: {type: string}
-        examMaxPoints: {type: integer, format: int32}
-        numberOfExercisesInExam: {type: integer, format: int32}
-        examiner: {type: string}
-        moduleNumber: {type: string}
-        courseName: {type: string}
-        examSummaryPublicationDate: {type: string, format: date-time}
-        publishResultsDate: {type: string, format: date-time}
-        course: {$ref: '#/components/schemas/CourseForStudentExam'}
-    OwnStudentExam:
-      type: object
-      properties:
-        id: {type: integer, format: int64}
-        workingTime: {type: integer, format: int32}
-        started: {type: boolean}
-        startedDate: {type: string, format: date-time}
-        submitted: {type: boolean}
-        submissionDate: {type: string, format: date-time}
-        testRun: {type: boolean}
-        ended: {type: boolean}
-        user: {$ref: '#/components/schemas/UserName'}
-        exam: {$ref: '#/components/schemas/ExamForOwnStudentExam'}
-      required: [id, testRun]
     LockedExamSubmission:
       type: object
       properties:
