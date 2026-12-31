@@ -93,9 +93,17 @@ bindable parameters of a method if names differ or a parameter expression needs 
 `testRepositoryParamAnnotation` checks implicit bindings with Spring Data's parser.
 
 **Entities only for writes.** A query whose result is only read returns a DTO projection. `EntityReadArchitectureTest` follows
-the calls and rejects a query that returns an entity although no code path using it can write. Replace the query; do not add it to
-`src/test/resources/architecture/entity-reads-without-write.txt`, and delete the line of a query you replaced. See
+the calls and rejects a query without any writing caller, and each method that loads an entity although neither it nor its callers
+can write. Use an ID, an `EXISTS` query or a projection. See
 [load entities only to change them](../../documentation/docs/developer/guidelines/database.mdx#entities-only-for-writes).
+
+**Deletes with a query.** `RepositoryWriteArchitectureTest` rejects delete methods without `@Query` (also with `@Modifying`),
+`delete`, `deleteById`, `deleteAll` and `deleteAllById` for entities without cascades, and `T(...)` in query expressions. Check the
+foreign keys of the children before you replace a delete. See
+[delete with a query](../../documentation/docs/developer/guidelines/database.mdx#delete-with-a-query).
+
+**Lists of older violations.** The files in `src/test/resources/architecture` may only become shorter. Delete the line of a violation
+you fixed. Change a line only if you renamed or moved its method. Never add new code.
 
 **No writes in GET and QUERY.** `ReadRequestArchitectureTest` follows the calls from each GET and QUERY handler and prints the path
 to the write. Move the write into a POST or PUT that the client calls. See

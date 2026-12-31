@@ -307,8 +307,7 @@ public interface UserRepository extends ArtemisJpaRepository<User, Long>, JpaSpe
     @Query("""
             SELECT new de.tum.cit.aet.artemis.core.dto.UserRoleDTO(user.id, user.login,
                    CASE
-                       WHEN :#{T(de.tum.cit.aet.artemis.account.domain.Authority).ADMIN_AUTHORITY} MEMBER OF user.authorities THEN 'INSTRUCTOR'
-                       WHEN :#{T(de.tum.cit.aet.artemis.account.domain.Authority).SUPER_ADMIN_AUTHORITY} MEMBER OF user.authorities THEN 'INSTRUCTOR'
+                       WHEN EXISTS (SELECT authority.name FROM user.authorities authority WHERE authority.name IN ('ROLE_ADMIN', 'ROLE_SUPER_ADMIN')) THEN 'INSTRUCTOR'
                        WHEN EXISTS (SELECT ucr FROM UserCourseRole ucr WHERE ucr.user = user AND ucr.course.id = :courseId
                            AND ucr.role = de.tum.cit.aet.artemis.core.domain.CourseRole.INSTRUCTOR) THEN 'INSTRUCTOR'
                        WHEN EXISTS (SELECT ucr FROM UserCourseRole ucr WHERE ucr.user = user AND ucr.course.id = :courseId
@@ -1090,9 +1089,8 @@ public interface UserRepository extends ArtemisJpaRepository<User, Long>, JpaSpe
             FROM User user
             WHERE NOT user.deleted
                 AND NOT EXISTS (SELECT ucr FROM UserCourseRole ucr WHERE ucr.user = user)
-                AND NOT :#{T(de.tum.cit.aet.artemis.account.domain.Authority).ADMIN_AUTHORITY} MEMBER OF user.authorities
-                AND NOT :#{T(de.tum.cit.aet.artemis.account.domain.Authority).SUPER_ADMIN_AUTHORITY} MEMBER OF user.authorities
-                AND user.login <> :#{T(de.tum.cit.aet.artemis.account.domain.User).IRIS_BOT_LOGIN}
+                AND NOT EXISTS (SELECT authority.name FROM user.authorities authority WHERE authority.name IN ('ROLE_ADMIN', 'ROLE_SUPER_ADMIN'))
+                AND user.login <> de.tum.cit.aet.artemis.account.domain.User.IRIS_BOT_LOGIN
             ORDER BY user.login
             """)
     List<String> findAllNotEnrolledUsers();
@@ -1113,9 +1111,8 @@ public interface UserRepository extends ArtemisJpaRepository<User, Long>, JpaSpe
             WHERE NOT EXISTS (SELECT ucr FROM UserCourseRole ucr WHERE ucr.user = user) AND NOT user.deleted
                 AND activity.deletionWarningSentDate IS NULL
                 AND COALESCE(activity.lastLoginDate, user.createdDate) < :inactiveBefore
-                AND NOT :#{T(de.tum.cit.aet.artemis.account.domain.Authority).ADMIN_AUTHORITY} MEMBER OF user.authorities
-                AND NOT :#{T(de.tum.cit.aet.artemis.account.domain.Authority).SUPER_ADMIN_AUTHORITY} MEMBER OF user.authorities
-                AND user.login <> :#{T(de.tum.cit.aet.artemis.account.domain.User).IRIS_BOT_LOGIN}
+                AND NOT EXISTS (SELECT authority.name FROM user.authorities authority WHERE authority.name IN ('ROLE_ADMIN', 'ROLE_SUPER_ADMIN'))
+                AND user.login <> de.tum.cit.aet.artemis.account.domain.User.IRIS_BOT_LOGIN
             ORDER BY user.login
             """)
     List<User> findNotEnrolledUsersToWarn(@Param("inactiveBefore") Instant inactiveBefore);
@@ -1137,9 +1134,8 @@ public interface UserRepository extends ArtemisJpaRepository<User, Long>, JpaSpe
                 AND activity.deletionWarningSentDate IS NOT NULL
                 AND activity.deletionWarningSentDate < :warnedBefore
                 AND (activity.lastLoginDate IS NULL OR activity.lastLoginDate < activity.deletionWarningSentDate)
-                AND NOT :#{T(de.tum.cit.aet.artemis.account.domain.Authority).ADMIN_AUTHORITY} MEMBER OF user.authorities
-                AND NOT :#{T(de.tum.cit.aet.artemis.account.domain.Authority).SUPER_ADMIN_AUTHORITY} MEMBER OF user.authorities
-                AND user.login <> :#{T(de.tum.cit.aet.artemis.account.domain.User).IRIS_BOT_LOGIN}
+                AND NOT EXISTS (SELECT authority.name FROM user.authorities authority WHERE authority.name IN ('ROLE_ADMIN', 'ROLE_SUPER_ADMIN'))
+                AND user.login <> de.tum.cit.aet.artemis.account.domain.User.IRIS_BOT_LOGIN
             ORDER BY user.login
             """)
     List<String> findNotEnrolledUserLoginsToDelete(@Param("warnedBefore") Instant warnedBefore);
@@ -1163,9 +1159,8 @@ public interface UserRepository extends ArtemisJpaRepository<User, Long>, JpaSpe
                 AND activity.deletionWarningSentDate IS NOT NULL
                 AND activity.deletionWarningSentDate < :warnedBefore
                 AND (activity.lastLoginDate IS NULL OR activity.lastLoginDate < activity.deletionWarningSentDate)
-                AND NOT :#{T(de.tum.cit.aet.artemis.account.domain.Authority).ADMIN_AUTHORITY} MEMBER OF user.authorities
-                AND NOT :#{T(de.tum.cit.aet.artemis.account.domain.Authority).SUPER_ADMIN_AUTHORITY} MEMBER OF user.authorities
-                AND user.login <> :#{T(de.tum.cit.aet.artemis.account.domain.User).IRIS_BOT_LOGIN}
+                AND NOT EXISTS (SELECT authority.name FROM user.authorities authority WHERE authority.name IN ('ROLE_ADMIN', 'ROLE_SUPER_ADMIN'))
+                AND user.login <> de.tum.cit.aet.artemis.account.domain.User.IRIS_BOT_LOGIN
             """)
     long countNotEnrolledUserStillDueForDeletion(@Param("login") String login, @Param("warnedBefore") Instant warnedBefore);
 
@@ -1591,8 +1586,7 @@ public interface UserRepository extends ArtemisJpaRepository<User, Long>, JpaSpe
     @Query("""
             SELECT user.login
             FROM User user
-            WHERE (:#{T(de.tum.cit.aet.artemis.account.domain.Authority).ADMIN_AUTHORITY} MEMBER OF user.authorities
-                OR :#{T(de.tum.cit.aet.artemis.account.domain.Authority).SUPER_ADMIN_AUTHORITY} MEMBER OF user.authorities)
+            WHERE EXISTS (SELECT authority.name FROM user.authorities authority WHERE authority.name IN ('ROLE_ADMIN', 'ROLE_SUPER_ADMIN'))
                 AND user.activated = TRUE
                 AND user.deleted = FALSE
             """)
@@ -1623,7 +1617,7 @@ public interface UserRepository extends ArtemisJpaRepository<User, Long>, JpaSpe
                 WHERE user.login = :login
                     AND user.activated = TRUE
                     AND user.deleted = FALSE
-                    AND :#{T(de.tum.cit.aet.artemis.account.domain.Authority).SUPER_ADMIN_AUTHORITY} MEMBER OF user.authorities
+                    AND EXISTS (SELECT authority.name FROM user.authorities authority WHERE authority.name = 'ROLE_SUPER_ADMIN')
             )
             """)
     boolean isSuperAdmin(@Param("login") String login);
@@ -1802,10 +1796,7 @@ public interface UserRepository extends ArtemisJpaRepository<User, Long>, JpaSpe
 
     @Query("""
             SELECT subscriber.id, subscriber.login,
-                CASE WHEN (
-                    :#{T(de.tum.cit.aet.artemis.account.domain.Authority).ADMIN_AUTHORITY} MEMBER OF subscriber.authorities
-                    OR :#{T(de.tum.cit.aet.artemis.account.domain.Authority).SUPER_ADMIN_AUTHORITY} MEMBER OF subscriber.authorities
-                ) THEN TRUE ELSE FALSE END
+                CASE WHEN EXISTS (SELECT authority.name FROM subscriber.authorities authority WHERE authority.name IN ('ROLE_ADMIN', 'ROLE_SUPER_ADMIN')) THEN TRUE ELSE FALSE END
             FROM CalendarSubscriptionTokenStore store
                 JOIN store.user subscriber
             WHERE store.token = :token

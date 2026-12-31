@@ -107,7 +107,7 @@ public interface PasskeyCredentialsRepository extends ArtemisJpaRepository<Passk
             )
             FROM PasskeyCredential pc
                 JOIN pc.user u
-            WHERE :#{T(de.tum.cit.aet.artemis.account.domain.Authority).ADMIN_AUTHORITY} MEMBER OF u.authorities
+            WHERE EXISTS (SELECT authority.name FROM u.authorities authority WHERE authority.name = 'ROLE_ADMIN')
             """)
     List<PasskeyAdminDTO> findPasskeysForAdminUsers();
 }
