@@ -136,7 +136,7 @@ public interface StudentExamRepository extends ArtemisJpaRepository<StudentExam,
     Optional<StudentExamDetailRowDTO> findDetailRowById(@Param("studentExamId") long studentExamId);
 
     /**
-     * Finds the exercises of a student exam.
+     * Finds the exercises of a student exam. The values of the exercise types come from joins, because TREAT in the select list leaves out the exercises of all other types.
      *
      * @param studentExamId the id of the student exam
      * @return the exercises in the order in which the student sees them
@@ -145,17 +145,21 @@ public interface StudentExamRepository extends ArtemisJpaRepository<StudentExam,
             SELECT new de.tum.cit.aet.artemis.exam.dto.conduction.ExamExerciseRowDTO(TYPE(e), e.id, e.title, e.shortName, e.maxPoints, e.bonusPoints, e.difficulty, e.mode,
                 e.includedInOverallScore, e.problemStatement, e.presentationScoreEnabled, COALESCE(e.secondCorrectionEnabled, FALSE), e.allowComplaintsForAutomaticAssessments,
                 e.assessmentType, e.dueDate, new de.tum.cit.aet.artemis.exam.dto.conduction.ExerciseGroupForConductionDTO(eg.id, eg.title, eg.isMandatory),
-                new de.tum.cit.aet.artemis.exam.dto.conduction.ExamExerciseRowDTO$QuizRowDTO(TREAT(e AS QuizExercise).duration, TREAT(e AS QuizExercise).quizMode,
-                    TREAT(e AS QuizExercise).randomizeQuestionOrder),
-                new de.tum.cit.aet.artemis.exam.dto.conduction.ExamExerciseRowDTO$ProgrammingRowDTO(TREAT(e AS ProgrammingExercise).allowOfflineIde,
-                    TREAT(e AS ProgrammingExercise).allowOnlineEditor, COALESCE(TREAT(e AS ProgrammingExercise).allowOnlineIde, FALSE), TREAT(e AS ProgrammingExercise).packageName,
-                    TREAT(e AS ProgrammingExercise).programmingLanguage, TREAT(e AS ProgrammingExercise).projectKey, TREAT(e AS ProgrammingExercise).projectType,
-                    COALESCE(TREAT(e AS ProgrammingExercise).releaseTestsWithExampleSolution, FALSE), TREAT(e AS ProgrammingExercise).showTestNamesToStudents,
-                    TREAT(e AS ProgrammingExercise).staticCodeAnalysisEnabled, COALESCE(TREAT(e AS ProgrammingExercise).testCasesChanged, FALSE)),
-                TREAT(e AS ModelingExercise).diagramType, TREAT(e AS FileUploadExercise).filePattern)
+                new de.tum.cit.aet.artemis.exam.dto.conduction.ExamExerciseRowDTO$QuizRowDTO(quiz.duration, quiz.quizMode,
+                    quiz.randomizeQuestionOrder),
+                new de.tum.cit.aet.artemis.exam.dto.conduction.ExamExerciseRowDTO$ProgrammingRowDTO(programming.allowOfflineIde,
+                    programming.allowOnlineEditor, COALESCE(programming.allowOnlineIde, FALSE), programming.packageName,
+                    programming.programmingLanguage, programming.projectKey, programming.projectType,
+                    COALESCE(programming.releaseTestsWithExampleSolution, FALSE), programming.showTestNamesToStudents,
+                    programming.staticCodeAnalysisEnabled, COALESCE(programming.testCasesChanged, FALSE)),
+                modeling.diagramType, fileUpload.filePattern)
             FROM StudentExam se
                 JOIN se.exercises e
                 JOIN e.exerciseGroup eg
+                LEFT JOIN QuizExercise quiz ON quiz.id = e.id
+                LEFT JOIN ProgrammingExercise programming ON programming.id = e.id
+                LEFT JOIN ModelingExercise modeling ON modeling.id = e.id
+                LEFT JOIN FileUploadExercise fileUpload ON fileUpload.id = e.id
             WHERE se.id = :studentExamId
             ORDER BY INDEX(e)
             """)

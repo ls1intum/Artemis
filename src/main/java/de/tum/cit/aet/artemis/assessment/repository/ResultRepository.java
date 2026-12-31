@@ -25,7 +25,7 @@ import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
 import de.tum.cit.aet.artemis.assessment.domain.Feedback;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
-import de.tum.cit.aet.artemis.assessment.dto.LatestVisibleResultDTO;
+import de.tum.cit.aet.artemis.assessment.dto.LatestVisibleResultRowDTO;
 import de.tum.cit.aet.artemis.assessment.dto.ScoreDistributionDTO;
 import de.tum.cit.aet.artemis.assessment.dto.dashboard.CorrectionRoundCountDTO;
 import de.tum.cit.aet.artemis.assessment.dto.dashboard.ExerciseMapEntryDTO;
@@ -966,16 +966,21 @@ public interface ResultRepository extends ArtemisJpaRepository<Result, Long> {
      *
      * @param participationId the id of the participation
      * @param dateTime        the reference time the assessment due date is compared against (usually now)
-     * @return an optional result (might exist or not).
+     * @return the result once per row of its stored feedback, or an empty list if no result is visible
      */
     @Query("""
-            SELECT new de.tum.cit.aet.artemis.assessment.dto.LatestVisibleResultDTO(r.id, r.exerciseId, r.completionDate, r.successful, r.score, COALESCE(r.rated, FALSE),
-                r.assessmentType, r.correctionRound, r.hasComplaint, r.testCaseCount, r.passedTestCaseCount, r.codeIssueCount,
-                new de.tum.cit.aet.artemis.assessment.dto.LatestVisibleResultDTO$SubmissionOfResultDTO(s.id, CASE TYPE(s) WHEN ProgrammingSubmission THEN TRUE ELSE FALSE END,
-                    s.submissionDate, s.type, COALESCE(s.submitted, FALSE), TREAT(s AS ProgrammingSubmission).commitHash,
-                    COALESCE(TREAT(s AS ProgrammingSubmission).buildFailed, FALSE)))
+            SELECT new de.tum.cit.aet.artemis.assessment.dto.LatestVisibleResultRowDTO(
+                new de.tum.cit.aet.artemis.assessment.dto.LatestVisibleResultDTO(r.id, r.exerciseId, r.completionDate, r.successful, r.score, COALESCE(r.rated, FALSE),
+                    r.assessmentType, r.correctionRound, r.hasComplaint, r.testCaseCount, r.passedTestCaseCount, r.codeIssueCount,
+                    new de.tum.cit.aet.artemis.assessment.dto.LatestVisibleResultDTO$SubmissionOfResultDTO(s.id, CASE WHEN ps.id IS NULL THEN FALSE ELSE TRUE END,
+                        s.submissionDate, s.type, COALESCE(s.submitted, FALSE), ps.commitHash, COALESCE(ps.buildFailed, FALSE))),
+                new de.tum.cit.aet.artemis.assessment.dto.StoredFeedbackDTO(r.id, i.gradingCriterion.id, f.id, f.text, f.detailText, COALESCE(f.hasLongFeedbackText, FALSE),
+                    f.reference, f.credits, f.positive, f.type, f.visibility, f.severity, i.id, i.credits, i.gradingScale, i.instructionDescription, i.feedback, i.usageCount))
             FROM Result r
                 JOIN r.submission s
+                LEFT JOIN ProgrammingSubmission ps ON ps.id = s.id
+                LEFT JOIN r.feedbacks f
+                LEFT JOIN f.gradingInstruction i
             WHERE r.id = (
                 SELECT MAX(r2.id) FROM Result r2
                     JOIN r2.submission s2 JOIN s2.participation p2 LEFT JOIN p2.exercise e2
@@ -985,8 +990,9 @@ public interface ResultRepository extends ArtemisJpaRepository<Result, Long> {
                     OR (r2.completionDate IS NOT NULL AND (e2.assessmentDueDate IS NULL OR e2.assessmentDueDate < :dateTime))
                 )
             )
+            ORDER BY f.id
             """)
-    Optional<LatestVisibleResultDTO> findLatestVisibleByParticipationId(@Param("participationId") long participationId, @Param("dateTime") ZonedDateTime dateTime);
+    List<LatestVisibleResultRowDTO> findLatestVisibleByParticipationId(@Param("participationId") long participationId, @Param("dateTime") ZonedDateTime dateTime);
 
     default Result findWithBidirectionalSubmissionAndFeedbackAndAssessorAndAssessmentNoteAndTeamStudentsByIdElseThrow(long resultId) {
         return getValueElseThrow(findWithBidirectionalSubmissionAndFeedbackAndAssessorAndAssessmentNoteAndTeamStudentsById(resultId), resultId);

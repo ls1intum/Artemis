@@ -32,7 +32,6 @@ import de.tum.cit.aet.artemis.assessment.domain.Feedback;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.assessment.domain.TestCaseFeedback;
 import de.tum.cit.aet.artemis.assessment.domain.Visibility;
-import de.tum.cit.aet.artemis.assessment.dto.LatestVisibleResultDTO;
 import de.tum.cit.aet.artemis.assessment.repository.FinishedResultRepository;
 import de.tum.cit.aet.artemis.assessment.repository.TestCaseFeedbackRepository;
 import de.tum.cit.aet.artemis.assessment.service.ResultService;
@@ -225,7 +224,7 @@ class LocalCIResultServiceIntegrationTest extends AbstractProgrammingIntegration
         assertThat(programmingSubmissionService.getLatestPendingSubmission(participation.getId(), false)).isEmpty();
         assertThat(editorParticipationRepository.findLatestOfficialAndAthenaResultsWithFeedbacksBySubmissionId(submissionId, ZonedDateTime.now())).extracting(Result::getId)
                 .containsExactly(finalizedResult.getId());
-        assertThat(resultRepository.findLatestVisibleByParticipationId(participation.getId(), ZonedDateTime.now())).map(LatestVisibleResultDTO::id)
+        assertThat(resultRepository.findLatestVisibleByParticipationId(participation.getId(), ZonedDateTime.now())).extracting(row -> row.result().id())
                 .contains(finalizedResult.getId());
     }
 

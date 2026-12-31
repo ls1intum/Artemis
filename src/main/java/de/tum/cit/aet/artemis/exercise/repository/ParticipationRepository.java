@@ -40,7 +40,7 @@ public interface ParticipationRepository extends ArtemisJpaRepository<Participat
                 CASE TYPE(p) WHEN StudentParticipation THEN TRUE WHEN ProgrammingExerciseStudentParticipation THEN TRUE ELSE FALSE END,
                 CASE TYPE(p) WHEN ProgrammingExerciseStudentParticipation THEN TRUE WHEN TemplateProgrammingExerciseParticipation THEN TRUE
                     WHEN SolutionProgrammingExerciseParticipation THEN TRUE ELSE FALSE END,
-                COALESCE(p.testRun, FALSE), p.individualDueDate, TREAT(p AS StudentParticipation).student.id, e.id, COALESCE(course.id, examCourse.id), e.dueDate,
+                COALESCE(p.testRun, FALSE), p.individualDueDate, studentParticipation.student.id, e.id, COALESCE(course.id, examCourse.id), e.dueDate,
                 e.assessmentDueDate, CASE WHEN exerciseGroup.id IS NULL THEN FALSE ELSE TRUE END, exam.examMode, exam.startDate, exam.publishResultsDate)
             FROM Participation p
                 JOIN p.exercise e
@@ -48,6 +48,7 @@ public interface ParticipationRepository extends ArtemisJpaRepository<Participat
                 LEFT JOIN e.exerciseGroup exerciseGroup
                 LEFT JOIN exerciseGroup.exam exam
                 LEFT JOIN exam.course examCourse
+                LEFT JOIN StudentParticipation studentParticipation ON studentParticipation.id = p.id
             WHERE p.id = :participationId
             """)
     Optional<ParticipationVisibilityDTO> findVisibilityById(@Param("participationId") long participationId);

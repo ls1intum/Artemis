@@ -327,16 +327,19 @@ public class ProgrammingExerciseParticipationResource {
             return ResponseEntity.ok(null);
         }
 
-        return resultRepository.findLatestVisibleByParticipationId(participationId, ZonedDateTime.now()).map(result -> {
-            var visibleFeedback = resultService.loadVisibleFeedback(participation, result, viewer);
-            boolean hideParticipant = participation instanceof ProgrammingExerciseStudentParticipation studentParticipation && !canSeeParticipantInformation(studentParticipation);
-            var response = ProgrammingParticipationLatestResultDTO.of(result, participation, visibleFeedback.feedbackByResultId().get(result.id()),
-                    visibleFeedback.testCountByResultId().get(result.id()));
-            if (!visibleFeedback.teachesExercise()) {
-                response = response.withoutStaffContentOfExercise();
-            }
-            return ResponseEntity.ok(hideParticipant ? response.withoutParticipantInformation() : response);
-        }).orElseGet(() -> ResponseEntity.ok(null));
+        var resultRows = resultRepository.findLatestVisibleByParticipationId(participationId, ZonedDateTime.now());
+        if (resultRows.isEmpty()) {
+            return ResponseEntity.ok(null);
+        }
+        var result = resultRows.getFirst().result();
+        var visibleFeedback = resultService.loadVisibleFeedback(participation, resultRows, viewer);
+        boolean hideParticipant = participation instanceof ProgrammingExerciseStudentParticipation studentParticipation && !canSeeParticipantInformation(studentParticipation);
+        var response = ProgrammingParticipationLatestResultDTO.of(result, participation, visibleFeedback.feedbackByResultId().get(result.id()),
+                visibleFeedback.testCountByResultId().get(result.id()));
+        if (!visibleFeedback.teachesExercise()) {
+            response = response.withoutStaffContentOfExercise();
+        }
+        return ResponseEntity.ok(hideParticipant ? response.withoutParticipantInformation() : response);
     }
 
     /**

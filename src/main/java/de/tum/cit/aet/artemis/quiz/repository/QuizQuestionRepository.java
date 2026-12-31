@@ -55,7 +55,7 @@ public interface QuizQuestionRepository extends ArtemisJpaRepository<QuizQuestio
     Slice<QuizQuestionWithSolutionRowDTO> findAllQuizQuestionsByCourseIdWithDueDateBefore(@Param("courseId") long courseId, @Param("now") ZonedDateTime now, Pageable pageable);
 
     @Query(PRACTICE_QUESTIONS + """
-            AND q.id NOT IN (:ids)
+                AND q.id NOT IN (:ids)
             """)
     Slice<QuizQuestionWithSolutionRowDTO> findAllQuizQuestionsByCourseIdWithDueDateBeforeNotIn(@Param("ids") Set<Long> ids, @Param("courseId") long courseId,
             @Param("now") ZonedDateTime now, Pageable pageable);

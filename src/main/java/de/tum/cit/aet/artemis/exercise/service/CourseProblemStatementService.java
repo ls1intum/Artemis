@@ -79,11 +79,11 @@ public class CourseProblemStatementService {
             throw new AccessForbiddenException();
         }
         participationAuthorization.checkCanAccessParticipationElseThrow(participation);
-        var result = resultRepository.findLatestVisibleByParticipationId(participationId, ZonedDateTime.now());
-        if (result.isEmpty()) {
+        var resultRows = resultRepository.findLatestVisibleByParticipationId(participationId, ZonedDateTime.now());
+        if (resultRows.isEmpty()) {
             return null;
         }
-        var visibleFeedback = resultService.loadVisibleFeedback(participation, result.get(), null).feedbackByResultId().get(result.get().id());
+        var visibleFeedback = resultService.loadVisibleFeedback(participation, resultRows, null).feedbackByResultId().get(resultRows.getFirst().result().id());
         Map<Long, TestFeedbackInputDTO> tests = new HashMap<>();
         for (var feedback : visibleFeedback) {
             var test = feedback.testCase();

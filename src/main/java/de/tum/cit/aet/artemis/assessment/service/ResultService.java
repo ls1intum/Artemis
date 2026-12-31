@@ -44,7 +44,7 @@ import de.tum.cit.aet.artemis.assessment.dto.FeedbackAnalysisResponseDTO;
 import de.tum.cit.aet.artemis.assessment.dto.FeedbackDetailDTO;
 import de.tum.cit.aet.artemis.assessment.dto.FeedbackItemDTO;
 import de.tum.cit.aet.artemis.assessment.dto.FeedbackPageableDTO;
-import de.tum.cit.aet.artemis.assessment.dto.LatestVisibleResultDTO;
+import de.tum.cit.aet.artemis.assessment.dto.LatestVisibleResultRowDTO;
 import de.tum.cit.aet.artemis.assessment.dto.ResultWithPointsPerGradingCriterionDTO;
 import de.tum.cit.aet.artemis.assessment.dto.StoredFeedbackDTO;
 import de.tum.cit.aet.artemis.assessment.repository.AssessmentNoteRepository;
@@ -418,8 +418,10 @@ public class ResultService {
      * @param viewer        the viewer already authorized for this participation, or null to use the current user
      * @return the feedback the viewer may see
      */
-    public VisibleFeedback loadVisibleFeedback(Participation participation, LatestVisibleResultDTO result, @Nullable User viewer) {
-        var items = programmingFeedbackSynthesizerService.loadFeedbackItems(Map.of(result.id(), participation), itemsByResultId(loadStoredFeedback(List.of(result.id()))));
+    public VisibleFeedback loadVisibleFeedback(Participation participation, List<LatestVisibleResultRowDTO> resultRows, @Nullable User viewer) {
+        var result = resultRows.getFirst().result();
+        var storedItems = resultRows.stream().map(row -> row.feedback().item()).filter(item -> item.id() != null).toList();
+        var items = programmingFeedbackSynthesizerService.loadFeedbackItems(Map.of(result.id(), participation), Map.of(result.id(), storedItems));
         Map<Long, AssessmentType> assessmentTypes = new HashMap<>();
         assessmentTypes.put(result.id(), result.assessmentType());
         return filterFeedback(participation, assessmentTypes, items, viewer);

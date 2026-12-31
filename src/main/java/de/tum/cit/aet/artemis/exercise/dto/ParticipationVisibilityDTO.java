@@ -30,7 +30,7 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseParticipatio
  * @param publishResultsDate   when the results of the exam are published
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
-public record ParticipationVisibilityDTO(long id, boolean studentParticipation, boolean programming, boolean testRun, @Nullable ZonedDateTime individualDueDate,
+public record ParticipationVisibilityDTO(Long id, boolean studentParticipation, boolean programming, boolean testRun, @Nullable ZonedDateTime individualDueDate,
         @Nullable Long studentId, long exerciseId, @Nullable Long courseId, @Nullable ZonedDateTime dueDate, @Nullable ZonedDateTime assessmentDueDate, boolean examExercise,
         @Nullable ExamMode examMode, @Nullable ZonedDateTime examStartDate, @Nullable ZonedDateTime publishResultsDate) {
 
