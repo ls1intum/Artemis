@@ -1094,12 +1094,12 @@ class ModelingExerciseIntegrationTest extends AbstractSpringIntegrationLocalCILo
         assertThat(importedDto.mode()).isEqualTo(ExerciseMode.TEAM);
         assertThat(importedDto.teamAssignmentConfig().minTeamSize()).isEqualTo(teamAssignmentConfig.getMinTeamSize());
         assertThat(importedDto.teamAssignmentConfig().maxTeamSize()).isEqualTo(teamAssignmentConfig.getMaxTeamSize());
-        assertThat(teamRepository.findAllByExerciseIdWithEagerStudents(modelingExerciseTestRepository.findById(importedDto.id()).orElseThrow(), null)).isEmpty();
+        assertThat(teamRepository.findAllByExerciseId(importedDto.id())).isEmpty();
 
         sourceExercise = modelingExerciseTestRepository.findById(sourceExercise.getId()).orElseThrow();
         assertThat(sourceExercise.getCourseViaExerciseGroupOrCourseMember().getId()).isEqualTo(course1.getId());
         assertThat(sourceExercise.getMode()).isEqualTo(ExerciseMode.INDIVIDUAL);
-        assertThat(teamRepository.findAllByExerciseIdWithEagerStudents(sourceExercise, null)).isEmpty();
+        assertThat(teamRepository.findAllByExerciseId(sourceExercise.getId())).isEmpty();
     }
 
     @Test
@@ -1131,12 +1131,12 @@ class ModelingExerciseIntegrationTest extends AbstractSpringIntegrationLocalCILo
         assertThat(importedDto.courseId()).isEqualTo(course2.getId());
         assertThat(importedDto.mode()).isEqualTo(ExerciseMode.INDIVIDUAL);
         assertThat(importedDto.teamAssignmentConfig()).isNull();
-        assertThat(teamRepository.findAllByExerciseIdWithEagerStudents(modelingExerciseTestRepository.findById(importedDto.id()).orElseThrow(), null)).isEmpty();
+        assertThat(teamRepository.findAllByExerciseId(importedDto.id())).isEmpty();
 
         sourceExercise = modelingExerciseTestRepository.findById(sourceExercise.getId()).orElseThrow();
         assertThat(sourceExercise.getCourseViaExerciseGroupOrCourseMember().getId()).isEqualTo(course1.getId());
         assertThat(sourceExercise.getMode()).isEqualTo(ExerciseMode.TEAM);
-        assertThat(teamRepository.findAllByExerciseIdWithEagerStudents(sourceExercise, null)).hasSize(1);
+        assertThat(teamRepository.findAllByExerciseId(sourceExercise.getId())).hasSize(1);
     }
 
     @Test

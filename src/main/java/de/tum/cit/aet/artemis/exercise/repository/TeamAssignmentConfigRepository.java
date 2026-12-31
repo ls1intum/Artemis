@@ -22,6 +22,7 @@ import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.domain.TeamAssignmentConfig;
+import de.tum.cit.aet.artemis.exercise.dto.ExerciseTeamAssignmentConfigDTO;
 import de.tum.cit.aet.artemis.exercise.dto.TeamAssignmentConfigDTO;
 
 /**
@@ -56,15 +57,14 @@ public interface TeamAssignmentConfigRepository extends ArtemisJpaRepository<Tea
      * Reads the configurations of several exercises in one query.
      *
      * @param exerciseIds the ids of the exercises
-     * @return the configurations that exist; an exercise without one has no entry, and
-     *         {@link TeamAssignmentConfig#getExerciseId()} says which exercise each one belongs to
+     * @return the configurations that exist; an exercise without one has no entry
      */
     @Query("""
-            SELECT configuration
+            SELECT new de.tum.cit.aet.artemis.exercise.dto.ExerciseTeamAssignmentConfigDTO(configuration.exerciseId, configuration.id, configuration.minTeamSize, configuration.maxTeamSize)
             FROM TeamAssignmentConfig configuration
             WHERE configuration.exercise.id IN :exerciseIds
             """)
-    List<TeamAssignmentConfig> findAllByExerciseIdIn(@Param("exerciseIds") Collection<Long> exerciseIds);
+    List<ExerciseTeamAssignmentConfigDTO> findAllByExerciseIdIn(@Param("exerciseIds") Collection<Long> exerciseIds);
 
     /**
      * Creates the team settings of a newly stored exercise with the defaults. A plain insert: callers check {@link #existsByExerciseId(long)} first, so no statement ever locks an
@@ -131,7 +131,7 @@ public interface TeamAssignmentConfigRepository extends ArtemisJpaRepository<Tea
         Map<Long, TeamAssignmentConfigDTO> configurations = new HashMap<>();
         for (int from = 0; from < exerciseIds.size(); from += LOAD_BATCH_SIZE) {
             List<Long> batch = exerciseIds.subList(from, Math.min(from + LOAD_BATCH_SIZE, exerciseIds.size()));
-            findAllByExerciseIdIn(batch).forEach(configuration -> configurations.put(configuration.getExerciseId(), TeamAssignmentConfigDTO.of(configuration)));
+            findAllByExerciseIdIn(batch).forEach(configuration -> configurations.put(configuration.exerciseId(), configuration.toConfiguration()));
         }
         return configurations;
     }

@@ -32,6 +32,25 @@ import de.tum.cit.aet.artemis.exercise.domain.Team;
 public record TeamResponseDTO(Long id, String name, String shortName, String image, String createdBy, Instant createdDate, String lastModifiedBy, Instant lastModifiedDate,
         TeamMemberDTO owner, List<TeamMemberDTO> students) implements Serializable {
 
+    /** Maps a row of the query for the teams of an exercise, whose members are read separately. The owner fields are {@code null} for a team without an owner. */
+    public TeamResponseDTO(Long id, String name, String shortName, String image, String createdBy, Instant createdDate, String lastModifiedBy, Instant lastModifiedDate,
+            Long ownerId, String ownerLogin, String ownerFirstName, String ownerLastName, String ownerEmail) {
+        this(id, name, shortName, image, createdBy, createdDate, lastModifiedBy, lastModifiedDate,
+                ownerId == null ? null
+                        : new TeamMemberDTO(ownerId, ownerLogin, User.displayName(ownerFirstName, ownerLastName, ownerLogin), ownerFirstName, ownerLastName, ownerEmail, null),
+                null);
+    }
+
+    /**
+     * Adds the members to the team.
+     *
+     * @param students the members of the team
+     * @return the team with the members
+     */
+    public TeamResponseDTO withStudents(List<TeamMemberDTO> students) {
+        return new TeamResponseDTO(id, name, shortName, image, createdBy, createdDate, lastModifiedBy, lastModifiedDate, owner, students);
+    }
+
     /**
      * Converts a {@link Team} into a {@link TeamResponseDTO} without the registration numbers of the members. The members
      * are only mapped when the {@code students} collection is already initialized; this never triggers a lazy load.

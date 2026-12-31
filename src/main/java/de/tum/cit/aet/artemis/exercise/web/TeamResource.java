@@ -46,6 +46,7 @@ import de.tum.cit.aet.artemis.core.config.Constants;
 import de.tum.cit.aet.artemis.core.domain.CourseRole;
 import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
+import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.core.security.Role;
 import de.tum.cit.aet.artemis.core.security.annotations.EnforceAtLeastStudent;
 import de.tum.cit.aet.artemis.core.security.annotations.enforceRoleInCourse.EnforceAtLeastTutorInCourse;
@@ -369,10 +370,10 @@ public class TeamResource {
     @EnforceAtLeastTutorInExercise
     public ResponseEntity<List<TeamResponseDTO>> getTeamsForExercise(@PathVariable long exerciseId, @RequestParam(value = "teamOwnerId", required = false) Long teamOwnerId) {
         log.debug("REST request to get all Teams for the exercise with id : {}", exerciseId);
-        Exercise exercise = exerciseRepository.findByIdElseThrow(exerciseId);
-        List<Team> teams = teamRepository.findAllByExerciseIdWithEagerStudents(exercise, teamOwnerId);
-        teams.forEach(Team::filterSensitiveInformation);
-        return ResponseEntity.ok().body(TeamResponseDTO.ofWithRegistrationNumbers(teams));
+        if (!exerciseRepository.existsById(exerciseId)) {
+            throw new EntityNotFoundException("Exercise", exerciseId);
+        }
+        return ResponseEntity.ok().body(teamRepository.findAllWithRegistrationNumbers(exerciseId, teamOwnerId));
     }
 
     /**
