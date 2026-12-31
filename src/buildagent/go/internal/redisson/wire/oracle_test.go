@@ -63,7 +63,8 @@ func TestJavaCodec(t *testing.T) {
 	var registration model.Registration
 	var address model.AddressReport
 	var item model.Result
-	for key, value := range map[string]any{"job": &job, "registration": &registration, "address": &address, "result": &item} {
+	var downloads model.Downloads
+	for key, value := range map[string]any{"job": &job, "registration": &registration, "address": &address, "result": &item, "downloads": &downloads} {
 		if err := Decode(expected[key], value); err != nil {
 			t.Fatalf("%s: %v", key, err)
 		}
@@ -110,6 +111,7 @@ func TestJavaCodec(t *testing.T) {
 	write("untrusted", untrusted)
 	write("registration", registration)
 	write("address", address)
+	write("downloads", downloads)
 	write("result", item)
 	failures := map[string]model.Failure{
 		"cancel":  {Status: model.Cancelled, Message: "Build job with id 123 was cancelled."},

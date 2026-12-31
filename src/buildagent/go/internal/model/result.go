@@ -33,6 +33,20 @@ type BuildResult struct {
 	BuildScriptExitCode                           *int
 }
 
+// Downloads tells what a build received over the network, see BuildDownloadsDTO. It does not
+// belong to the result, because the core reads it from a map of its own.
+type Downloads struct {
+	ReceivedBytes int64
+	Groups        []DownloadGroup // empty if no known kind was found, but not nil
+}
+
+// DownloadGroup holds the downloaded dependencies of one kind, see DownloadGroupDTO.
+type DownloadGroup struct {
+	Kind     string // the name of a constant of the Java enum DownloadKind
+	Count    int
+	Examples []string // the first names, not nil
+}
+
 // Log is one line of the build log, see BuildLogDTO.
 type Log struct {
 	Time time.Time

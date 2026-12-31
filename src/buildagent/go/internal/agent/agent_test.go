@@ -30,6 +30,7 @@ type testLab struct {
 	returns       chan runner.Outcome
 	withdrawn     chan string
 	reported      bool
+	downloads     chan model.Downloads
 }
 
 // Subscribe returns the channel that submit and the tests send commands to.
@@ -77,6 +78,15 @@ func (lab *testLab) Report(_ context.Context, name string, report *model.Address
 	return nil
 }
 
+// ReportDownloads fails after it has recorded the downloads, which must not change the result.
+func (lab *testLab) ReportDownloads(_ context.Context, _ model.Job, downloads model.Downloads) error {
+	if len(lab.completed) != 0 {
+		return errors.New("published after the result")
+	}
+	lab.downloads <- downloads
+	return errors.New("store unavailable")
+}
+
 // The remaining methods have fixed answers.
 
 func (*testLab) Sweep(context.Context) error                              { return nil }
@@ -116,7 +126,7 @@ func receive[T any](t *testing.T, channel <-chan T) T {
 // to wait for the test.
 func newLab() *testLab {
 	return &testLab{commands: make(chan model.Command, 8), pending: make(chan model.Job, 8), retried: make(chan model.Job, 8), completed: make(chan model.Result, 8),
-		registrations: make(chan model.Registration, 32), started: make(chan string, 8), returns: make(chan runner.Outcome, 8), withdrawn: make(chan string, 1)}
+		registrations: make(chan model.Registration, 32), started: make(chan string, 8), returns: make(chan runner.Outcome, 8), withdrawn: make(chan string, 1), downloads: make(chan model.Downloads, 1)}
 }
 
 // startLab runs an agent for the test and checks at the end that it stops and withdraws. The
@@ -173,6 +183,21 @@ func captureLog(t *testing.T) *bytes.Buffer {
 	text := &bytes.Buffer{}
 	slog.SetDefault(slog.New(slog.NewTextHandler(text, nil)))
 	return text
+}
+
+// The core reads the downloads together with the result, so they have to be published before it.
+// They are optional: the build is successful even if the store refuses them.
+func TestDownloadsArePublishedBeforeResult(t *testing.T) {
+	lab, _ := startLab(t, 1, time.Minute)
+	lab.submit("template")
+	receive(t, lab.started)
+	lab.returns <- runner.Outcome{Downloads: &model.Downloads{ReceivedBytes: 42}}
+	if result := receive(t, lab.completed); result.BuildJobQueueItem.Status != model.Successful {
+		t.Fatalf("wrong status %s", result.BuildJobQueueItem.Status)
+	}
+	if len(lab.downloads) != 1 || (<-lab.downloads).ReceivedBytes != 42 {
+		t.Fatal("downloads were not published before the result")
+	}
 }
 
 // The third job has to wait until the canceled one has freed its slot.

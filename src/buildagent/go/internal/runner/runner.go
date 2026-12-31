@@ -47,7 +47,7 @@ var (
 // Progress tells the agent what a build does. The build writes it while the agent
 // reads it, so the values are atomic.
 type Progress struct {
-	Fetching  atomic.Bool            // the image is being checked or pulled
+	Fetching  atomic.Bool            // the image is being checked or pulled, or the downloads are measured
 	Container atomic.Pointer[string] // the ID of the running container, or nil
 }
 
@@ -57,6 +57,8 @@ type Outcome struct {
 	Result model.BuildResult
 	Logs   []model.Log
 	Err    error
+	// Downloads is nil if the build was not measured, see measureDownloads.
+	Downloads *model.Downloads
 }
 
 // New creates the directory for the jobs, the SSH key if it is needed, and the client
@@ -153,7 +155,7 @@ func (runner *Runner) Run(ctx context.Context, job model.Job, progress *Progress
 	logs := &buildLogs{limit: runner.config.LogLines, width: runner.config.LogChars}
 	start := time.Now()
 	logs.stage("Start Build Job %s using Docker", job.ID)
-	outcome.Result, outcome.Err = runner.run(ctx, job, progress, logs)
+	outcome.Result, outcome.Err = runner.run(ctx, job, progress, logs, &outcome.Downloads)
 	if outcome.Err == nil {
 		logs.line("Building and testing submission for repository %s and commit hash %s took %s for build job %s", job.RepositoryInfo.RepositoryName,
 			model.Value(outcome.Result.AssignmentRepoCommitHash), time.Since(start).Round(time.Millisecond), job.ID)
@@ -171,8 +173,8 @@ func (runner *Runner) Run(ctx context.Context, job model.Job, progress *Progress
 
 // run checks the job, clones its repositories, starts a container, runs the build
 // script in it and reads the reports. The deferred functions remove the checkouts and
-// the container however the build ends.
-func (runner *Runner) run(ctx context.Context, job model.Job, progress *Progress, logs *buildLogs) (model.BuildResult, error) {
+// the container however the build ends. The downloads are only set for a measured build.
+func (runner *Runner) run(ctx context.Context, job model.Job, progress *Progress, logs *buildLogs, downloads **model.Downloads) (model.BuildResult, error) {
 	var result model.BuildResult
 	repos, err := repositories(runner.config.Git.URL, job)
 	if err != nil {
@@ -252,6 +254,10 @@ func (runner *Runner) run(ctx context.Context, job model.Job, progress *Progress
 	if err = runner.collect(ctx, id, job.BuildConfig.ResultPaths, &result, logs); err != nil {
 		return result, err
 	}
+	// The measurement needs the running container, but it does not use up the time of the build.
+	progress.Fetching.Store(true)
+	*downloads = runner.measureDownloads(ctx, id, job.RepositoryInfo.RepositoryType)
+	progress.Fetching.Store(false)
 	// The Java agent sends this historical flag when failures were found.
 	// Core calculates the score and buildFailed from the actual reports.
 	complete = true

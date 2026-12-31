@@ -2,6 +2,8 @@ package de.tum.cit.aet.artemis.buildagent.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -107,10 +109,32 @@ class BuildJobManagementServiceTest {
             return pulling;
         });
 
-        BuildResult result = buildJobManagementService.awaitBuildResult(future, BUILD_JOB_ID, budgetSeconds);
+        BuildResult result = buildJobManagementService.awaitBuildResult(future, BUILD_JOB_ID, budgetSeconds, new BuildDownloadMeasurement());
 
         assertThat(result).isSameAs(expectedResult);
         assertThat(future).isNotCancelled();
+    }
+
+    @Test
+    void stalledDownloadStatisticsHaveTheirOwnDeadlineAndDoNotDiscardTheResult() throws Exception {
+        setUpService();
+        var measurement = new BuildDownloadMeasurement();
+        var expectedResult = someBuildResult();
+        var interrupted = new CountDownLatch(1);
+        Future<BuildResult> future = executor.submit(() -> {
+            measurement.run(() -> {
+                try {
+                    new CountDownLatch(1).await(10, TimeUnit.SECONDS);
+                }
+                catch (InterruptedException e) {
+                    interrupted.countDown();
+                }
+            });
+            return expectedResult;
+        });
+
+        assertThat(buildJobManagementService.awaitBuildResult(future, BUILD_JOB_ID, BUILD_TIMEOUT_SECONDS, measurement)).isSameAs(expectedResult);
+        assertThat(interrupted.await(2, TimeUnit.SECONDS)).isTrue();
     }
 
     @Test
@@ -125,7 +149,8 @@ class BuildJobManagementServiceTest {
         });
 
         // Without a pull to exclude, the build budget applies in full and the wait has to give up.
-        assertThatThrownBy(() -> buildJobManagementService.awaitBuildResult(future, BUILD_JOB_ID, BUILD_TIMEOUT_SECONDS)).isInstanceOf(TimeoutException.class);
+        assertThatThrownBy(() -> buildJobManagementService.awaitBuildResult(future, BUILD_JOB_ID, BUILD_TIMEOUT_SECONDS, new BuildDownloadMeasurement()))
+                .isInstanceOf(TimeoutException.class);
     }
 
     @Test
@@ -135,7 +160,7 @@ class BuildJobManagementServiceTest {
         BuildResult expectedResult = someBuildResult();
         Future<BuildResult> future = executor.submit(() -> expectedResult);
 
-        assertThat(buildJobManagementService.awaitBuildResult(future, BUILD_JOB_ID, BUILD_TIMEOUT_SECONDS)).isSameAs(expectedResult);
+        assertThat(buildJobManagementService.awaitBuildResult(future, BUILD_JOB_ID, BUILD_TIMEOUT_SECONDS, new BuildDownloadMeasurement())).isSameAs(expectedResult);
     }
 
     private static BuildResult someBuildResult() {
@@ -152,7 +177,7 @@ class BuildJobManagementServiceTest {
         CountDownLatch allowCallableExit = new CountDownLatch(1);
         latchesToRelease.add(allowCallableExit);
         CountDownLatch callableExited = new CountDownLatch(1);
-        when(executionService.runBuildJob(buildJob)).thenAnswer(invocation -> {
+        when(executionService.runBuildJob(any(), eq(buildJob))).thenAnswer(invocation -> {
             callableStarted.countDown();
             try {
                 try {
@@ -195,7 +220,7 @@ class BuildJobManagementServiceTest {
         BuildJobRunner runner = mock(BuildJobRunner.class);
         BuildJobQueueItem buildJob = buildJob();
         BuildResult buildResult = mock(BuildResult.class);
-        when(executionService.runBuildJob(buildJob)).thenReturn(buildResult);
+        when(executionService.runBuildJob(any(), eq(buildJob))).thenReturn(buildResult);
         BuildJobManagementService service = service(executionService, runner);
 
         CompletableFuture<BuildResult> result = service.executeBuildJob(buildJob);

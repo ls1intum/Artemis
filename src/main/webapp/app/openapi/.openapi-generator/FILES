@@ -907,6 +907,8 @@ model/problem-statement-rewrite-response.ts
 model/problem-statement-targeted-refinement-request.ts
 model/problem-statement-update-event.ts
 model/processing-phase.ts
+model/programming-build-downloads-course-notification.ts
+model/programming-build-downloads-payload.ts
 model/programming-build-run-update-course-notification.ts
 model/programming-build-run-update-payload.ts
 model/programming-exam-submission.ts

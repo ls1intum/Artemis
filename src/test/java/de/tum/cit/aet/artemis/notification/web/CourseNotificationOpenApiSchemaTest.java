@@ -37,7 +37,7 @@ class CourseNotificationOpenApiSchemaTest {
         var union = schemas.get("CourseNotification");
         assertThat(union.getProperties()).isNull();
         assertThat(union.getAllOf()).isNull();
-        assertThat(union.getOneOf()).hasSize(28);
+        assertThat(union.getOneOf()).hasSize(29);
         assertThat(union.getDiscriminator().getPropertyName()).isEqualTo("notificationType");
         assertThat(union.getDiscriminator().getMapping().keySet()).containsExactlyInAnyOrderElementsOf(new CourseNotificationRegistryService().getNotificationTypes().values());
         assertThat(schemas).doesNotContainKeys("CourseNotificationDTO", "CourseNotificationPayload");
@@ -78,7 +78,7 @@ class CourseNotificationOpenApiSchemaTest {
             }
         }
         Schema<?> nullable = schemas.get("NullableCourseNotification");
-        assertThat(nullable.getOneOf()).hasSize(29);
+        assertThat(nullable.getOneOf()).hasSize(30);
         assertThat(nullable.getOneOf().getLast().getTypes()).containsExactly("null");
         Schema<?> page = schemas.get("CourseNotificationPage");
         Schema<?> content = page.getProperties().get("content");

@@ -42,6 +42,8 @@ type DistributedDataProvider interface {
 	Withdraw(context.Context, string) error
 	// Report publishes the address under which the core sees the named agent.
 	Report(context.Context, string, *model.AddressReport) error
+	// ReportDownloads publishes what a build has downloaded.
+	ReportDownloads(context.Context, model.Job, model.Downloads) error
 	// Sweep removes the registrations of agents whose process has vanished.
 	Sweep(context.Context) error
 	// Processing returns the claimed jobs of all agents by their ID.
@@ -372,7 +374,19 @@ func (agent *Agent) execute(attempt *buildAttempt) (outcome runner.Outcome) {
 			outcome.Logs = []model.Log{{Time: time.Now().UTC(), Log: "Error while executing build job " + job.ID + ": internal error of the build agent\n"}}
 		}
 	}()
-	return agent.runner.Run(attempt.ctx, job, &attempt.progress)
+	outcome = agent.runner.Run(attempt.ctx, job, &attempt.progress)
+	if outcome.Downloads != nil && attempt.ctx.Err() == nil {
+		// The core looks for the downloads when it reads the result, so they have to arrive
+		// first. This does not use up the time of the build.
+		attempt.progress.Fetching.Store(true)
+		defer attempt.progress.Fetching.Store(false)
+		ctx, cancel := context.WithTimeout(attempt.ctx, 5*time.Second)
+		defer cancel()
+		if err := agent.store.ReportDownloads(ctx, job, *outcome.Downloads); err != nil {
+			slog.Warn("could not publish the downloads of a build", "id", job.ID, "error", err)
+		}
+	}
+	return outcome
 }
 
 // control handles a command of the core. It returns true if the status of the

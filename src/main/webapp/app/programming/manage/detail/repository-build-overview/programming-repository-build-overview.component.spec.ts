@@ -153,6 +153,16 @@ describe('ProgrammingRepositoryBuildOverviewComponent', () => {
         ]);
     });
 
+    it('shows what a repository build downloaded and what to change in the panel of that repository only', async () => {
+        detail.data.templateStatus.participation!.buildDownloads = { dockerImage: 'image', megabytes: 178, kinds: ['GRADLE_DISTRIBUTION'], details: 'Gradle 9.8.1' };
+        await render();
+
+        const template = fixture.nativeElement.querySelector('[data-testid="template-build-panel"] [data-testid="build-downloads-warning"]');
+        expect(template).not.toBeNull();
+        expect(template.querySelectorAll('p')).toHaveLength(2);
+        expect(fixture.nativeElement.querySelector('[data-testid="solution-build-panel"] [data-testid="build-downloads-warning"]')).toBeNull();
+    });
+
     it('keeps repository panels read-only while editing is offered in the detail toolbar', async () => {
         await render();
         const codes = fixture.debugElement.queryAll(By.directive(CodeButtonComponent)).map((element) => element.componentInstance as CodeButtonComponent);

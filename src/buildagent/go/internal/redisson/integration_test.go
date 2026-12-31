@@ -149,6 +149,9 @@ func TestRedissonPeer(t *testing.T) {
 	if err != nil || job == nil {
 		t.Fatalf("missing claim: %v", err)
 	}
+	if err = provider.ReportDownloads(ctx, *job, model.Downloads{ReceivedBytes: 42, Groups: []model.DownloadGroup{}}); err != nil {
+		t.Fatal(err)
+	}
 	fmt.Fprint(input, "x")
 	barrier("finish")
 	result := model.Result{BuildJobQueueItem: job.Finish(model.Failed, time.Now().UTC()), BuildResult: model.BuildResult{BuildRunDate: time.Now().UTC()}, Exception: &model.Failure{Status: model.Failed, Message: "Build failed"}}

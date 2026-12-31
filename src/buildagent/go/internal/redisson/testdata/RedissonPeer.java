@@ -7,6 +7,7 @@ import org.redisson.api.RLock;
 import org.redisson.config.Config;
 
 import de.tum.cit.aet.artemis.buildagent.dto.BuildAgentAddressInfo;
+import de.tum.cit.aet.artemis.buildagent.dto.BuildDownloadsDTO;
 import de.tum.cit.aet.artemis.buildagent.dto.BuildJobQueueItem;
 import de.tum.cit.aet.artemis.buildagent.dto.ResultQueueItem;
 import de.tum.cit.aet.artemis.core.service.distributed.redisson.BackwardCompatibleSerializationCodec;
@@ -56,6 +57,12 @@ class RedissonPeer {
             var report = client.<String, BuildAgentAddressInfo>getMapCache("artemis:v3:{buildAgentReportedAddresses}");
             if (!report.get("go-agent").addresses().contains("127.0.0.1") || report.remainTimeToLive("go-agent") <= 0) {
                 throw new AssertionError("missing address or expiry");
+            }
+            var downloads = client.<String, BuildDownloadsDTO>getMapCache("artemis:v3:{buildDownloads}");
+            var key = job.id() + ":" + job.retryCount();
+            var expiry = downloads.remainTimeToLive(key);
+            if (downloads.get(key).receivedBytes() != 42 || expiry <= 7_100_000 || expiry > 7_200_000 || downloads.remove(key) == null || !downloads.isEmpty()) {
+                throw new AssertionError("missing downloads or wrong expiry " + expiry);
             }
             barrier("finish");
             var item = result.poll();

@@ -7,6 +7,7 @@ import { faEye } from '@fortawesome/free-solid-svg-icons/faEye';
 import { faPencilAlt } from '@fortawesome/free-solid-svg-icons/faPencilAlt';
 import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
 import { TumAetUiCardComponent } from '@tumaet/ui-angular/card';
+import { programmingExerciseBuildDownloadsWarning } from 'app/programming/manage/status/programming-exercise-build-downloads-warning.util';
 import { ProgrammingBuildStatusData, ProgrammingRepositoryBuildOverviewDetail } from 'app/shared-ui/detail-overview-list/detail.model';
 import { ProgrammingExerciseService } from 'app/programming/manage/services/programming-exercise.service';
 import { CheckoutDirectoriesDto } from 'app/programming/shared/entities/checkout-directories-dto';
@@ -71,6 +72,8 @@ export class ProgrammingRepositoryBuildOverviewComponent {
     protected readonly faCheckDouble = faCheckDouble;
     protected readonly faExclamationTriangle = faExclamationTriangle;
     protected readonly faEye = faEye;
+    protected readonly buildDownloadsWarning = (participation: ProgrammingBuildStatusData['participation']) =>
+        programmingExerciseBuildDownloadsWarning(participation?.buildDownloads);
     protected readonly checkoutLoading = signal(false);
     protected readonly checkoutError = signal(false);
     private readonly checkoutDefaults = signal<CheckoutDirectoriesDto | undefined>(undefined);

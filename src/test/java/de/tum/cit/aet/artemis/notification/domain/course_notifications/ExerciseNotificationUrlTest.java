@@ -104,6 +104,19 @@ class ExerciseNotificationUrlTest {
     }
 
     @Test
+    void testProgrammingBuildDownloadsNotification_courseExercise() {
+        var notification = new ProgrammingBuildDownloadsNotification(COURSE_ID, COURSE_TITLE, COURSE_ICON, EXERCISE_ID, EXERCISE_TITLE, "image:1", "178", null, null, null, null);
+        assertThat(notification.getRelativeWebAppUrl()).isEqualTo("/course-management/1/programming-exercises/10");
+    }
+
+    @Test
+    void testProgrammingBuildDownloadsNotification_examExercise() {
+        var notification = new ProgrammingBuildDownloadsNotification(COURSE_ID, COURSE_TITLE, COURSE_ICON, EXERCISE_ID, EXERCISE_TITLE, "image:1", "178", null, null, EXAM_ID,
+                EXERCISE_GROUP_ID);
+        assertThat(notification.getRelativeWebAppUrl()).isEqualTo("/course-management/1/exams/100/exercise-groups/50/programming-exercises/10");
+    }
+
+    @Test
     void testExerciseUpdatedNotification_courseExercise() {
         var notification = new ExerciseUpdatedNotification(COURSE_ID, COURSE_TITLE, COURSE_ICON, EXERCISE_ID, EXERCISE_TITLE, null, null, "text", null);
         assertThat(notification.getRelativeWebAppUrl()).isEqualTo("/courses/1/exercises/10");
@@ -190,6 +203,17 @@ class ExerciseNotificationUrlTest {
         var params = Map.of("exerciseId", "10", "exerciseTitle", EXERCISE_TITLE, "releaseDate", "01.01.2025", "dueDate", "01.02.2025", "examId", "100", "exerciseGroupId", "50");
         var notification = new DuplicateTestCaseNotification(1L, COURSE_ID, FIXED_TIMESTAMP, params);
         assertThat(notification.getRelativeWebAppUrl()).isEqualTo("/course-management/1/exams/100/exercise-groups/50/programming-exercises/10");
+    }
+
+    @Test
+    void testProgrammingBuildDownloadsNotification_fromDatabase() {
+        var params = Map.of("exerciseId", "10", "exerciseTitle", EXERCISE_TITLE, "dockerImage", "image:1", "downloadedMegabytes", "178", "downloadKinds", "GRADLE_DISTRIBUTION",
+                "downloadDetails", "Gradle 9.8.1");
+        var notification = new ProgrammingBuildDownloadsNotification(1L, COURSE_ID, FIXED_TIMESTAMP, params);
+        assertThat(notification.getRelativeWebAppUrl()).isEqualTo("/course-management/1/programming-exercises/10");
+        assertThat(notification.payload().downloadedMegabytes()).isEqualTo("178");
+        assertThat(notification.payload().downloadKinds()).isEqualTo("GRADLE_DISTRIBUTION");
+        assertThat(notification.payload().downloadDetails()).isEqualTo("Gradle 9.8.1");
     }
 
     @Test

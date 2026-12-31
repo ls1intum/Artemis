@@ -18,10 +18,12 @@ import de.tum.cit.aet.artemis.buildagent.dto.BuildAgentDetailsDTO;
 import de.tum.cit.aet.artemis.buildagent.dto.BuildAgentInformation;
 import de.tum.cit.aet.artemis.buildagent.dto.BuildAgentStatus;
 import de.tum.cit.aet.artemis.buildagent.dto.BuildConfig;
+import de.tum.cit.aet.artemis.buildagent.dto.BuildDownloadsDTO;
 import de.tum.cit.aet.artemis.buildagent.dto.BuildJobQueueItem;
 import de.tum.cit.aet.artemis.buildagent.dto.BuildLogDTO;
 import de.tum.cit.aet.artemis.buildagent.dto.BuildResult;
 import de.tum.cit.aet.artemis.buildagent.dto.DockerRunConfig;
+import de.tum.cit.aet.artemis.buildagent.dto.DownloadGroupDTO;
 import de.tum.cit.aet.artemis.buildagent.dto.JobTimingInfo;
 import de.tum.cit.aet.artemis.buildagent.dto.LocalCIJobDTO;
 import de.tum.cit.aet.artemis.buildagent.dto.LocalCITestJobDTO;
@@ -92,6 +94,8 @@ class Oracle {
         var details = new BuildAgentDetailsDTO(2, 3, 4, 5, 6, 7, null, WHEN, "rev", 2, "docker", "Docker", "ver", "Ubuntu 26.04.1 LTS (Linux 7.0.0-56-generic)");
         var registration = new BuildAgentInformation(agent, 3, 1, List.of(job), BuildAgentStatus.ACTIVE, null, details, 100);
         var address = new BuildAgentAddressInfo("test-agent", Set.of("10.0.0.1"), WHEN, true);
+        var downloads = new BuildDownloadsDTO(42_000_000,
+                List.of(new DownloadGroupDTO("GRADLE_DEPENDENCY", 6, List.of("de.tum.cit.ase:ares:2.2.2")), new DownloadGroupDTO("NPM_PACKAGE", 2, List.of())));
         var log = new BuildLogDTO(WHEN, "build log");
         var tests = new LocalCIJobDTO(List.of(new LocalCITestJobDTO("case1", List.of("msg"), "Class")), List.of(new LocalCITestJobDTO("case2", List.of())));
         var issue = new StaticCodeAnalysisIssue("a.java", 1, 2, null, 3, "Rule", "Group", "message", "2", 1.25);
@@ -105,6 +109,7 @@ class Oracle {
         send("jdkUntrusted", untrusted);
         send("registration", registration);
         send("address", address);
+        send("downloads", downloads);
         send("jdkJob", job);
         send("jdkRegistration", registration);
         send("jdkAddress", address);
@@ -137,7 +142,7 @@ class Oracle {
                 var e = item.exception();
                 System.out.println("decoded " + (e == null ? "ok" : (e.getCause() == null ? "failed" : e.getCause().getClass().getSimpleName()) + " " + e.getMessage()));
             }
-            else if (!List.of(job, untrusted, registration, address).contains(value)) {
+            else if (!List.of(job, untrusted, registration, address, downloads).contains(value)) {
                 throw new AssertionError("unexpected " + value.getClass());
             }
             buffer.release();

@@ -77,7 +77,7 @@ class BuildJobManagementFailureTest {
     @NullAndEmptySource
     @ValueSource(strings = { "tar archive corrupt", "Could not copy to container", "Could not create tar", "Failed to retrieve archive", "ordinary execution failure" })
     void failedExecutionCancelsRunnerAndExplainsInfrastructureFailures(String message) {
-        when(execution.runBuildJob(any())).thenThrow(new IllegalStateException(message));
+        when(execution.runBuildJob(any(), any())).thenThrow(new IllegalStateException(message));
         CompletableFuture<BuildResult> result = service.executeBuildJob(job());
         assertThat(result).isCompletedExceptionally();
         assertThatThrownBy(result::join).hasRootCauseInstanceOf(IllegalStateException.class);
@@ -104,7 +104,7 @@ class BuildJobManagementFailureTest {
     @NullAndEmptySource
     @ValueSource(strings = { "tar failed", "IOException while reading", "other error" })
     void deeplyNestedFailurePreservesDiagnosticsWithoutClassifyingUnrelatedOuterFailureAsInfrastructure(String causeMessage) {
-        when(execution.runBuildJob(any())).thenThrow(new IllegalStateException("unrelated execution failure", new RuntimeException(causeMessage)));
+        when(execution.runBuildJob(any(), any())).thenThrow(new IllegalStateException("unrelated execution failure", new RuntimeException(causeMessage)));
         var result = service.executeBuildJob(job());
         assertThat(result).isCompletedExceptionally();
         var captured = ArgumentCaptor.forClass(BuildLogDTO.class);
@@ -163,7 +163,7 @@ class BuildJobManagementFailureTest {
         queuedBuilds.getFirst().run();
         queuedResults.getFirst().run();
         assertThat(future).isCompletedExceptionally();
-        verify(execution, never()).runBuildJob(any());
+        verify(execution, never()).runBuildJob(any(), any());
         service.releaseBuildJob(future);
         assertThat(service.cancelBuildJob("missing")).isFalse();
     }

@@ -193,6 +193,32 @@ func (provider *Provider) Report(ctx context.Context, name string, report *model
 	return editField(ctx, provider, addresses, name, report, raw, func(*model.AddressReport) (bool, error) { return true, nil })
 }
 
+// downloadScript adds an entry that expires after two hours, like the one of the Java agent.
+// Nobody else writes the key of an attempt, and no node listens to this map. So the script
+// needs neither the lock nor a notification.
+//
+// KEYS are the schema, the map and its expiry times. ARGV are the key and the value.
+var downloadScript = redis.NewScript(`
+if redis.call('get',KEYS[1]) ~= '` + schemaVersion + `' then return -1 end
+local now=redis.call('time')
+redis.call('zadd',KEYS[3],now[1]*1000+math.floor(now[2]/1000)+7200000,ARGV[1])
+redis.call('hset',KEYS[2],ARGV[1],struct.pack('dLc0',0,string.len(ARGV[2]),ARGV[2]))
+return 1`)
+
+// ReportDownloads publishes what a build has downloaded. The key contains the retry count, as
+// in DistributedDataAccessService.buildDownloadsKey, so that attempts do not mix.
+func (provider *Provider) ReportDownloads(ctx context.Context, job model.Job, report model.Downloads) error {
+	key, err := wire.Encode(fmt.Sprintf("%s:%d", job.ID, job.RetryCount))
+	if err != nil {
+		return err
+	}
+	data, err := wire.Encode(report)
+	if err != nil {
+		return err
+	}
+	return provider.commit(ctx, downloadScript, []string{schemaKey, downloads, downloadExpiry}, key, data)
+}
+
 // unregister removes the entry of an agent if it belongs to the given process, and
 // only if this is our own process or one that is no longer connected.
 func (provider *Provider) unregister(ctx context.Context, name, member string) error {

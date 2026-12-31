@@ -21,6 +21,7 @@ import { NewMentionPayload } from 'app/openapi/model/new-mention-payload';
 import { NewPlagiarismCasePayload } from 'app/openapi/model/new-plagiarism-case-payload';
 import { NewPostPayload } from 'app/openapi/model/new-post-payload';
 import { PlagiarismCaseVerdictPayload } from 'app/openapi/model/plagiarism-case-verdict-payload';
+import { ProgrammingBuildDownloadsPayload } from 'app/openapi/model/programming-build-downloads-payload';
 import { ProgrammingBuildRunUpdatePayload } from 'app/openapi/model/programming-build-run-update-payload';
 import { ProgrammingTestCasesChangedPayload } from 'app/openapi/model/programming-test-cases-changed-payload';
 import { QuizExerciseStartedPayload } from 'app/openapi/model/quiz-exercise-started-payload';
@@ -92,6 +93,9 @@ function checkBranch(notification: WireNotification) {
         case 'plagiarismCaseVerdictNotification':
             expectTypeOf(notification.payload).toEqualTypeOf<PlagiarismCaseVerdictPayload | undefined>();
             return;
+        case 'programmingBuildDownloadsNotification':
+            expectTypeOf(notification.payload).toEqualTypeOf<ProgrammingBuildDownloadsPayload | undefined>();
+            return;
         case 'programmingBuildRunUpdateNotification':
             expectTypeOf(notification.payload).toEqualTypeOf<ProgrammingBuildRunUpdatePayload | undefined>();
             return;
@@ -122,7 +126,7 @@ function checkBranch(notification: WireNotification) {
 }
 
 describe('generated course notification type contracts', () => {
-    it('narrows all 28 complete envelopes without a cast or a nested discriminator', () => {
+    it('narrows all 29 complete envelopes without a cast or a nested discriminator', () => {
         const shared = { notificationId: 0, courseId: 0, creationDate: '2026-03-29T01:30:00Z', category: 'GENERAL', status: 'UNSEEN' } as const;
         const notifications: WireNotification[] = [
             { ...shared, notificationType: 'addedToChannelNotification' },
@@ -145,6 +149,7 @@ describe('generated course notification type contracts', () => {
             { ...shared, notificationType: 'newPlagiarismCaseNotification' },
             { ...shared, notificationType: 'newPostNotification' },
             { ...shared, notificationType: 'plagiarismCaseVerdictNotification' },
+            { ...shared, notificationType: 'programmingBuildDownloadsNotification' },
             { ...shared, notificationType: 'programmingBuildRunUpdateNotification' },
             { ...shared, notificationType: 'programmingTestCasesChangedNotification' },
             { ...shared, notificationType: 'quizExerciseStartedNotification' },
@@ -155,7 +160,7 @@ describe('generated course notification type contracts', () => {
             { ...shared, notificationType: 'tutorialGroupUnassignedNotification' },
         ];
         notifications.forEach(checkBranch);
-        expect(notifications).toHaveLength(28);
+        expect(notifications).toHaveLength(29);
         expectTypeOf<keyof WireNotification>().toEqualTypeOf<
             | 'notificationType'
             | 'notificationId'

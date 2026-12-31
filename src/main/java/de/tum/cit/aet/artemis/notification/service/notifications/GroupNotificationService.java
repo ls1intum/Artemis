@@ -29,6 +29,7 @@ import de.tum.cit.aet.artemis.notification.domain.course_notifications.Attachmen
 import de.tum.cit.aet.artemis.notification.domain.course_notifications.DuplicateTestCaseNotification;
 import de.tum.cit.aet.artemis.notification.domain.course_notifications.ExerciseUpdatedNotification;
 import de.tum.cit.aet.artemis.notification.domain.course_notifications.NewExerciseNotification;
+import de.tum.cit.aet.artemis.notification.domain.course_notifications.ProgrammingBuildDownloadsNotification;
 import de.tum.cit.aet.artemis.notification.domain.course_notifications.ProgrammingBuildRunUpdateNotification;
 import de.tum.cit.aet.artemis.notification.domain.course_notifications.ProgrammingTestCasesChangedNotification;
 import de.tum.cit.aet.artemis.notification.domain.course_notifications.QuizExerciseStartedNotification;
@@ -269,6 +270,29 @@ public class GroupNotificationService {
                 exerciseGroup != null ? exerciseGroup.getId() : null);
 
         courseNotificationService.sendCourseNotificationToRecipients(duplicateTestCaseNotification, recipients);
+    }
+
+    /**
+     * Notify editors and instructors that the template or solution build of an exercise downloads dependencies that the Docker image of the build does not contain.
+     * Every student build repeats that download, which slows the builds down.
+     *
+     * @param exercise            the programming exercise, with its course and exam loaded
+     * @param dockerImage         the Docker image the build ran in
+     * @param downloadedMegabytes the amount that the build container received over the network, in megabytes
+     * @param downloadKinds       the kinds of the downloaded dependencies, as the names of the download kinds separated by commas, may be empty
+     * @param downloadDetails     the downloaded dependencies as the instructor knows them, may be empty
+     */
+    public void notifyEditorAndInstructorGroupsAboutBuildDownloads(ProgrammingExercise exercise, String dockerImage, long downloadedMegabytes, String downloadKinds,
+            String downloadDetails) {
+        var course = exercise.getCourseViaExerciseGroupOrCourseMemberElseThrow();
+        var recipients = userRepository.findAllByCourseIdAndCourseRolesIn(course.getId(), Set.of(CourseRole.EDITOR, CourseRole.INSTRUCTOR));
+
+        ExerciseGroup exerciseGroup = exercise.isExamExercise() ? exercise.getExerciseGroup() : null;
+        var buildDownloadsNotification = new ProgrammingBuildDownloadsNotification(course.getId(), course.getTitle(), course.getCourseIcon(), exercise.getId(),
+                exercise.getExerciseNotificationTitle(), dockerImage, String.valueOf(downloadedMegabytes), downloadKinds, downloadDetails,
+                exerciseGroup != null ? exerciseGroup.getExam().getId() : null, exerciseGroup != null ? exerciseGroup.getId() : null);
+
+        courseNotificationService.sendCourseNotification(buildDownloadsNotification, recipients.stream().toList());
     }
 
     /**

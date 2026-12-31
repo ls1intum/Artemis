@@ -71,6 +71,14 @@
                         <jhi-programming-exercise-instructor-status [participationType]="status.type" [participation]="participation" [exercise]="exercise" />
                     </div>
                     <p class="mt-2 text-sm text-muted-color">{{ panel.expectedScore | artemisTranslate }}</p>
+                    @if (buildDownloadsWarning(participation); as downloads) {
+                        <div class="mt-3 text-sm text-(--tumaet-ui-state-warning-foreground)" role="alert" data-testid="build-downloads-warning">
+                            <p class="mb-1 font-semibold" [jhiTranslate]="downloads.messageKey" [translateValues]="downloads.messageParams"></p>
+                            @for (remedyKey of downloads.remedyKeys; track remedyKey) {
+                                <p class="mb-1" [jhiTranslate]="remedyKey"></p>
+                            }
+                        </div>
+                    }
                     @if (exercise.isAtLeastEditor && participation.id) {
                         <div class="mt-3 flex flex-wrap items-center gap-3">
                             @if (!status.loading()) {

@@ -101,7 +101,7 @@ public class BuildJobManagementService {
     /**
      * How long a single wait slice for the build result lasts. The build timeout is enforced in slices of this length so
      * that slices spent pulling the Docker image can be excluded from the build budget, see
-     * {@link #awaitBuildResult(Future, String, int)}. Short enough to report a timeout promptly, long enough to keep the
+     * {@link #awaitBuildResult(Future, String, int, BuildDownloadMeasurement)}. Short enough to report a timeout promptly, long enough to keep the
      * polling overhead negligible over a multi-minute build.
      */
     private static final long BUILD_TIMEOUT_POLL_INTERVAL_MILLIS = 250;
@@ -299,13 +299,14 @@ public class BuildJobManagementService {
     public CompletableFuture<BuildResult> executeBuildJob(BuildJobQueueItem buildJobItem) throws LocalCIException {
 
         BuildExecutionTracker executionTracker = new BuildExecutionTracker();
+        var measurement = new BuildDownloadMeasurement();
         // Prepare a Callable that will later be called. It contains the actual steps needed to execute the build job.
         Callable<BuildResult> buildJob = () -> {
             if (!executionTracker.beginExecution()) {
                 throw new CancellationException("Build execution was cancelled before it started");
             }
             try {
-                return buildJobExecutionService.runBuildJob(buildJobItem);
+                return buildJobExecutionService.runBuildJob(measurement, buildJobItem);
             }
             finally {
                 executionTracker.finishExecution();
@@ -366,7 +367,7 @@ public class BuildJobManagementService {
 
         CompletableFuture<BuildResult> futureResult = createResultFutureOrReleaseJob(buildJobItem.id(), future, executionTracker, () -> {
             try {
-                return awaitBuildResult(future, buildJobItem.id(), buildJobTimeoutSeconds);
+                return awaitBuildResult(future, buildJobItem.id(), buildJobTimeoutSeconds, measurement);
             }
             catch (Exception ex) {
                 if (DockerUtil.isDockerNotAvailable(ex)) {
@@ -498,10 +499,11 @@ public class BuildJobManagementService {
      * @param future                 the future of the running build job
      * @param buildJobId             the ID of the build job, used to check whether its image pull is still running
      * @param buildJobTimeoutSeconds the build budget in seconds, excluding any time spent pulling the image
+     * @param measurement            the time spent waiting for optional download statistics after parsing the result
      * @return the build result
      * @throws TimeoutException if the build itself, not counting image pulls, exceeded the build budget
      */
-    BuildResult awaitBuildResult(Future<BuildResult> future, String buildJobId, int buildJobTimeoutSeconds) throws Exception {
+    BuildResult awaitBuildResult(Future<BuildResult> future, String buildJobId, int buildJobTimeoutSeconds, BuildDownloadMeasurement measurement) throws Exception {
         final long budgetNanos = TimeUnit.SECONDS.toNanos(buildJobTimeoutSeconds);
         long consumedNanos = 0;
 
@@ -516,7 +518,7 @@ public class BuildJobManagementService {
                     continue;
                 }
                 consumedNanos += System.nanoTime() - sliceStartNanos;
-                if (consumedNanos >= budgetNanos) {
+                if (consumedNanos - measurement.elapsedNanos() >= budgetNanos) {
                     throw timeout;
                 }
             }
