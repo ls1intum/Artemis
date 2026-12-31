@@ -237,6 +237,25 @@ describe('Message editor content in the actual posting view', () => {
         expect(host.textContent).toBe('Literal &#169; stays text');
     });
 
+    it.each([
+        ['Read https://en.wikipedia.org/wiki/Test_automation please', 'https://en.wikipedia.org/wiki/Test_automation'],
+        ['Read [https://example.org/_static/user_guide] please', 'https://example.org/_static/user_guide'],
+    ])('links to the address as typed when posting and after reopening: %s', async (text, address) => {
+        const expectLinkAsTyped = (view: HTMLElement) => {
+            expect(view.textContent?.trim()).toBe(text);
+            expect(view.querySelector('a')?.getAttribute('href')).toBe(address);
+        };
+        editor.load('');
+        selectAll();
+        editor.insertText(text);
+        const message = editorToMessage(host);
+        await render(message, expectLinkAsTyped);
+
+        editor.load(message);
+        await render('', (view) => expect(view.querySelector('a')).toBeNull());
+        await render(editorToMessage(host), expectLinkAsTyped);
+    });
+
     it.each([String.raw`Literal \#123 stays text`, 'Literal &#35;123 stays text'])(
         'keeps a loaded literal numeric hash through unrelated edits, posting and reopening: %s',
         async (source) => {
