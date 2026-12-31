@@ -23,6 +23,7 @@ import de.tum.cit.aet.artemis.atlas.dto.metrics.MasteryExerciseDTO;
 import de.tum.cit.aet.artemis.atlas.dto.metrics.MasteryLectureUnitDTO;
 import de.tum.cit.aet.artemis.atlas.dto.metrics.MasteryResultDTO;
 import de.tum.cit.aet.artemis.atlas.dto.metrics.MasterySubmissionCountDTO;
+import de.tum.cit.aet.artemis.atlas.dto.practice.PracticeCompetencyInfoDTO;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.lecture.domain.LectureUnit;
@@ -113,6 +114,29 @@ public interface CourseCompetencyRepository extends ArtemisJpaRepository<CourseC
             WHERE c.id IN :competencyIds
             """)
     List<MasteryExerciseDTO> findMasteryExercises(@Param("competencyIds") Set<Long> competencyIds);
+
+    /**
+     * Fetches what practice question selection needs to know about each competency of a course, in one query.
+     *
+     * @param courseId the ID of the course
+     * @return one entry per competency of the course, with the release information of its linked lecture units
+     */
+    @Query("""
+            SELECT new de.tum.cit.aet.artemis.atlas.dto.practice.PracticeCompetencyInfoDTO(
+                c.id,
+                c.masteryThreshold,
+                c.softDueDate,
+                MIN(COALESCE(lu.releaseDate, a.releaseDate)),
+                SUM(CASE WHEN lu.id IS NOT NULL AND COALESCE(lu.releaseDate, a.releaseDate) IS NULL THEN 1 ELSE 0 END)
+            )
+            FROM CourseCompetency c
+                LEFT JOIN c.lectureUnitLinks lul
+                LEFT JOIN lul.lectureUnit lu
+                LEFT JOIN Attachment a ON a.attachmentVideoUnit.id = lu.id
+            WHERE c.course.id = :courseId
+            GROUP BY c.id, c.masteryThreshold, c.softDueDate
+            """)
+    List<PracticeCompetencyInfoDTO> findAllPracticeCompetencyInfoByCourseId(@Param("courseId") long courseId);
 
     /**
      * Rank released results, including unrated work. Recency follows the selected result itself.
