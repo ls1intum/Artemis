@@ -157,7 +157,7 @@ public class PasskeyResource {
 
         boolean isUserAllowedToDeletePasskey = ownerId.get().equals(currentUser.getId());
         if (!isUserAllowedToDeletePasskey) {
-            log.warn("User with id {} tried to delete passkey {} owned by user {}", currentUser.getId(), credentialId, ownerId.get());
+            log.warn("User with id {} tried to delete a passkey owned by user {}", currentUser.getId(), ownerId.get());
             return ResponseEntity.notFound().build();
         }
 
