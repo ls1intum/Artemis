@@ -93,8 +93,10 @@ public class GroupChatService {
         if (groupChatDTO.getName() != null && groupChatRepository.updateName(groupChatId, groupChat.getName()) == 0) {
             throw new EntityNotFoundException("GroupChat", groupChatId);
         }
-        conversationService.notifyAllConversationMembersAboutUpdate(groupChat);
-        return groupChat;
+        // Another request could have changed the creator in the meantime
+        var updatedGroupChat = groupChatRepository.findByIdElseThrow(groupChatId);
+        conversationService.notifyAllConversationMembersAboutUpdate(updatedGroupChat);
+        return updatedGroupChat;
     }
 
     /**

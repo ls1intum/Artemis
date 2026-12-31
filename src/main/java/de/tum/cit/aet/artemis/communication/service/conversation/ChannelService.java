@@ -287,11 +287,11 @@ public class ChannelService {
      * @param channelId the id of the channel to archive
      */
     public void archiveChannel(Long channelId) {
-        channelRepository.findByIdElseThrow(channelId);
-        if (channelRepository.updateIsArchived(channelId, true) == 0) {
+        boolean changed = channelRepository.updateIsArchived(channelId, true) > 0;
+        var updatedChannel = channelRepository.findByIdElseThrow(channelId);
+        if (!changed) {
             return;
         }
-        var updatedChannel = channelRepository.findByIdElseThrow(channelId);
         conversationService.notifyAllConversationMembersAboutUpdate(updatedChannel);
         syncChannelWithWeaviate(updatedChannel);
     }
@@ -302,11 +302,11 @@ public class ChannelService {
      * @param channelId the id of the archived channel to unarchive
      */
     public void unarchiveChannel(Long channelId) {
-        channelRepository.findByIdElseThrow(channelId);
-        if (channelRepository.updateIsArchived(channelId, false) == 0) {
+        boolean changed = channelRepository.updateIsArchived(channelId, false) > 0;
+        var updatedChannel = channelRepository.findByIdElseThrow(channelId);
+        if (!changed) {
             return;
         }
-        var updatedChannel = channelRepository.findByIdElseThrow(channelId);
         conversationService.notifyAllConversationMembersAboutUpdate(updatedChannel);
         syncChannelWithWeaviate(updatedChannel);
     }

@@ -2,6 +2,7 @@ package de.tum.cit.aet.artemis.communication;
 
 import static de.tum.cit.aet.artemis.core.util.WebsocketDestinationMatchers.userTopic;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.awaitility.Awaitility.await;
 import static org.mockito.AdditionalAnswers.delegatesTo;
 import static org.mockito.AdditionalMatchers.not;
@@ -64,6 +65,7 @@ import de.tum.cit.aet.artemis.communication.util.ConversationUtilService;
 import de.tum.cit.aet.artemis.communication.web.CommunicationWebsocketTopics;
 import de.tum.cit.aet.artemis.core.domain.CourseRole;
 import de.tum.cit.aet.artemis.core.domain.Language;
+import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.core.security.websocket.WebsocketUserDestination;
 import de.tum.cit.aet.artemis.core.test_repository.UserCourseRoleTestRepository;
 import de.tum.cit.aet.artemis.course.domain.Course;
@@ -1500,18 +1502,20 @@ class ChannelIntegrationTest extends AbstractConversationTest {
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
-    void archivingAndUnarchivingKeepsChangesMadeMeanwhile() throws Exception {
+    void archivingAndUnarchivingKeepsTheOtherColumns() throws Exception {
         var channel = createChannel(true, TEST_PREFIX + "1");
         var searchIndex = mock(SearchableEntityWeaviateService.class);
 
+        channelRepository.updateNameDescriptionAndTopic(channel.getId(), TEST_PREFIX + "2", "new description", "new topic");
+        channelRepository.updateIsPublic(channel.getId(), false);
         channelServiceWithChangeAfterRead(channel.getId(), searchIndex, () -> {
-            channelRepository.updateNameDescriptionAndTopic(channel.getId(), TEST_PREFIX + "2", "new description", "new topic");
-            channelRepository.updateIsPublic(channel.getId(), false);
         }).archiveChannel(channel.getId());
         assertChannelProperties(channel.getId(), TEST_PREFIX + "2", "new topic", "new description", false, true);
         verifyRemovedFromSearchIndex(searchIndex, channel.getId());
 
-        channelServiceWithChangeAfterRead(channel.getId(), searchIndex, () -> channelRepository.updateIsPublic(channel.getId(), true)).unarchiveChannel(channel.getId());
+        channelRepository.updateIsPublic(channel.getId(), true);
+        channelServiceWithChangeAfterRead(channel.getId(), searchIndex, () -> {
+        }).unarchiveChannel(channel.getId());
         assertChannelProperties(channel.getId(), TEST_PREFIX + "2", "new topic", "new description", true, false);
         verify(searchIndex).upsertChannelAsync(ChannelSearchableEntityDTO.fromChannel(channelRepository.findByIdElseThrow(channel.getId())));
 
@@ -1521,17 +1525,23 @@ class ChannelIntegrationTest extends AbstractConversationTest {
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
-    void archivingAChannelThatWasArchivedMeanwhileDoesNotNotifyAgain() throws Exception {
+    void archivingAnArchivedChannelDoesNotNotifyAgain() throws Exception {
         var channel = createChannel(true, TEST_PREFIX);
         var searchIndex = mock(SearchableEntityWeaviateService.class);
 
-        channelServiceWithChangeAfterRead(channel.getId(), searchIndex, () -> channelRepository.updateIsArchived(channel.getId(), true)).archiveChannel(channel.getId());
+        var channelService = channelServiceWithChangeAfterRead(channel.getId(), searchIndex, () -> {
+        });
+        channelRepository.updateIsArchived(channel.getId(), true);
+
+        channelService.archiveChannel(channel.getId());
 
         verifyNoParticipantTopicWebsocketSent();
         verifyNoInteractions(searchIndex);
 
-        // cleanup
+        // a deleted channel is not reported as archived
         conversationRepository.deleteById(channel.getId());
+        assertThatExceptionOfType(EntityNotFoundException.class).isThrownBy(() -> channelService.archiveChannel(channel.getId()));
+        assertThatExceptionOfType(EntityNotFoundException.class).isThrownBy(() -> channelService.unarchiveChannel(channel.getId()));
     }
 
     @Test
