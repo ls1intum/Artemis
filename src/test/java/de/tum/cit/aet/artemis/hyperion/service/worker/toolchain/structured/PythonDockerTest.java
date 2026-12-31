@@ -1,4 +1,4 @@
-package de.tum.cit.aet.artemis.hyperion.service.worker.toolchain.python;
+package de.tum.cit.aet.artemis.hyperion.service.worker.toolchain.structured;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
@@ -34,6 +34,7 @@ import de.tum.cit.aet.artemis.aiworker.config.WorkerSettings;
 import de.tum.cit.aet.artemis.aiworker.service.sandbox.DockerSandboxService;
 import de.tum.cit.aet.artemis.aiworker.service.sandbox.SandboxTestPolicy;
 import de.tum.cit.aet.artemis.core.service.llm.LlmClientService;
+import de.tum.cit.aet.artemis.hyperion.protocol.GenerationBuildTool;
 import de.tum.cit.aet.artemis.hyperion.protocol.GenerationOutput;
 import de.tum.cit.aet.artemis.hyperion.protocol.WorkspaceFile;
 import de.tum.cit.aet.artemis.hyperion.service.worker.GenerationObserver;
@@ -134,7 +135,7 @@ class PythonDockerTest {
     void rejectsIncorrectImplementationsBadStartersAndMalformedTestsWithoutReusingOldReports() throws IOException {
         String session = sandbox.createSession();
         try {
-            var verifier = new PythonVerifier(sandbox, session, () -> false);
+            var verifier = new DraftVerifier(sandbox, session, () -> false, GenerationBuildTool.PYTEST);
             var valid = PythonFixture.draft(PythonFixture.SOLUTION, PythonFixture.STARTER, PythonFixture.TESTS);
             assertThat(verifier.verify(valid).mechanicallyVerified()).isTrue();
             for (String faulty : List.of("def fare(stops): return 6", "def fare(stops): return min(12, 2 * stops)", "def fare(stops): return stops")) {

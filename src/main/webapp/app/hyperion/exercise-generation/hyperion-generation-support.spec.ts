@@ -18,6 +18,12 @@ describe('Hyperion generation support', () => {
         expect(supportsHyperionExerciseGeneration(ProgrammingLanguage.JAVA, projectType)).toBe(false);
     });
 
+    it('qualifies only the GCC template for C generation', () => {
+        expect(supportsHyperionExerciseGeneration(ProgrammingLanguage.C, ProjectType.GCC)).toBe(true);
+        expect(supportsHyperionExerciseGeneration(ProgrammingLanguage.C, ProjectType.FACT)).toBe(false);
+        expect(supportsHyperionExerciseGeneration(ProgrammingLanguage.C, undefined)).toBe(false);
+    });
+
     it('supports the default Python layout without a Java project type', () => {
         expect(supportsHyperionExerciseGeneration(ProgrammingLanguage.PYTHON, undefined)).toBe(true);
         expect(supportsHyperionExerciseGeneration(ProgrammingLanguage.PYTHON, null)).toBe(true);

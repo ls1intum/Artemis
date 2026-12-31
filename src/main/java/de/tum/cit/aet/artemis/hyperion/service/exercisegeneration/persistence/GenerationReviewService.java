@@ -27,7 +27,6 @@ import de.tum.cit.aet.artemis.hyperion.domain.Severity;
 import de.tum.cit.aet.artemis.hyperion.dto.ArtifactLocationDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.ConsistencyIssueDTO;
 import de.tum.cit.aet.artemis.hyperion.protocol.SpecFidelityReport;
-import de.tum.cit.aet.artemis.hyperion.runtime.verification.PythonTestHarness;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.RepositoryType;
 
@@ -100,10 +99,10 @@ public class GenerationReviewService {
         List<ConsistencyIssueDTO> findings = new ArrayList<>();
         for (SpecFidelityReport.Finding finding : report.findings()) {
             // Keep any separate provider or worker interruption findings, even when they share this advisory's kind.
-            if (PythonTestHarness.MANUAL_REVIEW.equals(finding)) {
+            if (SpecFidelityReport.MANUAL_REVIEW.equals(finding)) {
                 Locale locale = user.getLangKey() == null ? Locale.ENGLISH : Locale.forLanguageTag(user.getLangKey());
-                String title = messages.getMessage("hyperion.python.review.title", null, locale);
-                String detail = messages.getMessage("hyperion.python.review.detail", null, locale);
+                String title = messages.getMessage("hyperion.generation.review.title", null, locale);
+                String detail = messages.getMessage("hyperion.generation.review.detail", null, locale);
                 findings.add(new ConsistencyIssueDTO(Severity.HIGH, REVIEW_CATEGORY, title, detail, List.of(anchor(finding.location()))));
                 continue;
             }

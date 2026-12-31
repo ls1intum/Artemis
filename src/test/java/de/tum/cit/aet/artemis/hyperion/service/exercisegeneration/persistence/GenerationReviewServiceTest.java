@@ -32,7 +32,6 @@ import de.tum.cit.aet.artemis.hyperion.domain.Severity;
 import de.tum.cit.aet.artemis.hyperion.dto.ArtifactLocationDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.ConsistencyIssueDTO;
 import de.tum.cit.aet.artemis.hyperion.protocol.SpecFidelityReport;
-import de.tum.cit.aet.artemis.hyperion.runtime.verification.PythonTestHarness;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.RepositoryType;
 
@@ -115,11 +114,11 @@ class GenerationReviewServiceTest {
     }
 
     @ParameterizedTest
-    @CsvSource({ "de, Prüfe die Python-Aufgabe vor der Freigabe, keine automatische inhaltliche Prüfung, Testabdeckung",
-            "en, Review the Python exercise before release, no automated semantic review, test coverage" })
-    void attachesPythonReviewInTheInstructorsLanguage(String language, String title, String limitation, String action) {
+    @CsvSource({ "de, Prüfe die Aufgabe vor der Freigabe, keine automatische inhaltliche Prüfung, Testabdeckung",
+            "en, Review the exercise before release, no automated semantic review, test coverage" })
+    void attachesManualReviewInTheInstructorsLanguage(String language, String title, String limitation, String action) {
         user.setLangKey(language);
-        var report = new SpecFidelityReport(List.of(PythonTestHarness.MANUAL_REVIEW));
+        var report = new SpecFidelityReport(List.of(SpecFidelityReport.MANUAL_REVIEW));
         when(exerciseReviewService.createConsistencyCheckThreads(eq(42L), any(), eq(user))).thenReturn(List.of(thread()));
 
         assertThat(reviewService.attachFindings(exercise, user, report)).isOne();

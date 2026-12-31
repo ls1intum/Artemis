@@ -1,4 +1,4 @@
-package de.tum.cit.aet.artemis.hyperion.service.worker.toolchain.python;
+package de.tum.cit.aet.artemis.hyperion.service.worker.toolchain.structured;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -34,9 +34,9 @@ import de.tum.cit.aet.artemis.hyperion.protocol.GenerationAssignment;
 import de.tum.cit.aet.artemis.hyperion.protocol.GenerationBuildTool;
 import de.tum.cit.aet.artemis.hyperion.protocol.GenerationOutput;
 import de.tum.cit.aet.artemis.hyperion.protocol.GenerationToolchain;
+import de.tum.cit.aet.artemis.hyperion.protocol.SpecFidelityReport;
 import de.tum.cit.aet.artemis.hyperion.protocol.WorkspaceFile;
 import de.tum.cit.aet.artemis.hyperion.protocol.WorkspaceSnapshot;
-import de.tum.cit.aet.artemis.hyperion.runtime.verification.PythonTestHarness;
 import de.tum.cit.aet.artemis.hyperion.service.worker.GenerationObserver;
 import de.tum.cit.aet.artemis.hyperion.service.worker.toolchain.javagradle.workspace.WorkspaceArchive;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
@@ -69,7 +69,7 @@ class PythonGenerationAdapterTest {
         assertThat(output.verifiedDigest()).isEqualTo(output.candidate().sha256());
         assertThat(output.terminationReason()).isEqualTo("REVIEW_UNAVAILABLE");
         assertThat(output.review().hasBlockingFindings()).isTrue();
-        assertThat(output.review().findings()).containsExactly(PythonTestHarness.MANUAL_REVIEW);
+        assertThat(output.review().findings()).containsExactly(SpecFidelityReport.MANUAL_REVIEW);
         assertThat(output.usage().modelCalls()).isOne();
         assertThat(checkpoints).singleElement().extracting(GenerationOutput::accountingState).isEqualTo(GenerationOutput.AccountingState.PENDING);
         verify(environment, times(2)).resetSession("session");
@@ -125,7 +125,7 @@ class PythonGenerationAdapterTest {
         when(environment.exec(eq("session"), any(), any(String[].class))).thenReturn(new SandboxExecResultDTO(0, "", "", false), new SandboxExecResultDTO(1, "", "", false));
         when(environment.copyOut("session", "/workspace/test-reports/results.xml")).thenReturn(report(true)).thenThrow(new UncheckedIOException(new IOException("missing")));
 
-        var result = new PythonVerifier(environment, "session", () -> false).verify(draft);
+        var result = new DraftVerifier(environment, "session", () -> false, GenerationBuildTool.PYTEST).verify(draft);
 
         assertThat(result.mechanicallyVerified()).isFalse();
         assertThat(result.solutionPassed()).isTrue();
@@ -138,8 +138,10 @@ class PythonGenerationAdapterTest {
         var passed = "<testsuite name=\"pytest\"><testcase classname=\"behavior.test_exercise\" name=\"test_cap\"/></testsuite>";
         var broken = passed.replace("/>", "><failure message=\"NameError\">NameError</failure></testcase>");
         var expected = Set.of("test_cap");
-        assertThatThrownBy(() -> PythonVerifier.checkReport(passed, expected, false)).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("Starter already passes");
-        assertThatThrownBy(() -> PythonVerifier.checkReport(broken, expected, false)).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("NameError");
+        assertThatThrownBy(() -> DraftVerifier.checkReport(passed, expected, false, GenerationBuildTool.PYTEST)).isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("Starter already passes");
+        assertThatThrownBy(() -> DraftVerifier.checkReport(broken, expected, false, GenerationBuildTool.PYTEST)).isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("NameError");
     }
 
     private static TarArchiveInputStream report(boolean passed) {
@@ -231,7 +233,7 @@ class PythonGenerationAdapterTest {
         for (String cases : List.of(test + test, test.replace("test_cap", "test_other"), test.replace("behavior.", "other."), test.replace("/>", "><skipped/></testcase>"),
                 test.replace("/>", "><error/></testcase>"))) {
             String xml = "<testsuite name=\"pytest\">" + cases + "</testsuite>";
-            assertThatThrownBy(() -> PythonVerifier.checkReport(xml, Set.of("test_cap"), true)).isInstanceOf(IllegalArgumentException.class);
+            assertThatThrownBy(() -> DraftVerifier.checkReport(xml, Set.of("test_cap"), true, GenerationBuildTool.PYTEST)).isInstanceOf(IllegalArgumentException.class);
         }
     }
 }

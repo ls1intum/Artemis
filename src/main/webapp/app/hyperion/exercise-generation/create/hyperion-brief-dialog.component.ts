@@ -133,7 +133,7 @@ export class HyperionBriefDialogComponent {
 
     private createDraft(metadata: HyperionMetadataSuggestion, mayRetryNameConflict: boolean): void {
         this.programmingExerciseService
-            // Only Java uses emptyRepositories. Python starts from the standard template and replaces the sample when the verified draft is saved.
+            // Only Java uses emptyRepositories. Python and C start from the standard template and replace the sample when the verified draft is saved.
             .automaticSetup(this.buildExercise(metadata), this.runLanguage === ProgrammingLanguage.JAVA)
             .pipe(takeUntilDestroyed(this.destroyRef))
             .subscribe({
@@ -309,7 +309,7 @@ export class HyperionBriefDialogComponent {
         exercise.releaseDate = dayjs().add(1, 'year');
         exercise.assessmentType = AssessmentType.AUTOMATIC;
         exercise.programmingLanguage = this.runLanguage;
-        exercise.projectType = this.runLanguage === ProgrammingLanguage.JAVA ? ProjectType.GRADLE_GRADLE : undefined;
+        exercise.projectType = this.runLanguage === ProgrammingLanguage.JAVA ? ProjectType.GRADLE_GRADLE : this.runLanguage === ProgrammingLanguage.C ? ProjectType.GCC : undefined;
         exercise.allowOnlineEditor = true;
         exercise.allowOfflineIde = true;
         return exercise;

@@ -9,7 +9,7 @@ import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.core.exception.ServiceUnavailableAlertException;
 import de.tum.cit.aet.artemis.hyperion.config.HyperionExerciseGenerationEnabled;
 import de.tum.cit.aet.artemis.hyperion.dto.ExerciseGenerationCapabilitiesDTO;
-import de.tum.cit.aet.artemis.hyperion.protocol.GenerationBuildTool;
+import de.tum.cit.aet.artemis.hyperion.protocol.GenerationToolchain;
 import de.tum.cit.aet.artemis.hyperion.runtime.verification.AresTestHarness;
 import de.tum.cit.aet.artemis.hyperion.service.exercisegeneration.orchestration.GenerationJobService;
 import de.tum.cit.aet.artemis.hyperion.service.exercisegeneration.worker.GenerationSeedService;
@@ -114,8 +114,8 @@ public class GenerationCapabilityService {
 
     @Nullable
     private String harnessRestriction(ProgrammingExercise exercise) {
-        if (LanguageGenerationProfile.buildToolFor(exercise) == GenerationBuildTool.PYTEST) {
-            // Python runs the default LocalCI phases directly. No build scripts or dependencies come from the tests repository.
+        if (!LanguageGenerationProfile.toolchainFor(exercise).equals(GenerationToolchain.JAVA_GRADLE)) {
+            // Only Java uses an Ares policy. The other toolchains qualify their own fixed test harnesses.
             return null;
         }
         try {

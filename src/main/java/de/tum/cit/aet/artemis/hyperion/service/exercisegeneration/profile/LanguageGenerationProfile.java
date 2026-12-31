@@ -1,5 +1,6 @@
 package de.tum.cit.aet.artemis.hyperion.service.exercisegeneration.profile;
 
+import java.io.IOException;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -8,8 +9,11 @@ import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
 import org.jspecify.annotations.Nullable;
+import org.springframework.core.io.ClassPathResource;
 
 import tools.jackson.core.JacksonException;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.dataformat.yaml.YAMLMapper;
 
 import de.tum.cit.aet.artemis.core.config.ProgrammingLanguageConfiguration;
 import de.tum.cit.aet.artemis.hyperion.protocol.GenerationBuildTool;
@@ -39,7 +43,8 @@ public final class LanguageGenerationProfile {
                     Map.of(ProjectType.PLAIN_GRADLE, GenerationBuildTool.GRADLE, ProjectType.GRADLE_GRADLE, GenerationBuildTool.GRADLE, ProjectType.PLAIN_MAVEN,
                             GenerationBuildTool.MAVEN, ProjectType.MAVEN_MAVEN, GenerationBuildTool.MAVEN),
                     null),
-            new Profile(GenerationToolchain.PYTHON_PYTEST, ProgrammingLanguage.PYTHON, Map.of(), GenerationBuildTool.PYTEST));
+            new Profile(GenerationToolchain.PYTHON_PYTEST, ProgrammingLanguage.PYTHON, Map.of(), GenerationBuildTool.PYTEST),
+            new Profile(GenerationToolchain.C_GCC, ProgrammingLanguage.C, Map.of(ProjectType.GCC, GenerationBuildTool.GCC), null));
 
     private static final List<BuildPhaseDTO> PYTHON_PHASES = List.of(new BuildPhaseDTO("compile", PythonTestHarness.COMPILE, null, false, null),
             new BuildPhaseDTO("test", PythonTestHarness.TEST, null, false, List.of(PythonTestHarness.REPORTS)));
@@ -56,7 +61,7 @@ public final class LanguageGenerationProfile {
     }
 
     public static String namespaceFor(ProgrammingExercise exercise) {
-        return exercise.getProgrammingLanguage() == ProgrammingLanguage.PYTHON ? PythonTestHarness.ASSIGNMENT : exercise.getPackageName();
+        return exercise.getProgrammingLanguage() == ProgrammingLanguage.JAVA ? exercise.getPackageName() : "assignment";
     }
 
     public static boolean supportsAdaptation(ProgrammingExercise exercise) {
@@ -69,14 +74,15 @@ public final class LanguageGenerationProfile {
 
     static boolean isSupported(@Nullable ProgrammingExercise exercise, @Nullable ProgrammingExerciseBuildConfig buildConfig, ProgrammingLanguageConfiguration images) {
         return exercise != null && !exercise.isExamExercise() && profileFor(exercise) != null && !Boolean.TRUE.equals(exercise.isStaticCodeAnalysisEnabled()) && buildConfig != null
-                && !buildConfig.hasSequentialTestRuns() && (exercise.getProgrammingLanguage() != ProgrammingLanguage.PYTHON || usesDefaultPythonBuild(buildConfig, images));
+                && !buildConfig.hasSequentialTestRuns() && (exercise.getProgrammingLanguage() == ProgrammingLanguage.JAVA || usesDefaultBuild(exercise, buildConfig, images));
     }
 
-    private static boolean usesDefaultPythonBuild(ProgrammingExerciseBuildConfig config, ProgrammingLanguageConfiguration images) {
+    private static boolean usesDefaultBuild(ProgrammingExercise exercise, ProgrammingExerciseBuildConfig config, ProgrammingLanguageConfiguration images) {
+        boolean gcc = exercise.getProgrammingLanguage() == ProgrammingLanguage.C;
         String assignment = config.getAssignmentCheckoutPath();
         String tests = config.getTestCheckoutPath();
         if (config.getCheckoutSolutionRepository() || (assignment != null && !assignment.isBlank() && !assignment.equals("/assignment") && !assignment.equals("assignment"))
-                || (tests != null && !tests.isBlank() && !tests.equals("/"))) {
+                || (tests != null && !tests.isBlank() && !(gcc ? tests.equals("/tests") || tests.equals("tests") : tests.equals("/")))) {
             return false;
         }
         // LocalCI stores the expanded default plan on creation. A custom build could grade different files or execute different commands.
@@ -85,12 +91,19 @@ public final class LanguageGenerationProfile {
         }
         try {
             var plan = BuildPlanPhasesDTO.fromBuildPlanConfiguration(config.getBuildPlanConfiguration());
-            return plan.containers() == null && PYTHON_PHASES.equals(plan.phases())
-                    && (plan.dockerImage() == null || plan.dockerImage().equals(images.getImage(ProgrammingLanguage.PYTHON, Optional.empty())));
+            List<BuildPhaseDTO> expected = gcc ? gccPhases() : PYTHON_PHASES;
+            return plan.containers() == null && expected.equals(plan.phases()) && (plan.dockerImage() == null
+                    || plan.dockerImage().equals(images.getImage(exercise.getProgrammingLanguage(), Optional.ofNullable(exercise.getProjectType()))));
         }
-        catch (JacksonException invalidConfiguration) {
+        catch (JacksonException | IOException invalidConfiguration) {
             return false;
         }
+    }
+
+    private static List<BuildPhaseDTO> gccPhases() throws IOException {
+        var template = new ClassPathResource("templates/phases/c/gcc.yaml");
+        return new YAMLMapper().readValue(template.getContentAsByteArray(), new TypeReference<List<BuildPhaseDTO>>() {
+        });
     }
 
     private static Profile requireProfile(ProgrammingExercise exercise) {

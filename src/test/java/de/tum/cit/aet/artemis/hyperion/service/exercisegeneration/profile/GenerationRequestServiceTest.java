@@ -173,6 +173,42 @@ class GenerationRequestServiceTest {
     }
 
     @Test
+    void cRequiresGccCapacityAndTheUnmodifiedBuild() throws Exception {
+        var exercise = exercise();
+        exercise.setProgrammingLanguage(ProgrammingLanguage.C);
+        exercise.setProjectType(ProjectType.GCC);
+        var config = new ProgrammingExerciseBuildConfig();
+        when(buildConfigRepository.getProgrammingExerciseBuildConfigElseThrow(42L)).thenReturn(config);
+        when(images.getImage(ProgrammingLanguage.C, Optional.of(ProjectType.GCC))).thenReturn("gcc");
+        when(workers.hasAvailableGenerationSandboxSlot(GenerationToolchain.C_GCC)).thenReturn(true);
+        assertThat(service.supportedGenerationLanguages()).containsExactly(ProgrammingLanguage.C);
+        var yaml = new ClassPathResource("templates/phases/c/gcc.yaml").getContentAsString(StandardCharsets.UTF_8);
+        var phases = new YAMLMapper().readValue(yaml, new TypeReference<List<BuildPhaseDTO>>() {
+        });
+        String plan = new BuildPlanPhasesDTO(phases, "gcc").toBuildPlanConfiguration();
+        config.setBuildPlanConfiguration(plan);
+        config.setAssignmentCheckoutPath("/assignment");
+        config.setTestCheckoutPath("/tests");
+        assertThat(service.isGenerationSupported(exercise)).isTrue();
+        assertThat(LanguageGenerationProfile.toolchainFor(exercise)).isEqualTo(GenerationToolchain.C_GCC);
+        assertThat(LanguageGenerationProfile.namespaceFor(exercise)).isEqualTo("assignment");
+        assertThat(LanguageGenerationProfile.supportsAdaptation(exercise)).isFalse();
+
+        config.setTestCheckoutPath("/");
+        assertThat(service.isGenerationSupported(exercise)).isFalse();
+        config.setTestCheckoutPath("tests");
+        config.setBuildPlanConfiguration(plan.replace("Tests.py", "other.py"));
+        assertThat(service.isGenerationSupported(exercise)).isFalse();
+        config.setBuildPlanConfiguration(new BuildPlanPhasesDTO(phases, "other").toBuildPlanConfiguration());
+        assertThat(service.isGenerationSupported(exercise)).isFalse();
+        config.setBuildPlanConfiguration(plan);
+        exercise.setProjectType(ProjectType.FACT);
+        assertThat(service.isGenerationSupported(exercise)).isFalse();
+        exercise.setProjectType(null);
+        assertThat(service.isGenerationSupported(exercise)).isFalse();
+    }
+
+    @Test
     void pythonSupportsOnlyDefaultCheckoutAndTheShippedLocalCiPhases() throws Exception {
         var exercise = exercise();
         exercise.setProgrammingLanguage(ProgrammingLanguage.PYTHON);

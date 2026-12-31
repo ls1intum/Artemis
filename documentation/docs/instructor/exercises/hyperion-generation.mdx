@@ -20,7 +20,7 @@ release it.
   [generation worker](/admin/hyperion-workers).
 - You are an editor or instructor in the course.
 - The exercise uses LocalVC and LocalCI with Java (Gradle or Maven, with or without
-  the sample dependency) or the default Python project. Maven black-box tests, auxiliary repositories,
+  the sample dependency), the default Python project or C with GCC. Maven black-box tests, auxiliary repositories,
   sequential test runs, and static code analysis are not supported.
 - No student has started the exercise, and its release date, if one is set, is
   still in the future. A course draft without a release date qualifies. Exam
@@ -33,8 +33,14 @@ that all tests pass on the solution and fail on the starter. Python drafts alway
 need instructor review because there is no automated semantic review. Check the
 requirements, worked examples and test coverage before releasing.
 
+**C** creates a single-file C11 console program using the GCC template. Describe what
+the program reads and prints, including edge cases. Review `main.c` in the starter and
+solution and the input and expected output in `cases.json` in the tests repository.
+The tests ignore trailing whitespace. Every case must pass on the solution and fail
+on the starter because its output differs. As with Python, review the draft before release.
+
 Adaptation and variants are available for Java exercises that meet the prerequisites,
-including exercises you authored yourself. For Python, these actions are hidden or disabled.
+including exercises you authored yourself. For Python and C, these actions are hidden or disabled.
 The run page explains lifecycle restrictions,
 for example **This exercise is already released**. A supported released course
 exercise can still be the source of a new variant; it cannot be adapted in place.
@@ -129,7 +135,7 @@ For Java, once the solution and starter pass the build checks, open **Draft prev
 read the problem statement and expand individual files while quality review
 continues. Only the person who started the run can open the preview. It shows a
 read-only snapshot. Reopen the tab to see the latest verified draft. A notice
-indicates when the preview omits or shortens files. For Python, inspect the saved
+indicates when the preview omits or shortens files. For Python and C, inspect the saved
 files in the code editor after verification.
 
 **Open code editor** appears when the run ends. Use it to review the saved

@@ -1,4 +1,4 @@
-package de.tum.cit.aet.artemis.hyperion.service.worker.toolchain.python;
+package de.tum.cit.aet.artemis.hyperion.service.worker.toolchain.structured;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -59,9 +59,9 @@ final class PythonFixture {
                     fare(-1)
             """;
 
-    static final List<PythonDraft.Task> TASKS = List.of(
-            new PythonDraft.Task("Calculate the fare", "Implement fare(stops) in tickets.py at two euros per stop, capped at twelve.", List.of("test_short_trip", "test_cap")),
-            new PythonDraft.Task("Validate distance", "Raise ValueError for a negative stop count.", List.of("test_negative")));
+    static final List<GradedDraft.Task> TASKS = List.of(
+            new GradedDraft.Task("Calculate the fare", "Implement fare(stops) in tickets.py at two euros per stop, capped at twelve.", List.of("test_short_trip", "test_cap")),
+            new GradedDraft.Task("Validate distance", "Raise ValueError for a negative stop count.", List.of("test_negative")));
 
     static final String INTRO = "Calculate a tram fare. For example, three stops cost six euros.";
 
@@ -69,9 +69,13 @@ final class PythonFixture {
     }
 
     static WorkspaceSnapshot template() throws IOException {
+        return template("python");
+    }
+
+    static WorkspaceSnapshot template(String directory) throws IOException {
         var seed = new ArrayList<WorkspaceFile>();
         for (var entry : Map.of("exercise", "template", "solution", "solution", "test", "tests").entrySet()) {
-            var root = Path.of("src/main/resources/templates/python", entry.getKey());
+            var root = Path.of("src/main/resources/templates", directory, entry.getKey());
             try (var files = Files.walk(root)) {
                 for (Path path : files.filter(Files::isRegularFile).toList()) {
                     String relative = root.relativize(path).toString().replace('\\', '/');
@@ -82,7 +86,7 @@ final class PythonFixture {
         return new WorkspaceSnapshot(seed);
     }
 
-    static PythonDraft draft(String solution, String starter, String tests) throws IOException {
+    static GradedDraft draft(String solution, String starter, String tests) throws IOException {
         return PythonDraft.create(PythonDraft.scaffolding(template()), INTRO, TASKS, List.of(new PythonDraft.Module("tickets", solution, starter)), tests);
     }
 
@@ -95,9 +99,13 @@ final class PythonFixture {
     }
 
     static ChatResponse submission(String solution, String requestId) {
-        record Arguments(String introduction, List<PythonDraft.Task> tasks, List<PythonDraft.Module> modules, String tests) {
+        record Arguments(String introduction, List<GradedDraft.Task> tasks, List<PythonDraft.Module> modules, String tests) {
         }
         String arguments = new JsonMapper().writeValueAsString(new Arguments(INTRO, TASKS, List.of(new PythonDraft.Module("tickets", solution, STARTER)), TESTS));
+        return toolCall(requestId, arguments);
+    }
+
+    static ChatResponse toolCall(String requestId, String arguments) {
         var submit = new AssistantMessage.ToolCall(requestId, "function", "submit", arguments);
         var response = ProviderUsageTransport.restore(new ProviderUsageUpdate.Call("model", requestId, 120, 45, 0L, null), "testpreset");
         return new ChatResponse(List.of(new Generation(AssistantMessage.builder().content("").toolCalls(List.of(submit)).build())), response.getMetadata());

@@ -73,32 +73,35 @@ describe('HyperionBriefDialogComponent', () => {
         fixture.detectChanges();
     }
 
-    it('offers Python only with a qualified worker, freezing the selected language through metadata derivation', async () => {
-        expect(document.getElementById('hyperion-language-PYTHON')).toBeNull();
-        reopenWith([ProgrammingLanguage.JAVA, ProgrammingLanguage.PYTHON]);
+    it.each([
+        [ProgrammingLanguage.PYTHON, undefined],
+        [ProgrammingLanguage.C, ProjectType.GCC],
+    ])('offers %s only with a qualified worker and preserves the selection during metadata derivation', async (language, projectType) => {
+        expect(document.getElementById(`hyperion-language-${language}`)).toBeNull();
+        reopenWith([ProgrammingLanguage.JAVA, language]);
         expect(component.language()).toBe(ProgrammingLanguage.JAVA);
-        const python = document.getElementById('hyperion-language-PYTHON') as HTMLInputElement;
-        expect(python).not.toBeNull();
-        python.click();
+        const choice = document.getElementById(`hyperion-language-${language}`) as HTMLInputElement;
+        expect(choice).not.toBeNull();
+        choice.click();
         await fixture.whenStable();
-        expect(component.language()).toBe(ProgrammingLanguage.PYTHON);
+        expect(component.language()).toBe(language);
         const metadata = new Subject<HyperionMetadataSuggestion>();
         suggestMetadataSpy.mockReturnValue(metadata);
         setupSucceeds();
-        const start = vi.spyOn(generationService, 'generate').mockReturnValue(of({ jobId: 'python-run' }));
+        const start = vi.spyOn(generationService, 'generate').mockReturnValue(of({ jobId: 'choice-run' }));
         component.brief.set(BRIEF);
         component.generate();
         fixture.detectChanges();
         await fixture.whenStable();
-        expect(python.disabled).toBe(true);
+        expect(choice.disabled).toBe(true);
         component.language.set(ProgrammingLanguage.JAVA);
         metadata.next(SUGGESTION);
         expect(suggestMetadataSpy).toHaveBeenCalledExactlyOnceWith(COURSE_ID, BRIEF, undefined);
         const [draft, empty] = vi.mocked(programmingExerciseService.automaticSetup).mock.calls[0];
         expect(empty).toBe(false);
-        expect(draft.programmingLanguage).toBe(ProgrammingLanguage.PYTHON);
+        expect(draft.programmingLanguage).toBe(language);
         expect(draft.packageName).toBeUndefined();
-        expect(draft.projectType).toBeUndefined();
+        expect(draft.projectType).toBe(projectType);
         expect(draft.staticCodeAnalysisEnabled).toBe(false);
         expect(draft.releaseDate?.isAfter(dayjs())).toBe(true);
         expect(start).toHaveBeenCalledExactlyOnceWith(42, { mode: 'GENERATE', prompt: BRIEF });

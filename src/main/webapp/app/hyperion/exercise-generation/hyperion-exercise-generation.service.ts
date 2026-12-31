@@ -25,7 +25,7 @@ export class HyperionExerciseGenerationService {
     getSupportedGenerationLanguages(): Observable<ProgrammingLanguage[]> {
         return this.api
             .getSupportedGenerationLanguages()
-            .pipe(map((available) => [ProgrammingLanguage.JAVA, ProgrammingLanguage.PYTHON].filter((language) => available.includes(language))));
+            .pipe(map((available) => [ProgrammingLanguage.JAVA, ProgrammingLanguage.PYTHON, ProgrammingLanguage.C].filter((language) => available.includes(language))));
     }
 
     generate(exerciseId: number, request: HyperionGenerationRequest): Observable<HyperionGenerationJobStart> {

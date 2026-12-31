@@ -146,7 +146,7 @@ artemis:
         id: worker-1
         # Optional: override the shipped toolchain version for a private registry or custom image.
         # image: registry.example/hyperion-sandbox@sha256:<digest>
-        # Optional on smaller machines. The default allows two concurrent sandboxes.
+        # Optional on smaller machines. The default allows four concurrent sandboxes.
         # max-concurrent-executions: 1
         runtime: runc
         memory-bytes: 2147483648
@@ -162,8 +162,8 @@ An override can be a versioned tag, a registry digest or a local SHA-256 image I
 Use a new version when changing the toolchain; do not overwrite published version tags.
 The environment-based entry point also accepts `AI_WORKER_ID` and `AI_WORKER_SANDBOX_IMAGE`.
 The workload defaults to `hyperion-generation`, schema `1`, profile `java-gradle`.
-The same process also checks the [Python generation image](/admin/hyperion-workers#add-python-generation)
-and offers Python automatically when the check passes. Configure provider access through
+The same process also checks the [Python and C generation images](/admin/hyperion-workers#add-python-generation)
+and offers each language automatically when its check passes. Configure provider access through
 Spring properties or a protected, read-only configuration mount.
 
 One worker ID represents one process with a shared pool of slots. Each job runs in its own
@@ -215,7 +215,7 @@ and its image digest at `GET /api/aiworker/admin/workers` for incident
 investigation. The shared slot counts include jobs on every qualified profile.
 
 Budget memory and CPU for the worker JVM **plus every concurrent sandbox**. The slot
-range is 1–16, default 2. Increasing slots does not relax per-execution resource limits,
+range is 1–16, default 4. At 2 GiB per sandbox, four sessions can use up to 8 GiB for sandboxes alone. Increasing slots does not relax per-execution resource limits,
 feature budgets or provider rate limits. Keep the worker grace interval above heartbeat
 spacing and core's reservation lifetime longer than presence lifetime.
 

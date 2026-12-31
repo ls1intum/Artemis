@@ -112,8 +112,8 @@ interrupted operations before reopening writes. Asynchronous Redis or Valkey fai
 
 ## Worker identities and concurrent exercise slots {/* #one-worker-and-concurrent-exercise-slots */}
 
-Use one worker ID per process. A worker runs two sessions concurrently by default.
-These can be two Java exercises, two Python exercises or one of each. Each generation
+Use one worker ID per process. A worker runs up to four sessions concurrently by default.
+All supported languages share those four slots. Each generation
 has its own container, files, execution lease and cancellation identity. A single exercise
 still permits only one active generation or adaptation at a time.
 
@@ -123,7 +123,7 @@ Set it to 1 on a small VM. An explicit value takes precedence over the default.
 Core nodes reserve slots atomically through the distributed data provider. The
 same worker transport supports one core node or several core nodes. Set
 `artemis.hyperion.generation.max-concurrent-jobs-per-core-node` to accommodate the
-intended local concurrency; it defaults to `2`. Worker slots do not override
+intended local concurrency. It defaults to `4`. Worker slots do not override
 per-user token admission quotas or individual run budgets. A full worker rejects
 additional admission rather than accumulating an unbounded queue.
 
@@ -153,23 +153,23 @@ the build tool. Core admission
 and returned evidence must agree on the workload schema, profile, image and execution.
 See [AI Worker operations](/admin/aiworker) for infrastructure configuration.
 
-### Add Python generation
+### Python and C generation {/* #add-python-generation */}
 
-The standard worker checks the LocalCI Python image automatically. Use the same ID,
-process and model presets as for Java. No additional settings are required.
-If you customize `artemis.continuous-integration.build.images.python.default`, provide
-the same versioned image on core and the worker.
+The standard worker checks the LocalCI Python and C images automatically. Use the same ID,
+process and model presets as for Java. No additional settings are required. If you override
+`artemis.continuous-integration.build.images.python.default`, `images.c.default` or
+`images.c.gcc` under the same prefix, provide the same versioned image on core and the worker.
 
-At startup the worker resolves each image to an immutable local ID. It runs a known
-Python solution and starter offline before offering Python. If the Python check fails,
-Java remains available. Check the worker log, correct the image and restart the drained
+At startup the worker resolves each image to an immutable local ID. It grades a known
+solution and starter offline before offering the language. A failed check leaves other
+qualified languages available. Check the worker log, correct the image and restart the drained
 worker to repeat the check. Instructors see a language when a qualified worker has a free slot.
 
-Python generation supports the standard non-sequential course project without
-static analysis or auxiliary repositories. The worker runs the LocalCI
-`compileall` and `pytest` phases independently against the solution and starter.
-It resets the same isolated sandbox between builds. Python requires instructor
-review and supports generation only.
+Both languages support generation for standard non-sequential course projects without
+static analysis or auxiliary repositories. The worker resets the isolated sandbox
+between solution and starter builds. Python uses the LocalCI `compileall` and `pytest` phases.
+C uses the GCC template and a fixed runner that compiles a C11 console program and compares
+its output with the expected output for each input. Both languages require instructor review.
 
 ### Deployment placement
 

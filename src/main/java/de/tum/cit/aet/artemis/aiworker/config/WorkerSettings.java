@@ -14,7 +14,7 @@ import de.tum.cit.aet.artemis.aiworker.dto.WorkloadCapabilityDTO;
 @ConfigurationProperties("artemis.aiworker")
 public record WorkerSettings(String id, String image, @DefaultValue("runc") String runtime, @DefaultValue("2147483648") long memoryBytes, @DefaultValue("200000") long cpuQuota,
         @DefaultValue("256") long pids, @DefaultValue("PT10S") Duration heartbeatInterval, @DefaultValue("PT45S") Duration connectionGrace,
-        @DefaultValue("PT2M") Duration shutdownTimeout, @DefaultValue("2") int maxConcurrentExecutions, String workload, String profile, @DefaultValue("1") int workloadVersion) {
+        @DefaultValue("PT2M") Duration shutdownTimeout, @DefaultValue("4") int maxConcurrentExecutions, String workload, String profile, @DefaultValue("1") int workloadVersion) {
 
     private static final Pattern WORKER_ID_PATTERN = Pattern.compile("[a-zA-Z0-9_-]{1,64}");
 
