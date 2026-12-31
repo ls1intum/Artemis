@@ -110,7 +110,7 @@ state, not a durable SQL recovery journal. Do not flush or replace that state
 while writers run. After complete state loss, stop writers and reconcile
 interrupted operations before reopening writes. Asynchronous Redis or Valkey failover can lose ownership records.
 
-## Worker identities and concurrent exercise slots {#one-worker-and-concurrent-exercise-slots}
+## Worker identities and concurrent exercise slots {/* #one-worker-and-concurrent-exercise-slots */}
 
 Configure one or two distinct worker identities in `artemis.aiworker.ids`. Each process can handle several exercises concurrently. Set
 `artemis.aiworker.max-concurrent-executions=4` on the worker to offer four
