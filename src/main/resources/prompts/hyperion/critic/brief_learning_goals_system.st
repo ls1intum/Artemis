@@ -14,5 +14,15 @@ requirement from ordinary constructor implementation, overloading, delegation, p
 Set learnerArtifact to TEST_SUITE only when this goal explicitly assigns writing or completing unit tests or assertions to the learner.
 Using instructor tests to check an implementation is not test authoring. Otherwise use UNSPECIFIED. Candidate code and its ownership claims are absent.
 
-Return only JSON, including constructorBaseline and learnerArtifact on every goal:
-{"goals":[{"quote":"verbatim requested learning objective or competency","constructorBaseline":"UNSPECIFIED","learnerArtifact":"UNSPECIFIED"}]}
+Separately list declarations the instructor explicitly requires in the starter in suppliedDeclarations. Quote the exact instruction, including when
+it says students only fill in bodies. Copy names exactly from the brief, even if a different sentence names the type or member. Use null for an unnamed owner.
+- TYPE means supply a named class, interface, record or enum. Students may still have to declare new members.
+- MEMBER means supply a named method or constructor signature, including its owner. Use the constructor's type name as its member name.
+- PUBLIC_API means supply all declarations of the named owner, or the whole exercise when no owner is specified. Use this only for an explicit
+  request to supply the public API or declarations, or when all learner work is explicitly confined to bodies.
+For TYPE and PUBLIC_API use null for member. In mixed exercises, list only the specific declarations to supply. A target signature alone, an instruction
+to implement a method, or an example of a finished API does not require the declaration in the starter. Leave student-designed declarations out.
+
+Return only JSON, including constructorBaseline and learnerArtifact on every goal and suppliedDeclarations (use [] if none):
+{"goals":[{"quote":"verbatim requested learning objective or competency","constructorBaseline":"UNSPECIFIED","learnerArtifact":"UNSPECIFIED"}],
+ "suppliedDeclarations":[{"quote":"verbatim starter instruction","scope":"MEMBER","owner":"ExactTypeName","member":"exactMethodName"}]}

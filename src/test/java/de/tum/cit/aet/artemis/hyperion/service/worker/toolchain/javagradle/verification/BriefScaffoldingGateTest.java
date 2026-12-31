@@ -12,6 +12,8 @@ import org.junit.jupiter.params.provider.ValueSource;
 import de.tum.cit.aet.artemis.hyperion.protocol.SpecFidelityReport;
 import de.tum.cit.aet.artemis.hyperion.service.worker.toolchain.javagradle.critic.BriefLearningGoals;
 import de.tum.cit.aet.artemis.hyperion.service.worker.toolchain.javagradle.critic.BriefLearningGoals.ConstructorBaseline;
+import de.tum.cit.aet.artemis.hyperion.service.worker.toolchain.javagradle.critic.BriefLearningGoals.DeclarationScope;
+import de.tum.cit.aet.artemis.hyperion.service.worker.toolchain.javagradle.critic.BriefLearningGoals.SuppliedDeclaration;
 
 class BriefScaffoldingGateTest {
 
@@ -33,6 +35,73 @@ class BriefScaffoldingGateTest {
                 }
                 ```
                 """.formatted(constructors);
+    }
+
+    @Test
+    void afterRepairTheClassBodyTodoAloneCannotSatisfyTheSuppliedSignature() {
+        String brief = "Supply ParcelPostage.postageCents. Students implement the body.";
+        var goals = new BriefLearningGoals(brief, List.of(new BriefLearningGoals.Goal("G1", "Students implement the body.")),
+                List.of(new SuppliedDeclaration("Supply ParcelPostage.postageCents.", DeclarationScope.MEMBER, "ParcelPostage", "postageCents")));
+        String spec = specification("").replace("Meter", "ParcelPostage").replace("public int reading()", "public static int postageCents(int grams)");
+        String path = "src/ParcelPostage.java";
+        String source = "public class ParcelPostage { public static int postageCents(int grams) { return grams; } }";
+        Map<String, String> solution = Map.of(path, source);
+        Map<String, String> missing = Map.of(path, "public class ParcelPostage { // TODO: Add method postageCents(int grams)\n}");
+        Map<String, String> supplied = Map.of(path, source.replace("return grams;", "// TODO: Calculate the postage\nthrow new UnsupportedOperationException();"));
+
+        assertThat(BriefScaffoldingGate.checkSpecification(goals, spec).findings()).isEmpty();
+        assertThat(ApprovedOwnershipGate.approvedSpecificationReasons(spec, missing, solution)).singleElement().asString().contains("missing", "postageCents");
+        assertThat(ApprovedOwnershipGate.approvedSpecificationReasons(spec, supplied, solution)).isEmpty();
+    }
+
+    @Test
+    void aSuppliedTypeStillAllowsLearnersToDeclareItsNewMembers() {
+        String brief = "Supply Meter. Students declare reading and a constructor.";
+        var goals = new BriefLearningGoals(brief, List.of(new BriefLearningGoals.Goal("G1", "Students declare reading and a constructor.")),
+                List.of(new SuppliedDeclaration("Supply Meter.", DeclarationScope.TYPE, "Meter", null)));
+        String spec = specification("/** @studentCreates */ public Meter(int initial);").replace("public int reading();", "/** @studentCreates */ public int reading();");
+
+        assertThat(BriefScaffoldingGate.checkSpecification(goals, spec).findings()).isEmpty();
+        assertThat(BriefScaffoldingGate.checkSpecification(goals, spec.replace("stubbed", "student-creates")).findings()).singleElement().asString().contains("Meter");
+    }
+
+    @Test
+    void aSuppliedMethodDoesNotRequireEveryDeclarationInItsType() {
+        String brief = "Supply Meter.reading. Students implement its body and add a constructor.";
+        var goals = new BriefLearningGoals(brief, List.of(new BriefLearningGoals.Goal("G1", "Students implement its body and add a constructor.")),
+                List.of(new SuppliedDeclaration("Supply Meter.reading.", DeclarationScope.MEMBER, "Meter", "reading")));
+        String spec = specification("/** @studentCreates */ public Meter(int initial);");
+
+        assertThat(BriefScaffoldingGate.checkSpecification(goals, spec).findings()).isEmpty();
+        assertThat(BriefScaffoldingGate.checkSpecification(goals, spec.replace("reading", "other")).findings()).singleElement().asString().contains("Meter.reading");
+        String missing = spec.replace("public int reading();", "/** @studentCreates */ public int reading();");
+        assertThat(BriefScaffoldingGate.artifactFindings(goals, missing, Map.of(), Map.of())).singleElement().extracting(SpecFidelityReport.Finding::kind)
+                .isEqualTo(SpecFidelityReport.Kind.SPECIFICATION_REVIEW_FINDING);
+    }
+
+    @Test
+    void aSuppliedApiCanLeaveThePrivateRepresentationAndImplementationToLearners() {
+        String brief = "Supply the public API, leave implementation and private data structures to students.";
+        var goals = new BriefLearningGoals(brief, List.of(new BriefLearningGoals.Goal("G1", "leave implementation and private data structures to students.")),
+                List.of(new SuppliedDeclaration("Supply the public API", DeclarationScope.PUBLIC_API, null, null)));
+        String spec = specification("public Meter();").replace("Meter", "RoomBooking").replace("reading()", "freeMinutes(String room)");
+
+        assertThat(BriefScaffoldingGate.checkSpecification(goals, spec).findings()).isEmpty();
+        assertThat(BriefScaffoldingGate.checkSpecification(goals, spec.replace("stubbed", "student-creates")).findings()).singleElement().asString().contains("RoomBooking");
+        assertThat(BriefScaffoldingGate.checkSpecification(goals, spec.replace("public int", "/** @studentCreates */ public int")).findings()).singleElement().asString()
+                .contains("RoomBooking", "@studentCreates");
+        assertThat(BriefScaffoldingGate.checkSpecification(goals, spec.replace("public RoomBooking();", "/** @studentCreates */ public RoomBooking();")).findings()).singleElement()
+                .asString().contains("RoomBooking", "@studentCreates");
+    }
+
+    @Test
+    void aSuppliedConstructorMayCoexistWithALearnerCreatedOverload() {
+        String brief = "Supply the Meter constructor. Add an overload.";
+        var goals = new BriefLearningGoals(brief, List.of(new BriefLearningGoals.Goal("G1", "Add an overload.")),
+                List.of(new SuppliedDeclaration("Supply the Meter constructor.", DeclarationScope.MEMBER, "Meter", "Meter")));
+        String added = "/** @studentCreates */ public Meter(int initial);";
+        assertThat(BriefScaffoldingGate.checkSpecification(goals, specification("public Meter(); " + added)).findings()).isEmpty();
+        assertThat(BriefScaffoldingGate.checkSpecification(goals, specification(added)).findings()).singleElement().asString().contains("Meter");
     }
 
     @Test

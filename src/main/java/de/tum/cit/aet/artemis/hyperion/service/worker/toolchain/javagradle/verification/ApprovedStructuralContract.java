@@ -86,7 +86,8 @@ final class ApprovedStructuralContract {
         long ownedMembers = builder.getClasses().stream().mapToLong(type -> type.getMethods().stream().filter(ApprovedStructuralContract::studentCreates).count()
                 + type.getConstructors().stream().filter(ApprovedStructuralContract::studentCreates).count()).sum();
         if (ownershipMarkers != ownedMembers) {
-            errors.add("Each @studentCreates marker must be a Javadoc block tag immediately before one constructor or method declaration. "
+            errors.add("Use the bare /** @studentCreates */ tag immediately before one constructor or method declaration only when students add the entire declaration. "
+                    + "For body work omit the tag and supply the signature in a stubbed owner. "
                     + "Line comments, ordinary comments, fields, and type declarations do not assign member ownership. Keep the complete final signature, including throws "
                     + "clauses: the tag omits the whole member from the template, not part of its signature.");
         }
@@ -186,6 +187,18 @@ final class ApprovedStructuralContract {
                 || type.getConstructors().stream().anyMatch(ApprovedStructuralContract::studentCreates)).map(JavaClass::getSimpleName).collect(Collectors.toSet());
     }
 
+    /** A name alone cannot identify an overload. A supplied overload leaves that decision to the semantic review. */
+    boolean suppliesMember(String owner, String name) {
+        JavaClass type = types.get(owner);
+        if (type == null) {
+            return false;
+        }
+        if (owner.equals(name)) {
+            return type.getConstructors().stream().anyMatch(constructor -> !studentCreates(constructor));
+        }
+        return type.getMethods().stream().anyMatch(method -> method.getName().equals(name) && !studentCreates(method));
+    }
+
     Set<String> learnerTestOwners(Set<String> writableTypes) {
         Set<String> testAnnotations = Set.of("org.junit.jupiter.api.Test", "org.junit.jupiter.api.RepeatedTest", "org.junit.jupiter.api.TestFactory",
                 "org.junit.jupiter.api.TestTemplate", "org.junit.jupiter.params.ParameterizedTest");
@@ -230,7 +243,8 @@ final class ApprovedStructuralContract {
     }
 
     private static boolean studentCreates(JavaAnnotatedElement member) {
-        return member.getTagByName("studentCreates") != null;
+        var marker = member.getTagByName("studentCreates");
+        return marker != null && marker.getValue().isBlank();
     }
 
     /**

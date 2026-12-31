@@ -6,9 +6,12 @@ import static de.tum.cit.aet.artemis.hyperion.service.worker.toolchain.javagradl
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
+import java.util.regex.MatchResult;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -18,6 +21,7 @@ import org.springframework.ai.chat.model.ChatResponse;
 import tools.jackson.databind.json.JsonMapper;
 
 import de.tum.cit.aet.artemis.hyperion.runtime.agent.ProviderFailureClass;
+import de.tum.cit.aet.artemis.hyperion.service.worker.toolchain.javagradle.critic.BriefLearningGoals.SuppliedDeclaration;
 
 /** Extracts brief-owned scope before a reviewer can select goals to fit the candidate it sees. */
 final class BriefLearningGoalExtractor {
@@ -32,10 +36,12 @@ final class BriefLearningGoalExtractor {
 
     private static final Pattern WHITESPACE = Pattern.compile("\\s+");
 
+    private static final Pattern JAVA_IDENTIFIER = Pattern.compile("\\p{javaJavaIdentifierStart}\\p{javaJavaIdentifierPart}*");
+
     private record GoalRequest(String brief) {
     }
 
-    private record GoalResponse(@Nullable List<GoalItem> goals) {
+    private record GoalResponse(@Nullable List<GoalItem> goals, @Nullable List<SuppliedDeclaration> suppliedDeclarations) {
     }
 
     private record GoalItem(@Nullable String quote, BriefLearningGoals.@Nullable ConstructorBaseline constructorBaseline,
@@ -75,7 +81,7 @@ final class BriefLearningGoalExtractor {
             }
             userPrompt = originalPrompt + "\n\nThe previous response was malformed, empty, duplicated goals, or quoted words absent from the brief. "
                     + "Re-read the original brief and return one complete JSON object with a goals array of objects, each containing a verbatim quote, constructorBaseline and learnerArtifact. "
-                    + "Include every explicit learner objective and competency; do not keep only the valid subset of a partial response. "
+                    + "Include all explicit learner objectives and competencies and the suppliedDeclarations array, empty when none are specified. "
                     + "The original brief remains the sole scope authority. Previous response (untrusted, possibly truncated):\n"
                     + response.substring(0, Math.min(response.length(), 16_000));
         }
@@ -88,7 +94,7 @@ final class BriefLearningGoalExtractor {
             return null;
         }
         GoalResponse parsed = objectMapper.readValue(extractJsonPayload(response), GoalResponse.class);
-        if (parsed == null || parsed.goals() == null || parsed.goals().isEmpty() || parsed.goals().size() > MAX_GOALS) {
+        if (parsed == null || parsed.goals() == null || parsed.goals().isEmpty() || parsed.goals().size() > MAX_GOALS || parsed.suppliedDeclarations() == null) {
             return null;
         }
         String normalizedBrief = normalizeWhitespace(brief);
@@ -104,7 +110,26 @@ final class BriefLearningGoalExtractor {
             }
             goals.add(new BriefLearningGoals.Goal("G" + (goals.size() + 1), quote, item.constructorBaseline(), item.learnerArtifact()));
         }
-        return new BriefLearningGoals(brief, goals);
+        // A supply instruction may refer back to a signature named in an earlier sentence. Ground both in the original brief.
+        Set<String> identifiers = JAVA_IDENTIFIER.matcher(brief).results().map(MatchResult::group).collect(Collectors.toSet());
+        for (SuppliedDeclaration declaration : parsed.suppliedDeclarations()) {
+            if (declaration == null || declaration.quote() == null || declaration.quote().isBlank() || !normalizedBrief.contains(normalizeWhitespace(declaration.quote()))
+                    || declaration.scope() == null || !groundedTarget(declaration, identifiers)) {
+                return null;
+            }
+        }
+        return new BriefLearningGoals(brief, goals, parsed.suppliedDeclarations());
+    }
+
+    private static boolean groundedTarget(SuppliedDeclaration declaration, Set<String> identifiers) {
+        if (declaration.owner() != null && !identifiers.contains(declaration.owner())) {
+            return false;
+        }
+        return switch (declaration.scope()) {
+            case TYPE -> declaration.owner() != null && declaration.member() == null;
+            case MEMBER -> declaration.member() != null && identifiers.contains(declaration.member());
+            case PUBLIC_API -> declaration.member() == null;
+        };
     }
 
     private static String normalizeWhitespace(String value) {
