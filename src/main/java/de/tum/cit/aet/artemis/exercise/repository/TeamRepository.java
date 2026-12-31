@@ -152,6 +152,15 @@ public interface TeamRepository extends ArtemisJpaRepository<Team, Long> {
     @EntityGraph(type = LOAD, attributePaths = "students")
     Optional<Team> findWithStudentsById(Long teamId);
 
+    @Query("""
+            SELECT COUNT(student) > 0
+            FROM Team team
+                JOIN team.students student
+            WHERE team.id = :teamId
+                AND student.login = :login
+            """)
+    boolean isMemberOfTeam(@Param("teamId") long teamId, @Param("login") String login);
+
     /**
      * Returns all teams for an exercise (optionally filtered for a specific tutor who owns the teams)
      *

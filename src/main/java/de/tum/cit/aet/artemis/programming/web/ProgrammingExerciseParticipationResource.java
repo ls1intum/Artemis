@@ -288,18 +288,23 @@ public class ProgrammingExerciseParticipationResource {
         }
 
         // find participation by url
-        var participation = programmingExerciseStudentParticipationRepository.findByRepositoryUriElseThrow(repoUri);
+        var found = programmingExerciseStudentParticipationRepository.findWithExerciseByRepositoryUri(repoUri)
+                .orElseThrow(() -> new EntityNotFoundException("ProgrammingExerciseStudentParticipation"));
+        var exercise = found.exerciseAccess();
 
-        participationAuthCheckService.checkCanAccessParticipationElseThrow(participation);
-        if (!canSeeParticipantInformation(participation)) {
+        if (!participationAuthCheckService.canAccessParticipation(found.access(), exercise.courseId())) {
+            throw new AccessForbiddenException("participation", found.access().participationId());
+        }
+        if (!participationAuthCheckService.canSeeParticipantInformation(found.access(), exercise)) {
             throw new AccessForbiddenException();
         }
         // check if the exercise is released. This also checks if the user can see an exam exercise
-        if (!participation.getProgrammingExercise().isReleased()) {
-            throw new AccessForbiddenException("exercise", participation.getProgrammingExercise().getId());
+        ZonedDateTime startDate = exercise.participationStartDate();
+        if (startDate != null && !startDate.isBefore(ZonedDateTime.now())) {
+            throw new AccessForbiddenException("exercise", exercise.exerciseId());
         }
 
-        return ResponseEntity.ok(RepoNameProgrammingStudentParticipationDTO.of(participation));
+        return ResponseEntity.ok(found.participation());
     }
 
     /**

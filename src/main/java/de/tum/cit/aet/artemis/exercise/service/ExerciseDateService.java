@@ -22,6 +22,7 @@ import de.tum.cit.aet.artemis.exam.domain.Exam;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.domain.participation.ParticipationInterface;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
+import de.tum.cit.aet.artemis.exercise.dto.ParticipationAccessDTO;
 import de.tum.cit.aet.artemis.exercise.dto.StudentParticipationSubmitTargetDTO;
 import de.tum.cit.aet.artemis.exercise.repository.ParticipationRepository;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
@@ -189,16 +190,16 @@ public class ExerciseDateService {
      * @param exercise      the projected exercise
      * @return true if the due date has passed and submissions are no longer possible
      */
-    public boolean isAfterDueDate(ParticipationInterface participation, GitRepositoryAccessDTO exercise) {
+    public boolean isAfterDueDate(ParticipationAccessDTO participation, GitRepositoryAccessDTO exercise) {
         if (exercise.isExamExercise()) {
             ExamDateApi api = examDateApi.orElseThrow(() -> new ExamApiNotPresentException(ExamDateApi.class));
             long examId = exercise.examId();
-            if (participation instanceof StudentParticipation studentParticipation) {
-                return api.isIndividualExerciseWorkingPeriodOver(examId, studentParticipation);
+            if (participation.studentParticipation()) {
+                return api.isIndividualExerciseWorkingPeriodOver(examId, participation.practiceMode(), participation.participantId(), participation.participationId());
             }
             return api.isExamWithGracePeriodOver(examId);
         }
-        ZonedDateTime dueDate = participation.getIndividualDueDate() != null ? participation.getIndividualDueDate() : exercise.dueDate();
+        ZonedDateTime dueDate = participation.individualDueDate() != null ? participation.individualDueDate() : exercise.dueDate();
         return dueDate != null && ZonedDateTime.now().isAfter(dueDate);
     }
 

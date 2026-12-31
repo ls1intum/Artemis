@@ -127,13 +127,14 @@ class ProgrammingParticipationVisibilityIntegrationTest extends AbstractProgramm
         addResults(participation, AssessmentType.AUTOMATIC, AssessmentType.SEMI_AUTOMATIC);
         setIndividualDueDate(participation, 1);
 
-        assertVisibility(participation, """
-                student1: 200 SEMI_AUTOMATIC[always, test1=passed]1/1 named | 200 AUTOMATIC[always, test1=passed]1/1 SEMI_AUTOMATIC[always, test1=passed]1/1 named | 200 SEMI_AUTOMATIC[always, test1=passed]1/1 named | 200 named
-                student2: 403 | 403 | 403 | 403
-                tutor1: 200 SEMI_AUTOMATIC[always, late, never, test1=passed, test2=invisible, test3=failed]0/0 staff | 200 AUTOMATIC[always, late, never, test1=passed, test2=invisible, test3=failed]0/0 SEMI_AUTOMATIC[always, late, never, test1=passed, test2=invisible, test3=failed]0/0 staff | 200 SEMI_AUTOMATIC[always, late, never, test1=passed, test2=invisible, test3=failed]0/0 staff | 403
-                editor1: 200 SEMI_AUTOMATIC[always, late, never, test1=passed, test2=invisible, test3=failed]0/0 staff | 200 AUTOMATIC[always, late, never, test1=passed, test2=invisible, test3=failed]0/0 SEMI_AUTOMATIC[always, late, never, test1=passed, test2=invisible, test3=failed]0/0 staff | 200 SEMI_AUTOMATIC[always, late, never, test1=passed, test2=invisible, test3=failed]0/0 staff | 403
-                instructor1: 200 SEMI_AUTOMATIC[always, late, never, test1=passed, test2=invisible, test3=failed]0/0 named staff | 200 AUTOMATIC[always, late, never, test1=passed, test2=invisible, test3=failed]0/0 SEMI_AUTOMATIC[always, late, never, test1=passed, test2=invisible, test3=failed]0/0 named staff | 200 SEMI_AUTOMATIC[always, late, never, test1=passed, test2=invisible, test3=failed]0/0 named staff | 200 named
-                """);
+        assertVisibility(participation,
+                """
+                        student1: 200 SEMI_AUTOMATIC[always, test1=passed]1/1 named | 200 AUTOMATIC[always, test1=passed]1/1 SEMI_AUTOMATIC[always, test1=passed]1/1 named | 200 SEMI_AUTOMATIC[always, test1=passed]1/1 named | 200 named
+                        student2: 403 | 403 | 403 | 403
+                        tutor1: 200 SEMI_AUTOMATIC[always, late, never, test1=passed, test2=invisible, test3=failed]0/0 staff | 200 AUTOMATIC[always, late, never, test1=passed, test2=invisible, test3=failed]0/0 SEMI_AUTOMATIC[always, late, never, test1=passed, test2=invisible, test3=failed]0/0 staff | 200 SEMI_AUTOMATIC[always, late, never, test1=passed, test2=invisible, test3=failed]0/0 staff | 403
+                        editor1: 200 SEMI_AUTOMATIC[always, late, never, test1=passed, test2=invisible, test3=failed]0/0 staff | 200 AUTOMATIC[always, late, never, test1=passed, test2=invisible, test3=failed]0/0 SEMI_AUTOMATIC[always, late, never, test1=passed, test2=invisible, test3=failed]0/0 staff | 200 SEMI_AUTOMATIC[always, late, never, test1=passed, test2=invisible, test3=failed]0/0 staff | 403
+                        instructor1: 200 SEMI_AUTOMATIC[always, late, never, test1=passed, test2=invisible, test3=failed]0/0 named staff | 200 AUTOMATIC[always, late, never, test1=passed, test2=invisible, test3=failed]0/0 SEMI_AUTOMATIC[always, late, never, test1=passed, test2=invisible, test3=failed]0/0 named staff | 200 SEMI_AUTOMATIC[always, late, never, test1=passed, test2=invisible, test3=failed]0/0 named staff | 200 named
+                        """);
     }
 
     @Test
@@ -264,13 +265,14 @@ class ProgrammingParticipationVisibilityIntegrationTest extends AbstractProgramm
         participation.setPracticeMode(true);
         programmingExerciseStudentParticipationRepository.save(participation);
 
-        assertVisibility(participation, """
-                student1: 200 AUTOMATIC[always, late, test1=passed, test3=failed]1/2 named | 200 AUTOMATIC[always, late, test1=passed, test3=failed]1/2 named | 200 AUTOMATIC[always, late, test1=passed, test3=failed]1/2 named | 200 named
-                student2: 403 | 403 | 403 | 403
-                tutor1: 200 AUTOMATIC[always, late, never, test1=passed, test2=invisible, test3=failed]0/0 staff | 200 AUTOMATIC[always, late, never, test1=passed, test2=invisible, test3=failed]0/0 staff | 200 AUTOMATIC[always, late, never, test1=passed, test2=invisible, test3=failed]0/0 staff | 403
-                editor1: 200 AUTOMATIC[always, late, never, test1=passed, test2=invisible, test3=failed]0/0 staff | 200 AUTOMATIC[always, late, never, test1=passed, test2=invisible, test3=failed]0/0 staff | 200 AUTOMATIC[always, late, never, test1=passed, test2=invisible, test3=failed]0/0 staff | 403
-                instructor1: 200 AUTOMATIC[always, late, never, test1=passed, test2=invisible, test3=failed]0/0 named staff | 200 AUTOMATIC[always, late, never, test1=passed, test2=invisible, test3=failed]0/0 named staff | 200 AUTOMATIC[always, late, never, test1=passed, test2=invisible, test3=failed]0/0 named staff | 200 named
-                """);
+        assertVisibility(participation,
+                """
+                        student1: 200 AUTOMATIC[always, late, test1=passed, test3=failed]1/2 named | 200 AUTOMATIC[always, late, test1=passed, test3=failed]1/2 named | 200 AUTOMATIC[always, late, test1=passed, test3=failed]1/2 named | 200 named
+                        student2: 403 | 403 | 403 | 403
+                        tutor1: 200 AUTOMATIC[always, late, never, test1=passed, test2=invisible, test3=failed]0/0 staff | 200 AUTOMATIC[always, late, never, test1=passed, test2=invisible, test3=failed]0/0 staff | 200 AUTOMATIC[always, late, never, test1=passed, test2=invisible, test3=failed]0/0 staff | 403
+                        editor1: 200 AUTOMATIC[always, late, never, test1=passed, test2=invisible, test3=failed]0/0 staff | 200 AUTOMATIC[always, late, never, test1=passed, test2=invisible, test3=failed]0/0 staff | 200 AUTOMATIC[always, late, never, test1=passed, test2=invisible, test3=failed]0/0 staff | 403
+                        instructor1: 200 AUTOMATIC[always, late, never, test1=passed, test2=invisible, test3=failed]0/0 named staff | 200 AUTOMATIC[always, late, never, test1=passed, test2=invisible, test3=failed]0/0 named staff | 200 AUTOMATIC[always, late, never, test1=passed, test2=invisible, test3=failed]0/0 named staff | 200 named
+                        """);
     }
 
     @Test
@@ -329,13 +331,14 @@ class ProgrammingParticipationVisibilityIntegrationTest extends AbstractProgramm
         var participation = addPracticeExamParticipation(false);
         addResults(participation, AssessmentType.AUTOMATIC);
 
-        assertVisibility(participation, """
-                student1: 200 AUTOMATIC[test1=passed]1/1 named | 200 AUTOMATIC[test1=passed]1/1 named | 200 AUTOMATIC[test1=passed]1/1 named | 200 named
-                student2: 403 | 403 | 403 | 403
-                tutor1: 200 AUTOMATIC[always, late, never, test1=passed, test2=invisible, test3=failed]0/0 staff | 200 AUTOMATIC[always, late, never, test1=passed, test2=invisible, test3=failed]0/0 staff | 200 AUTOMATIC[always, late, never, test1=passed, test2=invisible, test3=failed]0/0 staff | 403
-                editor1: 200 AUTOMATIC[always, late, never, test1=passed, test2=invisible, test3=failed]0/0 staff | 200 AUTOMATIC[always, late, never, test1=passed, test2=invisible, test3=failed]0/0 staff | 200 AUTOMATIC[always, late, never, test1=passed, test2=invisible, test3=failed]0/0 staff | 403
-                instructor1: 200 AUTOMATIC[always, late, never, test1=passed, test2=invisible, test3=failed]0/0 named staff | 200 AUTOMATIC[always, late, never, test1=passed, test2=invisible, test3=failed]0/0 named staff | 200 AUTOMATIC[always, late, never, test1=passed, test2=invisible, test3=failed]0/0 named staff | 200 named
-                """);
+        assertVisibility(participation,
+                """
+                        student1: 200 AUTOMATIC[test1=passed]1/1 named | 200 AUTOMATIC[test1=passed]1/1 named | 200 AUTOMATIC[test1=passed]1/1 named | 200 named
+                        student2: 403 | 403 | 403 | 403
+                        tutor1: 200 AUTOMATIC[always, late, never, test1=passed, test2=invisible, test3=failed]0/0 staff | 200 AUTOMATIC[always, late, never, test1=passed, test2=invisible, test3=failed]0/0 staff | 200 AUTOMATIC[always, late, never, test1=passed, test2=invisible, test3=failed]0/0 staff | 403
+                        editor1: 200 AUTOMATIC[always, late, never, test1=passed, test2=invisible, test3=failed]0/0 staff | 200 AUTOMATIC[always, late, never, test1=passed, test2=invisible, test3=failed]0/0 staff | 200 AUTOMATIC[always, late, never, test1=passed, test2=invisible, test3=failed]0/0 staff | 403
+                        instructor1: 200 AUTOMATIC[always, late, never, test1=passed, test2=invisible, test3=failed]0/0 named staff | 200 AUTOMATIC[always, late, never, test1=passed, test2=invisible, test3=failed]0/0 named staff | 200 AUTOMATIC[always, late, never, test1=passed, test2=invisible, test3=failed]0/0 named staff | 200 named
+                        """);
     }
 
     @Test
@@ -344,13 +347,14 @@ class ProgrammingParticipationVisibilityIntegrationTest extends AbstractProgramm
         var participation = addPracticeExamParticipation(true);
         addResults(participation, AssessmentType.AUTOMATIC);
 
-        assertVisibility(participation, """
-                student1: 200 AUTOMATIC[always, late, test1=passed, test3=failed]1/2 named | 200 AUTOMATIC[always, late, test1=passed, test3=failed]1/2 named | 200 AUTOMATIC[always, late, test1=passed, test3=failed]1/2 named | 200 named
-                student2: 403 | 403 | 403 | 403
-                tutor1: 200 AUTOMATIC[always, late, never, test1=passed, test2=invisible, test3=failed]0/0 staff | 200 AUTOMATIC[always, late, never, test1=passed, test2=invisible, test3=failed]0/0 staff | 200 AUTOMATIC[always, late, never, test1=passed, test2=invisible, test3=failed]0/0 staff | 403
-                editor1: 200 AUTOMATIC[always, late, never, test1=passed, test2=invisible, test3=failed]0/0 staff | 200 AUTOMATIC[always, late, never, test1=passed, test2=invisible, test3=failed]0/0 staff | 200 AUTOMATIC[always, late, never, test1=passed, test2=invisible, test3=failed]0/0 staff | 403
-                instructor1: 200 AUTOMATIC[always, late, never, test1=passed, test2=invisible, test3=failed]0/0 named staff | 200 AUTOMATIC[always, late, never, test1=passed, test2=invisible, test3=failed]0/0 named staff | 200 AUTOMATIC[always, late, never, test1=passed, test2=invisible, test3=failed]0/0 named staff | 200 named
-                """);
+        assertVisibility(participation,
+                """
+                        student1: 200 AUTOMATIC[always, late, test1=passed, test3=failed]1/2 named | 200 AUTOMATIC[always, late, test1=passed, test3=failed]1/2 named | 200 AUTOMATIC[always, late, test1=passed, test3=failed]1/2 named | 200 named
+                        student2: 403 | 403 | 403 | 403
+                        tutor1: 200 AUTOMATIC[always, late, never, test1=passed, test2=invisible, test3=failed]0/0 staff | 200 AUTOMATIC[always, late, never, test1=passed, test2=invisible, test3=failed]0/0 staff | 200 AUTOMATIC[always, late, never, test1=passed, test2=invisible, test3=failed]0/0 staff | 403
+                        editor1: 200 AUTOMATIC[always, late, never, test1=passed, test2=invisible, test3=failed]0/0 staff | 200 AUTOMATIC[always, late, never, test1=passed, test2=invisible, test3=failed]0/0 staff | 200 AUTOMATIC[always, late, never, test1=passed, test2=invisible, test3=failed]0/0 staff | 403
+                        instructor1: 200 AUTOMATIC[always, late, never, test1=passed, test2=invisible, test3=failed]0/0 named staff | 200 AUTOMATIC[always, late, never, test1=passed, test2=invisible, test3=failed]0/0 named staff | 200 AUTOMATIC[always, late, never, test1=passed, test2=invisible, test3=failed]0/0 named staff | 200 named
+                        """);
     }
 
     @Test

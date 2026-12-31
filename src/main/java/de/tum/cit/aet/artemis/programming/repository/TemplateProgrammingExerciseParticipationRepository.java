@@ -51,12 +51,6 @@ public interface TemplateProgrammingExerciseParticipationRepository
         return getValueElseThrow(findWithSubmissionsByRepositoryUri(repositoryUri));
     }
 
-    Optional<TemplateProgrammingExerciseParticipation> findByRepositoryUri(String repositoryUri);
-
-    default TemplateProgrammingExerciseParticipation findByRepositoryUriElseThrow(String repositoryUri) {
-        return getValueElseThrow(findByRepositoryUri(repositoryUri));
-    }
-
     /**
      * The id of the template participation a repository uri belongs to.
      *

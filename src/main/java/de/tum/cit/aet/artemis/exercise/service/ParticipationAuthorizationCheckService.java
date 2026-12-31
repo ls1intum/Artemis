@@ -6,6 +6,8 @@ import java.time.ZonedDateTime;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.BooleanSupplier;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -32,6 +34,7 @@ import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.domain.Team;
 import de.tum.cit.aet.artemis.exercise.domain.participation.ParticipationInterface;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
+import de.tum.cit.aet.artemis.exercise.dto.ParticipationAccessDTO;
 import de.tum.cit.aet.artemis.exercise.repository.StudentParticipationRepository;
 import de.tum.cit.aet.artemis.exercise.repository.SubmissionRepository;
 import de.tum.cit.aet.artemis.exercise.repository.TeamRepository;
@@ -290,6 +293,43 @@ public class ParticipationAuthorizationCheckService {
     }
 
     /**
+     * Whether the user is the student of the participation or a member of its team, for a caller holding a projection.
+     *
+     * @param participation the projected participation
+     * @param login         the login of the user
+     * @return true if the participation belongs to the user, false for template and solution participations
+     */
+    public boolean isOwnerOfParticipation(ParticipationAccessDTO participation, String login) {
+        if (participation.studentLogin() != null) {
+            return participation.studentLogin().equals(login);
+        }
+        return participation.teamId() != null && teamRepository.isMemberOfTeam(participation.teamId(), login);
+    }
+
+    /**
+     * Whether the current user may access the participation of a programming exercise, for a caller holding a projection.
+     *
+     * @param participation the projected participation
+     * @param courseId      the course of its exercise
+     * @return true for the owner and for everyone who is at least a teaching assistant in the course
+     */
+    public boolean canAccessParticipation(ParticipationAccessDTO participation, long courseId) {
+        return isOwnerOfParticipation(participation, userRepository.getCurrentUserLogin()) || authCheckService.isAtLeastTeachingAssistantInCourse(courseId, null);
+    }
+
+    /**
+     * Whether the current user may see who participates, for a caller holding projections. The same decision as {@link #canSeeParticipantInformation(StudentParticipation)}.
+     *
+     * @param participation the projected participation
+     * @param exercise      the projected programming exercise
+     * @return true if the user owns the participation, teaches the course as an instructor or the assessment is not anonymous
+     */
+    public boolean canSeeParticipantInformation(ParticipationAccessDTO participation, GitRepositoryAccessDTO exercise) {
+        return isOwnerOfParticipation(participation, userRepository.getCurrentUserLogin()) || authCheckService.isAtLeastInstructorInCourse(exercise.courseId(), null)
+                || !exerciseDateService.isAssessmentAnonymizationActive(exercise);
+    }
+
+    /**
      * Whether the participation is locked, for a caller holding a projection of the exercise.
      * <p>
      * The same decision as {@link #isLocked(ProgrammingExerciseStudentParticipation, ProgrammingExercise)}, for the
@@ -300,8 +340,8 @@ public class ParticipationAuthorizationCheckService {
      * @param exercise      the projected exercise
      * @return true if the participation is locked
      */
-    public boolean isLocked(ProgrammingExerciseStudentParticipation participation, GitRepositoryAccessDTO exercise) {
-        if (participation.isPracticeMode()) {
+    public boolean isLocked(ParticipationAccessDTO participation, GitRepositoryAccessDTO exercise) {
+        if (participation.practiceMode()) {
             return false;
         }
 
@@ -309,7 +349,8 @@ public class ParticipationAuthorizationCheckService {
             return true;
         }
 
-        return isLockedByExamOrSubmissionPolicy(participation, exercise.exerciseId(), exercise.isExamExercise(), exercise::isPracticeExamExercise, () -> exercise.examId());
+        return isLockedByExamOrSubmissionPolicy(participation.participationId(), participation::participantId, exercise.exerciseId(), exercise.isExamExercise(),
+                exercise::isPracticeExamExercise, exercise::examId);
     }
 
     /**
@@ -341,21 +382,21 @@ public class ParticipationAuthorizationCheckService {
             return true;
         }
 
-        return isLockedByExamOrSubmissionPolicy(participation, exercise.getId(), exercise.isExamExercise(), exercise::isPracticeExamExercise, () -> exercise.getExam().getId());
+        return isLockedByExamOrSubmissionPolicy(participation.getId(), () -> participation.getParticipant().getId(), exercise.getId(), exercise.isExamExercise(),
+                exercise::isPracticeExamExercise, () -> exercise.getExam().getId());
     }
 
-    /** Resolves the exam id lazily because repeated practice exams only require the participation id. */
-    private boolean isLockedByExamOrSubmissionPolicy(ProgrammingExerciseStudentParticipation participation, Long exerciseId, boolean examExercise,
-            java.util.function.BooleanSupplier practiceExam, java.util.function.Supplier<Long> examId) {
+    /** Resolves the exam id and the participant lazily because repeated practice exams only require the participation id. */
+    private boolean isLockedByExamOrSubmissionPolicy(long participationId, Supplier<Long> participantId, Long exerciseId, boolean examExercise, BooleanSupplier practiceExam,
+            Supplier<Long> examId) {
         if (examExercise) {
             var api = studentExamApi.orElseThrow(() -> new ExamApiNotPresentException(StudentExamApi.class));
-            Optional<Boolean> submitted = practiceExam.getAsBoolean() ? api.isSubmitted(participation.getId())
-                    : api.isSubmitted(examId.get(), participation.getParticipant().getId());
+            Optional<Boolean> submitted = practiceExam.getAsBoolean() ? api.isSubmitted(participationId) : api.isSubmitted(examId.get(), participantId.get());
             // A missing student exam cannot have an unlocked participation.
             return submitted.orElse(true);
         }
         var policy = submissionPolicyRepository.findByProgrammingExerciseId(exerciseId);
         return policy != null && policy.isActive() && policy instanceof LockRepositoryPolicy
-                && submissionRepository.countByParticipationId(participation.getId()) >= policy.getSubmissionLimit();
+                && submissionRepository.countByParticipationId(participationId) >= policy.getSubmissionLimit();
     }
 }

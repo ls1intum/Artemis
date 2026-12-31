@@ -329,11 +329,10 @@ class LocalVCIntegrationTest extends AbstractProgrammingIntegrationLocalCILocalV
 
         for (RepositoryActionType action : List.of(RepositoryActionType.READ, RepositoryActionType.WRITE)) {
             assertThatExceptionOfType(LocalVCForbiddenException.class)
-                    .isThrownBy(() -> localVCServletService.authorizeUser(student1Login, userUtilService.getUserByLogin(student1Login), exercise, action, repositoryUri, true));
+                    .isThrownBy(() -> localVCServletService.authorizeUser(student1Login, userUtilService.getUserByLogin(student1Login), exercise, action, repositoryUri));
         }
         // Teaching assistants and higher can still use git.
-        assertThat(localVCServletService.authorizeUser(student1Login, userUtilService.getUserByLogin(tutor1Login), exercise, RepositoryActionType.READ, repositoryUri, true))
-                .isPresent();
+        assertThat(localVCServletService.authorizeUser(student1Login, userUtilService.getUserByLogin(tutor1Login), exercise, RepositoryActionType.READ, repositoryUri)).isPresent();
     }
 
     @Test

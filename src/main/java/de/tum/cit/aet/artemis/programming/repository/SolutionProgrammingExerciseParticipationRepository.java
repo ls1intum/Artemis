@@ -77,6 +77,13 @@ public interface SolutionProgrammingExerciseParticipationRepository
     Optional<Long> findIdByProjectKey(@Param("projectKey") String projectKey);
 
     @Query("""
+            SELECT participation.id
+            FROM SolutionProgrammingExerciseParticipation participation
+            WHERE participation.exercise.id = :exerciseId
+            """)
+    Optional<Long> findIdByExerciseId(@Param("exerciseId") long exerciseId);
+
+    @Query("""
             SELECT p
             FROM SolutionProgrammingExerciseParticipation p
                 LEFT JOIN FETCH p.submissions s

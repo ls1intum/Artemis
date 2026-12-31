@@ -26,10 +26,13 @@ import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 import de.tum.cit.aet.artemis.exercise.domain.InitializationState;
 import de.tum.cit.aet.artemis.exercise.domain.Submission;
 import de.tum.cit.aet.artemis.exercise.domain.SubmissionType;
+import de.tum.cit.aet.artemis.exercise.dto.ParticipationAccessDTO;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseStudentParticipation;
+import de.tum.cit.aet.artemis.programming.dto.GitRepositoryAccessDTO;
 import de.tum.cit.aet.artemis.programming.dto.ParticipationBuildTriggerDTO;
 import de.tum.cit.aet.artemis.programming.dto.ParticipationRepositoryUriDTO;
 import de.tum.cit.aet.artemis.programming.dto.ParticipationSubmissionDateDTO;
+import de.tum.cit.aet.artemis.programming.dto.RepoNameProgrammingStudentParticipationDTO;
 import de.tum.cit.aet.artemis.programming.dto.StudentRepositoryExportDTO;
 
 /**
@@ -155,15 +158,59 @@ public interface ProgrammingExerciseStudentParticipationRepository extends Artem
         return getValueElseThrow(findWithSubmissionsByRepositoryUri(repositoryUri));
     }
 
-    // exercise and student are eager @ManyToOne associations, so without fetching them here Hibernate issues a secondary
-    // select for each. Git authorization resolves a participation by repository uri on every git request and then reads
-    // both, so those two selects would repeat on every fetch and every push.
-    @EntityGraph(type = LOAD, attributePaths = { "exercise", "exercise.course", "student" })
-    Optional<ProgrammingExerciseStudentParticipation> findByRepositoryUri(String repositoryUri);
+    /**
+     * Reads the participation behind a repository for the access checks. This runs on every fetch and every push.
+     *
+     * @param repositoryUri the uri of the repository, without the git service suffix
+     * @return the participation, or empty if no student repository has that uri
+     */
+    @Query("""
+            SELECT new de.tum.cit.aet.artemis.exercise.dto.ParticipationAccessDTO(p.id, p.testRun, p.individualDueDate, s.id, s.login, t.id)
+            FROM ProgrammingExerciseStudentParticipation p
+                LEFT JOIN p.student s
+                LEFT JOIN p.team t
+            WHERE p.repositoryUri = :repositoryUri
+            """)
+    Optional<ParticipationAccessDTO> findAccessByRepositoryUri(@Param("repositoryUri") String repositoryUri);
 
-    default ProgrammingExerciseStudentParticipation findByRepositoryUriElseThrow(String repositoryUri) {
-        return getValueElseThrow(findByRepositoryUri(repositoryUri));
+    /**
+     * The participation behind a repository as a client shows it, with the values the access checks need.
+     *
+     * @param access         the owner of the participation
+     * @param exerciseAccess the course, the dates and the assessment of the exercise
+     * @param participation  the response
+     */
+    record ParticipationOfRepository(ParticipationAccessDTO access, GitRepositoryAccessDTO exerciseAccess, RepoNameProgrammingStudentParticipationDTO participation) {
     }
+
+    /**
+     * Reads the participation behind a repository with its exercise and course.
+     *
+     * @param repositoryUri the uri of the repository, without the git service suffix
+     * @return the participation, or empty if no student repository has that uri
+     */
+    @Query("""
+            SELECT new de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseStudentParticipationRepository$ParticipationOfRepository(
+                new de.tum.cit.aet.artemis.exercise.dto.ParticipationAccessDTO(p.id, p.testRun, p.individualDueDate, s.id, s.login, t.id),
+                new de.tum.cit.aet.artemis.programming.dto.GitRepositoryAccessDTO(
+                    e.id, c.id, c.endDate, e.mode, e.allowOfflineIde, e.startDate, e.releaseDate, e.dueDate, e.assessmentType, exam.id, exam.startDate, exam.examMode),
+                new de.tum.cit.aet.artemis.programming.dto.RepoNameProgrammingStudentParticipationDTO(
+                    p.id, p.individualDueDate, s.firstName, s.lastName, s.login, t.name, t.shortName, p.repositoryUri, p.buildPlanId, p.branch,
+                    new de.tum.cit.aet.artemis.programming.dto.RepoNameProgrammingStudentParticipationDTO$RepoNameProgrammingExerciseDTO(
+                        e.id, e.problemStatement, e.title, e.shortName, e.releaseDate, e.startDate, e.dueDate, e.assessmentDueDate, e.maxPoints, e.bonusPoints, e.assessmentType,
+                        e.allowComplaintsForAutomaticAssessments, e.difficulty, e.mode, e.includedInOverallScore, e.exampleSolutionPublicationDate,
+                        new de.tum.cit.aet.artemis.programming.dto.RepoNameProgrammingStudentParticipationDTO$RepoNameCourseDTO(c.id, c.title, c.shortName),
+                        e.projectKey, e.programmingLanguage, e.showTestNamesToStudents)))
+            FROM ProgrammingExerciseStudentParticipation p
+                JOIN ProgrammingExercise e ON e.id = p.exercise.id
+                LEFT JOIN e.exerciseGroup g
+                LEFT JOIN g.exam exam
+                JOIN Course c ON c.id = COALESCE(e.course.id, exam.course.id)
+                LEFT JOIN p.student s
+                LEFT JOIN p.team t
+            WHERE p.repositoryUri = :repositoryUri
+            """)
+    Optional<ParticipationOfRepository> findWithExerciseByRepositoryUri(@Param("repositoryUri") String repositoryUri);
 
     /**
      * The id of the student participation a repository uri belongs to.
