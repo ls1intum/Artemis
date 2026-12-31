@@ -213,9 +213,13 @@ returns an entity although no code path that uses it can write. This also covers
 The test counts a caller as writing if any of its paths can write, so a passing test does not prove that the entity
 is needed.
 
-The queries that broke the rule when it was introduced are listed in
-`src/test/resources/architecture/entity-reads-without-write.txt`. When you replace one, delete its line. Do not add
-new lines.
+The list of exceptions, `src/test/resources/architecture/entity-reads-without-write.txt`, is empty. Do not add lines.
+
+A projection of several tables can need many joins. PostgreSQL reorders at most eight of them
+([`join_collapse_limit`](https://www.postgresql.org/docs/current/runtime-config-query.html#GUC-JOIN-COLLAPSE-LIMIT)) and
+otherwise keeps the order of the query. Filter by a column of the first table, if necessary with a subquery such as
+`p.id = (SELECT s.participation.id FROM Submission s WHERE s.id = :submissionId)`. A filter on a table that is joined
+last reads all rows of the first table.
 
 For an access check, pass the course ID or `null` for the current user to `AuthorizationCheckService`. It answers
 from the course roles and does not need the `User` or `Course` entity.
