@@ -155,7 +155,8 @@ public class Exam extends DomainObject {
     @OneToMany(mappedBy = "exam", cascade = CascadeType.REMOVE, orphanRemoval = true, fetch = FetchType.LAZY)
     private Set<StudentExam> studentExams = new HashSet<>();
 
-    @Column(name = "exam_archive_path")
+    // Written only by ExamRepository.updateExamArchivePath. Saving an exam that was loaded earlier must not reset it.
+    @Column(name = "exam_archive_path", updatable = false)
     private String examArchivePath;
 
     @OneToMany(mappedBy = "exam", cascade = CascadeType.REMOVE, orphanRemoval = true, fetch = FetchType.LAZY)
@@ -465,10 +466,6 @@ public class Exam extends DomainObject {
 
     public String getExamArchivePath() {
         return examArchivePath;
-    }
-
-    public void setExamArchivePath(String examArchivePath) {
-        this.examArchivePath = examArchivePath;
     }
 
     /**

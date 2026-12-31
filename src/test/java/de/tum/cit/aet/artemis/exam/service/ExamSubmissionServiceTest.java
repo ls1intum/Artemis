@@ -167,7 +167,7 @@ class ExamSubmissionServiceTest extends AbstractSpringIntegrationIndependentTest
 
         // once the student has started the test exam, the submission is allowed again
         studentExam.setStartedAndStartDate(ZonedDateTime.now().minusMinutes(10));
-        studentExamRepository.save(studentExam);
+        studentExamRepository.saveWithStartAndHandIn(studentExam);
 
         assertThat(examSubmissionService.isAllowedToSubmitDuringExam(exercise, student1, false)).isTrue();
         assertThat(examSubmissionService.isAllowedToSubmitDuringExam(exercise, student1, true)).isTrue();
@@ -210,7 +210,7 @@ class ExamSubmissionServiceTest extends AbstractSpringIntegrationIndependentTest
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void testCheckSubmissionAllowance_submittedStudentExam() {
         studentExam.setSubmitted(true);
-        studentExamRepository.save(studentExam);
+        studentExamRepository.saveWithStartAndHandIn(studentExam);
         assertThat(examSubmissionService.isAllowedToSubmitDuringExam(exercise, student1, false)).isFalse();
     }
 
@@ -272,7 +272,7 @@ class ExamSubmissionServiceTest extends AbstractSpringIntegrationIndependentTest
         testRun.setTestRun(true);
         testRun.setSubmitted(true);
         testRun.setWorkingTime(1);
-        studentExamRepository.save(testRun);
+        studentExamRepository.saveWithStartAndHandIn(testRun);
 
         var workingPeriod = studentExamRepository.findNewestWorkingPeriodByExamIdAndUserId(exam.getId(), student1.getId());
 

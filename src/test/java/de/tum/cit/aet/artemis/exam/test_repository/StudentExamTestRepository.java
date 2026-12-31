@@ -1,14 +1,17 @@
 package de.tum.cit.aet.artemis.exam.test_repository;
 
+import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.Set;
 
 import org.jspecify.annotations.NonNull;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Primary;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
 import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.exam.domain.StudentExam;
@@ -73,6 +76,31 @@ public interface StudentExamTestRepository extends StudentExamRepository {
                 AND se.user.id = :userId
             """)
     List<StudentExam> findAllWithExercisesByUserIdAndExamId(@Param("userId") long userId, @Param("examId") long examId);
+
+    @Modifying
+    @Transactional // ok because of modifying query
+    @Query("""
+            UPDATE StudentExam se
+            SET se.started = :started,
+                se.startedDate = :startedDate,
+                se.submitted = :submitted,
+                se.submissionDate = :submissionDate
+            WHERE se.id = :studentExamId
+            """)
+    void updateStartAndHandIn(@Param("studentExamId") long studentExamId, @Param("started") Boolean started, @Param("startedDate") ZonedDateTime startedDate,
+            @Param("submitted") Boolean submitted, @Param("submissionDate") ZonedDateTime submissionDate);
+
+    /**
+     * Saves a student exam together with its start and hand-in. A plain save writes these columns only for a new student exam.
+     *
+     * @param studentExam the student exam to save
+     * @return the saved student exam
+     */
+    default StudentExam saveWithStartAndHandIn(StudentExam studentExam) {
+        StudentExam savedStudentExam = save(studentExam);
+        updateStartAndHandIn(savedStudentExam.getId(), studentExam.isStarted(), studentExam.getStartedDate(), studentExam.isSubmitted(), studentExam.getSubmissionDate());
+        return savedStudentExam;
+    }
 
     /**
      * Get the maximal working time of all student exams for the exam with the given id.

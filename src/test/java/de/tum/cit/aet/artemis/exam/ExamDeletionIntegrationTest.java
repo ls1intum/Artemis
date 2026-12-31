@@ -209,7 +209,7 @@ class ExamDeletionIntegrationTest extends AbstractSpringIntegrationIndependentTe
         }
 
         if (isStarted || isSubmitted) {
-            studentExamRepository.save(studentExam);
+            studentExamRepository.saveWithStartAndHandIn(studentExam);
         }
     }
 

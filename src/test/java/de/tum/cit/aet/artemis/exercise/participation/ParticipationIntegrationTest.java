@@ -2904,7 +2904,7 @@ class ParticipationIntegrationTest extends AbstractAthenaTest {
         StudentExam studentExam = addExerciseToOwnStudentExam(examTextExercise, TEST_PREFIX + "student1");
         studentExam.setSubmitted(true);
         studentExam.setSubmissionDate(ZonedDateTime.now().minusMinutes(5));
-        studentExamRepository.save(studentExam);
+        studentExamRepository.saveWithStartAndHandIn(studentExam);
 
         request.postWithResponseBody("/api/exercise/exercises/" + examTextExercise.getId() + "/participations", null, StudentParticipationDTO.class, HttpStatus.FORBIDDEN);
     }
@@ -2971,7 +2971,7 @@ class ParticipationIntegrationTest extends AbstractAthenaTest {
         firstAttempt.setStartedAndStartDate(ZonedDateTime.now().minusHours(1));
         firstAttempt.setSubmitted(true);
         firstAttempt.setSubmissionDate(ZonedDateTime.now().minusMinutes(30));
-        studentExamRepository.save(firstAttempt);
+        studentExamRepository.saveWithStartAndHandIn(firstAttempt);
 
         // the only attempt was handed in already
         request.postWithResponseBody(url, null, StudentParticipationDTO.class, HttpStatus.FORBIDDEN);
@@ -2979,7 +2979,7 @@ class ParticipationIntegrationTest extends AbstractAthenaTest {
         StudentExam secondAttempt = examUtilService.addStudentExamForPracticeExam(practiceExam, TEST_PREFIX + "student1");
         secondAttempt.setExercises(new ArrayList<>(List.of(examTextExercise)));
         secondAttempt.setStartedAndStartDate(ZonedDateTime.now().minusMinutes(5));
-        studentExamRepository.save(secondAttempt);
+        studentExamRepository.saveWithStartAndHandIn(secondAttempt);
 
         StudentParticipationDTO participation = request.postWithResponseBody(url, null, StudentParticipationDTO.class, HttpStatus.CREATED);
         assertThat(participation.student().getId()).isEqualTo(userUtilService.getUserByLogin(TEST_PREFIX + "student1").getId());
