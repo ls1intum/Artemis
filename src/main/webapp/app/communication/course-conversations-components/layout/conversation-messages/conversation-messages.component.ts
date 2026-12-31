@@ -2,6 +2,7 @@ import { PostPageRequestState } from 'app/communication/course-conversations-com
 import { BreakpointObserver } from '@angular/cdk/layout';
 import {
     AfterViewInit,
+    ChangeDetectorRef,
     Component,
     ElementRef,
     OnDestroy,
@@ -97,6 +98,7 @@ const NEW_MESSAGES_LINE_MARGIN_PX = 8;
 export class ConversationMessagesComponent implements OnInit, AfterViewInit, OnDestroy {
     private sessionStorageService = inject(SessionStorageService);
     private breakpointObserver = inject(BreakpointObserver);
+    private changeDetectorRef = inject(ChangeDetectorRef);
     communicationService = inject(CommunicationService);
     courseConversationsService = inject(CourseConversationsService);
     accountService = inject(AccountService);
@@ -298,6 +300,8 @@ export class ConversationMessagesComponent implements OnInit, AfterViewInit, OnD
         this.courseConversationsService.activeConversation$.pipe(takeUntil(this.ngUnsubscribe)).subscribe((conversation: ConversationDTO | undefined) => {
             // This statement avoids a bug that reloads the messages when the conversation is already displayed
             if (conversation && this._activeConversation()?.id === conversation.id) {
+                // The service updated the shown object in place, e.g. archived it. Setting the signal would also move the opening divider.
+                this.changeDetectorRef.markForCheck();
                 return;
             }
             this._activeConversation.set(conversation);

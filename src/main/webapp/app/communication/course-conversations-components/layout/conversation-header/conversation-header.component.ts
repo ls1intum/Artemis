@@ -86,7 +86,8 @@ export class ConversationHeaderComponent implements OnInit, OnDestroy {
     MEMBERS = ConversationDetailTabs.MEMBERS;
 
     readonly course = signal<Course>(undefined!);
-    readonly activeConversation = signal<ConversationDTO | undefined>(undefined);
+    // The service updates the open conversation in place and publishes the same object again, so every emission counts as a change.
+    readonly activeConversation = signal<ConversationDTO | undefined>(undefined, { equal: () => false });
 
     readonly activeConversationAsChannel = signal<ChannelDTO | undefined>(undefined);
     readonly channelSubTypeReferenceTranslationKey = signal<string | undefined>(undefined);
