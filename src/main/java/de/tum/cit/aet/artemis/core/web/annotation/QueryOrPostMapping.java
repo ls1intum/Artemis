@@ -20,9 +20,15 @@ import org.springframework.web.bind.annotation.RequestMethod;
 @RequestMapping(method = { RequestMethod.QUERY, RequestMethod.POST })
 public @interface QueryOrPostMapping {
 
+    /**
+     * @return the paths of the endpoint, see {@link RequestMapping#value()}
+     */
     @AliasFor(annotation = RequestMapping.class)
     String[] value() default {};
 
+    /**
+     * @return the media types of the response, see {@link RequestMapping#produces()}
+     */
     @AliasFor(annotation = RequestMapping.class)
     String[] produces() default {};
 }
