@@ -101,7 +101,7 @@ public class PasskeyResource {
      */
     @GetMapping("admin")
     @EnforceSuperAdmin
-    @Operation(summary = "List the passkeys of all administrators")
+    @Operation(summary = "List the passkeys of the accounts with the administrator role")
     @ApiResponse(responseCode = "200", description = "The passkeys with their owners.")
     @ApiResponse(responseCode = "403", description = "The caller is not a super administrator, or the server requires a sign-in with an approved passkey.", content = @Content)
     public ResponseEntity<List<PasskeyAdminDTO>> getAllPasskeysForAdmin() {

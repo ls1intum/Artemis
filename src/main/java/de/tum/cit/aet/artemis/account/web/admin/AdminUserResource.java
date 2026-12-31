@@ -166,7 +166,7 @@ public class AdminUserResource {
      * @throws BadRequestAlertException 400 (Bad Request) if the login or email is already in use
      */
     @PostMapping("users")
-    @Operation(summary = "Create a user", description = "The user is activated at once. The server generates a password for an internal user if the request has none.")
+    @Operation(summary = "Create a user", description = "The request must not have an ID. The user is activated at once. The server chooses the organizations by the email address and ignores those of the request. It generates a password for an internal user if the request has none.")
     @ApiResponse(responseCode = "201", description = "The new user.")
     @ApiResponse(responseCode = "400", description = "A value is not valid, the login or the email is already used, the login is reserved, or the request has an ID.", content = @Content)
     @ApiResponse(responseCode = "403", description = "The caller is not an administrator, the server requires a sign-in with an approved passkey, the user would be an administrator and the caller is not a super administrator, or the password is longer than 72 bytes.", content = @Content)
@@ -256,7 +256,7 @@ public class AdminUserResource {
      * @throws LoginAlreadyUsedException 400 (Bad Request) if the login is already in use
      */
     @PutMapping("users")
-    @Operation(summary = "Update a user", description = "Replaces the values of the user. The password stays as it is if the request has none.")
+    @Operation(summary = "Update a user", description = "The request needs the ID of the user. Replaces the values of the user. If the request has no password, the password stays as it is, but the server generates one for an external user who becomes internal and for an internal user without a password.")
     @ApiResponse(responseCode = "200", description = "The updated user.")
     @ApiResponse(responseCode = "400", description = "A value is not valid, the login or the email is already used, the login is reserved, an organization does not exist, the user is the Iris bot, or the default administrator would no longer be a super administrator.", content = @Content)
     @ApiResponse(responseCode = "403", description = "The caller is not an administrator, the server requires a sign-in with an approved passkey, the user is or would become an administrator and the caller is not a super administrator, or the password is longer than 72 bytes.", content = @Content)
@@ -525,7 +525,7 @@ public class AdminUserResource {
     @Operation(summary = "Delete a user permanently")
     @ApiResponse(responseCode = "200", description = "The user is deleted.")
     @ApiResponse(responseCode = "400", description = "The fingerprint is missing, or the user is protected or the caller.", content = @Content)
-    @ApiResponse(responseCode = "403", description = "The caller is not an administrator, the server requires a sign-in with an approved passkey, or the user is an administrator.", content = @Content)
+    @ApiResponse(responseCode = "403", description = "The caller is not an administrator, the server requires a sign-in with an approved passkey, or the user is an administrator or a bot. Only for a bot, the body is a result with the status FORBIDDEN.", content = @Content)
     @ApiResponse(responseCode = "404", description = "The user does not exist.", content = @Content)
     @ApiResponse(responseCode = "409", description = "The impact has changed since the preview, so nothing was deleted.")
     public ResponseEntity<UserDeletionResultDTO> deleteUser(@PathVariable String login, @Valid @RequestBody PermanentUserDeletionRequestDTO request) {
