@@ -7,10 +7,8 @@ import java.io.FilenameFilter;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.time.ZonedDateTime;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
-import java.util.Set;
 
 import org.apache.commons.io.FileUtils;
 import org.eclipse.jgit.api.errors.GitAPIException;
@@ -29,7 +27,6 @@ import de.tum.cit.aet.artemis.core.security.SecurityUtils;
 import de.tum.cit.aet.artemis.core.service.TempFileUtilService;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.domain.InitializationState;
-import de.tum.cit.aet.artemis.exercise.domain.Submission;
 import de.tum.cit.aet.artemis.exercise.domain.participation.Participation;
 import de.tum.cit.aet.artemis.exercise.dto.ParticipationAccessDTO;
 import de.tum.cit.aet.artemis.exercise.repository.ParticipationRepository;
@@ -411,34 +408,6 @@ public class ProgrammingExerciseParticipationService {
                 }
             }
         }
-        return participation;
-    }
-
-    /**
-     * Retrieves the {@link ProgrammingExerciseStudentParticipation} for the given ID, including
-     * its latest {@link Submission} and the latest visible official and Athena results with feedback (if available).
-     *
-     * <p>
-     * If no submission exists for the participation, the returned participation will contain
-     * an empty set of submissions. If a submission exists but no result with feedback is found,
-     * the submission will contain an empty list of results.
-     * </p>
-     *
-     * @param participationId the ID of the student participation to retrieve
-     * @return the participation enriched with its latest submission and corresponding results (if available)
-     * @throws EntityNotFoundException if no participation exists with the given ID
-     */
-    public ProgrammingExerciseStudentParticipation findStudentParticipationWithLatestSubmissionResultAndFeedbacksElseThrow(long participationId) throws EntityNotFoundException {
-        var editor = studentParticipationRepository.findEditorParticipationElseThrow(participationId, ZonedDateTime.now());
-        var participation = editor.participation();
-        if (editor.submission().isEmpty()) {
-            participation.setSubmissions(Set.of());
-            return participation;
-        }
-        // Assemble the filtered response after the read transaction, preserving official feedback first.
-        Submission latestSubmission = editor.submission().get();
-        latestSubmission.setResults(new LinkedHashSet<>(editor.results()));
-        participation.setSubmissions(Set.of(latestSubmission));
         return participation;
     }
 }

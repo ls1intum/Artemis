@@ -256,20 +256,21 @@ public class ExamService {
      * @return true if the student should see the result, false otherwise
      */
     public static boolean shouldStudentSeeResult(StudentExam studentExam, StudentParticipation participation) {
-        return shouldStudentSeeResult(studentExam.getExam(), studentExam.isEnded(), studentExam.areResultsPublishedYet(), participation);
+        return shouldStudentSeeResult(studentExam.getExam().getStartDate(), studentExam.isEnded(), studentExam.areResultsPublishedYet(),
+                participation instanceof ProgrammingExerciseStudentParticipation);
     }
 
     /**
-     * Shared result visibility for loaded exams and the working-period projection.
+     * Shared result visibility for loaded exams and projections.
      *
-     * @param exam          the exam containing the exercise
-     * @param ended         whether the individual attempt has ended, or null when its end is unknown
-     * @param published     whether results have been published for this attempt
-     * @param participation the student's participation
+     * @param examStartDate       the start of the exam containing the exercise
+     * @param ended               whether the individual attempt has ended, or null when its end is unknown
+     * @param published           whether results have been published for this attempt
+     * @param programmingExercise whether the student participates in a programming exercise
      * @return whether the student may see the result
      */
-    public static boolean shouldStudentSeeResult(Exam exam, Boolean ended, boolean published, StudentParticipation participation) {
-        return published || (exam.isStarted() && Boolean.FALSE.equals(ended) && participation instanceof ProgrammingExerciseStudentParticipation);
+    public static boolean shouldStudentSeeResult(@Nullable ZonedDateTime examStartDate, @Nullable Boolean ended, boolean published, boolean programmingExercise) {
+        return published || (examStartDate != null && examStartDate.isBefore(ZonedDateTime.now()) && Boolean.FALSE.equals(ended) && programmingExercise);
     }
 
     /**

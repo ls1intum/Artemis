@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.function.Function;
+import java.util.stream.Collectors;
 
 import org.apache.commons.lang3.StringUtils;
 import org.hibernate.Hibernate;
@@ -25,6 +26,8 @@ import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.assessment.domain.ScaFeedback;
 import de.tum.cit.aet.artemis.assessment.domain.TestCaseFeedback;
 import de.tum.cit.aet.artemis.assessment.dto.FeedbackItemDTO;
+import de.tum.cit.aet.artemis.assessment.dto.FeedbackRowDTO;
+import de.tum.cit.aet.artemis.assessment.repository.FeedbackRepository;
 import de.tum.cit.aet.artemis.assessment.repository.ScaFeedbackRepository;
 import de.tum.cit.aet.artemis.assessment.repository.TestCaseFeedbackRepository;
 import de.tum.cit.aet.artemis.core.config.Constants;
@@ -64,11 +67,14 @@ public class ProgrammingFeedbackSynthesizerService {
 
     private final TestCasePointsService testCasePointsService;
 
+    private final FeedbackRepository feedbackRepository;
+
     public ProgrammingFeedbackSynthesizerService(TestCaseFeedbackRepository testCaseFeedbackRepository, ScaFeedbackRepository scaFeedbackRepository,
-            TestCasePointsService testCasePointsService) {
+            TestCasePointsService testCasePointsService, FeedbackRepository feedbackRepository) {
         this.testCaseFeedbackRepository = testCaseFeedbackRepository;
         this.scaFeedbackRepository = scaFeedbackRepository;
         this.testCasePointsService = testCasePointsService;
+        this.feedbackRepository = feedbackRepository;
     }
 
     /**
@@ -172,7 +178,7 @@ public class ProgrammingFeedbackSynthesizerService {
 
         Map<Long, Double> pointsByTestCaseId = testCaseFeedbacks.isEmpty() ? Map.of()
                 : testCasePointsService.calculateTestCasePoints(exerciseId, exerciseMaxPoints, isSolutionParticipation);
-        return allItems(result, testCaseFeedbacks, scaFeedbacks, pointsByTestCaseId);
+        return allItems(result.getId(), FeedbackItemDTO.ofStored(result), testCaseFeedbacks, scaFeedbacks, pointsByTestCaseId);
     }
 
     /**
@@ -211,9 +217,33 @@ public class ProgrammingFeedbackSynthesizerService {
                 pointsByTestCaseId = pointsCache.computeIfAbsent(programmingExercise.getId() + "|" + isSolutionParticipation,
                         key -> testCasePointsService.calculateTestCasePoints(programmingExercise, isSolutionParticipation));
             }
-            itemsByResultId.put(result.getId(), allItems(result, testCaseFeedbacks, scaFeedbacks, pointsByTestCaseId));
+            itemsByResultId.put(result.getId(), allItems(result.getId(), FeedbackItemDTO.ofStored(result), testCaseFeedbacks, scaFeedbacks, pointsByTestCaseId));
         }
         return itemsByResultId;
+    }
+
+    /**
+     * Loads all feedback items of the results of student participations for a caller that holds neither the results nor the exercise. The items do not contain long texts.
+     *
+     * @param resultIds         the ids of the results
+     * @param exerciseId        the id of the programming exercise they belong to
+     * @param exerciseMaxPoints the points of the exercise
+     * @return the stored items followed by the automatic ones, for every result
+     */
+    public Map<Long, List<FeedbackItemDTO>> loadFeedbackItemsOfStudents(List<Long> resultIds, long exerciseId, Double exerciseMaxPoints) {
+        if (resultIds.isEmpty()) {
+            return Map.of();
+        }
+        Map<Long, List<FeedbackRowDTO>> storedFeedback = loadByResultIdsInChunks(resultIds, feedbackRepository::findRowsByResultIds, FeedbackRowDTO::resultId);
+        Map<Long, List<TestCaseFeedback>> testCaseFeedback = loadByResultIdsInChunks(resultIds, testCaseFeedbackRepository::findWithTestCaseAndMessageByResultIds,
+                feedback -> feedback.getResult().getId());
+        Map<Long, List<ScaFeedback>> scaFeedback = loadByResultIdsInChunks(resultIds, scaFeedbackRepository::findWithMessageByResultIds, feedback -> feedback.getResult().getId());
+        Map<Long, Double> pointsByTestCaseId = testCaseFeedback.isEmpty() ? Map.of() : testCasePointsService.calculateTestCasePoints(exerciseId, exerciseMaxPoints, false);
+
+        return resultIds.stream()
+                .collect(Collectors.toMap(resultId -> resultId,
+                        resultId -> allItems(resultId, storedFeedback.getOrDefault(resultId, List.of()).stream().map(FeedbackRowDTO::feedback).toList(),
+                                testCaseFeedback.getOrDefault(resultId, List.of()), scaFeedback.getOrDefault(resultId, List.of()), pointsByTestCaseId)));
     }
 
     /**
@@ -277,15 +307,16 @@ public class ProgrammingFeedbackSynthesizerService {
         return Hibernate.isInitialized(result.getScaFeedbacks()) && !result.getScaFeedbacks().isEmpty();
     }
 
-    private static List<FeedbackItemDTO> allItems(Result result, List<TestCaseFeedback> testCaseFeedbacks, List<ScaFeedback> scaFeedbacks, Map<Long, Double> pointsByTestCaseId) {
+    private static List<FeedbackItemDTO> allItems(Long resultId, List<FeedbackItemDTO> storedItems, List<TestCaseFeedback> testCaseFeedbacks, List<ScaFeedback> scaFeedbacks,
+            Map<Long, Double> pointsByTestCaseId) {
         // The id of an item names the row it comes from, so the row has to be saved first. Reaching this with an unsaved row means a caller wants to send a result before
         // saving it - fail with something diagnosable rather than a NullPointerException below.
         if (testCaseFeedbacks.stream().anyMatch(feedback -> feedback.getId() == null) || scaFeedbacks.stream().anyMatch(feedback -> feedback.getId() == null)) {
-            throw new IllegalStateException("The typed automatic feedback of result " + result.getId() + " has to be saved before it can be sent");
+            throw new IllegalStateException("The typed automatic feedback of result " + resultId + " has to be saved before it can be sent");
         }
-        List<FeedbackItemDTO> items = new ArrayList<>(FeedbackItemDTO.ofStored(result));
+        List<FeedbackItemDTO> items = new ArrayList<>(storedItems);
         testCaseFeedbacks.forEach(feedback -> items.add(toItem(feedback, pointsByTestCaseId)));
-        scaFeedbacks.forEach(feedback -> items.add(toItem(feedback, result.getId())));
+        scaFeedbacks.forEach(feedback -> items.add(toItem(feedback, resultId)));
         return List.copyOf(items);
     }
 

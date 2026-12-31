@@ -477,9 +477,11 @@ public interface ProgrammingSubmissionRepository extends ArtemisJpaRepository<Pr
             """)
     List<ProgrammingSubmissionCommitHashDTO> findByParticipationIdOrderBySubmissionDateAsc(@Param("participationId") long participationId);
 
-    String SUBMISSION_ROW = """
-            new de.tum.cit.aet.artemis.programming.dto.ProgrammingSubmissionRowDTO(
+    /** The start of the queries that select submissions {@code s} as rows. */
+    String SELECT_SUBMISSION_ROWS = """
+            SELECT new de.tum.cit.aet.artemis.programming.dto.ProgrammingSubmissionRowDTO(
                 s.participation.id, s.id, s.type, s.submitted, s.submissionDate, s.commitHash, s.buildFailed)
+            FROM ProgrammingSubmission s
             """;
 
     /**
@@ -488,9 +490,7 @@ public interface ProgrammingSubmissionRepository extends ArtemisJpaRepository<Pr
      * @param participationIds the ids of the participations
      * @return the submissions, oldest first
      */
-    @Query("""
-            SELECT """ + SUBMISSION_ROW + """
-            FROM ProgrammingSubmission s
+    @Query(SELECT_SUBMISSION_ROWS + """
             WHERE s.participation.id IN :participationIds
             ORDER BY s.id
             """)
@@ -502,9 +502,7 @@ public interface ProgrammingSubmissionRepository extends ArtemisJpaRepository<Pr
      * @param participationIds the ids of the participations
      * @return one submission for every participation that has any
      */
-    @Query("""
-            SELECT """ + SUBMISSION_ROW + """
-            FROM ProgrammingSubmission s
+    @Query(SELECT_SUBMISSION_ROWS + """
             WHERE s.participation.id IN :participationIds
                 AND s.id = (SELECT MAX(latest.id) FROM Submission latest WHERE latest.participation.id = s.participation.id)
             """)

@@ -23,13 +23,13 @@ import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation
  * @param teamId               the id of the team, null if a single student participates
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
-public record ParticipationAccessDTO(long participationId, boolean studentParticipation, boolean practiceMode, @Nullable ZonedDateTime individualDueDate, @Nullable Long studentId,
+public record ParticipationAccessDTO(Long participationId, boolean studentParticipation, boolean practiceMode, @Nullable ZonedDateTime individualDueDate, @Nullable Long studentId,
         @Nullable String studentLogin, @Nullable Long teamId) {
 
     /**
      * Constructor for queries that read the participation of a student or a team.
      */
-    public ParticipationAccessDTO(long participationId, Boolean practiceMode, ZonedDateTime individualDueDate, Long studentId, String studentLogin, Long teamId) {
+    public ParticipationAccessDTO(Long participationId, Boolean practiceMode, ZonedDateTime individualDueDate, Long studentId, String studentLogin, Long teamId) {
         this(participationId, true, Boolean.TRUE.equals(practiceMode), individualDueDate, studentId, studentLogin, teamId);
     }
 
@@ -37,7 +37,7 @@ public record ParticipationAccessDTO(long participationId, boolean studentPartic
      * @param participationId the id of the template or the solution participation of an exercise
      * @return the participation, which has no owner
      */
-    public static ParticipationAccessDTO ofExerciseRepository(long participationId) {
+    public static ParticipationAccessDTO ofExerciseRepository(Long participationId) {
         return new ParticipationAccessDTO(participationId, false, false, null, null, null, null);
     }
 

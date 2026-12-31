@@ -331,6 +331,21 @@ public interface ProgrammingExerciseRepository extends ArtemisJpaRepository<Prog
                 exam.numberOfCorrectionRoundsInExam, exam.randomizeExerciseOrder, exam.examiner, exam.moduleNumber, exam.courseName, exam.examArchivePath)
             """;
 
+    /** The exercise {@code e} as the responses show it, with its course {@code c}, its exercise group {@code g}, its {@code exam} and its variant group {@code v}. */
+    String DETAILS = """
+            new de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseDetailsDTO(
+                e.id, e.title, e.shortName, e.problemStatement, e.difficulty, e.mode, e.maxPoints, e.bonusPoints, e.includedInOverallScore, e.releaseDate, e.startDate,
+                e.dueDate, e.assessmentDueDate, e.exampleSolutionPublicationDate, e.buildAndTestStudentSubmissionsAfterDueDate, e.assessmentType,
+                e.allowComplaintsForAutomaticAssessments, e.presentationScoreEnabled, e.secondCorrectionEnabled, e.gradingInstructions, e.programmingLanguage,
+                e.packageName, e.projectType, e.projectKey, e.testRepositoryUri, e.staticCodeAnalysisEnabled, e.maxStaticCodeAnalysisPenalty, e.showTestNamesToStudents,
+                e.releaseTestsWithExampleSolution, e.testCasesChanged, e.allowOnlineEditor, e.allowOfflineIde, e.allowOnlineIde,
+                """ + COURSE + """
+            , g.id, g.title, g.isMandatory,
+                """ + EXAM + """
+            , new de.tum.cit.aet.artemis.exercise.dto.ExerciseVariantGroupReferenceDTO(
+                    v.id, v.title, v.maxPoints, v.releaseDate, v.startDate, v.dueDate, v.assessmentDueDate, v.exampleSolutionPublicationDate))
+            """;
+
     record ListParticipations(Long templateId, String templateUri, String templatePlan, InitializationState templateState, Long solutionId, String solutionUri, String solutionPlan,
             InitializationState solutionState) {
     }
@@ -449,17 +464,8 @@ public interface ProgrammingExerciseRepository extends ArtemisJpaRepository<Prog
      */
     @Query("""
             SELECT new de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseRepository$DetailedExercise(
-                new de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseDetailsDTO(
-                    e.id, e.title, e.shortName, e.problemStatement, e.difficulty, e.mode, e.maxPoints, e.bonusPoints, e.includedInOverallScore, e.releaseDate, e.startDate,
-                    e.dueDate, e.assessmentDueDate, e.exampleSolutionPublicationDate, e.buildAndTestStudentSubmissionsAfterDueDate, e.assessmentType,
-                    e.allowComplaintsForAutomaticAssessments, e.presentationScoreEnabled, e.secondCorrectionEnabled, e.gradingInstructions, e.programmingLanguage,
-                    e.packageName, e.projectType, e.projectKey, e.testRepositoryUri, e.staticCodeAnalysisEnabled, e.maxStaticCodeAnalysisPenalty, e.showTestNamesToStudents,
-                    e.releaseTestsWithExampleSolution, e.testCasesChanged, e.allowOnlineEditor, e.allowOfflineIde, e.allowOnlineIde,
-                    """ + COURSE + """
-            , g.id, g.title, g.isMandatory, """ + EXAM + """
-                    , new de.tum.cit.aet.artemis.exercise.dto.ExerciseVariantGroupReferenceDTO(
-                        v.id, v.title, v.maxPoints, v.releaseDate, v.startDate, v.dueDate, v.assessmentDueDate, v.exampleSolutionPublicationDate)),
-                new de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseRepository$ListParticipations(
+                """ + DETAILS + """
+                , new de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseRepository$ListParticipations(
                     t.id, t.repositoryUri, t.buildPlanId, t.initializationState, s.id, s.repositoryUri, s.buildPlanId, s.initializationState))
             FROM ProgrammingExercise e
                 LEFT JOIN e.exerciseGroup g

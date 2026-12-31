@@ -73,6 +73,7 @@ import de.tum.cit.aet.artemis.programming.domain.submissionpolicy.SubmissionPena
 import de.tum.cit.aet.artemis.programming.dto.BuildContainerDTO;
 import de.tum.cit.aet.artemis.programming.dto.BuildPhaseDTO;
 import de.tum.cit.aet.artemis.programming.dto.BuildPlanPhasesDTO;
+import de.tum.cit.aet.artemis.programming.dto.ProgrammingResultRowDTO;
 import de.tum.cit.aet.artemis.programming.dto.ProgrammingSubmissionInfoDTO;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseRepository.LatestSubmission;
 import de.tum.cit.aet.artemis.programming.service.BuildLogEntryService;
@@ -217,13 +218,13 @@ class LocalCIResultServiceIntegrationTest extends AbstractProgrammingIntegration
         assertThat(programmingSubmissionService.getLatestPendingSubmissionsForProgrammingExercise(programmingExercise.getId()))
                 .filteredOn(pending -> pending.participationId() == participation.getId()).singleElement()
                 .satisfies(pending -> assertThat(pending.submission()).isNotNull().extracting(ProgrammingSubmissionInfoDTO::id).isEqualTo(submissionId));
-        assertThat(editorParticipationRepository.findLatestOfficialAndAthenaResultsWithFeedbacksBySubmissionId(submissionId, ZonedDateTime.now())).isEmpty();
+        assertThat(editorParticipationRepository.findLatestOfficialAndAthenaResultsBySubmissionId(submissionId, ZonedDateTime.now())).isEmpty();
         assertThat(resultRepository.findLatestVisibleResultWithFeedbacksForParticipation(participation.getId(), withSubmission, ZonedDateTime.now())).isEmpty();
 
         // once the last container has finished, the submission has its result
         Result finalizedResult = programmingExerciseGradingService.finalizeContainerResult(aggregatedResult.getId(), participation, true, false, ZonedDateTime.now(), null);
         assertThat(programmingSubmissionService.getLatestPendingSubmission(participation.getId(), false)).isEmpty();
-        assertThat(editorParticipationRepository.findLatestOfficialAndAthenaResultsWithFeedbacksBySubmissionId(submissionId, ZonedDateTime.now())).extracting(Result::getId)
+        assertThat(editorParticipationRepository.findLatestOfficialAndAthenaResultsBySubmissionId(submissionId, ZonedDateTime.now())).extracting(ProgrammingResultRowDTO::id)
                 .containsExactly(finalizedResult.getId());
         assertThat(resultRepository.findLatestVisibleResultWithFeedbacksForParticipation(participation.getId(), withSubmission, ZonedDateTime.now())).map(Result::getId)
                 .contains(finalizedResult.getId());

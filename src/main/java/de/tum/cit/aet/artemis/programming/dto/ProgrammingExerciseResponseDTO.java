@@ -257,17 +257,16 @@ public record ProgrammingExerciseResponseDTO(Long id, String type, String title,
     }
 
     /**
-     * Creates the response for a student: like {@link #of(ProgrammingExercise)}, but with the build time window of the exercise as the only part of the build
-     * configuration, because the students' pages tell them why a push is not built.
+     * Creates the response for a student: the exercise without its collections, and with its build time window as the only part of the build configuration, because the
+     * students' pages tell them why a push is not built.
      *
-     * @param exercise        the exercise to convert (may be {@code null})
+     * @param exercise        the selected exercise
      * @param buildTimeWindow the build time window of the exercise, {@code null} if pushes are always built
-     * @return the corresponding DTO, or {@code null} if the input was {@code null}
+     * @return the corresponding DTO
      */
-    public static ProgrammingExerciseResponseDTO ofForStudent(ProgrammingExercise exercise, @Nullable BuildTimeWindow buildTimeWindow) {
-        return exercise == null ? null
-                : of(ProgrammingExerciseDetailsDTO.of(exercise), ProgrammingExerciseRelationsDTO.of(exercise),
-                        UpdateProgrammingExerciseBuildConfigDTO.ofBuildTimeWindow(buildTimeWindow), null, ExerciseSettingsDTO.NONE, false);
+    public static ProgrammingExerciseResponseDTO ofForStudent(ProgrammingExerciseDetailsDTO exercise, @Nullable BuildTimeWindow buildTimeWindow) {
+        return of(exercise, ProgrammingExerciseRelationsDTO.NONE, UpdateProgrammingExerciseBuildConfigDTO.ofBuildTimeWindow(buildTimeWindow), null, ExerciseSettingsDTO.NONE,
+                false);
     }
 
     private static ProgrammingExerciseResponseDTO of(ProgrammingExerciseDetailsDTO exercise, ProgrammingExerciseRelationsDTO relations,

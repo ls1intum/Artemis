@@ -21,6 +21,23 @@ public record ProgrammingResultRowDTO(long submissionId, long id, @Nullable Zone
         @Nullable Integer passedTestCaseCount, @Nullable Integer codeIssueCount) {
 
     /**
+     * @return whether the build of an automatic result is still running, so that the result holds only part of its feedback
+     */
+    public boolean buildInProgress() {
+        return assessmentType == AssessmentType.AUTOMATIC && completionDate == null;
+    }
+
+    /**
+     * @param newTestCaseCount       the number of tests to report instead of the stored one
+     * @param newPassedTestCaseCount the number of passed tests to report instead of the stored one
+     * @return a copy with these numbers
+     */
+    public ProgrammingResultRowDTO withTestCounts(int newTestCaseCount, int newPassedTestCaseCount) {
+        return new ProgrammingResultRowDTO(submissionId, id, completionDate, successful, score, rated, assessmentType, correctionRound, hasComplaint, newTestCaseCount,
+                newPassedTestCaseCount, codeIssueCount);
+    }
+
+    /**
      * @param feedback the feedback items that the receiver may see, null if they are not loaded
      * @return the result as it is nested in its submission
      */

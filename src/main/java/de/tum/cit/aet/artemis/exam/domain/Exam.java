@@ -495,10 +495,17 @@ public class Exam extends DomainObject {
      * @return true, if the results are published, false if not published or not set!
      */
     public boolean resultsPublished() {
-        if (publishResultsDate == null) {
-            return false;
-        }
-        return publishResultsDate.isBefore(ZonedDateTime.now());
+        return resultsPublished(publishResultsDate);
+    }
+
+    /**
+     * Scalar form of {@link #resultsPublished()} for callers that read the exam as a projection.
+     *
+     * @param publishResultsDate the publication date of the results, may be null
+     * @return true, if the results are published, false if not published or not set!
+     */
+    public static boolean resultsPublished(@Nullable ZonedDateTime publishResultsDate) {
+        return publishResultsDate != null && publishResultsDate.isBefore(ZonedDateTime.now());
     }
 
     /**

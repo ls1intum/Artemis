@@ -13,7 +13,6 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -42,7 +41,6 @@ import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
 import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
 import de.tum.cit.aet.artemis.assessment.domain.Feedback;
-import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.assessment.repository.ResultRepository;
 import de.tum.cit.aet.artemis.assessment.service.ResultService;
 import de.tum.cit.aet.artemis.core.domain.FeatureInteraction;
@@ -73,7 +71,6 @@ import de.tum.cit.aet.artemis.localvc.service.LocalVCRepositoryUri;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseParticipation;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseStudentParticipation;
-import de.tum.cit.aet.artemis.programming.domain.ProgrammingSubmission;
 import de.tum.cit.aet.artemis.programming.domain.RepositoryType;
 import de.tum.cit.aet.artemis.programming.dto.CommitHistoryDTO;
 import de.tum.cit.aet.artemis.programming.dto.CommitInfoDTO;
@@ -87,7 +84,6 @@ import de.tum.cit.aet.artemis.programming.dto.ResultResponseDTO;
 import de.tum.cit.aet.artemis.programming.dto.VcsAccessLogDTO;
 import de.tum.cit.aet.artemis.programming.dto.VcsAccessLogEntryDTO;
 import de.tum.cit.aet.artemis.programming.repository.AuxiliaryRepositoryRepository;
-import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseBuildConfigRepository;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseRepository;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseStudentParticipationRepository;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseStudentParticipationRepository.CommitResult;
@@ -95,6 +91,7 @@ import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseStudentP
 import de.tum.cit.aet.artemis.programming.repository.VcsAccessLogRepository;
 import de.tum.cit.aet.artemis.programming.repository.VcsStaffRepositoryAccessLogRepository;
 import de.tum.cit.aet.artemis.programming.service.ProgrammingExerciseParticipationService;
+import de.tum.cit.aet.artemis.programming.service.ProgrammingParticipationResultsService;
 import de.tum.cit.aet.artemis.programming.service.ProgrammingSubmissionService;
 import de.tum.cit.aet.artemis.programming.service.RepositoryAccessService;
 import de.tum.cit.aet.artemis.programming.service.RepositoryService;
@@ -151,7 +148,7 @@ public class ProgrammingExerciseParticipationResource {
 
     private final Optional<ContinuousIntegrationTriggerService> continuousIntegrationTriggerService;
 
-    private final ProgrammingExerciseBuildConfigRepository programmingExerciseBuildConfigRepository;
+    private final ProgrammingParticipationResultsService programmingParticipationResultsService;
 
     public ProgrammingExerciseParticipationResource(ProgrammingExerciseParticipationService programmingExerciseParticipationService, ResultRepository resultRepository,
             ParticipationRepository participationRepository, ProgrammingExerciseStudentParticipationRepository programmingExerciseStudentParticipationRepository,
@@ -160,8 +157,8 @@ public class ProgrammingExerciseParticipationResource {
             Optional<VcsAccessLogRepository> vcsAccessLogRepository, Optional<VcsStaffRepositoryAccessLogRepository> vcsStaffRepositoryAccessLogRepository,
             AuxiliaryRepositoryRepository auxiliaryRepositoryRepository, Optional<SharedQueueManagementService> sharedQueueManagementService,
             Optional<ContinuousIntegrationTriggerService> continuousIntegrationTriggerService, RepositoryAccessService repositoryAccessService, UserRepository userRepository,
-            ProgrammingExerciseBuildConfigRepository programmingExerciseBuildConfigRepository) {
-        this.programmingExerciseBuildConfigRepository = programmingExerciseBuildConfigRepository;
+            ProgrammingParticipationResultsService programmingParticipationResultsService) {
+        this.programmingParticipationResultsService = programmingParticipationResultsService;
         this.programmingExerciseParticipationService = programmingExerciseParticipationService;
         this.participationRepository = participationRepository;
         this.programmingExerciseStudentParticipationRepository = programmingExerciseStudentParticipationRepository;
@@ -191,30 +188,7 @@ public class ProgrammingExerciseParticipationResource {
     @GetMapping("programming-exercise-participations/{participationId}/student-participation-with-latest-result-and-feedbacks")
     @EnforceAtLeastStudent
     public ResponseEntity<ProgrammingExerciseStudentParticipationDTO> getParticipationWithLatestResultForStudentParticipation(@PathVariable long participationId) {
-        ProgrammingExerciseStudentParticipation participation = programmingExerciseParticipationService
-                .findStudentParticipationWithLatestSubmissionResultAndFeedbacksElseThrow(participationId);
-        var viewer = hasAccessToParticipationElseThrow(participation);
-
-        boolean hideResults = participationAuthCheckService.shouldHideExamExerciseResults(participation);
-        ProgrammingSubmission submission = participation.getSubmissions().isEmpty() ? null : (ProgrammingSubmission) participation.getSubmissions().iterator().next();
-        // hide details that should not be shown to the students; masking happens by mapping fewer DTOs, never by mutating the loaded (possibly managed) submission
-        Collection<Result> results = submission == null || hideResults ? List.of() : submission.getResults();
-        var visibleFeedback = resultService.loadVisibleFeedback(participation, results, viewer);
-
-        List<ProgrammingSubmissionWithResultsDTO> submissionDTOs = submission == null ? List.of()
-                : List.of(ProgrammingSubmissionWithResultsDTO.of(submission, mapResults(results, visibleFeedback)));
-        // the editor tells the student why a push is not built, which needs the build time window of the exercise
-        ProgrammingExerciseResponseDTO exerciseDTO = ProgrammingExerciseResponseDTO.ofForStudent(participation.getProgrammingExercise(),
-                programmingExerciseBuildConfigRepository.getBuildTimeWindowByProgrammingExerciseId(participation.getProgrammingExercise().getId()));
-        var response = ProgrammingExerciseStudentParticipationDTO.of(participation, exerciseDTO, submissionDTOs);
-        if (!visibleFeedback.teachesExercise()) {
-            response = response.withoutStaffContentOfExercise();
-        }
-        return ResponseEntity.ok(canSeeParticipantInformation(participation) ? response : response.withoutParticipantInformation());
-    }
-
-    private static List<ResultResponseDTO> mapResults(Collection<Result> results, ResultService.VisibleFeedback visibleFeedback) {
-        return results.stream().filter(Objects::nonNull).map(result -> ResultResponseDTO.ofNested(result, visibleFeedback.forResult(result))).toList();
+        return ResponseEntity.ok(programmingParticipationResultsService.loadWithLatestResults(participationId));
     }
 
     /**
@@ -227,33 +201,7 @@ public class ProgrammingExerciseParticipationResource {
     @GetMapping("programming-exercise-participations/{participationId}/student-participation-with-all-results")
     @EnforceAtLeastStudent
     public ResponseEntity<ProgrammingExerciseStudentParticipationDTO> getParticipationWithAllResultsForStudentParticipation(@PathVariable Long participationId) {
-        ProgrammingExerciseStudentParticipation participation = programmingExerciseStudentParticipationRepository.findByIdWithAllResultsAndRelatedSubmissions(participationId)
-                .orElseThrow(() -> new EntityNotFoundException("Participation", participationId));
-
-        // TODO: improve access checks to avoid fetching the user multiple times
-        var viewer = hasAccessToParticipationElseThrow(participation);
-        boolean hideResults = participationAuthCheckService.shouldHideExamExerciseResults(participation);
-
-        List<ProgrammingSubmission> submissions = participation.getSubmissions().stream().filter(ProgrammingSubmission.class::isInstance).map(ProgrammingSubmission.class::cast)
-                .toList();
-
-        Set<Result> results = hideResults ? Set.of()
-                : submissions.stream().flatMap(submission -> submission.getResults().stream().filter(Objects::nonNull)).collect(Collectors.toSet());
-        var visibleFeedback = resultService.loadVisibleFeedback(participation, results, viewer);
-
-        List<ProgrammingSubmissionWithResultsDTO> submissionDTOs = submissions.stream()
-                // the result of a build that is still running holds only part of its feedback, so it is left out like on the other student endpoints
-                .map(submission -> ProgrammingSubmissionWithResultsDTO
-                        .of(submission,
-                                hideResults ? List.of()
-                                        : mapResults(submission.getResults().stream().filter(result -> result != null && !result.isBuildInProgress()).toList(), visibleFeedback)))
-                .toList();
-        ProgrammingExerciseResponseDTO exerciseDTO = ProgrammingExerciseResponseDTO.of(participation.getProgrammingExercise());
-        var response = ProgrammingExerciseStudentParticipationDTO.of(participation, exerciseDTO, submissionDTOs);
-        if (!visibleFeedback.teachesExercise()) {
-            response = response.withoutStaffContentOfExercise();
-        }
-        return ResponseEntity.ok(canSeeParticipantInformation(participation) ? response : response.withoutParticipantInformation());
+        return ResponseEntity.ok(programmingParticipationResultsService.loadWithAllResults(participationId));
     }
 
     /**

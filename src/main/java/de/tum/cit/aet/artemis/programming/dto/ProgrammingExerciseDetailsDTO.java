@@ -12,6 +12,8 @@ import de.tum.cit.aet.artemis.exercise.domain.DifficultyLevel;
 import de.tum.cit.aet.artemis.exercise.domain.ExerciseMode;
 import de.tum.cit.aet.artemis.exercise.domain.IncludedInOverallScore;
 import de.tum.cit.aet.artemis.exercise.dto.ExerciseVariantGroupReferenceDTO;
+import de.tum.cit.aet.artemis.exercise.dto.ParticipationAccessDTO;
+import de.tum.cit.aet.artemis.exercise.dto.ParticipationVisibilityDTO;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingLanguage;
 import de.tum.cit.aet.artemis.programming.domain.ProjectType;
@@ -84,6 +86,36 @@ public record ProgrammingExerciseDetailsDTO(Long id, @Nullable String title, @Nu
             return course.shortName();
         }
         return exerciseGroup == null ? null : exerciseGroup.exam().course().shortName();
+    }
+
+    /**
+     * @return the id of the course or of the course of the exam
+     */
+    public long courseId() {
+        return course != null ? course.id() : exerciseGroup.exam().course().id();
+    }
+
+    /**
+     * The moment participation opens, like {@link ProgrammingExercise#getParticipationStartDate()}.
+     *
+     * @return the start of the exam or of the course exercise, null if it is open from the start
+     */
+    public @Nullable ZonedDateTime participationStartDate() {
+        if (examExercise) {
+            return exerciseGroup.exam().startDate();
+        }
+        return startDate != null ? startDate : releaseDate;
+    }
+
+    /**
+     * @param participation a participation in this exercise
+     * @return the values that decide which results and which feedback of the participation a student may see
+     */
+    public ParticipationVisibilityDTO visibilityOf(ParticipationAccessDTO participation) {
+        var exam = examExercise ? exerciseGroup.exam() : null;
+        return new ParticipationVisibilityDTO(participation, id, true, showTestNamesToStudents, dueDate, assessmentDueDate, exam == null ? null : exam.id(),
+                exam == null ? null : exam.examMode(), exam == null ? null : exam.startDate(), exam == null ? null : exam.workingTime(),
+                exam == null ? null : exam.publishResultsDate());
     }
 
     /**

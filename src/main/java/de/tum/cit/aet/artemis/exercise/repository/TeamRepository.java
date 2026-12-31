@@ -22,6 +22,7 @@ import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.domain.Team;
 import de.tum.cit.aet.artemis.exercise.dto.ExerciseTeamAssignmentDTO;
+import de.tum.cit.aet.artemis.exercise.dto.TeamMemberRowDTO;
 import de.tum.cit.aet.artemis.exercise.dto.TeamSearchUserDTO;
 import de.tum.cit.aet.artemis.exercise.exception.StudentsAlreadyAssignedException;
 
@@ -212,6 +213,21 @@ public interface TeamRepository extends ArtemisJpaRepository<Team, Long> {
         });
         return conflicts;
     }
+
+    /**
+     * Selects the members of teams.
+     *
+     * @param teamIds the team ids
+     * @return one row per member, ordered by user
+     */
+    @Query("""
+            SELECT team.id, student.id, student.login, student.firstName, student.lastName
+            FROM Team team
+                JOIN team.students student
+            WHERE team.id IN :teamIds
+            ORDER BY student.id
+            """)
+    List<TeamMemberRowDTO> findMembersByTeamIds(@Param("teamIds") Collection<Long> teamIds);
 
     default Team findWithStudentsByIdElseThrow(long teamId) throws EntityNotFoundException {
         return getValueElseThrow(findWithStudentsById(teamId), teamId);

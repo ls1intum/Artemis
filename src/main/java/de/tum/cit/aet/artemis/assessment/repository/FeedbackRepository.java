@@ -3,6 +3,7 @@ package de.tum.cit.aet.artemis.assessment.repository;
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Set;
 
@@ -18,6 +19,7 @@ import de.tum.cit.aet.artemis.assessment.domain.Feedback;
 import de.tum.cit.aet.artemis.assessment.domain.GradingCriterion;
 import de.tum.cit.aet.artemis.assessment.domain.GradingInstruction;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
+import de.tum.cit.aet.artemis.assessment.dto.FeedbackRowDTO;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 
 /**
@@ -99,4 +101,21 @@ public interface FeedbackRepository extends ArtemisJpaRepository<Feedback, Long>
                 .map(GradingInstruction::getId).toList();
         return hasFeedbackFromGradingInstructionIds(gradingInstructionsIds);
     }
+
+    /**
+     * Selects the stored feedback of results with the grading instructions used for it. Long texts are not read.
+     *
+     * @param resultIds the ids of the results
+     * @return the feedback, ordered by id
+     */
+    @Query("""
+            SELECT new de.tum.cit.aet.artemis.assessment.dto.FeedbackRowDTO(f.result.id, f.id, f.text, f.detailText, f.hasLongFeedbackText, f.reference, f.credits, f.positive,
+                f.type, f.visibility, f.severity, instruction.id, instruction.credits, instruction.gradingScale, instruction.instructionDescription, instruction.feedback,
+                instruction.usageCount)
+            FROM Feedback f
+                LEFT JOIN f.gradingInstruction instruction
+            WHERE f.result.id IN :resultIds
+            ORDER BY f.id
+            """)
+    List<FeedbackRowDTO> findRowsByResultIds(@Param("resultIds") Collection<Long> resultIds);
 }
