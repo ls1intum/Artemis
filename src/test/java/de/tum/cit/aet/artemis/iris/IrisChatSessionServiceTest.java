@@ -30,9 +30,9 @@ import de.tum.cit.aet.artemis.iris.domain.message.IrisMessageSender;
 import de.tum.cit.aet.artemis.iris.domain.session.IrisChatMode;
 import de.tum.cit.aet.artemis.iris.domain.session.IrisChatSession;
 import de.tum.cit.aet.artemis.iris.repository.IrisChatSessionRepository;
-import de.tum.cit.aet.artemis.iris.repository.IrisMessageRepository;
 import de.tum.cit.aet.artemis.iris.service.IrisSessionService;
 import de.tum.cit.aet.artemis.iris.service.session.IrisChatSessionService;
+import de.tum.cit.aet.artemis.iris.test_repository.IrisMessageTestRepository;
 import de.tum.cit.aet.artemis.iris.util.IrisChatSessionFactory;
 import de.tum.cit.aet.artemis.lecture.domain.Lecture;
 import de.tum.cit.aet.artemis.text.domain.TextExercise;
@@ -57,7 +57,7 @@ class IrisChatSessionServiceTest extends AbstractIrisChatSessionTest {
     private IrisChatSessionRepository irisChatSessionRepository;
 
     @Autowired
-    private IrisMessageRepository irisMessageRepository;
+    private IrisMessageTestRepository irisMessageRepository;
 
     @Autowired
     private ExamUtilService examUtilService;
