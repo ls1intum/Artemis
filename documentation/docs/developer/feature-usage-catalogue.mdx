@@ -22,7 +22,7 @@ system, and neither of the last two counts as use. The interaction follows from 
 `@UsageInteraction` overrides it; every override is listed at the end. See
 [Feature Usage Analysis](/developer/feature-usage) for how the tracking works.
 
-Currently 20 product areas, 156 features, 1253 REST endpoints in 32 modules, and 84 interaction overrides.
+Currently 20 product areas, 156 features, 1258 REST endpoints in 32 modules, and 89 interaction overrides.
 
 ## Courses
 
@@ -69,7 +69,7 @@ Currently 20 product areas, 156 features, 1253 REST endpoints in 32 modules, and
 
 | Module | Resource | Actions | Views | Automatic | System |
 |--------|----------|--------:|------:|----------:|-------:|
-| calendar | `CalendarResource` | 1 | 3 | 0 | 0 |
+| calendar | `CalendarResource` | 1 | 4 | 0 | 0 |
 
 ### Global search
 
@@ -745,7 +745,7 @@ Also recorded outside REST by `LocalVCUsageTrackingService`.
 
 | Module | Resource | Actions | Views | Automatic | System |
 |--------|----------|--------:|------:|----------:|-------:|
-| core | `FileResource` | 0 | 6 | 0 | 0 |
+| core | `FileResource` | 0 | 6 | 1 | 0 |
 | lecture | `LectureUnitResource` | 1 | 1 | 0 | 0 |
 
 ### Lecture videos and transcripts
@@ -937,7 +937,7 @@ Also recorded outside REST by `CourseNotificationService`.
 | Module | Resource | Actions | Views | Automatic | System |
 |--------|----------|--------:|------:|----------:|-------:|
 | atlas | `CompetencyResource` | 0 | 2 | 0 | 0 |
-| atlas | `CourseCompetencyResource` | 0 | 5 | 1 | 0 |
+| atlas | `CourseCompetencyResource` | 1 | 5 | 1 | 0 |
 | atlas | `PrerequisiteResource` | 0 | 2 | 0 | 0 |
 
 ### Competency management
@@ -1268,7 +1268,7 @@ Also recorded outside REST by `ContinuousPlagiarismControlService`.
 | Module | Resource | Actions | Views | Automatic | System |
 |--------|----------|--------:|------:|----------:|-------:|
 | account | `AccountResource` | 1 | 0 | 0 | 0 |
-| core | `PublicAccountResource` | 3 | 1 | 1 | 0 |
+| core | `PublicAccountResource` | 4 | 0 | 1 | 0 |
 
 ### Account settings
 
@@ -1309,7 +1309,7 @@ Also recorded outside REST by `ContinuousPlagiarismControlService`.
 
 | Module | Resource | Actions | Views | Automatic | System |
 |--------|----------|--------:|------:|----------:|-------:|
-| core | `DataExportResource` | 1 | 4 | 0 | 0 |
+| core | `DataExportResource` | 1 | 4 | 1 | 0 |
 
 ### Agent tokens
 
@@ -1464,7 +1464,7 @@ Also recorded outside REST by `ContinuousPlagiarismControlService`.
 
 | Module | Resource | Actions | Views | Automatic | System |
 |--------|----------|--------:|------:|----------:|-------:|
-| admin | `AdminDataExportResource` | 2 | 2 | 0 | 0 |
+| admin | `AdminDataExportResource` | 2 | 2 | 1 | 0 |
 
 ### Imprint and privacy statement
 
@@ -1547,6 +1547,7 @@ The endpoints whose calls do not count the way their HTTP verb suggests, grouped
 
 * `POST api/account/admin/users/deletion-impact` (`USER_MANAGEMENT`)
 * `POST api/assessment/courses/{courseId}/grade-scores/page` (`COURSE_SCORES`)
+* `POST api/atlas/course-learner-profiles` (`LEARNER_PROFILE`)
 * `POST api/exam/courses/{courseId}/exams/{examId}/scores/page` (`EXAM_SCORES`)
 * `POST api/exercise/problem-statement/render` (`EXERCISE_DETAILS`)
 * `POST api/iris/lecture-search` (`GLOBAL_SEARCH`)
@@ -1557,6 +1558,7 @@ The endpoints whose calls do not count the way their HTTP verb suggests, grouped
 * `POST api/quiz/courses/{courseId}/training-questions` (`QUIZ_TRAINING`)
 * `POST api/quiz/exercises/{exerciseId}/submissions/preview` (`QUIZ_AUTHORING`)
 * `POST api/sandbox/programming-exercises/{exerciseId}/policies/preview` (`PROGRAMMING_SECURITY_FRAMEWORK`)
+* `PUT api/calendar/subscription-token` (`CALENDAR`)
 
 ### Counted as automatic calls
 
@@ -1612,6 +1614,9 @@ The endpoints whose calls do not count the way their HTTP verb suggests, grouped
 * `POST api/iris/chat/sessions/current` (`IRIS_CHAT`)
 * `POST api/iris/tutor-suggestion/posts/{postId}/sessions/current` (`IRIS_TUTOR_SUGGESTIONS`)
 * `POST api/lecture/lecture-units/{lectureUnitId}/tumlive-upload/file` (`LECTURE_VIDEO`)
+* `PUT api/admin/data-exports/{dataExportId}/mark-as-downloaded` (`ADMIN_DATA_EXPORTS`)
+* `PUT api/core/data-exports/{dataExportId}/mark-as-downloaded` (`PERSONAL_DATA_EXPORT`)
+* `PUT api/core/files/attachments/lectures/{lectureId}/merge-pdf/completion` (`LECTURE_UNITS`)
 * `PUT api/notification/courses/{courseId}/seen` (`COURSE_NOTIFICATIONS`)
 
 ### Counted as system calls

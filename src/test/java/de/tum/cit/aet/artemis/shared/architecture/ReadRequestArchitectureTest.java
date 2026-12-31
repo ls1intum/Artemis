@@ -25,7 +25,9 @@ import de.tum.cit.aet.artemis.course.domain.Course;
 class ReadRequestArchitectureTest extends AbstractArchitectureTest {
 
     /** The handlers that may still write, with the reason. */
-    private static final Map<String, String> EXCEPTIONS = Map.of();
+    private static final Map<String, String> EXCEPTIONS = Map.of("calendar CalendarResource.getCalendarEventSubscriptionToken", "iOS app, until it uses PUT",
+            "communication ConversationMessageResource.getMessages", "iOS and Android apps, until they send markAsRead=false", "core FileResource.getLecturePdfAttachmentsMerged",
+            "iOS and Android apps, until they send markAsCompleted=false");
 
     @Test
     void getAndQueryRequestsShouldNotWrite() {
