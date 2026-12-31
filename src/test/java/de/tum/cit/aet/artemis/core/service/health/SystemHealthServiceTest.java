@@ -604,13 +604,14 @@ class SystemHealthServiceTest {
 
     @Test
     void aSnapshotKeepsTheDetailsMetricsVersionAndResponseTime() {
-        var metric = HealthMetricDTO.count("buildAgents", 2, 3);
-        register("continuousIntegrationServer", Health.up().withDetail(HealthDetails.PRODUCT, "Artemis Local CI").withDetail(HealthDetails.VERSION, "1.2.3")
+        var metric = HealthMetricDTO.count("buildAgents", 0, 3);
+        var checks = registerCounting("continuousIntegrationServer", Health.up().withDetail(HealthDetails.PRODUCT, "Artemis Local CI").withDetail(HealthDetails.VERSION, "1.2.3")
                 .withDetail(HealthDetails.URL, "https://ci.example.org").withDetail(HealthDetails.METRICS, List.of(metric)).withDetail("other", "kept").build());
 
         var live = find(service.getOverview(NOW, true), "continuousIntegrationServer");
         var cached = find(service.getOverview(NOW.plusSeconds(2), false), "continuousIntegrationServer");
 
+        assertThat(checks).hasValue(1);
         assertThat(cached.product()).isEqualTo(live.product());
         assertThat(cached.version()).isEqualTo(live.version());
         assertThat(cached.url()).isEqualTo(live.url());

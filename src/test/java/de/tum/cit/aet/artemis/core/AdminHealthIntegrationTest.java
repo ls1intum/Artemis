@@ -1,15 +1,28 @@
 package de.tum.cit.aet.artemis.core;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+
+import java.time.Instant;
+import java.util.List;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.converter.json.JacksonJsonHttpMessageConverter;
 import org.springframework.security.test.context.support.WithMockUser;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+
+import tools.jackson.databind.json.JsonMapper;
 
 import de.tum.cit.aet.artemis.core.dto.health.ServiceHealthDTO;
 import de.tum.cit.aet.artemis.core.dto.health.SystemHealthOverviewDTO;
+import de.tum.cit.aet.artemis.core.service.health.SystemHealthService;
+import de.tum.cit.aet.artemis.core.web.admin.AdminHealthResource;
 import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentTest;
 
 class AdminHealthIntegrationTest extends AbstractSpringIntegrationIndependentTest {
@@ -17,6 +30,9 @@ class AdminHealthIntegrationTest extends AbstractSpringIntegrationIndependentTes
     private static final String TEST_PREFIX = "adminhealth";
 
     private static final String HEALTH_ENDPOINT = "/api/core/admin/health";
+
+    @Autowired
+    private JsonMapper jsonMapper;
 
     @BeforeEach
     void setUp() {
@@ -71,6 +87,17 @@ class AdminHealthIntegrationTest extends AbstractSpringIntegrationIndependentTes
 
         assertThat(response.getStatus()).isEqualTo(HttpStatus.OK.value());
         assertThat(response.getHeader("Cache-Control")).contains("no-store");
+    }
+
+    @Test
+    void theCountsAndTheAgeAreSentWhenTheyAreZero() throws Exception {
+        // The health page shows these numbers without a fallback for a missing one.
+        SystemHealthService healthService = mock(SystemHealthService.class);
+        when(healthService.getOverview(true)).thenReturn(new SystemHealthOverviewDTO("UP", 1, 0, 0, 0, Instant.EPOCH, 60, List.of(), 0));
+        var mockMvc = MockMvcBuilders.standaloneSetup(new AdminHealthResource(healthService)).setMessageConverters(new JacksonJsonHttpMessageConverter(jsonMapper)).build();
+
+        mockMvc.perform(get(HEALTH_ENDPOINT).param("live", "true")).andExpect(jsonPath("$.degradedCount").value(0)).andExpect(jsonPath("$.downCount").value(0))
+                .andExpect(jsonPath("$.unknownCount").value(0)).andExpect(jsonPath("$.ageSeconds").value(0));
     }
 
     @Test
