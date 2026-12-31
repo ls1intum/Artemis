@@ -13,7 +13,6 @@ import org.springframework.security.test.context.support.WithMockUser;
 import de.tum.cit.aet.artemis.exercise.domain.Submission;
 import de.tum.cit.aet.artemis.exercise.util.ExerciseUtilService;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
-import de.tum.cit.aet.artemis.programming.domain.ProgrammingSubmission;
 import de.tum.cit.aet.artemis.programming.service.ProgrammingExerciseDetailsService;
 
 class ProgrammingExerciseServiceTest extends AbstractProgrammingIntegrationIndependentTest {
@@ -58,10 +57,10 @@ class ProgrammingExerciseServiceTest extends AbstractProgrammingIntegrationIndep
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void loadWithLatestResults_shouldContainResults() {
         programmingExercise1 = programmingExerciseRepository.findByIdWithTemplateAndSolutionParticipationElseThrow(programmingExercise1.getId());
-        Submission templateSubmission = participationUtilService.addSubmission(programmingExercise1.getTemplateParticipation(), new ProgrammingSubmission());
+        Submission templateSubmission = programmingExerciseUtilService.createProgrammingSubmission(programmingExercise1.getTemplateParticipation(), false);
         participationUtilService.addResultToSubmission(null, null, templateSubmission);
         // this is a submission without results
-        Submission solutionSubmission = participationUtilService.addSubmission(programmingExercise1.getSolutionParticipation(), new ProgrammingSubmission());
+        Submission solutionSubmission = programmingExerciseUtilService.createProgrammingSubmission(programmingExercise1.getSolutionParticipation(), false);
 
         var response = programmingExerciseDetailsService.loadWithLatestResults(programmingExercise1.getId(), List.of());
 

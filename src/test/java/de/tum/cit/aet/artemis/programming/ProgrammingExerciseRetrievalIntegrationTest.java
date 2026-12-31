@@ -9,6 +9,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.net.URI;
 import java.time.ZonedDateTime;
 import java.time.temporal.ChronoUnit;
+import java.util.Comparator;
 import java.util.List;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -18,8 +19,10 @@ import org.springframework.http.HttpStatus;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 
+import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
 import de.tum.cit.aet.artemis.core.domain.DomainObject;
 import de.tum.cit.aet.artemis.course.domain.Course;
+import de.tum.cit.aet.artemis.exercise.domain.DifficultyLevel;
 import de.tum.cit.aet.artemis.exercise.domain.ExerciseMode;
 import de.tum.cit.aet.artemis.exercise.domain.ExerciseVariantGroup;
 import de.tum.cit.aet.artemis.exercise.dto.TeamAssignmentConfigDTO;
@@ -31,6 +34,7 @@ import de.tum.cit.aet.artemis.programming.domain.AuxiliaryRepository;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingSubmission;
 import de.tum.cit.aet.artemis.programming.dto.AuxiliaryRepositoryDTO;
+import de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseDetailsDTO;
 import de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseListItemDTO;
 import de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseResponseDTO;
 import de.tum.cit.aet.artemis.programming.dto.ProgrammingSubmissionWithResultsDTO;
@@ -77,6 +81,27 @@ class ProgrammingExerciseRetrievalIntegrationTest extends AbstractProgrammingInt
         exercise = ExerciseUtilService.getFirstExerciseWithType(course, ProgrammingExercise.class);
         exercise = programmingExerciseUtilService.loadProgrammingExerciseWithEagerReferences(exercise);
         examExercise = programmingExerciseUtilService.addEnrolledCourseExamExerciseGroupWithOneProgrammingExerciseAndTestCases(TEST_PREFIX);
+    }
+
+    /** The read endpoints select the values, the endpoints that save an exercise map the entity. Both answers must be the same. */
+    @Test
+    void selectedValues_areTheOnesOfTheEntityMapping() {
+        exercise.setDifficulty(DifficultyLevel.HARD);
+        exercise.setAssessmentType(AssessmentType.SEMI_AUTOMATIC);
+        exercise.setGradingInstructions("Rubric");
+        exercise.setStaticCodeAnalysisEnabled(true);
+        exercise.setMaxStaticCodeAnalysisPenalty(20);
+        exercise.setAssessmentDueDate(ZonedDateTime.now().plusDays(3));
+        exercise.setExampleSolutionPublicationDate(ZonedDateTime.now().plusDays(4));
+        exercise.setBuildAndTestStudentSubmissionsAfterDueDate(ZonedDateTime.now().plusDays(2));
+        exercise.setBonusPoints(2.0);
+        programmingExerciseRepository.save(exercise);
+
+        for (var stored : List.of(exercise, examExercise)) {
+            var mapped = ProgrammingExerciseDetailsDTO.of(programmingExerciseUtilService.loadProgrammingExerciseWithEagerReferences(stored));
+            var selected = programmingExerciseRepository.findDetailsById(stored.getId()).orElseThrow().exercise();
+            assertThat(selected).usingRecursiveComparison().withComparatorForType(Comparator.comparing(ZonedDateTime::toInstant), ZonedDateTime.class).isEqualTo(mapped);
+        }
     }
 
     // ---------------------------------------------------------------------------------------------------------------
