@@ -22,16 +22,6 @@ record SemanticRepairBatch(RepairSurface surface, SpecFidelityReport report, Set
     private static final int MAX_CONSECUTIVE_ROUNDS_PER_SURFACE = 2;
 
     /**
-     * The oracle batch that offers the agent every validated contract witness. Separate from {@link #next}, which schedules only blocking findings, because a witness is advisory:
-     * a test the agent may adopt, not a defect it must fix.
-     */
-    static Optional<SemanticRepairBatch> witnessAdoption(SpecFidelityReport report) {
-        List<SpecFidelityReport.Finding> witnesses = report.findings().stream().filter(finding -> finding.kind() == SpecFidelityReport.Kind.CONTRACT_WITNESS_AVAILABLE).toList();
-        return witnesses.isEmpty() ? Optional.empty()
-                : Optional.of(new SemanticRepairBatch(RepairSurface.ORACLE, new SpecFidelityReport(witnesses), writableRootsFor(RepairSurface.ORACLE)));
-    }
-
-    /**
      * The next repair batch. Exactly one coherent surface per attempt, so a single repair cannot rewrite every artifact at once, and chosen by priority only while no surface is
      * being starved: a surface that has held {@link #MAX_CONSECUTIVE_ROUNDS_PER_SURFACE} rounds in a row yields to any surface with blocking findings that has never had a round.
      * Priority alone would let one surface hold the entire budget while another shipped unrepaired.
@@ -100,7 +90,7 @@ record SemanticRepairBatch(RepairSurface surface, SpecFidelityReport report, Set
                 "Repair only the starter/reference scaffold and its point-of-use student guidance. A type marked given is supplied code, so keep its canonical source identical in "
                         + "solution and template; never weaken supplied code merely to force the starter to fail a test. ";
             case CONTRACT ->
-                "Reconcile only the contradictory or invented contract surface named in the evidence. Preserve the frozen specification and every unaffected behavior, test, API, and "
+                "Remove graded assertions that violate a caller guarantee and update their test plan and task bindings. Keep all explicitly requested validation. Reconcile only the contradictory or invented contract surface named in the evidence. Preserve the frozen specification and every unaffected behavior, test, API, and "
                         + "example. ";
         };
     }

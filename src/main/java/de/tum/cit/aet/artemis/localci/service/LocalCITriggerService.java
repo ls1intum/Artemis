@@ -72,6 +72,8 @@ public class LocalCITriggerService implements ContinuousIntegrationTriggerServic
 
     public static final int PRIORITY_ALL_BUILDS = 4;
 
+    public static final int PRIORITY_REPEATED_TIMEOUTS = 4;
+
     public static final int PRIORITY_OPTIONAL_EXERCISE = 3;
 
     public static final int PRIORITY_PRACTICE = 3;
@@ -81,6 +83,9 @@ public class LocalCITriggerService implements ContinuousIntegrationTriggerServic
     public static final int PRIORITY_EXAM_CONDUCTION = 1;
 
     public static final int TESTCOURSE_PRIORITY_PENALTY = 5;
+
+    /** Builds with these statuses do not show whether a submission times out. */
+    private static final Set<BuildStatus> INCONCLUSIVE_STATUSES = Set.of(BuildStatus.QUEUED, BuildStatus.BUILDING, BuildStatus.CANCELLED, BuildStatus.MISSING);
 
     // The durable job identifier preserves the restricted policy when a missing job is reconstructed from the database.
     static final String RESTRICTED_BUILD_PREFIX = "hyperion-sync-";
@@ -568,7 +573,7 @@ public class LocalCITriggerService implements ContinuousIntegrationTriggerServic
      */
     private BuildContainerDTO defaultContainer(ContainerBuildInputs inputs) {
         return new BuildContainerDTO(BuildContainerDTO.DEFAULT_CONTAINER_NAME, inputs.buildPlan().dockerImage(),
-                buildPhasesTemplateService.getDefaultBuildPlanPhasesFor(inputs.participation().getProgrammingExercise(), inputs.buildConfig()));
+                buildPhasesTemplateService.getDefaultBuildPlanPhasesFor(inputs.participation().getProgrammingExerciseElseThrow(), inputs.buildConfig()));
     }
 
     private BuildConfig buildConfigForContainer(ContainerBuildInputs inputs, BuildContainerDTO container) {
@@ -665,6 +670,11 @@ public class LocalCITriggerService implements ContinuousIntegrationTriggerServic
             return PRIORITY_ALL_BUILDS;
         }
 
+        // Builds that probably time out again must not delay the builds of other students. Exams are excluded, because quick feedback matters more there.
+        if (!programmingExercise.isExamExercise() && participation instanceof StudentParticipation && haveLastBuildsTimedOut(participation.getId())) {
+            return PRIORITY_REPEATED_TIMEOUTS;
+        }
+
         // Check for practice exams and exam test runs
         if (programmingExercise.isExamExercise()) {
             if (!programmingExercise.getExam().getExamMode().isReal()) {
@@ -692,6 +702,11 @@ public class LocalCITriggerService implements ContinuousIntegrationTriggerServic
         }
 
         return PRIORITY_NORMAL;
+    }
+
+    private boolean haveLastBuildsTimedOut(long participationId) {
+        var lastBuilds = buildJobRepository.findTop3ByParticipationIdAndBuildStatusNotInOrderByBuildSubmissionDateDescIdDesc(participationId, INCONCLUSIVE_STATUSES);
+        return lastBuilds.size() == 3 && lastBuilds.stream().allMatch(build -> build.getBuildStatus() == BuildStatus.TIMEOUT);
     }
 
     private int addPenaltyIfTestCourse(Course course, int priority) {

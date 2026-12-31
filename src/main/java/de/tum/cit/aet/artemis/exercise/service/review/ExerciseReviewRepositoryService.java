@@ -217,10 +217,14 @@ public class ExerciseReviewRepositoryService {
     @Nullable
     private LocalVCRepositoryUri resolveRepositoryUriForTarget(ProgrammingExercise exercise, CommentThreadLocationType targetType) {
         return switch (targetType) {
-            case TEMPLATE_REPO -> exercise.getVcsTemplateRepositoryUri() != null ? exercise.getVcsTemplateRepositoryUri()
-                    : exercise.getTemplateParticipation() != null ? exercise.getTemplateParticipation().getVcsRepositoryUri() : null;
-            case SOLUTION_REPO -> exercise.getVcsSolutionRepositoryUri() != null ? exercise.getVcsSolutionRepositoryUri()
-                    : exercise.getSolutionParticipation() != null ? exercise.getSolutionParticipation().getVcsRepositoryUri() : null;
+            case TEMPLATE_REPO -> {
+                var templateParticipation = exercise.getTemplateParticipation();
+                yield templateParticipation != null ? templateParticipation.getVcsRepositoryUri() : null;
+            }
+            case SOLUTION_REPO -> {
+                var solutionParticipation = exercise.getSolutionParticipation();
+                yield solutionParticipation != null ? solutionParticipation.getVcsRepositoryUri() : null;
+            }
             case TEST_REPO -> exercise.getVcsTestRepositoryUri();
             case AUXILIARY_REPO, PROBLEM_STATEMENT -> null;
         };
