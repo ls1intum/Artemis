@@ -144,6 +144,19 @@ public class ProgrammingFeedbackSynthesizerService {
      * @return the stored items followed by the automatic ones; empty if the feedback of the result was not loaded
      */
     public List<FeedbackItemDTO> loadFeedbackItems(Result result, ProgrammingExercise exercise, boolean isSolutionParticipation) {
+        return loadFeedbackItems(result, exercise.getId(), exercise.getMaxPoints(), isSolutionParticipation);
+    }
+
+    /**
+     * Variant of {@link #loadFeedbackItems(Result, ProgrammingExercise, boolean)} for callers that do not hold the exercise.
+     *
+     * @param result                  the result, with its feedback loaded
+     * @param exerciseId              the id of the programming exercise the result belongs to
+     * @param exerciseMaxPoints       the points of the exercise
+     * @param isSolutionParticipation true if the result belongs to the solution participation
+     * @return the stored items followed by the automatic ones; empty if the feedback of the result was not loaded
+     */
+    public List<FeedbackItemDTO> loadFeedbackItems(Result result, Long exerciseId, Double exerciseMaxPoints, boolean isSolutionParticipation) {
         if (!Hibernate.isInitialized(result.getFeedbacks())) {
             // A caller that did not ask for the feedback does not send it either, e.g. the non-locking variant of the submission-without-assessment endpoint, which only needs
             // the id of the submission.
@@ -157,7 +170,8 @@ public class ProgrammingFeedbackSynthesizerService {
         List<ScaFeedback> scaFeedbacks = hasAuthoritativeScaFeedback(result) ? List.copyOf(result.getScaFeedbacks())
                 : scaFeedbackRepository.findWithMessageByResultId(result.getId());
 
-        Map<Long, Double> pointsByTestCaseId = testCaseFeedbacks.isEmpty() ? Map.of() : testCasePointsService.calculateTestCasePoints(exercise, isSolutionParticipation);
+        Map<Long, Double> pointsByTestCaseId = testCaseFeedbacks.isEmpty() ? Map.of()
+                : testCasePointsService.calculateTestCasePoints(exerciseId, exerciseMaxPoints, isSolutionParticipation);
         return allItems(result, testCaseFeedbacks, scaFeedbacks, pointsByTestCaseId);
     }
 

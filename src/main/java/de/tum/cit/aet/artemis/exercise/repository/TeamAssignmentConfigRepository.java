@@ -21,6 +21,7 @@ import org.springframework.transaction.annotation.Transactional;
 import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
+import de.tum.cit.aet.artemis.exercise.domain.ExerciseMode;
 import de.tum.cit.aet.artemis.exercise.domain.TeamAssignmentConfig;
 import de.tum.cit.aet.artemis.exercise.dto.TeamAssignmentConfigDTO;
 
@@ -116,7 +117,19 @@ public interface TeamAssignmentConfigRepository extends ArtemisJpaRepository<Tea
      */
     @Nullable
     default TeamAssignmentConfigDTO loadFor(Exercise exercise) {
-        return exercise.isTeamMode() ? TeamAssignmentConfigDTO.of(findByExerciseId(exercise.getId()).orElse(null)) : null;
+        return loadFor(exercise.getId(), exercise.getMode());
+    }
+
+    /**
+     * Reads the team settings like {@link #loadFor(Exercise)}, for a caller that does not hold the exercise.
+     *
+     * @param exerciseId the id of the stored exercise
+     * @param mode       the mode of the exercise
+     * @return the team settings, or null if the exercise is no team exercise
+     */
+    @Nullable
+    default TeamAssignmentConfigDTO loadFor(Long exerciseId, ExerciseMode mode) {
+        return mode == ExerciseMode.TEAM ? TeamAssignmentConfigDTO.of(findByExerciseId(exerciseId).orElse(null)) : null;
     }
 
     /**

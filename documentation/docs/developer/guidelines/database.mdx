@@ -354,12 +354,6 @@ The method name describes this query's fetch plan. The entity mapping stays lazy
 Optional<Result> findByIdWithEagerFeedbacks(@Param("resultId") long resultId);
 ```
 
-### DynamicSpecificationRepository
-
-When callers need different combinations, use the repository's typed `FetchOptions`. For example,
-`ProgrammingExerciseService` passes its choices to `findByIdWithDynamicFetchElseThrow`.
-`DynamicSpecificationRepository.getDynamicSpecification` builds the fetch plan from those options.
-
 ### Reading an exercise reads its course
 
 `Exercise.course` is an eager `@ManyToOne`. For a directly assigned exercise, omitting the course from a

@@ -3,7 +3,6 @@ package de.tum.cit.aet.artemis.core.repository.base;
 import java.util.Optional;
 
 import org.jspecify.annotations.NonNull;
-import org.springframework.data.jpa.domain.Specification;
 import org.springframework.data.repository.NoRepositoryBean;
 
 /**
@@ -79,50 +78,4 @@ public interface ArtemisJpaRepositoryCustom<T, ID> {
      */
     @NonNull
     T findByIdElseThrow(ID id);
-
-    /**
-     * Find an entity by its id and given specification without using limiting internally.
-     *
-     * @param spec the specification to apply
-     * @param id   the id of the entity to find, it will augment spec with an <bold>and</bold> operator
-     * @return the entity that corresponds to spec and has the given id
-     */
-    Optional<T> findOneById(Specification<T> spec, ID id);
-
-    /**
-     * Find an entity by given specification without using limiting internally.
-     *
-     * @param spec the specification to apply
-     * @return the entity that satisfies the given specification
-     */
-    Optional<T> findOneBySpec(Specification<T> spec);
-
-    /**
-     * Find an entity by its id and given specification or throw an EntityNotFoundException if it does not exist.
-     *
-     * @param specification the specification to apply
-     * @param id            the id of the entity to find
-     * @return the entity with the given id
-     */
-    @NonNull
-    T findOneByIdElseThrow(Specification<T> specification, ID id);
-
-    /**
-     * Find an entity by its id and given specification without using limiting internally or throw if none found.
-     *
-     * @param spec the specification to apply
-     * @param id   the id of the entity to find, it will augment spec with an <bold>and</bold> operator
-     * @return the entity that corresponds to spec and has the given id
-     */
-    @NonNull
-    T findOneByIdOrElseThrow(Specification<T> spec, ID id);
-
-    /**
-     * Find an entity by given specification without using limiting internally or throw if none found.
-     *
-     * @param spec the specification to apply
-     * @return the entity that satisfies the given specification
-     */
-    @NonNull
-    T findOneBySpecOrElseThrow(Specification<T> spec);
 }

@@ -1,26 +1,17 @@
 package de.tum.cit.aet.artemis.programming.service;
 
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
-import static de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseRepository.ProgrammingExerciseFetchOptions.AuxiliaryRepositories;
-import static de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseRepository.ProgrammingExerciseFetchOptions.GradingCriteria;
-import static de.tum.cit.aet.artemis.programming.repository.SolutionProgrammingExerciseParticipationRepository.SolutionParticipationFetchOptions;
-import static de.tum.cit.aet.artemis.programming.repository.TemplateProgrammingExerciseParticipationRepository.TemplateParticipationFetchOptions;
 
 import java.nio.file.Path;
-import java.util.HashMap;
-import java.util.HashSet;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
-import org.jspecify.annotations.NonNull;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
 import org.springframework.data.domain.Page;
@@ -29,72 +20,41 @@ import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 
 import de.tum.cit.aet.artemis.account.domain.User;
-import de.tum.cit.aet.artemis.assessment.domain.Result;
-import de.tum.cit.aet.artemis.assessment.dto.FeedbackItemDTO;
-import de.tum.cit.aet.artemis.assessment.repository.FinishedResultRepository;
 import de.tum.cit.aet.artemis.assessment.repository.ResultRepository;
 import de.tum.cit.aet.artemis.core.dto.SearchResultPageDTO;
 import de.tum.cit.aet.artemis.core.dto.pageablesearch.SearchTermPageableSearchDTO;
-import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.core.util.PageUtil;
 import de.tum.cit.aet.artemis.exercise.domain.InitializationState;
 import de.tum.cit.aet.artemis.exercise.dto.ExerciseCategoryDTO;
 import de.tum.cit.aet.artemis.exercise.service.ExerciseSpecificationService;
-import de.tum.cit.aet.artemis.programming.domain.AuxiliaryRepository;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingLanguage;
 import de.tum.cit.aet.artemis.programming.domain.ProjectType;
-import de.tum.cit.aet.artemis.programming.domain.SolutionProgrammingExerciseParticipation;
 import de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseListItemDTO;
 import de.tum.cit.aet.artemis.programming.dto.ProgrammingSubmissionWithResultsDTO;
 import de.tum.cit.aet.artemis.programming.dto.TemplateSolutionParticipationDTO;
-import de.tum.cit.aet.artemis.programming.repository.AuxiliaryRepositoryRepository;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseRepository;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseRepository.CourseListExercise;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseRepository.LatestSubmission;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseRepository.SearchedExercise;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseRepository.SearchedExerciseId;
-import de.tum.cit.aet.artemis.programming.repository.SolutionProgrammingExerciseParticipationRepository;
-import de.tum.cit.aet.artemis.programming.repository.TemplateProgrammingExerciseParticipationRepository;
 
 @Profile(PROFILE_CORE)
 @Lazy
 @Service
 public class ProgrammingExerciseService {
 
-    private final ProgrammingExerciseTaskService programmingExerciseTaskService;
-
     private final ExerciseSpecificationService exerciseSpecificationService;
 
     private final ProgrammingExerciseRepository programmingExerciseRepository;
 
-    private final TemplateProgrammingExerciseParticipationRepository templateProgrammingExerciseParticipationRepository;
-
-    private final SolutionProgrammingExerciseParticipationRepository solutionProgrammingExerciseParticipationRepository;
-
     private final ResultRepository resultRepository;
 
-    private final FinishedResultRepository finishedResultRepository;
-
-    private final AuxiliaryRepositoryRepository auxiliaryRepositoryRepository;
-
-    private final ProgrammingFeedbackSynthesizerService programmingFeedbackSynthesizerService;
-
-    public ProgrammingExerciseService(ProgrammingExerciseRepository programmingExerciseRepository,
-            TemplateProgrammingExerciseParticipationRepository templateProgrammingExerciseParticipationRepository,
-            SolutionProgrammingExerciseParticipationRepository solutionProgrammingExerciseParticipationRepository, ResultRepository resultRepository,
-            FinishedResultRepository finishedResultRepository, AuxiliaryRepositoryRepository auxiliaryRepositoryRepository,
-            ProgrammingExerciseTaskService programmingExerciseTaskService, ExerciseSpecificationService exerciseSpecificationService,
-            ProgrammingFeedbackSynthesizerService programmingFeedbackSynthesizerService) {
+    public ProgrammingExerciseService(ProgrammingExerciseRepository programmingExerciseRepository, ResultRepository resultRepository,
+            ExerciseSpecificationService exerciseSpecificationService) {
         this.programmingExerciseRepository = programmingExerciseRepository;
-        this.templateProgrammingExerciseParticipationRepository = templateProgrammingExerciseParticipationRepository;
-        this.solutionProgrammingExerciseParticipationRepository = solutionProgrammingExerciseParticipationRepository;
         this.resultRepository = resultRepository;
-        this.finishedResultRepository = finishedResultRepository;
-        this.auxiliaryRepositoryRepository = auxiliaryRepositoryRepository;
-        this.programmingExerciseTaskService = programmingExerciseTaskService;
         this.exerciseSpecificationService = exerciseSpecificationService;
-        this.programmingFeedbackSynthesizerService = programmingFeedbackSynthesizerService;
     }
 
     public static Path getProgrammingLanguageProjectTypePath(ProgrammingLanguage programmingLanguage, ProjectType projectType) {
@@ -178,112 +138,6 @@ public class ProgrammingExerciseService {
         }
         var exercises = programmingExerciseRepository.findSearchedExercises(exerciseIds).stream().collect(Collectors.toMap(row -> row.exercise().id(), Function.identity()));
         return exerciseIds.stream().map(exercises::get).filter(Objects::nonNull).map(SearchedExercise::toListItem).toList();
-    }
-
-    /**
-     * Load a programming exercise with eager
-     * - auxiliary repositories
-     * - template participation with submissions (and results if withSubmissionResults is true)
-     * - solution participation with submissions (and results if withSubmissionResults is true)
-     * - grading criteria (only if withGradingCriteria is true)
-     *
-     * @param exerciseId            the ID of the programming exercise to load
-     * @param withSubmissionResults a flag indicating whether to include submission results
-     * @param withGradingCriteria   a flag indicating whether to include grading criteria
-     * @return the loaded programming exercise entity
-     */
-    public ProgrammingExercise loadProgrammingExercise(long exerciseId, boolean withSubmissionResults, boolean withGradingCriteria) {
-        // 1. Load programming exercise, optionally with grading criteria
-        final Set<ProgrammingExerciseRepository.ProgrammingExerciseFetchOptions> fetchOptions = withGradingCriteria ? Set.of(GradingCriteria, AuxiliaryRepositories)
-                : Set.of(AuxiliaryRepositories);
-        var programmingExercise = programmingExerciseRepository.findByIdWithDynamicFetchElseThrow(exerciseId, fetchOptions);
-
-        // 2. Load template and solution participation, either with only submissions or with submissions and results
-        final var templateFetchOptions = withSubmissionResults ? Set.of(TemplateParticipationFetchOptions.SubmissionsAndResults)
-                : Set.of(TemplateParticipationFetchOptions.Submissions);
-        final var templateParticipation = templateProgrammingExerciseParticipationRepository.findByExerciseIdWithDynamicFetchElseThrow(exerciseId, templateFetchOptions);
-
-        final var solutionFetchOptions = withSubmissionResults ? Set.of(SolutionParticipationFetchOptions.SubmissionsAndResults)
-                : Set.of(SolutionParticipationFetchOptions.Submissions);
-        final var solutionParticipation = solutionProgrammingExerciseParticipationRepository.findByExerciseIdWithDynamicFetchElseThrow(exerciseId, solutionFetchOptions);
-
-        programmingExercise.setSolutionParticipation(solutionParticipation);
-        programmingExercise.setTemplateParticipation(templateParticipation);
-
-        programmingExerciseTaskService.replaceTestIdsWithNames(programmingExercise);
-        return programmingExercise;
-    }
-
-    /**
-     * Load a programming exercise, only with eager auxiliary repositories
-     *
-     * @param exerciseId the ID of the programming exercise to load
-     * @return the loaded programming exercise entity
-     */
-    public ProgrammingExercise loadProgrammingExerciseWithAuxiliaryRepositories(long exerciseId) {
-        final Set<ProgrammingExerciseRepository.ProgrammingExerciseFetchOptions> fetchOptions = Set.of(AuxiliaryRepositories);
-        return programmingExerciseRepository.findByIdWithDynamicFetchElseThrow(exerciseId, fetchOptions);
-    }
-
-    /**
-     * Find a programming exercise by its id, with eagerly loaded template and solution participation,
-     * including their latest submission with the latest result and its stored feedback. The automatic feedback of these results is loaded separately, see
-     * {@link #loadFeedbackOfTemplateAndSolutionResults(ProgrammingExercise)}.
-     * <p>
-     * NOTICE: this method is quite expensive because it loads all feedback,
-     * IMPORTANT: you should generally avoid using this query except you really need all information!!
-     *
-     * @param programmingExerciseId of the programming exercise.
-     * @return The programming exercise related to the given id
-     * @throws EntityNotFoundException the programming exercise could not be found.
-     */
-    @NonNull
-    public ProgrammingExercise findByIdWithTemplateAndSolutionParticipationAndAuxiliaryReposAndLatestResultFeedbackTestCasesElseThrow(long programmingExerciseId)
-            throws EntityNotFoundException {
-        ProgrammingExercise programmingExerciseWithTemplate = programmingExerciseRepository.findWithTemplateParticipationAndLatestSubmissionByIdElseThrow(programmingExerciseId);
-        // if there are no submissions we can neither access a submission nor does it make sense to load a result
-        if (!programmingExerciseWithTemplate.getTemplateParticipation().getSubmissions().isEmpty()) {
-            Optional<Result> latestResultForLatestSubmissionOfTemplate = finishedResultRepository
-                    .findLatestResultWithFeedbacksForSubmission(programmingExerciseWithTemplate.getTemplateParticipation().getSubmissions().iterator().next().getId());
-            Set<Result> resultsForLatestSubmissionTemplate = new HashSet<>();
-            latestResultForLatestSubmissionOfTemplate.ifPresent(resultsForLatestSubmissionTemplate::add);
-            programmingExerciseWithTemplate.getTemplateParticipation().getSubmissions().iterator().next().setResults(resultsForLatestSubmissionTemplate);
-        }
-        SolutionProgrammingExerciseParticipation solutionParticipationWithLatestSubmission = solutionProgrammingExerciseParticipationRepository
-                .findWithLatestSubmissionByExerciseIdElseThrow(programmingExerciseId);
-
-        if (!solutionParticipationWithLatestSubmission.getSubmissions().isEmpty()) {
-            Optional<Result> latestResultForLatestSubmissionOfSolution = finishedResultRepository
-                    .findLatestResultWithFeedbacksForSubmission(solutionParticipationWithLatestSubmission.getSubmissions().iterator().next().getId());
-            Set<Result> resultsForLatestSubmissionSolution = new HashSet<>();
-            latestResultForLatestSubmissionOfSolution.ifPresent(resultsForLatestSubmissionSolution::add);
-            solutionParticipationWithLatestSubmission.getSubmissions().iterator().next().setResults(resultsForLatestSubmissionSolution);
-        }
-        List<AuxiliaryRepository> auxiliaryRepositories = auxiliaryRepositoryRepository.findByProgrammingExerciseId(programmingExerciseId);
-
-        programmingExerciseWithTemplate.setSolutionParticipation(solutionParticipationWithLatestSubmission);
-        programmingExerciseWithTemplate.setAuxiliaryRepositories(new LinkedHashSet<>(auxiliaryRepositories));
-
-        return programmingExerciseWithTemplate;
-    }
-
-    /**
-     * Loads the feedback of the results of the template and solution participation, including the automatic feedback.
-     *
-     * @param exercise the exercise with the submissions and results of both participations, see
-     *                     {@link #findByIdWithTemplateAndSolutionParticipationAndAuxiliaryReposAndLatestResultFeedbackTestCasesElseThrow(long)}
-     * @return the feedback items by result id
-     */
-    public Map<Long, List<FeedbackItemDTO>> loadFeedbackOfTemplateAndSolutionResults(ProgrammingExercise exercise) {
-        // the exercise is passed explicitly, because the results do not reach it without lazy loading
-        Map<Long, List<FeedbackItemDTO>> feedbackByResultId = new HashMap<>();
-        Stream.ofNullable(exercise.getTemplateParticipation()).flatMap(participation -> participation.getSubmissions().stream())
-                .flatMap(submission -> submission.getResults().stream())
-                .forEach(result -> feedbackByResultId.put(result.getId(), programmingFeedbackSynthesizerService.loadFeedbackItems(result, exercise, false)));
-        Stream.ofNullable(exercise.getSolutionParticipation()).flatMap(participation -> participation.getSubmissions().stream())
-                .flatMap(submission -> submission.getResults().stream())
-                .forEach(result -> feedbackByResultId.put(result.getId(), programmingFeedbackSynthesizerService.loadFeedbackItems(result, exercise, true)));
-        return feedbackByResultId;
     }
 
     /**

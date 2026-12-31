@@ -1361,8 +1361,8 @@ public class ProgrammingExerciseGradingService {
      */
     private double calculatePointsForTestCase(final ProgrammingExerciseTestCase testCase, ScoreCalculationData scoreCalculationData) {
         boolean isSolutionParticipation = scoreCalculationData.result() != null && scoreCalculationData.participation() instanceof SolutionProgrammingExerciseParticipation;
-        return testCasePointsService.calculatePointsForTestCase(testCase, scoreCalculationData.testCases(), scoreCalculationData.exercise(), scoreCalculationData.weightSum(),
-                isSolutionParticipation);
+        return testCasePointsService.calculatePointsForTestCase(testCase, scoreCalculationData.testCases(), scoreCalculationData.exercise().getMaxPoints(),
+                scoreCalculationData.weightSum(), isSolutionParticipation);
     }
 
     /**

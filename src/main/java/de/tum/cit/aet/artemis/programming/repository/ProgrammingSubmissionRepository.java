@@ -4,6 +4,7 @@ import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 import static org.springframework.data.jpa.repository.EntityGraph.EntityGraphType.LOAD;
 
 import java.time.ZonedDateTime;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -27,8 +28,10 @@ import de.tum.cit.aet.artemis.exercise.domain.SubmissionType;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingSubmission;
 import de.tum.cit.aet.artemis.programming.dto.BuildResultSubmissionDTO;
 import de.tum.cit.aet.artemis.programming.dto.ParticipationCommitHashDTO;
+import de.tum.cit.aet.artemis.programming.dto.ProgrammingResultRowDTO;
 import de.tum.cit.aet.artemis.programming.dto.ProgrammingSubmissionCommitHashDTO;
 import de.tum.cit.aet.artemis.programming.dto.ProgrammingSubmissionIdAndSubmissionDateDTO;
+import de.tum.cit.aet.artemis.programming.dto.ProgrammingSubmissionRowDTO;
 
 /**
  * Spring Data JPA repository for the ProgrammingSubmission entity.
@@ -473,4 +476,54 @@ public interface ProgrammingSubmissionRepository extends ArtemisJpaRepository<Pr
             ORDER BY s.submissionDate ASC, s.id ASC
             """)
     List<ProgrammingSubmissionCommitHashDTO> findByParticipationIdOrderBySubmissionDateAsc(@Param("participationId") long participationId);
+
+    String SUBMISSION_ROW = """
+            new de.tum.cit.aet.artemis.programming.dto.ProgrammingSubmissionRowDTO(
+                s.participation.id, s.id, s.type, s.submitted, s.submissionDate, s.commitHash, s.buildFailed)
+            """;
+
+    /**
+     * Selects all submissions of some participations.
+     *
+     * @param participationIds the ids of the participations
+     * @return the submissions, oldest first
+     */
+    @Query("""
+            SELECT """ + SUBMISSION_ROW + """
+            FROM ProgrammingSubmission s
+            WHERE s.participation.id IN :participationIds
+            ORDER BY s.id
+            """)
+    List<ProgrammingSubmissionRowDTO> findRowsByParticipationIds(@Param("participationIds") Collection<Long> participationIds);
+
+    /**
+     * Selects the latest submission of each of some participations.
+     *
+     * @param participationIds the ids of the participations
+     * @return one submission for every participation that has any
+     */
+    @Query("""
+            SELECT """ + SUBMISSION_ROW + """
+            FROM ProgrammingSubmission s
+            WHERE s.participation.id IN :participationIds
+                AND s.id = (SELECT MAX(latest.id) FROM Submission latest WHERE latest.participation.id = s.participation.id)
+            """)
+    List<ProgrammingSubmissionRowDTO> findLatestRowsByParticipationIds(@Param("participationIds") Collection<Long> participationIds);
+
+    /**
+     * Selects all results of the submissions of some participations.
+     *
+     * @param participationIds the ids of the participations
+     * @return the results, oldest first
+     */
+    @Query("""
+            SELECT new de.tum.cit.aet.artemis.programming.dto.ProgrammingResultRowDTO(
+                s.id, r.id, r.completionDate, r.successful, r.score, r.rated, r.assessmentType, r.correctionRound, r.hasComplaint, r.testCaseCount, r.passedTestCaseCount,
+                r.codeIssueCount)
+            FROM ProgrammingSubmission s
+                JOIN s.results r
+            WHERE s.participation.id IN :participationIds
+            ORDER BY r.id
+            """)
+    List<ProgrammingResultRowDTO> findResultRowsByParticipationIds(@Param("participationIds") Collection<Long> participationIds);
 }

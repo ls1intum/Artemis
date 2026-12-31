@@ -307,7 +307,7 @@ class ProgrammingExerciseRetrievalIntegrationTest extends AbstractProgrammingInt
         ProgrammingExerciseResponseDTO secondResponse = request.get(EXERCISE_BASE + exercise.getId() + "/with-auxiliary-repository", HttpStatus.OK,
                 ProgrammingExerciseResponseDTO.class);
         assertThat(secondResponse.auxiliaryRepositories()).extracting(AuxiliaryRepositoryDTO::id).containsExactly(auxiliaryRepository.getId());
-        assertThat(auxiliaryRepositoryRepository.findByProgrammingExerciseId(exercise.getId())).extracting(DomainObject::getId).containsExactly(auxiliaryRepository.getId());
+        assertThat(auxiliaryRepositoryRepository.findByExerciseId(exercise.getId())).extracting(DomainObject::getId).containsExactly(auxiliaryRepository.getId());
     }
 
     // ---------------------------------------------------------------------------------------------------------------
