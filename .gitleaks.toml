@@ -14,4 +14,4 @@ paths = ['''documentation/docs/.*\.mdx?$''']
 [[allowlists]]
 description = "Fixtures in test code"
 targetRules = ["generic-api-key", "private-key", "jwt", "aws-access-token", "curl-auth-header"]
-paths = ['''^src/test/.*''', '''^src/main/webapp/.*\.spec\.ts$''', '''^supporting_scripts/(.*/)?tests?/.*''']
+paths = ['''^src/test/.*''', '''^src/main/webapp/.*\.spec\.ts$''', '''^supporting_scripts/(.*/)?tests?/.*''', '''^src/buildagent/go/.*_test\.go$''']
