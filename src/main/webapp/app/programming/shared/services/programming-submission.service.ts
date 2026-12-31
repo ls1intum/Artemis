@@ -1054,9 +1054,7 @@ export class ProgrammingSubmissionService implements IProgrammingSubmissionServi
         if (correctionRound !== 0) {
             params = params.set('correction-round', correctionRound.toString());
         }
-        return lock
-            ? this.http.post<ProgrammingSubmission | undefined>(`${url}/lock`, undefined, { params })
-            : this.http.get<ProgrammingSubmission | undefined>(url, { params });
+        return lock ? this.http.post<ProgrammingSubmission | undefined>(`${url}/lock`, undefined, { params }) : this.http.get<ProgrammingSubmission | undefined>(url, { params });
     }
 
     /**
