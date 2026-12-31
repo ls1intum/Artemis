@@ -117,14 +117,14 @@ export class ModelingSubmissionApi {
      * @param correctionRound
      * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
      */
-    getModelingSubmissionWithoutAssessment(exerciseId: number, lock?: boolean, correctionRound?: number, options?: import('./request-options').RequestOptions): Observable<ModelingSubmissionResponse> {
+    getModelingSubmissionWithoutAssessment(exerciseId: number, lock?: boolean, correctionRound?: number, options?: import('./request-options').RequestOptions): Observable<(ModelingSubmissionResponse) | null> {
         const queryParams = new URLSearchParams();
         appendQueryParam(queryParams, 'lock', lock);
         appendQueryParam(queryParams, 'correction-round', correctionRound);
         const queryString = queryParams.toString();
         const query = queryString ? '?' + queryString : '';
         const url = `${this.basePath}/api/modeling/exercises/${exerciseId}/modeling-submission-without-assessment${query}`;
-        return this.http.get<ModelingSubmissionResponse>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
+        return this.http.get<(ModelingSubmissionResponse) | null>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 
     /**

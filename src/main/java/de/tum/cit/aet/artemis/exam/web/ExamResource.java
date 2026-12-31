@@ -447,6 +447,7 @@ public class ExamResource {
         Exam exam = examRepository.findOneWithEagerExercisesGroupsAndStudentExams(examId);
         var originalExamDuration = exam.getDuration();
         int originalWorkingTime = exam.getWorkingTime();
+        ZonedDateTime originalEndDate = exam.getEndDate();
         final ZonedDateTime originalLatestExamEndDateWithGrace = automaticAfterDueDateService.map(service -> service.getLatestExamEndDateWithGrace(exam)).orElse(null);
 
         // Validate before mutating, using long arithmetic so extreme deltas cannot wrap around.
@@ -490,7 +491,14 @@ public class ExamResource {
         // date. Safe to validate after mutating: the exam is detached here, and throwing skips the save below.
         checkExamSummaryPublicationDateAfterIndividualEndDatesElseThrow(exam, originalExamDuration, exam.getExampleSolutionPublicationDate());
         checkExamForWorkingTimeConflictsElseThrow(exam);
-        examRepository.save(exam);
+        // The student exams are rescaled relative to their stored working times, so only one of two overlapping changes of the same duration may continue.
+        // A student who got more time since the exam was loaded was not part of the checks above, so the change is refused before anything is stored.
+        // Like in these checks, test runs do not count.
+        int longestStudentWorkingTime = exam.getStudentExams().stream().filter(studentExam -> !studentExam.isTestRun()).mapToInt(StudentExam::getWorkingTime).max()
+                .orElse(originalRegularWorkingTime);
+        if (examRepository.updateEndDateAndWorkingTime(examId, exam.getEndDate(), exam.getWorkingTime(), originalEndDate, originalWorkingTime, longestStudentWorkingTime) == 0) {
+            throw new ConflictException("The working time of the exam or of a student was changed by another request.", ENTITY_NAME, "examWorkingTimeChanged");
+        }
 
         // 2. Re-calculate the working times of all student exams
         examService.updateStudentExamsAndRescheduleExercises(exam, originalRegularWorkingTime, workingTimeChange);
@@ -499,10 +507,8 @@ public class ExamResource {
                     .forEach(instanceMessageSendService::sendProgrammingExerciseSchedule);
         }
 
-        // 3. Update Weaviate exercise metadata since the exam end date changed
+        // 3. Update the Weaviate metadata of the exam and its exercises since the exam end date changed
         examService.syncExamExercisesMetadata(exam);
-
-        searchableEntityWeaviateService.ifPresent(service -> service.upsertExamAsync(ExamSearchableEntityDTO.fromExam(exam)));
 
         return ResponseEntity.ok(ExamDTO.of(exam));
     }

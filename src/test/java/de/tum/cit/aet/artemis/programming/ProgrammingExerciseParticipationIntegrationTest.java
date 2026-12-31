@@ -1590,7 +1590,7 @@ class ProgrammingExerciseParticipationIntegrationTest extends AbstractProgrammin
         exam.setExaminer(EXAM_EXAMINER);
         exam.setModuleNumber(EXAM_MODULE_NUMBER);
         exam.setCourseName(EXAM_COURSE_NAME);
-        exam.setExamArchivePath(EXAM_ARCHIVE_PATH);
+        examRepository.updateExamArchivePath(exam.getId(), EXAM_ARCHIVE_PATH);
         exam.getExerciseGroups().forEach(group -> {
             group.setTitle(EXAM_GROUP_TITLE);
             group.setIsMandatory(true);

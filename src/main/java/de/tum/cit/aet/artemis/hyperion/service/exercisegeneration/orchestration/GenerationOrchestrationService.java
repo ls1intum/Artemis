@@ -142,7 +142,7 @@ public class GenerationOrchestrationService {
                     apply(event, progress, files, usage, resolved.llmPreset());
                     if (event.type() == WorkerEvent.Type.CHECKPOINT && event.output().verification().mechanicallyVerified()) {
                         GenerationOutcome captured = GenerationOutcome.received(event.output(), seed, false);
-                        jobs.retainUnsavedArtifacts(exercise.getId(), jobId, user.getLogin(),
+                        jobs.retainArtifacts(exercise.getId(), jobId, user.getLogin(),
                                 RetainedArtifacts.of(jobId, captured.capturedProducedFiles(), captured.producedProblemStatement(), captured.specDocument()));
                         latest.set(event.output());
                     }

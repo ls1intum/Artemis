@@ -60,9 +60,6 @@ import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;
 import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.course.repository.CourseRepository;
-import de.tum.cit.aet.artemis.globalsearch.config.schema.entityschemas.SearchableEntitySchema;
-import de.tum.cit.aet.artemis.globalsearch.dto.searchableentity.ChannelSearchableEntityDTO;
-import de.tum.cit.aet.artemis.globalsearch.service.SearchableEntityWeaviateService;
 import de.tum.cit.aet.artemis.notification.domain.course_notifications.AddedToChannelNotification;
 import de.tum.cit.aet.artemis.notification.domain.course_notifications.ChannelDeletedNotification;
 import de.tum.cit.aet.artemis.notification.domain.course_notifications.RemovedFromChannelNotification;
@@ -115,13 +112,10 @@ public class ChannelResource extends ConversationManagementResource {
 
     private final CourseNotificationService courseNotificationService;
 
-    private final Optional<SearchableEntityWeaviateService> searchableEntityWeaviateService;
-
     public ChannelResource(ConversationParticipantRepository conversationParticipantRepository, ChannelService channelService, ChannelRepository channelRepository,
             ChannelAuthorizationService channelAuthorizationService, AuthorizationCheckService authorizationCheckService, ConversationDTOService conversationDTOService,
             CourseRepository courseRepository, UserRepository userRepository, ConversationService conversationService,
-            Optional<TutorialGroupChannelManagementApi> tutorialGroupChannelManagementApi, CourseNotificationService courseNotificationService,
-            Optional<SearchableEntityWeaviateService> searchableEntityWeaviateService) {
+            Optional<TutorialGroupChannelManagementApi> tutorialGroupChannelManagementApi, CourseNotificationService courseNotificationService) {
         super(courseRepository);
         this.channelService = channelService;
         this.channelRepository = channelRepository;
@@ -133,7 +127,6 @@ public class ChannelResource extends ConversationManagementResource {
         this.tutorialGroupChannelManagementApi = tutorialGroupChannelManagementApi;
         this.conversationParticipantRepository = conversationParticipantRepository;
         this.courseNotificationService = courseNotificationService;
-        this.searchableEntityWeaviateService = searchableEntityWeaviateService;
     }
 
     /**
@@ -685,17 +678,7 @@ public class ChannelResource extends ConversationManagementResource {
         var requestingUser = userRepository.getUserWithAuthorities();
 
         channelAuthorizationService.isAllowedToUpdateChannel(channelFromDatabase, requestingUser);
-        channelFromDatabase.setIsPublic(!channelFromDatabase.getIsPublic());
-        var updatedChannel = channelRepository.save(channelFromDatabase);
-        searchableEntityWeaviateService.ifPresent(service -> {
-            if (ChannelSearchableEntityDTO.isIndexable(updatedChannel)) {
-                service.upsertChannelAsync(ChannelSearchableEntityDTO.fromChannel(updatedChannel));
-            }
-            else {
-                service.deleteEntityAsync(SearchableEntitySchema.TypeValues.CHANNEL, updatedChannel.getId());
-                service.deleteAllPostsForChannelAsync(updatedChannel.getId());
-            }
-        });
+        var updatedChannel = channelService.toggleChannelPrivacy(channelId);
         return ResponseEntity.ok(conversationDTOService.convertChannelToDTO(requestingUser, updatedChannel));
     }
 

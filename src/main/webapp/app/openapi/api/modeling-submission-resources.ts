@@ -149,8 +149,8 @@ export interface GetModelingSubmissionWithoutAssessmentParams {
  * @param exerciseId
  * @param params Optional signal containing query parameters
  */
-export function getModelingSubmissionWithoutAssessmentResource(exerciseId: Signal<number | undefined> | number, params?: Signal<GetModelingSubmissionWithoutAssessmentParams>): HttpResourceRef<ModelingSubmissionResponse | undefined> {
-    return httpResource<ModelingSubmissionResponse>(() => {
+export function getModelingSubmissionWithoutAssessmentResource(exerciseId: Signal<number | undefined> | number, params?: Signal<GetModelingSubmissionWithoutAssessmentParams>): HttpResourceRef<(ModelingSubmissionResponse) | null | undefined> {
+    return httpResource<(ModelingSubmissionResponse) | null>(() => {
         const exerciseIdValue = typeof exerciseId === 'function' ? exerciseId() : exerciseId;
         if (exerciseIdValue === undefined) {
             return undefined;

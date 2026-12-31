@@ -2,6 +2,7 @@ package de.tum.cit.aet.artemis.exam.service;
 
 import static java.time.ZonedDateTime.now;
 
+import java.time.Instant;
 import java.time.ZonedDateTime;
 import java.util.Optional;
 
@@ -12,7 +13,10 @@ import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
+import de.tum.cit.aet.artemis.core.config.Constants;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
+import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
+import de.tum.cit.aet.artemis.core.security.SecurityUtils;
 import de.tum.cit.aet.artemis.core.service.messaging.InstanceMessageSendService;
 import de.tum.cit.aet.artemis.exam.config.ExamEnabled;
 import de.tum.cit.aet.artemis.exam.domain.Exam;
@@ -85,12 +89,14 @@ public class StudentExamLiveEventService {
         }
         final ZonedDateTime originalLatestExamEndDateWithGrace = automaticAfterDueDateService.map(service -> service.getLatestExamEndDateWithGrace(exam)).orElse(null);
 
+        if (studentExamRepository.updateWorkingTime(studentExamId, workingTime, SecurityUtils.getCurrentUserLogin().orElse(Constants.SYSTEM_ACCOUNT), Instant.now()) == 0) {
+            throw new EntityNotFoundException("StudentExam", studentExamId);
+        }
         studentExam.setWorkingTime(workingTime);
-        var savedStudentExam = studentExamRepository.save(studentExam);
 
-        if (!savedStudentExam.isTestRun()) {
+        if (!studentExam.isTestRun()) {
             if (now.isAfter(exam.getVisibleDate())) {
-                examLiveEventsService.createAndSendWorkingTimeUpdateEvent(savedStudentExam, workingTime, originalWorkingTime, false);
+                examLiveEventsService.createAndSendWorkingTimeUpdateEvent(studentExam, workingTime, originalWorkingTime, false);
             }
             if (automaticAfterDueDateService.isPresent()) {
                 automaticAfterDueDateService.orElseThrow().updateAndSaveBuildAndTestDateInProgrammingExercisesOfExam(exam, originalLatestExamEndDateWithGrace)
@@ -98,7 +104,7 @@ public class StudentExamLiveEventService {
             }
         }
 
-        return savedStudentExam;
+        return studentExam;
     }
 
     /**

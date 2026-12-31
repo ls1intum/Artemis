@@ -59,8 +59,8 @@ export function checkPlagiarismResource(exerciseId: Signal<number | undefined> |
  * Creates a reactive HTTP resource that automatically refetches when signals change.
  * @param exerciseId
  */
-export function getPlagiarismResultResource(exerciseId: Signal<number | undefined> | number): HttpResourceRef<PlagiarismResult | undefined> {
-    return httpResource<PlagiarismResult>(() => {
+export function getPlagiarismResultResource(exerciseId: Signal<number | undefined> | number): HttpResourceRef<(PlagiarismResult) | null | undefined> {
+    return httpResource<(PlagiarismResult) | null>(() => {
         const exerciseIdValue = typeof exerciseId === 'function' ? exerciseId() : exerciseId;
         if (exerciseIdValue === undefined) {
             return undefined;

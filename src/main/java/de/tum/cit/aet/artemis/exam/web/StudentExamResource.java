@@ -3,6 +3,7 @@ package de.tum.cit.aet.artemis.exam.web;
 import static de.tum.cit.aet.artemis.core.util.TimeLogUtil.formatDurationFrom;
 import static java.time.ZonedDateTime.now;
 
+import java.time.Instant;
 import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.Objects;
@@ -706,6 +707,10 @@ public class StudentExamResource {
                     + studentExam.getIndividualEndDateWithGracePeriod());
         }
 
+        // The student exam could have been submitted since it was loaded
+        if (studentExamRepository.submitStudentExamIfNotSubmitted(studentExamId, submissionTime, instructorLogin, submissionTime.toInstant()) == 0) {
+            throw new BadRequestException();
+        }
         studentExam.setSubmissionDate(submissionTime);
         studentExam.setSubmitted(true);
 
@@ -714,7 +719,7 @@ public class StudentExamResource {
                 "studentExamId=" + studentExamId);
         auditEventRepository.add(auditEvent);
 
-        return ResponseEntity.ok(StudentExamDTO.of(studentExamRepository.save(studentExam)));
+        return ResponseEntity.ok(StudentExamDTO.of(studentExam));
     }
 
     /**
@@ -746,6 +751,10 @@ public class StudentExamResource {
                     + studentExam.getIndividualEndDateWithGracePeriod());
         }
 
+        // The student exam could have been set to unsubmitted since it was loaded
+        if (studentExamRepository.unsubmitStudentExam(studentExamId, instructorLogin, Instant.now()) == 0) {
+            throw new BadRequestException();
+        }
         studentExam.setSubmissionDate(null);
         studentExam.setSubmitted(false);
 
@@ -754,7 +763,7 @@ public class StudentExamResource {
                 "studentExamId=" + studentExamId);
         auditEventRepository.add(auditEvent);
 
-        return ResponseEntity.ok(StudentExamDTO.of(studentExamRepository.save(studentExam)));
+        return ResponseEntity.ok(StudentExamDTO.of(studentExam));
     }
 
     /**

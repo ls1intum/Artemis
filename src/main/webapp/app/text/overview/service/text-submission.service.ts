@@ -58,7 +58,7 @@ export class TextSubmissionService {
     getSubmissionWithoutAssessment(exerciseId: number, option?: 'lock' | 'head', correctionRound = 0): Observable<TextSubmission | undefined> {
         return this.textSubmissionApi
             .getTextSubmissionWithoutAssessment(exerciseId, option === 'head' || undefined, option === 'lock' || undefined, sentCorrectionRound(correctionRound))
-            .pipe(map((response?: TextSubmissionWithoutAssessment | null) => (response ? toSubmissionToAssess(response) : undefined)));
+            .pipe(map((response) => (response ? toSubmissionToAssess(response) : undefined)));
     }
 
     /** hydrate already copied the response, so this uses the converter that works in place rather than the one that copies again. */

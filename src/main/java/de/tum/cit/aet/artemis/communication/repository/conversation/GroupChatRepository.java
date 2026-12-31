@@ -7,9 +7,11 @@ import java.util.Optional;
 
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
 import de.tum.cit.aet.artemis.communication.domain.conversation.GroupChat;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
@@ -54,4 +56,20 @@ public interface GroupChatRepository extends ArtemisJpaRepository<GroupChat, Lon
             @Param("participantCount") long participantCount);
 
     Integer countByCreatorIdAndCourseId(Long creatorId, Long courseId);
+
+    /**
+     * Renames a group chat without writing any other column.
+     *
+     * @param groupChatId the group chat
+     * @param name        the new name
+     * @return the number of updated rows, 0 if the group chat no longer exists
+     */
+    @Transactional // ok because of modifying query
+    @Modifying
+    @Query("""
+            UPDATE GroupChat groupChat
+            SET groupChat.name = :name
+            WHERE groupChat.id = :groupChatId
+            """)
+    int updateName(@Param("groupChatId") long groupChatId, @Param("name") String name);
 }

@@ -97,6 +97,21 @@ public interface CourseRepository extends ArtemisJpaRepository<Course, Long>, Jp
     int updateCourseArchivePath(@Param("courseId") long courseId, @Param("archivePath") String archivePath);
 
     /**
+     * Enables the learning paths of a course without writing any other column, so that course settings that were saved while the paths were generated are kept.
+     *
+     * @param courseId the course
+     * @return the number of updated rows, zero if the course no longer exists
+     */
+    @Transactional // ok because of modifying query
+    @Modifying
+    @Query("""
+            UPDATE Course c
+            SET c.learningPathsEnabled = TRUE
+            WHERE c.id = :courseId
+            """)
+    int enableLearningPaths(@Param("courseId") long courseId);
+
+    /**
      * Stores a course and initializes its permanent configuration rows on first creation, including rows of disabled
      * optional modules. Later edits only update the course. Every configuration owns the key to its course and is inserted
      * after the course exists.

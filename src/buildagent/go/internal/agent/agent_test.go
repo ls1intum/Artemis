@@ -86,6 +86,7 @@ func (*testLab) Version(context.Context) (string, error)                  { retu
 func (*testLab) OperatingSystem(context.Context) (string, error)          { return "", nil }
 func (*testLab) PublicKey() *string                                       { return nil }
 func (*testLab) ObservedAddress(context.Context) (string, error)          { return "127.0.0.1", nil }
+func (*testLab) CheckDocker(context.Context) error                        { return nil }
 func (*testLab) Active(context.Context, *runner.Progress) bool            { return true }
 
 // Run plays a build that lasts until a test sends its outcome or the agent stops it.
@@ -296,6 +297,32 @@ func TestFailureThresholdAndRecovery(t *testing.T) {
 	lab.commands <- model.Command{Action: model.Resume, Target: "local"}
 	if lab.status(t, model.Idle).BuildAgentDetails.ConsecutiveBuildFailures != 0 {
 		t.Fatal("failure counter not reset")
+	}
+}
+
+// A student with an endless loop must not pause the agents. Timeouts of different
+// participations do count, because the agent can be too slow.
+func TestRepeatedTimeoutsCountOnce(t *testing.T) {
+	agent := New(config.Config{Name: "local", FailureLimit: 3}, nil, nil)
+	now := time.Now()
+	for i, step := range []struct {
+		participation int64
+		status        model.BuildStatus
+		want          int
+	}{
+		{1, model.Timeout, 1}, {1, model.Timeout, 1}, {2, model.Timeout, 2}, {1, model.Timeout, 2},
+		{1, model.Successful, 0}, {1, model.Timeout, 1},
+	} {
+		agent.record(model.Job{ParticipationID: step.participation, Status: step.status, JobTimingInfo: model.Timing{BuildStartDate: &now, BuildCompletionDate: &now}}, nil)
+		if agent.details.ConsecutiveBuildFailures != step.want {
+			t.Fatalf("step %d: %d failures, want %d", i, agent.details.ConsecutiveBuildFailures, step.want)
+		}
+	}
+	agent.paused = model.SelfPaused
+	agent.control(model.Command{Action: model.Resume, Target: "local"})
+	agent.record(model.Job{ParticipationID: 1, Status: model.Timeout, JobTimingInfo: model.Timing{BuildStartDate: &now, BuildCompletionDate: &now}}, nil)
+	if agent.details.ConsecutiveBuildFailures != 1 {
+		t.Fatal("the resumed agent still knows the old timeouts")
 	}
 }
 

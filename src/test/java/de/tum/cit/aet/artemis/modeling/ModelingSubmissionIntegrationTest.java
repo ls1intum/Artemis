@@ -1073,7 +1073,7 @@ class ModelingSubmissionIntegrationTest extends AbstractSpringIntegrationLocalCI
         studentExam.setStartedAndStartDate(ZonedDateTime.now().minusMinutes(5));
         studentExam.setSubmitted(true);
         studentExam.setSubmissionDate(ZonedDateTime.now().minusMinutes(2));
-        studentExamRepository.save(studentExam);
+        studentExamRepository.saveWithStartAndHandIn(studentExam);
 
         ModelingSubmission modelingSubmission = ParticipationFactory.generateModelingSubmission("Some text", true);
         modelingSubmission = modelingExerciseUtilService.addModelingSubmissionWithResultAndAssessor(modelingExercise, modelingSubmission, TEST_PREFIX + "student1",

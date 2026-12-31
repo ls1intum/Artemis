@@ -33,7 +33,8 @@ import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation
 @Table(name = "student_exam")
 public class StudentExam extends AbstractAuditingEntity {
 
-    @Column(name = "submitted", nullable = false)
+    // The columns with the start and the hand-in are written only by queries of the repository. Saving a student exam that was loaded earlier must not reset them.
+    @Column(name = "submitted", nullable = false, updatable = false)
     private boolean submitted;
 
     /**
@@ -43,13 +44,13 @@ public class StudentExam extends AbstractAuditingEntity {
     @Column(name = "working_time")
     private Integer workingTime;
 
-    @Column(name = "started", nullable = false)
+    @Column(name = "started", nullable = false, updatable = false)
     private boolean started;
 
-    @Column(name = "started_date")
+    @Column(name = "started_date", updatable = false)
     private ZonedDateTime startedDate;
 
-    @Column(name = "submission_date")
+    @Column(name = "submission_date", updatable = false)
     private ZonedDateTime submissionDate;
 
     // The unique index on real attempts needs the mode on this row. The composite foreign key verifies it against the exam.

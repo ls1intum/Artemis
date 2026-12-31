@@ -29,8 +29,10 @@ import static org.assertj.core.api.Assertions.fail;
 import static org.assertj.core.api.Assertions.within;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -143,6 +145,7 @@ import de.tum.cit.aet.artemis.exam.repository.ExamUserRepository;
 import de.tum.cit.aet.artemis.exam.service.ExamLiveEventsService;
 import de.tum.cit.aet.artemis.exam.service.ExamQuizService;
 import de.tum.cit.aet.artemis.exam.service.ExamService;
+import de.tum.cit.aet.artemis.exam.service.StudentExamLiveEventService;
 import de.tum.cit.aet.artemis.exam.service.StudentExamService;
 import de.tum.cit.aet.artemis.exam.test_repository.ExamLiveEventTestRepository;
 import de.tum.cit.aet.artemis.exam.test_repository.ExamTestRepository;
@@ -387,7 +390,7 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         studentExamForPracticeExam2 = examUtilService.addStudentExamForPracticeExam(practiceExam2, student1);
         studentExamForPracticeExam2.setSubmitted(true);
         studentExamForPracticeExam2.setSubmissionDate(ZonedDateTime.now().minusMinutes(65));
-        studentExamRepository.save(studentExamForPracticeExam2);
+        studentExamRepository.saveWithStartAndHandIn(studentExamForPracticeExam2);
     }
 
     @AfterEach
@@ -464,7 +467,7 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
     void ownerSummaryAndGradeBindAttemptToExamBeforeReading() throws Exception {
         createExam2();
         studentExam1.setSubmitted(true);
-        studentExamRepository.save(studentExam1);
+        studentExamRepository.saveWithStartAndHandIn(studentExam1);
         String path = "/api/exam/courses/" + course1.getId() + "/exams/" + exam2.getId() + "/student-exams/" + studentExam1.getId();
         request.get(path + "/summary", HttpStatus.CONFLICT, StudentExamForSummaryDTO.class);
         request.get(path + "/grade-summary", HttpStatus.CONFLICT, StudentExamWithGradeDTO.class);
@@ -476,7 +479,7 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
     void ownerStudentReadsDoNotBypassPublicationForInstructor() throws Exception {
         studentExam1.setUser(userUtilService.getUserByLogin(TEST_PREFIX + "instructor1"));
         studentExam1.setSubmitted(true);
-        studentExamRepository.save(studentExam1);
+        studentExamRepository.saveWithStartAndHandIn(studentExam1);
         exam1.setExamSummaryPublicationDate(ZonedDateTime.now().plusDays(1));
         exam1.setPublishResultsDate(ZonedDateTime.now().plusDays(1));
         examRepository.save(exam1);
@@ -502,7 +505,7 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         exam1 = examRepository.save(exam1);
         studentExam1.setWorkingTime(3600);
         studentExam1.setSubmitted(false);
-        studentExam1 = studentExamRepository.save(studentExam1);
+        studentExam1 = studentExamRepository.saveWithStartAndHandIn(studentExam1);
         examLiveEventsService.createAndDistributeExamAnnouncementEvent(exam1, "An announcement");
         String path = "/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId() + "/student-exams/";
 
@@ -590,7 +593,7 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
             attempt.setExercises(new ArrayList<>(List.of(exercise)));
         }
         handedIn.setSubmitted(true);
-        studentExamRepository.saveAll(List.of(writing, handedIn));
+        List.of(writing, handedIn).forEach(studentExamRepository::saveWithStartAndHandIn);
 
         examLiveEventsService.createAndSendProblemStatementUpdateEvent(exercise, "A correction");
 
@@ -610,7 +613,7 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
     void instructorOwnerConductionRetainsStartAndSessionEffects() throws Exception {
         studentExam1.setUser(userUtilService.getUserByLogin(TEST_PREFIX + "instructor1"));
         studentExam1.setSubmitted(true);
-        studentExamRepository.save(studentExam1);
+        studentExamRepository.saveWithStartAndHandIn(studentExam1);
         exam1.setExamSummaryPublicationDate(ZonedDateTime.now().plusDays(1));
         examRepository.save(exam1);
         String path = "/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId() + "/student-exams/" + studentExam1.getId();
@@ -627,7 +630,7 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void gradeSummaryCannotSelectAnotherOwnerEvenForInstructor() throws Exception {
         studentExam1.setSubmitted(true);
-        studentExamRepository.save(studentExam1);
+        studentExamRepository.saveWithStartAndHandIn(studentExam1);
         exam1.setPublishResultsDate(ZonedDateTime.now().minusDays(1));
         examRepository.save(exam1);
         String path = "/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId() + "/student-exams/" + studentExam1.getId();
@@ -1318,6 +1321,7 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         submittedRun.setStartedAndStartDate(ZonedDateTime.parse("2026-01-15T09:00:00Z"));
         submittedRun.setSubmitted(true);
         submittedRun.setSubmissionDate(ZonedDateTime.parse("2026-01-15T09:45:00Z"));
+        submittedRun = studentExamRepository.saveWithStartAndHandIn(submittedRun);
 
         var runs = studentExamRepository.saveAll(List.of(submittedRun, examUtilService.generateTestRunForInstructor(exam2, instructor2, List.of()),
                 examUtilService.generateTestRunForInstructor(exam2, instructor3, List.of()), ExamFactory.generateExamTestRun(exam2)));
@@ -1542,6 +1546,36 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testUpdateWorkingTime_keepsHandInDuringTheChange() {
+        int newWorkingTime = 180 * 60;
+        ZonedDateTime submissionDate = ZonedDateTime.now().truncatedTo(ChronoUnit.SECONDS);
+        // the last change was made by somebody else
+        studentExamRepository.updateWorkingTime(studentExam1.getId(), studentExam1.getWorkingTime(), "other", Instant.now());
+        // The service loads the exam after the student exam and before it writes the working time. The student hands in at that moment.
+        ExamService examServiceWithHandIn = mock(ExamService.class);
+        when(examServiceWithHandIn.findByIdWithExerciseGroupsAndExercisesElseThrow(exam1.getId(), false)).thenAnswer(_ -> {
+            studentExamRepository.submitStudentExam(studentExam1.getId(), submissionDate);
+            return examRepository.findWithExerciseGroupsAndExercisesByIdOrElseThrow(exam1.getId());
+        });
+        var studentExamLiveEventService = new StudentExamLiveEventService(null, studentExamRepository, examAccessService, examServiceWithHandIn, examLiveEventsService,
+                instanceMessageSendService, Optional.empty());
+
+        StudentExam result = studentExamLiveEventService.updateWorkingTime(exam1.getId(), studentExam1.getId(), newWorkingTime);
+
+        assertThat(result.getWorkingTime()).isEqualTo(newWorkingTime);
+        StudentExam studentExam = studentExamRepository.findByIdElseThrow(studentExam1.getId());
+        assertThat(studentExam.getWorkingTime()).isEqualTo(newWorkingTime);
+        assertThat(studentExam.getLastModifiedBy()).isEqualTo(TEST_PREFIX + "instructor1");
+        assertThat(studentExam.isSubmitted()).isTrue();
+        assertThat(studentExam.getSubmissionDate().toInstant()).isEqualTo(submissionDate.toInstant());
+        // Saving the student exam that was loaded before the hand-in keeps it as well
+        assertThat(result.isSubmitted()).isNotEqualTo(true);
+        studentExamRepository.save(result);
+        assertThat(studentExamRepository.findByIdElseThrow(studentExam1.getId()).isSubmitted()).isTrue();
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testUpdateWorkingTimeInvalid() throws Exception {
         int newWorkingTime = 0;
         exam1.setVisibleDate(ZonedDateTime.now().plusMinutes(5));
@@ -1659,7 +1693,7 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         examRepository.save(exam1);
         studentExam1.setStartedAndStartDate(start);
         studentExam1.setSubmitted(false);
-        studentExamRepository.save(studentExam1);
+        studentExamRepository.saveWithStartAndHandIn(studentExam1);
         var url = "/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId() + "/student-exams/live-events";
         request.performMvcRequest(get(url)).andExpect(status().isOk()).andExpect(jsonPath("$").isEmpty())
                 .andExpect(header().string("X-Artemis-Student-Exam-Id", studentExam1.getId().toString()))
@@ -1672,7 +1706,7 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
                 .andExpect(header().string("X-Artemis-Individual-End", start.plusMinutes(5).plusSeconds(studentExam1.getWorkingTime()).toInstant().toString()));
 
         studentExam1.setSubmitted(true);
-        studentExamRepository.save(studentExam1);
+        studentExamRepository.saveWithStartAndHandIn(studentExam1);
         request.performMvcRequest(get(url)).andExpect(status().isOk()).andExpect(jsonPath("$").isEmpty()).andExpect(header().doesNotExist("X-Artemis-Individual-End"));
     }
 
@@ -1684,7 +1718,7 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         var attempt = studentExamForPracticeExam1;
         attempt.setStartedAndStartDate(start);
         attempt.setWorkingTime(1800);
-        studentExamRepository.save(attempt);
+        studentExamRepository.saveWithStartAndHandIn(attempt);
 
         var writer = new TransactionTemplate(transactionManager);
         writer.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
@@ -1718,7 +1752,7 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         var personalStart = insideSupervisedSession ? start.plusMinutes(10) : start.plusHours(1);
         studentExamForPracticeExam1.setStartedAndStartDate(personalStart);
         studentExamForPracticeExam1.setWorkingTime(5400);
-        studentExamRepository.save(studentExamForPracticeExam1);
+        studentExamRepository.saveWithStartAndHandIn(studentExamForPracticeExam1);
 
         var url = "/api/exam/courses/" + course1.getId() + "/exams/" + practiceExam1.getId() + "/student-exams/live-events";
         var expectedEnd = (insideSupervisedSession ? start : personalStart).plusSeconds(5400);
@@ -1733,11 +1767,11 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         var firstAttempt = studentExamForPracticeExam1;
         var firstStart = ZonedDateTime.now().minusHours(2).withNano(0);
         firstAttempt.setStartedAndStartDate(firstStart);
-        studentExamRepository.save(firstAttempt);
+        studentExamRepository.saveWithStartAndHandIn(firstAttempt);
         var retake = examUtilService.addStudentExamForPracticeExam(practiceExam1, student1);
         var retakeStart = firstStart.plusHours(1);
         retake.setStartedAndStartDate(retakeStart);
-        studentExamRepository.save(retake);
+        studentExamRepository.saveWithStartAndHandIn(retake);
         examLiveEventsService.createAndDistributeExamAnnouncementEvent(practiceExam1, "Both attempts");
         examLiveEventsService.createAndSendExamAttendanceCheckEvent(firstAttempt, "First attempt");
         examLiveEventsService.createAndSendExamAttendanceCheckEvent(retake, "Retake");
@@ -1965,7 +1999,7 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void testSubmitStudentExam_notInTime() throws Exception {
         studentExam1.setSubmitted(false);
-        studentExamRepository.save(studentExam1);
+        studentExamRepository.saveWithStartAndHandIn(studentExam1);
         // Forbidden because user tried to submit before start
         exam1.setStartDate(ZonedDateTime.now().plusHours(1));
         examRepository.save(exam1);
@@ -1982,7 +2016,7 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void testSubmitStudentExam_manipulatedUserInBodyIsIgnored() throws Exception {
         studentExam1.setSubmitted(false);
-        studentExamRepository.save(studentExam1);
+        studentExamRepository.saveWithStartAndHandIn(studentExam1);
         // The submit body no longer carries a user field: ownership is derived from the persisted student exam (owned by
         // student1, the authenticated user), not from a client claim. A body that still claims a different user (a stale
         // full-entity body from before the DTO rollout) is deserialized ignoring that field, so the request succeeds and
@@ -2043,7 +2077,7 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         studentExamForPracticeExam1.addExercise(programmingExercise);
         // the submission window of a practice exam attempt is derived from its start date, so the attempt has to be started before it is handed in
         studentExamForPracticeExam1.setStartedAndStartDate(ZonedDateTime.now());
-        studentExamForPracticeExam1 = studentExamRepository.save(studentExamForPracticeExam1);
+        studentExamForPracticeExam1 = studentExamRepository.saveWithStartAndHandIn(studentExamForPracticeExam1);
         var participation = participationUtilService.addStudentParticipationForProgrammingExercise(programmingExercise, TEST_PREFIX + "student1");
         ProgrammingSubmission submission = new ProgrammingSubmission();
         programmingExerciseUtilService.addProgrammingSubmission(programmingExercise, submission, TEST_PREFIX + "student1");
@@ -2205,7 +2239,7 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         for (final var studentExam : studentExams) {
             studentExam.setSubmitted(true);
             studentExam.setSubmissionDate(ZonedDateTime.now());
-            studentExamRepository.save(studentExam);
+            studentExamRepository.saveWithStartAndHandIn(studentExam);
         }
         // this test should be after the end date of the exam
         exam2.setStartDate(ZonedDateTime.now().minusMinutes(10));
@@ -2242,7 +2276,7 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         for (final var studentExam : studentExams) {
             studentExam.setSubmitted(true);
             studentExam.setSubmissionDate(ZonedDateTime.now());
-            studentExamRepository.save(studentExam);
+            studentExamRepository.saveWithStartAndHandIn(studentExam);
         }
         // this test should be after the end date of the exam
         exam2.setStartDate(ZonedDateTime.now().minusMinutes(10));
@@ -3850,7 +3884,7 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         final String noParticipationGrade = "NoParticipation";
         studentExam1.setSubmitted(false);
         studentExam1.setUser(student);
-        studentExam1 = studentExamRepository.save(studentExam1);
+        studentExam1 = studentExamRepository.saveWithStartAndHandIn(studentExam1);
 
         StudentExam bonusStudentExam = studentExam1;
 
@@ -4366,7 +4400,7 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         User instructor1 = userUtilService.getUserByLogin(TEST_PREFIX + "instructor1");
         StudentExam testRun = examUtilService.setupTestRunForExamWithExerciseGroupsForInstructor(testRunExam, instructor1, testRunExam.getExerciseGroups());
         testRun.setSubmitted(true);
-        studentExamRepository.save(testRun);
+        studentExamRepository.saveWithStartAndHandIn(testRun);
 
         StudentExamWithGradeDTO studentExamGradeInfoFromServer = request.get("/api/exam/courses/" + course1.getId() + "/exams/" + testRunExam.getId() + "/student-exams/"
                 + testRun.getId() + "/grade-summary?userId=" + instructor1.getId() + "&isTestRun=true", HttpStatus.OK, StudentExamWithGradeDTO.class);
@@ -4414,7 +4448,7 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         studentExam.setStartedAndStartDate(ZonedDateTime.now().minusMinutes(8));
         exam2.setEndDate(ZonedDateTime.now().minusMinutes(5));
         exam2 = examRepository.save(exam2);
-        studentExam = studentExamRepository.save(studentExam);
+        studentExam = studentExamRepository.saveWithStartAndHandIn(studentExam);
         assertThat(studentExam.isSubmitted()).isFalse();
         assertThat(studentExam.getSubmissionDate()).isNull();
 
@@ -4440,6 +4474,9 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         studentExam = studentExamRepository.findById(studentExam.getId()).orElseThrow();
         assertThat(studentExam.isSubmitted()).isTrue();
         assertThat(studentExam.getSubmissionDate()).isNotNull();
+        // the submission date of the first submission stays
+        assertThat(studentExamRepository.submitStudentExamIfNotSubmitted(studentExam.getId(), ZonedDateTime.now(), "other", Instant.now())).isZero();
+        assertThat(studentExamRepository.findByIdElseThrow(studentExam.getId()).getSubmissionDate()).isEqualTo(studentExam.getSubmissionDate());
 
         // setting the exam to unsubmitted again
         userUtilService.changeUser(TEST_PREFIX + "student1");
@@ -4463,6 +4500,7 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         studentExam = studentExamRepository.findById(studentExam.getId()).orElseThrow();
         assertThat(studentExam.isSubmitted()).isFalse();
         assertThat(studentExam.getSubmissionDate()).isNull();
+        assertThat(studentExamRepository.unsubmitStudentExam(studentExam.getId(), "other", Instant.now())).isZero();
     }
 
     // StudentExamResource - getStudentExamForPracticeExamForConduction
@@ -4634,7 +4672,7 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void testGetStudentExamForPracticeExamForSummary_realExam() throws Exception {
         studentExam1.setSubmitted(true);
-        studentExamRepository.save(studentExam1);
+        studentExamRepository.saveWithStartAndHandIn(studentExam1);
         request.get("/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId() + "/student-exams/" + studentExam1.getId() + "/summary", HttpStatus.OK,
                 StudentExamForSummaryDTO.class);
     }

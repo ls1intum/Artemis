@@ -14,6 +14,7 @@ import { TranslateDirective } from 'app/foundation/language/translate.directive'
 import { getCourseId } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { HyperionGenerationActivityFacade } from 'app/hyperion/exercise-generation/hyperion-generation-activity.facade';
 import { HyperionArtifactsComponent } from 'app/hyperion/exercise-generation/run/hyperion-artifacts.component';
+import { TeachingReviewContext } from 'app/hyperion/exercise-generation/model/hyperion-teaching-review';
 import { artifactFiles } from 'app/hyperion/exercise-generation/artifacts/hyperion-artifact-file';
 import { HyperionRunHeaderComponent } from 'app/hyperion/exercise-generation/run/hyperion-run-header.component';
 import { HyperionRunOutcomeCheck, HyperionRunOutcomeComponent, HyperionRunOutcomeView } from 'app/hyperion/exercise-generation/run/hyperion-run-outcome.component';
@@ -257,6 +258,31 @@ export class HyperionRunInspectorComponent {
 
     /** Whether the run completed a save, rather than only producing working files. */
     protected readonly savedToExercise = computed(() => this.terminalEvent()?.liveExerciseChanged === true);
+
+    protected readonly teachingContext = computed<TeachingReviewContext | undefined>(() => {
+        const jobId = this.jobId();
+        const brief = this.runInput()?.prompt?.trim();
+        const event = this.terminalEvent();
+        if (!this.ownedByCaller() || !this.exercise()?.isAtLeastEditor || this.facade.mode() !== 'GENERATE' || this.variant() || !jobId || !brief) return undefined;
+        if (
+            this.running() ||
+            this.reverted() ||
+            this.revertPartialRepositories() ||
+            !this.savedToExercise() ||
+            event?.type !== 'DONE' ||
+            (event.completionStatus !== 'SUCCESS' && event.completionStatus !== 'NEEDS_REVIEW')
+        )
+            return undefined;
+
+        const exerciseLink = this.exerciseLink();
+        return {
+            jobId,
+            brief,
+            exerciseId: this.exerciseId(),
+            versionId: event.verdict?.mechanicallyVerified && this.facade.artifactsRetained() ? event.savedExerciseVersionId : undefined,
+            editLink: exerciseLink && !this.exercise()?.exerciseGroup ? [...exerciseLink, 'edit'] : undefined,
+        };
+    });
 
     protected readonly outcomeView = computed<HyperionRunOutcomeView | undefined>(() => {
         const outcome = this.outcome();

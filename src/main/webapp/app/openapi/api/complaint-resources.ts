@@ -36,8 +36,8 @@ export interface GetComplaintBySubmissionIdForAssessmentParams {
  * Creates a reactive HTTP resource that automatically refetches when signals change.
  * @param params Optional signal containing query parameters
  */
-export function getComplaintBySubmissionIdForAssessmentResource(params: Signal<GetComplaintBySubmissionIdForAssessmentParams>): HttpResourceRef<Complaint | undefined> {
-    return httpResource<Complaint>(() => {
+export function getComplaintBySubmissionIdForAssessmentResource(params: Signal<GetComplaintBySubmissionIdForAssessmentParams>): HttpResourceRef<(Complaint) | null | undefined> {
+    return httpResource<(Complaint) | null>(() => {
         const queryParams = params();
         const searchParams = new URLSearchParams();
         appendQueryParam(searchParams, 'submissionId', queryParams.submissionId);
@@ -60,8 +60,8 @@ export interface GetComplaintsParams {
  * Creates a reactive HTTP resource that automatically refetches when signals change.
  * @param params Optional signal containing query parameters
  */
-export function getComplaintsResource(params: Signal<GetComplaintsParams>): HttpResourceRef<ComplaintGetComplaints200Response | undefined> {
-    return httpResource<ComplaintGetComplaints200Response>(() => {
+export function getComplaintsResource(params: Signal<GetComplaintsParams>): HttpResourceRef<(ComplaintGetComplaints200Response) | null | undefined> {
+    return httpResource<(ComplaintGetComplaints200Response) | null>(() => {
         const queryParams = params();
         const searchParams = new URLSearchParams();
         appendQueryParam(searchParams, 'query', queryParams.query);

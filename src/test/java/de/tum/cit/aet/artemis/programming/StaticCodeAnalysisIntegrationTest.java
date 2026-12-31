@@ -332,7 +332,7 @@ class StaticCodeAnalysisIntegrationTest extends AbstractProgrammingIntegrationLo
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testUpdateStaticCodeAnalysisCategories_exerciseIdsDoNotMatch_conflict() throws Exception {
         var endpoint = parameterizeEndpoint("/api/programming/programming-exercises/{exerciseId}/static-code-analysis-categories", programmingExerciseSCAEnabled);
-        programmingExerciseSCAEnabled.getStaticCodeAnalysisCategories().iterator().next().getExercise().setId(1234L);
+        programmingExerciseSCAEnabled.getStaticCodeAnalysisCategories().iterator().next().setProgrammingExercise(programmingExercise);
         request.patch(endpoint, ProgrammingRequests.staticCodeAnalysisCategories(programmingExerciseSCAEnabled), HttpStatus.CONFLICT);
     }
 
