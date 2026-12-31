@@ -29,7 +29,7 @@
             <button
                 type="button"
                 class="color-preview"
-                style="width: 36px; height: 36px; border-radius: 4px; cursor: pointer"
+                style="width: 36px; height: 36px; border-radius: var(--radius); cursor: pointer"
                 aria-labelledby="onboarding-color-label"
                 [style.background-color]="course().color || ARTEMIS_DEFAULT_COLOR"
                 (click)="openColorSelector($event)"

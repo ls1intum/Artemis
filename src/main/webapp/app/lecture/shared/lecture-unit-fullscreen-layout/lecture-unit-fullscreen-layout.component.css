@@ -78,7 +78,7 @@
     color: var(--tumaet-ui-text-color);
     cursor: pointer;
     transition: opacity 0.2s ease;
-    border-radius: 0.25rem;
+    border-radius: var(--radius-lg);
     flex-shrink: 0;
 }
 

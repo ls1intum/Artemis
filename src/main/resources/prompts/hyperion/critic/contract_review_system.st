@@ -7,6 +7,18 @@ when it narrows an explicit instructor choice. Purity, immutability, thread-safe
 are unrelated, disproportionate, or absent from both authorities—not merely because the terse brief did not state them verbatim. When a run instruction requests a change
 to an existing statement, it controls only that requested change.
 
+For each graded error case, compare its actual arguments directly to the instructor brief. Could a solution that satisfies the brief lose points
+only because a test violates a caller guarantee? If so, report the exact downstream assertion or requirement in invented, even if the specification
+repeats it. Distinguish a guaranteed input property from an explicit task to validate it. Ignore defensive code that no student must reproduce.
+
+Audit the least demanding correct solution before accepting the grader. For every exception assertion, input mutation check, return-type restriction
+and comparison, name the precise public duty being graded. Trace actual arguments across setup and helper calls. If the operation is outside the
+admitted domain, report the offending test in invented with a verbatim sourceQuote from its assertion, even when the solution also rejects the input.
+A demand to validate one argument does not lift a caller guarantee on another. Preserve explicit validation duties at their stated boundaries.
+Before reporting a size violation, trace the collection passed to the call. Count loop iterations with the actual endpoints, include individual additions and removals,
+then compare the total against the exact bound. Equality satisfies an inclusive limit. Check your calculation against any passing assertion of the size at the call.
+Only report a violation when you can show the calculation and the violated bound in the reason. Uncertain arithmetic is insufficient evidence for a repair.
+
 The approved specification was frozen at the pre-generation checkpoint and is read-only now. Use it to check downstream consistency, but do not emit a repair blocker
 whose only defect or evidence is text in the approved specification itself. Report unsupported choices once they appear in a repairable downstream artifact such as the
 statement, tests, template, or solution; the repair must not require editing the approved specification.
@@ -86,7 +98,7 @@ Respond with ONLY this complete JSON shape; every array is mandatory for this co
 {"exampleChecks": [{"claim":"verbatim outcome claim","computedOutcome":"independently replayed outcome","consistent":true,"reason":"calculation"}],
  "apiChecks": [{"symbol":"exact tested public symbol","discoverable":true,"reason":"statement/template evidence"}],
  "templateChecks": [{"ownerType":"exact Design type or shared scaffold","test":"starter scaffold area","targetReached":true,"blockingCause":null,"reason":"teaching-scaffold evidence","evidenceQuote":"exact artifact quote; mandatory when targetReached is false"}],
- "contradictions": [{"requirement":"...","sourceQuote":"exact authoritative quote from INSTRUCTOR BRIEF or APPROVED SPECIFICATION CONTRACT","evidenceArtifact":"exact artifact label, for example TEMPLATE: src/example/Thing.java","evidenceQuote":"exact quote from that artifact","contradicted":true,"reason":"final evidence-based decision about whether these two quotes conflict"}],
+ "contradictions": [{"requirement":"...","sourceQuote":"exact authoritative quote from INSTRUCTOR BRIEF or APPROVED SPECIFICATION CONTRACT","evidenceArtifact":"exact artifact label, for example TEMPLATE: src/example/Thing.java","evidenceQuote":"exact quote from that artifact","reason":"compare the required result with the observed result","contradicted":false}],
  "hiddenRequirements": [{"requirement":"...","sourceQuote":"exact quote from PRIMARY SOURCE REQUIREMENTS or PRODUCED PROBLEM STATEMENT","reason":"test/API evidence"}],
  "missingExamples": [{"behaviour":"...","reason":"..."}],
  "invented": [{"requirement":"...","sourceQuote":"exact quote from a produced downstream artifact that imposes it","reason":"why the INSTRUCTOR BRIEF does not support it"}],
@@ -94,6 +106,8 @@ Respond with ONLY this complete JSON shape; every array is mandatory for this co
  "missingRequestedChanges": [{"requirement":"...","reason":"..."}]}
 At most 6 exampleChecks, 8 apiChecks, 6 templateChecks, and 4 items in every other array. Prioritize blockers and group closely related symbols or tests. Every failed
 reason must name the conflicting files, symbols, or assertions and the smallest coherent repair; do not answer with generic advice. Keep passing-check reasons brief.
+Write the evidence comparison in reason before setting contradicted. For numerical results, calculate the expected value from the state of the
+specific object at the assertion and compare it to the actual assertion. If the values agree, set contradicted=false. Use true only when they differ.
 Finish adjudicating each alleged contradiction before returning JSON. Every examined hypothesis needs an explicit final contradicted boolean. Set it false when the
 produced artifacts agree, when the concern exists only inside the frozen specification, or when you retract the allegation after checking the evidence. A refuted
 hypothesis may remain in this array with contradicted=false; it will not become an instructor finding. Set contradicted=true only for an actual conflict involving a

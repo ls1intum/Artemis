@@ -46,6 +46,8 @@ These are Artemis-specific rules. The linked guidelines give reasons and excepti
 
 ### Server
 
+- Avoid explicit database, JVM and distributed locks. Prefer unique keys, idempotent writes and conditional
+  updates. Get maintainer agreement before adding an exception. [Concurrency guidance](documentation/docs/developer/guidelines/server-development.mdx#avoid-explicit-locks)
 - Transactions belong in repositories, not services or controllers. Do not use `@Transactional`,
   `TransactionTemplate` or `PlatformTransactionManager` there. [server development](documentation/docs/developer/guidelines/server-development.mdx)
 - Do not keep `EntityManager` or `EntityManagerFactory` fields in production code. Use Spring Data
@@ -102,7 +104,7 @@ These are Artemis-specific rules. The linked guidelines give reasons and excepti
   not add them again. If TUM AET UI lacks a reusable feature, extend it in its repository
   ([ls1intum/tum-aet-ui-angular](https://github.com/ls1intum/tum-aet-ui-angular)) on native HTML,
   Angular Aria or stable Angular CDK primitives, then update `@tumaet/ui-angular`. [TUM AET UI](documentation/docs/developer/guidelines/tum-aet-ui-kit.mdx)
-- Colours, text sizes and button sizes are the same on every page, and CI rejects any other.
+- Colours, text sizes, button sizes and corners are the same on every page, and CI rejects any other.
   [colors and sizes](documentation/docs/developer/guidelines/client-colors-and-sizes.mdx)
   - **Colours:** only the central ones, as a class (`text-state-danger`, `bg-surface-raised`, `bg-(--primary-bg)`) or a variable
     (`var(--border-color)`). Never a value, a colour name or a Tailwind colour (`#fff`, `white`, `text-red-500`, `bg-white`), and no
@@ -112,6 +114,8 @@ These are Artemis-specific rules. The linked guidelines give reasons and excepti
   - **Buttons:** `tumAetUiButton` with a `severity`, also for a link that looks like a button. Never a height, a vertical padding or a
     text size on it, and no own `<button>` with a border or a background.
   - Do not add an exception to make a check pass. Use the existing colour or size, or ask.
+  - **Corners:** `rounded` or `var(--radius)` (4px) for the frame of a page: sidebars, title bars, footers and content panels, and for checkboxes and small labels. `rounded-lg` or `var(--radius-lg)` (8px) for
+    cards, boxes, dialogs, buttons and inputs. No other radius. `rounded-full` is for circles and pills.
 
 ### Everywhere
 

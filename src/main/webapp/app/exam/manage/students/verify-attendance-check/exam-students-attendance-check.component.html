@@ -128,7 +128,7 @@
                             </td>
                             <td>
                                 <select
-                                    class="rounded border border-(--border-color) bg-(--module-bg) p-2 text-(--body-color)"
+                                    class="rounded-lg border border-(--border-color) bg-(--module-bg) p-2 text-(--body-color)"
                                     data-testid="manual-attendance"
                                     [attr.aria-label]="('artemisApp.examManagement.examStudents.manualAttendance.title' | artemisTranslate) + ': ' + examUser.login"
                                     [disabled]="!hasExamEnded() || isPracticeExam() || attendanceReloadFailed() || savingAttendance() !== undefined"

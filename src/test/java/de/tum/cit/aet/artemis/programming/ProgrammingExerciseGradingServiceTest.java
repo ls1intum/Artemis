@@ -13,6 +13,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import org.assertj.core.data.Offset;
 import org.junit.jupiter.api.BeforeEach;
@@ -45,6 +46,7 @@ import de.tum.cit.aet.artemis.exercise.domain.Submission;
 import de.tum.cit.aet.artemis.exercise.domain.SubmissionType;
 import de.tum.cit.aet.artemis.exercise.domain.participation.Participation;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
+import de.tum.cit.aet.artemis.exercise.participation.util.ParticipationFactory;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseStudentParticipation;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseTestCase;
@@ -788,6 +790,47 @@ abstract class ProgrammingExerciseGradingServiceTest extends AbstractProgramming
         request.putWithResponseBody(endpoint, UpdateProgrammingExerciseDTO.of(programmingExercise, programmingExerciseUtilService.buildConfigOf(programmingExercise)),
                 ProgrammingExerciseResponseDTO.class, HttpStatus.BAD_REQUEST);
         SecurityContextHolder.setContext(TestSecurityContextHolder.getContext());
+    }
+
+    /**
+     * A manual result is scored from its feedback, even if it has no test case feedback because the build failed. The automatic results have no grading instructions, and only
+     * the automatic grading knows which tests do not count.
+     */
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void reEvaluationUpdatesManualResultsOfAllCorrectionRoundsButNoAutomaticOnes() throws Exception {
+        programmingExercise = (ProgrammingExercise) exerciseUtilService.addMaxScoreAndBonusPointsToExercise(programmingExercise);
+        programmingExercise = programmingExerciseParticipationUtilService.addTemplateAndSolutionParticipation(programmingExercise);
+        programmingExercise = programmingExerciseService
+                .findByIdWithTemplateAndSolutionParticipationAndAuxiliaryReposAndLatestResultFeedbackTestCasesElseThrow(programmingExercise.getId());
+        createTestCases(false);
+        createTestParticipations();
+        final List<Result> automaticResults = participationUtilService.getResultsForExercise(programmingExercise).stream().filter(Result::isAutomatic).toList();
+        assertThat(automaticResults).anyMatch(automaticResult -> automaticResult.getScore() > 0);
+        // only the automatic grading knows which tests do not count
+        testCaseRepository.findByExerciseId(programmingExercise.getId()).forEach(testCase -> {
+            testCase.setVisibility(Visibility.NEVER);
+            testCaseRepository.save(testCase);
+        });
+        var participation = participationUtilService.createAndSaveParticipationForExercise(programmingExercise, TEST_PREFIX + "instructor1");
+        var submission = ParticipationFactory.generateProgrammingSubmission(true);
+        submission.setBuildFailed(true);
+        var savedSubmission = participationUtilService.addSubmission(participation, submission);
+        List<Result> outdated = Stream.of(2, 1).map(daysAgo -> {
+            var manualResult = participationUtilService.addResultToSubmission(AssessmentType.SEMI_AUTOMATIC, ZonedDateTime.now().minusDays(daysAgo), savedSubmission, false, true,
+                    0D);
+            participationUtilService.addFeedbackToResult(new Feedback().credits(programmingExercise.getMaxPoints() / 2), manualResult);
+            return manualResult;
+        }).toList();
+
+        request.putWithResponseBody("/api/programming/programming-exercises/" + programmingExercise.getId() + "/re-evaluate",
+                UpdateProgrammingExerciseDTO.of(programmingExercise, programmingExerciseUtilService.buildConfigOf(programmingExercise)), ProgrammingExerciseResponseDTO.class,
+                HttpStatus.OK);
+        SecurityContextHolder.setContext(TestSecurityContextHolder.getContext());
+
+        assertThat(outdated).allSatisfy(manualResult -> assertThat(resultRepository.findByIdElseThrow(manualResult.getId()).getScore()).isEqualTo(50));
+        assertThat(automaticResults).as("automatic scores do not change")
+                .allSatisfy(automaticResult -> assertThat(resultRepository.findByIdElseThrow(automaticResult.getId()).getScore()).isEqualTo(automaticResult.getScore()));
     }
 
     private Map<Long, Double> scoresOfLatestResults(Participation[] participations) {

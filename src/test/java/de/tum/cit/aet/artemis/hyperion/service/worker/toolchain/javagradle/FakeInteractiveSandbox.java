@@ -123,6 +123,12 @@ public class FakeInteractiveSandbox implements InteractiveSandbox {
     }
 
     @Override
+    public void replaceWorkspace(String sessionId, InputStream tarArchive) {
+        files.keySet().removeIf(path -> path.startsWith("/workspace/"));
+        copyIn(sessionId, "/workspace", tarArchive);
+    }
+
+    @Override
     public void copyIn(String sessionId, String destinationPath, InputStream tarArchive) {
         try (var archive = new TarArchiveInputStream(tarArchive)) {
             TarArchiveEntry entry;

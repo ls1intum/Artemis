@@ -19,7 +19,7 @@
     flex-shrink: 0;
     width: 44px;
     height: 44px;
-    border-radius: 0.5rem;
+    border-radius: var(--radius-lg);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -95,7 +95,7 @@
 .feature-toggle {
     display: inline-flex;
     height: var(--control-height);
-    border-radius: var(--tumaet-ui-radius-md);
+    border-radius: var(--radius-lg);
     overflow: hidden;
     border: 1px solid var(--border-color);
 }

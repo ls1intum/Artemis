@@ -46,21 +46,6 @@ final class RepairPromptComposer {
                 + (finalAttempt ? " — this is the FINAL attempt; prioritise the blocking findings (especially any repeated from earlier reviews) over cosmetic ones. " : ". ");
     }
 
-    /**
-     * The prompt for the one witness-adoption round. Framed as an offer rather than a defect list, because the candidate already passed every gate, and declining is allowed so
-     * the agent is not pushed into restating a case its suite already makes.
-     */
-    String witnessAdoption(int completedAttempt, @Nullable String specSnapshot, SemanticRepairBatch batch) {
-        return attemptFraming(completedAttempt)
-                + "Your previous attempt is fully verified and accepted; nothing is broken. An independent reviewer derived the tests below from the "
-                + "approved specification and the server has already run each one against your reference solution, which passes them. Add each test to the graded suite unless an "
-                + "existing assertion already distinguishes exactly the same wrong implementation, in which case leave the suite as it is and say which test covers it. Change "
-                + "nothing else: the solution, template, statement and every existing test stay as they are. When you add a test, add its exact method name to test-plan.json with "
-                + "the same approved seam, weight, and visibility as the witness it strengthens. Then call the structured `verify` tool, and call submit when it "
-                + "reports MECHANICAL PRECHECK: PASS.\n\nThe instructor source requirements are:\n" + authoringBrief + GenerationReviewSupport.specContractSection(specSnapshot)
-                + specFidelityCritic.renderForRetryPrompt(batch.report());
-    }
-
     String semanticRepair(int completedAttempt, @Nullable String specSnapshot, SemanticRepairBatch batch) {
         String scopeGuidance = mode == Mode.ADAPT ? " Preserve all content outside the requested adaptation." : "";
         return attemptFraming(completedAttempt) + "Your previous attempt passed mechanical verification, but the automated full-artifact review found review blockers."

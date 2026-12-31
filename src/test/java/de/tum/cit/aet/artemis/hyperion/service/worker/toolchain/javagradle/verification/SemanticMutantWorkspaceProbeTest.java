@@ -20,8 +20,7 @@ class SemanticMutantWorkspaceProbeTest {
         AtomicInteger restores = new AtomicInteger();
         BuildSummary summary = new BuildSummary(1, 0, 0, false, List.of("t"), List.of(), List.of(), "");
 
-        assertThat(SemanticMutantWorkspaceProbe.run(sandbox, "s", null, null, restores::incrementAndGet, () -> {
-        }, () -> summary)).isSameAs(summary);
+        assertThat(SemanticMutantWorkspaceProbe.run(sandbox, "s", null, null, restores::incrementAndGet, () -> summary)).isSameAs(summary);
         assertThat(restores).hasValue(2);
     }
 
@@ -35,7 +34,6 @@ class SemanticMutantWorkspaceProbeTest {
                 throw new IllegalStateException("restore failed");
             }
         }, () -> {
-        }, () -> {
             throw buildFailure;
         })).isInstanceOf(DifferentialVerifier.VerificationInfrastructureException.class).hasRootCauseMessage("restore failed").hasSuppressedException(buildFailure);
     }
@@ -45,7 +43,6 @@ class SemanticMutantWorkspaceProbeTest {
         IllegalStateException buildFailure = new IllegalStateException("build failed");
 
         assertThatThrownBy(() -> SemanticMutantWorkspaceProbe.run(sandbox, "s", null, null, () -> {
-        }, () -> {
         }, () -> {
             throw buildFailure;
         })).isSameAs(buildFailure);
@@ -59,7 +56,6 @@ class SemanticMutantWorkspaceProbeTest {
             if (restores.incrementAndGet() > 1) {
                 throw new IllegalStateException("restore failed");
             }
-        }, () -> {
         }, () -> new BuildSummary(1, 0, 0, false, List.of("t"), List.of(), List.of(), ""))).isInstanceOf(DifferentialVerifier.VerificationInfrastructureException.class)
                 .hasRootCauseMessage("restore failed");
     }

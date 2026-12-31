@@ -215,6 +215,7 @@ class GenerationOrchestrationServiceTest {
     void unverifiedCheckpointCannotBecomeFallbackAfterDisconnect() {
         deliveries.add(event(1, WorkerEvent.Type.CHECKPOINT, output(false, "draft")));
         assertThat(run(() -> false).isMechanicallyVerified()).isFalse();
+        verify(jobs, never()).retainUnsavedArtifacts(eq(42L), eq("job"), eq("editor"), any());
         verify(workers).release(claim);
     }
 

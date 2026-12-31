@@ -1,12 +1,12 @@
 .slider {
     height: 0.5rem;
-    border-radius: 0.5rem;
+    border-radius: var(--radius);
     background: var(--border-color);
 }
 
 .slider .progress {
     height: 0.5rem;
-    border-radius: 0.5rem;
+    border-radius: var(--radius);
     position: absolute;
     background: var(--primary);
 }

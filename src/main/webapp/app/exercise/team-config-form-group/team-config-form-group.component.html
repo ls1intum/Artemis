@@ -33,7 +33,7 @@
                     <div>
                         <div class="flex items-center gap-2">
                             <div class="inline-flex">
-                                <label class="rounded-md border border-(--border-color) bg-surface-sunken px-4 py-1.5 mb-0!" for="field_minTeamSize">Min</label>
+                                <label class="rounded-lg border border-(--border-color) bg-surface-sunken px-4 py-1.5 mb-0!" for="field_minTeamSize">Min</label>
                             </div>
                             <input
                                 tumAetUiInput
@@ -49,7 +49,7 @@
                                 #minTeamSize="ngModel"
                             />
                             <div class="inline-flex">
-                                <label class="rounded-md border border-(--border-color) bg-surface-sunken px-4 py-1.5 mb-0!" for="field_maxTeamSize">Max</label>
+                                <label class="rounded-lg border border-(--border-color) bg-surface-sunken px-4 py-1.5 mb-0!" for="field_maxTeamSize">Max</label>
                             </div>
                             <input
                                 tumAetUiInput
@@ -67,14 +67,14 @@
                         </div>
                         @for (e of minTeamSize.errors! | keyvalue | removekeys: ['required']; track e) {
                             @if (minTeamSize.invalid && (minTeamSize.dirty || minTeamSize.touched)) {
-                                <div class="rounded-md border border-(--border-color) p-6 text-state-danger bg-state-danger/10">
+                                <div class="rounded-lg border border-(--border-color) p-6 text-state-danger bg-state-danger/10">
                                     <div [jhiTranslate]="'artemisApp.exercise.form.minTeamSize' + '.' + e.key"></div>
                                 </div>
                             }
                         }
                         @for (e of maxTeamSize.errors! | keyvalue | removekeys: ['required']; track e) {
                             @if (maxTeamSize.invalid && (maxTeamSize.dirty || maxTeamSize.touched)) {
-                                <div class="rounded-md border border-(--border-color) p-6 text-state-danger bg-state-danger/10">
+                                <div class="rounded-lg border border-(--border-color) p-6 text-state-danger bg-state-danger/10">
                                     <div [jhiTranslate]="'artemisApp.exercise.form.maxTeamSize' + '.' + e.key"></div>
                                 </div>
                             }

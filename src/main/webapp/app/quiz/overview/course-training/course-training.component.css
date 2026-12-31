@@ -11,7 +11,7 @@
 
 .legend-section {
     border: 1px solid var(--border-color);
-    border-radius: 5px;
+    border-radius: var(--radius);
     width: 300px;
     position: sticky;
     top: 1px;

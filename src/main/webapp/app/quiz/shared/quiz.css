@@ -2,7 +2,7 @@
     display: inline-flex;
     align-items: center;
     padding: 0.2rem 0.55rem;
-    border-radius: 0.4rem;
+    border-radius: var(--radius);
     font-size: var(--text-xs);
     font-weight: 700;
     letter-spacing: 0.03em;
@@ -160,7 +160,7 @@
     box-sizing: border-box;
     height: var(--title-bar-content-height);
     padding: 0 0.7rem;
-    border-radius: var(--tumaet-ui-radius-md);
+    border-radius: var(--radius-lg);
     border: 1px solid;
     font-size: var(--text-sm);
     font-weight: 500;

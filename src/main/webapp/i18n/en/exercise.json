@@ -234,6 +234,12 @@
             },
             "categories": "Categories",
             "categories[]": "Category",
+            "quizQuestions[]": {
+                "title": "Title of a question",
+                "text": "Text of a question",
+                "hint": "Hint of a question",
+                "explanation": "Explanation of a question"
+            },
             "noCategory": "No Category",
             "selectCategories": "Select categories",
             "workMode": "Work mode",
