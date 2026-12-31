@@ -39,14 +39,15 @@ import { CommitState, CreateFileChange, DeleteFileChange, EditorState, FileChang
 import { CodeEditorFileService } from 'app/programming/shared/code-editor/services/code-editor-file.service';
 import { ReviewCommentWidgetManager } from 'app/exercise/review/review-comment-widget-manager';
 import { ExerciseReviewCommentService } from 'app/exercise/review/exercise-review-comment.service';
-import { CommentThread, ReviewThreadLocation } from 'app/exercise/shared/entities/review/comment-thread.model';
+import { ReviewThreadLocation } from 'app/exercise/shared/entities/review/review-thread-location.model';
+import { CommentThread } from 'app/openapi/model/comment-thread';
+import { CommentType } from 'app/openapi/model/comment-type';
 import {
     getFirstCommentByCreatedDateThenId,
     isReviewCommentsSupportedRepository,
     mapRepositoryToThreadLocationType,
     matchesSelectedRepository,
 } from 'app/exercise/review/review-comment-utils';
-import { CommentType } from 'app/exercise/shared/entities/review/comment.model';
 import { CodeEditorFileSyncService } from 'app/exercise/synchronization/services/code-editor-file-sync.service';
 import { parseJson } from 'app/foundation/util/json.util';
 import { cloneWith } from 'app/foundation/util/deep-clone.util';
@@ -950,7 +951,7 @@ export class CodeEditorMonacoComponent implements OnDestroy {
 
     private getConsistencyCommentId(thread: CommentThread): number | undefined {
         const firstComment = getFirstCommentByCreatedDateThenId(thread.comments);
-        if (!firstComment || firstComment.type !== CommentType.CONSISTENCY_CHECK) {
+        if (!firstComment || firstComment.type !== CommentType.ConsistencyCheck) {
             return undefined;
         }
         return firstComment.id;

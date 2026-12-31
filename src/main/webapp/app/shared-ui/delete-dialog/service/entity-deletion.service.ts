@@ -1,12 +1,18 @@
 import { DestroyRef, Service, inject, signal } from '@angular/core';
-import { HttpClient, HttpContext, HttpErrorResponse, HttpResponse } from '@angular/common/http';
-import { Observable, ReplaySubject, Subscription, filter, finalize, interval, skip, take, takeUntil } from 'rxjs';
+import { HttpContext, HttpErrorResponse } from '@angular/common/http';
+import { Observable, ReplaySubject, Subscription, filter, finalize, interval, map, skip, take, takeUntil } from 'rxjs';
 import { TumAetUiDialogRef, TumAetUiDialogService } from '@tumaet/ui-angular/dialog';
 import { TranslateService } from '@ngx-translate/core';
 import dayjs from 'dayjs/esm';
 import { WebsocketService } from 'app/foundation/service/websocket.service';
 import { AlertService } from 'app/foundation/service/alert.service';
+import { convertDateStringFromServer } from 'app/foundation/util/date.utils';
 import { SKIP_HTTP_ERROR_ALERT } from 'app/core/interceptor/errorhandler.interceptor';
+import { ExamApi } from 'app/openapi/api/exam-api';
+import { ExerciseApi } from 'app/openapi/api/exercise-api';
+import { EntityDeletionProgress as EntityDeletionProgressResponse } from 'app/openapi/model/entity-deletion-progress';
+import { EntityDeletionStatus as EntityDeletionStatusResponse } from 'app/openapi/model/entity-deletion-status';
+import { EntityDeletionType as EntityDeletionTypeResponse } from 'app/openapi/model/entity-deletion-type';
 import {
     EntityDeletionProgress,
     EntityDeletionProgressDialogData,
@@ -17,6 +23,36 @@ import {
 } from 'app/shared-ui/delete-dialog/entity-deletion-progress.model';
 import { EntityDeletionProgressDialogComponent } from 'app/shared-ui/delete-dialog/component/entity-deletion-progress-dialog.component';
 import { examDeletionTarget, exerciseGroupDeletionTarget } from 'app/shared-ui/delete-dialog/entity-deletion-target.util';
+
+const entityDeletionTypeByValue: Record<EntityDeletionTypeResponse, EntityDeletionType> = {
+    EXERCISE: EntityDeletionType.EXERCISE,
+    EXAM: EntityDeletionType.EXAM,
+    EXERCISE_GROUP: EntityDeletionType.EXERCISE_GROUP,
+};
+
+const entityDeletionStatusByValue: Record<EntityDeletionStatusResponse, EntityDeletionStatus> = {
+    IN_PROGRESS: EntityDeletionStatus.IN_PROGRESS,
+    COMPLETED: EntityDeletionStatus.COMPLETED,
+    FAILED: EntityDeletionStatus.FAILED,
+};
+
+function toDeletionProgress(response: EntityDeletionProgressResponse): EntityDeletionProgress {
+    return {
+        entityType: entityDeletionTypeByValue[response.entityType],
+        entityId: response.entityId,
+        status: entityDeletionStatusByValue[response.status],
+        currentStep: response.currentStep,
+        stepsCompleted: response.stepsCompleted,
+        totalSteps: response.totalSteps,
+        itemsProcessed: response.itemsProcessed,
+        totalItems: response.totalItems,
+        currentItemTitle: response.currentItemTitle,
+        weightedProgressPercent: response.weightedProgressPercent,
+        startedAt: convertDateStringFromServer(response.startedAt),
+        updatedAt: convertDateStringFromServer(response.updatedAt),
+        errorMessage: response.errorMessage,
+    };
+}
 
 /** How often the status endpoint is read while a deletion runs, as a fallback for a websocket message that was missed. */
 export const DELETION_STATUS_POLL_INTERVAL_MS = 5000;
@@ -68,7 +104,8 @@ interface DeletionRun {
  */
 @Service()
 export class EntityDeletionService {
-    private readonly http = inject(HttpClient);
+    private readonly exerciseApi = inject(ExerciseApi);
+    private readonly examApi = inject(ExamApi);
     private readonly websocketService = inject(WebsocketService);
     private readonly dialogService = inject(TumAetUiDialogService);
     private readonly alertService = inject(AlertService);
@@ -129,13 +166,11 @@ export class EntityDeletionService {
         const result$ = new ReplaySubject<EntityDeletionProgress>(1);
         let attached = false;
         const until$ = this.lifetimeEnd(lifetime);
-        this.http
-            .get<EntityDeletionProgress>(this.statusUrl(target), { observe: 'response', context: this.silentContext() })
+        this.readProgress(target)
             .pipe(takeUntil(until$))
             .subscribe({
-                next: (response) => {
-                    const progress = response.body;
-                    if (response.status !== 200 || progress?.status !== EntityDeletionStatus.IN_PROGRESS) {
+                next: (progress) => {
+                    if (progress?.status !== EntityDeletionStatus.IN_PROGRESS) {
                         return;
                     }
                     if (progress.entityType !== target.entityType || progress.entityId !== target.entityId) {
@@ -191,13 +226,11 @@ export class EntityDeletionService {
     ): Observable<EntityDeletionProgress> {
         const result$ = new ReplaySubject<EntityDeletionProgress>(1);
         let following = false;
-        this.http
-            .get<EntityDeletionProgress>(this.statusUrl(examDeletionTarget(courseId, examId, undefined)), { observe: 'response', context: this.silentContext() })
+        this.readProgress(examDeletionTarget(courseId, examId, undefined))
             .pipe(takeUntil(this.lifetimeEnd(lifetime)))
             .subscribe({
-                next: (response) => {
-                    const progress = response.body;
-                    if (response.status !== 200 || progress?.status !== EntityDeletionStatus.IN_PROGRESS) {
+                next: (progress) => {
+                    if (progress?.status !== EntityDeletionStatus.IN_PROGRESS) {
                         return;
                     }
                     let target: EntityDeletionTarget;
@@ -247,26 +280,22 @@ export class EntityDeletionService {
         }
     }
 
-    /** Endpoint that returns the latest known progress of the given deletion. */
-    statusUrl(target: EntityDeletionTarget): string {
-        switch (target.entityType) {
-            case EntityDeletionType.EXERCISE:
-                return `api/exercise/exercises/${target.entityId}/deletion-progress`;
-            case EntityDeletionType.EXAM:
-            case EntityDeletionType.EXERCISE_GROUP:
-                return `api/exam/courses/${target.courseId}/exams/${target.examId ?? target.entityId}/deletion-progress`;
-            default:
-                throw new Error('Unknown entity deletion type');
+    /** Reads the latest known progress of the given deletion. Emits undefined when the server knows of none. */
+    private readProgress(target: EntityDeletionTarget): Observable<EntityDeletionProgress | undefined> {
+        return this.progressRequest(target).pipe(map((response) => (response ? toDeletionProgress(response) : undefined)));
+    }
+
+    private progressRequest(target: EntityDeletionTarget): Observable<EntityDeletionProgressResponse | null> {
+        // A status read that fails, typically because the entity is already gone, must not pop up an error alert.
+        const context = new HttpContext().set(SKIP_HTTP_ERROR_ALERT, true);
+        if (target.entityType === EntityDeletionType.EXERCISE) {
+            return this.exerciseApi.getDeletionProgress(target.entityId, { context });
         }
+        return this.examApi.getDeletionProgress(target.courseId!, target.examId ?? target.entityId, { context });
     }
 
     private runKey(target: EntityDeletionTarget): string {
         return `${target.entityType}:${target.entityId}`;
-    }
-
-    /** A status read that fails, typically because the entity is already gone, must not pop up an error alert. */
-    private silentContext(): HttpContext {
-        return new HttpContext().set(SKIP_HTTP_ERROR_ALERT, true);
     }
 
     private createRun(target: EntityDeletionTarget, result$: ReplaySubject<EntityDeletionProgress>, options: EntityDeletionOptions): DeletionRun {
@@ -385,8 +414,7 @@ export class EntityDeletionService {
                 }
                 readInFlight = true;
                 // Covers messages that were sent before the subscription was established.
-                statusRead = this.http
-                    .get<EntityDeletionProgress>(this.statusUrl(target), { observe: 'response', context: this.silentContext() })
+                statusRead = this.readProgress(target)
                     .pipe(
                         finalize(() => {
                             readInFlight = false;
@@ -397,9 +425,8 @@ export class EntityDeletionService {
                         }),
                     )
                     .subscribe({
-                        next: (response: HttpResponse<EntityDeletionProgress>) => {
-                            const status = response.body;
-                            if (response.status !== 200 || !status || finished) {
+                        next: (status) => {
+                            if (!status || finished) {
                                 return;
                             }
                             if (matchesTarget(status)) {

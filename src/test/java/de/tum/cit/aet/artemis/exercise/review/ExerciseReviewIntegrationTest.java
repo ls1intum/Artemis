@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.net.URI;
@@ -163,7 +164,7 @@ class ExerciseReviewIntegrationTest extends AbstractSpringIntegrationIndependent
     @WithMockUser(username = TEST_PREFIX + "editor1", roles = "USER")
     void shouldMarkConsistencyInlineFixAsApplied() throws Exception {
         TextExercise exercise = createExerciseWithVersion();
-        CommentThreadDTO consistencyThread = createThreadWithConsistencyComment(exercise, "Consistency issue", false);
+        CommentThreadDTO consistencyThread = createThreadWithConsistencyComment(exercise, "Consistency issue", "new");
         CommentDTO consistencyComment = consistencyThread.comments().getFirst();
         clearInvocations(websocketMessagingService);
 
@@ -182,6 +183,16 @@ class ExerciseReviewIntegrationTest extends AbstractSpringIntegrationIndependent
         ExerciseReviewThreadUpdateDTO websocketPayload = (ExerciseReviewThreadUpdateDTO) websocketPayloadCaptor.getValue();
         assertThat(websocketPayload.action()).isEqualTo(ReviewThreadSyncAction.COMMENT_UPDATED);
         assertThat(websocketPayload.comment().id()).isEqualTo(consistencyComment.id());
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "editor1", roles = "USER")
+    void shouldMarkConsistencyInlineFixAsAppliedWithoutRequestBody() throws Exception {
+        TextExercise exercise = createExerciseWithVersion();
+        CommentDTO comment = createThreadWithConsistencyComment(exercise, "Consistency issue", "new").comments().getFirst();
+
+        request.performMvcRequest(MockMvcRequestBuilders.put(new URI(reviewCommentInlineFixAppliedPath(exercise.getId(), comment.id())))).andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.suggestedFix.applied").value(true));
     }
 
     @Test
@@ -238,6 +249,17 @@ class ExerciseReviewIntegrationTest extends AbstractSpringIntegrationIndependent
         var threads = request.getList(reviewThreadsPath(exercise.getId()), HttpStatus.OK, CommentThreadDTO.class);
         assertThat(threads).hasSize(1);
         assertThat(threads.getFirst().comments()).hasSize(1);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "editor1", roles = "USER")
+    void shouldLeaveOutReplacementCodeOfFixThatDeletesLine() throws Exception {
+        TextExercise exercise = createExerciseWithVersion();
+        createThreadWithConsistencyComment(exercise, "Superfluous line", "");
+
+        request.performMvcRequest(MockMvcRequestBuilders.get(new URI(reviewThreadsPath(exercise.getId())))).andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].comments[0].content.suggestedFix.expectedCode").value("old"))
+                .andExpect(jsonPath("$[0].comments[0].content.suggestedFix.replacementCode").doesNotExist());
     }
 
     @Test
@@ -784,7 +806,7 @@ class ExerciseReviewIntegrationTest extends AbstractSpringIntegrationIndependent
         return new CommentThreadDTO(savedThread, List.of(new CommentDTO(savedComment)));
     }
 
-    private CommentThreadDTO createThreadWithConsistencyComment(TextExercise exercise, String text, boolean applied) {
+    private CommentThreadDTO createThreadWithConsistencyComment(TextExercise exercise, String text, String replacementCode) {
         var thread = new CommentThread();
         thread.setExercise(exercise);
         thread.setTargetType(CommentThreadLocationType.PROBLEM_STATEMENT);
@@ -801,7 +823,7 @@ class ExerciseReviewIntegrationTest extends AbstractSpringIntegrationIndependent
         comment.setThread(savedThread);
         comment.setType(CommentType.CONSISTENCY_CHECK);
         comment.setContent(new ConsistencyIssueCommentContentDTO(Severity.HIGH, ConsistencyIssueCategory.IDENTIFIER_NAMING_INCONSISTENCY, text,
-                new InlineCodeChangeDTO(1, 1, "old", "new", applied)));
+                new InlineCodeChangeDTO(1, 1, "old", replacementCode, false)));
         comment.setInitialVersion(savedThread.getInitialVersion());
         var savedComment = commentRepository.save(comment);
 

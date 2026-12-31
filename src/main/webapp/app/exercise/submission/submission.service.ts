@@ -1,63 +1,42 @@
 import { Service, inject } from '@angular/core';
-import { HttpClient, HttpResponse } from '@angular/common/http';
+import { HttpResponse } from '@angular/common/http';
 import { Observable } from 'rxjs';
-import { createRequestOption } from 'app/foundation/util/request.util';
-import { Result } from 'app/exercise/shared/entities/result/result.model';
 import { Submission, getLatestSubmissionResult, getSubmissionResultByCorrectionRound, setLatestSubmissionResult } from 'app/exercise/shared/entities/submission/submission.model';
-import { filter, map, tap } from 'rxjs/operators';
-import { TextSubmission } from 'app/text/shared/entities/text-submission.model';
+import { map, tap } from 'rxjs/operators';
 import { Feedback } from 'app/assessment/shared/entities/feedback.model';
 import { Complaint } from 'app/assessment/shared/entities/complaint.model';
-import type { Complaint as ComplaintDTO } from 'app/openapi/model/complaint';
 import { ComplaintService } from 'app/assessment/shared/services/complaint.service';
 import { AccountService } from 'app/core/auth/account.service';
+import { submissionFromDetails, submissionFromResponse } from 'app/exercise/submission/submission-response.mapper';
+import { ParticipationRetrievalApi } from 'app/openapi/api/participation-retrieval-api';
+import { SubmissionApi } from 'app/openapi/api/submission-api';
+import { SubmissionWithComplaint } from 'app/openapi/model/submission-with-complaint';
 import { ParticipationService } from 'app/exercise/participation/participation.service';
 import { convertDateFromServer } from 'app/foundation/util/date.utils';
 import { ExerciseService } from 'app/exercise/services/exercise.service';
 import { deepClone } from 'app/foundation/util/deep-clone.util';
-
-export type EntityArrayResponseType = HttpResponse<Submission[]>;
 
 export interface SubmissionWithComplaintDTO {
     submission: Submission;
     complaint: Complaint;
 }
 
-/** The server shape of {@link SubmissionWithComplaintDTO}: the complaint arrives as a DTO and is converted here. */
-interface SubmissionWithComplaintResponseDTO {
-    submission: Submission;
-    complaint: ComplaintDTO;
-}
-
 @Service()
 export class SubmissionService {
-    private http = inject(HttpClient);
-    private complaintService = inject(ComplaintService);
-    private accountService = inject(AccountService);
-
-    public resourceUrl = 'api/exercise/submissions';
-    public resourceUrlParticipation = 'api/exercise/participations';
-
-    /**
-     * Delete an existing submission
-     * @param submissionId - The id of the submission to be deleted
-     * @param req - A request with additional options in it
-     */
-    delete(submissionId: number, req?: Record<string, string | number | boolean>): Observable<HttpResponse<void>> {
-        const options = createRequestOption(req);
-        return this.http.delete<void>(`${this.resourceUrl}/${submissionId}`, { params: options, observe: 'response' });
-    }
+    private readonly submissionApi = inject(SubmissionApi);
+    private readonly participationRetrievalApi = inject(ParticipationRetrievalApi);
+    private readonly complaintService = inject(ComplaintService);
+    private readonly accountService = inject(AccountService);
 
     /**
      * Find all submissions of a given participation
      * @param {number} participationId - The id of the participation to be searched for
      */
-    findAllSubmissionsOfParticipation(participationId: number): Observable<EntityArrayResponseType> {
-        return this.http.get<Submission[]>(`${this.resourceUrlParticipation}/${participationId}/submissions`, { observe: 'response' }).pipe(
-            map((res) => this.convertSubmissionArrayResponseDatesFromServer(res)),
-            filter((res) => !!res.body),
-            tap((res) =>
-                res.body!.forEach((submission) => {
+    findAllSubmissionsOfParticipation(participationId: number): Observable<Submission[]> {
+        return this.participationRetrievalApi.getSubmissionsOfParticipation(participationId).pipe(
+            map((dtos) => dtos.map(submissionFromDetails)),
+            tap((submissions) =>
+                submissions.forEach((submission) => {
                     SubmissionService.reconnectSubmissionAndResult(submission);
                     this.setSubmissionAccessRights(submission);
                 }),
@@ -69,37 +48,31 @@ export class SubmissionService {
      * Find the submissions with complaints for a tutor for a specified exercise (complaintType == 'COMPLAINT').
      * @param exerciseId
      */
-    getSubmissionsWithComplaintsForTutor(exerciseId: number): Observable<HttpResponse<SubmissionWithComplaintDTO[]>> {
-        return this.http
-            .get<SubmissionWithComplaintResponseDTO[]>(`api/exercise/exercises/${exerciseId}/submissions-with-complaints`, { observe: 'response' })
-            .pipe(map((res) => this.convertDTOsFromServer(res)));
+    getSubmissionsWithComplaintsForTutor(exerciseId: number): Observable<SubmissionWithComplaintDTO[]> {
+        return this.submissionApi.getSubmissionsWithComplaintsForAssessmentDashboard(exerciseId).pipe(map((dtos) => this.submissionsWithComplaintsFromResponse(dtos)));
     }
 
     /** Find all complained-about assessments for the instructor's exercise review queue. */
-    getSubmissionsWithComplaintsForInstructor(exerciseId: number): Observable<HttpResponse<SubmissionWithComplaintDTO[]>> {
-        return this.http
-            .get<SubmissionWithComplaintResponseDTO[]>(`api/exercise/exercises/${exerciseId}/submissions-with-complaints/for-instructor`, { observe: 'response' })
-            .pipe(map((res) => this.convertDTOsFromServer(res)));
+    getSubmissionsWithComplaintsForInstructor(exerciseId: number): Observable<SubmissionWithComplaintDTO[]> {
+        return this.submissionApi.getSubmissionsWithComplaintsForInstructorAssessmentDashboard(exerciseId).pipe(map((dtos) => this.submissionsWithComplaintsFromResponse(dtos)));
     }
 
     /**
      * Find more feedback requests for tutor in this exercise.
      * @param exerciseId
      */
-    getSubmissionsWithMoreFeedbackRequestsForTutor(exerciseId: number): Observable<HttpResponse<SubmissionWithComplaintDTO[]>> {
-        return this.http
-            .get<SubmissionWithComplaintResponseDTO[]>(`api/exercise/exercises/${exerciseId}/more-feedback-requests-with-complaints`, { observe: 'response' })
-            .pipe(map((res) => this.convertDTOsFromServer(res)));
+    getSubmissionsWithMoreFeedbackRequestsForTutor(exerciseId: number): Observable<SubmissionWithComplaintDTO[]> {
+        return this.submissionApi.getSubmissionsWithMoreFeedbackRequestForAssessmentDashboard(exerciseId).pipe(map((dtos) => this.submissionsWithComplaintsFromResponse(dtos)));
     }
 
-    protected convertDTOsFromServer(res: HttpResponse<SubmissionWithComplaintResponseDTO[]>): HttpResponse<SubmissionWithComplaintDTO[]> {
-        const body = (res.body ?? []).map((dto) => {
-            const submission = SubmissionService.convertSubmissionDateFromServer(dto.submission)!;
+    private submissionsWithComplaintsFromResponse(dtos: SubmissionWithComplaint[]): SubmissionWithComplaintDTO[] {
+        return dtos.map((dto) => {
+            const submission = submissionFromResponse(dto.submission);
+            SubmissionService.reconnectSubmissionAndResult(submission);
             const complaint = this.complaintService.convertComplaintFromServerInList(dto.complaint);
             SubmissionService.completeComplainedResult(complaint, submission);
             return { submission, complaint };
         });
-        return res.clone({ body });
     }
 
     /**
@@ -144,53 +117,11 @@ export class SubmissionService {
         }
     }
 
-    convertResultArrayDatesFromServer(results?: Result[]) {
-        const convertedResults: Result[] = [];
-        if (results != undefined && results.length > 0) {
-            results.forEach((result: Result) => {
-                result.completionDate = convertDateFromServer(result.completionDate);
-                convertedResults.push(result);
-            });
-        }
-        return convertedResults;
-    }
-
-    convertSubmissionArrayDatesFromServer(submissions?: Submission[]) {
-        const convertedSubmissions: Submission[] = [];
-        if (submissions != undefined && submissions.length > 0) {
-            submissions.forEach((submission: Submission) => {
-                if (submission !== null) {
-                    submission.submissionDate = convertDateFromServer(submission.submissionDate);
-                    SubmissionService.reconnectSubmissionAndResult(submission);
-                    convertedSubmissions.push(submission);
-                }
-            });
-        }
-        return convertedSubmissions;
-    }
-
-    protected convertSubmissionArrayResponseDatesFromServer(res: EntityArrayResponseType): EntityArrayResponseType {
-        if (res.body) {
-            this.convertSubmissionArrayDatesFromServer(res.body);
-        }
-        return res;
-    }
-
     getTestRunSubmissionsForExercise(exerciseId: number): Observable<HttpResponse<Submission[]>> {
-        return this.http
-            .get<TextSubmission[]>(`api/exercise/exercises/${exerciseId}/test-run-submissions`, {
-                observe: 'response',
-            })
-            .pipe(map((res: HttpResponse<TextSubmission[]>) => this.convertArrayResponse(res)));
-    }
-
-    public convertArrayResponse<T extends Submission>(res: HttpResponse<T[]>): HttpResponse<T[]> {
-        const jsonResponse: T[] = res.body!;
-        const body: T[] = [];
-        for (let i = 0; i < jsonResponse.length; i++) {
-            body.push(this.convertSubmissionFromServer(jsonResponse[i]));
-        }
-        return res.clone({ body });
+        return this.submissionApi.getTestRunSubmissionsForAssessment(exerciseId).pipe(
+            // The dashboard reads the submissions of every exercise type and correction round from a response.
+            map((dtos) => new HttpResponse({ body: dtos.map(submissionFromResponse) })),
+        );
     }
 
     public convertSubmissionResponseFromServer<T extends Submission>(response: HttpResponse<T>): HttpResponse<T> {

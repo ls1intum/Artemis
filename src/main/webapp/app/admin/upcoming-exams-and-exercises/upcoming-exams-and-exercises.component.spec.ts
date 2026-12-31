@@ -4,7 +4,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { of } from 'rxjs';
-import { HttpResponse } from '@angular/common/http';
 
 import { UpcomingExamsAndExercisesComponent } from 'app/admin/upcoming-exams-and-exercises/upcoming-exams-and-exercises.component';
 import { ExerciseService } from 'app/exercise/services/exercise.service';
@@ -58,7 +57,7 @@ describe('UpcomingExamsAndExercisesComponent', () => {
         });
 
         it('should handle null body from exercise service', () => {
-            vi.spyOn(exerciseService, 'getUpcomingExercises').mockReturnValue(of(new HttpResponse({ body: [] })));
+            vi.spyOn(exerciseService, 'getUpcomingExercises').mockReturnValue(of([]));
 
             component.ngOnInit();
 

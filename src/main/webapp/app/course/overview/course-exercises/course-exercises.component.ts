@@ -306,19 +306,12 @@ export class CourseExercisesComponent implements SidebarView {
     }
 
     prepareSidebarData() {
-        const exercises: Exercise[] = [];
         const multiLaunchExerciseIDs = this._multiLaunchExerciseIDs();
 
         if (multiLaunchExerciseIDs?.length > 0) {
             const exerciseObservables = multiLaunchExerciseIDs.map((exerciseId) => this.exerciseService.find(exerciseId));
 
-            forkJoin(exerciseObservables).subscribe((exerciseResponses) => {
-                exerciseResponses.forEach((response) => {
-                    exercises.push(response.body!);
-                });
-
-                this.processExercises(exercises);
-            });
+            forkJoin(exerciseObservables).subscribe((exercises) => this.processExercises(exercises));
         } else {
             const course = this._course();
             if (!course?.exercises) {

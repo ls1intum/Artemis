@@ -3,8 +3,8 @@ import { ReviewCommentDraftWidgetComponent } from 'app/exercise/review/review-co
 import { TranslateService } from '@ngx-translate/core';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 import { ExerciseReviewCommentService } from 'app/exercise/review/exercise-review-comment.service';
-import { CommentThreadLocationType } from 'app/exercise/shared/entities/review/comment-thread.model';
-import { CommentContentType } from 'app/exercise/shared/entities/review/comment-content.model';
+import { CommentThreadLocationType } from 'app/openapi/model/comment-thread-location-type';
+import { UserCommentContentContentTypeEnum } from 'app/openapi/model/user-comment-content';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 describe('ReviewCommentDraftWidgetComponent', () => {
@@ -37,7 +37,7 @@ describe('ReviewCommentDraftWidgetComponent', () => {
         reviewCommentService.createThreadInContext.mockImplementation((_payload: any, onSuccess?: () => void) => onSuccess?.());
         const submitSpy = vi.fn();
         comp.onSubmitted.subscribe(submitSpy);
-        fixture.componentRef.setInput('targetType', CommentThreadLocationType.TEMPLATE_REPO);
+        fixture.componentRef.setInput('targetType', CommentThreadLocationType.TemplateRepo);
         fixture.componentRef.setInput('lineNumber', 5);
         fixture.componentRef.setInput('filePath', 'src/main.ts');
 
@@ -46,10 +46,10 @@ describe('ReviewCommentDraftWidgetComponent', () => {
 
         expect(reviewCommentService.createThreadInContext).toHaveBeenCalledWith(
             {
-                targetType: CommentThreadLocationType.TEMPLATE_REPO,
+                targetType: CommentThreadLocationType.TemplateRepo,
                 initialLineNumber: 5,
                 initialFilePath: 'src/main.ts',
-                initialComment: { contentType: CommentContentType.USER, text: 'hello' },
+                initialComment: { contentType: UserCommentContentContentTypeEnum.User, text: 'hello' },
             },
             expect.any(Function),
         );
@@ -59,7 +59,7 @@ describe('ReviewCommentDraftWidgetComponent', () => {
     it('should not create a thread when text is empty', () => {
         const submitSpy = vi.fn();
         comp.onSubmitted.subscribe(submitSpy);
-        fixture.componentRef.setInput('targetType', CommentThreadLocationType.TEMPLATE_REPO);
+        fixture.componentRef.setInput('targetType', CommentThreadLocationType.TemplateRepo);
         fixture.componentRef.setInput('lineNumber', 5);
         fixture.componentRef.setInput('filePath', 'src/main.ts');
 
@@ -74,7 +74,7 @@ describe('ReviewCommentDraftWidgetComponent', () => {
         const submitSpy = vi.fn();
         comp.onSubmitted.subscribe(submitSpy);
         fixture.componentRef.setInput('canSubmit', false);
-        fixture.componentRef.setInput('targetType', CommentThreadLocationType.TEMPLATE_REPO);
+        fixture.componentRef.setInput('targetType', CommentThreadLocationType.TemplateRepo);
         fixture.componentRef.setInput('lineNumber', 5);
         fixture.componentRef.setInput('filePath', 'src/main.ts');
         fixture.detectChanges();
@@ -98,7 +98,7 @@ describe('ReviewCommentDraftWidgetComponent', () => {
     });
 
     it('should omit initial file path for problem statement threads', () => {
-        fixture.componentRef.setInput('targetType', CommentThreadLocationType.PROBLEM_STATEMENT);
+        fixture.componentRef.setInput('targetType', CommentThreadLocationType.ProblemStatement);
         fixture.componentRef.setInput('lineNumber', 9);
         fixture.componentRef.setInput('filePath', 'problem_statement.md');
 
@@ -107,16 +107,16 @@ describe('ReviewCommentDraftWidgetComponent', () => {
 
         expect(reviewCommentService.createThreadInContext).toHaveBeenCalledWith(
             {
-                targetType: CommentThreadLocationType.PROBLEM_STATEMENT,
+                targetType: CommentThreadLocationType.ProblemStatement,
                 initialLineNumber: 9,
-                initialComment: { contentType: CommentContentType.USER, text: 'comment' },
+                initialComment: { contentType: UserCommentContentContentTypeEnum.User, text: 'comment' },
             },
             expect.any(Function),
         );
     });
 
     it('should include auxiliary repository id for auxiliary drafts', () => {
-        fixture.componentRef.setInput('targetType', CommentThreadLocationType.AUXILIARY_REPO);
+        fixture.componentRef.setInput('targetType', CommentThreadLocationType.AuxiliaryRepo);
         fixture.componentRef.setInput('lineNumber', 4);
         fixture.componentRef.setInput('filePath', 'src/aux.ts');
         fixture.componentRef.setInput('auxiliaryRepositoryId', 123);
@@ -126,11 +126,11 @@ describe('ReviewCommentDraftWidgetComponent', () => {
 
         expect(reviewCommentService.createThreadInContext).toHaveBeenCalledWith(
             {
-                targetType: CommentThreadLocationType.AUXILIARY_REPO,
+                targetType: CommentThreadLocationType.AuxiliaryRepo,
                 auxiliaryRepositoryId: 123,
                 initialLineNumber: 4,
                 initialFilePath: 'src/aux.ts',
-                initialComment: { contentType: CommentContentType.USER, text: 'aux' },
+                initialComment: { contentType: UserCommentContentContentTypeEnum.User, text: 'aux' },
             },
             expect.any(Function),
         );
@@ -139,7 +139,7 @@ describe('ReviewCommentDraftWidgetComponent', () => {
     it('should keep draft open when server confirmation is missing', () => {
         const submitSpy = vi.fn();
         comp.onSubmitted.subscribe(submitSpy);
-        fixture.componentRef.setInput('targetType', CommentThreadLocationType.TEMPLATE_REPO);
+        fixture.componentRef.setInput('targetType', CommentThreadLocationType.TemplateRepo);
         fixture.componentRef.setInput('lineNumber', 5);
         fixture.componentRef.setInput('filePath', 'src/main.ts');
 

@@ -1,18 +1,13 @@
 import dayjs from 'dayjs/esm';
 import { describe, expect, it } from 'vitest';
 
-import {
-    toAuxiliaryRepositories,
-    toBuildConfig,
-    toSolutionParticipation,
-    toTemplateParticipation,
-} from 'app/exercise/synchronization/metadata/exercise-metadata-snapshot-programming.mapper';
+import { toAuxiliaryRepositories, toBuildConfig } from 'app/exercise/synchronization/metadata/exercise-metadata-snapshot-programming.mapper';
+import { AuxiliaryRepositorySnapshot } from 'app/openapi/model/auxiliary-repository-snapshot';
+import { ProgrammingExerciseBuildConfigSnapshot } from 'app/openapi/model/programming-exercise-build-config-snapshot';
+import { OnlineIdeExperienceLevel } from 'app/programming/shared/entities/programming-exercise-build.config';
 
-import {
-    AuxiliaryRepositorySnapshotDTO,
-    ParticipationSnapshotDTO,
-    ProgrammingExerciseBuildConfigSnapshotDTO,
-} from 'app/exercise/synchronization/metadata/exercise-metadata-snapshot.dto';
+/** The server always sends these fields, also when a stored version does not have them. */
+const alwaysSent = { checkoutSolutionRepository: false, timeoutSeconds: 0, allowBranching: false };
 
 describe('ExerciseMetadataSnapshotProgrammingMapper', () => {
     it('returns undefined when auxiliary repositories snapshot is missing', () => {
@@ -20,7 +15,7 @@ describe('ExerciseMetadataSnapshotProgrammingMapper', () => {
     });
 
     it('maps auxiliary repositories', () => {
-        const snapshot: AuxiliaryRepositorySnapshotDTO[] = [
+        const snapshot: AuxiliaryRepositorySnapshot[] = [
             { id: 7, name: 'repo-a', checkoutDirectory: 'dir-a', description: 'desc-a', repositoryUri: 'git@server:repo-a.git' },
             { id: 8, name: 'repo-b', checkoutDirectory: 'dir-b', description: 'desc-b', repositoryUri: 'git@server:repo-b.git' },
         ];
@@ -51,7 +46,7 @@ describe('ExerciseMetadataSnapshotProgrammingMapper', () => {
     });
 
     it('maps build configuration snapshot with defaults', () => {
-        const snapshot: ProgrammingExerciseBuildConfigSnapshotDTO = {
+        const snapshot: ProgrammingExerciseBuildConfigSnapshot = {
             sequentialTestRuns: true,
             buildPlanConfiguration: 'Maven',
             buildScript: 'gradle test',
@@ -62,6 +57,7 @@ describe('ExerciseMetadataSnapshotProgrammingMapper', () => {
             timeoutSeconds: 120,
             dockerFlags: '--platform linux/amd64',
             theiaImage: 'theia:latest',
+            onlineIdeExperienceLevel: 'EXPERT',
             allowBranching: true,
         };
 
@@ -77,14 +73,16 @@ describe('ExerciseMetadataSnapshotProgrammingMapper', () => {
         expect(config?.timeoutSeconds).toBe(120);
         expect(config?.dockerFlags).toBe('--platform linux/amd64');
         expect(config?.theiaImage).toBe('theia:latest');
+        expect(config?.onlineIdeExperienceLevel).toBe(OnlineIdeExperienceLevel.EXPERT);
         expect(config?.allowBranching).toBe(true);
         expect(config?.branchRegex).toBe('.*');
     });
 
     it('maps build configuration branch regex when provided', () => {
-        const snapshot: ProgrammingExerciseBuildConfigSnapshotDTO = {
+        const snapshot: ProgrammingExerciseBuildConfigSnapshot = {
             branchRegex: 'feature/.*',
             checkoutSolutionRepository: false,
+            timeoutSeconds: 0,
             allowBranching: false,
         };
 
@@ -95,18 +93,13 @@ describe('ExerciseMetadataSnapshotProgrammingMapper', () => {
         expect(config?.allowBranching).toBe(false);
     });
 
-    it('uses defaults for omitted build configuration booleans and branch regex', () => {
-        const snapshot: ProgrammingExerciseBuildConfigSnapshotDTO = {};
-
-        const config = toBuildConfig(snapshot);
-
-        expect(config?.checkoutSolutionRepository).toBe(false);
-        expect(config?.allowBranching).toBe(false);
-        expect(config?.branchRegex).toBe('.*');
+    it('uses the default for an omitted branch regex', () => {
+        expect(toBuildConfig(alwaysSent)?.branchRegex).toBe('.*');
     });
 
     it('maps the build time window of the advanced settings to dayjs objects', () => {
-        const snapshot: ProgrammingExerciseBuildConfigSnapshotDTO = {
+        const snapshot: ProgrammingExerciseBuildConfigSnapshot = {
+            ...alwaysSent,
             advancedSettings: { buildTimeWindow: { start: '2026-10-01T10:00:00Z', end: '2026-10-01T12:00:00Z' } },
         };
 
@@ -118,38 +111,15 @@ describe('ExerciseMetadataSnapshotProgrammingMapper', () => {
     });
 
     it('maps a build time window with only one bound', () => {
-        const window = toBuildConfig({ advancedSettings: { buildTimeWindow: { end: '2026-10-01T12:00:00Z' } } })?.advancedSettings?.buildTimeWindow;
+        const window = toBuildConfig({ ...alwaysSent, advancedSettings: { buildTimeWindow: { end: '2026-10-01T12:00:00Z' } } })?.advancedSettings?.buildTimeWindow;
 
         expect(window?.start).toBeUndefined();
         expect(window?.end?.isSame(dayjs('2026-10-01T12:00:00Z'))).toBe(true);
     });
 
     it('maps missing or empty advanced settings to no settings', () => {
-        expect(toBuildConfig({})?.advancedSettings).toBeUndefined();
-        expect(toBuildConfig({ advancedSettings: {} })?.advancedSettings).toBeUndefined();
-        expect(toBuildConfig({ advancedSettings: { buildTimeWindow: {} } })?.advancedSettings).toBeUndefined();
-    });
-
-    it('returns undefined when participations are missing', () => {
-        expect(toTemplateParticipation(undefined)).toBeUndefined();
-        expect(toSolutionParticipation(undefined)).toBeUndefined();
-    });
-
-    it('maps template and solution participations', () => {
-        const snapshot: ParticipationSnapshotDTO = {
-            id: 22,
-            repositoryUri: 'git@server:template.git',
-            buildPlanId: 'TPL-PLAN',
-        };
-
-        const template = toTemplateParticipation(snapshot);
-        const solution = toSolutionParticipation(snapshot);
-
-        expect(template?.id).toBe(22);
-        expect(template?.repositoryUri).toBe('git@server:template.git');
-        expect(template?.buildPlanId).toBe('TPL-PLAN');
-        expect(solution?.id).toBe(22);
-        expect(solution?.repositoryUri).toBe('git@server:template.git');
-        expect(solution?.buildPlanId).toBe('TPL-PLAN');
+        expect(toBuildConfig(alwaysSent)?.advancedSettings).toBeUndefined();
+        expect(toBuildConfig({ ...alwaysSent, advancedSettings: {} })?.advancedSettings).toBeUndefined();
+        expect(toBuildConfig({ ...alwaysSent, advancedSettings: { buildTimeWindow: {} } })?.advancedSettings).toBeUndefined();
     });
 });

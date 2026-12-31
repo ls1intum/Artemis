@@ -1,52 +1,43 @@
 import dayjs from 'dayjs/esm';
 import { AssessmentType } from 'app/assessment/shared/entities/assessment-type.model';
-
-export interface TeamStudentDTO {
-    name?: string;
-    login?: string;
-}
+import { assessmentTypeByValue } from 'app/exercise/shared/util/enum-by-value.util';
+import { convertDateStringFromServer } from 'app/foundation/util/date.utils';
+import { cloneWith } from 'app/foundation/util/deep-clone.util';
+import { CorrectionRoundResult } from 'app/openapi/model/correction-round-result';
+import { ParticipationManagement } from 'app/openapi/model/participation-management';
 
 /**
  * One manual result of the participation's latest submission, with the correction round it belongs to. The assessment
  * actions are rendered per round and need an entry per round, not only the newest result.
  */
-export interface CorrectionRoundResultDTO {
-    resultId: number;
-    correctionRound?: number;
+export interface CorrectionRoundResultDTO extends Omit<CorrectionRoundResult, 'assessmentType' | 'completionDate'> {
     assessmentType?: AssessmentType;
     completionDate?: dayjs.Dayjs;
-    hasComplaint?: boolean;
 }
 
-export interface ParticipationManagementDTO {
-    participationId: number;
-    initializationState?: string;
+/** A row of the participation table. The result fields describe the newest result of the latest submission. */
+export interface ParticipationManagementDTO extends Omit<
+    ParticipationManagement,
+    'initializationDate' | 'individualDueDate' | 'completionDate' | 'assessmentType' | 'correctionRoundResults'
+> {
     initializationDate?: dayjs.Dayjs;
-    submissionCount: number;
-    participantName?: string;
-    participantIdentifier?: string;
-    studentId?: number;
-    studentLogin?: string;
-    teamId?: number;
-    teamStudents?: TeamStudentDTO[];
-    testRun: boolean;
-    presentationScore?: number;
     individualDueDate?: dayjs.Dayjs;
-    buildPlanId?: string;
-    repositoryUri?: string;
-    buildFailed?: boolean;
-    lastResultIsManual?: boolean;
-    submissionId?: number;
-    // The fields below describe the newest result of the latest submission
-    resultId?: number;
-    score?: number;
-    successful?: boolean;
     completionDate?: dayjs.Dayjs;
     assessmentType?: AssessmentType;
-    assessmentNote?: string;
-    durationInSeconds?: number;
-    testCaseCount?: number;
-    passedTestCaseCount?: number;
-    codeIssueCount?: number;
     correctionRoundResults?: CorrectionRoundResultDTO[];
+}
+
+export function participationRowFromResponse(dto: ParticipationManagement): ParticipationManagementDTO {
+    return cloneWith(dto, {
+        initializationDate: convertDateStringFromServer(dto.initializationDate),
+        individualDueDate: convertDateStringFromServer(dto.individualDueDate),
+        completionDate: convertDateStringFromServer(dto.completionDate),
+        assessmentType: dto.assessmentType && assessmentTypeByValue[dto.assessmentType],
+        correctionRoundResults: dto.correctionRoundResults?.map((result) =>
+            cloneWith(result, {
+                completionDate: convertDateStringFromServer(result.completionDate),
+                assessmentType: result.assessmentType && assessmentTypeByValue[result.assessmentType],
+            }),
+        ),
+    });
 }

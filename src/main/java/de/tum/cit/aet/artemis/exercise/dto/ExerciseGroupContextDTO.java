@@ -10,6 +10,7 @@ import de.tum.cit.aet.artemis.course.dto.CourseAthenaConfigDTO;
 import de.tum.cit.aet.artemis.exam.domain.Exam;
 import de.tum.cit.aet.artemis.exam.domain.ExamMode;
 import de.tum.cit.aet.artemis.exam.domain.ExerciseGroup;
+import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
  * The exam context an exam exercise carries on {@code exercise.exerciseGroup}.
@@ -30,7 +31,8 @@ import de.tum.cit.aet.artemis.exam.domain.ExerciseGroup;
  * @param exam        the exam the group belongs to
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
-public record ExerciseGroupContextDTO(long id, @Nullable String title, @Nullable Boolean isMandatory, @Nullable ExamContextDTO exam) {
+public record ExerciseGroupContextDTO(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) long id, @Nullable String title, @Nullable Boolean isMandatory,
+        @Nullable ExamContextDTO exam) {
 
     /**
      * The exam an exam exercise belongs to, as the exercise pages read it.
@@ -64,13 +66,15 @@ public record ExerciseGroupContextDTO(long id, @Nullable String title, @Nullable
      * @param course                         the course the exam belongs to
      */
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
-    public record ExamContextDTO(long id, @Nullable String title, ExamMode examMode, boolean examWithAttendanceCheck, @Nullable Integer numberOfCorrectionRoundsInExam,
-            @Nullable Integer numberOfExercisesInExam, @Nullable ZonedDateTime visibleDate, @Nullable ZonedDateTime startDate, @Nullable ZonedDateTime endDate,
-            @Nullable ZonedDateTime publishResultsDate, @Nullable ZonedDateTime examStudentReviewStart, @Nullable ZonedDateTime examStudentReviewEnd,
-            @Nullable ZonedDateTime examSummaryPublicationDate, @Nullable ZonedDateTime exampleSolutionPublicationDate, @Nullable Integer gracePeriod, int workingTime,
-            int examMaxPoints, @Nullable Boolean randomizeExerciseOrder, @Nullable String startText, @Nullable String endText, @Nullable String confirmationStartText,
-            @Nullable String confirmationEndText, @Nullable String examiner, @Nullable String moduleNumber, @Nullable String courseName, @Nullable String examArchivePath,
-            @Nullable ExerciseCourseDTO course) {
+    public record ExamContextDTO(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) long id, @Nullable String title,
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) ExamMode examMode, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean examWithAttendanceCheck,
+            @Nullable Integer numberOfCorrectionRoundsInExam, @Nullable Integer numberOfExercisesInExam, @Nullable ZonedDateTime visibleDate, @Nullable ZonedDateTime startDate,
+            @Nullable ZonedDateTime endDate, @Nullable ZonedDateTime publishResultsDate, @Nullable ZonedDateTime examStudentReviewStart,
+            @Nullable ZonedDateTime examStudentReviewEnd, @Nullable ZonedDateTime examSummaryPublicationDate, @Nullable ZonedDateTime exampleSolutionPublicationDate,
+            @Nullable Integer gracePeriod, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int workingTime,
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int examMaxPoints, @Nullable Boolean randomizeExerciseOrder, @Nullable String startText, @Nullable String endText,
+            @Nullable String confirmationStartText, @Nullable String confirmationEndText, @Nullable String examiner, @Nullable String moduleNumber, @Nullable String courseName,
+            @Nullable String examArchivePath, @Nullable ExerciseCourseDTO course) {
 
         /**
          * Maps an exam to the context the exercise pages read.

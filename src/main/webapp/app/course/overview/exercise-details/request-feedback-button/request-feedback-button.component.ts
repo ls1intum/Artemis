@@ -11,8 +11,8 @@ import { AlertService } from 'app/foundation/service/alert.service';
 import { TranslateService } from '@ngx-translate/core';
 
 import { isExamExercise } from 'app/foundation/util/utils';
-import { ExerciseDetailsType, ExerciseService } from 'app/exercise/services/exercise.service';
-import { HttpErrorResponse, HttpResponse } from '@angular/common/http';
+import { ExerciseService } from 'app/exercise/services/exercise.service';
+import { HttpErrorResponse } from '@angular/common/http';
 import { ParticipationService } from 'app/exercise/participation/participation.service';
 import { AccountService } from 'app/core/auth/account.service';
 import { UserService } from 'app/account/user/shared/user.service';
@@ -164,8 +164,8 @@ export class RequestFeedbackButtonComponent implements OnInit, OnDestroy {
             this.syncFeedbackRequestPendingState(undefined);
 
             this.exerciseDetailsSubscription = this.exerciseService.getExerciseDetails(exerciseId).subscribe({
-                next: (exerciseResponse: HttpResponse<ExerciseDetailsType>) => {
-                    const participations = exerciseResponse.body!.exercise.studentParticipations ?? [];
+                next: ({ exercise }) => {
+                    const participations = exercise.studentParticipations ?? [];
                     this.participation = this.selectParticipation(participations, participationId);
                     if (this.participation) {
                         this.currentFeedbackRequestCount.set(countSuccessfulAthenaFeedbackRequests(this.participation));
@@ -306,11 +306,11 @@ export class RequestFeedbackButtonComponent implements OnInit, OnDestroy {
         const exerciseId = this.exercise().id!;
         const participationId = this.participationId();
         this.exerciseService.getExerciseDetails(exerciseId).subscribe({
-            next: (exerciseResponse: HttpResponse<ExerciseDetailsType>) => {
+            next: ({ exercise }) => {
                 if (this.exercise().id !== exerciseId || this.participationId() !== participationId) {
                     return;
                 }
-                const participations = exerciseResponse.body!.exercise.studentParticipations ?? [];
+                const participations = exercise.studentParticipations ?? [];
                 const participation = this.selectParticipation(participations, participationId);
                 if (this.isFeedbackRequestBlockedForParticipation(participation) || !this.assureConditionsSatisfied(participation)) {
                     return;

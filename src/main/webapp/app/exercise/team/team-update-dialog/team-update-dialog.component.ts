@@ -5,9 +5,10 @@ import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
 import { Component, OnInit, ViewEncapsulation, inject, signal, viewChild } from '@angular/core';
 import { AbstractControl, FormsModule, NgForm } from '@angular/forms';
 import { TumAetUiDialogConfig, TumAetUiDialogRef } from '@tumaet/ui-angular/dialog';
-import { HttpErrorResponse, HttpResponse } from '@angular/common/http';
+import { HttpErrorResponse } from '@angular/common/http';
 import { Observable, Subject } from 'rxjs';
 import { TeamService } from 'app/exercise/team/team.service';
+import { TeamApi } from 'app/openapi/api/team-api';
 import { Team } from 'app/exercise/shared/entities/team/team.model';
 import { User } from 'app/account/user/user.model';
 import { isEmpty, omit } from 'lodash-es';
@@ -53,6 +54,7 @@ export type StudentTeamConflict = { studentLogin: string; teamId: string };
 })
 export class TeamUpdateDialogComponent implements OnInit {
     private teamService = inject(TeamService);
+    private readonly teamApi = inject(TeamApi);
     private readonly dialogRef = inject<TumAetUiDialogRef<Team, TeamUpdateDialogComponent>>(TumAetUiDialogRef);
     private readonly dialogConfig = inject<TumAetUiDialogConfig<{ team: Team; exercise: Exercise }>>(TumAetUiDialogConfig);
 
@@ -225,20 +227,20 @@ export class TeamUpdateDialogComponent implements OnInit {
         }
     }
 
-    private subscribeToSaveResponse(team: Observable<HttpResponse<Team>>) {
+    private subscribeToSaveResponse(team: Observable<Team>) {
         this.isSaving.set(true);
         team.subscribe({
-            next: (res) => this.onSaveSuccess(res),
+            next: (savedTeam) => this.onSaveSuccess(savedTeam),
             error: (error) => this.onSaveError(error),
         });
     }
 
     /**
      * Hook to indicate the saving was successful
-     * @param {HttpResponse<Team>}team - The successful updated team
+     * @param team - The saved team
      */
-    onSaveSuccess(team: HttpResponse<Team>) {
-        this.dialogRef.close(team.body ?? undefined);
+    onSaveSuccess(team: Team) {
+        this.dialogRef.close(team);
         this.isSaving.set(false);
     }
 
@@ -265,10 +267,9 @@ export class TeamUpdateDialogComponent implements OnInit {
         shortName$
             .pipe(
                 debounceTime(500),
-                switchMap((shortName) => this.teamService.existsByShortName(this.exercise().course!, shortName)),
+                switchMap((shortName) => this.teamApi.existsTeamByShortName(this.exercise().course!.id!, shortName)),
             )
-            .subscribe((alreadyTakenResponse) => {
-                const alreadyTaken = alreadyTakenResponse.body;
+            .subscribe((alreadyTaken) => {
                 const errors = alreadyTaken
                     ? // `?? {}` preserves the previous spread behaviour: a control with no errors yet spread to an empty object.
                       cloneWith(this.shortNameControl.errors ?? {}, { [this.SHORT_NAME_ALREADY_TAKEN_ERROR_CODE]: alreadyTaken })

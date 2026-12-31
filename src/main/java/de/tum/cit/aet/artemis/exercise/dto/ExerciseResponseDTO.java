@@ -36,6 +36,7 @@ import de.tum.cit.aet.artemis.programming.dto.TemplateSolutionParticipationDTO;
 import de.tum.cit.aet.artemis.quiz.domain.QuizExercise;
 import de.tum.cit.aet.artemis.quiz.domain.QuizMode;
 import de.tum.cit.aet.artemis.text.domain.TextExercise;
+import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
  * The exercise as the management, assessment and example solution pages read it.
@@ -112,13 +113,16 @@ import de.tum.cit.aet.artemis.text.domain.TextExercise;
  * @param exampleSolutionExplanation                 the example solution explanation, for modeling exercises
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
-public record ExerciseResponseDTO(long id, String type, ExerciseType exerciseType, @Nullable String title, @Nullable String shortName, @Nullable String problemStatement,
-        @Nullable String gradingInstructions, @Nullable ZonedDateTime releaseDate, @Nullable ZonedDateTime startDate, @Nullable ZonedDateTime dueDate,
-        @Nullable ZonedDateTime assessmentDueDate, @Nullable ZonedDateTime exampleSolutionPublicationDate, @Nullable Double maxPoints, @Nullable Double bonusPoints,
-        @Nullable AssessmentType assessmentType, @Nullable DifficultyLevel difficulty, @Nullable ExerciseMode mode, boolean teamMode, boolean visibleToStudents,
-        @Nullable IncludedInOverallScore includedInOverallScore, boolean allowComplaintsForAutomaticAssessments, @Nullable Boolean presentationScoreEnabled,
-        boolean secondCorrectionEnabled, @Nullable Set<String> categories, @Nullable TeamAssignmentConfigDTO teamAssignmentConfig, @Nullable ExerciseCourseDTO course,
-        @Nullable ExerciseGroupContextDTO exerciseGroup, @Nullable ExerciseVariantGroupReferenceDTO exerciseVariantGroup, @Nullable List<GradingCriterionDTO> gradingCriteria,
+public record ExerciseResponseDTO(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) long id, @Schema(requiredMode = Schema.RequiredMode.REQUIRED, allowableValues = {
+        "programming", "modeling", "quiz", "text", "file-upload" }) String type, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) ExerciseType exerciseType,
+        @Nullable String title, @Nullable String shortName, @Nullable String problemStatement, @Nullable String gradingInstructions, @Nullable ZonedDateTime releaseDate,
+        @Nullable ZonedDateTime startDate, @Nullable ZonedDateTime dueDate, @Nullable ZonedDateTime assessmentDueDate, @Nullable ZonedDateTime exampleSolutionPublicationDate,
+        @Nullable Double maxPoints, @Nullable Double bonusPoints, @Nullable AssessmentType assessmentType, @Nullable DifficultyLevel difficulty, @Nullable ExerciseMode mode,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean teamMode, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean visibleToStudents,
+        @Nullable IncludedInOverallScore includedInOverallScore, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean allowComplaintsForAutomaticAssessments,
+        @Nullable Boolean presentationScoreEnabled, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean secondCorrectionEnabled, @Nullable Set<String> categories,
+        @Nullable TeamAssignmentConfigDTO teamAssignmentConfig, @Nullable ExerciseCourseDTO course, @Nullable ExerciseGroupContextDTO exerciseGroup,
+        @Nullable ExerciseVariantGroupReferenceDTO exerciseVariantGroup, @Nullable List<GradingCriterionDTO> gradingCriteria,
         @Nullable List<ExampleSubmissionDTO> exampleSubmissions, @Nullable List<ExerciseTutorParticipationDTO> tutorParticipations, @Nullable ZonedDateTime latestExamEndDate,
         @Nullable ZonedDateTime assessmentPossibleFrom, @Nullable Boolean allowOnlineEditor, @Nullable Boolean allowOfflineIde, @Nullable Boolean allowOnlineIde,
         @Nullable Boolean staticCodeAnalysisEnabled, @Nullable Integer maxStaticCodeAnalysisPenalty, @Nullable Boolean showTestNamesToStudents,
@@ -127,7 +131,7 @@ public record ExerciseResponseDTO(long id, String type, ExerciseType exerciseTyp
         @Nullable Visibility defaultTestCaseVisibility, @Nullable TemplateSolutionParticipationDTO templateParticipation,
         @Nullable TemplateSolutionParticipationDTO solutionParticipation, @Nullable Boolean randomizeQuestionOrder, @Nullable QuizMode quizMode, @Nullable Integer duration,
         @Nullable Boolean quizStarted, @Nullable Boolean quizEnded, @Nullable String exampleSolution, @Nullable String filePattern, @Nullable DiagramType diagramType,
-        @Nullable String exampleSolutionModel, @Nullable String exampleSolutionExplanation) {
+        @Nullable String exampleSolutionModel, @Nullable String exampleSolutionExplanation){
 
     /**
      * Maps an already authorized and filtered exercise, mapping each association only when it was loaded. The response reports neither the team assignment configuration nor the

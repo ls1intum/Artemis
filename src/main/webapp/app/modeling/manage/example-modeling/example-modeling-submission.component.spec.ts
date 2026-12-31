@@ -114,6 +114,7 @@ describe('Example Modeling Submission Component', () => {
 
     const exercise = {
         id: EXERCISE_ID,
+        type: 'modeling',
         diagramType: UMLDiagramType.ClassDiagram,
         course: { id: 2 },
         maxPoints: 30,
@@ -214,9 +215,9 @@ describe('Example Modeling Submission Component', () => {
         vi.spyOn(service, 'getExampleSubmission').mockReturnValue(of({ id: 35, usedForTutorial: true, submission: { id: 20, submissionExerciseType: 'modeling' } }));
         vi.spyOn(TestBed.inject(ModelingAssessmentService), 'getExampleAssessment').mockReturnValue(of(new Result()));
         comp.ngOnInit();
-        const request = TestBed.inject(HttpTestingController).expectOne((r) => r.url.startsWith('api/exercise/exercises/'));
+        const request = TestBed.inject(HttpTestingController).expectOne((r) => r.url.startsWith('/api/exercise/exercises/'));
         request.flush({ id: 22, type: 'modeling', course: { id: 7 } });
-        expect(request.request.url).toBe(`api/exercise/exercises/22/${suffix}`);
+        expect(request.request.url).toBe(`/api/exercise/exercises/22/${suffix}`);
     });
 
     describe('ordered saves', () => {
@@ -928,10 +929,11 @@ describe('Example Modeling Submission Component', () => {
         const httpMock = TestBed.inject(HttpTestingController);
 
         comp.ngOnInit();
-        httpMock.expectOne((request) => request.url.startsWith('api/exercise/exercises/')).flush(exercise);
+        httpMock.expectOne((request) => request.url.startsWith('/api/exercise/exercises/')).flush(exercise);
         // The server answers an empty body until the instructor saves the first assessment of the example.
         httpMock.expectOne(`/api/modeling/exercises/${EXERCISE_ID}/modeling-submissions/${submission.id}/example-assessment`).flush(null);
 
+        expect(comp.exercise()?.id).toBe(EXERCISE_ID);
         expect(comp.result()).toBeUndefined();
         expect(comp.referencedFeedback()).toEqual([]);
         httpMock.verify();
