@@ -80,10 +80,11 @@ public class StatisticsResource {
     @ApiResponse(responseCode = "400", description = "A parameter is missing or invalid.", content = @Content)
     @ApiResponse(responseCode = "403", description = "The user is not at least a tutor in the course.", content = @Content)
     @ApiResponse(responseCode = "404", description = "The course or the exercise does not exist.", content = @Content)
+    @ApiResponse(responseCode = "500", description = "The server cannot count this for an exercise, or the view is ARTEMIS.", content = @Content)
     public ResponseEntity<List<Integer>> getChartData(@Parameter(description = "The length of the period.") @RequestParam SpanType span,
             @Parameter(description = "Which period to look at: 0 is the current one, -1 is the one before it.") @RequestParam Integer periodIndex,
-            @Parameter(description = "What to count.") @RequestParam GraphType graphType,
-            @Parameter(description = "Whether the id names a course or an exercise. ARTEMIS is not supported.") @RequestParam StatisticsView view,
+            @Parameter(description = "What to count. For an exercise, the server refuses RELEASED_EXERCISES, EXERCISES_DUE, CONDUCTED_EXAMS, EXAM_PARTICIPATIONS and EXAM_REGISTRATIONS.") @RequestParam GraphType graphType,
+            @Parameter(description = "Whether the id names a course or an exercise. The server refuses ARTEMIS.") @RequestParam StatisticsView view,
             @Parameter(description = "The id of the course or the exercise.") @RequestParam Long entityId) {
         var courseId = 0L;
         switch (view) {
@@ -106,7 +107,11 @@ public class StatisticsResource {
      */
     @GetMapping("management/statistics/course-statistics")
     @EnforceAtLeastTutorInCourse
-    public ResponseEntity<CourseManagementStatisticsDTO> getCourseStatistics(@RequestParam Long courseId) {
+    @Operation(summary = "Get the average scores of a course and its exercises")
+    @ApiResponse(responseCode = "200", description = "The average scores of the course and of each exercise that has a score.")
+    @ApiResponse(responseCode = "400", description = "The id is missing or invalid.", content = @Content)
+    @ApiResponse(responseCode = "403", description = "The user is not at least a tutor in the course.", content = @Content)
+    public ResponseEntity<CourseManagementStatisticsDTO> getCourseStatistics(@Parameter(description = "The id of the course.") @RequestParam Long courseId) {
         return ResponseEntity.ok(this.statisticsService.getCourseStatistics(courseId));
     }
 

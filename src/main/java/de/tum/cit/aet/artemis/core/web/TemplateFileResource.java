@@ -127,7 +127,7 @@ public class TemplateFileResource {
     @EnforceAtLeastStudent
     @Operation(summary = "Get the template for the code of conduct of a course")
     @ApiResponse(responseCode = "200", description = "The template as Markdown.", content = @Content(mediaType = MediaType.TEXT_PLAIN_VALUE, schema = @Schema(type = "string")))
-    @ApiResponse(responseCode = "503", description = "The template cannot be read.", content = @Content)
+    @ApiResponse(responseCode = "503", description = "The template cannot be read. The body is the reason as plain text.", content = @Content)
     public ResponseEntity<String> getCourseCodeOfConduct() throws IOException {
         // TODO: store a Constant
         var templatePath = Path.of("templates", "codeofconduct", "README.md");

@@ -11,6 +11,7 @@ import de.tum.cit.aet.artemis.core.service.connectors.HealthMetricUnit;
  * One number that the health page shows next to a service, for example the build agents that are online or the free disk space.
  * <p>
  * The AI worker compiles this class too, and its build has no Swagger, so {@code JsonProperty} tells the specification which fields are always there.
+ * It also makes reading strict: a stored check without one of these fields is refused, and the services are checked again.
  *
  * @param id    what is measured, the health page translates it with {@code health.metric.<id>}
  * @param unit  how the value is formatted
