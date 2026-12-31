@@ -149,6 +149,39 @@
                     "repairRound": "Review round {{round}} — {{blocking}} to fix, {{advisory}} to look at ({{carriedOver}} carried over, {{drained}} resolved, {{fresh}} new)",
                     "checkpoint": "A working version is secured. Even if the rest fails, you get an exercise."
                 },
+                "teaching": {
+                    "title": "Learning goals",
+                    "heading": "What do students do and how is it assessed?",
+                    "hint": "This review uses the version saved by this run. Check the suggested links yourself. Each listed grading test carries weight, is visible to students, passed on the solution and failed on the template. These results cannot show what students learned.",
+                    "unavailable": "No complete snapshot matches the verified save. Check the tasks, template and tests in the code editor.",
+                    "source": {
+                        "brief": "Quoted from your brief",
+                        "suggested": "Possible goal from your brief",
+                        "task": "Inferred from the draft task"
+                    },
+                    "level": "Suggested Bloom level",
+                    "task": "Possible task based on shared words",
+                    "responsibility": "Behavior in the test plan",
+                    "work": "Student work",
+                    "complete": "Complete the unfinished code in",
+                    "create": "Create the type shown in the solution at",
+                    "assessment": "Grading tests",
+                    "noMatch": "No task matched this wording. Check for a paraphrase or add a task that asks students to demonstrate this goal and a test that detects a common mistake.",
+                    "noWork": "Could not locate the student work. Check which decision or implementation the template leaves open.",
+                    "noTests": "No visible grading test with a recorded template failure could be confirmed. Check the task binding and add a case that a plausible wrong solution fails.",
+                    "noGoals": "No goal or task could be identified. Compare your original brief with the saved problem statement.",
+                    "guidance": {
+                        "REMEMBER": "Ask students to name the relevant rule before using it. Check their answer separately from code behavior.",
+                        "UNDERSTAND": "Ask students to explain an example in their own words and review the reasoning separately.",
+                        "APPLY": "Provide the interface and leave the implementation to students. Test a boundary case as well as a typical input.",
+                        "ANALYZE": "Ask students to compare two similar inputs and explain why the results differ. Test both cases.",
+                        "EVALUATE": "Ask students to justify a choice between alternatives. Add an assessment criterion for the reasoning.",
+                        "CREATE": "Leave a design choice open. Test the required behavior while allowing different valid designs.",
+                        "unknown": "Choose an observable action and check whether the template leaves that action to students."
+                    },
+                    "competencies": "To confirm course competencies, open the current exercise in advanced mode. Under Problem statement, use the Instructor Checklist and review each proposed link before applying it.",
+                    "edit": "Open exercise form"
+                },
                 "artifacts": {
                     "title": "Exercise materials",
                     "notSavedHint": "File activity describes this run’s working material. The run outcome shows whether it was saved.",

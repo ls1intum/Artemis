@@ -525,6 +525,15 @@ public class GenerationTaskService {
                         if (outcome.specFidelityReport().hasBlockingFindings()) {
                             savedMessage += " Automated quality review found issues that require instructor review.";
                         }
+                        if (savedVersionId != null && event.mode() == GenerationMode.GENERATE && event.variantPreparation() == null && event.sourceBrief() != null) {
+                            try {
+                                jobService.retainArtifacts(exerciseId, jobId, user.getLogin(), RetainedArtifacts.saved(jobId, savedVersionId, outcome, persistResult));
+                            }
+                            catch (RuntimeException e) {
+                                // Advisory evidence must never turn a completed save into a failed run.
+                                log.warn("Teaching review unavailable for generation job {} ({})", jobId, e.getClass().getSimpleName());
+                            }
+                        }
                         emitter.milestone(ExerciseGenerationEventDTO
                                 .done(savedMessage + reviewNotes,
                                         instructorReviewRequired ? ExerciseGenerationEventDTO.CompletionStatus.NEEDS_REVIEW : ExerciseGenerationEventDTO.CompletionStatus.SUCCESS,
@@ -572,7 +581,7 @@ public class GenerationTaskService {
         if (candidate.isEmpty()) {
             return;
         }
-        jobService.retainUnsavedArtifacts(exerciseId, jobId, user.getLogin(), candidate);
+        jobService.retainArtifacts(exerciseId, jobId, user.getLogin(), candidate);
     }
 
     private void clearJobAndReleaseBudget(long exerciseId, String jobId, GenerationStartedEvent event, boolean tokenAccountingFailed, boolean recoveryRequired) {

@@ -149,6 +149,39 @@
                     "repairRound": "Prüfrunde {{round}} — {{blocking}} zu beheben, {{advisory}} zu sichten ({{carriedOver}} übernommen, {{drained}} erledigt, {{fresh}} neu)",
                     "checkpoint": "Eine funktionierende Fassung ist gesichert. Selbst wenn der Rest scheitert, bekommst du eine Aufgabe."
                 },
+                "teaching": {
+                    "title": "Lernziele",
+                    "heading": "Was tun Studierende und wie wird es bewertet?",
+                    "hint": "Diese Prüfung bezieht sich auf die in diesem Lauf gespeicherte Version. Prüfe die vorgeschlagenen Zuordnungen selbst. Jeder aufgeführte Test ist gewichtet und für Studierende sichtbar. Die Musterlösung hat ihn bestanden, die Vorlage nicht. Die Ergebnisse erlauben keinen Rückschluss auf den Lernerfolg.",
+                    "unavailable": "Für die geprüfte und gespeicherte Version liegt kein vollständiger Stand vor. Prüfe die Aufgaben, die Vorlage und die Tests im Code-Editor.",
+                    "source": {
+                        "brief": "Zitat aus deiner Beschreibung",
+                        "suggested": "Mögliches Ziel aus deiner Beschreibung",
+                        "task": "Aus der Aufgabe im Entwurf abgeleitet"
+                    },
+                    "level": "Vorgeschlagene Bloom-Stufe",
+                    "task": "Aufgabe mit ähnlichem Wortlaut",
+                    "responsibility": "Verhalten laut Testplan",
+                    "work": "Eigenleistung",
+                    "complete": "Unfertigen Code ergänzen in",
+                    "create": "Typ selbst erstellen wie in der Musterlösung unter",
+                    "assessment": "Bewertete Tests",
+                    "noMatch": "Keine Aufgabe passt zu dieser Formulierung. Prüfe, ob das Ziel anders formuliert wurde, oder ergänze eine passende Aufgabe und einen Test für einen typischen Fehler.",
+                    "noWork": "Die Eigenleistung ließ sich nicht zuordnen. Prüfe, welche Entscheidung oder Implementierung die Vorlage offenlässt.",
+                    "noTests": "Es ließ sich kein sichtbarer, bewerteter Test bestätigen, der mit der Vorlage fehlgeschlagen ist. Prüfe die Testzuordnung und ergänze einen Fall, an dem eine plausible falsche Lösung scheitert.",
+                    "noGoals": "Es ließ sich kein Ziel und keine Aufgabe erkennen. Vergleiche deine ursprüngliche Beschreibung mit der gespeicherten Aufgabenstellung.",
+                    "guidance": {
+                        "REMEMBER": "Lass Studierende die passende Regel vor der Anwendung nennen. Prüfe die Antwort getrennt vom Programmverhalten.",
+                        "UNDERSTAND": "Lass Studierende ein Beispiel in eigenen Worten erklären und prüfe die Begründung separat.",
+                        "APPLY": "Gib die Schnittstelle vor und überlasse die Implementierung den Studierenden. Teste einen Grenzfall und eine typische Eingabe.",
+                        "ANALYZE": "Lass Studierende zwei ähnliche Eingaben vergleichen und die unterschiedlichen Ergebnisse erklären. Teste beide Fälle.",
+                        "EVALUATE": "Lass Studierende die Wahl zwischen Alternativen begründen. Ergänze ein Bewertungskriterium für die Begründung.",
+                        "CREATE": "Lass eine Entwurfsentscheidung offen. Teste das geforderte Verhalten so, dass unterschiedliche gültige Entwürfe möglich sind.",
+                        "unknown": "Wähle eine beobachtbare Handlung und prüfe, ob die Vorlage sie den Studierenden überlässt."
+                    },
+                    "competencies": "Um Kurskompetenzen zu bestätigen, öffne die aktuelle Aufgabe im erweiterten Modus. Verwende die Checkliste in der Aufgabenstellung und prüfe jede vorgeschlagene Verknüpfung vor dem Übernehmen.",
+                    "edit": "Aufgabenformular öffnen"
+                },
                 "artifacts": {
                     "title": "Aufgabenmaterialien",
                     "notSavedHint": "Die Dateiaktivität zeigt den Arbeitsstand dieses Durchlaufs. Das Ergebnis zeigt, ob er gespeichert wurde.",
