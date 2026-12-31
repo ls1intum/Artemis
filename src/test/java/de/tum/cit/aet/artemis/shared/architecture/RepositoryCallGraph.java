@@ -40,13 +40,16 @@ import de.tum.cit.aet.artemis.core.web.annotation.QueryOrPostMapping;
  * Follows the calls from the production code to the repositories, to find out whether code that loads entities also writes to the database.
  * <p>
  * The graph knows calls and method references, including those in lambdas, but no conditions. It therefore contains more paths than the server ever takes: a caller counts as
- * writing as soon as one of its paths can write. Paths through Spring events and through listeners of distributed data are not followed.
+ * writing as soon as one of its paths can write. Paths through Spring events and through listeners of distributed data are not followed. A reference to an inherited method that
+ * loads, for example {@code repository::findById}, is not counted as a read, because the bytecode does not name the repository.
  */
 class RepositoryCallGraph {
 
     private static final String ARTEMIS_PACKAGE = "de.tum.cit.aet.artemis.";
 
     private static final String DISTRIBUTED_DATA_PACKAGE = ARTEMIS_PACKAGE + "core.service.distributed";
+
+    private static final String SPRING_DATA_PACKAGE = "org.springframework.data.";
 
     private static final Set<String> ENTITY_MANAGER_WRITES = Set.of("persist", "merge", "remove");
 
@@ -140,6 +143,11 @@ class RepositoryCallGraph {
             directWriters.add(caller);
             return;
         }
+        // The compiler names the interface of Spring Data as the owner of a reference to an inherited method, for example repository::delete.
+        if (owner.getPackageName().startsWith(SPRING_DATA_PACKAGE) && isRepository(owner) && isWrite(name)) {
+            directWriters.add(caller);
+            return;
+        }
         if (!owner.getName().startsWith(ARTEMIS_PACKAGE)) {
             return;
         }
@@ -160,7 +168,7 @@ class RepositoryCallGraph {
 
     private void addQuery(JavaCodeUnit caller, JavaClass repository, String name, Optional<JavaCodeUnit> target) {
         boolean isModifying = target.filter(query -> query.isAnnotatedWith(Modifying.class)).isPresent();
-        if (isModifying || name.startsWith("save") || name.startsWith("delete") || name.startsWith("remove")) {
+        if (isModifying || isWrite(name)) {
             directWriters.add(caller);
             return;
         }
@@ -169,6 +177,10 @@ class RepositoryCallGraph {
         if (isDeclaredQuery ? returnsEntity(target.get().getReturnType()) : name.startsWith("find") && !selectsProjection(caller)) {
             entityReads.computeIfAbsent(moduleOf(repository) + " " + repository.getSimpleName() + "." + name, ignored -> new HashSet<>()).add(caller);
         }
+    }
+
+    private static boolean isWrite(String name) {
+        return name.startsWith("save") || name.startsWith("delete") || name.startsWith("remove");
     }
 
     /**

@@ -3,6 +3,7 @@ package de.tum.cit.aet.artemis.shared.architecture;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.Map;
+import java.util.Optional;
 import java.util.TreeMap;
 import java.util.TreeSet;
 
@@ -51,7 +52,7 @@ class ReadRequestArchitectureTest extends AbstractArchitectureTest {
     void shouldReportOnlyReadRequestsThatLeadToAWrite() {
         var classes = new ClassFileImporter().importClasses(ExampleRepository.class, ExampleResource.class);
 
-        assertThat(new RepositoryCallGraph(classes).findReadRequestsThatWrite()).containsOnly(
+        assertThat(new RepositoryCallGraph(classes).findReadRequestsThatWrite()).containsOnly(Map.entry("shared ExampleResource.getAndDelete", "ExampleResource.getAndDelete"),
                 Map.entry("shared ExampleResource.getAndRename", "ExampleResource.getAndRename > ExampleResource.rename"),
                 Map.entry("shared ExampleResource.queryAndRename", "ExampleResource.queryAndRename > ExampleResource.rename"));
     }
@@ -80,6 +81,11 @@ class ReadRequestArchitectureTest extends AbstractArchitectureTest {
         String getAndRename() {
             rename();
             return repository.findTitle(1);
+        }
+
+        @GetMapping("deleted-course")
+        void getAndDelete() {
+            Optional.of(new Course()).ifPresent(repository::delete);
         }
 
         @QueryMapping("renamed-title")

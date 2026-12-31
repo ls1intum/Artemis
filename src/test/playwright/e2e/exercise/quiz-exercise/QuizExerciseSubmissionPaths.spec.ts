@@ -271,7 +271,7 @@ test.describe('Quiz Exercise Submission Paths', { tag: '@fast' }, () => {
                     },
                 ],
             };
-            const previewResponse = await page.request.post(`/api/quiz/exercises/${quizExercise.id}/submissions/preview`, { data: previewPayload });
+            const previewResponse = await page.request.fetch(`/api/quiz/exercises/${quizExercise.id}/submissions/preview`, { method: 'QUERY', data: previewPayload });
             expect(previewResponse.status(), 'preview submit must return 200 OK for an authorized tutor').toBe(200);
 
             const previewBody = await previewResponse.json();
