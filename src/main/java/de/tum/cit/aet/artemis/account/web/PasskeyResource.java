@@ -101,6 +101,9 @@ public class PasskeyResource {
      */
     @GetMapping("admin")
     @EnforceSuperAdmin
+    @Operation(summary = "List the passkeys of all administrators")
+    @ApiResponse(responseCode = "200", description = "The passkeys with their owners.")
+    @ApiResponse(responseCode = "403", description = "The caller is not a super administrator, or the server requires a sign-in with an approved passkey.", content = @Content)
     public ResponseEntity<List<PasskeyAdminDTO>> getAllPasskeysForAdmin() {
         log.debug("Retrieving all passkeys for admin users for super admin management");
 
@@ -192,6 +195,11 @@ public class PasskeyResource {
      */
     @PutMapping("{passkeyId}/approval")
     @EnforceSuperAdmin
+    @Operation(summary = "Approve a passkey or revoke its approval", description = "The body is true or false.")
+    @ApiResponse(responseCode = "200", description = "The passkey with its new approval status.")
+    @ApiResponse(responseCode = "400", description = "The ID in the path is not Base64url, or the approval of a passkey of the internal administrator would be revoked.", content = @Content)
+    @ApiResponse(responseCode = "403", description = "The caller is not a super administrator, or the server requires a sign-in with an approved passkey.", content = @Content)
+    @ApiResponse(responseCode = "404", description = "The passkey does not exist.", content = @Content)
     public ResponseEntity<PasskeyDTO> updatePasskeyApproval(@PathVariable("passkeyId") @Base64Url String credentialId, @RequestBody boolean isSuperAdminApproved) {
         log.debug("Updating approval status for passkey with id: {}", credentialId);
 
