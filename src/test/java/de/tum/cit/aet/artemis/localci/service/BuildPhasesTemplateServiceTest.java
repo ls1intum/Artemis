@@ -17,10 +17,13 @@ import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.core.io.Resource;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import de.tum.cit.aet.artemis.core.config.ProgrammingLanguageConfiguration;
 import de.tum.cit.aet.artemis.core.service.ResourceLoaderService;
@@ -28,9 +31,10 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseBuildConfig;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingLanguage;
 import de.tum.cit.aet.artemis.programming.domain.ProjectType;
+import de.tum.cit.aet.artemis.programming.service.MavenCentralMirrorService;
 
 /**
- * Covers what happens to a build phases template that cannot be deserialized.
+ * Covers image selection for default plans and handling of malformed build phase templates.
  * <p>
  * Jackson 3 raises an unchecked {@code JacksonException} where Jackson 2 raised a {@code JsonProcessingException}
  * extending {@link java.io.IOException}, so the recovery paths in {@link BuildPhasesTemplateService} - which all catch
@@ -55,11 +59,54 @@ class BuildPhasesTemplateServiceTest {
     @Mock
     private BuildScriptProviderService buildScriptProviderService;
 
+    private final MavenCentralMirrorService mirrorService = new MavenCentralMirrorService();
+
     private BuildPhasesTemplateService service;
 
     @BeforeEach
     void setUp() {
-        service = new BuildPhasesTemplateService(programmingLanguageConfiguration, resourceLoaderService, buildScriptProviderService);
+        service = new BuildPhasesTemplateService(programmingLanguageConfiguration, resourceLoaderService, buildScriptProviderService, mirrorService);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = ProjectType.class, names = { "PLAIN_GRADLE", "GRADLE_GRADLE" })
+    void usesPreparedImageOnlyForMatchingJavaGradleTemplates(ProjectType type) {
+        var project = Optional.of(type);
+        var exercise = new ProgrammingExercise();
+        exercise.setProgrammingLanguage(ProgrammingLanguage.JAVA);
+        exercise.setProjectType(type);
+        var config = new ProgrammingExerciseBuildConfig();
+        when(programmingLanguageConfiguration.getImage(ProgrammingLanguage.JAVA, project)).thenReturn("java");
+        when(programmingLanguageConfiguration.canUsePreparedJavaGradleImage()).thenReturn(true);
+
+        assertThat(service.getTemplateDockerImageFor(exercise, config)).isEqualTo("java");
+        ReflectionTestUtils.setField(mirrorService, "mirrorUrl", "https://mirror.example.org/releases");
+        assertThat(service.getTemplateDockerImageFor(exercise, config)).isEqualTo("java");
+        ReflectionTestUtils.setField(mirrorService, "mirrorUrl", " https://reposilite.aet.cit.tum.de/releases ");
+        assertThat(service.getTemplateDockerImageFor(exercise, config)).isEqualTo("java-gradle");
+        assertThat(service.getTemplateDockerImageFor(ProgrammingLanguage.JAVA, project, false, false)).isEqualTo("java-gradle");
+        assertThat(service.getDefaultDockerImageFor(exercise)).as("fallback for a stored plan").isEqualTo("java");
+
+        config.setSequentialTestRuns(true);
+        assertThat(service.getTemplateDockerImageFor(exercise, config)).isEqualTo("java");
+        config.setSequentialTestRuns(false);
+        exercise.setStaticCodeAnalysisEnabled(true);
+        assertThat(service.getTemplateDockerImageFor(exercise, config)).isEqualTo("java");
+    }
+
+    @Test
+    void keepsConfiguredImagesForOtherPlansAndOverrides() {
+        ReflectionTestUtils.setField(mirrorService, "mirrorUrl", "https://reposilite.aet.cit.tum.de/releases");
+        var gradle = Optional.of(ProjectType.PLAIN_GRADLE);
+        var maven = Optional.of(ProjectType.PLAIN_MAVEN);
+        when(programmingLanguageConfiguration.getImage(ProgrammingLanguage.JAVA, gradle)).thenReturn("custom");
+        when(programmingLanguageConfiguration.getImage(ProgrammingLanguage.JAVA, maven)).thenReturn("maven");
+        when(programmingLanguageConfiguration.getImage(ProgrammingLanguage.KOTLIN, gradle)).thenReturn("kotlin");
+
+        assertThat(service.getTemplateDockerImageFor(ProgrammingLanguage.JAVA, gradle, false, false)).isEqualTo("custom");
+        assertThat(service.getTemplateDockerImageFor(ProgrammingLanguage.JAVA, maven, false, false)).isEqualTo("maven");
+        assertThat(service.getTemplateDockerImageFor(ProgrammingLanguage.JAVA, Optional.empty(), false, false)).isEqualTo("maven");
+        assertThat(service.getTemplateDockerImageFor(ProgrammingLanguage.KOTLIN, gradle, false, false)).isEqualTo("kotlin");
     }
 
     private void givenTheTemplateOnDiskIsMalformed() {

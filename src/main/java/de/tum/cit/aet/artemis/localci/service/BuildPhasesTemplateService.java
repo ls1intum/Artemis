@@ -32,6 +32,7 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingLanguage;
 import de.tum.cit.aet.artemis.programming.domain.ProjectType;
 import de.tum.cit.aet.artemis.programming.domain.build.BuildPhaseCondition;
 import de.tum.cit.aet.artemis.programming.dto.BuildPhaseDTO;
+import de.tum.cit.aet.artemis.programming.service.MavenCentralMirrorService;
 
 /**
  * Handles the request to {@link BuildPhasesTemplateResource} and Artemis internal
@@ -46,6 +47,8 @@ public class BuildPhasesTemplateService {
 
     private final ProgrammingLanguageConfiguration programmingLanguageConfiguration;
 
+    private final MavenCentralMirrorService mavenCentralMirrorService;
+
     private final Map<String, List<BuildPhaseDTO>> templateCache = new ConcurrentHashMap<>();
 
     private final ResourceLoaderService resourceLoaderService;
@@ -55,7 +58,8 @@ public class BuildPhasesTemplateService {
     private static final YAMLMapper yamlMapper = new YAMLMapper();
 
     public BuildPhasesTemplateService(ProgrammingLanguageConfiguration programmingLanguageConfiguration, ResourceLoaderService resourceLoaderService,
-            BuildScriptProviderService buildScriptProviderService) {
+            BuildScriptProviderService buildScriptProviderService, MavenCentralMirrorService mavenCentralMirrorService) {
+        this.mavenCentralMirrorService = mavenCentralMirrorService;
         this.programmingLanguageConfiguration = programmingLanguageConfiguration;
         this.resourceLoaderService = resourceLoaderService;
         this.buildScriptProviderService = buildScriptProviderService;
@@ -226,7 +230,38 @@ public class BuildPhasesTemplateService {
     }
 
     /**
-     * Gets the default docker image for the specified programming exercise.
+     * Selects the image when creating or explicitly recreating a default plan.
+     *
+     * @param exercise    the exercise whose template is used
+     * @param buildConfig the build settings that determine the phases
+     * @return the image to store with the plan
+     */
+    public String getTemplateDockerImageFor(ProgrammingExercise exercise, ProgrammingExerciseBuildConfig buildConfig) {
+        return getTemplateDockerImageFor(exercise.getProgrammingLanguage(), Optional.ofNullable(exercise.getProjectType()), exercise.isStaticCodeAnalysisEnabled(),
+                buildConfig.hasSequentialTestRuns());
+    }
+
+    /**
+     * The prepared image contains only the two standard Java Gradle phases with the pinned template's repository URL.
+     * Other plans and explicit administrator overrides keep their configured image.
+     *
+     * @param language       the programming language
+     * @param projectType    the assignment and test project types
+     * @param staticAnalysis whether the plan includes static analysis
+     * @param sequentialRuns whether the plan runs tests in separate stages
+     * @return the image for the selected template
+     */
+    public String getTemplateDockerImageFor(ProgrammingLanguage language, Optional<ProjectType> projectType, boolean staticAnalysis, boolean sequentialRuns) {
+        String image = getDefaultDockerImageFor(language, projectType);
+        if (language == ProgrammingLanguage.JAVA && projectType.filter(ProjectType::isGradle).isPresent() && !staticAnalysis && !sequentialRuns
+                && programmingLanguageConfiguration.canUsePreparedJavaGradleImage() && mavenCentralMirrorService.usesMirror("https://reposilite.aet.cit.tum.de/releases")) {
+            return image + "-gradle";
+        }
+        return image;
+    }
+
+    /**
+     * Fallback for an existing build container without an image, whose phases may have been customized.
      *
      * @param programmingExercise to get the default docker image for
      * @return the string of the docker image
@@ -242,7 +277,7 @@ public class BuildPhasesTemplateService {
      * @param projectType         to get the image for
      * @return the string of the docker image
      */
-    public String getDefaultDockerImageFor(ProgrammingLanguage programmingLanguage, Optional<ProjectType> projectType) {
+    private String getDefaultDockerImageFor(ProgrammingLanguage programmingLanguage, Optional<ProjectType> projectType) {
         if (programmingLanguage.equals(ProgrammingLanguage.JAVA) && projectType.isEmpty()) {
             // to be backwards compatible, we assume that java exercises without project type are plain maven projects
             projectType = Optional.of(ProjectType.PLAIN_MAVEN);

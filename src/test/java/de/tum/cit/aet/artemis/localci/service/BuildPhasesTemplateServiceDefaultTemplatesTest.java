@@ -21,6 +21,7 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingLanguage;
 import de.tum.cit.aet.artemis.programming.domain.ProjectType;
 import de.tum.cit.aet.artemis.programming.domain.StaticCodeAnalysisTool;
 import de.tum.cit.aet.artemis.programming.dto.BuildPhaseDTO;
+import de.tum.cit.aet.artemis.programming.service.MavenCentralMirrorService;
 
 /**
  * Selects the shipped build phase templates for the features that LocalCI offers for Kotlin and Swift.
@@ -40,7 +41,7 @@ class BuildPhasesTemplateServiceDefaultTemplatesTest {
     @BeforeEach
     void setUp() {
         when(resourceLoaderService.getResource(any(Path.class))).thenAnswer(invocation -> new ClassPathResource(invocation.<Path>getArgument(0).toString()));
-        service = new BuildPhasesTemplateService(programmingLanguageConfiguration, resourceLoaderService, new BuildScriptProviderService());
+        service = new BuildPhasesTemplateService(programmingLanguageConfiguration, resourceLoaderService, new BuildScriptProviderService(), new MavenCentralMirrorService());
     }
 
     private static List<String> names(List<BuildPhaseDTO> phases) {

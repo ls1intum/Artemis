@@ -98,7 +98,7 @@ public class BuildPhasesTemplateResource {
             if (examMode) {
                 phases = buildPhasesTemplateService.applyExamDefaults(phases);
             }
-            final String image = buildPhasesTemplateService.getDefaultDockerImageFor(language, optionalProjectType);
+            final String image = buildPhasesTemplateService.getTemplateDockerImageFor(language, optionalProjectType, staticAnalysis, sequentialRuns);
 
             return ResponseEntity.ok(new BuildPlanPhasesDTO(phases, image));
         }
