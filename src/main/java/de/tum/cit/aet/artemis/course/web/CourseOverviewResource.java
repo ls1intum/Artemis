@@ -65,6 +65,7 @@ import de.tum.cit.aet.artemis.course.dto.CourseWithIdDTO;
 import de.tum.cit.aet.artemis.course.dto.CoursesForDashboardDTO;
 import de.tum.cit.aet.artemis.course.repository.CourseAthenaConfigRepository;
 import de.tum.cit.aet.artemis.course.repository.CourseConfigurationRepository;
+import de.tum.cit.aet.artemis.course.repository.CourseEnrollmentRepository;
 import de.tum.cit.aet.artemis.course.repository.CourseRepository;
 import de.tum.cit.aet.artemis.course.service.CourseAvailableTabsService;
 import de.tum.cit.aet.artemis.course.service.CourseOverviewExerciseService;
@@ -115,6 +116,8 @@ public class CourseOverviewResource {
 
     private final CourseRepository courseRepository;
 
+    private final CourseEnrollmentRepository courseEnrollmentRepository;
+
     private final TeamRepository teamRepository;
 
     private final CourseAvailableTabsService courseAvailableTabsService;
@@ -133,14 +136,15 @@ public class CourseOverviewResource {
 
     private final CourseConfigurationRepository courseConfigurationRepository;
 
-    public CourseOverviewResource(UserRepository userRepository, CourseService courseService, CourseRepository courseRepository, AuthorizationCheckService authCheckService,
-            EnrollmentService enrollmentService, CourseScoreCalculationService courseScoreCalculationService, Optional<ExamRepositoryApi> examRepositoryApi,
-            ComplaintRepository complaintRepository, TeamRepository teamRepository, CourseAvailableTabsService courseAvailableTabsService,
-            UserCourseNotificationStatusRepository userCourseNotificationStatusRepository, CourseOverviewExerciseService courseOverviewExerciseService,
-            ExerciseService exerciseService, Optional<LtiApi> ltiApi, Optional<TutorialGroupApi> tutorialGroupApi, CourseAthenaConfigRepository courseAthenaConfigRepository,
-            CourseConfigurationRepository courseConfigurationRepository) {
+    public CourseOverviewResource(UserRepository userRepository, CourseService courseService, CourseRepository courseRepository,
+            CourseEnrollmentRepository courseEnrollmentRepository, AuthorizationCheckService authCheckService, EnrollmentService enrollmentService,
+            CourseScoreCalculationService courseScoreCalculationService, Optional<ExamRepositoryApi> examRepositoryApi, ComplaintRepository complaintRepository,
+            TeamRepository teamRepository, CourseAvailableTabsService courseAvailableTabsService, UserCourseNotificationStatusRepository userCourseNotificationStatusRepository,
+            CourseOverviewExerciseService courseOverviewExerciseService, ExerciseService exerciseService, Optional<LtiApi> ltiApi, Optional<TutorialGroupApi> tutorialGroupApi,
+            CourseAthenaConfigRepository courseAthenaConfigRepository, CourseConfigurationRepository courseConfigurationRepository) {
         this.courseService = courseService;
         this.courseRepository = courseRepository;
+        this.courseEnrollmentRepository = courseEnrollmentRepository;
         this.authCheckService = authCheckService;
         this.enrollmentService = enrollmentService;
         this.userRepository = userRepository;
@@ -191,7 +195,7 @@ public class CourseOverviewResource {
      */
     private void denyAccessOrOfferEnrollment(long courseId) {
         String login = userRepository.getCurrentUserLogin();
-        if (enrollmentService.isUserAllowedToSelfEnrollInCourse(login, courseRepository.findEnrollableCourseElseThrow(courseId, login))) {
+        if (enrollmentService.isUserAllowedToSelfEnrollInCourse(login, courseEnrollmentRepository.findEnrollableCourseElseThrow(courseId, login))) {
             throw new AccessForbiddenAlertException(ErrorConstants.DEFAULT_TYPE, "You don't have access to this course, but you could enroll in it.", ENTITY_NAME,
                     "noAccessButCouldEnroll", true);
         }

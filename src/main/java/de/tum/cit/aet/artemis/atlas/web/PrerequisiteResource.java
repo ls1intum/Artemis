@@ -52,6 +52,7 @@ import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;
 import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
 import de.tum.cit.aet.artemis.core.util.HeaderUtil;
 import de.tum.cit.aet.artemis.course.domain.Course;
+import de.tum.cit.aet.artemis.course.repository.CourseEnrollmentRepository;
 import de.tum.cit.aet.artemis.course.repository.CourseRepository;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -75,6 +76,8 @@ public class PrerequisiteResource {
 
     private final CourseRepository courseRepository;
 
+    private final CourseEnrollmentRepository courseEnrollmentRepository;
+
     private final EnrollmentService enrollmentService;
 
     private final AuthorizationCheckService authorizationCheckService;
@@ -91,10 +94,12 @@ public class PrerequisiteResource {
 
     private final CourseCompetencyReadService courseCompetencyReadService;
 
-    public PrerequisiteResource(CourseRepository courseRepository, AuthorizationCheckService authorizationCheckService, UserRepository userRepository,
-            PrerequisiteRepository prerequisiteRepository, PrerequisiteService prerequisiteService, CourseCompetencyRepository courseCompetencyRepository,
-            CourseCompetencyService courseCompetencyService, CourseCompetencyReadService courseCompetencyReadService, EnrollmentService enrollmentService) {
+    public PrerequisiteResource(CourseRepository courseRepository, CourseEnrollmentRepository courseEnrollmentRepository, AuthorizationCheckService authorizationCheckService,
+            UserRepository userRepository, PrerequisiteRepository prerequisiteRepository, PrerequisiteService prerequisiteService,
+            CourseCompetencyRepository courseCompetencyRepository, CourseCompetencyService courseCompetencyService, CourseCompetencyReadService courseCompetencyReadService,
+            EnrollmentService enrollmentService) {
         this.courseRepository = courseRepository;
+        this.courseEnrollmentRepository = courseEnrollmentRepository;
         this.enrollmentService = enrollmentService;
         this.authorizationCheckService = authorizationCheckService;
         this.userRepository = userRepository;
@@ -119,7 +124,7 @@ public class PrerequisiteResource {
         long userId = userRepository.getUserIdElseThrow();
         String login = userRepository.getCurrentUserLogin();
         // The registration page shows the prerequisites to users who are not members of the course yet, so the members and the users who may enroll can read them
-        var course = courseRepository.findEnrollableCourseElseThrow(courseId, login);
+        var course = courseEnrollmentRepository.findEnrollableCourseElseThrow(courseId, login);
         if (!authorizationCheckService.isAtLeastStudentInCourse(courseId) && !enrollmentService.isUserAllowedToSelfEnrollInCourse(login, course)) {
             throw new AccessForbiddenException("Course", courseId);
         }

@@ -45,6 +45,7 @@ import de.tum.cit.aet.artemis.course.dto.CourseMemberDTO;
 import de.tum.cit.aet.artemis.course.dto.CoursePrerequisiteDTO;
 import de.tum.cit.aet.artemis.course.dto.CoursePrerequisiteRowDTO;
 import de.tum.cit.aet.artemis.course.dto.EnrollableCourseDTO;
+import de.tum.cit.aet.artemis.course.repository.CourseEnrollmentRepository;
 import de.tum.cit.aet.artemis.course.repository.CourseRepository;
 import de.tum.cit.aet.artemis.localvc.service.StaffGitTokenService;
 
@@ -65,6 +66,8 @@ public class CourseAccessService {
 
     private final CourseRepository courseRepository;
 
+    private final CourseEnrollmentRepository courseEnrollmentRepository;
+
     private final UserService userService;
 
     private final UserRepository userRepository;
@@ -79,12 +82,14 @@ public class CourseAccessService {
 
     private final StaffGitTokenService staffGitTokenService;
 
-    public CourseAccessService(AuthorizationCheckService authCheckService, EnrollmentService enrollmentService, CourseRepository courseRepository, UserService userService,
-            UserRepository userRepository, UserCourseRoleRepository userCourseRoleRepository, Optional<LearnerProfileApi> learnerProfileApi,
-            AuditEventRepository auditEventRepository, Optional<LearningPathApi> learningPathApi, StaffGitTokenService staffGitTokenService) {
+    public CourseAccessService(AuthorizationCheckService authCheckService, EnrollmentService enrollmentService, CourseRepository courseRepository,
+            CourseEnrollmentRepository courseEnrollmentRepository, UserService userService, UserRepository userRepository, UserCourseRoleRepository userCourseRoleRepository,
+            Optional<LearnerProfileApi> learnerProfileApi, AuditEventRepository auditEventRepository, Optional<LearningPathApi> learningPathApi,
+            StaffGitTokenService staffGitTokenService) {
         this.authCheckService = authCheckService;
         this.enrollmentService = enrollmentService;
         this.courseRepository = courseRepository;
+        this.courseEnrollmentRepository = courseEnrollmentRepository;
         this.userService = userService;
         this.userRepository = userRepository;
         this.userCourseRoleRepository = userCourseRoleRepository;
@@ -101,7 +106,7 @@ public class CourseAccessService {
      * @return the courses the student can enroll in, with their prerequisites
      */
     public List<CourseForEnrollmentDTO> findAllEnrollableForUser(String login) {
-        Map<Long, EnrollableCourseDTO> courses = courseRepository.findAllEnrollmentActiveForUser(login, ZonedDateTime.now()).stream()
+        Map<Long, EnrollableCourseDTO> courses = courseEnrollmentRepository.findAllEnrollmentActiveForUser(login, ZonedDateTime.now()).stream()
                 .filter(course -> enrollmentService.isUserAllowedToSelfEnrollInCourse(login, course)).collect(Collectors.toMap(EnrollableCourseDTO::id, Function.identity()));
         if (courses.isEmpty()) {
             return List.of();
@@ -119,13 +124,13 @@ public class CourseAccessService {
      * @throws AccessForbiddenException if the user is not allowed to enroll in the course
      */
     public CourseForEnrollmentDTO findEnrollableForUserElseThrow(long courseId, String login) {
-        EnrollableCourseDTO course = courseRepository.findEnrollableCourseElseThrow(courseId, login);
+        EnrollableCourseDTO course = courseEnrollmentRepository.findEnrollableCourseElseThrow(courseId, login);
         enrollmentService.checkUserAllowedToEnrollInCourseElseThrow(login, course);
         return CourseForEnrollmentDTO.of(course, findPrerequisitesByCourseId(Set.of(courseId)).getOrDefault(courseId, Set.of()));
     }
 
     private Map<Long, Set<CoursePrerequisiteDTO>> findPrerequisitesByCourseId(Set<Long> courseIds) {
-        return courseRepository.findPrerequisitesByCourseIds(courseIds).stream()
+        return courseEnrollmentRepository.findPrerequisitesByCourseIds(courseIds).stream()
                 .collect(Collectors.groupingBy(CoursePrerequisiteRowDTO::courseId, Collectors.mapping(CoursePrerequisiteDTO::of, Collectors.toUnmodifiableSet())));
     }
 
