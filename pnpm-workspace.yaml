@@ -4,13 +4,13 @@
 # project root.
 
 catalog:
-  '@analogjs/vite-plugin-angular': 3.2.0
-  '@analogjs/vitest-angular': 3.2.0
+  '@analogjs/vite-plugin-angular': 3.2.1
+  '@analogjs/vitest-angular': 3.2.1
   # Released from angular/components with @angular/cdk, and peers on exactly that cdk version:
   # move both together.
-  '@angular/aria': 22.3.4
+  '@angular/aria': 22.3.6
   '@angular/build': 22.3.2
-  '@angular/cdk': 22.3.4
+  '@angular/cdk': 22.3.6
   '@angular/cli': 22.3.2
   '@angular/common': 22.3.4
   '@angular/compiler': 22.3.4
@@ -36,7 +36,7 @@ catalog:
   postcss: 8.5.35
   rxjs: 7.8.2
   semver: 7.8.6
-  stylelint: 18.2.0
+  stylelint: 18.3.0
   tailwindcss: 4.3.5
   tslib: 2.9.1
   typescript: 6.0.3
@@ -145,7 +145,7 @@ overrides:
   # 0.18.11 was published by accident with breaking changes and is deprecated on npm ("Use 0.19.0 instead"); 0.19.0 is the real
   # release of those changes. They only concern the `strict` option (a glyph missing from the font is reported as
   # `symbolNotInFont`), which the markdown renderer leaves at its default. Do not use 0.18.11.
-  katex: '0.19.1'
+  katex: '0.19.6'
   # Must stay >= 0.2.119: 0.2.118 only fixes CVE-2026-102360, 0.2.119 also fixes CVE-2026-102521. Mend flags 0.2.117, reached through yjs,
   # y-protocols, y-monaco and @tumaet/apollon, none of which declare a patched range of their own yet.
   lib0: '0.2.121'
