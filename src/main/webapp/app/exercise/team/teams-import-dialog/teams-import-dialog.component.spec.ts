@@ -133,6 +133,22 @@ describe('TeamsImportDialogComponent', () => {
         expect(group.querySelectorAll('input[type="radio"]')).toHaveLength(2);
     });
 
+    it('announces that purging deletes all teams of the exercise, not only the teams the page shows', () => {
+        const teamOfOtherTutor = { id: 4, name: 'Team 7', shortName: 'team7', students: [], owner: { id: 2 } } as unknown as Team;
+        vi.spyOn(teamService, 'findAllByExerciseId').mockReturnValue(of([...teams, teamOfOtherTutor]));
+        fixture.detectChanges();
+
+        const root = fixture.nativeElement as HTMLElement;
+        comp.setShowImportFromExercise(false);
+        comp.onTeamsChanged(mockSourceTeams);
+        fixture.detectChanges();
+        root.querySelector<HTMLInputElement>('input#import-strategy-purge-existing')!.click();
+        fixture.detectChanges();
+
+        const teamsToBeDeleted = root.querySelector('[jhiTranslate="artemisApp.team.importPreview.teamsToBeDeleted"]')!.parentElement!;
+        expect(teamsToBeDeleted.lastChild!.textContent!.trim()).toBe('4');
+    });
+
     describe('onInit', () => {
         beforeEach(() => {
             resetComponent();
