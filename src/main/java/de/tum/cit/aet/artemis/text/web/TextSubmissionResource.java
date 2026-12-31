@@ -392,7 +392,7 @@ public class TextSubmissionResource extends AbstractSubmissionResource {
             throw new AccessForbiddenException("The user is not the owner of the submission.");
         }
         User student = userRepository.getUser();
-        if (!studentParticipation.isOwnedBy(student) && !hasAccessToComparedSubmission(textSubmission, participation, student)) {
+        if (!authCheckService.isOwnerOfParticipation(studentParticipation, student) && !hasAccessToComparedSubmission(textSubmission, participation, student)) {
             throw new AccessForbiddenException("The user is not the owner of the submission.");
         }
 

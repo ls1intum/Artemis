@@ -61,6 +61,9 @@ exclude_paths:
   # Throwaway OIDC test identity provider used only by the local E2E stack.
   - "deployment/docker/oidc-test/**"
   - "deployment/docker/oidc-test/**/*"
+  # The Go build agent. Its own job in .github/workflows/ci.yml vets and tests it.
+  - "src/buildagent/go/**"
+  - "src/buildagent/go/**/*"
 
 # Checkstyle and PMD keep their discoverable filenames under config/. Stylelint uses
 # config/stylelint/stylelint.config.js as a discovery wrapper; local commands discover

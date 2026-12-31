@@ -319,13 +319,7 @@ public class QuizExercise extends Exercise implements QuizConfiguration {
     public Double getMaxPoints() {
         // this is a temporary solution for legacy exercises where maxScore was not set
         Double score = super.getMaxPoints();
-        if (score != null) {
-            return score;
-        }
-        else if (Hibernate.isInitialized(quizQuestions)) {
-            return getOverallQuizPoints();
-        }
-        return null;
+        return score != null ? score : getOverallQuizPoints();
     }
 
     @Override
