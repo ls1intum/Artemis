@@ -9,6 +9,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.time.Duration;
+import java.util.Set;
 import java.util.UUID;
 
 import org.apache.commons.compress.archivers.tar.TarArchiveEntry;
@@ -82,6 +83,9 @@ class DockerSandboxIsolationTest {
             assertThat(command.isSuccess()).as(command.stderr()).isTrue();
             String pid = command.stdout().strip();
             assertThat(pid).matches("[0-9]+");
+            // The independent grading gate must refuse a live background process, even if a controller reports that it finished.
+            var beforeCleanup = sandbox.exec(session, Duration.ofSeconds(5), SandboxFileTransfer.resetCommand(Set.of("/workspace", "/tmp")));
+            assertThat(beforeCleanup.exitCode()).as(beforeCleanup.stderr()).isEqualTo(1);
             sandbox.resetSession(session);
             var current = docker.inspectContainerCmd(session).exec().getState();
             assertThat(current.getStartedAt()).isEqualTo(original.getStartedAt());

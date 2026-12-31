@@ -90,6 +90,8 @@ public class DockerSandboxService implements InteractiveSandbox, SandboxApi {
 
     private static final class SessionState {
 
+        private Set<String> writableMounts = Set.of();
+
         private Instant lastActivity;
 
         private int activeOperations;
@@ -180,12 +182,13 @@ public class DockerSandboxService implements InteractiveSandbox, SandboxApi {
     }
 
     /** Stamps the given session as active now, so the reaper does not mistake a long-running healthy session for an orphan. */
-    void markActive(String containerId) {
+    void markActive(String containerId, Set<String> writableMounts) {
         lifecycleLock.readLock().lock();
         try {
             SessionState state = sessionStates.computeIfAbsent(containerId, ignored -> new SessionState(Instant.now()));
             synchronized (state) {
                 if (!state.closing) {
+                    state.writableMounts = Set.copyOf(writableMounts);
                     state.lastActivity = Instant.now();
                 }
             }
@@ -297,8 +300,7 @@ public class DockerSandboxService implements InteractiveSandbox, SandboxApi {
             // The transfer process lives for exactly one generation. Never persist its private stdout in Docker logs.
             hostConfig.withLogConfig(new LogConfig(LogConfig.LoggingType.NONE));
             var response = createCommand.withName(containerName).withLabels(Map.of(settings.ownerLabel(), settings.id())).withUser("1000:1000").withWorkingDir(WORKING_DIRECTORY)
-                    .withHostConfig(hostConfig).withEntrypoint(List.of()).withStdinOpen(true).withStdInOnce(false)
-                    .withCmd(SandboxFileTransfer.command(hostConfig.getTmpFs().keySet())).exec();
+                    .withHostConfig(hostConfig).withEntrypoint(List.of()).withStdinOpen(true).withStdInOnce(false).withCmd(SandboxFileTransfer.command()).exec();
             String containerId = response.getId();
             try {
                 try (final var startCommand = dockerClient.startContainerCmd(containerId)) {
@@ -316,7 +318,7 @@ public class DockerSandboxService implements InteractiveSandbox, SandboxApi {
                 }
                 throw startFailure;
             }
-            markActive(containerId);
+            markActive(containerId, hostConfig.getTmpFs().keySet());
             log.info("Started interactive sandbox session {} (container {})", containerName, containerId);
             return containerId;
         }
@@ -419,84 +421,88 @@ public class DockerSandboxService implements InteractiveSandbox, SandboxApi {
     @Override
     public SandboxExecResultDTO exec(String sessionId, Duration timeout, String... command) {
         try (OperationLease ignored = beginOperation(sessionId, false)) {
-            try (final var execCreateCommand = dockerClient.execCreateCmd(sessionId).withAttachStdout(true).withAttachStderr(true).withCmd(command)) {
-                ExecCreateCmdResponse execCreateResponse = execCreateCommand.exec();
-                String execId = execCreateResponse.getId();
+            return executeUnderLease(sessionId, timeout, command);
+        }
+    }
 
-                BoundedOutput stdout = new BoundedOutput();
-                BoundedOutput stderr = new BoundedOutput();
-                CountDownLatch latch = new CountDownLatch(1);
-                AtomicReference<Throwable> errorRef = new AtomicReference<>();
+    private SandboxExecResultDTO executeUnderLease(String sessionId, Duration timeout, String... command) {
+        try (final var execCreateCommand = dockerClient.execCreateCmd(sessionId).withAttachStdout(true).withAttachStderr(true).withCmd(command)) {
+            ExecCreateCmdResponse execCreateResponse = execCreateCommand.exec();
+            String execId = execCreateResponse.getId();
 
-                // withDetach(false) keeps the stream open until the command finishes, so onComplete fires only once it has. The callback owns an HTTP connection from the shared
-                // worker Docker client pool, so it must be closed on every exit path — especially the timeout branch, where onComplete never fires.
-                ResultCallback.Adapter<Frame> callback = dockerClient.execStartCmd(execId).withDetach(false).exec(new ResultCallback.Adapter<>() {
+            BoundedOutput stdout = new BoundedOutput();
+            BoundedOutput stderr = new BoundedOutput();
+            CountDownLatch latch = new CountDownLatch(1);
+            AtomicReference<Throwable> errorRef = new AtomicReference<>();
 
-                    @Override
-                    public void onNext(Frame item) {
-                        if (item.getStreamType() == StreamType.STDERR) {
-                            stderr.append(item.getPayload());
-                        }
-                        else {
-                            stdout.append(item.getPayload());
-                        }
+            // withDetach(false) keeps the stream open until the command finishes, so onComplete fires only once it has. The callback owns an HTTP connection from the shared
+            // worker Docker client pool, so it must be closed on every exit path — especially the timeout branch, where onComplete never fires.
+            ResultCallback.Adapter<Frame> callback = dockerClient.execStartCmd(execId).withDetach(false).exec(new ResultCallback.Adapter<>() {
+
+                @Override
+                public void onNext(Frame item) {
+                    if (item.getStreamType() == StreamType.STDERR) {
+                        stderr.append(item.getPayload());
                     }
-
-                    @Override
-                    public void onError(Throwable throwable) {
-                        log.error("Sandbox command stream failed in session {} ({})", sessionId, throwable.getClass().getSimpleName());
-                        errorRef.set(throwable);
-                        latch.countDown();
+                    else {
+                        stdout.append(item.getPayload());
                     }
+                }
 
-                    @Override
-                    public void onComplete() {
-                        latch.countDown();
-                    }
-                });
+                @Override
+                public void onError(Throwable throwable) {
+                    log.error("Sandbox command stream failed in session {} ({})", sessionId, throwable.getClass().getSimpleName());
+                    errorRef.set(throwable);
+                    latch.countDown();
+                }
+
+                @Override
+                public void onComplete() {
+                    latch.countDown();
+                }
+            });
+            try {
+                boolean completed;
                 try {
-                    boolean completed;
-                    try {
-                        completed = latch.await(timeout.toMillis(), TimeUnit.MILLISECONDS);
-                    }
-                    catch (InterruptedException e) {
-                        Thread.currentThread().interrupt();
-                        SandboxUnavailableException failure = new SandboxUnavailableException("Interrupted while executing sandbox command", e);
-                        invalidateSessionAfterOperationFailure(sessionId, callback, failure);
-                        throw failure;
-                    }
-
-                    if (!completed) {
-                        closeQuietly(callback);
-                        destroySession(sessionId);
-                        return new SandboxExecResultDTO(-1, stdout.snapshot(), stderr.snapshot(), true);
-                    }
-
-                    Throwable execError = errorRef.get();
-                    if (execError != null) {
-                        SandboxUnavailableException failure = new SandboxUnavailableException("Sandbox command failed", execError);
-                        invalidateSessionAfterOperationFailure(sessionId, callback, failure);
-                        throw failure;
-                    }
-
-                    int exitCode;
-                    try {
-                        try (final var inspectCommand = dockerClient.inspectExecCmd(execId)) {
-                            InspectExecResponse inspectResponse = inspectCommand.exec();
-                            Long exitCodeLong = inspectResponse.getExitCodeLong();
-                            exitCode = exitCodeLong != null ? exitCodeLong.intValue() : -1;
-                        }
-                    }
-                    catch (RuntimeException inspectFailure) {
-                        SandboxUnavailableException failure = new SandboxUnavailableException("Could not inspect sandbox command", inspectFailure);
-                        invalidateSessionAfterOperationFailure(sessionId, callback, failure);
-                        throw failure;
-                    }
-                    return new SandboxExecResultDTO(exitCode, stdout.snapshot(), stderr.snapshot(), false);
+                    completed = latch.await(timeout.toMillis(), TimeUnit.MILLISECONDS);
                 }
-                finally {
+                catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    SandboxUnavailableException failure = new SandboxUnavailableException("Interrupted while executing sandbox command", e);
+                    invalidateSessionAfterOperationFailure(sessionId, callback, failure);
+                    throw failure;
+                }
+
+                if (!completed) {
                     closeQuietly(callback);
+                    destroySession(sessionId);
+                    return new SandboxExecResultDTO(-1, stdout.snapshot(), stderr.snapshot(), true);
                 }
+
+                Throwable execError = errorRef.get();
+                if (execError != null) {
+                    SandboxUnavailableException failure = new SandboxUnavailableException("Sandbox command failed", execError);
+                    invalidateSessionAfterOperationFailure(sessionId, callback, failure);
+                    throw failure;
+                }
+
+                int exitCode;
+                try {
+                    try (final var inspectCommand = dockerClient.inspectExecCmd(execId)) {
+                        InspectExecResponse inspectResponse = inspectCommand.exec();
+                        Long exitCodeLong = inspectResponse.getExitCodeLong();
+                        exitCode = exitCodeLong != null ? exitCodeLong.intValue() : -1;
+                    }
+                }
+                catch (RuntimeException inspectFailure) {
+                    SandboxUnavailableException failure = new SandboxUnavailableException("Could not inspect sandbox command", inspectFailure);
+                    invalidateSessionAfterOperationFailure(sessionId, callback, failure);
+                    throw failure;
+                }
+                return new SandboxExecResultDTO(exitCode, stdout.snapshot(), stderr.snapshot(), false);
+            }
+            finally {
+                closeQuietly(callback);
             }
         }
     }
@@ -560,22 +566,30 @@ public class DockerSandboxService implements InteractiveSandbox, SandboxApi {
     @Override
     public TarArchiveInputStream copyOut(String sessionId, String path) {
         var reply = transfer(sessionId, Operation.READ, path, new byte[0]);
-        if (reply.archive().length > MAX_ARCHIVE_BYTES) {
+        if (reply.archive().available() > MAX_ARCHIVE_BYTES) {
             throw new SandboxUnavailableException("Sandbox copy-out archive exceeds the " + MAX_ARCHIVE_BYTES + " byte transfer limit.");
         }
         if (reply.missing()) {
             throw new UncheckedIOException("Could not archive files from sandbox session " + sessionId, new IOException("Sandbox archive command failed"));
         }
-        return new TarArchiveInputStream(new ByteArrayInputStream(reply.archive()));
+        return new TarArchiveInputStream(reply.archive());
     }
 
     private SandboxFileTransfer.Reply transfer(String sessionId, Operation operation, String path, byte[] archive) {
-        try (OperationLease ignored = beginOperation(sessionId, true)) {
+        try (OperationLease lease = beginOperation(sessionId, true)) {
             var transfer = new SandboxFileTransfer();
             InputStream request = transfer.request(operation, path, archive);
             try {
                 dockerClient.attachContainerCmd(sessionId).withStdIn(request).withStdOut(true).withFollowStream(true).exec(transfer);
-                return transfer.receive(operation, COPY_TIMEOUT);
+                var reply = transfer.receive(operation, COPY_TIMEOUT);
+                if (operation == Operation.RESET) {
+                    closeQuietly(transfer);
+                    if (lease.state.writableMounts.isEmpty()
+                            || !executeUnderLease(sessionId, COPY_TIMEOUT, SandboxFileTransfer.resetCommand(lease.state.writableMounts)).isSuccess()) {
+                        throw new SandboxUnavailableException("Could not verify sandbox reset before grading");
+                    }
+                }
+                return reply;
             }
             catch (InterruptedException e) {
                 Thread.currentThread().interrupt();

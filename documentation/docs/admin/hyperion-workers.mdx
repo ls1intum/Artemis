@@ -54,7 +54,9 @@ When the server supplies structural tests, the warm processes run them separatel
 Adaptations use the ordinary build.
 
 Each generation uses one container until teardown. A persistent process transfers archives and replaces the workspace in a single request.
-Before grading a changed draft, it stops previous commands, checks that only Docker init and the transfer process remain, and clears the writable mounts.
+Before grading a changed draft, the transfer process stops earlier commands. The worker starts a separate command through Docker
+to verify that only Docker init, the transfer process and the check itself remain. That command clears the writable mounts.
+The worker requires Docker to confirm that the command exited successfully before it starts grading.
 If cleanup fails, the worker discards the session and stops the generation. It never restarts the container or creates a replacement during that job.
 Gradle and Ares check the captured draft independently. After grading succeeds, the worker starts fresh Java processes for review and any subsequent edits.
 Review reuses them across deliberately flawed solutions and proposed tests. The worker can compile the assignment once for a group of proposed tests.

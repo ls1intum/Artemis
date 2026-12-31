@@ -39,9 +39,8 @@ final class SandboxFileTransfer extends ResultCallback.Adapter<Frame> {
             set -uo pipefail
             export LC_ALL=C
             limit=$1
-            shift
-            # Docker init reaps children. Only it and this shell may remain when a clean grading workspace is acknowledged.
-            reset_workspace() {
+            # Docker init reaps children. Ask the controller to stop other processes. Docker independently checks the result before grading.
+            stop_processes() {
                 [[ $PPID == 1 && $(< /proc/1/comm) == docker-init ]] || return 1
                 local dir pid
                 for dir in /proc/[0-9]*; do
@@ -58,7 +57,6 @@ final class SandboxFileTransfer extends ResultCallback.Adapter<Frame> {
                     (( SECONDS < end )) || return 1
                     sleep 0.01
                 done
-                find "$@" /dev/shm /dev/mqueue -xdev -mindepth 1 -delete
             }
             while read -r op size tag && IFS= read -r -d '' path; do
                 status=0
@@ -74,7 +72,7 @@ final class SandboxFileTransfer extends ResultCallback.Adapter<Frame> {
                         fi
                         head -c "$size" | tar -xf - -C "$path" || exit 1
                         ;;
-                    RESET) reset_workspace "$@" || exit 1 ;;
+                    RESET) stop_processes || exit 1 ;;
                     *) exit 1 ;;
                 esac
                 printf ':%s:%s\\n' "$tag" "$status"
@@ -89,8 +87,19 @@ final class SandboxFileTransfer extends ResultCallback.Adapter<Frame> {
 
     private Throwable failure;
 
-    static String[] command(Set<String> writableMounts) {
-        List<String> command = new ArrayList<>(List.of("bash", "--noprofile", "--norc", "-c", CONTROLLER, "sandbox-files", Integer.toString(MAX_ARCHIVE_BYTES + 1)));
+    static String[] command() {
+        return new String[] { "bash", "--noprofile", "--norc", "-c", CONTROLLER, "sandbox-files", Integer.toString(MAX_ARCHIVE_BYTES + 1) };
+    }
+
+    // Only Docker init, its controller and this fresh Docker exec may remain. Docker supplies the exit status independently of the transfer stream.
+    static String[] resetCommand(Set<String> writableMounts) {
+        String cleanup = """
+                set -eu
+                processes=(/proc/[0-9]*)
+                [[ $(< /proc/1/comm) == docker-init && ${#processes[@]} == 3 ]] || exit 1
+                exec find "$@" /dev/shm /dev/mqueue -xdev -mindepth 1 -delete
+                """;
+        List<String> command = new ArrayList<>(List.of("bash", "--noprofile", "--norc", "-c", cleanup, "sandbox-reset"));
         command.addAll(writableMounts);
         return command.toArray(String[]::new);
     }
@@ -130,7 +139,7 @@ final class SandboxFileTransfer extends ResultCallback.Adapter<Frame> {
         completed.countDown();
     }
 
-    record Reply(byte[] archive, boolean missing) {
+    record Reply(ByteArrayInputStream archive, boolean missing) {
     }
 
     Reply receive(Operation operation, Duration timeout) throws InterruptedException {
@@ -148,7 +157,8 @@ final class SandboxFileTransfer extends ResultCallback.Adapter<Frame> {
             throw new SandboxUnavailableException("Sandbox transfer ended without a valid acknowledgement");
         }
         try {
-            return new Reply(Base64.getDecoder().decode(Arrays.copyOf(bytes, length)), missing);
+            byte[] archive = Base64.getDecoder().decode(Arrays.copyOf(bytes, length));
+            return new Reply(new ByteArrayInputStream(archive), missing);
         }
         catch (IllegalArgumentException invalid) {
             throw new SandboxUnavailableException("Malformed sandbox transfer response", invalid);

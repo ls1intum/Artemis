@@ -19,6 +19,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.Base64;
 import java.util.Map;
+import java.util.Set;
 
 import org.apache.commons.compress.archivers.tar.TarArchiveEntry;
 import org.apache.commons.compress.archivers.tar.TarArchiveOutputStream;
@@ -218,7 +219,7 @@ class DockerSandboxTest {
         when(removeContainerCmd.withForce(true)).thenReturn(removeContainerCmd);
         doThrow(new RuntimeException("Docker daemon unavailable")).when(removeContainerCmd).exec();
         DockerSandboxService service = new DockerSandboxService(dockerClient, sandboxPolicy("worker-1", IMAGE_ID, "runc", 1024 * 1024 * 1024, 100_000, 128));
-        service.markActive("container-1");
+        service.markActive("container-1", Set.of("/workspace"));
 
         assertThatExceptionOfType(SandboxUnavailableException.class).isThrownBy(() -> service.destroySession("container-1")).withMessageContaining("container-1");
         assertThat(service.lastActivity("container-1")).isPresent();
@@ -232,15 +233,30 @@ class DockerSandboxTest {
         assertThat(hostConfigCaptor.getValue().getLogConfig().getType()).isEqualTo(com.github.dockerjava.api.model.LogConfig.LoggingType.NONE);
         verify(createContainerCmd).withStdinOpen(true);
         verify(createContainerCmd).withStdInOnce(false);
-        ArgumentCaptor<String[]> command = ArgumentCaptor.forClass(String[].class);
-        verify(createContainerCmd).withCmd(command.capture());
-        assertThat(command.getValue()).contains("/workspace", "/tmp", "/opt/aiworker", "/opt/aiworker-readiness-fixture");
         stubTransfer(session, "RESET", new byte[0], 0);
+        var exec = stubCommand(new byte[0], 0L);
         service.resetSession(session);
         service.resetSession(session);
         verify(dockerClient, never()).restartContainerCmd(anyString());
-        verify(dockerClient, never()).execCreateCmd(anyString());
+        ArgumentCaptor<String[]> command = ArgumentCaptor.forClass(String[].class);
+        verify(exec, org.mockito.Mockito.times(2)).withCmd(command.capture());
+        assertThat(command.getValue()).contains("/workspace", "/tmp", "/opt/aiworker", "/opt/aiworker-readiness-fixture");
         assertThat(service.lastActivity(session)).isPresent();
+    }
+
+    @Test
+    void transferAcknowledgementCannotOverrideAFailedIndependentReset() {
+        DockerSandboxService service = new DockerSandboxService(dockerClient, sandboxPolicy("worker-1", IMAGE_ID, "runc", 1024 * 1024 * 1024, 100_000, 128));
+        String session = service.createSession();
+        stubTransfer(session, "RESET", new byte[0], 0);
+        stubCommand(new byte[0], 1L);
+        var removal = mock(RemoveContainerCmd.class, org.mockito.Mockito.RETURNS_SELF);
+        when(dockerClient.removeContainerCmd(session)).thenReturn(removal);
+
+        assertThatExceptionOfType(SandboxUnavailableException.class).isThrownBy(() -> service.resetSession(session)).withMessageContaining("reset");
+        verify(removal).exec();
+        verify(dockerClient, never()).restartContainerCmd(anyString());
+        assertThat(service.lastActivity(session)).isEmpty();
     }
 
     private void stubTransfer(String session, String operation, byte[] payload, int status) {
@@ -283,7 +299,7 @@ class DockerSandboxTest {
         }
         stubTransfer("container-1", "READ", tarBytes, 0);
         DockerSandboxService service = new DockerSandboxService(dockerClient, sandboxPolicy("worker-1", IMAGE_ID, "runc", 1024 * 1024 * 1024, 100_000, 128));
-        service.markActive("container-1");
+        service.markActive("container-1", Set.of("/workspace"));
 
         try (var archive = service.copyOut("container-1", "/workspace")) {
             assertThat(archive.getNextEntry().getName()).isEqualTo("out/result.bin");
@@ -300,7 +316,7 @@ class DockerSandboxTest {
         RemoveContainerCmd remove = mock(RemoveContainerCmd.class, org.mockito.Mockito.RETURNS_SELF);
         when(dockerClient.removeContainerCmd("container-1")).thenReturn(remove);
         var service = new DockerSandboxService(dockerClient, sandboxPolicy("worker-1", IMAGE_ID, "runc", 1024 * 1024 * 1024, 100_000, 128));
-        service.markActive("container-1");
+        service.markActive("container-1", Set.of("/workspace"));
         assertThatExceptionOfType(status == 1 ? UncheckedIOException.class : SandboxUnavailableException.class).isThrownBy(() -> service.copyOut("container-1", "/missing"));
         assertThat(service.lastActivity("container-1").isPresent()).isEqualTo(status == 1);
         verify(remove, org.mockito.Mockito.times(status == 1 ? 0 : 1)).exec();
@@ -312,7 +328,7 @@ class DockerSandboxTest {
         RemoveContainerCmd remove = mock(RemoveContainerCmd.class, org.mockito.Mockito.RETURNS_SELF);
         when(dockerClient.removeContainerCmd("container-1")).thenReturn(remove);
         var service = new DockerSandboxService(dockerClient, sandboxPolicy("worker-1", IMAGE_ID, "runc", 1024 * 1024 * 1024, 100_000, 128));
-        service.markActive("container-1");
+        service.markActive("container-1", Set.of("/workspace"));
         Thread.currentThread().interrupt();
         try {
             assertThatExceptionOfType(SandboxUnavailableException.class).isThrownBy(() -> service.copyOut("container-1", "/workspace")).withMessageContaining("Interrupted");
@@ -329,7 +345,7 @@ class DockerSandboxTest {
     void oversizedCopyOutPreservesCompletedReadOnlySession() {
         stubTransfer("container-1", "READ", new byte[SandboxFileTransfer.MAX_ARCHIVE_BYTES + 1], 1);
         var service = new DockerSandboxService(dockerClient, sandboxPolicy("worker-1", IMAGE_ID, "runc", 1024 * 1024 * 1024, 100_000, 128));
-        service.markActive("container-1");
+        service.markActive("container-1", Set.of("/workspace"));
         assertThatExceptionOfType(SandboxUnavailableException.class).isThrownBy(() -> service.copyOut("container-1", "/large")).withMessageContaining("transfer limit");
         assertThat(service.lastActivity("container-1")).isPresent();
         verify(dockerClient, never()).removeContainerCmd(anyString());
@@ -338,6 +354,16 @@ class DockerSandboxTest {
     @Test
     void execPreservesUtf8CharactersSplitAcrossDockerFrames() {
         byte[] encoded = "compiler says: ä".getBytes(StandardCharsets.UTF_8);
+        stubCommand(encoded, 0L);
+        DockerSandboxService service = new DockerSandboxService(dockerClient, sandboxPolicy("worker-1", IMAGE_ID, "runc", 1024 * 1024 * 1024, 100_000, 128));
+        service.markActive("container-1", Set.of("/workspace"));
+
+        var result = service.exec("container-1", Duration.ofSeconds(1), "echo");
+
+        assertThat(result.stdout()).isEqualTo("compiler says: ä");
+    }
+
+    private ExecCreateCmd stubCommand(byte[] encoded, long exitCode) {
         ExecCreateCmd execCreateCmd = mock(ExecCreateCmd.class);
         ExecCreateCmdResponse execCreateResponse = mock(ExecCreateCmdResponse.class);
         ExecStartCmd execStartCmd = mock(ExecStartCmd.class);
@@ -353,20 +379,17 @@ class DockerSandboxTest {
         when(execStartCmd.withDetach(false)).thenReturn(execStartCmd);
         doAnswer(invocation -> {
             ResultCallback<Frame> callback = invocation.getArgument(0);
-            callback.onNext(new Frame(StreamType.STDOUT, java.util.Arrays.copyOf(encoded, encoded.length - 1)));
-            callback.onNext(new Frame(StreamType.STDOUT, new byte[] { encoded[encoded.length - 1] }));
+            if (encoded.length > 0) {
+                callback.onNext(new Frame(StreamType.STDOUT, java.util.Arrays.copyOf(encoded, encoded.length - 1)));
+                callback.onNext(new Frame(StreamType.STDOUT, new byte[] { encoded[encoded.length - 1] }));
+            }
             callback.onComplete();
             return callback;
         }).when(execStartCmd).exec(any());
         when(dockerClient.inspectExecCmd("exec-1")).thenReturn(inspectExecCmd);
         when(inspectExecCmd.exec()).thenReturn(inspectExecResponse);
-        when(inspectExecResponse.getExitCodeLong()).thenReturn(0L);
-        DockerSandboxService service = new DockerSandboxService(dockerClient, sandboxPolicy("worker-1", IMAGE_ID, "runc", 1024 * 1024 * 1024, 100_000, 128));
-        service.markActive("container-1");
-
-        var result = service.exec("container-1", Duration.ofSeconds(1), "echo");
-
-        assertThat(result.stdout()).isEqualTo("compiler says: ä");
+        when(inspectExecResponse.getExitCodeLong()).thenReturn(exitCode);
+        return execCreateCmd;
     }
 
     @Test
@@ -391,7 +414,7 @@ class DockerSandboxTest {
         when(dockerClient.removeContainerCmd("container-1")).thenReturn(removeContainerCmd);
         when(removeContainerCmd.withForce(true)).thenReturn(removeContainerCmd);
         DockerSandboxService service = new DockerSandboxService(dockerClient, sandboxPolicy("worker-1", IMAGE_ID, "runc", 1024 * 1024 * 1024, 100_000, 128));
-        service.markActive("container-1");
+        service.markActive("container-1", Set.of("/workspace"));
 
         assertThatExceptionOfType(SandboxUnavailableException.class).isThrownBy(() -> service.exec("container-1", Duration.ofSeconds(1), "build", "TOP_SECRET_SOURCE"))
                 .withMessageContaining("Sandbox command failed").withMessageNotContaining("TOP_SECRET_SOURCE");
@@ -478,7 +501,7 @@ class DockerSandboxTest {
             var futures = new java.util.ArrayList<java.util.concurrent.Future<SandboxExecResultDTO>>();
             for (int i = 0; i < connections; i++) {
                 String session = "container-" + i;
-                service.markActive(session);
+                service.markActive(session, Set.of("/workspace"));
                 futures.add(executor.submit(() -> service.exec(session, Duration.ZERO, "sleep", "10")));
             }
             for (var future : futures) {
