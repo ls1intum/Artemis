@@ -1,11 +1,10 @@
-import { HttpResponse } from '@angular/common/http';
 import { NgClass } from '@angular/common';
 import { Component, DestroyRef, OnInit, computed, inject, input, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute } from '@angular/router';
 import { Exercise, ExerciseType } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { StudentParticipation } from 'app/exercise/shared/entities/participation/student-participation.model';
-import { ExerciseDetailsType, ExerciseService } from 'app/exercise/services/exercise.service';
+import { ExerciseService } from 'app/exercise/services/exercise.service';
 import { ParticipationService } from 'app/exercise/participation/participation.service';
 import { ProgrammingExerciseInstructionComponent } from 'app/programming/shared/instructions-render/programming-exercise-instruction.component';
 import { ExerciseStatementStylesDirective } from 'app/foundation/directives/exercise-statement-styles.directive';
@@ -50,9 +49,7 @@ export class ProblemStatementComponent implements OnInit {
             }
 
             if (!this.exercise()) {
-                this.exerciseService.getExerciseDetails(exerciseId).subscribe((exerciseResponse: HttpResponse<ExerciseDetailsType>) => {
-                    this.fetchedExercise.set(exerciseResponse.body!.exercise);
-                });
+                this.exerciseService.getExerciseDetails(exerciseId).subscribe(({ exercise }) => this.fetchedExercise.set(exercise));
             }
             if (!this.participation() && participationId) {
                 this.participationService.find(participationId).subscribe((participation) => {

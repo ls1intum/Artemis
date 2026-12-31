@@ -347,8 +347,8 @@ export class ParticipationSubmissionComponent implements OnInit {
                     } else {
                         // Get exercise for release and due dates
                         (params['examId'] ? this.exerciseService.findForExamManagement(params['exerciseId']) : this.exerciseService.findForStaff(params['exerciseId'])).subscribe(
-                            (exerciseResponse) => {
-                                this.exercise.set(exerciseResponse.body!);
+                            (exercise) => {
+                                this.exercise.set(exercise);
                                 this.updateStatusBadgeColor();
                             },
                         );

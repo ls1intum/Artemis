@@ -64,7 +64,7 @@ describe('ProblemStatementComponent', () => {
         getExerciseDetailsMock = vi.spyOn(exerciseService, 'getExerciseDetails');
         exercise.problemStatement = 'Test problem statement';
         course.exercises = [exercise];
-        getExerciseDetailsMock.mockReturnValue(of({ body: { exercise: exercise } }));
+        getExerciseDetailsMock.mockReturnValue(of({ exercise }));
 
         // mock participationService
         participationService = TestBed.inject(ParticipationService);

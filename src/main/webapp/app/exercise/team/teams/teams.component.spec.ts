@@ -6,7 +6,7 @@ import { By } from '@angular/platform-browser';
 import { TeamService } from 'app/exercise/team/team.service';
 import { FilterProp, TeamsComponent } from 'app/exercise/team/teams/teams.component';
 import { ExerciseService } from 'app/exercise/services/exercise.service';
-import { HttpResponse, provideHttpClient } from '@angular/common/http';
+import { provideHttpClient } from '@angular/common/http';
 import { Exercise } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { ActivatedRoute, Router, RouterLink, convertToParamMap, provideRouter } from '@angular/router';
 import { Subject, of } from 'rxjs';
@@ -85,13 +85,13 @@ describe('TeamsComponent', () => {
     });
 
     it('offers to create a team only once the exercise is loaded', async () => {
-        const exerciseResponse = new Subject<HttpResponse<Exercise>>();
+        const exerciseResponse = new Subject<Exercise>();
         vi.spyOn(TestBed.inject(ExerciseService), 'findForStaff').mockReturnValue(exerciseResponse);
         fixture.detectChanges();
         await fixture.whenStable();
         expect(debugElement.query(By.css('jhi-team-update-button'))).toBeNull();
 
-        exerciseResponse.next(new HttpResponse({ body: { id: 1, title: 'Team exercise' } as Exercise }));
+        exerciseResponse.next({ id: 1, title: 'Team exercise' } as Exercise);
         fixture.detectChanges();
         expect(debugElement.query(By.css('jhi-team-update-button'))).not.toBeNull();
     });

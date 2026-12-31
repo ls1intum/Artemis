@@ -450,8 +450,7 @@ export class ParticipationComponent implements OnInit, OnDestroy {
 
     private loadExercise(exerciseId: number, exam: boolean) {
         this.isLoading.set(true);
-        (exam ? this.exerciseService.findForExamManagement(exerciseId) : this.exerciseService.findForStaff(exerciseId)).subscribe((exerciseResponse) => {
-            const ex = exerciseResponse.body!;
+        (exam ? this.exerciseService.findForExamManagement(exerciseId) : this.exerciseService.findForStaff(exerciseId)).subscribe((ex) => {
             this.exercise.set(ex);
             this.newManualResultAllowed.set(areManualResultsAllowed(ex));
             this.loadGradingScale(ex.course?.id);

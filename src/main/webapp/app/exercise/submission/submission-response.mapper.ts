@@ -95,6 +95,11 @@ function participationFromResponse(dto: SubmissionParticipation, submissionExerc
     });
 }
 
+/** Converts a participation of the exercise details, which carries its submissions but not its exercise. */
+export function participationWithSubmissionsFromDetails(dto: DetailedParticipation): StudentParticipation {
+    return hydrate(participationFromDetails(dto), { submissions: dto.submissions?.map(submissionFromDetails) });
+}
+
 function participationFromDetails(dto: DetailedParticipation): StudentParticipation {
     const { type, initializationState, initializationDate, individualDueDate, student, team, exercise, submissions: _, ...fields } = dto;
     return hydrate(newParticipation(type), fields, {

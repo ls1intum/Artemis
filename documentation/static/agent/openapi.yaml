@@ -1603,8 +1603,8 @@ components:
     BuildConfigAdvancedSettingsDTO:
       type: object
       properties:
-        buildTimeWindow: {$ref: '#/components/schemas/BuildTimeWindow'}
-    BuildTimeWindow:
+        buildTimeWindow: {$ref: '#/components/schemas/BuildTimeWindowDTO'}
+    BuildTimeWindowDTO:
       type: object
       properties:
         start: {type: string, format: date-time}
@@ -1620,10 +1620,13 @@ components:
       type: object
       properties:
         id: {type: integer, format: int64}
-        type: {type: string}
+        type:
+          type: string
+          enum: [lock_repository, submission_penalty]
         submissionLimit: {type: integer, format: int32}
         exceedingPenalty: {type: number, format: double}
         active: {type: boolean}
+      required: [type]
     UpdateProgrammingExerciseBuildConfigDTO:
       type: object
       properties:
