@@ -346,7 +346,7 @@ test.describe('Quiz Exercise Submission Paths', { tag: '@fast' }, () => {
             expect(responseBody, 'exam submission must retain its answers and discriminator').toMatchObject(expectedSubmission);
             expect(responseBody, 'exam submission must contain exactly the selected options').toHaveProperty('submittedAnswers.0.selectedOptions.length', selectedOptions.length);
 
-            const reloadResponse = await page.request.get(conductionResponse.url());
+            const reloadResponse = await page.request.post(conductionResponse.url());
             expect(reloadResponse.status(), 'student must be able to reload the exam').toBe(200);
             const reloadedExam: unknown = await reloadResponse.json();
             expect(reloadedExam, 'reloaded exam must contain the saved quiz submission').toMatchObject({

@@ -127,7 +127,7 @@ test.describe('Test exam attempts', { tag: '@slow' }, () => {
         await examExerciseGroupCreation.addGroupWithExercise(exam, ExerciseType.TEXT, { textFixture: 'loremIpsum-short.txt' });
 
         await login(studentOne);
-        const attempt = await page.request.get(`api/exam/courses/${course.id}/exams/${exam.id}/own-student-exam`);
+        const attempt = await page.request.put(`api/exam/courses/${course.id}/exams/${exam.id}/own-student-exam`);
         expect(attempt.status()).toBe(403);
         expect((await attempt.json()).errorKey).toBe('examHasAlreadyEnded');
         expect(await examAPIRequests.getOwnPracticeExamAttempts(exam), 'no attempt was created').toHaveLength(0);

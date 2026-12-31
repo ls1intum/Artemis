@@ -39,7 +39,7 @@ public final class StudentExamTestUtil {
      * that calls both endpoints uses this method.
      */
     public static StudentExamForConductionDTO openOwnStudentExam(RequestUtilService request, long courseId, long examId) throws Exception {
-        return request.get("/api/exam/courses/" + courseId + "/exams/" + examId + "/own-student-exam", HttpStatus.OK, StudentExamForConductionDTO.class);
+        return request.putWithResponseBody("/api/exam/courses/" + courseId + "/exams/" + examId + "/own-student-exam", null, StudentExamForConductionDTO.class, HttpStatus.OK);
     }
 
     public static ExamExerciseForConductionDTO firstExercise(List<ExamExerciseForConductionDTO> exercises, ExerciseType type) {

@@ -1641,8 +1641,8 @@ class LocalVCFetchAndPushIntegrationTest extends AbstractProgrammingIntegrationL
 
             // Start the test run via conduction endpoint.
             userUtilService.changeUser(instructor1.getLogin());
-            request.get("/api/exam/courses/" + course.getId() + "/exams/" + exam.getId() + "/test-runs/" + instructorTestRunExam.id() + "/conduction", HttpStatus.OK,
-                    StudentExamForConductionDTO.class);
+            request.postWithResponseBody("/api/exam/courses/" + course.getId() + "/exams/" + exam.getId() + "/test-runs/" + instructorTestRunExam.id() + "/conduction", null,
+                    StudentExamForConductionDTO.class, HttpStatus.OK);
 
             // Wait for participation to be created
             await().until(

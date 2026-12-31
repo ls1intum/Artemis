@@ -164,8 +164,8 @@ class DatabaseQueryCountTest extends AbstractSpringIntegrationIndependentTest {
     }
 
     private StudentExamForConductionDTO startWorkingOnExam(StudentExam studentExam) throws Exception {
-        return request.get("/api/exam/courses/" + studentExam.getExam().getCourse().getId() + "/exams/" + studentExam.getExam().getId() + "/student-exams/" + studentExam.getId()
-                + "/conduction", HttpStatus.OK, StudentExamForConductionDTO.class);
+        return request.postWithResponseBody("/api/exam/courses/" + studentExam.getExam().getCourse().getId() + "/exams/" + studentExam.getExam().getId() + "/student-exams/"
+                + studentExam.getId() + "/conduction", null, StudentExamForConductionDTO.class, HttpStatus.OK);
     }
 
     private Void submitExam(StudentExam studentExam) throws Exception {

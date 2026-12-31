@@ -33,6 +33,7 @@ import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -427,15 +428,15 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         headers.setBearerAuth(token);
         String path = "/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId() + "/student-exams/" + studentExam1.getId() + "/conduction/for-instructor";
         TestSecurityContextHolder.clearContext();
-        request.get(path, HttpStatus.FORBIDDEN, StudentExamForConductionDTO.class, headers);
+        request.postWithResponseBody(path, null, StudentExamForConductionDTO.class, HttpStatus.FORBIDDEN, headers);
         assertThat(examSessionRepository.findExamSessionCountByStudentExamId(studentExam1.getId())).isZero();
         userUtilService.enrollUserInCourse(owner, course1, CourseRole.INSTRUCTOR);
         TestSecurityContextHolder.clearContext();
-        request.get(path, HttpStatus.OK, StudentExamForConductionDTO.class, headers);
+        request.postWithResponseBody(path, null, StudentExamForConductionDTO.class, HttpStatus.OK, headers);
         assertThat(examSessionRepository.findExamSessionCountByStudentExamId(studentExam1.getId())).isOne();
         userUtilService.unenrollUserFromCourseByRole(owner, course1, CourseRole.INSTRUCTOR);
         TestSecurityContextHolder.clearContext();
-        request.get(path, HttpStatus.FORBIDDEN, StudentExamForConductionDTO.class, headers);
+        request.postWithResponseBody(path, null, StudentExamForConductionDTO.class, HttpStatus.FORBIDDEN, headers);
         assertThat(examSessionRepository.findExamSessionCountByStudentExamId(studentExam1.getId())).isOne();
     }
 
@@ -450,12 +451,12 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         examRepository.save(exam1);
         String base = "/api/exam/courses/" + course1.getId() + "/exams/";
         String attempt = "/student-exams/" + studentExam1.getId();
-        request.get(base + exam1.getId() + attempt + "/conduction/for-instructor", HttpStatus.FORBIDDEN, StudentExamForConductionDTO.class);
-        request.get(base + exam1.getId() + "/test-runs/" + studentExam1.getId() + "/conduction", HttpStatus.FORBIDDEN, StudentExamForConductionDTO.class);
-        request.get(base + exam2.getId() + attempt + "/conduction/for-instructor", HttpStatus.CONFLICT, StudentExamForConductionDTO.class);
+        request.postWithResponseBody(base + exam1.getId() + attempt + "/conduction/for-instructor", null, StudentExamForConductionDTO.class, HttpStatus.FORBIDDEN);
+        request.postWithResponseBody(base + exam1.getId() + "/test-runs/" + studentExam1.getId() + "/conduction", null, StudentExamForConductionDTO.class, HttpStatus.FORBIDDEN);
+        request.postWithResponseBody(base + exam2.getId() + attempt + "/conduction/for-instructor", null, StudentExamForConductionDTO.class, HttpStatus.CONFLICT);
         Course otherCourse = courseUtilService.addEnrolledEmptyCourse(TEST_PREFIX);
-        request.get("/api/exam/courses/" + otherCourse.getId() + "/exams/" + exam1.getId() + attempt + "/conduction/for-instructor", HttpStatus.CONFLICT,
-                StudentExamForConductionDTO.class);
+        request.postWithResponseBody("/api/exam/courses/" + otherCourse.getId() + "/exams/" + exam1.getId() + attempt + "/conduction/for-instructor", null,
+                StudentExamForConductionDTO.class, HttpStatus.CONFLICT);
         assertThat(studentExamRepository.findByIdElseThrow(studentExam1.getId()).isStarted()).isNotEqualTo(true);
         assertThat(examSessionRepository.findExamSessionCountByStudentExamId(studentExam1.getId())).isZero();
     }
@@ -483,7 +484,7 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         examRepository.save(exam1);
         String path = "/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId() + "/student-exams/" + studentExam1.getId();
         long sessions = examSessionRepository.findExamSessionCountByStudentExamId(studentExam1.getId());
-        request.get(path + "/conduction", HttpStatus.FORBIDDEN, StudentExamForConductionDTO.class);
+        request.postWithResponseBody(path + "/conduction", null, StudentExamForConductionDTO.class, HttpStatus.FORBIDDEN);
         request.get(path + "/summary", HttpStatus.FORBIDDEN, StudentExamForSummaryDTO.class);
         request.get(path + "/grade-summary", HttpStatus.FORBIDDEN, StudentExamWithGradeDTO.class);
         request.get(path, HttpStatus.OK, StudentExamWithGradeDTO.class);
@@ -508,7 +509,7 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         String path = "/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId() + "/student-exams/";
 
         // never started and never handed in: the attempt is not started after its end, and its events are not listed
-        request.get(path + studentExam1.getId() + "/conduction", HttpStatus.FORBIDDEN, StudentExamForConductionDTO.class);
+        request.postWithResponseBody(path + studentExam1.getId() + "/conduction", null, StudentExamForConductionDTO.class, HttpStatus.FORBIDDEN);
         assertThat(studentExamRepository.findByIdElseThrow(studentExam1.getId()).isStarted()).isNotEqualTo(true);
         request.performMvcRequest(get(path + "live-events")).andExpect(status().isOk()).andExpect(jsonPath("$").isEmpty());
 
@@ -516,7 +517,7 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         studentExam1.setWorkingTime(4 * 3600);
         studentExam1 = studentExamRepository.save(studentExam1);
         request.performMvcRequest(get(path + "live-events")).andExpect(status().isOk()).andExpect(jsonPath("$[0].text").value("An announcement"));
-        request.get(path + studentExam1.getId() + "/conduction", HttpStatus.OK, StudentExamForConductionDTO.class);
+        request.postWithResponseBody(path + studentExam1.getId() + "/conduction", null, StudentExamForConductionDTO.class, HttpStatus.OK);
     }
 
     @Test
@@ -616,11 +617,11 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         examRepository.save(exam1);
         String path = "/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId() + "/student-exams/" + studentExam1.getId();
         long sessions = examSessionRepository.findExamSessionCountByStudentExamId(studentExam1.getId());
-        request.get(path + "/conduction/for-instructor", HttpStatus.OK, StudentExamForConductionDTO.class);
+        request.postWithResponseBody(path + "/conduction/for-instructor", null, StudentExamForConductionDTO.class, HttpStatus.OK);
         assertThat(studentExamRepository.findByIdElseThrow(studentExam1.getId()).isStarted()).isTrue();
         assertThat(examSessionRepository.findExamSessionCountByStudentExamId(studentExam1.getId())).isEqualTo(sessions + 1);
         userUtilService.changeUser(TEST_PREFIX + "instructor2");
-        request.get(path + "/conduction/for-instructor", HttpStatus.FORBIDDEN, StudentExamForConductionDTO.class);
+        request.postWithResponseBody(path + "/conduction/for-instructor", null, StudentExamForConductionDTO.class, HttpStatus.FORBIDDEN);
         assertThat(examSessionRepository.findExamSessionCountByStudentExamId(studentExam1.getId())).isEqualTo(sessions + 1);
     }
 
@@ -919,8 +920,9 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
             userUtilService.changeUser(user.getLogin());
             final HttpHeaders headers = getHttpHeadersForExamSession();
             queryInterceptor.startQueryCount();
-            var response = request.get("/api/exam/courses/" + course2.getId() + "/exams/" + exam2.getId() + "/student-exams/" + studentExam.getId() + "/conduction", HttpStatus.OK,
-                    StudentExamForConductionDTO.class, headers);
+            var response = request.postWithResponseBody(
+                    "/api/exam/courses/" + course2.getId() + "/exams/" + exam2.getId() + "/student-exams/" + studentExam.getId() + "/conduction", null,
+                    StudentExamForConductionDTO.class, HttpStatus.OK, headers);
             assertThat(response.id()).isEqualTo(studentExam.getId());
             assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains(" from participation ") && sql.contains("max(") && sql.contains(" join submission "))
                     .singleElement().satisfies(sql -> assertThat(sql).doesNotContain(" join exercise ", " join jhi_user ", " join course ", " join exam "));
@@ -947,8 +949,8 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         userUtilService.unenrollUserFromCourse(user, course2);
         userUtilService.changeUser(user.getLogin());
 
-        request.get("/api/exam/courses/" + course2.getId() + "/exams/" + exam2.getId() + "/student-exams/" + studentExam.getId() + "/conduction", HttpStatus.FORBIDDEN,
-                StudentExamForConductionDTO.class, getHttpHeadersForExamSession());
+        request.postWithResponseBody("/api/exam/courses/" + course2.getId() + "/exams/" + exam2.getId() + "/student-exams/" + studentExam.getId() + "/conduction", null,
+                StudentExamForConductionDTO.class, HttpStatus.FORBIDDEN, getHttpHeadersForExamSession());
         assertThat(studentExamRepository.findById(studentExam.getId()).orElseThrow().isStarted()).isNotEqualTo(true);
 
         deleteExamWithInstructor(exam1);
@@ -994,8 +996,9 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
 
         final HttpHeaders headers = getHttpHeadersForExamSession();
         queryInterceptor.startQueryCount();
-        var response = request.get("/api/exam/courses/" + course1.getId() + "/exams/" + exam.getId() + "/student-exams/" + studentExamForStart.id() + "/conduction", HttpStatus.OK,
-                StudentExamForConductionDTO.class, headers);
+        var response = request.postWithResponseBody(
+                "/api/exam/courses/" + course1.getId() + "/exams/" + exam.getId() + "/student-exams/" + studentExamForStart.id() + "/conduction", null,
+                StudentExamForConductionDTO.class, HttpStatus.OK, headers);
         var reads = queryInterceptor.getStatements().stream().filter(sql -> sql.startsWith("select ")).toList();
         assertThat(reads).hasSizeLessThanOrEqualTo(25);
         assertThat(reads).filteredOn(sql -> sql.contains(" from participation ") && sql.contains("exercise_id in (") && sql.contains("student_id=?")).hasSize(1);
@@ -1060,9 +1063,9 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         final HttpHeaders headers = getHttpHeadersForExamSession();
 
         // Cross into practice: conduction is called
-        var response = request.get(
-                "/api/exam/courses/" + course1.getId() + "/exams/" + practiceExamWithSupervisedSession.getId() + "/student-exams/" + studentExam.getId() + "/conduction",
-                HttpStatus.OK, StudentExamForConductionDTO.class, headers);
+        var response = request.postWithResponseBody(
+                "/api/exam/courses/" + course1.getId() + "/exams/" + practiceExamWithSupervisedSession.getId() + "/student-exams/" + studentExam.getId() + "/conduction", null,
+                StudentExamForConductionDTO.class, HttpStatus.OK, headers);
 
         // Assert that the student exam is started and we don't have duplicate participations (1 per exercise)
         assertThat(response.started()).isTrue();
@@ -1107,7 +1110,7 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         String conductionUrl = "/api/exam/courses/" + course1.getId() + "/exams/" + practiceExamWithSupervisedSession.getId() + "/student-exams/" + studentExam.getId()
                 + "/conduction";
 
-        var response = request.get(conductionUrl, HttpStatus.OK, StudentExamForConductionDTO.class, headers);
+        var response = request.postWithResponseBody(conductionUrl, null, StudentExamForConductionDTO.class, HttpStatus.OK, headers);
         assertThat(response.started()).isTrue();
         assertOneParticipationPerExercise(response);
         int exerciseCount = response.exercises().size();
@@ -1116,7 +1119,7 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         assertThat(linkedAfterStart).as("the participations created at the start are linked to the student exam").hasSize(exerciseCount);
 
         // Reloading must neither lose nor duplicate the participations
-        var reloaded = request.get(conductionUrl, HttpStatus.OK, StudentExamForConductionDTO.class, headers);
+        var reloaded = request.postWithResponseBody(conductionUrl, null, StudentExamForConductionDTO.class, HttpStatus.OK, headers);
         assertOneParticipationPerExercise(reloaded);
         assertThat(studentExamRepository.findByIdWithExercisesAndStudentParticipationsElseThrow(studentExam.getId()).getStudentParticipations())
                 .extracting(participation -> participation.getId())
@@ -1218,8 +1221,9 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         userUtilService.changeUser(studentExam.getUser().getLogin());
 
         final HttpHeaders headers = getHttpHeadersForExamSession();
-        JsonNode conductionWire = request.get("/api/exam/courses/" + course2.getId() + "/exams/" + exam2.getId() + "/student-exams/" + studentExam.getId() + "/conduction",
-                HttpStatus.OK, JsonNode.class, headers);
+        JsonNode conductionWire = request.postWithResponseBody(
+                "/api/exam/courses/" + course2.getId() + "/exams/" + exam2.getId() + "/student-exams/" + studentExam.getId() + "/conduction", null, JsonNode.class, HttpStatus.OK,
+                headers);
         assertValid(CONDUCTION_RESPONSE, conductionWire);
         assertQuizQuestionsMatch(conductionWire, QUIZ_QUESTION_WITHOUT_SOLUTION);
 
@@ -1296,8 +1300,8 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
 
         assertThat(testRun.isTestRun()).isTrue();
 
-        var response = request.get("/api/exam/courses/" + exam.getCourse().getId() + "/exams/" + exam.getId() + "/test-runs/" + testRun.getId() + "/conduction", HttpStatus.OK,
-                StudentExamForConductionDTO.class);
+        var response = request.postWithResponseBody("/api/exam/courses/" + exam.getCourse().getId() + "/exams/" + exam.getId() + "/test-runs/" + testRun.getId() + "/conduction",
+                null, StudentExamForConductionDTO.class, HttpStatus.OK);
         assertThat(response.id()).isEqualTo(testRun.getId());
         assertThat(response.started()).isTrue();
         assertThat(response.testRun()).isTrue();
@@ -2024,7 +2028,7 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         assertThat(unstartedStudentExam.getSubmissionDate()).isNull();
         assertThat(unstartedStudentExam.getStartedDate()).isNull();
 
-        request.get(examUrl + "/student-exams/" + studentExamForPracticeExam1.getId() + "/conduction", HttpStatus.OK, StudentExamForConductionDTO.class);
+        request.postWithResponseBody(examUrl + "/student-exams/" + studentExamForPracticeExam1.getId() + "/conduction", null, StudentExamForConductionDTO.class, HttpStatus.OK);
         request.postWithoutLocation(examUrl + "/student-exams/submit", SubmitStudentExamRequests.of(studentExamForPracticeExam1), HttpStatus.OK, null);
 
         StudentExam submittedStudentExam = studentExamRepository.findByIdElseThrow(studentExamForPracticeExam1.getId());
@@ -2068,8 +2072,9 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         exam2 = examRepository.save(exam2);
 
         userUtilService.changeUser(TEST_PREFIX + "student1");
-        var studentExamResponse = request.get("/api/exam/courses/" + course2.getId() + "/exams/" + exam2.getId() + "/student-exams/" + studentExam.getId() + "/conduction",
-                HttpStatus.OK, StudentExamForConductionDTO.class);
+        var studentExamResponse = request.postWithResponseBody(
+                "/api/exam/courses/" + course2.getId() + "/exams/" + exam2.getId() + "/student-exams/" + studentExam.getId() + "/conduction", null,
+                StudentExamForConductionDTO.class, HttpStatus.OK);
         // use a different user
         userUtilService.changeUser(TEST_PREFIX + "student2");
         request.post("/api/exam/courses/" + course2.getId() + "/exams/" + exam2.getId() + "/student-exams/submit", new SubmitStudentExamDTO(studentExamResponse.id(), null),
@@ -2084,8 +2089,8 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
 
         userUtilService.changeUser(TEST_PREFIX + "student1");
 
-        request.get("/api/exam/courses/" + course2.getId() + "/exams/" + exam2.getId() + "/student-exams/" + studentExam.getId() + "/conduction", HttpStatus.FORBIDDEN,
-                StudentExamForConductionDTO.class);
+        request.postWithResponseBody("/api/exam/courses/" + course2.getId() + "/exams/" + exam2.getId() + "/student-exams/" + studentExam.getId() + "/conduction", null,
+                StudentExamForConductionDTO.class, HttpStatus.FORBIDDEN);
     }
 
     private List<StudentParticipation> findNonQuizParticipations(StudentExam attempt) {
@@ -2309,8 +2314,9 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         examRepository.save(exam2);
 
         userUtilService.changeUser(studentExam.getUser().getLogin());
-        var studentExamResponse = request.get("/api/exam/courses/" + course2.getId() + "/exams/" + exam2.getId() + "/student-exams/" + studentExam.getId() + "/conduction",
-                HttpStatus.OK, StudentExamForConductionDTO.class);
+        var studentExamResponse = request.postWithResponseBody(
+                "/api/exam/courses/" + course2.getId() + "/exams/" + exam2.getId() + "/student-exams/" + studentExam.getId() + "/conduction", null,
+                StudentExamForConductionDTO.class, HttpStatus.OK);
         Map<Long, SubmitExamSubmissionDTO> newSubmissions = new HashMap<>();
         for (var exercise : studentExamResponse.exercises()) {
             createSubmission(exercise.base().exerciseType()).ifPresent(submission -> newSubmissions.put(participation(exercise).base().id(), submission));
@@ -2321,8 +2327,9 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
 
         // check that the result was not injected and that the student exam was still submitted correctly
 
-        var studentExamDatabase = request.get("/api/exam/courses/" + course2.getId() + "/exams/" + exam2.getId() + "/student-exams/" + studentExam.getId() + "/conduction",
-                HttpStatus.OK, StudentExamForConductionDTO.class);
+        var studentExamDatabase = request.postWithResponseBody(
+                "/api/exam/courses/" + course2.getId() + "/exams/" + exam2.getId() + "/student-exams/" + studentExam.getId() + "/conduction", null,
+                StudentExamForConductionDTO.class, HttpStatus.OK);
         assertThat(studentExamDatabase.submitted()).isTrue();
         assertThat(studentExamDatabase.submissionDate()).isNotNull();
         for (var exercise : studentExamDatabase.exercises()) {
@@ -2350,8 +2357,9 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         StudentExam studentExam = prepareStudentExamsForConduction(false, true, 1).getFirst();
 
         userUtilService.changeUser(studentExam.getUser().getLogin());
-        var studentExamResponse = request.get("/api/exam/courses/" + course2.getId() + "/exams/" + exam2.getId() + "/student-exams/" + studentExam.getId() + "/conduction",
-                HttpStatus.OK, StudentExamForConductionDTO.class);
+        var studentExamResponse = request.postWithResponseBody(
+                "/api/exam/courses/" + course2.getId() + "/exams/" + exam2.getId() + "/student-exams/" + studentExam.getId() + "/conduction", null,
+                StudentExamForConductionDTO.class, HttpStatus.OK);
         final List<ProgrammingExerciseForConductionDTO> exercisesToBeLocked = new ArrayList<>();
         final List<ProgrammingParticipationFieldsForConductionDTO> studentProgrammingParticipations = new ArrayList<>();
 
@@ -2391,14 +2399,14 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
 
         userUtilService.changeUser(studentExam.getUser().getLogin());
         // a student who has NOT submitted yet must still be able to fetch the conduction even though the summary is not published yet (the gate must not break ongoing exams)
-        var studentExamResponse = request.get(conductionUrl, HttpStatus.OK, StudentExamForConductionDTO.class);
+        var studentExamResponse = request.postWithResponseBody(conductionUrl, null, StudentExamForConductionDTO.class, HttpStatus.OK);
         // submit early so the summary would generally be accessible (it only requires the student exam to be submitted)
         request.postWithoutResponseBody("/api/exam/courses/" + course2.getId() + "/exams/" + exam2.getId() + "/student-exams/submit",
                 SubmitStudentExamRequests.of(studentExamResponse), HttpStatus.OK);
 
         // 1) summary publication date in the future: the submitted student may NOT access the summary yet, and must not be able to re-fetch the exam content via conduction either
         request.get(summaryUrl, HttpStatus.FORBIDDEN, StudentExamForSummaryDTO.class);
-        request.get(conductionUrl, HttpStatus.FORBIDDEN, StudentExamForConductionDTO.class);
+        request.postWithResponseBody(conductionUrl, null, StudentExamForConductionDTO.class, HttpStatus.FORBIDDEN);
 
         // 2) summary publication date in the past: the student may access the summary
         exam2.setExamSummaryPublicationDate(ZonedDateTime.now().minusMinutes(1));
@@ -2422,8 +2430,9 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         Map<Long, SubmitExamSubmissionDTO> answersByParticipationId = new HashMap<>();
         for (var studentExam : studentExams) {
             userUtilService.changeUser(studentExam.getUser().getLogin());
-            var studentExamResponse = request.get("/api/exam/courses/" + course2.getId() + "/exams/" + exam2.getId() + "/student-exams/" + studentExam.getId() + "/conduction",
-                    HttpStatus.OK, StudentExamForConductionDTO.class);
+            var studentExamResponse = request.postWithResponseBody(
+                    "/api/exam/courses/" + course2.getId() + "/exams/" + exam2.getId() + "/student-exams/" + studentExam.getId() + "/conduction", null,
+                    StudentExamForConductionDTO.class, HttpStatus.OK);
 
             for (var exercise : studentExamResponse.exercises()) {
                 answersByParticipationId.put(participation(exercise).base().id(), saveSubmissionByExerciseType(exercise));
@@ -2525,8 +2534,9 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
 
         final HttpHeaders headers = getHttpHeadersForExamSession();
         // 1. Fetch the conduction response as the raw JSON the client receives.
-        JsonNode conductionWire = request.get("/api/exam/courses/" + course2.getId() + "/exams/" + exam2.getId() + "/student-exams/" + studentExam.getId() + "/conduction",
-                HttpStatus.OK, JsonNode.class, headers);
+        JsonNode conductionWire = request.postWithResponseBody(
+                "/api/exam/courses/" + course2.getId() + "/exams/" + exam2.getId() + "/student-exams/" + studentExam.getId() + "/conduction", null, JsonNode.class, HttpStatus.OK,
+                headers);
         assertThat(conductionWire.hasNonNull("id")).as("conduction wire carries the student exam id").isTrue();
         assertThat(conductionWire.get("exercises")).as("conduction wire carries exercises").isNotNull();
 
@@ -2868,8 +2878,9 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
 
         // user tries to access exam summary
         userUtilService.changeUser(studentExam.getUser().getLogin());
-        var studentExamSummary = request.get("/api/exam/courses/" + course2.getId() + "/exams/" + exam2.getId() + "/student-exams/" + studentExam.getId() + "/conduction",
-                HttpStatus.OK, StudentExamForConductionDTO.class);
+        var studentExamSummary = request.postWithResponseBody(
+                "/api/exam/courses/" + course2.getId() + "/exams/" + exam2.getId() + "/student-exams/" + studentExam.getId() + "/conduction", null,
+                StudentExamForConductionDTO.class, HttpStatus.OK);
 
         // check that all relevant information is visible to the student
         for (final var exercise : studentExamSummary.exercises()) {
@@ -2900,8 +2911,9 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
 
         // users tries to access exam summary after results are published
         userUtilService.changeUser(studentExam.getUser().getLogin());
-        var studentExamSummary = request.get("/api/exam/courses/" + course2.getId() + "/exams/" + exam2.getId() + "/student-exams/" + studentExam.getId() + "/conduction",
-                HttpStatus.OK, StudentExamForConductionDTO.class);
+        var studentExamSummary = request.postWithResponseBody(
+                "/api/exam/courses/" + course2.getId() + "/exams/" + exam2.getId() + "/student-exams/" + studentExam.getId() + "/conduction", null,
+                StudentExamForConductionDTO.class, HttpStatus.OK);
 
         // check that all relevant information is visible to the student
         for (final var exercise : studentExamSummary.exercises()) {
@@ -3065,8 +3077,9 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         testRunExam = examRepository.save(testRunExam);
 
         userUtilService.changeUser(TEST_PREFIX + "instructor1");
-        var testRunResponse = request.get("/api/exam/courses/" + course1.getId() + "/exams/" + testRunExam.getId() + "/test-runs/" + testRun.getId() + "/conduction", HttpStatus.OK,
-                StudentExamForConductionDTO.class);
+        var testRunResponse = request.postWithResponseBody(
+                "/api/exam/courses/" + course1.getId() + "/exams/" + testRunExam.getId() + "/test-runs/" + testRun.getId() + "/conduction", null, StudentExamForConductionDTO.class,
+                HttpStatus.OK);
         request.postWithoutResponseBody("/api/exam/courses/" + course1.getId() + "/exams/" + testRunExam.getId() + "/student-exams/submit",
                 SubmitStudentExamRequests.of(testRunResponse), HttpStatus.OK, null);
 
@@ -3097,8 +3110,9 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
     void testSubmitKeepsPersistedQuizParticipationMetadata() throws Exception {
         var testRun = createTestRun();
         userUtilService.changeUser(TEST_PREFIX + "instructor1");
-        var testRunResponse = request.get("/api/exam/courses/" + course1.getId() + "/exams/" + testRunExam.getId() + "/test-runs/" + testRun.getId() + "/conduction", HttpStatus.OK,
-                StudentExamForConductionDTO.class);
+        var testRunResponse = request.postWithResponseBody(
+                "/api/exam/courses/" + course1.getId() + "/exams/" + testRunExam.getId() + "/test-runs/" + testRun.getId() + "/conduction", null, StudentExamForConductionDTO.class,
+                HttpStatus.OK);
 
         var quizExercise = firstExercise(testRunResponse.exercises(), ExerciseType.QUIZ);
         long participationId = participation(quizExercise).base().id();
@@ -3143,8 +3157,9 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
     void testSubmitTestRunWithNullExerciseGapSucceedsAndStillEvaluatesQuiz() throws Exception {
         var testRun = createTestRun();
         userUtilService.changeUser(TEST_PREFIX + "instructor1");
-        var testRunResponse = request.get("/api/exam/courses/" + course1.getId() + "/exams/" + testRunExam.getId() + "/test-runs/" + testRun.getId() + "/conduction", HttpStatus.OK,
-                StudentExamForConductionDTO.class);
+        var testRunResponse = request.postWithResponseBody(
+                "/api/exam/courses/" + course1.getId() + "/exams/" + testRunExam.getId() + "/test-runs/" + testRun.getId() + "/conduction", null, StudentExamForConductionDTO.class,
+                HttpStatus.OK);
         var quizExercise = firstExercise(testRunResponse.exercises(), ExerciseType.QUIZ);
 
         // punch a hole into exercise_order: prepending a null shifts every real exercise up one index and leaves
@@ -3195,8 +3210,8 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         exam2 = examRepository.save(exam2);
 
         userUtilService.changeUser(TEST_PREFIX + "student1");
-        JsonNode conductionWire = request.get("/api/exam/courses/" + course2.getId() + "/exams/" + exam2.getId() + "/student-exams/" + studentExam.getId() + "/conduction",
-                HttpStatus.OK, JsonNode.class);
+        JsonNode conductionWire = request.postWithResponseBody(
+                "/api/exam/courses/" + course2.getId() + "/exams/" + exam2.getId() + "/student-exams/" + studentExam.getId() + "/conduction", null, JsonNode.class, HttpStatus.OK);
 
         JsonNode examNode = conductionWire.get("exam");
         assertThat(examNode).as("conduction wire must carry the exam").isNotNull();
@@ -3228,8 +3243,8 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         testRunExam = examRepository.save(testRunExam);
 
         userUtilService.changeUser(TEST_PREFIX + "instructor1");
-        JsonNode conductionWire = request.get("/api/exam/courses/" + course1.getId() + "/exams/" + testRunExam.getId() + "/test-runs/" + testRun.getId() + "/conduction",
-                HttpStatus.OK, JsonNode.class);
+        JsonNode conductionWire = request.postWithResponseBody(
+                "/api/exam/courses/" + course1.getId() + "/exams/" + testRunExam.getId() + "/test-runs/" + testRun.getId() + "/conduction", null, JsonNode.class, HttpStatus.OK);
 
         assertExerciseWireCarriesQuizSolutions(conductionWire.get("exercises"), "test-run conduction");
     }
@@ -3245,8 +3260,8 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         StudentExam studentExam = prepareStudentExamsForConduction(false, true, 1).getFirst();
 
         userUtilService.changeUser(TEST_PREFIX + "student1");
-        JsonNode conductionWire = request.get("/api/exam/courses/" + course2.getId() + "/exams/" + exam2.getId() + "/student-exams/" + studentExam.getId() + "/conduction",
-                HttpStatus.OK, JsonNode.class);
+        JsonNode conductionWire = request.postWithResponseBody(
+                "/api/exam/courses/" + course2.getId() + "/exams/" + exam2.getId() + "/student-exams/" + studentExam.getId() + "/conduction", null, JsonNode.class, HttpStatus.OK);
 
         assertExerciseWireMasksQuizSolutions(conductionWire.get("exercises"), "student conduction");
         deleteExamWithInstructor(exam1);
@@ -3285,8 +3300,8 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         programmingExerciseUtilService.addSubmissionPolicyToExercise(submissionPolicy, programmingExercise);
 
         userUtilService.changeUser(TEST_PREFIX + "student1");
-        JsonNode conductionWire = request.get("/api/exam/courses/" + course2.getId() + "/exams/" + exam2.getId() + "/student-exams/" + studentExam.getId() + "/conduction",
-                HttpStatus.OK, JsonNode.class);
+        JsonNode conductionWire = request.postWithResponseBody(
+                "/api/exam/courses/" + course2.getId() + "/exams/" + exam2.getId() + "/student-exams/" + studentExam.getId() + "/conduction", null, JsonNode.class, HttpStatus.OK);
 
         JsonNode programmingNode = null;
         for (JsonNode exercise : conductionWire.get("exercises")) {
@@ -3420,8 +3435,9 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         assertThat(studentExamGradeInfoFromServer.studentResult().gradeWithBonus()).isNull();
         assertThat(studentExamGradeInfoFromServer.studentExam().id()).isEqualTo(studentExam.getId());
 
-        var studentExamFromServer = request.get("/api/exam/courses/" + course2.getId() + "/exams/" + exam2.getId() + "/student-exams/" + studentExam.getId() + "/conduction",
-                HttpStatus.OK, StudentExamForConductionDTO.class);
+        var studentExamFromServer = request.postWithResponseBody(
+                "/api/exam/courses/" + course2.getId() + "/exams/" + exam2.getId() + "/student-exams/" + studentExam.getId() + "/conduction", null,
+                StudentExamForConductionDTO.class, HttpStatus.OK);
 
         for (final var exercise : studentExamFromServer.exercises()) {
             if (exercise.base().exerciseType() == ExerciseType.QUIZ) {
@@ -3508,8 +3524,9 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         assertThat(studentExamGradeInfoFromServer.studentResult().gradeWithBonus()).isNull();
         assertThat(studentExamGradeInfoFromServer.studentExam().id()).isEqualTo(studentExam.getId());
 
-        var studentExamFromServer = request.get("/api/exam/courses/" + course2.getId() + "/exams/" + exam2.getId() + "/student-exams/" + studentExam.getId() + "/conduction",
-                HttpStatus.OK, StudentExamForConductionDTO.class);
+        var studentExamFromServer = request.postWithResponseBody(
+                "/api/exam/courses/" + course2.getId() + "/exams/" + exam2.getId() + "/student-exams/" + studentExam.getId() + "/conduction", null,
+                StudentExamForConductionDTO.class, HttpStatus.OK);
 
         for (final var exercise : studentExamFromServer.exercises()) {
             if (exercise.base().exerciseType() == ExerciseType.QUIZ) {
@@ -3528,9 +3545,9 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
             userUtilService.changeUser(userLogin);
         }
         // start exam conduction for a user
-        var studentExamFromServer = request.get(
-                "/api/exam/courses/" + exam.getCourse().getId() + "/exams/" + exam.getId() + "/student-exams/" + studentExam.getId() + "/conduction", HttpStatus.OK,
-                StudentExamForConductionDTO.class);
+        var studentExamFromServer = request.postWithResponseBody(
+                "/api/exam/courses/" + exam.getCourse().getId() + "/exams/" + exam.getId() + "/student-exams/" + studentExam.getId() + "/conduction", null,
+                StudentExamForConductionDTO.class, HttpStatus.OK);
 
         Map<Long, SubmitExamSubmissionDTO> answers = new HashMap<>();
         for (var exercise : studentExamFromServer.exercises()) {
@@ -4024,14 +4041,15 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         var instructor = userUtilService.getUserByLogin(TEST_PREFIX + "instructor1");
         var otherExam = examUtilService.addExam(course1);
         var testRun = examUtilService.setupTestRunForExamWithExerciseGroupsForInstructor(exam1, instructor, exam1.getExerciseGroups());
-        request.get("/api/exam/courses/" + course1.getId() + "/exams/" + otherExam.getId() + "/test-runs/" + testRun.getId() + "/conduction", HttpStatus.FORBIDDEN, String.class);
+        request.postWithResponseBody("/api/exam/courses/" + course1.getId() + "/exams/" + otherExam.getId() + "/test-runs/" + testRun.getId() + "/conduction", null, String.class,
+                HttpStatus.FORBIDDEN);
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
     void testGetTestRunForConduction_asTutor_forbiddenBeforeTheTestRunIsLoaded() throws Exception {
         // a missing test run would answer 404, so the 403 shows that the course role is checked before the test run is loaded
-        request.get("/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId() + "/test-runs/-1/conduction", HttpStatus.FORBIDDEN, String.class);
+        request.postWithResponseBody("/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId() + "/test-runs/-1/conduction", null, String.class, HttpStatus.FORBIDDEN);
     }
 
     @Test
@@ -4159,8 +4177,8 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
                 .hasValueSatisfying(participation -> assertThat(participation.getId()).isEqualTo(gradedParticipation.getId()));
 
         userUtilService.changeUser(TEST_PREFIX + "instructor1");
-        var conduction = request.get("/api/exam/courses/" + exam.getCourse().getId() + "/exams/" + exam.getId() + "/test-runs/" + testRun.getId() + "/conduction", HttpStatus.OK,
-                StudentExamForConductionDTO.class);
+        var conduction = request.postWithResponseBody("/api/exam/courses/" + exam.getCourse().getId() + "/exams/" + exam.getId() + "/test-runs/" + testRun.getId() + "/conduction",
+                null, StudentExamForConductionDTO.class, HttpStatus.OK);
         assertThat(conduction.exercises()).filteredOn(exercise -> exercise.base().id() == exerciseWithGradedParticipation.getId()).singleElement()
                 .as("the conduction serves the exercise with a participation to submit to").satisfies(exercise -> assertThat(exercise.base().studentParticipations()).isNotEmpty());
     }
@@ -4218,8 +4236,8 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
                         .as("the test run participation of exercise %s", exercise.getId()).isPresent());
 
         userUtilService.changeUser(TEST_PREFIX + "instructor1");
-        var conduction = request.get("/api/exam/courses/" + course1.getId() + "/exams/" + practiceExam.getId() + "/test-runs/" + testRun.getId() + "/conduction", HttpStatus.OK,
-                StudentExamForConductionDTO.class);
+        var conduction = request.postWithResponseBody("/api/exam/courses/" + course1.getId() + "/exams/" + practiceExam.getId() + "/test-runs/" + testRun.getId() + "/conduction",
+                null, StudentExamForConductionDTO.class, HttpStatus.OK);
 
         Set<Long> participationIdsAfterConduction = testRun.getExercises().stream()
                 .flatMap(exercise -> studentParticipationRepository.findByExerciseIdAndStudentId(exercise.getId(), instructor.getId()).stream()).map(StudentParticipation::getId)
@@ -4241,7 +4259,7 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         var testRun = createTestRun(exam);
         userUtilService.changeUser(owner.getLogin());
         String base = "/api/exam/courses/" + course1.getId() + "/exams/" + exam.getId();
-        var body = request.get(base + "/test-runs/" + testRun.getId() + "/conduction", HttpStatus.OK, StudentExamForConductionDTO.class);
+        var body = request.postWithResponseBody(base + "/test-runs/" + testRun.getId() + "/conduction", null, StudentExamForConductionDTO.class, HttpStatus.OK);
         var receivedExercise = body.exercises().getFirst();
         long submissionId = submission(receivedExercise).base().id();
         var storedSubmission = (TextSubmission) submissionRepository.findByIdWithResultsElseThrow(submissionId);
@@ -4284,8 +4302,9 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         testRunExam.setPublishResultsDate(ZonedDateTime.now().plusDays(1));
         examRepository.save(testRunExam);
         userUtilService.changeUser(TEST_PREFIX + "instructor1");
-        var testRunResponse = request.get("/api/exam/courses/" + course1.getId() + "/exams/" + testRunExam.getId() + "/test-runs/" + testRun.getId() + "/conduction", HttpStatus.OK,
-                StudentExamForConductionDTO.class);
+        var testRunResponse = request.postWithResponseBody(
+                "/api/exam/courses/" + course1.getId() + "/exams/" + testRunExam.getId() + "/test-runs/" + testRun.getId() + "/conduction", null, StudentExamForConductionDTO.class,
+                HttpStatus.OK);
 
         assertThat(testRunResponse.exercises()).allSatisfy(exercise -> assertThat(submission(exercise)).isNotNull());
         var quizExercise = firstExercise(testRunResponse.exercises(), ExerciseType.QUIZ);
@@ -4338,8 +4357,9 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         // Create a test run and get conduction data (which creates participations + submissions)
         var testRun = createTestRun();
         userUtilService.changeUser(TEST_PREFIX + "instructor1");
-        var testRunResponse = request.get("/api/exam/courses/" + course1.getId() + "/exams/" + testRunExam.getId() + "/test-runs/" + testRun.getId() + "/conduction", HttpStatus.OK,
-                StudentExamForConductionDTO.class);
+        var testRunResponse = request.postWithResponseBody(
+                "/api/exam/courses/" + course1.getId() + "/exams/" + testRunExam.getId() + "/test-runs/" + testRun.getId() + "/conduction", null, StudentExamForConductionDTO.class,
+                HttpStatus.OK);
 
         // Simulate the student saving the text submission during the exam (the code path that was broken for test runs)
         saveText(firstExercise(testRunResponse.exercises(), ExerciseType.TEXT), "Updated text submission during test run");
@@ -4350,8 +4370,9 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
     void testSubmitModelingExerciseDuringTestRun() throws Exception {
         var testRun = createTestRun();
         userUtilService.changeUser(TEST_PREFIX + "instructor1");
-        var testRunResponse = request.get("/api/exam/courses/" + course1.getId() + "/exams/" + testRunExam.getId() + "/test-runs/" + testRun.getId() + "/conduction", HttpStatus.OK,
-                StudentExamForConductionDTO.class);
+        var testRunResponse = request.postWithResponseBody(
+                "/api/exam/courses/" + course1.getId() + "/exams/" + testRunExam.getId() + "/test-runs/" + testRun.getId() + "/conduction", null, StudentExamForConductionDTO.class,
+                HttpStatus.OK);
 
         // Simulate saving the modeling submission during the exam test run
         saveModel(firstExercise(testRunResponse.exercises(), ExerciseType.MODELING), "{\"updated\": true}", null);
@@ -4481,8 +4502,8 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void testGetStudentExamForPracticeExamForConduction_NoStudentExamFound() throws Exception {
         createActivePracticeExam();
-        request.get("/api/exam/courses/" + course1.getId() + "/exams/" + practiceExam1.getId() + "/student-exams/" + 5555L + "/conduction", HttpStatus.NOT_FOUND,
-                StudentExamForConductionDTO.class);
+        request.postWithResponseBody("/api/exam/courses/" + course1.getId() + "/exams/" + practiceExam1.getId() + "/student-exams/" + 5555L + "/conduction", null,
+                StudentExamForConductionDTO.class, HttpStatus.NOT_FOUND);
     }
 
     @Test
@@ -4491,8 +4512,8 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         createActivePracticeExam();
         createFinishedPracticeExam();
         StudentExam studentExam = examUtilService.addStudentExamForPracticeExam(practiceExam2, userUtilService.getUserByLogin(TEST_PREFIX + "student2"));
-        request.get("/api/exam/courses/" + course1.getId() + "/exams/" + practiceExam1.getId() + "/student-exams/" + studentExam.getId() + "/conduction", HttpStatus.FORBIDDEN,
-                StudentExamForConductionDTO.class);
+        request.postWithResponseBody("/api/exam/courses/" + course1.getId() + "/exams/" + practiceExam1.getId() + "/student-exams/" + studentExam.getId() + "/conduction", null,
+                StudentExamForConductionDTO.class, HttpStatus.FORBIDDEN);
     }
 
     @Test
@@ -4502,32 +4523,33 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         exam.setVisibleDate(ZonedDateTime.now().plusMinutes(60));
         examRepository.save(exam);
         StudentExam studentExam = examUtilService.addStudentExamForPracticeExam(exam, userUtilService.getUserByLogin(TEST_PREFIX + "student1"));
-        request.get("/api/exam/courses/" + course1.getId() + "/exams/" + exam.getId() + "/student-exams/" + studentExam.getId() + "/conduction", HttpStatus.FORBIDDEN,
-                StudentExamForConductionDTO.class);
+        request.postWithResponseBody("/api/exam/courses/" + course1.getId() + "/exams/" + exam.getId() + "/student-exams/" + studentExam.getId() + "/conduction", null,
+                StudentExamForConductionDTO.class, HttpStatus.FORBIDDEN);
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "student2", roles = "USER")
     void testGetStudentExamForPracticeExamForConduction_UserIdMismatch() throws Exception {
         createActivePracticeExam();
-        request.get("/api/exam/courses/" + course1.getId() + "/exams/" + practiceExam1.getId() + "/student-exams/" + studentExamForPracticeExam1.getId() + "/conduction",
-                HttpStatus.FORBIDDEN, StudentExamForConductionDTO.class);
+        request.postWithResponseBody(
+                "/api/exam/courses/" + course1.getId() + "/exams/" + practiceExam1.getId() + "/student-exams/" + studentExamForPracticeExam1.getId() + "/conduction", null,
+                StudentExamForConductionDTO.class, HttpStatus.FORBIDDEN);
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "student2", roles = "USER")
     void testGetStudentExamForPracticeExamForConduction_realExam() throws Exception {
-        request.get("/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId() + "/student-exams/" + studentExam1.getId() + "/conduction", HttpStatus.FORBIDDEN,
-                StudentExamForConductionDTO.class);
+        request.postWithResponseBody("/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId() + "/student-exams/" + studentExam1.getId() + "/conduction", null,
+                StudentExamForConductionDTO.class, HttpStatus.FORBIDDEN);
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void testGetStudentExamForPracticeExamForConduction_success() throws Exception {
         createActivePracticeExam();
-        StudentExamForConductionDTO studentExamReceived = request.get(
-                "/api/exam/courses/" + course1.getId() + "/exams/" + practiceExam1.getId() + "/student-exams/" + studentExamForPracticeExam1.getId() + "/conduction", HttpStatus.OK,
-                StudentExamForConductionDTO.class);
+        StudentExamForConductionDTO studentExamReceived = request.postWithResponseBody(
+                "/api/exam/courses/" + course1.getId() + "/exams/" + practiceExam1.getId() + "/student-exams/" + studentExamForPracticeExam1.getId() + "/conduction", null,
+                StudentExamForConductionDTO.class, HttpStatus.OK);
         assertThat(studentExamReceived.id()).isEqualTo(studentExamForPracticeExam1.getId());
         var persistedStart = studentExamRepository.findByIdElseThrow(studentExamReceived.id()).getStartedDate();
         assertThat(studentExamReceived.startedDate()).isNotNull().isEqualTo(persistedStart);
@@ -4665,40 +4687,40 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
     @WithMockUser(username = OTHER_STUDENT, roles = "USER")
     void testGetStudentExamForConduction_notRegisteredInCourse() throws Exception {
         createActivePracticeExam();
-        request.get("/api/exam/courses/" + course1.getId() + "/exams/" + practiceExam1.getId() + "/student-exams/" + studentExam1.getId() + "/conduction", HttpStatus.FORBIDDEN,
-                StudentExamForConductionDTO.class);
+        request.postWithResponseBody("/api/exam/courses/" + course1.getId() + "/exams/" + practiceExam1.getId() + "/student-exams/" + studentExam1.getId() + "/conduction", null,
+                StudentExamForConductionDTO.class, HttpStatus.FORBIDDEN);
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void testGetStudentExamForConduction_studentExamNotExistent() throws Exception {
         createActivePracticeExam();
-        request.get("/api/exam/courses/" + course1.getId() + "/exams/" + practiceExam1.getId() + "/student-exams/" + 5555L + "/conduction", HttpStatus.NOT_FOUND,
-                StudentExamForConductionDTO.class);
+        request.postWithResponseBody("/api/exam/courses/" + course1.getId() + "/exams/" + practiceExam1.getId() + "/student-exams/" + 5555L + "/conduction", null,
+                StudentExamForConductionDTO.class, HttpStatus.NOT_FOUND);
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void testGetStudentExamForConduction_examIdNotMatching() throws Exception {
         createActivePracticeExam();
-        request.get("/api/exam/courses/" + course1.getId() + "/exams/" + practiceExam1.getId() + 2 + "/student-exams/" + studentExam1.getId() + "/conduction", HttpStatus.CONFLICT,
-                StudentExamForConductionDTO.class);
+        request.postWithResponseBody("/api/exam/courses/" + course1.getId() + "/exams/" + practiceExam1.getId() + 2 + "/student-exams/" + studentExam1.getId() + "/conduction",
+                null, StudentExamForConductionDTO.class, HttpStatus.CONFLICT);
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void testGetStudentExamForConduction_realExam() throws Exception {
-        request.get("/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId() + "/student-exams/" + studentExam1.getId() + "/conduction", HttpStatus.OK,
-                StudentExamForConductionDTO.class);
+        request.postWithResponseBody("/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId() + "/student-exams/" + studentExam1.getId() + "/conduction", null,
+                StudentExamForConductionDTO.class, HttpStatus.OK);
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void testGetStudentExamForConduction_successful() throws Exception {
         createActivePracticeExam();
-        StudentExamForConductionDTO studentExamRetrieved = request.get(
-                "/api/exam/courses/" + course1.getId() + "/exams/" + practiceExam1.getId() + "/student-exams/" + studentExamForPracticeExam1.getId() + "/conduction", HttpStatus.OK,
-                StudentExamForConductionDTO.class);
+        StudentExamForConductionDTO studentExamRetrieved = request.postWithResponseBody(
+                "/api/exam/courses/" + course1.getId() + "/exams/" + practiceExam1.getId() + "/student-exams/" + studentExamForPracticeExam1.getId() + "/conduction", null,
+                StudentExamForConductionDTO.class, HttpStatus.OK);
         assertThat(studentExamRetrieved.id()).isEqualTo(studentExamForPracticeExam1.getId());
     }
 
@@ -4710,8 +4732,8 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         practiceExam = examRepository.save(practiceExam);
         StudentExam studentExam = examUtilService.addStudentExamWithUser(practiceExam, userUtilService.getUserByLogin(TEST_PREFIX + "student1"));
 
-        request.get("/api/exam/courses/" + course1.getId() + "/exams/" + practiceExam.getId() + "/student-exams/" + studentExam.getId() + "/conduction", HttpStatus.FORBIDDEN,
-                StudentExamForConductionDTO.class);
+        request.postWithResponseBody("/api/exam/courses/" + course1.getId() + "/exams/" + practiceExam.getId() + "/student-exams/" + studentExam.getId() + "/conduction", null,
+                StudentExamForConductionDTO.class, HttpStatus.FORBIDDEN);
     }
 
     @Test
@@ -4741,9 +4763,9 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         assertThat(studentExamForStart.submissionDate()).isNull();
 
         // Step 2: Call /conduction to get the exam with exercises and started date set
-        StudentExamForConductionDTO studentExamForConduction = request.get(
-                "/api/exam/courses/" + course1.getId() + "/exams/" + practiceExamWithExercises.getId() + "/student-exams/" + studentExamForStart.id() + "/conduction",
-                HttpStatus.OK, StudentExamForConductionDTO.class);
+        StudentExamForConductionDTO studentExamForConduction = request.postWithResponseBody(
+                "/api/exam/courses/" + course1.getId() + "/exams/" + practiceExamWithExercises.getId() + "/student-exams/" + studentExamForStart.id() + "/conduction", null,
+                StudentExamForConductionDTO.class, HttpStatus.OK);
 
         assertThat(studentExamForConduction.id()).isEqualTo(studentExamForStart.id());
         assertThat(studentExamForConduction.user().id()).isEqualTo(student1.getId());
@@ -4788,8 +4810,8 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         var otherId = second.getStudentParticipations().iterator().next().getId();
 
         userUtilService.changeUser(TEST_PREFIX + "student1");
-        var response = request.get("/api/exam/courses/" + course1.getId() + "/exams/" + practice.getId() + "/student-exams/" + first.getId() + "/conduction", HttpStatus.OK,
-                StudentExamForConductionDTO.class);
+        var response = request.postWithResponseBody("/api/exam/courses/" + course1.getId() + "/exams/" + practice.getId() + "/student-exams/" + first.getId() + "/conduction", null,
+                StudentExamForConductionDTO.class, HttpStatus.OK);
 
         var target = studentParticipationRepository.findLatestSubmitTargetByExerciseIdAndStudentId(text.getId(), student1.getId()).orElseThrow();
         assertThat(target.id()).isNotIn(originalId, otherId);
@@ -4845,7 +4867,7 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
 
         String studentExamsUrl = "/api/exam/courses/" + course1.getId() + "/exams/" + practiceExamWithExercises.getId() + "/student-exams/";
         var firstAttempt = openOwnStudentExam(request, course1.getId(), practiceExamWithExercises.getId());
-        var firstConduction = request.get(studentExamsUrl + firstAttempt.id() + "/conduction", HttpStatus.OK, StudentExamForConductionDTO.class);
+        var firstConduction = request.postWithResponseBody(studentExamsUrl + firstAttempt.id() + "/conduction", null, StudentExamForConductionDTO.class, HttpStatus.OK);
 
         // Explicitly restore the user to fix the test security context because the previous call mutated it
         // when startExercises -> setUpExerciseParticipationsAndSubmissions invoked SecurityUtils.setAuthorizationObject()
@@ -4859,7 +4881,7 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
 
         var secondAttempt = openOwnStudentExam(request, course1.getId(), practiceExamWithExercises.getId());
         assertThat(secondAttempt.id()).isNotEqualTo(firstAttempt.id());
-        var secondConduction = request.get(studentExamsUrl + secondAttempt.id() + "/conduction", HttpStatus.OK, StudentExamForConductionDTO.class);
+        var secondConduction = request.postWithResponseBody(studentExamsUrl + secondAttempt.id() + "/conduction", null, StudentExamForConductionDTO.class, HttpStatus.OK);
 
         assertThat(secondConduction.exercises()).hasSize(3);
         assertThat(participationIds(secondConduction)).hasSize(3);
@@ -4896,9 +4918,9 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
 
         var studentExamForStart = openOwnStudentExam(request, course1.getId(), practiceExamWithSupervisedSession.getId());
 
-        StudentExamForConductionDTO studentExamForConduction = request.get(
-                "/api/exam/courses/" + course1.getId() + "/exams/" + practiceExamWithSupervisedSession.getId() + "/student-exams/" + studentExamForStart.id() + "/conduction",
-                HttpStatus.OK, StudentExamForConductionDTO.class);
+        StudentExamForConductionDTO studentExamForConduction = request.postWithResponseBody(
+                "/api/exam/courses/" + course1.getId() + "/exams/" + practiceExamWithSupervisedSession.getId() + "/student-exams/" + studentExamForStart.id() + "/conduction", null,
+                StudentExamForConductionDTO.class, HttpStatus.OK);
 
         assertThat(studentExamForConduction.workingTime()).isEqualTo(practiceExamWithSupervisedSession.getWorkingTime());
         assertThat(studentExamRepository.findByIdWithExercisesElseThrow(studentExamForConduction.id()).getIndividualEndDate())
@@ -5043,8 +5065,9 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
             ExamPrepareExercisesTestUtil.prepareExerciseStart(request, exam1, course1);
             StudentExam studentExam = studentExamRepository.findByExamId(exam1.getId()).iterator().next();
             userUtilService.changeUser(studentExam.getUser().getLogin());
-            studentExamForConduction = request.get("/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId() + "/student-exams/" + studentExam.getId() + "/conduction",
-                    HttpStatus.OK, StudentExamForConductionDTO.class);
+            studentExamForConduction = request.postWithResponseBody(
+                    "/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId() + "/student-exams/" + studentExam.getId() + "/conduction", null,
+                    StudentExamForConductionDTO.class, HttpStatus.OK);
             assertThat(studentExamForConduction.started()).isTrue();
 
             // Get exercises for testing
@@ -5094,8 +5117,9 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
             // Guards the exam-start endpoint against new queries and against N+1 regressions: this exam has several
             // exercises including a quiz, so a per-exercise or per-submission query would show up here as growth. The
             // user is loaded with its course roles, so the instructor check in the participation filter costs nothing.
-            assertThatDb(() -> request.get("/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId() + "/student-exams/" + studentExamForConduction.id() + "/conduction",
-                    HttpStatus.OK, StudentExamForConductionDTO.class)).hasBeenCalledAtMostTimes(CONDUCTION_QUERY_COUNT);
+            assertThatDb(() -> request.postWithResponseBody(
+                    "/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId() + "/student-exams/" + studentExamForConduction.id() + "/conduction", null,
+                    StudentExamForConductionDTO.class, HttpStatus.OK)).hasBeenCalledAtMostTimes(CONDUCTION_QUERY_COUNT);
         }
 
         @Test
@@ -5573,22 +5597,22 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         examRepository.save(exam);
         String base = "/api/exam/courses/" + course1.getId() + "/exams/" + exam.getId();
         String ordinary = base + "/student-exams/" + testRun.getId() + "/conduction";
-        request.get(ordinary + "/for-instructor", HttpStatus.FORBIDDEN, StudentExamForConductionDTO.class);
+        request.postWithResponseBody(ordinary + "/for-instructor", null, StudentExamForConductionDTO.class, HttpStatus.FORBIDDEN);
         assertThat(studentExamRepository.findByIdElseThrow(testRun.getId()).isStarted()).isNotEqualTo(true);
         assertThat(examSessionRepository.findExamSessionCountByStudentExamId(testRun.getId())).isZero();
         userUtilService.changeUser(TEST_PREFIX + "instructor2");
-        request.performMvcRequest(get(base + "/test-runs/" + testRun.getId() + "/conduction")).andExpect(status().isConflict())
+        request.performMvcRequest(post(base + "/test-runs/" + testRun.getId() + "/conduction")).andExpect(status().isConflict())
                 .andExpect(jsonPath("$.errorKey").value("userMismatch"));
         assertThat(studentExamRepository.findByIdElseThrow(testRun.getId()).isStarted()).isNotEqualTo(true);
         assertThat(examSessionRepository.findExamSessionCountByStudentExamId(testRun.getId())).isZero();
         userUtilService.changeUser(owner.getLogin());
         userUtilService.unenrollUserFromCourse(owner, course1);
         userUtilService.enrollUserInCourse(owner, course1, CourseRole.STUDENT);
-        request.get(ordinary, HttpStatus.FORBIDDEN, StudentExamForConductionDTO.class);
+        request.postWithResponseBody(ordinary, null, StudentExamForConductionDTO.class, HttpStatus.FORBIDDEN);
         assertThat(studentExamRepository.findByIdElseThrow(testRun.getId()).isStarted()).isNotEqualTo(true);
         assertThat(examSessionRepository.findExamSessionCountByStudentExamId(testRun.getId())).isZero();
         userUtilService.enrollUserInCourse(owner, course1, CourseRole.INSTRUCTOR);
-        var response = request.get(ordinary, HttpStatus.OK, StudentExamForConductionDTO.class);
+        var response = request.postWithResponseBody(ordinary, null, StudentExamForConductionDTO.class, HttpStatus.OK);
         assertThat(response.testRun()).isTrue();
         assertThat(response.id()).isEqualTo(testRun.getId());
         assertThat(studentExamRepository.findByIdElseThrow(testRun.getId()).isStarted()).isTrue();
@@ -5616,7 +5640,7 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         assertThat(persisted.getExercises()).extracting(Exercise::getId).containsExactly(exercise.getId());
         assertThat(persisted.getUser().getId()).isEqualTo(userUtilService.getUserByLogin(TEST_PREFIX + "instructor1").getId());
         userUtilService.changeUser(TEST_PREFIX + "instructor1");
-        var response = request.get(base + "/student-exams/" + created.id() + "/conduction", HttpStatus.OK, StudentExamForConductionDTO.class);
+        var response = request.postWithResponseBody(base + "/student-exams/" + created.id() + "/conduction", null, StudentExamForConductionDTO.class, HttpStatus.OK);
         assertThat(response.id()).isEqualTo(created.id());
         assertThat(response.testRun()).isTrue();
         assertThat(response.exercises()).extracting(received -> received.base().id()).containsExactly(exercise.getId());
