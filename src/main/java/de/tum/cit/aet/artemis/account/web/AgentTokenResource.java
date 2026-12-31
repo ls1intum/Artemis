@@ -74,7 +74,7 @@ public class AgentTokenResource {
      */
     @GetMapping("agent-tokens")
     @EnforceAtLeastStudent
-    @Operation(summary = "List the active agent tokens of the own account")
+    @Operation(summary = "List the agent tokens of the own account", description = "Contains every token that has not been revoked, also those that no longer work, for example because they have expired.")
     @ApiResponse(responseCode = "200", description = "The tokens without their secrets.")
     public ResponseEntity<List<AgentTokenDTO>> getAgentTokens() {
         User user = userRepository.getUser();
@@ -132,8 +132,8 @@ public class AgentTokenResource {
     @DeleteMapping("agent-tokens/{tokenId}")
     @EnforceAtLeastStudent
     @Operation(summary = "Revoke an agent token")
-    @ApiResponse(responseCode = "204", description = "The token no longer works.", content = @Content)
-    @ApiResponse(responseCode = "404", description = "The user has no such active token.", content = @Content)
+    @ApiResponse(responseCode = "204", description = "The token is revoked.", content = @Content)
+    @ApiResponse(responseCode = "404", description = "The user has no such token, or it is already revoked.", content = @Content)
     public ResponseEntity<Void> revokeAgentToken(@PathVariable long tokenId) {
         User user = userRepository.getUser();
         agentTokenService.revoke(user, tokenId);

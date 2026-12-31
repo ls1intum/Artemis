@@ -184,7 +184,7 @@ public class AccountResource {
     @FeatureUsage(UserFeature.REGISTRATION_PASSWORD)
     @PostMapping("change-password")
     @EnforceAtLeastStudent
-    @Operation(summary = "Change the password of the own account", description = "Ends every other session of the account and cancels an email change that waits for confirmation. The other credentials stay unless the request selects them.")
+    @Operation(summary = "Change the password of the own account", description = "Ends every other session of the account and cancels an email change that waits for confirmation. Agent tokens created before the change stop working. Passkeys, SSH keys and Git tokens stay unless the request selects them.")
     @ApiResponse(responseCode = "200", description = "The response has no body.", content = @Content)
     @ApiResponse(responseCode = "400", description = "The current password is wrong, or the new password is too short or too long.", content = @Content)
     @ApiResponse(responseCode = "403", description = "The account is managed outside Artemis.", content = @Content)
