@@ -220,7 +220,13 @@ class OpenApiSpecificationTest {
                 "delete /api/exercise/submissions/{submissionId}", "get /api/exercise/exercises/{exerciseId}/test-run-submissions",
                 "get /api/exercise/exercises/{exerciseId}/submissions-with-complaints", "get /api/exercise/exercises/{exerciseId}/submissions-with-complaints/for-instructor",
                 "get /api/exercise/exercises/{exerciseId}/more-feedback-requests-with-complaints", "get /api/exercise/exercises/{exerciseId}/submissions-for-import",
-                "get /api/exercise/submissions/{submissionId}/versions");
+                "get /api/exercise/submissions/{submissionId}/versions", "post /api/exercise/courses/{courseId}/exercise-variant-groups",
+                "get /api/exercise/courses/{courseId}/exercise-variant-groups", "get /api/exercise/courses/{courseId}/exercise-variant-groups/{groupId}",
+                "put /api/exercise/courses/{courseId}/exercise-variant-groups/{groupId}", "delete /api/exercise/courses/{courseId}/exercise-variant-groups/{groupId}",
+                "put /api/exercise/courses/{courseId}/exercises/{exerciseId}/variant-group", "get /api/exercise/courses/{courseId}/charts/exercise-scores",
+                "get /api/exercise/courses/{courseId}/charts/peer-comparison", "get /api/exercise/programming-exercises/{programmingExerciseId}/consistency-check",
+                "get /api/exercise/exercises/{exerciseId}/problem-statement", "post /api/exercise/exercises/{exerciseId}/problem-statement/preview",
+                "post /api/exercise/problem-statement/render");
     }
 
     /**

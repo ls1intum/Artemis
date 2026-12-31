@@ -48,11 +48,10 @@ import { TumAetUiConfirmDialogComponent, TumAetUiConfirmationService } from '@tu
 import { TumAetUiDialogComponent } from '@tumaet/ui-angular/dialog';
 import { TumAetUiMenuComponent, TumAetUiMenuItemDirective, TumAetUiMenuTriggerDirective } from '@tumaet/ui-angular/menu';
 import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
-import { ConsistencyCheckService } from 'app/programming/manage/consistency-check/consistency-check.service';
+import { ConsistencyCheckApi } from 'app/openapi/api/consistency-check-api';
 import { ArtemisIntelligenceService } from 'app/hyperion/editor/artemis-intelligence/artemis-intelligence.service';
 import { ConsistencyIssueCategory } from 'app/openapi/model/consistency-issue-category';
 import { Severity } from 'app/openapi/model/severity';
-import { ConsistencyCheckError } from 'app/programming/shared/entities/consistency-check-result.model';
 import { ExerciseReviewCommentService } from 'app/exercise/review/exercise-review-comment.service';
 import { ReviewAdaptExerciseDialogComponent, ReviewAdaptExerciseDialogResult } from 'app/hyperion/review/adapt-exercise-dialog/review-adapt-exercise-dialog.component';
 import { HyperionExerciseGenerationService } from 'app/hyperion/exercise-generation/hyperion-exercise-generation.service';
@@ -137,7 +136,7 @@ interface ConsistencyIssueNavigationIssue {
 })
 export class CodeEditorInstructorAndEditorContainerComponent extends CodeEditorInstructorBaseContainerComponent implements OnDestroy {
     protected readonly generationActivity = inject(HyperionGenerationActivityFacade);
-    private consistencyCheckService = inject(ConsistencyCheckService);
+    private readonly consistencyCheckApi = inject(ConsistencyCheckApi);
     private artemisIntelligenceService = inject(ArtemisIntelligenceService);
     private exerciseReviewCommentService = inject(ExerciseReviewCommentService);
     private readonly generationRegistry = inject(HyperionJobRegistryService);
@@ -808,10 +807,10 @@ export class CodeEditorInstructorAndEditorContainerComponent extends CodeEditorI
             return;
         }
 
-        this.consistencyCheckService.checkConsistencyForProgrammingExercise(exercise.id).subscribe({
+        this.consistencyCheckApi.checkConsistencyOfProgrammingExercise(exercise.id).subscribe({
             // This first consistency check ensures, that the exercise has all repositories set up
             // This does not yet check the actual content of the exercise
-            next: (inconsistencies: ConsistencyCheckError[]) => {
+            next: (inconsistencies) => {
                 if (inconsistencies.length > 0) {
                     for (const inconsistency of inconsistencies) {
                         this.alertService.error(this.translateService.instant(`artemisApp.consistencyCheck.error.${inconsistency.type}`));

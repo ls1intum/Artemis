@@ -44,6 +44,8 @@ api/competency-resources.ts
 api/complaint-api.ts
 api/complaint-resources.ts
 api/complaint-response-api.ts
+api/consistency-check-api.ts
+api/consistency-check-resources.ts
 api/conversation-api.ts
 api/conversation-mention-api.ts
 api/conversation-mention-resources.ts
@@ -72,8 +74,12 @@ api/exercise-group-api.ts
 api/exercise-group-resources.ts
 api/exercise-review-api.ts
 api/exercise-review-resources.ts
+api/exercise-scores-chart-api.ts
+api/exercise-scores-chart-resources.ts
 api/exercise-unit-api.ts
 api/exercise-unit-resources.ts
+api/exercise-variant-group-api.ts
+api/exercise-variant-group-resources.ts
 api/faq-api.ts
 api/faq-import-api.ts
 api/faq-import-resources.ts
@@ -183,6 +189,8 @@ api/prerequisite-api.ts
 api/prerequisite-resources.ts
 api/presentation-assessment-api.ts
 api/presentation-assessment-resources.ts
+api/problem-statement-rendering-api.ts
+api/problem-statement-rendering-resources.ts
 api/public-system-notification-api.ts
 api/public-system-notification-resources.ts
 api/push-notification-api.ts
@@ -370,6 +378,8 @@ model/complaints-for-tutor-query.ts
 model/complaints-query.ts
 model/completion-status.ts
 model/consistency-check-response.ts
+model/consistency-error-type.ts
+model/consistency-error.ts
 model/consistency-issue-category.ts
 model/consistency-issue-comment-content.ts
 model/consistency-issue.ts
@@ -597,16 +607,21 @@ model/exercise-mode.ts
 model/exercise-open-for-practice-course-notification.ts
 model/exercise-open-for-practice-payload.ts
 model/exercise-overview.ts
+model/exercise-peer-comparison.ts
+model/exercise-peer-score.ts
 model/exercise-reference.ts
 model/exercise-response.ts
 model/exercise-result.ts
+model/exercise-scores.ts
 model/exercise-tutor-participation.ts
 model/exercise-type.ts
 model/exercise-unit-exercise-reference.ts
 model/exercise-unit.ts
 model/exercise-updated-course-notification.ts
 model/exercise-updated-payload.ts
+model/exercise-variant-group-assignment.ts
 model/exercise-variant-group-reference.ts
+model/exercise-variant-group.ts
 model/exercise.ts
 model/export-exam-user.ts
 model/external-submission-candidate.ts
@@ -792,6 +807,8 @@ model/locked-submission-result.ts
 model/lti-platform-configuration-update.ts
 model/lti-platform-configuration.ts
 model/lti13authentication-response.ts
+model/math-diagnostic.ts
+model/math-mode.ts
 model/metis-answer-request.ts
 model/metis-check-status.ts
 model/metis-check.ts
@@ -943,6 +960,7 @@ model/problem-statement-generation-request.ts
 model/problem-statement-generation-response.ts
 model/problem-statement-global-refinement-request.ts
 model/problem-statement-refinement-response.ts
+model/problem-statement-render-request.ts
 model/problem-statement-rewrite-request.ts
 model/problem-statement-rewrite-response.ts
 model/problem-statement-targeted-refinement-request.ts
@@ -951,6 +969,7 @@ model/processing-phase.ts
 model/programming-build-run-update-course-notification.ts
 model/programming-build-run-update-payload.ts
 model/programming-exam-submission.ts
+model/programming-exercise-summary.ts
 model/programming-exercise-test-case-type.ts
 model/programming-feedback.ts
 model/programming-language.ts
@@ -1053,6 +1072,7 @@ model/relation-graph-preview.ts
 model/relation-type.ts
 model/removed-from-channel-course-notification.ts
 model/removed-from-channel-payload.ts
+model/rendered-problem-statement.ts
 model/reseat-information.ts
 model/responsible-user.ts
 model/result-after-evaluation-with-submission.ts
@@ -1063,6 +1083,7 @@ model/result-overview.ts
 model/result-request.ts
 model/result-response.ts
 model/result-simple.ts
+model/result-summary-input.ts
 model/result-with-points-per-grading-criterion.ts
 model/result.ts
 model/reveal-ambient-request.ts
@@ -1229,6 +1250,7 @@ model/team.ts
 model/template-solution-participation.ts
 model/termination-reason.ts
 model/test-case.ts
+model/test-feedback-input.ts
 model/test-run-complaints-query.ts
 model/text-assessment-update.ts
 model/text-assessment.ts
@@ -1289,6 +1311,7 @@ model/type.ts
 model/unsupported-reason-type.ts
 model/upcoming-exam.ts
 model/update-course-competency-relation.ts
+model/update-exercise-variant-group.ts
 model/update-faq.ts
 model/update-file-upload-exercise.ts
 model/update-global-notification-setting.ts

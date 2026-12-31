@@ -35,7 +35,7 @@ import { ExerciseDetailStatisticsComponent } from 'app/exercise/statistics/exerc
 import { ExerciseManagementStatisticsDto } from 'app/exercise/statistics/exercise-management-statistics-dto';
 import { ConsistencyCheckComponent } from 'app/programming/manage/consistency-check/consistency-check.component';
 import { supportsSandbox } from 'app/sandbox/shared/util/sandbox-support.util';
-import { ConsistencyCheckService } from 'app/programming/manage/consistency-check/consistency-check.service';
+import { ConsistencyCheckApi } from 'app/openapi/api/consistency-check-api';
 import { ProgrammingExerciseResetButtonDirective } from 'app/programming/manage/reset/button/programming-exercise-reset-button.directive';
 import { ProgrammingExerciseService } from 'app/programming/manage/services/programming-exercise.service';
 import { SubmissionPolicyService } from 'app/programming/manage/services/submission-policy.service';
@@ -132,7 +132,7 @@ export class ProgrammingExerciseDetailComponent implements OnInit, OnDestroy {
     private statisticsService = inject(StatisticsService);
     private router = inject(Router);
     private programmingLanguageFeatureService = inject(ProgrammingLanguageFeatureService);
-    private consistencyCheckService = inject(ConsistencyCheckService);
+    private readonly consistencyCheckApi = inject(ConsistencyCheckApi);
     private readonly externalExport = inject(PROGRAMMING_EXERCISE_EXPORT_ACTION, { optional: true });
     private buildPhasesTemplateService = inject(BuildPhasesTemplateService);
     private featureToggleService = inject(FeatureToggleService);
@@ -933,7 +933,7 @@ export class ProgrammingExerciseDetailComponent implements OnInit, OnDestroy {
      */
     checkAndAlertInconsistencies() {
         if (this.programmingExercise().isAtLeastEditor) {
-            this.consistencyCheckService.checkConsistencyForProgrammingExercise(this.programmingExercise().id!).subscribe((inconsistencies) => {
+            this.consistencyCheckApi.checkConsistencyOfProgrammingExercise(this.programmingExercise().id!).subscribe((inconsistencies) => {
                 if (inconsistencies.length) {
                     this.alertService.warning('artemisApp.consistencyCheck.inconsistenciesFoundAlert');
                 }
