@@ -106,6 +106,22 @@ class BriefScaffoldingGateTest {
     }
 
     @Test
+    void suppliedOverloadsUseTheSameJavaTypeIdentityAsTheStructuralContract() {
+        String brief = "Supply reading(String).";
+        var goals = new BriefLearningGoals(brief, List.of(new BriefLearningGoals.Goal("G1", brief)),
+                List.of(new SuppliedDeclaration(brief, DeclarationScope.MEMBER, "Meter", "reading")));
+        String qualified = specification("").replace("reading()", "reading(java.lang.String label)");
+        assertThat(BriefScaffoldingGate.checkSpecification(goals, qualified).findings()).isEmpty();
+        assertThat(BriefScaffoldingGate.checkSpecification(goals, qualified.replace("java.lang.String", "java.lang.Integer")).findings()).hasSize(1);
+
+        String reverse = "Supply reading(java.util.Map<String, java.lang.Integer> counts).";
+        var qualifiedBrief = new BriefLearningGoals(reverse, List.of(new BriefLearningGoals.Goal("G1", reverse)),
+                List.of(new SuppliedDeclaration(reverse, DeclarationScope.MEMBER, "Meter", "reading")));
+        String simple = specification("").replace("reading()", "reading(Map<String,Integer> values)");
+        assertThat(BriefScaffoldingGate.checkSpecification(qualifiedBrief, simple).findings()).isEmpty();
+    }
+
+    @Test
     void aQuotedSignatureCannotFallBackToAnyOtherOverload() {
         String brief = "Supply Meter(final int initial) and reading().";
         var goals = new BriefLearningGoals(brief, List.of(new BriefLearningGoals.Goal("G1", brief)),

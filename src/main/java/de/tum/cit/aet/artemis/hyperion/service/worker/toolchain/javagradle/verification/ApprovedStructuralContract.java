@@ -197,7 +197,7 @@ final class ApprovedStructuralContract {
         List<? extends JavaExecutable> members = owner.equals(name) ? type.getConstructors() : type.getMethods().stream().filter(method -> method.getName().equals(name)).toList();
         Matcher signature = Pattern.compile("(?<![\\p{javaJavaIdentifierPart}])" + Pattern.quote(name) + "\\s*\\(([^()]*)\\)").matcher(quote);
         if (signature.find()) {
-            String parameters = signature.group(1).trim();
+            String parameters = canonicalTypeName(signature.group(1).trim(), typeNames(), type.getPackageName());
             // A quote mentioning several overloads still needs semantic review.
             if (!signature.find()) {
                 return members.stream().anyMatch(member -> !studentCreates(member) && matchesParameters(member, parameters));
@@ -206,11 +206,13 @@ final class ApprovedStructuralContract {
         return members.stream().anyMatch(member -> !studentCreates(member));
     }
 
-    private static boolean matchesParameters(JavaExecutable member, String parameters) {
+    private boolean matchesParameters(JavaExecutable member, String parameters) {
         String pattern = member.getParameters().stream()
-                .map(parameter -> "(?:final\\s+)?" + Pattern.quote(parameter.getType().getGenericValue()) + "(?:\\s+\\p{javaJavaIdentifierStart}\\p{javaJavaIdentifierPart}*)?")
-                .collect(Collectors.joining("\\s*,\\s*"));
-        return parameters.matches(pattern);
+                .map(parameter -> "(?:final\\s+)?" + Pattern.quote(canonicalType(parameter.getType(), typeNames(), member.getDeclaringClass().getPackageName()))
+                        + "(?:\\s+\\p{javaJavaIdentifierStart}\\p{javaJavaIdentifierPart}*)?")
+                .collect(Collectors.joining(","));
+        // QDox omits spaces after commas in generic arguments.
+        return parameters.replaceAll("\\s*,\\s*", ",").matches(pattern);
     }
 
     Set<String> learnerTestOwners(Set<String> writableTypes) {
