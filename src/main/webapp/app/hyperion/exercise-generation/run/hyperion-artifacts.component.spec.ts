@@ -102,7 +102,8 @@ describe('HyperionArtifactsComponent', () => {
         await fixture.whenStable();
         fixture.detectChanges();
         expect(active()?.textContent).toContain('Book a room');
-        expect(active()?.textContent).toContain('draftPartial');
+        expect(active()?.querySelector('h3')?.textContent).toContain('statementTitle');
+        expect(active()?.querySelector('output')?.textContent).toContain('draftPartial');
         expect(active()?.querySelector('summary')?.textContent).toContain('template/Room.java');
         expect(active()?.querySelector('code')?.textContent).toBe('<input>class Room {}');
         expect(active()?.querySelector('input, textarea, button')).toBeNull();

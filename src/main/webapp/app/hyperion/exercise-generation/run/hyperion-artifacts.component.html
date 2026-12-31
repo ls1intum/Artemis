@@ -39,14 +39,14 @@
             @if (showDraft()) {
                 <tumaet-ui-tab-panel value="draft" class="block pt-4">
                     @if (loadingDraft()) {
-                        <p role="status" jhiTranslate="artemisApp.hyperion.generation.artifacts.loading"></p>
+                        <output class="block" jhiTranslate="artemisApp.hyperion.generation.artifacts.loading"></output>
                     } @else if (draft(); as snapshot) {
                         <p class="mt-0 text-sm text-muted-color" jhiTranslate="artemisApp.hyperion.generation.artifacts.draftHint"></p>
                         @if (snapshot.completeness === 'PARTIAL') {
-                            <p role="status" jhiTranslate="artemisApp.hyperion.generation.artifacts.draftPartial"></p>
+                            <output class="block" jhiTranslate="artemisApp.hyperion.generation.artifacts.draftPartial"></output>
                         }
                         @if (snapshot.problemStatement) {
-                            <h3 class="font-semibold" jhiTranslate="artemisApp.hyperion.generation.artifacts.statementTitle"></h3>
+                            <h3 class="font-semibold">{{ 'artemisApp.hyperion.generation.artifacts.statementTitle' | artemisTranslate }}</h3>
                             <jhi-hyperion-markdown [markdown]="snapshot.problemStatement" />
                         }
                         @for (file of snapshot.files; track file.repo + '/' + file.path) {
@@ -56,7 +56,7 @@
                             </details>
                         }
                     } @else {
-                        <p role="status" jhiTranslate="artemisApp.hyperion.generation.artifacts.loadFailed"></p>
+                        <output class="block" jhiTranslate="artemisApp.hyperion.generation.artifacts.loadFailed"></output>
                     }
                 </tumaet-ui-tab-panel>
             }
