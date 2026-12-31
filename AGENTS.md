@@ -55,7 +55,9 @@ These are Artemis-specific rules. The linked guidelines give reasons and excepti
 - Do not use `FetchType.EAGER` for `@OneToOne`, `@OneToMany` or `@ManyToMany`. Explicitly set
   `@OneToOne` to LAZY; do not grow `FIELDS_ALLOWED_TO_FETCH_EAGERLY`. [database](documentation/docs/developer/guidelines/database.mdx)
 - Return a DTO projection from a query whose result is only read; load entities only to change and save them.
-  `EntityReadArchitectureTest` checks this. [database](documentation/docs/developer/guidelines/database.mdx#entities-only-for-writes)
+  Check access and input with an ID, `EXISTS` or a projection, change a few columns with a `@Modifying` query, and delete
+  with a `DELETE` query. `EntityReadArchitectureTest` and `RepositoryWriteArchitectureTest` check parts of this; their lists
+  of older violations may only become shorter. [database](documentation/docs/developer/guidelines/database.mdx#entities-only-for-writes)
 - GET and QUERY handlers must not write, except for logging in an `@Async` method. Use `@QueryMapping` instead of
   `@PostMapping` for a request that only reads but needs a body. `ReadRequestArchitectureTest` checks the writes.
   [REST API guideline](documentation/docs/developer/guidelines/rest-api.mdx#controller-method-guidelines)
