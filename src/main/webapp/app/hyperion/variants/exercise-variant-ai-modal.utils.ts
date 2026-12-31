@@ -17,7 +17,7 @@ export function supportsAiVariantGeneration(exercise: Exercise | undefined): boo
     }
     switch (exercise.type) {
         case ExerciseType.PROGRAMMING:
-            return hasSupportedProgrammingConfiguration(exercise);
+            return (exercise as ProgrammingExercise).programmingLanguage === ProgrammingLanguage.JAVA && hasSupportedProgrammingConfiguration(exercise);
         case ExerciseType.QUIZ:
             return !quizHasDragAndDropQuestions(exercise);
         default:

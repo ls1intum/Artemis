@@ -170,11 +170,11 @@ class GenerationCapabilityServiceTest {
     void mavenBlackboxIsNotQualified() {
         exercise.setProjectType(ProjectType.MAVEN_BLACKBOX);
         var buildConfig = new ProgrammingExerciseBuildConfig();
-        assertThat(LanguageGenerationProfile.isSupported(exercise, buildConfig)).isFalse();
+        assertThat(LanguageGenerationProfile.isSupported(exercise, buildConfig, mock())).isFalse();
         exercise.setProjectType(ProjectType.PLAIN_MAVEN);
-        assertThat(LanguageGenerationProfile.isSupported(exercise, buildConfig)).isTrue();
+        assertThat(LanguageGenerationProfile.isSupported(exercise, buildConfig, mock())).isTrue();
         exercise.setProjectType(null);
-        assertThat(LanguageGenerationProfile.isSupported(exercise, buildConfig)).isFalse();
+        assertThat(LanguageGenerationProfile.isSupported(exercise, buildConfig, mock())).isFalse();
     }
 
     @Test

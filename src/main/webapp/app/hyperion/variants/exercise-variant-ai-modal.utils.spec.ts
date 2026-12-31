@@ -15,7 +15,7 @@ describe('supportsAiVariantGeneration', () => {
         expect(supportsAiVariantGeneration(exercise)).toBe(true);
         expect(supportsAiVariantGeneration({ ...exercise, projectType: ProjectType.PLAIN_MAVEN } as ProgrammingExercise)).toBe(true);
         expect(supportsAiVariantGeneration({ ...exercise, projectType: ProjectType.MAVEN_BLACKBOX } as ProgrammingExercise)).toBe(false);
-        expect(supportsAiVariantGeneration({ ...exercise, programmingLanguage: ProgrammingLanguage.PYTHON } as ProgrammingExercise)).toBe(false);
+        expect(supportsAiVariantGeneration({ ...exercise, programmingLanguage: ProgrammingLanguage.PYTHON, projectType: undefined } as ProgrammingExercise)).toBe(false);
         expect(supportsAiVariantGeneration({ ...exercise, staticCodeAnalysisEnabled: true } as ProgrammingExercise)).toBe(false);
         expect(supportsAiVariantGeneration(exerciseOfType(ExerciseType.PROGRAMMING))).toBe(false);
     });

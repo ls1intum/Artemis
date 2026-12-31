@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, input, linkedSignal, model, output, signal, untracked } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, input, linkedSignal, model, output, signal } from '@angular/core';
 import { DecimalPipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { takeUntilDestroyed, toObservable, toSignal } from '@angular/core/rxjs-interop';
@@ -59,6 +59,15 @@ export class HyperionBriefDialogComponent {
     readonly exerciseCreated = output<ProgrammingExercise>();
     readonly exerciseDeleted = output<number>();
 
+    readonly brief = linkedSignal({ source: this.courseId, computation: () => '' });
+    readonly briefTouched = signal(false);
+    readonly provisioning = signal(false);
+    readonly setupFailed = signal(false);
+    readonly deleting = signal(false);
+    readonly deleteFailed = signal(false);
+    readonly createdExercise = signal<ProgrammingExercise | undefined>(undefined);
+    readonly startError = signal<HttpErrorResponse | undefined>(undefined);
+
     protected readonly languages = toSignal(
         toObservable(this.visible).pipe(
             switchMap((visible) =>
@@ -71,19 +80,14 @@ export class HyperionBriefDialogComponent {
             ),
         ),
     );
-    readonly brief = signal('');
     // Reopening a saved brief must never silently switch the target language when worker availability changes.
     readonly language = linkedSignal<ProgrammingLanguage[] | undefined, ProgrammingLanguage | undefined>({
         source: this.languages,
-        computation: (available, previous) => (untracked(this.brief) ? previous?.value : undefined) ?? available?.[0],
+        computation: (available, previous) => {
+            const selected = previous?.value;
+            return selected && (available?.includes(selected) || this.brief()) ? selected : available?.[0];
+        },
     });
-    readonly briefTouched = signal(false);
-    readonly provisioning = signal(false);
-    readonly setupFailed = signal(false);
-    readonly deleting = signal(false);
-    readonly deleteFailed = signal(false);
-    readonly createdExercise = signal<ProgrammingExercise | undefined>(undefined);
-    readonly startError = signal<HttpErrorResponse | undefined>(undefined);
 
     private runLanguage = ProgrammingLanguage.JAVA;
     private runBrief = '';

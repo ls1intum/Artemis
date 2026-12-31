@@ -55,6 +55,7 @@ import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.assessment.domain.Visibility;
 import de.tum.cit.aet.artemis.assessment.test_repository.ResultTestRepository;
+import de.tum.cit.aet.artemis.core.config.ProgrammingLanguageConfiguration;
 import de.tum.cit.aet.artemis.core.exception.ConflictException;
 import de.tum.cit.aet.artemis.core.service.TempFileUtilService;
 import de.tum.cit.aet.artemis.core.service.distributed.local.LocalDataProviderService;
@@ -67,8 +68,10 @@ import de.tum.cit.aet.artemis.hyperion.protocol.VerificationResult;
 import de.tum.cit.aet.artemis.hyperion.protocol.WorkspaceFile;
 import de.tum.cit.aet.artemis.hyperion.protocol.WorkspaceSnapshot;
 import de.tum.cit.aet.artemis.hyperion.runtime.security.HyperionSecretMaterialPolicy;
+import de.tum.cit.aet.artemis.hyperion.runtime.verification.PythonTestHarness;
 import de.tum.cit.aet.artemis.hyperion.service.exercisegeneration.orchestration.GenerationLiveSaveService;
 import de.tum.cit.aet.artemis.hyperion.service.exercisegeneration.orchestration.GenerationOutcome;
+import de.tum.cit.aet.artemis.hyperion.service.exercisegeneration.profile.GenerationRequestService;
 import de.tum.cit.aet.artemis.hyperion.service.exercisegeneration.worker.GenerationSeedService;
 import de.tum.cit.aet.artemis.localci.service.ci.ContinuousIntegrationTriggerService;
 import de.tum.cit.aet.artemis.localvc.service.GitService;
@@ -79,8 +82,11 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseBuildConfig;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseParticipation;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseTestCase;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseTestCaseType;
+import de.tum.cit.aet.artemis.programming.domain.ProgrammingLanguage;
 import de.tum.cit.aet.artemis.programming.domain.Repository;
 import de.tum.cit.aet.artemis.programming.domain.RepositoryType;
+import de.tum.cit.aet.artemis.programming.dto.BuildPhaseDTO;
+import de.tum.cit.aet.artemis.programming.dto.BuildPlanPhasesDTO;
 import de.tum.cit.aet.artemis.programming.service.ProgrammingExerciseCreationScheduleService;
 import de.tum.cit.aet.artemis.programming.service.ProgrammingExerciseParticipationService;
 import de.tum.cit.aet.artemis.programming.service.ProgrammingExerciseTaskService;
@@ -122,6 +128,8 @@ class GenerationPersistenceServiceTest {
     private ProgrammingExerciseCreationScheduleService programmingExerciseCreationScheduleService;
 
     private TempFileUtilService tempFileUtilService;
+
+    private final ProgrammingLanguageConfiguration images = mock();
 
     private GenerationPersistenceService service;
 
@@ -201,11 +209,11 @@ class GenerationPersistenceServiceTest {
 
     /** Builds the service with a shrunken test-case sync wait, so the build-completion wait runs without sleeping. */
     private GenerationPersistenceService newService(Duration testCaseSyncTimeout) throws Exception {
-        GenerationPersistenceService mockedGitBoundary = Mockito
-                .spy(new GenerationPersistenceService("main", gitService, repositoryService, participationService, continuousIntegrationTriggerService,
-                        programmingSubmissionService, exerciseVersionService, testCaseRepository, resultRepository, programmingExerciseRepository, programmingExerciseTaskService,
-                        programmingExerciseCreationScheduleService, new ProblemStatementMetadataUpdateService(programmingExerciseRepository, programmingExerciseTaskService),
-                        tempFileUtilService, testCaseSyncTimeout, Duration.ofMillis(5), buildConfigRepository, liveSaves));
+        GenerationPersistenceService mockedGitBoundary = Mockito.spy(new GenerationPersistenceService("main", gitService, repositoryService, participationService,
+                continuousIntegrationTriggerService, programmingSubmissionService, exerciseVersionService, testCaseRepository, resultRepository, programmingExerciseRepository,
+                programmingExerciseTaskService, programmingExerciseCreationScheduleService,
+                new ProblemStatementMetadataUpdateService(programmingExerciseRepository, programmingExerciseTaskService), tempFileUtilService, testCaseSyncTimeout,
+                Duration.ofMillis(5), buildConfigRepository, liveSaves, new GenerationRequestService(buildConfigRepository, mock(), mock(), images)));
         org.mockito.Mockito.doNothing().when(mockedGitBoundary).verifyGitIndexMatchesWorkingTree(any());
         return mockedGitBoundary;
     }
@@ -711,6 +719,22 @@ class GenerationPersistenceServiceTest {
                 .hasMessageContaining("changed after Hyperion verified");
 
         verify(repositoryService, never()).commitChanges(any(), any());
+    }
+
+    @Test
+    void persistRejectsChangedPythonImageEvenWhenTheDefaultBuildPhasesAreUnchanged() {
+        when(exercise.getProgrammingLanguage()).thenReturn(ProgrammingLanguage.PYTHON);
+        when(exercise.getProjectType()).thenReturn(null);
+        when(images.getImage(ProgrammingLanguage.PYTHON, Optional.empty())).thenReturn("python:default");
+        var phases = List.of(new BuildPhaseDTO("compile", PythonTestHarness.COMPILE, null, false, null),
+                new BuildPhaseDTO("test", PythonTestHarness.TEST, null, false, List.of(PythonTestHarness.REPORTS)));
+        var config = new ProgrammingExerciseBuildConfig();
+        config.setBuildPlanConfiguration(new BuildPlanPhasesDTO(phases, "other:image").toBuildPlanConfiguration());
+        when(buildConfigRepository.getProgrammingExerciseBuildConfigElseThrow(1L)).thenReturn(config);
+        var outcome = outcomeWith(Map.of("counter.py", "starter"), Map.of("counter.py", "solution"), Map.of("behavior/test_exercise.py", "tests"), "statement");
+
+        assertThatThrownBy(() -> service.persist(exercise, user, outcome)).isInstanceOf(IllegalStateException.class).hasMessageContaining("configuration changed");
+        verifyNoInteractions(gitService, repositoryService, continuousIntegrationTriggerService, exerciseVersionService);
     }
 
     @Test

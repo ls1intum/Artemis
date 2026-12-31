@@ -2,6 +2,7 @@ package de.tum.cit.aet.artemis.hyperion.service.exercisegeneration.profile;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
@@ -10,6 +11,7 @@ import org.jspecify.annotations.Nullable;
 
 import tools.jackson.core.JacksonException;
 
+import de.tum.cit.aet.artemis.core.config.ProgrammingLanguageConfiguration;
 import de.tum.cit.aet.artemis.hyperion.protocol.GenerationBuildTool;
 import de.tum.cit.aet.artemis.hyperion.protocol.GenerationToolchain;
 import de.tum.cit.aet.artemis.hyperion.runtime.verification.PythonTestHarness;
@@ -65,12 +67,12 @@ public final class LanguageGenerationProfile {
         return PROFILES.stream().filter(profile -> available.test(profile.toolchain())).map(Profile::language).collect(Collectors.toUnmodifiableSet());
     }
 
-    public static boolean isSupported(@Nullable ProgrammingExercise exercise, @Nullable ProgrammingExerciseBuildConfig buildConfig) {
+    static boolean isSupported(@Nullable ProgrammingExercise exercise, @Nullable ProgrammingExerciseBuildConfig buildConfig, ProgrammingLanguageConfiguration images) {
         return exercise != null && !exercise.isExamExercise() && profileFor(exercise) != null && !Boolean.TRUE.equals(exercise.isStaticCodeAnalysisEnabled()) && buildConfig != null
-                && !buildConfig.hasSequentialTestRuns() && (exercise.getProgrammingLanguage() != ProgrammingLanguage.PYTHON || usesDefaultPythonBuild(buildConfig));
+                && !buildConfig.hasSequentialTestRuns() && (exercise.getProgrammingLanguage() != ProgrammingLanguage.PYTHON || usesDefaultPythonBuild(buildConfig, images));
     }
 
-    private static boolean usesDefaultPythonBuild(ProgrammingExerciseBuildConfig config) {
+    private static boolean usesDefaultPythonBuild(ProgrammingExerciseBuildConfig config, ProgrammingLanguageConfiguration images) {
         String assignment = config.getAssignmentCheckoutPath();
         String tests = config.getTestCheckoutPath();
         if (config.getCheckoutSolutionRepository() || (assignment != null && !assignment.isBlank() && !assignment.equals("/assignment") && !assignment.equals("assignment"))
@@ -83,7 +85,8 @@ public final class LanguageGenerationProfile {
         }
         try {
             var plan = BuildPlanPhasesDTO.fromBuildPlanConfiguration(config.getBuildPlanConfiguration());
-            return plan.containers() == null && PYTHON_PHASES.equals(plan.phases());
+            return plan.containers() == null && PYTHON_PHASES.equals(plan.phases())
+                    && (plan.dockerImage() == null || plan.dockerImage().equals(images.getImage(ProgrammingLanguage.PYTHON, Optional.empty())));
         }
         catch (JacksonException invalidConfiguration) {
             return false;
@@ -102,9 +105,5 @@ public final class LanguageGenerationProfile {
     private static Profile profileFor(ProgrammingExercise exercise) {
         return PROFILES.stream().filter(profile -> profile.language() == exercise.getProgrammingLanguage() && profile.buildTool(exercise.getProjectType()) != null).findFirst()
                 .orElse(null);
-    }
-
-    public static boolean isSupported(@Nullable ProgrammingExercise exercise, @Nullable ProgrammingExerciseBuildConfig buildConfig, boolean hasAuxiliaryRepositories) {
-        return isSupported(exercise, buildConfig) && !hasAuxiliaryRepositories;
     }
 }

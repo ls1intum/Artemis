@@ -19,6 +19,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.support.ResourceBundleMessageSource;
 
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.exercise.domain.review.CommentThread;
@@ -31,6 +32,7 @@ import de.tum.cit.aet.artemis.hyperion.domain.Severity;
 import de.tum.cit.aet.artemis.hyperion.dto.ArtifactLocationDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.ConsistencyIssueDTO;
 import de.tum.cit.aet.artemis.hyperion.protocol.SpecFidelityReport;
+import de.tum.cit.aet.artemis.hyperion.runtime.verification.PythonTestHarness;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.RepositoryType;
 
@@ -51,7 +53,10 @@ class GenerationReviewServiceTest {
 
     @BeforeEach
     void setUp() {
-        reviewService = new GenerationReviewService(exerciseReviewService, exerciseEditorSyncService);
+        var messages = new ResourceBundleMessageSource();
+        messages.setBasename("i18n/messages");
+        messages.setDefaultEncoding("UTF-8");
+        reviewService = new GenerationReviewService(exerciseReviewService, exerciseEditorSyncService, messages);
         exercise = new ProgrammingExercise();
         exercise.setId(42L);
         user = new User();
@@ -66,7 +71,7 @@ class GenerationReviewServiceTest {
         int created = reviewService.attachFindings(exercise, user, report, 17L, savedHeads);
 
         assertThat(created).isOne();
-        assertThat(GenerationReviewService.toReviewFindings(report)).singleElement().satisfies(finding -> {
+        assertThat(reviewService.toReviewFindings(report, user)).singleElement().satisfies(finding -> {
             assertThat(finding.severity()).isEqualTo(Severity.HIGH);
             assertThat(finding.description()).contains("contradict");
         });
@@ -81,7 +86,7 @@ class GenerationReviewServiceTest {
         int created = reviewService.attachFindings(exercise, user, report);
 
         assertThat(created).isOne();
-        assertThat(GenerationReviewService.toReviewFindings(report)).singleElement().satisfies(finding -> {
+        assertThat(reviewService.toReviewFindings(report, user)).singleElement().satisfies(finding -> {
             assertThat(finding.severity()).isEqualTo(Severity.HIGH);
             // Mechanism-neutral: the run reaches this finding both when no candidate was admitted and when a review asking for a different concept could not be given one. The
             // finding text states which, so the wrapper must not assert one of them.
@@ -95,7 +100,7 @@ class GenerationReviewServiceTest {
         when(exerciseReviewService.createConsistencyCheckThreads(eq(42L), any(), eq(user))).thenReturn(List.of(thread()));
 
         assertThat(reviewService.attachFindings(exercise, user, report)).isOne();
-        assertThat(GenerationReviewService.toReviewFindings(report)).singleElement().satisfies(finding -> assertThat(finding.severity()).isEqualTo(Severity.MEDIUM));
+        assertThat(reviewService.toReviewFindings(report, user)).singleElement().satisfies(finding -> assertThat(finding.severity()).isEqualTo(Severity.MEDIUM));
     }
 
     @Test
@@ -105,8 +110,27 @@ class GenerationReviewServiceTest {
                         new SpecFidelityReport.Location(SpecFidelityReport.Location.Repository.SOLUTION, "src/de/test/Sorter.java", 4, 6)),
                 new SpecFidelityReport.Finding(SpecFidelityReport.Kind.CONTRACT_CONTRADICTION, "contradiction", "Review this behavior.")));
 
-        assertThat(GenerationReviewService.toReviewFindings(report)).extracting(finding -> finding.relatedLocations().getFirst()).containsExactly(
+        assertThat(reviewService.toReviewFindings(report, user)).extracting(finding -> finding.relatedLocations().getFirst()).containsExactly(
                 new ArtifactLocationDTO(ArtifactType.SOLUTION_REPOSITORY, "src/de/test/Sorter.java", 4, 6), new ArtifactLocationDTO(ArtifactType.PROBLEM_STATEMENT, "", 1, 1));
+    }
+
+    @ParameterizedTest
+    @CsvSource({ "de, Prüfe die Python-Aufgabe vor der Freigabe, keine automatische inhaltliche Prüfung, Testabdeckung",
+            "en, Review the Python exercise before release, no automated semantic review, test coverage" })
+    void attachesPythonReviewInTheInstructorsLanguage(String language, String title, String limitation, String action) {
+        user.setLangKey(language);
+        var report = new SpecFidelityReport(List.of(PythonTestHarness.MANUAL_REVIEW));
+        when(exerciseReviewService.createConsistencyCheckThreads(eq(42L), any(), eq(user))).thenReturn(List.of(thread()));
+
+        assertThat(reviewService.attachFindings(exercise, user, report)).isOne();
+
+        ArgumentCaptor<List<ConsistencyIssueDTO>> findings = ArgumentCaptor.captor();
+        verify(exerciseReviewService).createConsistencyCheckThreads(eq(42L), findings.capture(), eq(user));
+        assertThat(findings.getValue()).singleElement().satisfies(issue -> {
+            assertThat(issue.severity()).isEqualTo(Severity.HIGH);
+            assertThat(issue.description()).isEqualTo(title);
+            assertThat(issue.suggestedFix()).contains(limitation, action);
+        });
     }
 
     @Test

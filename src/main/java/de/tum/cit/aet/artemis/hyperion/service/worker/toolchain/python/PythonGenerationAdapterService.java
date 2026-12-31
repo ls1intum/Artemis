@@ -137,7 +137,7 @@ public class PythonGenerationAdapterService implements ToolchainGenerationAdapte
         var verification = tools.verification();
         if (verification.mechanicallyVerified()) {
             // Differential tests alone do not establish that the generated contract matches the instructor's intent.
-            var review = SpecFidelityReport.qualityReviewUnavailable("Python generation verifies the build and grading. Check the requirements, examples and test coverage.");
+            var review = new SpecFidelityReport(List.of(PythonTestHarness.MANUAL_REVIEW));
             String digest = candidate.sha256();
             checkpoint.accept(new GenerationOutput(candidate, verification, digest, review, "REVIEW_UNAVAILABLE", usage.snapshot(), GenerationOutput.AccountingState.PENDING,
                     parameters.effortProfile()));

@@ -48,6 +48,9 @@ public final class WorkerGenerationPolicy {
     /**
      * Resolves the preset core assigned to this run in the worker's own configuration. Core and workers must carry the same {@code artemis.llm} block; a
      * worker without the preset, or with transport retries for it, fails the run at its start instead of producing unaccounted calls.
+     *
+     * @param llmPreset the preset assigned by core
+     * @return the configured chat model with transport retries disabled
      */
     public ChatModel workerModel(String llmPreset) {
         try {
@@ -66,6 +69,9 @@ public final class WorkerGenerationPolicy {
     /**
      * Resolves the run's repair preset like its primary preset, so a worker without it fails the run at its start rather than at the handoff. A repair preset equal to the
      * primary one would hand the repair to the same model, so it disables the handoff.
+     *
+     * @param parameters the authorized generation settings
+     * @return the distinct repair model, or null when handoff is disabled
      */
     @Nullable
     public RepairModel repairModel(GenerationParameters parameters) {

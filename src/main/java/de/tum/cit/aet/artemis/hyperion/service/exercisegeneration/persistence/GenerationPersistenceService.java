@@ -45,7 +45,7 @@ import de.tum.cit.aet.artemis.hyperion.runtime.workspace.BinaryContent;
 import de.tum.cit.aet.artemis.hyperion.service.HyperionExerciseTitleSanitizer;
 import de.tum.cit.aet.artemis.hyperion.service.exercisegeneration.orchestration.GenerationLiveSaveService;
 import de.tum.cit.aet.artemis.hyperion.service.exercisegeneration.orchestration.GenerationOutcome;
-import de.tum.cit.aet.artemis.hyperion.service.exercisegeneration.profile.LanguageGenerationProfile;
+import de.tum.cit.aet.artemis.hyperion.service.exercisegeneration.profile.GenerationRequestService;
 import de.tum.cit.aet.artemis.localci.service.ci.ContinuousIntegrationTriggerService;
 import de.tum.cit.aet.artemis.localvc.service.GitService;
 import de.tum.cit.aet.artemis.localvc.service.LocalVCRepositoryUri;
@@ -76,6 +76,8 @@ import de.tum.cit.aet.artemis.programming.service.RepositoryService;
 public class GenerationPersistenceService {
 
     private final ProgrammingExerciseBuildConfigRepository buildConfigRepository;
+
+    private final GenerationRequestService requests;
 
     private static final Logger log = LoggerFactory.getLogger(GenerationPersistenceService.class);
 
@@ -124,10 +126,10 @@ public class GenerationPersistenceService {
             ProgrammingSubmissionService programmingSubmissionService, ExerciseVersionService exerciseVersionService, ProgrammingExerciseTestCaseRepository testCaseRepository,
             ResultRepository resultRepository, ProgrammingExerciseRepository programmingExerciseRepository, ProgrammingExerciseTaskService programmingExerciseTaskService,
             ProgrammingExerciseCreationScheduleService programmingExerciseCreationScheduleService, ProblemStatementMetadataUpdateService problemStatementMetadataUpdateService,
-            TempFileUtilService tempFileUtilService, GenerationLiveSaveService liveSaves) {
+            TempFileUtilService tempFileUtilService, GenerationLiveSaveService liveSaves, GenerationRequestService requests) {
         this(defaultBranch, gitService, repositoryService, participationService, continuousIntegrationTriggerService, programmingSubmissionService, exerciseVersionService,
                 testCaseRepository, resultRepository, programmingExerciseRepository, programmingExerciseTaskService, programmingExerciseCreationScheduleService,
-                problemStatementMetadataUpdateService, tempFileUtilService, testCaseSyncTimeout, testCaseSyncPoll, buildConfigRepository, liveSaves);
+                problemStatementMetadataUpdateService, tempFileUtilService, testCaseSyncTimeout, testCaseSyncPoll, buildConfigRepository, liveSaves, requests);
     }
 
     // Package-private so tests can shrink the sync wait instead of sleeping for seconds.
@@ -137,7 +139,8 @@ public class GenerationPersistenceService {
             ProgrammingExerciseRepository programmingExerciseRepository, ProgrammingExerciseTaskService programmingExerciseTaskService,
             ProgrammingExerciseCreationScheduleService programmingExerciseCreationScheduleService, ProblemStatementMetadataUpdateService problemStatementMetadataUpdateService,
             TempFileUtilService tempFileUtilService, Duration testCaseSyncTimeout, Duration testCaseSyncPoll, ProgrammingExerciseBuildConfigRepository buildConfigRepository,
-            GenerationLiveSaveService liveSaves) {
+            GenerationLiveSaveService liveSaves, GenerationRequestService requests) {
+        this.requests = requests;
         this.liveSaves = liveSaves;
         this.defaultBranch = defaultBranch;
         this.buildConfigRepository = buildConfigRepository;
@@ -239,8 +242,7 @@ public class GenerationPersistenceService {
         }
         requirePersistenceInputsSafe(outcome);
         ProgrammingExercise current = programmingExerciseRepository.findByIdWithAuxiliaryRepositoriesElseThrow(exercise.getId());
-        if (!LanguageGenerationProfile.isSupported(current, buildConfigRepository.getProgrammingExerciseBuildConfigElseThrow(exercise.getId()),
-                !current.getAuxiliaryRepositories().isEmpty()) || current.getProgrammingLanguage() != exercise.getProgrammingLanguage()
+        if (!requests.isGenerationSupported(current) || !current.getAuxiliaryRepositories().isEmpty() || current.getProgrammingLanguage() != exercise.getProgrammingLanguage()
                 || current.getProjectType() != exercise.getProjectType()) {
             // The candidate was verified with the authorized project type's build tool; another type, even a supported one, was never verified.
             throw new IllegalStateException("The exercise configuration changed and is no longer supported for generation");

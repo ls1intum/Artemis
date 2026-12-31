@@ -205,7 +205,7 @@ describe('ExerciseActionsComponent', () => {
         it('keeps authorization and project prefilters without capability requests', () => {
             fixture.componentRef.setInput('exercise', { ...programming(), isAtLeastEditor: false });
             expect(action()).toBeUndefined();
-            fixture.componentRef.setInput('exercise', { ...programming(), programmingLanguage: ProgrammingLanguage.PYTHON });
+            fixture.componentRef.setInput('exercise', { ...programming(), programmingLanguage: ProgrammingLanguage.PYTHON, projectType: undefined });
             expect(action()).toBeUndefined();
             expect(requests.describe).not.toHaveBeenCalled();
         });

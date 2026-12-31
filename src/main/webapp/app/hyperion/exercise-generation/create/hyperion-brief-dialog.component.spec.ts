@@ -104,6 +104,31 @@ describe('HyperionBriefDialogComponent', () => {
         expect(start).toHaveBeenCalledExactlyOnceWith(42, { mode: 'GENERATE', prompt: BRIEF });
     });
 
+    it('keeps an unavailable language until the instructor clears the brief or explicitly picks another language', () => {
+        reopenWith([ProgrammingLanguage.PYTHON]);
+        component.brief.set(BRIEF);
+        reopenWith([ProgrammingLanguage.JAVA]);
+        expect(component.language()).toBe(ProgrammingLanguage.PYTHON);
+        component.brief.set('');
+        expect(component.language()).toBe(ProgrammingLanguage.JAVA);
+    });
+
+    it('clears course-specific brief text and blocks setup after a failed language lookup', () => {
+        component.brief.set(BRIEF);
+        fixture.componentRef.setInput('courseId', COURSE_ID + 1);
+        fixture.detectChanges();
+        expect(component.brief()).toBe('');
+        component.visible.set(false);
+        fixture.detectChanges();
+        vi.mocked(generationService.getSupportedGenerationLanguages).mockReturnValue(throwError(() => new HttpErrorResponse({ status: 503 })));
+        component.visible.set(true);
+        fixture.detectChanges();
+        expect(query('hyperion-brief-unavailable')).not.toBeNull();
+        component.brief.set(BRIEF);
+        component.generate();
+        expect(suggestMetadataSpy).not.toHaveBeenCalled();
+    });
+
     it('never sends a Python brief to a Java worker when capacity changes', () => {
         reopenWith([ProgrammingLanguage.PYTHON]);
         expect(component.language()).toBe(ProgrammingLanguage.PYTHON);

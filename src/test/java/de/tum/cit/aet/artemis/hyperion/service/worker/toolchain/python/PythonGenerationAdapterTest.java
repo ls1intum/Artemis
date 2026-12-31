@@ -34,6 +34,7 @@ import de.tum.cit.aet.artemis.hyperion.protocol.GenerationOutput;
 import de.tum.cit.aet.artemis.hyperion.protocol.GenerationToolchain;
 import de.tum.cit.aet.artemis.hyperion.protocol.WorkspaceFile;
 import de.tum.cit.aet.artemis.hyperion.protocol.WorkspaceSnapshot;
+import de.tum.cit.aet.artemis.hyperion.runtime.verification.PythonTestHarness;
 import de.tum.cit.aet.artemis.hyperion.service.worker.GenerationObserver;
 import de.tum.cit.aet.artemis.hyperion.service.worker.toolchain.javagradle.workspace.WorkspaceArchive;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
@@ -69,6 +70,7 @@ class PythonGenerationAdapterTest {
         assertThat(output.verifiedDigest()).isEqualTo(output.candidate().sha256());
         assertThat(output.terminationReason()).isEqualTo("REVIEW_UNAVAILABLE");
         assertThat(output.review().hasBlockingFindings()).isTrue();
+        assertThat(output.review().findings()).containsExactly(PythonTestHarness.MANUAL_REVIEW);
         assertThat(output.usage().modelCalls()).isOne();
         assertThat(checkpoints).singleElement().extracting(GenerationOutput::accountingState).isEqualTo(GenerationOutput.AccountingState.PENDING);
         verify(environment, times(2)).resetSession("session");

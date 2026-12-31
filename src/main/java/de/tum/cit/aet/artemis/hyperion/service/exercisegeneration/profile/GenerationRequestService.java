@@ -19,6 +19,7 @@ import org.springframework.context.annotation.Lazy;
 import org.springframework.core.io.Resource;
 import org.springframework.stereotype.Service;
 
+import de.tum.cit.aet.artemis.core.config.ProgrammingLanguageConfiguration;
 import de.tum.cit.aet.artemis.core.service.ResourceLoaderService;
 import de.tum.cit.aet.artemis.hyperion.config.HyperionExerciseGenerationEnabled;
 import de.tum.cit.aet.artemis.hyperion.dto.ExerciseGenerationRequestDTO;
@@ -43,10 +44,13 @@ public class GenerationRequestService {
 
     private final GenerationWorkerRegistryService workers;
 
+    private final ProgrammingLanguageConfiguration images;
+
     private final Map<String, Optional<String>> normalizedDefaultReadmes = new ConcurrentHashMap<>();
 
     public GenerationRequestService(ProgrammingExerciseBuildConfigRepository buildConfigRepository, ResourceLoaderService resourceLoaderService,
-            GenerationWorkerRegistryService workers) {
+            GenerationWorkerRegistryService workers, ProgrammingLanguageConfiguration images) {
+        this.images = images;
         this.workers = workers;
         this.buildConfigRepository = buildConfigRepository;
         this.resourceLoaderService = resourceLoaderService;
@@ -161,6 +165,6 @@ public class GenerationRequestService {
 
     public boolean isGenerationSupported(@Nullable ProgrammingExercise exercise) {
         return exercise != null && !exercise.isExamExercise()
-                && LanguageGenerationProfile.isSupported(exercise, buildConfigRepository.getProgrammingExerciseBuildConfigElseThrow(exercise.getId()));
+                && LanguageGenerationProfile.isSupported(exercise, buildConfigRepository.getProgrammingExerciseBuildConfigElseThrow(exercise.getId()), images);
     }
 }
