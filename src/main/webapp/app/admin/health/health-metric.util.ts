@@ -1,4 +1,4 @@
-import { HealthMetric } from 'app/admin/health/health.model';
+import { HealthMetric } from 'app/openapi/model/health-metric';
 
 export type HealthMetricSeverity = 'secondary' | 'warn' | 'danger';
 

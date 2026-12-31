@@ -4,13 +4,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
-import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TranslateService } from '@ngx-translate/core';
-import { NEVER, Subject, of, throwError } from 'rxjs';
+import { NEVER, Observable, Subject, of, throwError } from 'rxjs';
 
 import { HealthComponent } from 'app/admin/health/health.component';
-import { HealthService } from 'app/admin/health/health.service';
-import { ServiceHealth, SystemHealthOverview } from 'app/admin/health/health.model';
+import { AdminHealthApi } from 'app/openapi/api/admin-health-api';
+import { ServiceHealth } from 'app/openapi/model/service-health';
+import { SystemHealthOverview } from 'app/openapi/model/system-health-overview';
 import { WebsocketService } from 'app/foundation/service/websocket.service';
 import { MockWebsocketService } from 'test/helpers/mocks/service/mock-websocket.service';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
@@ -29,6 +30,7 @@ const OVERVIEW: SystemHealthOverview = {
     unknownCount: 0,
     checkedAt: '2026-12-14T10:00:00Z',
     historyIntervalSeconds: 60,
+    ageSeconds: 0,
     groups: [
         {
             id: 'infrastructure',
@@ -60,7 +62,10 @@ const OVERVIEW: SystemHealthOverview = {
 describe('HealthComponent', () => {
     let comp: HealthComponent;
     let fixture: ComponentFixture<HealthComponent>;
-    let healthService: HealthService;
+    /** Answers the request for the latest stored check. */
+    const latestHealth = vi.fn<() => Observable<SystemHealthOverview>>();
+    /** Answers the request for a check of all services now. */
+    const liveHealth = vi.fn<() => Observable<SystemHealthOverview>>();
     let websocket: MockWebsocketService;
 
     beforeEach(async () => {
@@ -74,7 +79,9 @@ describe('HealthComponent', () => {
             ],
         }).compileComponents();
 
-        healthService = TestBed.inject(HealthService);
+        latestHealth.mockReset();
+        liveHealth.mockReset();
+        vi.spyOn(TestBed.inject(AdminHealthApi), 'getHealth').mockImplementation((live) => (live ? liveHealth() : latestHealth()));
         websocket = TestBed.inject(WebsocketService) as unknown as MockWebsocketService;
     });
 
@@ -83,8 +90,8 @@ describe('HealthComponent', () => {
     });
 
     function create(response: SystemHealthOverview = OVERVIEW) {
-        vi.spyOn(healthService, 'getLatestHealth').mockReturnValue(of(response));
-        vi.spyOn(healthService, 'checkHealth').mockReturnValue(of(response));
+        latestHealth.mockReturnValue(of(response));
+        liveHealth.mockReturnValue(of(response));
         fixture = TestBed.createComponent(HealthComponent);
         comp = fixture.componentInstance;
         fixture.detectChanges();
@@ -104,10 +111,22 @@ describe('HealthComponent', () => {
     it('should load the overview when the page opens', () => {
         create();
 
-        expect(healthService.getLatestHealth).toHaveBeenCalledOnce();
-        expect(healthService.checkHealth).not.toHaveBeenCalled();
+        expect(latestHealth).toHaveBeenCalledOnce();
+        expect(liveHealth).not.toHaveBeenCalled();
         expect(comp.overview()).toEqual(OVERVIEW);
         expect(comp.loadFailed()).toBe(false);
+    });
+
+    it('should ask for the stored check without the live parameter and for a live check with it', () => {
+        vi.restoreAllMocks();
+        const httpMock = TestBed.inject(HttpTestingController);
+        fixture = TestBed.createComponent(HealthComponent);
+        fixture.detectChanges();
+
+        httpMock.expectOne({ method: 'GET', url: '/api/core/admin/health' }).flush(OVERVIEW);
+        fixture.componentInstance.refresh();
+        httpMock.expectOne({ method: 'GET', url: '/api/core/admin/health?live=true' }).flush(OVERVIEW);
+        httpMock.verify();
     });
 
     it('should list the affected services with the ones that are down first', () => {
@@ -124,7 +143,7 @@ describe('HealthComponent', () => {
 
     it('should keep the last result and report a failure when a check fails', () => {
         create();
-        vi.spyOn(healthService, 'checkHealth').mockReturnValue(throwError(() => new Error('offline')));
+        liveHealth.mockReturnValue(throwError(() => new Error('offline')));
 
         comp.refresh();
 
@@ -139,7 +158,7 @@ describe('HealthComponent', () => {
 
         comp.refresh();
 
-        expect(healthService.checkHealth).not.toHaveBeenCalled();
+        expect(liveHealth).not.toHaveBeenCalled();
     });
 
     it('should open the details of a service', () => {
@@ -239,8 +258,8 @@ describe('HealthComponent', () => {
     });
 
     it('should show an error message if the first check fails', () => {
-        vi.spyOn(healthService, 'getLatestHealth').mockReturnValue(throwError(() => new Error('offline')));
-        vi.spyOn(healthService, 'checkHealth').mockReturnValue(throwError(() => new Error('offline')));
+        latestHealth.mockReturnValue(throwError(() => new Error('offline')));
+        liveHealth.mockReturnValue(throwError(() => new Error('offline')));
         fixture = TestBed.createComponent(HealthComponent);
         fixture.detectChanges();
 
@@ -320,28 +339,21 @@ describe('HealthComponent', () => {
         expect(comp.selectedService()!.status).toBe('DOWN');
 
         const recovered: SystemHealthOverview = { ...OVERVIEW, groups: [{ id: 'infrastructure', status: 'UP', services: [service('db', 'infrastructure', 'UP')] }] };
-        (healthService.checkHealth as ReturnType<typeof vi.fn>).mockReturnValue(of(recovered));
+        liveHealth.mockReturnValue(of(recovered));
         comp.refresh();
 
         expect(comp.selectedService()!.status).toBe('UP');
     });
 
     describe('stored check and live check', () => {
-        const withAge = (ageSeconds?: number): SystemHealthOverview => ({ ...OVERVIEW, ageSeconds });
+        const withAge = (ageSeconds: number): SystemHealthOverview => ({ ...OVERVIEW, ageSeconds });
         const LIVE: SystemHealthOverview = { ...OVERVIEW, status: 'UP', checkedAt: '2026-12-14T10:01:00Z', ageSeconds: 0 };
 
         it('should not check live when the stored check is fresh', () => {
             create(withAge(5));
 
-            expect(healthService.checkHealth).not.toHaveBeenCalled();
+            expect(liveHealth).not.toHaveBeenCalled();
             expect(comp.overview()).toEqual(withAge(5));
-            expect(comp.isRefreshing()).toBe(false);
-        });
-
-        it('should treat a missing age as fresh', () => {
-            create(withAge(undefined));
-
-            expect(healthService.checkHealth).not.toHaveBeenCalled();
             expect(comp.isRefreshing()).toBe(false);
         });
 
@@ -351,13 +363,13 @@ describe('HealthComponent', () => {
         ])('should decide for a stored check of %s seconds whether a live check follows: %s', (ageSeconds, live) => {
             create(withAge(ageSeconds));
 
-            expect(vi.mocked(healthService.checkHealth).mock.calls.length > 0).toBe(live);
+            expect(liveHealth.mock.calls.length > 0).toBe(live);
         });
 
         it('should show an old stored check at once and replace it with the live check', () => {
             const live = new Subject<SystemHealthOverview>();
-            vi.spyOn(healthService, 'getLatestHealth').mockReturnValue(of(withAge(42)));
-            vi.spyOn(healthService, 'checkHealth').mockReturnValue(live);
+            latestHealth.mockReturnValue(of(withAge(42)));
+            liveHealth.mockReturnValue(live);
             fixture = TestBed.createComponent(HealthComponent);
             comp = fixture.componentInstance;
             fixture.detectChanges();
@@ -377,8 +389,8 @@ describe('HealthComponent', () => {
         });
 
         it('should keep the old stored check and report a failure when the live check fails', () => {
-            vi.spyOn(healthService, 'getLatestHealth').mockReturnValue(of(withAge(42)));
-            vi.spyOn(healthService, 'checkHealth').mockReturnValue(throwError(() => new Error('offline')));
+            latestHealth.mockReturnValue(of(withAge(42)));
+            liveHealth.mockReturnValue(throwError(() => new Error('offline')));
             fixture = TestBed.createComponent(HealthComponent);
             comp = fixture.componentInstance;
             fixture.detectChanges();
@@ -390,30 +402,30 @@ describe('HealthComponent', () => {
         });
 
         it('should check live when the stored check cannot be loaded', () => {
-            vi.spyOn(healthService, 'getLatestHealth').mockReturnValue(throwError(() => new Error('offline')));
-            vi.spyOn(healthService, 'checkHealth').mockReturnValue(of(LIVE));
+            latestHealth.mockReturnValue(throwError(() => new Error('offline')));
+            liveHealth.mockReturnValue(of(LIVE));
             fixture = TestBed.createComponent(HealthComponent);
             comp = fixture.componentInstance;
             fixture.detectChanges();
 
-            expect(healthService.checkHealth).toHaveBeenCalledOnce();
+            expect(liveHealth).toHaveBeenCalledOnce();
             expect(comp.overview()).toEqual(LIVE);
             expect(comp.loadFailed()).toBe(false);
         });
 
         it('should check live and not load the stored check when the refresh button is used', () => {
             create(withAge(5));
-            vi.mocked(healthService.getLatestHealth).mockClear();
+            latestHealth.mockClear();
 
             comp.refresh();
 
-            expect(healthService.checkHealth).toHaveBeenCalledOnce();
-            expect(healthService.getLatestHealth).not.toHaveBeenCalled();
+            expect(liveHealth).toHaveBeenCalledOnce();
+            expect(latestHealth).not.toHaveBeenCalled();
         });
 
         it('should not start another request while the live check after an old stored check is running', () => {
-            vi.spyOn(healthService, 'getLatestHealth').mockReturnValue(of(withAge(42)));
-            vi.spyOn(healthService, 'checkHealth').mockReturnValue(NEVER);
+            latestHealth.mockReturnValue(of(withAge(42)));
+            liveHealth.mockReturnValue(NEVER);
             fixture = TestBed.createComponent(HealthComponent);
             comp = fixture.componentInstance;
             fixture.detectChanges();
@@ -421,8 +433,8 @@ describe('HealthComponent', () => {
             comp.load();
             comp.refresh();
 
-            expect(healthService.getLatestHealth).toHaveBeenCalledOnce();
-            expect(healthService.checkHealth).toHaveBeenCalledOnce();
+            expect(latestHealth).toHaveBeenCalledOnce();
+            expect(liveHealth).toHaveBeenCalledOnce();
         });
     });
 
@@ -431,21 +443,21 @@ describe('HealthComponent', () => {
             const newer: SystemHealthOverview = { ...OVERVIEW, status: 'DOWN', checkedAt: '2026-12-14T10:01:00Z', ageSeconds: 0 };
             const older: SystemHealthOverview = { ...OVERVIEW, status: 'UP', checkedAt: '2026-12-14T10:00:50Z', ageSeconds: 5 };
             create(newer);
-            vi.mocked(healthService.getLatestHealth).mockReturnValue(of(older));
-            vi.mocked(healthService.checkHealth).mockClear();
-            vi.mocked(healthService.checkHealth).mockReturnValue(NEVER);
+            latestHealth.mockReturnValue(of(older));
+            liveHealth.mockClear();
+            liveHealth.mockReturnValue(NEVER);
 
             comp.load();
 
             expect(comp.overview()).toEqual(newer);
-            expect(healthService.checkHealth).toHaveBeenCalledOnce();
+            expect(liveHealth).toHaveBeenCalledOnce();
         });
 
         it('should replace the shown check with a stored check that is as new', () => {
             const shown: SystemHealthOverview = { ...OVERVIEW, status: 'DOWN', checkedAt: '2026-12-14T10:01:00Z', ageSeconds: 0 };
             const same: SystemHealthOverview = { ...OVERVIEW, status: 'UP', checkedAt: '2026-12-14T10:01:00Z', ageSeconds: 3 };
             create(shown);
-            vi.mocked(healthService.getLatestHealth).mockReturnValue(of(same));
+            latestHealth.mockReturnValue(of(same));
 
             comp.load();
 
@@ -463,8 +475,8 @@ describe('HealthComponent', () => {
         });
 
         it('should give up a check that does not answer, so that the refresh is not stuck', () => {
-            vi.spyOn(healthService, 'getLatestHealth').mockReturnValue(throwError(() => new Error('offline')));
-            vi.spyOn(healthService, 'checkHealth').mockReturnValue(NEVER);
+            latestHealth.mockReturnValue(throwError(() => new Error('offline')));
+            liveHealth.mockReturnValue(NEVER);
             fixture = TestBed.createComponent(HealthComponent);
             comp = fixture.componentInstance;
             fixture.detectChanges();
@@ -481,16 +493,16 @@ describe('HealthComponent', () => {
             create();
 
             vi.advanceTimersByTime(60_000);
-            expect(healthService.getLatestHealth).toHaveBeenCalledOnce();
+            expect(latestHealth).toHaveBeenCalledOnce();
 
             visibility.mockReturnValue('visible');
             document.dispatchEvent(new Event('visibilitychange'));
-            expect(healthService.getLatestHealth).toHaveBeenCalledTimes(2);
+            expect(latestHealth).toHaveBeenCalledTimes(2);
         });
 
         it('should keep counting the age of a result that stays visible after a failed live check', () => {
-            vi.spyOn(healthService, 'getLatestHealth').mockReturnValue(of({ ...OVERVIEW, ageSeconds: 42 }));
-            vi.spyOn(healthService, 'checkHealth').mockReturnValue(throwError(() => new Error('offline')));
+            latestHealth.mockReturnValue(of({ ...OVERVIEW, ageSeconds: 42 }));
+            liveHealth.mockReturnValue(throwError(() => new Error('offline')));
             fixture = TestBed.createComponent(HealthComponent);
             comp = fixture.componentInstance;
             fixture.detectChanges();
@@ -526,7 +538,7 @@ describe('HealthComponent', () => {
         it('should start counting again from the age of a new result', () => {
             create({ ...OVERVIEW, ageSeconds: 0 });
             vi.advanceTimersByTime(20_000);
-            vi.mocked(healthService.checkHealth).mockReturnValue(of({ ...OVERVIEW, ageSeconds: 0 }));
+            liveHealth.mockReturnValue(of({ ...OVERVIEW, ageSeconds: 0 }));
 
             comp.refresh();
 
@@ -534,15 +546,15 @@ describe('HealthComponent', () => {
         });
 
         it('should fall back to a live check when the stored check does not answer', () => {
-            vi.spyOn(healthService, 'getLatestHealth').mockReturnValue(NEVER);
-            vi.spyOn(healthService, 'checkHealth').mockReturnValue(of(OVERVIEW));
+            latestHealth.mockReturnValue(NEVER);
+            liveHealth.mockReturnValue(of(OVERVIEW));
             fixture = TestBed.createComponent(HealthComponent);
             comp = fixture.componentInstance;
             fixture.detectChanges();
 
             vi.advanceTimersByTime(30_001);
 
-            expect(healthService.checkHealth).toHaveBeenCalledOnce();
+            expect(liveHealth).toHaveBeenCalledOnce();
             expect(comp.overview()).toEqual(OVERVIEW);
         });
     });

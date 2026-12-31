@@ -1,14 +1,14 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { HealthHistoryBarComponent } from 'app/admin/health/health-history-bar.component';
-import { HealthHistoryStatus } from 'app/admin/health/health.model';
+import { ServiceHealthHistoryEnum } from 'app/openapi/model/service-health';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 import { TranslateService } from '@ngx-translate/core';
 
 describe('HealthHistoryBarComponent', () => {
     let fixture: ComponentFixture<HealthHistoryBarComponent>;
 
-    function render(history: HealthHistoryStatus[]) {
+    function render(history: ServiceHealthHistoryEnum[]) {
         fixture.componentRef.setInput('history', history);
         fixture.detectChanges();
         return fixture.nativeElement as HTMLElement;

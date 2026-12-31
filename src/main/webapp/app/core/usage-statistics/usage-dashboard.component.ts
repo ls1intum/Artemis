@@ -4,8 +4,9 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { faCircleInfo } from '@fortawesome/free-solid-svg-icons/faCircleInfo';
 import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
-import { PublicUsageStatistics, UsageSemester } from 'app/core/usage-statistics/usage-statistics.model';
-import { UsageStatisticsService } from 'app/core/usage-statistics/usage-statistics.service';
+import { PublicUsageStatisticsApi } from 'app/openapi/api/public-usage-statistics-api';
+import { PublicUsageStatistics } from 'app/openapi/model/public-usage-statistics';
+import { UsageSemester } from 'app/openapi/model/usage-semester';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 
@@ -22,7 +23,7 @@ const EXERCISE_TYPES = ['programming', 'quiz', 'text', 'modeling', 'file-upload'
     imports: [DecimalPipe, NgTemplateOutlet, FaIconComponent, TumAetUiTooltipDirective, TranslateDirective, ArtemisTranslatePipe],
 })
 export class UsageDashboardComponent implements OnInit {
-    private readonly usageStatisticsService = inject(UsageStatisticsService);
+    private readonly publicUsageStatisticsApi = inject(PublicUsageStatisticsApi);
     private readonly destroyRef = inject(DestroyRef);
 
     protected readonly exerciseTypes = EXERCISE_TYPES;
@@ -46,7 +47,7 @@ export class UsageDashboardComponent implements OnInit {
     protected readonly maxActiveStudents = computed(() => Math.max(1, ...this.semesters().map((semester) => semester.activeStudents)));
 
     ngOnInit(): void {
-        this.usageStatisticsService
+        this.publicUsageStatisticsApi
             .getUsageStatistics()
             .pipe(takeUntilDestroyed(this.destroyRef))
             .subscribe({

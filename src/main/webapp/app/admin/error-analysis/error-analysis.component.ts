@@ -19,23 +19,23 @@ import { AdminTitleBarTitleDirective } from 'app/admin/shared/admin-title-bar-ti
 import { AdminTitleBarActionsDirective } from 'app/admin/shared/admin-title-bar-actions.directive';
 import { AlertService } from 'app/foundation/service/alert.service';
 
-import { ErrorAnalysisService } from './error-analysis.service';
+import { AdminErrorAnalysisApi } from 'app/openapi/api/admin-error-analysis-api';
+import { ErrorAnalysisPage } from 'app/openapi/model/error-analysis-page';
+import { ErrorAnalysisSortField, ErrorAnalysisSortFieldValues } from 'app/openapi/model/error-analysis-sort-field';
+import { ErrorAnalysisSpan, ErrorAnalysisSpanValues } from 'app/openapi/model/error-analysis-span';
+import { ErrorSeverity } from 'app/openapi/model/error-severity';
+
 import {
     DEFAULT_ERROR_ANALYSIS_SPAN,
     DEFAULT_ERROR_LOCATION_FILTER,
     DEFAULT_ERROR_PAGE_SIZE,
     DEFAULT_ERROR_SEVERITY_FILTER,
     DEFAULT_ERROR_SORT_FIELD,
-    ERROR_ANALYSIS_SPANS,
     ERROR_LOCATION_FILTERS,
     ERROR_PAGE_SIZES,
     ERROR_SEVERITY_FILTERS,
-    ERROR_SORT_FIELDS,
-    ErrorAnalysisPage,
-    ErrorAnalysisSpan,
     ErrorLocationFilter,
     ErrorSeverityFilter,
-    ErrorSortField,
 } from './error-analysis.model';
 
 /**
@@ -67,21 +67,21 @@ import {
     ],
 })
 export class ErrorAnalysisComponent {
-    private readonly errorAnalysisService = inject(ErrorAnalysisService);
+    private readonly adminErrorAnalysisApi = inject(AdminErrorAnalysisApi);
     private readonly alertService = inject(AlertService);
 
     protected readonly faSpinner = faSpinner;
 
-    protected readonly spanOptions = ERROR_ANALYSIS_SPANS.map((span) => ({ label: `artemisApp.errorAnalysis.span.${span}`, value: span }));
+    protected readonly spanOptions = ErrorAnalysisSpanValues.map((span) => ({ label: `artemisApp.errorAnalysis.span.${span}`, value: span }));
     protected readonly locationOptions = ERROR_LOCATION_FILTERS.map((location) => ({ label: `artemisApp.errorAnalysis.location.${location}`, value: location }));
     protected readonly severityOptions = ERROR_SEVERITY_FILTERS.map((severity) => ({ label: `artemisApp.errorAnalysis.severity.${severity}`, value: severity }));
     protected readonly pageSizeOptions = ERROR_PAGE_SIZES;
-    protected readonly sortFields = ERROR_SORT_FIELDS;
+    protected readonly sortFields = ErrorAnalysisSortFieldValues;
 
     readonly span = signal<ErrorAnalysisSpan>(DEFAULT_ERROR_ANALYSIS_SPAN);
     readonly location = signal<ErrorLocationFilter>(DEFAULT_ERROR_LOCATION_FILTER);
     readonly minSeverity = signal<ErrorSeverityFilter>(DEFAULT_ERROR_SEVERITY_FILTER);
-    readonly sortField = signal<ErrorSortField>(DEFAULT_ERROR_SORT_FIELD);
+    readonly sortField = signal<ErrorAnalysisSortField>(DEFAULT_ERROR_SORT_FIELD);
     readonly sortAscending = signal<boolean>(false);
     /** The number of the page that is shown, the first page is 0. */
     readonly page = signal<number>(0);
@@ -112,13 +112,24 @@ export class ErrorAnalysisComponent {
             .pipe(
                 tap(() => this.loading.set(true)),
                 switchMap((query) =>
-                    this.errorAnalysisService.getGroups(query).pipe(
-                        catchError(() => {
-                            this.alertService.error('artemisApp.errorAnalysis.loadError');
-                            this.loading.set(false);
-                            return EMPTY;
-                        }),
-                    ),
+                    this.adminErrorAnalysisApi
+                        .getErrorAnalysis(
+                            query.span,
+                            // without a location, the server returns the errors of the server and the clients
+                            query.location === 'ALL' ? undefined : query.location,
+                            query.minSeverity,
+                            query.sortField,
+                            query.ascending ? 'ASC' : 'DESC',
+                            query.page,
+                            query.pageSize,
+                        )
+                        .pipe(
+                            catchError(() => {
+                                this.alertService.error('artemisApp.errorAnalysis.loadError');
+                                this.loading.set(false);
+                                return EMPTY;
+                            }),
+                        ),
                 ),
                 takeUntilDestroyed(),
             )
@@ -150,7 +161,7 @@ export class ErrorAnalysisComponent {
     }
 
     protected onSort(event: TumAetUiTableSortEvent): void {
-        this.sortField.set(event.field as ErrorSortField);
+        this.sortField.set(event.field as ErrorAnalysisSortField);
         this.sortAscending.set(event.order === 1);
         this.page.set(0);
     }
@@ -164,7 +175,7 @@ export class ErrorAnalysisComponent {
         this.page.set(0);
     }
 
-    protected severityTag(severity: ErrorSeverityFilter): 'warn' | 'danger' {
+    protected severityTag(severity: ErrorSeverity): 'warn' | 'danger' {
         return severity === 'WARN' ? 'warn' : 'danger';
     }
 }
