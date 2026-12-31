@@ -73,7 +73,8 @@ import dayjs from 'dayjs/esm';
 import { ASSESSMENT_NOT_POSSIBLE_EXAM_RUNNING } from 'app/assessment/shared/util/assessment-availability.util';
 import { SubmissionExerciseType } from 'app/exercise/shared/entities/submission/submission-exercise-type.model';
 import { deepClone } from 'app/foundation/util/deep-clone.util';
-import { AssessmentQueueTeam, TeamService } from 'app/exercise/team/team.service';
+import { AssessmentQueueTeam } from 'app/exercise/team/team-api.mapper';
+import { TeamService } from 'app/exercise/team/team.service';
 
 describe('ExerciseAssessmentDashboardComponent', () => {
     let comp: ExerciseAssessmentDashboardComponent;

@@ -13,6 +13,8 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
+import de.tum.cit.aet.artemis.exercise.domain.ExerciseType;
+import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
  * The exercises of a course a given team takes part in, together with that team's participation per exercise.
@@ -24,7 +26,7 @@ import de.tum.cit.aet.artemis.exercise.domain.Exercise;
  * @param exercises the team exercises of the course the team exists for
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
-public record CourseWithTeamExercisesDTO(Long id, Set<TeamExerciseDTO> exercises) implements Serializable {
+public record CourseWithTeamExercisesDTO(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) Long id, Set<TeamExerciseDTO> exercises) implements Serializable {
 
     /**
      * Projects a course with the exercises a team takes part in.
@@ -50,8 +52,9 @@ public record CourseWithTeamExercisesDTO(Long id, Set<TeamExerciseDTO> exercises
      * @param studentParticipations the team's participation in this exercise, as a single-element list
      */
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
-    public record TeamExerciseDTO(Long id, String title, String type, ZonedDateTime releaseDate, ZonedDateTime dueDate, List<TeamDTO> teams,
-            List<TeamParticipationDTO> studentParticipations) implements Serializable {
+    public record TeamExerciseDTO(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) Long id, String title,
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED, implementation = ExerciseType.class) String type, ZonedDateTime releaseDate, ZonedDateTime dueDate,
+            List<TeamDTO> teams, List<TeamParticipationDTO> studentParticipations) implements Serializable {
 
         /**
          * Projects an exercise with the team and participation the resource set on it.

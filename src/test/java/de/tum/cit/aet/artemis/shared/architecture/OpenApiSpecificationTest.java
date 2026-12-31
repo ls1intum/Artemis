@@ -191,6 +191,42 @@ class OpenApiSpecificationTest {
     }
 
     /**
+     * Other endpoints of the exercise module are not described yet, so a path pattern that matches too much shows up here.
+     */
+    @Test
+    void applicationSpecificationExposesOnlyTheExerciseOperationsForTeamsAndReviews() {
+        assertThat(operationsWithPrefix("/api/exercise/")).containsExactlyInAnyOrder("post /api/exercise/exercises/{exerciseId}/teams",
+                "get /api/exercise/exercises/{exerciseId}/teams", "get /api/exercise/exercises/{exerciseId}/teams/{teamId}",
+                "put /api/exercise/exercises/{exerciseId}/teams/{teamId}", "delete /api/exercise/exercises/{exerciseId}/teams/{teamId}",
+                "put /api/exercise/exercises/{exerciseId}/teams/import-from-list", "put /api/exercise/exercises/{exerciseId}/teams/import-from-exercise",
+                "get /api/exercise/exercises/{exerciseId}/assessment-queue-teams", "get /api/exercise/courses/{courseId}/teams/exists",
+                "get /api/exercise/courses/{courseId}/exercises/{exerciseId}/team-search-users",
+                "get /api/exercise/courses/{courseId}/teams/{teamShortName}/with-exercises-and-participations",
+                "get /api/exercise/courses/{courseId}/teams/{teamShortName}/with-exercises-and-participations/for-staff",
+                "post /api/exercise/exercises/{exerciseId}/review-threads", "get /api/exercise/exercises/{exerciseId}/review-threads",
+                "put /api/exercise/exercises/{exerciseId}/review-threads/{threadId}/resolved", "post /api/exercise/exercises/{exerciseId}/review-threads/{threadId}/comments",
+                "post /api/exercise/exercises/{exerciseId}/review-thread-groups", "delete /api/exercise/exercises/{exerciseId}/review-thread-groups/{groupId}",
+                "put /api/exercise/exercises/{exerciseId}/review-thread-groups/{groupId}/resolved", "put /api/exercise/exercises/{exerciseId}/review-comments/{commentId}",
+                "delete /api/exercise/exercises/{exerciseId}/review-comments/{commentId}",
+                "put /api/exercise/exercises/{exerciseId}/review-comments/{commentId}/inline-fix/applied");
+    }
+
+    /**
+     * Without the mapping, or if a content could leave out its type, the client could not tell a user comment from a consistency issue.
+     */
+    @Test
+    void reviewCommentContentIsToldApartByItsContentType() {
+        JsonNode schemas = specification.path("components").path("schemas");
+        JsonNode discriminator = schemas.path("CommentContent").path("discriminator");
+        assertThat(discriminator.path("propertyName").asString()).isEqualTo("contentType");
+        assertThat(discriminator.path("mapping").path("USER").asString()).endsWith("/UserCommentContent");
+        assertThat(discriminator.path("mapping").path("CONSISTENCY_CHECK").asString()).endsWith("/ConsistencyIssueCommentContent");
+        for (String content : List.of("UserCommentContent", "ConsistencyIssueCommentContent")) {
+            assertThat(schemas.path(content).path("required").valueStream().map(JsonNode::asString)).as(content).contains("contentType");
+        }
+    }
+
+    /**
      * The generic context names are reserved for the Course, Exercise and Exam migrations, and the course-management union for the Course migration.
      */
     @Test

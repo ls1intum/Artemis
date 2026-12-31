@@ -6,8 +6,8 @@ import { User } from 'app/account/user/user.model';
 import { catchError, debounceTime, distinctUntilChanged, map, switchMap, tap } from 'rxjs/operators';
 import { Course } from 'app/course/shared/entities/course.model';
 import { Exercise } from 'app/exercise/shared/entities/exercise/exercise.model';
-import { TeamService } from 'app/exercise/team/team.service';
-import { TeamSearchUser } from 'app/exercise/shared/entities/team/team-search-user.model';
+import { TeamApi } from 'app/openapi/api/team-api';
+import { TeamSearchUser } from 'app/openapi/model/team-search-user';
 import { Team } from 'app/exercise/shared/entities/team/team.model';
 import { TumAetUiAutoCompleteComponent, TumAetUiAutoCompleteOptionEvent } from '@tumaet/ui-angular/autocomplete';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -19,7 +19,7 @@ import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pip
     imports: [FormsModule, TumAetUiAutoCompleteComponent, ArtemisTranslatePipe],
 })
 export class TeamStudentSearchComponent {
-    private teamService = inject(TeamService);
+    private readonly teamApi = inject(TeamApi);
     private readonly destroyRef = inject(DestroyRef);
 
     readonly autocomplete = viewChild<TumAetUiAutoCompleteComponent>('autocomplete');
@@ -97,15 +97,12 @@ export class TeamStudentSearchComponent {
                 }
                 return combineLatest([
                     of(loginOrName),
-                    this.teamService
-                        .searchInCourseForExerciseTeam(this.course(), this.exercise(), loginOrName)
-                        .pipe(map((usersResponse) => usersResponse.body!))
-                        .pipe(
-                            catchError(() => {
-                                this.searchFailed.emit(true);
-                                return of(undefined);
-                            }),
-                        ),
+                    this.teamApi.searchTeamInExercise(this.course().id!, this.exercise().id!, loginOrName).pipe(
+                        catchError(() => {
+                            this.searchFailed.emit(true);
+                            return of(undefined);
+                        }),
+                    ),
                 ]);
             }),
             tap(() => this.searching.emit(false)),

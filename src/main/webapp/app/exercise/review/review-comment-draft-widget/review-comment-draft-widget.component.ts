@@ -6,8 +6,9 @@ import { FormsModule } from '@angular/forms';
 
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { ExerciseReviewCommentService } from 'app/exercise/review/exercise-review-comment.service';
-import { CommentThreadLocationType, CreateCommentThread } from 'app/exercise/shared/entities/review/comment-thread.model';
-import { CommentContentType } from 'app/exercise/shared/entities/review/comment-content.model';
+import { CommentThreadLocationType } from 'app/openapi/model/comment-thread-location-type';
+import { CreateCommentThread } from 'app/openapi/model/create-comment-thread';
+import { UserCommentContentContentTypeEnum } from 'app/openapi/model/user-comment-content';
 
 @Component({
     selector: 'jhi-review-comment-draft-widget',
@@ -49,9 +50,9 @@ export class ReviewCommentDraftWidgetComponent {
         const payload: CreateCommentThread = {
             targetType,
             initialLineNumber: lineNumber,
-            initialComment: { contentType: CommentContentType.USER, text: trimmed },
+            initialComment: { contentType: UserCommentContentContentTypeEnum.User, text: trimmed },
         };
-        if (targetType !== CommentThreadLocationType.PROBLEM_STATEMENT && this.filePath()) {
+        if (targetType !== CommentThreadLocationType.ProblemStatement && this.filePath()) {
             payload.initialFilePath = this.filePath();
         }
         if (this.auxiliaryRepositoryId() !== undefined) {

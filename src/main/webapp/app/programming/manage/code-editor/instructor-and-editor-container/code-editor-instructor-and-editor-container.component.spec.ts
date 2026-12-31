@@ -63,9 +63,10 @@ import {
     CodeEditorInstructorBaseContainerComponent,
     LOADING_STATE,
 } from 'app/programming/manage/code-editor/instructor-and-editor-container/code-editor-instructor-base-container.component';
-import { CommentThreadLocationType } from 'app/exercise/shared/entities/review/comment-thread.model';
-import { CommentType } from 'app/exercise/shared/entities/review/comment.model';
-import { CommentContentType } from 'app/exercise/shared/entities/review/comment-content.model';
+import { CommentThreadLocationType } from 'app/openapi/model/comment-thread-location-type';
+import { CommentType } from 'app/openapi/model/comment-type';
+import { ConsistencyIssueCommentContentContentTypeEnum } from 'app/openapi/model/consistency-issue-comment-content';
+import { UserCommentContentContentTypeEnum } from 'app/openapi/model/user-comment-content';
 import { HyperionGenerationActivityFacade } from 'app/hyperion/exercise-generation/hyperion-generation-activity.facade';
 import { HyperionExerciseGenerationService } from 'app/hyperion/exercise-generation/hyperion-exercise-generation.service';
 import { TumAetUiConfirmationService } from '@tumaet/ui-angular/confirm-dialog';
@@ -335,19 +336,19 @@ describe('CodeEditorInstructorAndEditorContainerComponent', () => {
             const targetType = (() => {
                 switch (firstLocation?.type) {
                     case 'TEMPLATE_REPOSITORY':
-                        return CommentThreadLocationType.TEMPLATE_REPO;
+                        return CommentThreadLocationType.TemplateRepo;
                     case 'SOLUTION_REPOSITORY':
-                        return CommentThreadLocationType.SOLUTION_REPO;
+                        return CommentThreadLocationType.SolutionRepo;
                     case 'TESTS_REPOSITORY':
-                        return CommentThreadLocationType.TEST_REPO;
+                        return CommentThreadLocationType.TestRepo;
                     case 'PROBLEM_STATEMENT':
                     default:
-                        return CommentThreadLocationType.PROBLEM_STATEMENT;
+                        return CommentThreadLocationType.ProblemStatement;
                 }
             })();
 
             const lineNumber = firstLocation?.endLine ?? firstLocation?.startLine ?? 1;
-            const filePath = targetType === CommentThreadLocationType.PROBLEM_STATEMENT ? undefined : firstLocation?.filePath;
+            const filePath = targetType === CommentThreadLocationType.ProblemStatement ? undefined : firstLocation?.filePath;
             const timestamp = new Date(2024, 0, index + 1).toISOString();
 
             return {
@@ -364,12 +365,12 @@ describe('CodeEditorInstructorAndEditorContainerComponent', () => {
                     {
                         id: index + 1_000,
                         threadId: index + 1,
-                        type: CommentType.CONSISTENCY_CHECK,
+                        type: CommentType.ConsistencyCheck,
                         authorName: 'Hyperion',
                         createdDate: timestamp,
                         lastModifiedDate: timestamp,
                         content: {
-                            contentType: CommentContentType.CONSISTENCY_CHECK,
+                            contentType: ConsistencyIssueCommentContentContentTypeEnum.ConsistencyCheck,
                             severity: issue.severity,
                             category: issue.category,
                             text: issue.description,
@@ -766,7 +767,7 @@ describe('CodeEditorInstructorAndEditorContainerComponent', () => {
 
         it('navigates to PROBLEM_STATEMENT and calls jumpToLine', () => {
             reviewCommentService.threads.set(createConsistencyThreads(mockIssues) as any);
-            const issue = comp.sortedIssues().find((sortedIssue) => sortedIssue.targetType === CommentThreadLocationType.PROBLEM_STATEMENT)!;
+            const issue = comp.sortedIssues().find((sortedIssue) => sortedIssue.targetType === CommentThreadLocationType.ProblemStatement)!;
 
             const mockEditable = { jumpToLine: vi.fn() };
             setEditableInstructions(comp, mockEditable);
@@ -869,7 +870,7 @@ describe('CodeEditorInstructorAndEditorContainerComponent', () => {
 
         it('shows error and clears jump state when repository selection fails', () => {
             const issue = {
-                targetType: CommentThreadLocationType.TEST_REPO,
+                targetType: CommentThreadLocationType.TestRepo,
                 filePath: 'src/tests/ExampleTest.java',
                 lineNumber: 70,
             };
@@ -896,7 +897,7 @@ describe('CodeEditorInstructorAndEditorContainerComponent', () => {
             const selectTemplateSpy = vi.spyOn(comp, 'selectTemplateParticipation');
             const onEditorLoadedSpy = vi.spyOn(comp, 'onEditorLoaded');
 
-            internals(comp).navigateToLocation({ targetType: CommentThreadLocationType.TEMPLATE_REPO, filePath: 'src/template/A.java', lineNumber: 10 });
+            internals(comp).navigateToLocation({ targetType: CommentThreadLocationType.TemplateRepo, filePath: 'src/template/A.java', lineNumber: 10 });
 
             expect(selectTemplateSpy).toHaveBeenCalledOnce();
             expect(onEditorLoadedSpy).not.toHaveBeenCalled();
@@ -907,7 +908,7 @@ describe('CodeEditorInstructorAndEditorContainerComponent', () => {
             const selectSolutionSpy = vi.spyOn(comp, 'selectSolutionParticipation');
             const onEditorLoadedSpy = vi.spyOn(comp, 'onEditorLoaded');
 
-            internals(comp).navigateToLocation({ targetType: CommentThreadLocationType.SOLUTION_REPO, filePath: 'src/solution/B.java', lineNumber: 11 });
+            internals(comp).navigateToLocation({ targetType: CommentThreadLocationType.SolutionRepo, filePath: 'src/solution/B.java', lineNumber: 11 });
 
             expect(selectSolutionSpy).toHaveBeenCalledOnce();
             expect(onEditorLoadedSpy).not.toHaveBeenCalled();
@@ -917,7 +918,7 @@ describe('CodeEditorInstructorAndEditorContainerComponent', () => {
             const selectedRepository = vi.fn().mockReturnValue(RepositoryType.TEMPLATE);
             getCodeEditorContainer(comp).selectedRepository = selectedRepository;
 
-            internals(comp).navigateToLocation({ targetType: CommentThreadLocationType.SOLUTION_REPO, filePath: 'src/solution/B.java' });
+            internals(comp).navigateToLocation({ targetType: CommentThreadLocationType.SolutionRepo, filePath: 'src/solution/B.java' });
             comp.onEditorLoaded();
 
             expect(getCodeEditorContainer(comp).selectedFile).toBeUndefined();
@@ -937,7 +938,7 @@ describe('CodeEditorInstructorAndEditorContainerComponent', () => {
             const selectTestSpy = vi.spyOn(comp, 'selectTestRepository');
             const onEditorLoadedSpy = vi.spyOn(comp, 'onEditorLoaded');
 
-            internals(comp).navigateToLocation({ targetType: CommentThreadLocationType.TEST_REPO, filePath: 'src/test/C.java', lineNumber: 12 });
+            internals(comp).navigateToLocation({ targetType: CommentThreadLocationType.TestRepo, filePath: 'src/test/C.java', lineNumber: 12 });
 
             expect(selectTestSpy).toHaveBeenCalledOnce();
             expect(onEditorLoadedSpy).not.toHaveBeenCalled();
@@ -950,7 +951,7 @@ describe('CodeEditorInstructorAndEditorContainerComponent', () => {
             const onEditorLoadedSpy = vi.spyOn(comp, 'onEditorLoaded');
 
             internals(comp).navigateToLocation({
-                targetType: CommentThreadLocationType.AUXILIARY_REPO,
+                targetType: CommentThreadLocationType.AuxiliaryRepo,
                 auxiliaryRepositoryId: 77,
                 filePath: 'src/aux/D.java',
                 lineNumber: 13,
@@ -968,7 +969,7 @@ describe('CodeEditorInstructorAndEditorContainerComponent', () => {
             const onEditorLoadedSpy = vi.spyOn(comp, 'onEditorLoaded');
 
             internals(comp).navigateToLocation({
-                targetType: CommentThreadLocationType.AUXILIARY_REPO,
+                targetType: CommentThreadLocationType.AuxiliaryRepo,
                 auxiliaryRepositoryId: 77,
                 filePath: 'src/aux/D.java',
                 lineNumber: 13,
@@ -985,7 +986,7 @@ describe('CodeEditorInstructorAndEditorContainerComponent', () => {
             const onEditorLoadedSpy = vi.spyOn(comp, 'onEditorLoaded');
 
             internals(comp).navigateToLocation({
-                targetType: CommentThreadLocationType.AUXILIARY_REPO,
+                targetType: CommentThreadLocationType.AuxiliaryRepo,
                 auxiliaryRepositoryId: 0,
                 filePath: 'src/aux/D.java',
                 lineNumber: 13,
@@ -1499,7 +1500,7 @@ describe('CodeEditorInstructorAndEditorContainerComponent - Adapt exercise', () 
 
     const consistencyThread = (id: number) => ({
         id,
-        targetType: CommentThreadLocationType.SOLUTION_REPO,
+        targetType: CommentThreadLocationType.SolutionRepo,
         filePath: 'src/Solution.java',
         lineNumber: 12,
         outdated: false,
@@ -1507,10 +1508,10 @@ describe('CodeEditorInstructorAndEditorContainerComponent - Adapt exercise', () 
         comments: [
             {
                 id: id * 10,
-                type: CommentType.CONSISTENCY_CHECK,
+                type: CommentType.ConsistencyCheck,
                 createdDate: new Date(2024, 0, 1).toISOString(),
                 content: {
-                    contentType: CommentContentType.CONSISTENCY_CHECK,
+                    contentType: ConsistencyIssueCommentContentContentTypeEnum.ConsistencyCheck,
                     severity: 'HIGH',
                     category: 'METHOD_PARAMETER_MISMATCH',
                     text: 'Fix method signature',
@@ -1521,13 +1522,18 @@ describe('CodeEditorInstructorAndEditorContainerComponent - Adapt exercise', () 
 
     const userThread = (id: number) => ({
         id,
-        targetType: CommentThreadLocationType.SOLUTION_REPO,
+        targetType: CommentThreadLocationType.SolutionRepo,
         filePath: 'src/Solution.java',
         lineNumber: 15,
         outdated: false,
         resolved: false,
         comments: [
-            { id: id * 10, type: CommentType.USER, createdDate: new Date(2024, 0, 1).toISOString(), content: { contentType: CommentContentType.USER, text: 'please rename' } },
+            {
+                id: id * 10,
+                type: CommentType.User,
+                createdDate: new Date(2024, 0, 1).toISOString(),
+                content: { contentType: UserCommentContentContentTypeEnum.User, text: 'please rename' },
+            },
         ],
     });
 
@@ -1978,7 +1984,7 @@ describe('CodeEditorInstructorAndEditorContainerComponent - Adapt exercise', () 
         const onEditorLoaded = vi.spyOn(comp, 'onEditorLoaded').mockImplementation(() => undefined);
         const warning = vi.spyOn(TestBed.inject(AlertService), 'warning');
 
-        internals(comp).navigateToLocation({ targetType: CommentThreadLocationType.TEMPLATE_REPO, filePath: 'Template.java', lineNumber: 10 });
+        internals(comp).navigateToLocation({ targetType: CommentThreadLocationType.TemplateRepo, filePath: 'Template.java', lineNumber: 10 });
 
         expect(comp.fileToJumpOn).toBeUndefined();
         expect(comp.lineJumpOnFileLoad).toBeUndefined();
@@ -1986,7 +1992,7 @@ describe('CodeEditorInstructorAndEditorContainerComponent - Adapt exercise', () 
         expect(onEditorLoaded).not.toHaveBeenCalled();
         expect(warning).toHaveBeenCalledWith('artemisApp.hyperion.generationActivity.repositorySwitchBlockedByLocalEdits');
 
-        internals(comp).navigateToLocation({ targetType: CommentThreadLocationType.SOLUTION_REPO, filePath: 'Solution.java', lineNumber: 12 });
+        internals(comp).navigateToLocation({ targetType: CommentThreadLocationType.SolutionRepo, filePath: 'Solution.java', lineNumber: 12 });
 
         expect(comp.fileToJumpOn).toBe('Solution.java');
         expect(comp.lineJumpOnFileLoad).toBe(12);
