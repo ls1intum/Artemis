@@ -49,7 +49,8 @@ const VERBS: [CompetencyTaxonomy, RegExp][] = [
 ];
 
 function cognitiveLevel(text: string): CompetencyTaxonomy | undefined {
-    const explicit = text.match(/\(([^()]+)\)/)?.[1];
+    // A course competency has a single-word level after its title. Method parameters such as (List<Reading> readings) are not levels.
+    const explicit = text.match(/(?:^|\s)\((\p{L}+)\)/u)?.[1];
     return VERBS.find(([, pattern]) => pattern.test(explicit ?? ''))?.[0] ?? VERBS.find(([, pattern]) => pattern.test(text))?.[0];
 }
 

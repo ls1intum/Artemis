@@ -167,6 +167,16 @@ describe('teachingReview', () => {
         expect(task.tests).toEqual(['pushFull', 'reuse']);
     });
 
+    it('does not interpret a List in Java method parameters as a request to recall facts', () => {
+        const brief = 'Students implement public static List<String> warmest(List<Reading> readings).';
+        expect(teachingReview({ ...context, brief }).goals[0].level).toBe('APPLY');
+    });
+
+    it('honors an explicit competency level even if the description uses a different verb', () => {
+        const brief = 'Learning goals: Pricing (Apply) — Design pricing rules.';
+        expect(teachingReview({ ...context, brief }).goals[0].level).toBe('APPLY');
+    });
+
     it('handles inline goals, checking the exact topic even if it is only one word', () => {
         const goals = teachingReview({ ...context, brief: 'Learning objectives: overflow; recursion' }, snapshot).goals;
         expect(goals[0].tasks[0].title).toBe('Implement a bounded stack');
