@@ -18,7 +18,7 @@ import dayjs from 'dayjs/esm';
 import { ActivatedRoute } from '@angular/router';
 import { MockActivatedRoute } from 'test/helpers/mocks/activated-route/mock-activated-route';
 import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
-import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TranslateService } from '@ngx-translate/core';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 
@@ -121,6 +121,40 @@ describe('DataExportComponent', () => {
             expect(component.canRequestDataExport()).toBe(true);
             expect(component.canDownload()).toBe(true);
         }
+    });
+
+    it('should ask whether the export of the link can be downloaded and offer it', () => {
+        const openSpy = vi.spyOn(window, 'open').mockImplementation(() => null);
+        route.params = of({ id: '7' });
+        fixture.detectChanges();
+
+        TestBed.inject(HttpTestingController).expectOne({ method: 'GET', url: '/api/core/data-exports/7/can-download' }).flush(true);
+        fixture.detectChanges();
+
+        expect(fixture.nativeElement.querySelector('#download-data-export-btn')).not.toBeNull();
+        component.downloadDataExport();
+        expect(openSpy).toHaveBeenCalledExactlyOnceWith('api/core/data-exports/7', '_blank');
+    });
+
+    it('should show the export that was just requested', () => {
+        const httpMock = TestBed.inject(HttpTestingController);
+        const openSpy = vi.spyOn(window, 'open').mockImplementation(() => null);
+        route.params = of({});
+        fixture.detectChanges();
+        httpMock.expectOne({ method: 'GET', url: '/api/core/data-exports/can-request' }).flush(true);
+        httpMock.expectOne({ method: 'GET', url: '/api/core/data-exports/can-download' }).flush({});
+        expect(component.canRequestDataExport()).toBe(true);
+
+        component.requestExport();
+        httpMock.expectOne({ method: 'POST', url: '/api/core/data-exports' }).flush({ id: 3, dataExportState: 'REQUESTED', createdDate: '2026-12-01T10:00:00Z' });
+        fixture.detectChanges();
+
+        const page: HTMLElement = fixture.nativeElement;
+        expect(page.querySelector('[jhiTranslate="artemisApp.dataExport.isBeingCreated"]')).not.toBeNull();
+        expect(page.querySelector('[jhiTranslate="artemisApp.dataExport.lastRequestDate"] + span')?.textContent).toContain('2026');
+        expect(component.canRequestDataExport()).toBe(false);
+        component.downloadDataExport();
+        expect(openSpy).toHaveBeenCalledExactlyOnceWith('api/core/data-exports/3', '_blank');
     });
 
     it('should call data export service when data export for another user is requested', () => {

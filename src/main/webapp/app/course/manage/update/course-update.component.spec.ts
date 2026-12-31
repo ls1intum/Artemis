@@ -2357,7 +2357,8 @@ describe('Course Management Update Component Create', () => {
 
     it('should get code of conduct template if a new course is created', () => {
         fixture.detectChanges();
-        const req = httpMock.expectOne((request) => request.url.endsWith('templates/code-of-conduct'));
+        const req = httpMock.expectOne({ method: 'GET', url: '/api/core/files/templates/code-of-conduct' });
+        expect(req.request.responseType).toBe('text');
         const codeOfConduct = 'Code of Conduct';
         req.flush(codeOfConduct);
         expect(component.course.courseInformationSharingMessagingCodeOfConduct).toEqual(codeOfConduct);

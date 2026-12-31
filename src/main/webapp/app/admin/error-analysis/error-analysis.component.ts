@@ -21,7 +21,7 @@ import { AlertService } from 'app/foundation/service/alert.service';
 
 import { AdminErrorAnalysisApi } from 'app/openapi/api/admin-error-analysis-api';
 import { ErrorAnalysisPage } from 'app/openapi/model/error-analysis-page';
-import { ErrorAnalysisSortField, ErrorAnalysisSortFieldValues } from 'app/openapi/model/error-analysis-sort-field';
+import { ErrorAnalysisSortField } from 'app/openapi/model/error-analysis-sort-field';
 import { ErrorAnalysisSpan, ErrorAnalysisSpanValues } from 'app/openapi/model/error-analysis-span';
 import { ErrorSeverity } from 'app/openapi/model/error-severity';
 
@@ -76,7 +76,6 @@ export class ErrorAnalysisComponent {
     protected readonly locationOptions = ERROR_LOCATION_FILTERS.map((location) => ({ label: `artemisApp.errorAnalysis.location.${location}`, value: location }));
     protected readonly severityOptions = ERROR_SEVERITY_FILTERS.map((severity) => ({ label: `artemisApp.errorAnalysis.severity.${severity}`, value: severity }));
     protected readonly pageSizeOptions = ERROR_PAGE_SIZES;
-    protected readonly sortFields = ErrorAnalysisSortFieldValues;
 
     readonly span = signal<ErrorAnalysisSpan>(DEFAULT_ERROR_ANALYSIS_SPAN);
     readonly location = signal<ErrorLocationFilter>(DEFAULT_ERROR_LOCATION_FILTER);
