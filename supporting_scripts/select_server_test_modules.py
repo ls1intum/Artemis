@@ -39,6 +39,9 @@ NON_SERVER_FILES = {
     "README.md", "AGENTS.md", "CLAUDE.md", "LICENSE",
     "config/stylelint/stylelint.config.json", "config/stylelint/stylelint.config.js",
 }
+# Gradle generates these packages, so their types are absent from Git. Changing the generator input or a DTO
+# they use already requires the full suite.
+GENERATED_PACKAGES = {PACKAGE + ".iris.service.pyris.client"}
 IDENTIFIER = r"[A-Za-z_$][A-Za-z0-9_$]*"
 QUALIFIED = rf"{IDENTIFIER}(?:\.{IDENTIFIER})*"
 LEXEMES = re.compile(
@@ -264,7 +267,7 @@ def dependency_graph(sources, precise=False, constants=None, test_references=Non
                         imported_types[name].add(path)
             elif not wildcard:
                 imported_types[imported.rsplit(".", 1)[1]] |= resolved
-            if not resolved and imported.startswith(PACKAGE + "."):
+            if not resolved and imported.startswith(PACKAGE + ".") and imported.rpartition(".")[0] not in GENERATED_PACKAGES:
                 raise FullSuite(f"unresolved internal import in {source.path}: {imported}")
             if not precise or wildcard or imported.rsplit(".", 1)[1] in body_tokens:
                 dependencies |= resolved
