@@ -18,6 +18,7 @@ import jakarta.persistence.MappedSuperclass;
 
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.repository.Repository;
+import org.springframework.data.repository.query.FluentQuery;
 
 import com.tngtech.archunit.core.domain.AccessTarget;
 import com.tngtech.archunit.core.domain.JavaAccess;
@@ -121,10 +122,19 @@ class RepositoryCallGraph {
         }
         // An inherited method returns the entity through a type variable, for example findById and findByIdElseThrow.
         boolean isDeclaredQuery = target.filter(query -> isRepository(query.getOwner()) && query.getOwner().getName().startsWith(ARTEMIS_PACKAGE)).isPresent();
-        if (isDeclaredQuery ? returnsEntity(target.get().getReturnType()) : name.startsWith("find")) {
+        if (isDeclaredQuery ? returnsEntity(target.get().getReturnType()) : name.startsWith("find") && !selectsProjection(caller)) {
             String module = repository.getName().substring(ARTEMIS_PACKAGE.length()).split("\\.")[0];
             entityReads.computeIfAbsent(module + " " + repository.getSimpleName() + "." + name, ignored -> new HashSet<>()).add(caller);
         }
+    }
+
+    /**
+     * A fluent query returns the type that its caller passes to {@code as}. If the type is a parameter of the caller, it counts as a projection, because only its callers know it.
+     * A fluent query that merely selects properties with {@code project} still returns the entity.
+     */
+    private static boolean selectsProjection(JavaCodeUnit caller) {
+        return caller.getMethodCallsFromSelf().stream().anyMatch(call -> call.getTargetOwner().isAssignableTo(FluentQuery.class) && call.getName().equals("as"))
+                && caller.getReferencedClassObjects().stream().noneMatch(reference -> isEntity(reference.getRawType()));
     }
 
     private void addCall(JavaCodeUnit caller, JavaCodeUnit callee) {

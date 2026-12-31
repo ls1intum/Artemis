@@ -5,10 +5,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Optional;
 import java.util.TreeSet;
 
 import org.junit.jupiter.api.Test;
+import org.springframework.data.jpa.domain.Specification;
+import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 
@@ -49,6 +52,38 @@ class EntityReadArchitectureTest extends AbstractArchitectureTest {
                 "shared ExampleRepository.findByTitle");
     }
 
+    @Test
+    void shouldReportFluentQueriesOnlyIfTheyReturnTheEntity() {
+        var projection = new ClassFileImporter().importClasses(ExampleRepository.class, FluentProjectionService.class);
+        var entity = new ClassFileImporter().importClasses(ExampleRepository.class, FluentEntityService.class);
+
+        assertThat(new RepositoryCallGraph(projection).findEntityReadsWithoutWrite()).doesNotContain("shared ExampleRepository.findBy");
+        assertThat(new RepositoryCallGraph(entity).findEntityReadsWithoutWrite()).contains("shared ExampleRepository.findBy");
+    }
+
+    private record CourseTitle(String title) {
+    }
+
+    @SuppressWarnings("unused")
+    private static class FluentProjectionService {
+
+        private ExampleRepository repository;
+
+        List<CourseTitle> readProjection() {
+            return repository.findBy(Specification.unrestricted(), query -> query.as(CourseTitle.class).all());
+        }
+    }
+
+    @SuppressWarnings("unused")
+    private static class FluentEntityService {
+
+        private ExampleRepository repository;
+
+        List<Course> readSelectedProperties() {
+            return repository.findBy(Specification.unrestricted(), query -> query.project("title").all());
+        }
+    }
+
     private interface ExampleFragment {
 
         void writeInFragment(Course course);
@@ -64,7 +99,7 @@ class EntityReadArchitectureTest extends AbstractArchitectureTest {
         }
     }
 
-    private interface ExampleRepository extends ArtemisJpaRepository<Course, Long>, ExampleFragment {
+    private interface ExampleRepository extends ArtemisJpaRepository<Course, Long>, JpaSpecificationExecutor<Course>, ExampleFragment {
 
         Optional<Course> findByTitle(String title);
 
