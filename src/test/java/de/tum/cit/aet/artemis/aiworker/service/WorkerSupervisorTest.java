@@ -7,6 +7,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
@@ -16,6 +17,8 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -23,6 +26,7 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.boot.test.util.TestPropertyValues;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 
+import de.tum.cit.aet.artemis.aiworker.api.ExecutionObserver;
 import de.tum.cit.aet.artemis.aiworker.api.WorkerMessageCodecApi;
 import de.tum.cit.aet.artemis.aiworker.api.WorkloadApi;
 import de.tum.cit.aet.artemis.aiworker.config.WorkerSettings;
@@ -338,6 +342,67 @@ class WorkerSupervisorTest {
             worker.accept(rejected);
             assertThat(calls).hasValue(0);
             assertThat(failures).hasValue(2);
+        }
+    }
+
+    @Test
+    void sharesTwoSlotsAndBindsAllEvidenceToTheAdmittedImage() throws InterruptedException {
+        var events = new LinkedBlockingQueue<WorkerEventDTO>();
+        var other = new WorkloadCapabilityDTO(CAPABILITY.workload(), CAPABILITY.version(), "other");
+        String image = "sha256:" + "b".repeat(64);
+        var release = new CountDownLatch(1);
+        var engine = new TestWorkload() {
+
+            @Override
+            public Map<String, String> additionalProfiles() {
+                return Map.of(other.profile(), image);
+            }
+
+            @Override
+            public String execute(ExecutionAssignmentDTO assignment, BooleanSupplier stopping, ExecutionObserver observer, Consumer<String> checkpoint) {
+                if (assignment.capability().equals(CAPABILITY)) {
+                    await(release);
+                }
+                else {
+                    checkpoint.accept("draft");
+                }
+                return result();
+            }
+        };
+        var settings = new WorkerSettings("worker-1", IMAGE, "runc", 128 * 1024 * 1024, 100_000, 32, Duration.ofSeconds(10), Duration.ofSeconds(45), Duration.ofSeconds(5), 2,
+                CAPABILITY.workload(), CAPABILITY.profile());
+        try (var worker = new WorkerSupervisorService(settings, events::add, () -> engine, () -> {
+        }, () -> IMAGE, System::nanoTime)) {
+            var first = start(worker, events);
+            worker.accept(first);
+            take(events, WorkerEventType.STARTED);
+            try {
+                for (String digest : List.of(IMAGE, image)) {
+                    var id = new ExecutionIdentityDTO("other", "resource-2", UUID.randomUUID(), settings.id(), first.identity().workerIncarnation(), 1);
+                    var assignment = new ExecutionAssignmentDTO(id, other, first.assignment().deadline(), digest, "input");
+                    worker.accept(new WorkerCommandDTO(WorkerCommandDTO.PROTOCOL_VERSION, WorkerCommandType.START, id, assignment));
+                    if (digest.equals(IMAGE)) {
+                        assertThat(take(events, WorkerEventType.ERROR).identity()).isEqualTo(id);
+                        continue;
+                    }
+                    for (var type : List.of(WorkerEventType.STARTED, WorkerEventType.CHECKPOINT, WorkerEventType.FINISHED)) {
+                        var event = take(events, type);
+                        assertThat(event.identity()).isEqualTo(id);
+                        assertThat(event.imageDigest()).isEqualTo(image);
+                        assertThat(event.capability()).isEqualTo(other);
+                        assertThat(event.capacity().additionalProfiles()).isEmpty();
+                    }
+                }
+                worker.heartbeat();
+                var heartbeat = take(events, WorkerEventType.HEARTBEAT);
+                assertThat(heartbeat.capacity().executions()).containsExactly(first.identity());
+                assertThat(heartbeat.capacity().additionalProfiles()).containsExactlyEntriesOf(engine.additionalProfiles());
+                assertThat(heartbeat.imageDigest()).isEqualTo(IMAGE);
+            }
+            finally {
+                release.countDown();
+            }
+            assertThat(take(events, WorkerEventType.FINISHED).identity()).isEqualTo(first.identity());
         }
     }
 

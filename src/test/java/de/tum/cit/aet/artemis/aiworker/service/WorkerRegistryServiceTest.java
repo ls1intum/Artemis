@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
@@ -48,6 +49,53 @@ class WorkerRegistryServiceTest {
         assertThatThrownBy(() -> registry.recordCompletion(claim, completion(claim, 2, true))).isInstanceOf(IllegalArgumentException.class);
         registry.recordPresence("worker", heartbeat(incarnation, 3, true));
         assertThat(registry.renew(claim)).isFalse();
+    }
+
+    @Test
+    void profilesShareCapacityButKeepTheirOwnImageThroughCompletionAndRenewal() {
+        var java = new WorkloadCapabilityDTO("hyperion-generation", 1, "java-gradle");
+        var python = new WorkloadCapabilityDTO("hyperion-generation", 1, "python-pytest");
+        String image = "sha256:" + "b".repeat(64);
+        var capacity = new WorkerCapacityDTO(2, List.of(), Map.of(python.profile(), image));
+        var heartbeat = heartbeat(incarnation, 1, true).withCapability(java).withCapacity(capacity);
+        var codec = new WorkerMessageCodecApi();
+        registry.recordPresence("worker", codec.decodeEvent(codec.encode(heartbeat)));
+        assertThat(registry.hasAvailableSlot(new WorkloadCapabilityDTO("other", 1, python.profile()))).isFalse();
+        assertThat(registry.hasAvailableSlot(new WorkloadCapabilityDTO(java.workload(), 2, python.profile()))).isFalse();
+        var pythonClaim = registry.claim("python", "resource-1", python);
+        var javaClaim = registry.claim("java", "resource-2", java);
+        assertThat(pythonClaim.imageDigest()).isEqualTo(image);
+        assertThat(javaClaim.imageDigest()).isEqualTo(heartbeat.imageDigest());
+        assertThat(javaClaim.identity().slot()).isNotEqualTo(pythonClaim.identity().slot());
+        assertThat(registry.hasAvailableSlot(java)).isFalse();
+        assertThat(registry.hasAvailableSlot(python)).isFalse();
+        assertThat(registry.renew(pythonClaim)).isTrue();
+
+        var completed = event(WorkerCommandDTO.PROTOCOL_VERSION, "worker", incarnation, 2, Instant.now(), WorkerEventType.CANCELLED, pythonClaim.identity(), true, image, null,
+                null, null).withCapability(python).withCapacity(new WorkerCapacityDTO(2, List.of(javaClaim.identity())));
+        registry.recordCompletion(pythonClaim, completed);
+        registry.release(pythonClaim);
+        assertThat(registry.renew(javaClaim)).isTrue();
+        assertThat(registry.hasAvailableSlot(java)).isTrue();
+        var next = registry.claim("next", "resource-3", python);
+        assertThat(next.imageDigest()).isEqualTo(image);
+        registry.recordPresence("worker", heartbeat(incarnation, 3, true).withCapability(java).withCapacity(new WorkerCapacityDTO(2, List.of(javaClaim.identity()))));
+        assertThat(registry.renew(next)).isFalse();
+        assertThat(registry.renew(javaClaim)).isTrue();
+    }
+
+    @Test
+    void rejectsMalformedOrAmbiguousImageEvidence() {
+        var heartbeat = heartbeat(incarnation, 1, true);
+        String image = heartbeat.imageDigest();
+        for (var profiles : List.of(Map.of("python", "latest"), Map.of(CAPABILITY.profile(), image), Map.of("invalid name", image))) {
+            assertThatThrownBy(() -> heartbeat.withCapacity(new WorkerCapacityDTO(2, List.of(), profiles))).isInstanceOf(IllegalArgumentException.class);
+        }
+        registry.recordPresence("worker", heartbeat);
+        var claim = registry.claim("job", "resource-1", CAPABILITY);
+        assertThatThrownBy(() -> completion(claim, 2, true).withCapacity(new WorkerCapacityDTO(2, List.of(), Map.of("python", image))))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThat(new WorkerMessageCodecApi().encode(heartbeat)).doesNotContain("additionalProfiles");
     }
 
     @Test

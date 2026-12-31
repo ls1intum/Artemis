@@ -2,6 +2,7 @@ package de.tum.cit.aet.artemis.hyperion.service.worker;
 
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_AIWORKER;
 
+import java.util.Map;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 
@@ -47,8 +48,13 @@ public class HyperionWorkloadService implements WorkloadApi {
     }
 
     @Override
+    public Map<String, String> additionalProfiles() {
+        return engine.additionalProfiles();
+    }
+
+    @Override
     public String execute(ExecutionAssignmentDTO assignment, BooleanSupplier stopping, ExecutionObserver observer, Consumer<String> checkpoint) {
-        if (!capability.equals(assignment.capability())) {
+        if (!assignment.imageDigest().equals(capability.imageFor(assignment.capability(), assignment.imageDigest(), additionalProfiles()))) {
             throw new IllegalArgumentException("Unsupported Hyperion workload capability");
         }
         var input = codec.decodeAssignment(assignment);

@@ -54,7 +54,7 @@ class PythonGenerationAdapterTest {
 
     private final LlmClientService clients = mock();
 
-    private final PythonGenerationAdapterService adapter = new PythonGenerationAdapterService(sandbox, clients);
+    private final PythonGenerationAdapterService adapter = new PythonGenerationAdapterService(sandbox, clients, "python:1");
 
     @Test
     void oneSubmissionVerifiesBothTreesAndRequiresInstructorReview() throws IOException {
@@ -156,11 +156,18 @@ class PythonGenerationAdapterTest {
     }
 
     @Test
+    void missingAdditionalImageLeavesThePrimarySandboxAlone() {
+        when(sandbox.resolveImage("python:1")).thenThrow(new IllegalStateException("Image unavailable"));
+        assertThat(adapter.prepareImage(false)).isNull();
+        verifyNoInteractions(environment, clients);
+    }
+
+    @Test
     void unsuitableImageIsNeverAdvertised() {
         when(sandbox.forExecution(any())).thenReturn(environment);
         when(environment.createSession()).thenReturn("qualification");
         when(environment.exec(eq("qualification"), any(), any(String[].class))).thenReturn(new SandboxExecResultDTO(127, "", "pytest unavailable", false));
-        assertThatThrownBy(adapter::qualifyImage).isInstanceOf(IllegalStateException.class).hasMessageContaining("pytest unavailable");
+        assertThatThrownBy(() -> adapter.prepareImage(true)).isInstanceOf(IllegalStateException.class).hasMessageContaining("pytest unavailable");
         verify(environment).destroySession("qualification");
         verifyNoInteractions(clients);
     }

@@ -64,9 +64,38 @@ class PythonDockerTest {
     }
 
     @Test
+    @EnabledIfEnvironmentVariable(named = "HYPERION_GRADLE_TEST_IMAGE", matches = "sha256:[a-f0-9]{64}")
+    void simultaneousJavaAndPythonSessionsHaveIndependentFilesAndCleanup() {
+        var settings = new WorkerSettings("mixed-" + UUID.randomUUID(), System.getenv("HYPERION_GRADLE_TEST_IMAGE"), "runc", 1024 * 1024 * 1024, 100_000, 128,
+                Duration.ofSeconds(10), Duration.ofSeconds(45), Duration.ofMinutes(2), 2, "hyperion-generation", "java-gradle");
+        var worker = new DockerSandboxService(docker, new WorkerSandboxConfiguration().sandboxPolicy(settings, docker));
+        var javaId = UUID.randomUUID();
+        var pythonId = UUID.randomUUID();
+        var java = worker.forExecution(javaId);
+        var python = worker.resolveImage(IMAGE).sandbox().forExecution(pythonId);
+        var timeout = Duration.ofSeconds(20);
+        try {
+            var javaSession = java.createSession();
+            var pythonSession = python.createSession();
+            assertThat(javaSession).isNotEqualTo(pythonSession);
+            assertThat(java.exec(javaSession, timeout, "sh", "-c", "echo 'class Main {}' > /workspace/Main.java && javac /workspace/Main.java").exitCode()).isZero();
+            assertThat(python.exec(pythonSession, timeout, "python3", "-c", "import pathlib, pytest; assert not pathlib.Path('/workspace/Main.java').exists()").exitCode())
+                    .isZero();
+            worker.destroyExecution(pythonId);
+            assertThatExceptionOfType(NotFoundException.class).isThrownBy(() -> docker.inspectContainerCmd(pythonSession).exec());
+            assertThat(java.exec(javaSession, timeout, "test", "-f", "/workspace/Main.class").exitCode()).isZero();
+            assertThat(docker.inspectContainerCmd(javaSession).exec().getRestartCount()).isZero();
+        }
+        finally {
+            worker.destroyExecution(pythonId);
+            worker.destroyExecution(javaId);
+        }
+    }
+
+    @Test
     void qualifiesTheImageAndCorrectsABrokenSolutionInOneOfflineContainer() throws IOException {
         var clients = mock(LlmClientService.class);
-        new PythonGenerationAdapterService(sandbox, clients).qualifyImage();
+        new PythonGenerationAdapterService(sandbox, clients, "python:1").prepareImage(true);
         var assignment = PythonFixture.assignment(IMAGE);
         var isolated = spy(sandbox.forExecution(assignment.identity().executionId()));
         var api = mock(SandboxApi.class);
@@ -86,7 +115,7 @@ class PythonDockerTest {
             return call.callRealMethod();
         }).when(isolated).resetSession(any());
         List<GenerationOutput> checkpoints = new ArrayList<>();
-        var result = new PythonGenerationAdapterService(api, clients).generate(assignment, () -> false, mock(GenerationObserver.class), checkpoints::add);
+        var result = new PythonGenerationAdapterService(api, clients, "python:1").generate(assignment, () -> false, mock(GenerationObserver.class), checkpoints::add);
         assertThat(result.verification().mechanicallyVerified()).as(result.verification().report()).isTrue();
         assertThat(result.verification().testCount()).isEqualTo(3);
         assertThat(result.candidate().files()).extracting(WorkspaceFile::path).contains("solution/tickets.py", "template/tickets.py", "tests/behavior/test_exercise.py",

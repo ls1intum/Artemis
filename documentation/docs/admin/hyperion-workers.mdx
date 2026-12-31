@@ -112,11 +112,13 @@ interrupted operations before reopening writes. Asynchronous Redis or Valkey fai
 
 ## Worker identities and concurrent exercise slots {/* #one-worker-and-concurrent-exercise-slots */}
 
-Configure one or two distinct worker identities in `artemis.aiworker.ids`. Each process can handle several exercises concurrently. Set
-`artemis.aiworker.max-concurrent-executions=4` on the worker to offer four
-slots (default `1`, maximum `16`). Each execution has its own sandbox, state,
-lease and cancellation identity. A single exercise still permits only one active
-run: generation and adaptation must not race to replace its repositories.
+Use one worker ID per process. A worker runs two sessions concurrently by default.
+These can be two Java exercises, two Python exercises or one of each. Each generation
+has its own container, files, execution lease and cancellation identity. A single exercise
+still permits only one active generation or adaptation at a time.
+
+The optional `artemis.aiworker.max-concurrent-executions` setting accepts 1–16.
+Set it to 1 on a small VM. An explicit value takes precedence over the default.
 
 Core nodes reserve slots atomically through the distributed data provider. The
 same worker transport supports one core node or several core nodes. Set
@@ -133,7 +135,7 @@ concurrency setting, not automatic host scaling. Keep generation outside the cor
 JVM: a single-host installation can run a separate isolated worker, while a
 multi-host installation uses the same selected provider. The worker connects to Redis or Valkey and has no database access.
 Deploy matching core and worker protocol versions together after draining runs.
-Protocol version 7 uses the shared AI Worker envelope, explicit workload schema/profile, the names
+Protocol version 7 uses the shared AI Worker envelope, heartbeat profiles with pinned images, the names
 of the LLM preset and the optional repair preset, and review findings that carry a location; core
 and worker must be upgraded together after draining.
 
@@ -153,21 +155,15 @@ See [AI Worker operations](/admin/aiworker) for infrastructure configuration.
 
 ### Add Python generation
 
-For both languages, configure `artemis.aiworker.ids: [worker-1, worker-python]` on core.
-Keep the Java process on its existing profile and image. Start a separate AI Worker
-process with the same provider and model presets and these environment variables.
+The standard worker checks the LocalCI Python image automatically. Use the same ID,
+process and model presets as for Java. No additional settings are required.
+If you customize `artemis.continuous-integration.build.images.python.default`, provide
+the same versioned image on core and the worker.
 
-```bash
-AI_WORKER_ID=worker-python
-AI_WORKER_PROFILE=python-pytest
-AI_WORKER_SANDBOX_IMAGE=ls1tum/artemis-python-docker:v1.1.0
-```
-
-Use the versioned Python image configured for LocalCI. The example uses the Artemis
-default. Each Python worker verifies the selected image on startup by building a
-known solution and starter offline. A failed check prevents it from advertising
-capacity. A Java process cannot serve Python requests. Exercise generation offers a
-language when a matching worker has a free slot.
+At startup the worker resolves each image to an immutable local ID. It runs a known
+Python solution and starter offline before offering Python. If the Python check fails,
+Java remains available. Check the worker log, correct the image and restart the drained
+worker to repeat the check. Instructors see a language when a qualified worker has a free slot.
 
 Python generation supports the standard non-sequential course project without
 static analysis or auxiliary repositories. The worker runs the LocalCI
@@ -180,7 +176,7 @@ review and supports generation only.
 | Environment | Worker placement                              | Operational requirement                                                                                                                             |
 | ----------- | --------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Staging     | Dedicated generation process on a host        | Separate distributed-data and model-provider credentials and capacity from production. Qualify the exact images and configuration before promotion. |
-| Production  | Dedicated generation process on a host        | Start with one slot, monitor actual resource use, and increase only within host and provider limits. Keep generation off exam-critical hosts.       |
+| Production  | Dedicated generation process on a host        | Size the shared slots within host and provider limits. Monitor actual resource use. Keep generation off exam-critical hosts.       |
 | Test server | Dedicated generation process on the test host | No VM is required. Use a dedicated Docker execution environment; do not share core credentials or repository mounts with it.                        |
 
 The supervisor's Docker socket is host-level authority even when the supervisor

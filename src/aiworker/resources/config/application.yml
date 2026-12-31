@@ -1,4 +1,9 @@
 artemis:
+    continuous-integration:
+        build:
+            images:
+                python:
+                    default: "ls1tum/artemis-python-docker:v1.1.0"
     plantuml:
         url: http://localhost:8079
     version: '#project.version#'
