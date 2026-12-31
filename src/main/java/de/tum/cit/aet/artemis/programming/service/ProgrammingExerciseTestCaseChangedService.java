@@ -89,8 +89,8 @@ public class ProgrammingExerciseTestCaseChangedService {
 
         try {
             ContinuousIntegrationTriggerService ciTriggerService = continuousIntegrationTriggerService.orElseThrow();
-            ciTriggerService.triggerBuild(programmingExercise.getSolutionParticipation());
-            ciTriggerService.triggerBuild(programmingExercise.getTemplateParticipation());
+            ciTriggerService.triggerBuild(programmingExercise.getSolutionParticipationElseThrow());
+            ciTriggerService.triggerBuild(programmingExercise.getTemplateParticipationElseThrow());
         }
         catch (ContinuousIntegrationException ex) {
             log.error("Could not trigger build for solution repository after test case update for programming exercise with id {}", programmingExerciseId);

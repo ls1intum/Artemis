@@ -12,5 +12,5 @@ beautifulsoup4==4.15.0
 # itself already requires Python 3.14.
 soupsieve>=4.0,<5
 pyperclip==1.11.0
-python-dotenv==1.2.4
+python-dotenv==1.2.5
 tqdm==4.70.2

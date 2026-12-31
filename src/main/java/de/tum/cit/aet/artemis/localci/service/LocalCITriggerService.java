@@ -635,7 +635,7 @@ public class LocalCITriggerService implements ContinuousIntegrationTriggerServic
      */
     private BuildContainerDTO defaultContainer(ContainerBuildInputs inputs) {
         return new BuildContainerDTO(BuildContainerDTO.DEFAULT_CONTAINER_NAME, inputs.buildPlan().dockerImage(),
-                buildPhasesTemplateService.getDefaultBuildPlanPhasesFor(inputs.participation().getProgrammingExercise(), inputs.buildConfig()));
+                buildPhasesTemplateService.getDefaultBuildPlanPhasesFor(inputs.participation().getProgrammingExerciseElseThrow(), inputs.buildConfig()));
     }
 
     private BuildConfig buildConfigForContainer(ContainerBuildInputs inputs, BuildContainerDTO container) {

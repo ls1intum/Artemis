@@ -363,8 +363,8 @@ public class ProgrammingExerciseCreationUpdateService {
      * @param programmingExercise the new programming exercise
      */
     public void connectBaseParticipationsToExerciseAndSave(ProgrammingExercise programmingExercise) {
-        var templateParticipation = programmingExercise.getTemplateParticipation();
-        var solutionParticipation = programmingExercise.getSolutionParticipation();
+        var templateParticipation = programmingExercise.getTemplateParticipationElseThrow();
+        var solutionParticipation = programmingExercise.getSolutionParticipationElseThrow();
         templateParticipation.setProgrammingExercise(programmingExercise);
         solutionParticipation.setProgrammingExercise(programmingExercise);
         templateParticipation = templateProgrammingExerciseParticipationRepository.save(templateParticipation);
