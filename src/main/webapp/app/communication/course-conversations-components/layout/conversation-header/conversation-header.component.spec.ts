@@ -8,6 +8,13 @@ import { MockComponent, MockPipe, MockProvider } from 'ng-mocks';
 import { ChannelIconComponent } from 'app/communication/course-conversations-components/other/channel-icon/channel-icon.component';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { By } from '@angular/platform-browser';
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { AccountService } from 'app/core/auth/account.service';
+import { AlertService } from 'app/foundation/service/alert.service';
+import { WebsocketService } from 'app/foundation/service/websocket.service';
+import { Course } from 'app/course/shared/entities/course.model';
+import { Channel } from 'app/openapi/model/channel';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { TumAetUiDialogRef, TumAetUiDialogService } from '@tumaet/ui-angular/dialog';
 import { CourseConversationsService } from 'app/communication/service/course-conversations.service';
@@ -22,6 +29,7 @@ import { ExamDetailComponent } from 'app/exam/manage/exams/detail/exam-detail.co
 import { CommunicationService } from 'app/communication/service/communication.service';
 import { MockCommunicationService } from 'test/helpers/mocks/service/mock-communication.service';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
+import { MockAccountService } from 'test/helpers/mocks/service/mock-account.service';
 import { TranslateService } from '@ngx-translate/core';
 import { provideRouter } from '@angular/router';
 import { ProfilePictureComponent } from 'app/shared-ui/profile-picture/profile-picture.component';
@@ -294,5 +302,48 @@ examples.forEach((activeConversation) => {
             expect(openDialogSpy).toHaveBeenCalledOnce();
             expect(openDialogSpy).toHaveBeenCalledWith(ConversationDetailDialogComponent, expect.anything());
         }
+    });
+});
+
+describe('ConversationHeaderComponent with answers of the server', () => {
+    it('shows the new name and the lock after the channel was renamed and made private in the detail dialog', () => {
+        const dialogClosed = new Subject<boolean>();
+        TestBed.configureTestingModule({
+            providers: [
+                CourseConversationsService,
+                provideHttpClient(),
+                provideHttpClientTesting(),
+                provideRouter([]),
+                MockProvider(TumAetUiDialogService),
+                MockProvider(WebsocketService, { subscribe: () => EMPTY }),
+                MockProvider(AlertService),
+                { provide: AccountService, useClass: MockAccountService },
+                { provide: CommunicationService, useClass: MockCommunicationService },
+                { provide: TranslateService, useClass: MockTranslateService },
+            ],
+        });
+        vi.spyOn(TestBed.inject(TumAetUiDialogService), 'open').mockReturnValue({ onClose: dialogClosed } as unknown as TumAetUiDialogRef);
+        const service = TestBed.inject(CourseConversationsService);
+        const httpMock = TestBed.inject(HttpTestingController);
+        const answerList = (channel: Channel) => httpMock.expectOne({ method: 'GET', url: '/api/communication/courses/1/conversations' }).flush([channel]);
+        service.setUpConversationService({ id: 1 } as Course).subscribe();
+        answerList({ type: 'channel', id: 3, name: 'project-kickoff', isPublic: true });
+        service.setActiveConversation(3);
+
+        const fixture = TestBed.createComponent(ConversationHeaderComponent);
+        fixture.detectChanges();
+        const title = fixture.nativeElement.querySelector('[data-testid="conversation-name"]') as HTMLElement;
+        expect(title.textContent.trim()).toBe('project-kickoff');
+        expect(title.querySelector('[data-icon="lock"]')).toBeNull();
+
+        title.click();
+        // The click renders the header while the dialog is still open, so only the refresh can bring the new state.
+        fixture.detectChanges();
+        dialogClosed.next(true);
+        answerList({ type: 'channel', id: 3, name: 'sprint-planning', isPublic: false });
+        fixture.detectChanges();
+
+        expect(title.textContent.trim()).toBe('sprint-planning');
+        expect(title.querySelector('[data-icon="lock"]')).not.toBeNull();
     });
 });
