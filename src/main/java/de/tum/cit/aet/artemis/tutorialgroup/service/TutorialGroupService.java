@@ -13,6 +13,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
@@ -35,12 +36,14 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
 import de.tum.cit.aet.artemis.calendar.dto.CalendarEventDTO;
-import de.tum.cit.aet.artemis.communication.domain.conversation.Channel;
+import de.tum.cit.aet.artemis.communication.dto.ChannelDTO;
+import de.tum.cit.aet.artemis.communication.repository.conversation.ChannelRepository;
 import de.tum.cit.aet.artemis.communication.repository.conversation.OneToOneChatRepository;
 import de.tum.cit.aet.artemis.communication.service.conversation.ConversationDTOService;
 import de.tum.cit.aet.artemis.core.domain.CourseRole;
 import de.tum.cit.aet.artemis.core.domain.Language;
 import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
+import de.tum.cit.aet.artemis.core.util.ServedFileUrl;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.notification.domain.course_notifications.DeregisteredFromTutorialGroupNotification;
 import de.tum.cit.aet.artemis.notification.domain.course_notifications.RegisteredToTutorialGroupNotification;
@@ -59,8 +62,9 @@ import de.tum.cit.aet.artemis.tutorialgroup.dto.TutorialGroupImportDataDTO;
 import de.tum.cit.aet.artemis.tutorialgroup.dto.TutorialGroupSessionDTO;
 import de.tum.cit.aet.artemis.tutorialgroup.dto.TutorialGroupStudentImportDataDTO;
 import de.tum.cit.aet.artemis.tutorialgroup.dto.TutorialGroupSummaryDTO;
-import de.tum.cit.aet.artemis.tutorialgroup.dto.TutorialGroupSummaryDTO.TutorialGroupSummaryScheduleDTO;
 import de.tum.cit.aet.artemis.tutorialgroup.dto.TutorialGroupSummaryDTO.TutorialGroupSummarySessionDTO;
+import de.tum.cit.aet.artemis.tutorialgroup.repository.TutorialGroupOverviewRow;
+import de.tum.cit.aet.artemis.tutorialgroup.repository.TutorialGroupOverviewSession;
 import de.tum.cit.aet.artemis.tutorialgroup.repository.TutorialGroupRegistrationRepository;
 import de.tum.cit.aet.artemis.tutorialgroup.repository.TutorialGroupRegistrationSummary;
 import de.tum.cit.aet.artemis.tutorialgroup.repository.TutorialGroupRepository;
@@ -92,12 +96,15 @@ public class TutorialGroupService {
 
     private final OneToOneChatRepository oneToOneChatRepository;
 
+    private final ChannelRepository channelRepository;
+
     private final TutorialGroupRegistrationApi tutorialGroupRegistrationApi;
 
     public TutorialGroupService(TutorialGroupRegistrationRepository tutorialGroupRegistrationRepository, TutorialGroupRepository tutorialGroupRepository,
             UserRepository userRepository, TutorialGroupSessionRepository tutorialGroupSessionRepository,
             TutorialGroupChannelManagementService tutorialGroupChannelManagementService, ConversationDTOService conversationDTOService,
-            CourseNotificationService courseNotificationService, OneToOneChatRepository oneToOneChatRepository, TutorialGroupRegistrationApi tutorialGroupRegistrationApi) {
+            CourseNotificationService courseNotificationService, OneToOneChatRepository oneToOneChatRepository, ChannelRepository channelRepository,
+            TutorialGroupRegistrationApi tutorialGroupRegistrationApi) {
         this.tutorialGroupRegistrationRepository = tutorialGroupRegistrationRepository;
         this.tutorialGroupRepository = tutorialGroupRepository;
         this.userRepository = userRepository;
@@ -106,6 +113,7 @@ public class TutorialGroupService {
         this.conversationDTOService = conversationDTOService;
         this.courseNotificationService = courseNotificationService;
         this.oneToOneChatRepository = oneToOneChatRepository;
+        this.channelRepository = channelRepository;
         this.tutorialGroupRegistrationApi = tutorialGroupRegistrationApi;
     }
 
@@ -113,9 +121,9 @@ public class TutorialGroupService {
      * Computes the average attendance of a tutorial group. The definition is shared with the detail page, see {@link TutorialGroupAttendance#averageAttendance}.
      */
     @Nullable
-    private static Double getAverageAttendance(Set<TutorialGroupSession> sessions) {
-        List<SessionAttendance> sessionAttendances = sessions.stream().map(session -> new SessionAttendance(session.getStart(), session.getEnd(),
-                !TutorialGroupSessionStatus.ACTIVE.equals(session.getStatus()), session.getAttendanceCount())).toList();
+    private static Double getAverageAttendance(List<TutorialGroupOverviewSession> sessions) {
+        List<SessionAttendance> sessionAttendances = sessions.stream()
+                .map(session -> new SessionAttendance(session.start(), session.end(), session.status() != TutorialGroupSessionStatus.ACTIVE, session.attendanceCount())).toList();
         return TutorialGroupAttendance.averageAttendance(sessionAttendances, ZonedDateTime.now());
     }
 
@@ -124,9 +132,10 @@ public class TutorialGroupService {
      * and tutors can easily update the attendance.
      */
     @Nullable
-    private static TutorialGroupSession getNextSession(Set<TutorialGroupSession> sessions) {
-        return sessions.stream().filter(session -> session.getStatus() == TutorialGroupSessionStatus.ACTIVE)
-                .filter(session -> session.getEnd().plusMinutes(30).isAfter(ZonedDateTime.now())).min(Comparator.comparing(TutorialGroupSession::getStart)).orElse(null);
+    private static TutorialGroupSummarySessionDTO getNextSession(List<TutorialGroupOverviewSession> sessions) {
+        return sessions.stream().filter(session -> session.status() == TutorialGroupSessionStatus.ACTIVE)
+                .filter(session -> session.end().plusMinutes(30).isAfter(ZonedDateTime.now())).min(Comparator.comparing(TutorialGroupOverviewSession::start))
+                .map(TutorialGroupOverviewSession::toSummary).orElse(null);
     }
 
     /**
@@ -475,36 +484,52 @@ public class TutorialGroupService {
      * @return the tutorial groups of the course, ordered by title
      */
     public List<TutorialGroupSummaryDTO> findAllForCourse(@NonNull Course course, @NonNull User user, boolean isAdminOrInstructor, boolean revealStaffOverview) {
-        Set<TutorialGroup> tutorialGroups = tutorialGroupRepository.findAllForCourseOverview(course.getId());
+        List<TutorialGroupOverviewRow> tutorialGroups = tutorialGroupRepository.findAllForCourseOverview(course.getId());
+        if (tutorialGroups.isEmpty()) {
+            return List.of();
+        }
+        var sessionsByGroup = tutorialGroupSessionRepository.findAllForCourseOverview(course.getId()).stream()
+                .collect(Collectors.groupingBy(TutorialGroupOverviewSession::tutorialGroupId));
+        var channelsById = findChannels(tutorialGroups, course.getId(), user);
         var registrationsByGroup = tutorialGroupRegistrationRepository.findRegistrationSummariesForCourse(course.getId(), user.getId()).stream()
                 .collect(Collectors.toMap(TutorialGroupRegistrationSummary::groupId, Function.identity()));
         // The flag only tells the requesting user which groups they teach, which the student view shows as their own groups. It is kept there for a user who
         // still is a tutor of the course, but not for one whose tutor role was revoked while the group is still assigned to them.
         boolean keepTutorFlag = revealStaffOverview || userRepository.isAtLeastTeachingAssistantInCourse(user.getLogin(), course.getId());
         return tutorialGroups.stream().map(tutorialGroup -> {
-            boolean isUserTutor = keepTutorFlag && user.equals(tutorialGroup.getTeachingAssistant());
+            boolean isUserTutor = keepTutorFlag && user.getId().equals(tutorialGroup.tutorId());
             boolean revealPrivateInformation = revealStaffOverview && (isAdminOrInstructor || isUserTutor);
-            return summarize(tutorialGroup, course, user, registrationsByGroup.get(tutorialGroup.getId()), isUserTutor, revealStaffOverview, revealPrivateInformation);
+            return summarize(tutorialGroup, sessionsByGroup.getOrDefault(tutorialGroup.id(), List.of()), tutorialGroup.channelId() == null ? null : channelsById.get(tutorialGroup.channelId()), course.getTitle(),
+                    registrationsByGroup.get(tutorialGroup.id()), isUserTutor, revealStaffOverview, revealPrivateInformation);
         }).toList();
     }
 
-    private TutorialGroupSummaryDTO summarize(TutorialGroup tutorialGroup, Course course, User user, @Nullable TutorialGroupRegistrationSummary registrations, boolean isUserTutor,
-            boolean revealStaffOverview, boolean revealPrivateInformation) {
+    private Map<Long, ChannelDTO> findChannels(List<TutorialGroupOverviewRow> tutorialGroups, long courseId, User user) {
+        Set<Long> channelIds = tutorialGroups.stream().map(TutorialGroupOverviewRow::channelId).filter(Objects::nonNull).collect(Collectors.toSet());
+        if (channelIds.isEmpty()) {
+            return Map.of();
+        }
+        List<ChannelDTO> channels = channelRepository.findListEntriesByIds(channelIds).stream().map(ChannelDTO::new).toList();
+        return conversationDTOService.convertChannelsToDTOs(user, courseId, channels).stream().collect(Collectors.toMap(ChannelDTO::getId, Function.identity()));
+    }
+
+    private static TutorialGroupSummaryDTO summarize(TutorialGroupOverviewRow tutorialGroup, List<TutorialGroupOverviewSession> sessions, @Nullable ChannelDTO channel,
+            String courseTitle, @Nullable TutorialGroupRegistrationSummary registrations, boolean isUserTutor, boolean revealStaffOverview, boolean revealPrivateInformation) {
         int numberOfRegisteredUsers = registrations == null ? 0 : Math.toIntExact(registrations.registrationCount());
         boolean isUserRegistered = registrations != null && registrations.viewerRegistered();
         // Everybody may see whether the group is full, because students filter on it. The exact number of registrations is only for the staff.
-        boolean capacityReached = tutorialGroup.getCapacity() != null && numberOfRegisteredUsers >= tutorialGroup.getCapacity();
-        User tutor = tutorialGroup.getTeachingAssistant();
-        Channel channel = tutorialGroup.getTutorialGroupChannel();
-        Double averageAttendance = getAverageAttendance(tutorialGroup.getTutorialGroupSessions());
+        boolean capacityReached = tutorialGroup.capacity() != null && numberOfRegisteredUsers >= tutorialGroup.capacity();
+        boolean hasTutor = tutorialGroup.tutorId() != null;
+        Double averageAttendance = getAverageAttendance(sessions);
 
-        return new TutorialGroupSummaryDTO(tutorialGroup.getId(), tutorialGroup.getTitle(), tutorialGroup.getCapacity(), tutorialGroup.getCampus(), tutorialGroup.getLanguage(),
-                tutorialGroup.getAdditionalInformation(), tutorialGroup.getIsOnline(), TutorialGroupSummaryScheduleDTO.from(tutorialGroup.getTutorialGroupSchedule()), null,
-                channel == null ? null : conversationDTOService.convertChannelToDTO(user, channel), isUserRegistered, isUserTutor,
-                revealStaffOverview ? numberOfRegisteredUsers : null, capacityReached, revealStaffOverview && tutor != null ? tutor.getName() : null,
-                revealPrivateInformation && tutor != null ? tutor.getId() : null, revealPrivateInformation && tutor != null ? tutor.getImageUrl() : null,
-                revealPrivateInformation ? course.getTitle() : null, TutorialGroupSummarySessionDTO.from(getNextSession(tutorialGroup.getTutorialGroupSessions())),
-                averageAttendance, TutorialGroupAttendance.percentage(averageAttendance, tutorialGroup.getCapacity()));
+        return new TutorialGroupSummaryDTO(tutorialGroup.id(), tutorialGroup.title(), tutorialGroup.capacity(), tutorialGroup.campus(), tutorialGroup.language(),
+                tutorialGroup.additionalInformation(), tutorialGroup.isOnline(), tutorialGroup.schedule(), null, channel, isUserRegistered, isUserTutor,
+                revealStaffOverview ? numberOfRegisteredUsers : null, capacityReached,
+                revealStaffOverview && hasTutor ? User.displayName(tutorialGroup.tutorFirstName(), tutorialGroup.tutorLastName(), tutorialGroup.tutorLogin()) : null,
+                revealPrivateInformation ? tutorialGroup.tutorId() : null,
+                revealPrivateInformation && hasTutor ? ServedFileUrl.profilePicture(tutorialGroup.tutorId(), tutorialGroup.tutorImageUrl()) : null,
+                revealPrivateInformation ? courseTitle : null, getNextSession(sessions), averageAttendance,
+                TutorialGroupAttendance.percentage(averageAttendance, tutorialGroup.capacity()));
     }
 
     /**
