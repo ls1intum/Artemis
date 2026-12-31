@@ -350,17 +350,18 @@ public interface ProgrammingSubmissionRepository extends ArtemisJpaRepository<Pr
     @EntityGraph(type = LOAD, attributePaths = { "buildLogEntries" })
     Optional<ProgrammingSubmission> findWithEagerBuildLogEntriesById(long submissionId);
 
-    @Query("""
-            SELECT new de.tum.cit.aet.artemis.programming.repository.ProgrammingSubmissionRepository$SubmissionOfResult(s.id, p.id, p.exercise.id, s.buildFailed)
-            FROM ProgrammingSubmission s
-                LEFT JOIN FETCH s.results r
-            WHERE r.id = :resultId
-            """)
-    Optional<SubmissionOfResult> findSubmissionOfResult(@Param("resultId") long resultId);
     /** What reading the build logs of a result needs to know about its submission. */
     record SubmissionOfResult(long id, long participationId, long exerciseId, boolean buildFailed) {
     }
 
+    @Query("""
+            SELECT new de.tum.cit.aet.artemis.programming.repository.ProgrammingSubmissionRepository$SubmissionOfResult(s.id, p.id, p.exercise.id, s.buildFailed)
+            FROM ProgrammingSubmission s
+                JOIN s.results r
+                JOIN s.participation p
+            WHERE r.id = :resultId
+            """)
+    Optional<SubmissionOfResult> findSubmissionOfResult(@Param("resultId") long resultId);
 
     /**
      * Get the programming submission with the given id from the database. The submission is loaded together with exercise it belongs to, its result, the feedback of the result and
@@ -465,11 +466,11 @@ public interface ProgrammingSubmissionRepository extends ArtemisJpaRepository<Pr
             @Param("baselineLatestResultId") Long baselineLatestResultId);
 
     @Query("""
-            SELECT s
+            SELECT new de.tum.cit.aet.artemis.programming.dto.ProgrammingSubmissionCommitHashDTO(s.id, s.type, s.commitHash, s.submissionDate)
             FROM ProgrammingSubmission s
             WHERE s.participation.id = :participationId
                 AND s.commitHash IS NOT NULL
             ORDER BY s.submissionDate ASC, s.id ASC
             """)
-    List<ProgrammingSubmission> findByParticipationIdOrderBySubmissionDateAsc(@Param("participationId") long participationId);
+    List<ProgrammingSubmissionCommitHashDTO> findByParticipationIdOrderBySubmissionDateAsc(@Param("participationId") long participationId);
 }
