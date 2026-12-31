@@ -164,8 +164,8 @@ public class TutorialGroupsConfigurationResource {
 
         boolean channelsEnabled = updatedTutorialGroupConfigurationDto.useTutorialGroupChannels();
         boolean publicChannels = updatedTutorialGroupConfigurationDto.usePublicTutorialGroupChannels();
-        boolean channelsChanged = !Objects.equals(configuration.getUseTutorialGroupChannels(), channelsEnabled);
-        boolean visibilityChanged = !Objects.equals(configuration.getUsePublicTutorialGroupChannels(), publicChannels);
+        boolean channelsChanged = configuration.getUseTutorialGroupChannels() != channelsEnabled;
+        boolean visibilityChanged = configuration.getUsePublicTutorialGroupChannels() != publicChannels;
 
         configuration.setTutorialPeriodEndInclusive(updatedTutorialGroupConfigurationDto.tutorialPeriodEndInclusive());
         configuration.setTutorialPeriodStartInclusive(updatedTutorialGroupConfigurationDto.tutorialPeriodStartInclusive());

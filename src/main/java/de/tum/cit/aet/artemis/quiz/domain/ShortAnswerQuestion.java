@@ -32,7 +32,7 @@ public class ShortAnswerQuestion extends QuizQuestion {
     private Integer similarityValue = 85;
 
     @Column(name = "match_letter_case")
-    private Boolean matchLetterCase = false;
+    private boolean matchLetterCase = false;
 
     /**
      * @return the short-answer content, creating and attaching an empty one if none exists yet.
@@ -266,11 +266,11 @@ public class ShortAnswerQuestion extends QuizQuestion {
         this.similarityValue = similarityValue;
     }
 
-    public Boolean getMatchLetterCase() {
+    public boolean getMatchLetterCase() {
         return this.matchLetterCase;
     }
 
-    public void setMatchLetterCase(Boolean matchLetterCase) {
+    public void setMatchLetterCase(boolean matchLetterCase) {
         this.matchLetterCase = matchLetterCase;
     }
 

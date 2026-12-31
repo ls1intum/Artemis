@@ -549,7 +549,7 @@ public class TextAssessmentResource extends AssessmentResource {
         final List<Feedback> assessments = feedbackRepository.findByResult(result);
         result.setFeedbacks(assessments);
 
-        if (Boolean.TRUE.equals(exampleParticipation.isUsedForTutorial()) && !complete) {
+        if (exampleParticipation.isUsedForTutorial() && !complete) {
             // Restricted result: the id is null so the client knows it is restricted, and only id/reference/type of the
             // (non-general, referenced) feedbacks are exposed; the submission text/blocks are still included so the tutor can assess.
             final List<FeedbackDTO> maskedFeedbacks = result.getFeedbacks().stream()

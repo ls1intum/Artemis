@@ -358,8 +358,7 @@ public class ExamSummaryDocumentService {
                 ? ExamSummaryTextLimiter.limit(textSubmission.getText(), ExamSummaryTextLimiter.MAX_ANSWER_LENGTH).text()
                 : null;
         // the client hides the names of the tests and the rules of the code analysis in the same way
-        boolean showTestDetails = instructorCopy
-                || (exercise instanceof ProgrammingExercise programmingExercise && Boolean.TRUE.equals(programmingExercise.getShowTestNamesToStudents()));
+        boolean showTestDetails = instructorCopy || (exercise instanceof ProgrammingExercise programmingExercise && programmingExercise.getShowTestNamesToStudents());
         return ExamSummaryFeedbackBuilder.build(feedbacks, new References(loadLongTexts(result, feedbacks), textBlocks, elementNames, showTestDetails), answerText);
     }
 

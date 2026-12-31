@@ -88,7 +88,7 @@ class TutorialGroupImportServiceTest extends AbstractSpringIntegrationIndependen
     void importTutorialGroups_multipleGroups_shouldImportAll() {
         createTutorialGroup(sourceCourse, "Group 1", "Campus A", Language.ENGLISH, 15, false, null);
         createTutorialGroup(sourceCourse, "Group 2", "Campus B", Language.GERMAN, 25, true, null);
-        createTutorialGroup(sourceCourse, "Group 3", null, null, null, null, null);
+        createTutorialGroup(sourceCourse, "Group 3", null, null, null, false, null);
 
         List<TutorialGroup> imported = tutorialGroupImportService.importTutorialGroups(sourceCourse.getId(), targetCourse, instructor);
 
@@ -148,7 +148,7 @@ class TutorialGroupImportServiceTest extends AbstractSpringIntegrationIndependen
 
     @Test
     void importTutorialGroups_shouldSetRequestingUserAsTeachingAssistant() {
-        createTutorialGroup(sourceCourse, "Test Group", null, null, null, null, null);
+        createTutorialGroup(sourceCourse, "Test Group", null, null, null, false, null);
 
         List<TutorialGroup> imported = tutorialGroupImportService.importTutorialGroups(sourceCourse.getId(), targetCourse, instructor);
 
@@ -169,7 +169,7 @@ class TutorialGroupImportServiceTest extends AbstractSpringIntegrationIndependen
         assertThat(reloadedSourceGroup.getCourse().getId()).isEqualTo(sourceCourse.getId());
     }
 
-    private TutorialGroup createTutorialGroup(Course course, String title, String campus, Language language, Integer capacity, Boolean isOnline, String additionalInfo) {
+    private TutorialGroup createTutorialGroup(Course course, String title, String campus, Language language, Integer capacity, boolean isOnline, String additionalInfo) {
         TutorialGroup group = new TutorialGroup();
         group.setTitle(title);
         group.setCampus(campus);
