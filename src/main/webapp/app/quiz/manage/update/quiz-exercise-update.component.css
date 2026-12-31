@@ -28,7 +28,7 @@ button.global-refinement-fab {
     align-items: center;
     background: var(--body-bg);
     border: 1px solid var(--border-color);
-    border-radius: 2rem;
+    border-radius: 9999px;
     box-shadow:
         0 4px 24px color-mix(in srgb, var(--shadow-color) 35%, transparent),
         0 1px 6px color-mix(in srgb, var(--shadow-color) 20%, transparent);

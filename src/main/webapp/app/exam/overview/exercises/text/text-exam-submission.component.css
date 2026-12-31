@@ -4,7 +4,7 @@
     height: 50vh;
     padding: 10px 12px;
     border: 1px solid var(--border-color);
-    border-radius: 2px;
+    border-radius: var(--radius-lg);
     background-color: var(--module-bg);
     color: var(--body-color);
 }

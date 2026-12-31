@@ -93,7 +93,7 @@ public class BuildAgentConfiguration {
     /** The limit in bytes, read once at startup from {@link #containerStorageLimit}, or null for no limit. */
     Long storageLimitBytes;
 
-    @Value("${artemis.continuous-integration.pause-after-consecutive-failed-jobs:100}")
+    @Value("${artemis.continuous-integration.pause-after-consecutive-failed-jobs:10}")
     int pauseAfterConsecutiveFailedJobs;
 
     public BuildAgentConfiguration(ProgrammingLanguageConfiguration programmingLanguageConfiguration) {

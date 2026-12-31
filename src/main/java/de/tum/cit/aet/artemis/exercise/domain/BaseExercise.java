@@ -68,8 +68,8 @@ public abstract class BaseExercise extends ExerciseTimeline {
      */
     public void validateTitle() {
         // Check if exercise title is set
-        if (getTitle() == null || getTitle().isBlank() || getTitle().length() < 3) {
-            throw new BadRequestAlertException("The title is not set or is too short.", "Exercise", "titleLengthInvalid");
+        if (getTitle() == null || getTitle().isBlank() || getTitle().length() < 3 || getTitle().length() > 255) {
+            throw new BadRequestAlertException("The title is not set, too short or too long.", "Exercise", "titleLengthInvalid");
         }
         // Check if the exercise title matches regex
         Matcher titleMatcher = EXERCISE_DISPLAY_TITLE_PATTERN.matcher(getTitle());

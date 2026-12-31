@@ -3,7 +3,6 @@ jhi-attachment-video-unit {
     --lecture-combined-view-surface: var(--module-bg);
     --lecture-combined-view-border: var(--border-color);
     --lecture-combined-view-hover: var(--raised-bg);
-    --lecture-combined-view-radius: 0.15rem;
 }
 
 jhi-attachment-video-unit.dark-mode {
@@ -61,7 +60,7 @@ jhi-attachment-video-unit .video-player-container--fullscreen {
     justify-content: center;
     background-color: var(--lecture-combined-view-bg);
     border: 1px solid var(--lecture-combined-view-border);
-    border-radius: var(--lecture-combined-view-radius);
+    border-radius: var(--radius);
     overflow: hidden;
     container-type: size;
 }
@@ -74,7 +73,7 @@ jhi-attachment-video-unit .video-iframe-wrapper--fullscreen {
     max-height: 100%;
     background-color: var(--lecture-combined-view-bg);
     border: 1px solid var(--lecture-combined-view-border);
-    border-radius: var(--lecture-combined-view-radius);
+    border-radius: var(--radius);
     overflow: hidden;
 }
 
@@ -100,10 +99,6 @@ jhi-attachment-video-unit .pdf-loading-spinner {
 jhi-attachment-video-unit jhi-pdf-viewer.pdf-viewer-loading {
     opacity: 0;
     pointer-events: none;
-}
-
-.content-container--fullscreen jhi-lecture-chatbot {
-    --iris-chat-shell-border-radius: var(--lecture-combined-view-radius);
 }
 
 .content-container--fullscreen .video-player-container,
@@ -150,5 +145,5 @@ jhi-attachment-video-unit jhi-pdf-viewer.pdf-viewer-loading {
 
 .content-container--fullscreen .video-container-wrapper--fullscreen {
     border: 1px solid var(--lecture-combined-view-border);
-    border-radius: var(--lecture-combined-view-radius);
+    border-radius: var(--radius);
 }

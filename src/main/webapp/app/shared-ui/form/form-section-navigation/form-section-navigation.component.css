@@ -11,7 +11,7 @@
     overflow-y: auto;
     padding: 8px;
     background: var(--module-bg);
-    border-radius: var(--tumaet-ui-radius-md);
+    border-radius: var(--radius);
 }
 
 .form-section-menu {
@@ -22,7 +22,7 @@
     height: 44px;
     padding: 0 14px;
     border: 0;
-    border-radius: var(--tumaet-ui-radius-md);
+    border-radius: var(--radius-lg);
     background: transparent;
     color: var(--body-color);
     text-align: start;
@@ -64,7 +64,7 @@
     min-height: 36px;
     padding: 0 12px;
     border: 0;
-    border-radius: var(--tumaet-ui-radius-md);
+    border-radius: var(--radius-lg);
     background: transparent;
     color: var(--body-color);
     text-align: start;
@@ -128,7 +128,7 @@
         padding: 8px;
         background: var(--tumaet-ui-overlay-background);
         border: 1px solid var(--border-color);
-        border-radius: var(--tumaet-ui-radius-md);
+        border-radius: var(--radius-lg);
         box-shadow: 0 8px 24px color-mix(in srgb, var(--shadow-color) 20%, transparent);
     }
 

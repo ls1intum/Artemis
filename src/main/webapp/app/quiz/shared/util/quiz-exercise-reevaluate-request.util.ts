@@ -25,7 +25,7 @@ import { ShortAnswerSpotReEvaluate } from 'app/openapi/model/short-answer-spot-r
 import { toCategoryStrings } from 'app/quiz/shared/util/quiz-exercise-creation-request.util';
 
 /**
- * Converts a quiz exercise into the request model of the re-evaluation endpoint.
+ * Converts a quiz exercise into the request model of a re-evaluation.
  *
  * Re-evaluation only ever runs on a saved quiz, so every existing part carries its id. A solution added during
  * re-evaluation has none yet and is referenced by its client-side temporary id instead. Missing scalar values fall back
@@ -37,6 +37,7 @@ import { toCategoryStrings } from 'app/quiz/shared/util/quiz-exercise-creation-r
  */
 export function toQuizExerciseReEvaluate(quizExercise: QuizExercise, includeCategories: boolean): QuizExerciseReEvaluate {
     return {
+        type: 're-evaluate',
         title: quizExercise.title ?? '',
         includedInOverallScore: quizExercise.includedInOverallScore ?? IncludedInOverallScore.INCLUDED_COMPLETELY,
         randomizeQuestionOrder: quizExercise.randomizeQuestionOrder ?? true,

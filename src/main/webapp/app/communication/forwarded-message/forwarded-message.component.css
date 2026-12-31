@@ -50,6 +50,6 @@
     background-color: var(--text-body-secondary);
     width: 4px;
     flex-shrink: 0;
-    border-radius: 3px;
+    border-radius: var(--radius);
     margin-right: 0.5rem;
 }

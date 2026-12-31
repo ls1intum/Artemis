@@ -4,7 +4,7 @@
     top: 0;
     right: 0;
     color: var(--body-color);
-    border-radius: 20px;
+    border-radius: 50%;
     background: var(--module-bg);
     width: 20px;
     height: 20px;

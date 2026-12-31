@@ -68,7 +68,7 @@
                         }}</span>
                         <span class="flex gap-0.5" aria-hidden="true">
                             @for (used of segmentsOf(area); track $index) {
-                                <span class="h-1.5 flex-1 rounded-xs" [class]="used ? 'bg-primary' : 'bg-(--border-color)'"></span>
+                                <span class="h-1.5 flex-1 rounded" [class]="used ? 'bg-primary' : 'bg-(--border-color)'"></span>
                             }
                         </span>
                         <span class="text-right text-muted-color" data-testid="overview-area-used">{{ area.usedFeatures }}/{{ area.availableFeatures }}</span>
