@@ -105,6 +105,14 @@ describe('LectureUnitService', () => {
         expect(onSuccess).toHaveBeenCalledWith({ progress: 75 });
     });
 
+    it('should invoke the success callback without progress when the server answers without a body', async () => {
+        exerciseUnit.completed = false;
+        const onSuccess = vi.fn();
+        service.completeLectureUnit(lecture, { lectureUnit: exerciseUnit, completed: true }, onSuccess);
+        httpMock.expectOne({ method: 'POST', url: '/api/lecture/lectures/5/lecture-units/42/completion?completed=true' }).flush(null);
+        expect(onSuccess).toHaveBeenCalledExactlyOnceWith(undefined);
+    });
+
     it('should not invoke the success callback when the request is skipped', async () => {
         exerciseUnit.completed = false;
         const onSuccess = vi.fn();

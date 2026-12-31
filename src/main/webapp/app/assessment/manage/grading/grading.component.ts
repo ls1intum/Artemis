@@ -399,7 +399,7 @@ export class GradingComponent implements OnInit {
     // Data Loading
     // =========================================================================
 
-    private handleFindObservable(findObservable: Observable<GradingScaleResponse>) {
+    private handleFindObservable(findObservable: Observable<GradingScaleResponse | null>) {
         findObservable
             .pipe(
                 finalize(() => {

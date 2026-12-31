@@ -62,9 +62,9 @@ export class HyperionExerciseGenerationApi {
      * @param exerciseId
      * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
      */
-    getExerciseGenerationStatus(exerciseId: number, options?: import('./request-options').RequestOptions): Observable<ExerciseGenerationStatus> {
+    getExerciseGenerationStatus(exerciseId: number, options?: import('./request-options').RequestOptions): Observable<(ExerciseGenerationStatus) | null> {
         const url = `${this.basePath}/api/hyperion/programming-exercises/${exerciseId}/generate-exercise/status`;
-        return this.http.get<ExerciseGenerationStatus>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
+        return this.http.get<(ExerciseGenerationStatus) | null>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 
     /**

@@ -3319,7 +3319,10 @@ paths:
           description: OK
           content:
             application/json:
-              schema: {$ref: '#/components/schemas/GradingScale'}
+              schema:
+                oneOf:
+                - {$ref: '#/components/schemas/GradingScale'}
+                - {type: 'null'}
     put:
       tags: [grading-scale]
       operationId: GradingScale_updateGradingScaleForCourse
@@ -3386,7 +3389,10 @@ paths:
           description: OK
           content:
             application/json:
-              schema: {$ref: '#/components/schemas/GradingScale'}
+              schema:
+                oneOf:
+                - {$ref: '#/components/schemas/GradingScale'}
+                - {type: 'null'}
     put:
       tags: [grading-scale]
       operationId: GradingScale_updateGradingScaleForExam
@@ -3681,7 +3687,10 @@ paths:
           description: OK
           content:
             application/json:
-              schema: {$ref: '#/components/schemas/TutorialGroupConfiguration'}
+              schema:
+                oneOf:
+                - {$ref: '#/components/schemas/TutorialGroupConfiguration'}
+                - {type: 'null'}
     post:
       tags: [tutorial-groups-configuration]
       operationId: TutorialGroupsConfiguration_create
@@ -4531,7 +4540,10 @@ paths:
           description: OK
           content:
             application/json:
-              schema: {$ref: '#/components/schemas/CompetencyProgress'}
+              schema:
+                oneOf:
+                - {$ref: '#/components/schemas/CompetencyProgress'}
+                - {type: 'null'}
   /api/lecture/lectures/{lectureId}/exercise-units:
     get:
       tags: [exercise-unit]
@@ -7894,7 +7906,9 @@ paths:
                 oneOf:
                 - type: array
                   items: {$ref: '#/components/schemas/Complaint'}
-                - {$ref: '#/components/schemas/Complaint'}
+                - oneOf:
+                  - {$ref: '#/components/schemas/Complaint'}
+                  - {type: 'null'}
     post:
       tags: [complaint]
       operationId: Complaint_createComplaint
@@ -8309,10 +8323,11 @@ paths:
         schema: {type: integer, format: int64}
       responses:
         '200':
-          description: OK
+          description: The schedule of the tutorial group.
           content:
             application/json:
               schema: {$ref: '#/components/schemas/TutorialGroupSchedule'}
+        '204': {description: The tutorial group has no schedule.}
   /api/tutorialgroup/courses/{courseId}/tutorial-groups/{tutorialGroupId}/registered-students:
     get:
       tags: [tutorial-group]
@@ -8599,7 +8614,10 @@ paths:
           description: OK
           content:
             application/json:
-              schema: {$ref: '#/components/schemas/PlagiarismResult'}
+              schema:
+                oneOf:
+                - {$ref: '#/components/schemas/PlagiarismResult'}
+                - {type: 'null'}
   /api/text/text-exercises/{exerciseId}/for-exam:
     get:
       tags: [text-exercise]
@@ -8746,7 +8764,10 @@ paths:
           description: OK
           content:
             application/json:
-              schema: {$ref: '#/components/schemas/TextSubmissionWithoutAssessment'}
+              schema:
+                oneOf:
+                - {$ref: '#/components/schemas/TextSubmissionWithoutAssessment'}
+                - {type: 'null'}
   /api/text/exercises/{exerciseId}/submissions/{submissionId}/example-result:
     get:
       tags: [text-assessment]
@@ -8765,7 +8786,10 @@ paths:
           description: OK
           content:
             application/json:
-              schema: {$ref: '#/components/schemas/TextExampleResult'}
+              schema:
+                oneOf:
+                - {$ref: '#/components/schemas/TextExampleResult'}
+                - {type: 'null'}
   /api/text/exercises/{exerciseId}/submissions/{submissionId}/example-result/for-editor:
     get:
       tags: [text-assessment]
@@ -8784,7 +8808,10 @@ paths:
           description: OK
           content:
             application/json:
-              schema: {$ref: '#/components/schemas/TextExampleResult'}
+              schema:
+                oneOf:
+                - {$ref: '#/components/schemas/TextExampleResult'}
+                - {type: 'null'}
   /api/text/courses/{courseId}/text-exercises:
     get:
       tags: [text-exercise]
@@ -9719,7 +9746,10 @@ paths:
           description: OK
           content:
             application/json:
-              schema: {$ref: '#/components/schemas/ModelingSubmissionResponse'}
+              schema:
+                oneOf:
+                - {$ref: '#/components/schemas/ModelingSubmissionResponse'}
+                - {type: 'null'}
   /api/modeling/courses/{courseId}/modeling-exercises:
     get:
       tags: [modeling-exercise]
@@ -10586,10 +10616,11 @@ paths:
         schema: {type: integer, format: int64}
       responses:
         '200':
-          description: OK
+          description: The status of the run with the events so far.
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ExerciseGenerationStatus'}
+        '204': {description: The caller has no run to show for this exercise.}
   /api/hyperion/programming-exercises/{exerciseId}/generate-exercise/artifacts:
     get:
       tags: [hyperion-exercise-generation]
@@ -14583,7 +14614,10 @@ paths:
           description: OK
           content:
             application/json:
-              schema: {$ref: '#/components/schemas/Grade'}
+              schema:
+                oneOf:
+                - {$ref: '#/components/schemas/Grade'}
+                - {type: 'null'}
   /api/assessment/courses/{courseId}/grading-scale/grade-steps:
     get:
       tags: [grade-step]
@@ -14598,7 +14632,10 @@ paths:
           description: OK
           content:
             application/json:
-              schema: {$ref: '#/components/schemas/GradeSteps'}
+              schema:
+                oneOf:
+                - {$ref: '#/components/schemas/GradeSteps'}
+                - {type: 'null'}
   /api/assessment/courses/{courseId}/grading-scale/grade-steps/{gradeStepId}:
     get:
       tags: [grade-step]
@@ -14670,7 +14707,10 @@ paths:
           description: OK
           content:
             application/json:
-              schema: {$ref: '#/components/schemas/Grade'}
+              schema:
+                oneOf:
+                - {$ref: '#/components/schemas/Grade'}
+                - {type: 'null'}
   /api/assessment/courses/{courseId}/exams/{examId}/grading-scale/grade-steps:
     get:
       tags: [grade-step]
@@ -14802,7 +14842,10 @@ paths:
           description: OK
           content:
             application/json:
-              schema: {$ref: '#/components/schemas/Complaint'}
+              schema:
+                oneOf:
+                - {$ref: '#/components/schemas/Complaint'}
+                - {type: 'null'}
   /api/aiworker/admin/workers:
     get:
       tags: [admin-ai-worker]

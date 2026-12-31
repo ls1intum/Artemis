@@ -68,7 +68,7 @@ export class ModelingSubmissionService {
     getSubmissionWithoutAssessment(exerciseId: number, lock?: boolean, correctionRound = 0): Observable<ModelingSubmission | undefined> {
         return this.modelingSubmissionApi
             .getModelingSubmissionWithoutAssessment(exerciseId, lock || undefined, sentCorrectionRound(correctionRound))
-            .pipe(map((response?: ModelingSubmissionResponse | null) => (response ? this.fromServer(response) : undefined)));
+            .pipe(map((response) => (response ? this.fromServer(response) : undefined)));
     }
 
     /**
