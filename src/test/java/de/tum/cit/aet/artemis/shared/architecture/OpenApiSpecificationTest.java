@@ -219,7 +219,7 @@ class OpenApiSpecificationTest {
                 "get /api/exercise/exercises/{exerciseId}/participations/page/for-exam", "get /api/exercise/exercises/{exerciseId}/participations/names",
                 "put /api/exercise/exercises/{exerciseId}/participations", "put /api/exercise/exercises/{exerciseId}/participations/update-individual-due-date",
                 "delete /api/exercise/participations/{participationId}", "put /api/exercise/participations/{participationId}/cleanup-build-plan",
-                "delete /api/exercise/submissions/{submissionId}", "get /api/exercise/exercises/{exerciseId}/test-run-submissions",
+                "delete /api/exercise/submissions/{submissionId}", "post /api/exercise/exercises/{exerciseId}/test-run-submissions/lock",
                 "get /api/exercise/exercises/{exerciseId}/submissions-with-complaints", "get /api/exercise/exercises/{exerciseId}/submissions-with-complaints/for-instructor",
                 "get /api/exercise/exercises/{exerciseId}/more-feedback-requests-with-complaints", "get /api/exercise/exercises/{exerciseId}/submissions-for-import",
                 "get /api/exercise/submissions/{submissionId}/versions", "post /api/exercise/courses/{courseId}/exercise-variant-groups",
