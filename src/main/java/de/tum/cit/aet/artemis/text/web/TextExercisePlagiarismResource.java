@@ -16,6 +16,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.core.security.annotations.enforceRoleInExercise.EnforceAtLeastEditorInExercise;
 import de.tum.cit.aet.artemis.core.service.feature.Feature;
 import de.tum.cit.aet.artemis.core.service.feature.FeatureToggle;
@@ -74,6 +75,9 @@ public class TextExercisePlagiarismResource {
         log.debug("REST request to get the latest plagiarism result for the text exercise with id: {}", exerciseId);
         PlagiarismResultApi api = plagiarismResultApi.orElseThrow(() -> new PlagiarismApiNotPresentException(PlagiarismResultApi.class));
 
+        if (!textExerciseRepository.existsById(exerciseId)) {
+            throw new EntityNotFoundException("TextExercise", exerciseId);
+        }
         return ResponseEntity.ok(api.findLatestResult(exerciseId).orElse(null));
     }
 
