@@ -17,7 +17,7 @@
                             [header]="exercise.title ?? ''"
                             [headingLevel]="4"
                             [expanded]="expanded"
-                            (expandedChange)="selectedExercise.set($event ? exercise : undefined)"
+                            (expandedChange)="onExpandedChange(exercise, $event)"
                         >
                             @if (expanded) {
                                 @switch (exercise.type) {

@@ -51,4 +51,11 @@ export class TestExamSolutionsComponent {
         stream: ({ params }) =>
             this.examManagementService.getTestExamQuizSolutions(params.exam.courseId, params.exam.examId, params.exerciseId).pipe(map((quizQuestions) => ({ quizQuestions }))),
     });
+
+    protected onExpandedChange(exercise: TestExamSolutionExercise, expanded: boolean) {
+        // The previous panel can report its collapse after the new panel has opened.
+        if (expanded || this.selectedExercise()?.id === exercise.id) {
+            this.selectedExercise.set(expanded ? exercise : undefined);
+        }
+    }
 }

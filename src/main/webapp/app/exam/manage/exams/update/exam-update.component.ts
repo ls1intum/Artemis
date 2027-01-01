@@ -133,6 +133,8 @@ export class ExamUpdateComponent implements OnInit, OnDestroy {
 
     private originalWorkingTime?: number;
 
+    private originalTutorSolutionAccess?: boolean;
+
     private componentActive = true;
 
     confirmEntityNameValue = signal('');
@@ -177,6 +179,7 @@ export class ExamUpdateComponent implements OnInit, OnDestroy {
                 this.originalStartDate = exam.startDate?.clone();
                 this.originalEndDate = exam.endDate?.clone();
                 this.originalWorkingTime = exam.workingTime;
+                this.originalTutorSolutionAccess = exam.exampleSolutionsVisibleToTutors;
 
                 this.course = data.course;
                 this.exam.course = data.course;
@@ -363,7 +366,9 @@ export class ExamUpdateComponent implements OnInit, OnDestroy {
             return;
         }
 
-        const request$ = this.exam.id ? this.examManagementService.update(this.course.id!, this.exam) : this.examManagementService.create(this.course.id!, this.exam);
+        const request$ = this.exam.id
+            ? this.examManagementService.update(this.course.id!, this.exam, this.originalTutorSolutionAccess)
+            : this.examManagementService.create(this.course.id!, this.exam);
         request$.pipe(takeWhile(() => this.componentActive)).subscribe({
             next: this.onSaveSuccess.bind(this),
             error: this.onSaveError.bind(this),

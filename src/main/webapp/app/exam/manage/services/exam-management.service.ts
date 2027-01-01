@@ -97,9 +97,14 @@ export class ExamManagementService {
      * Update an exam on the server.
      * @param courseId The course id.
      * @param exam The exam to update.
+     * @param originalTutorSolutionAccess The setting when the instructor opened the form.
      */
-    update(courseId: number, exam: Exam): Observable<Exam> {
+    update(courseId: number, exam: Exam, originalTutorSolutionAccess?: boolean): Observable<Exam> {
         const dto = toExamUpdateDTO(exam);
+        // An unrelated edit in an older tab must not undo another instructor's revocation.
+        if (dto.exampleSolutionsVisibleToTutors === originalTutorSolutionAccess) {
+            dto.exampleSolutionsVisibleToTutors = undefined;
+        }
         const { title, visibleDate, startDate, endDate } = dto;
         if (!title || !visibleDate || !startDate || !endDate) {
             return missingMandatoryField(`/api/exam/courses/${courseId}/exams`);

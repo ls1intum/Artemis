@@ -92,6 +92,21 @@ describe('TestExamSolutionsComponent', () => {
         expect(fixture.debugElement.query(By.css('jhi-programming-exercise-example-solution-repo-download'))).not.toBeNull();
     });
 
+    it('keeps the newly opened variant selected when switching in either direction within a group', async () => {
+        const essay = await solution('Essay');
+        const programming = await solution('Programming');
+
+        await programming.expand();
+        await essay.expand();
+        expect(await essay.isExpanded()).toBe(true);
+        expect(await programming.isExpanded()).toBe(false);
+        expect(fixture.debugElement.query(By.css('jhi-example-solution'))).not.toBeNull();
+
+        await programming.expand();
+        expect(await essay.isExpanded()).toBe(false);
+        expect(await programming.isExpanded()).toBe(true);
+    });
+
     it('loads the new exam’s groups and clears the previous solution when navigation reuses the page', async () => {
         await (await solution('Essay')).expand();
         expect(fixture.debugElement.query(By.css('jhi-example-solution'))).not.toBeNull();
