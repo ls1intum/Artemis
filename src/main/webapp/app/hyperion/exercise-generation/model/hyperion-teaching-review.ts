@@ -156,6 +156,17 @@ function taskInstructions(before: string, after: string, onlyTask: boolean): str
     return numbered + ' ' + after.split(onlyTask ? /^[ \t]*(?:#|```|@(?:start|end)uml)/m : boundary, 1)[0];
 }
 
+// Structured exercises have no Java design table. Attribute work only when there is one task
+// and one matching source file with an unfinished starter and a different reference implementation.
+function singleStarter(snapshot: ExerciseGenerationRetainedArtifacts): StudentWork | undefined {
+    const paths = snapshot.files.filter((file) => file.repo === 'template' && /(?:\.py$|^main\.c$|^src\/assignment\.ml$)/.test(file.path));
+    if (paths.length !== 1) return undefined;
+    const starter = paths[0];
+    const solution = snapshot.files.find((file) => file.repo === 'solution' && file.path === starter.path);
+    if (!solution || solution.content === starter.content || !/\bTODO\b/.test(starter.content)) return undefined;
+    return { action: 'complete', path: starter.path };
+}
+
 function verifiedTasks(snapshot: ExerciseGenerationRetainedArtifacts) {
     const design = table(snapshot.specDocument ?? '', '## Design');
     const strategy = table(snapshot.specDocument ?? '', '## Testing Strategy');
@@ -173,7 +184,7 @@ function verifiedTasks(snapshot: ExerciseGenerationRetainedArtifacts) {
         const row = seam ? strategy.find(([id]) => id === seam) : undefined;
         const type = row?.[1] ?? '';
         const status = design.find(([name]) => name === type)?.at(-1);
-        const work = studentWork(snapshot, type, status);
+        const work = studentWork(snapshot, type, status) ?? (bindings.length === 1 && !type ? singleStarter(snapshot) : undefined);
         const previous = bindings[index - 1];
         const before = statement.slice(previous ? previous.index + previous[0].length : 0, binding.index);
         const after = statement.slice(binding.index + binding[0].length, bindings[index + 1]?.index);

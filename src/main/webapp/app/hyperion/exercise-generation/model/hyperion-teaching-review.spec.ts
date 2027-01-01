@@ -250,6 +250,20 @@ describe('instructor checks on the saved exercise', () => {
         expect(teachingReview(context, { ...snapshot, files }).evidence?.findings.map((item) => item.check)).toEqual(['oneTest']);
     });
 
+    it('locates one structured starter without guessing across modules or tasks', () => {
+        const problemStatement = '[task][Implement a bounded stack](pushFull,reuse)';
+        const files: ExerciseGenerationRetainedArtifacts['files'] = [
+            { repo: 'template', path: 'stack.py', content: '# TODO: check capacity' },
+            { repo: 'solution', path: 'stack.py', content: 'return size < capacity' },
+        ];
+        const evidence = { ...snapshot, assessedTests: { pushFull: '', reuse: '' }, files, problemStatement };
+        const work = teachingReview(context, evidence).goals[0].tasks[0].work;
+        expect(work).toEqual({ action: 'complete', path: 'stack.py' });
+        expect(teachingReview(context, { ...evidence, problemStatement: snapshot.problemStatement }).goals[0].tasks[0].work).toBeUndefined();
+        files.push({ repo: 'template', path: 'other.py', content: '# TODO' });
+        expect(teachingReview(context, evidence).goals[0].tasks[0].work).toBeUndefined();
+    });
+
     it('uses the introduction only to support an existing single-task match and distinguishes explanation from implementation', () => {
         const brief = 'Learning goals: Apply conditional logic to bus fares; Explain why the fare is capped; Design a vending machine';
         const problemStatement =
