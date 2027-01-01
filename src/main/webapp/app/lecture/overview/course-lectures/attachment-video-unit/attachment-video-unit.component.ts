@@ -691,6 +691,10 @@ export class AttachmentVideoUnitComponent extends LectureUnitDirective<Attachmen
         if (!this.inPlayback()) {
             return;
         }
+        // The responsive layout recreates the player when it switches between panels and tabs.
+        if (event.state === 'play' || event.state === 'pause' || event.state === 'end') {
+            playback.playOnLoad.set(event.state === 'play');
+        }
         if (event.state === 'play' || event.state === 'seek') {
             playback.replaying();
         }
@@ -859,6 +863,10 @@ export class AttachmentVideoUnitComponent extends LectureUnitDirective<Attachmen
     }
 
     ngOnDestroy(): void {
+        if (this.inPlayback()) {
+            // Start over applies to the first player only. A remount should use the current cursor.
+            this.playback()?.startFromBeginning.set(false);
+        }
         this.cancelPdfLoad();
         this.revokePdfUrl();
     }

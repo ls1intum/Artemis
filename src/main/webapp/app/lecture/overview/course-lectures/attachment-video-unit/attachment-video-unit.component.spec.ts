@@ -145,6 +145,9 @@ describe('AttachmentVideoUnitComponent', () => {
         const sample = { position: 37, duration: 62, rate: 1 };
         component['onPlaybackSample']({ ...sample, state: 'play' });
         expect(playback.start).toHaveBeenCalledExactlyOnceWith(1, false, false);
+        expect(component.playOnLoad()).toBe(true);
+        component['onPlaybackSample']({ ...sample, state: 'pause' });
+        expect(component.playOnLoad()).toBe(false);
         expect(component.slidesVisible()).toBe(false);
         playback.slides.set(true);
         expect(component.slidesVisible()).toBe(true);
@@ -156,6 +159,8 @@ describe('AttachmentVideoUnitComponent', () => {
         history.sample.mockReturnValue(true);
         component['onPlaybackSample']({ ...sample, state: 'end', position: 62 });
         expect(playback.finish).toHaveBeenCalledExactlyOnceWith(1);
+        fixture.destroy();
+        expect(playback.startFromBeginning()).toBe(false);
     });
 
     it('should initialize', () => {
