@@ -1106,6 +1106,24 @@ class GenerationTaskServiceTest {
     }
 
     @Test
+    void scopedRevisionDoesNotAnnounceSavingWhenTheDeadlineEndsWithoutApproval() {
+        var event = new GenerationStartedEvent(JOB_ID, user, exercise, "Simplify the text", GenerationMode.ADAPT, exercise.getProblemStatement(), exercise.getTitle(),
+                Instant.now().plusSeconds(60), null, null, null, null, ExerciseRefinementScope.STATEMENT);
+        var deadline = ArgumentCaptor.forClass(Runnable.class);
+        when(orchestrator.generate(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any())).thenAnswer(invocation -> {
+            verify(taskScheduler).schedule(deadline.capture(), any(Instant.class));
+            deadline.getValue().run();
+            return outcomeWith(AgentLoopResult.Status.COMPLETED, new VerificationResult(true, true, true, 3, List.of()), SpecFidelityReport.empty(), Map.of(), "Revised", "");
+        });
+
+        taskService.runAsync(event);
+
+        assertThat(sentEvents()).noneMatch(sent -> sent.message() != null && sent.message().contains("keeping and saving"));
+        assertThat(sentEvents().getLast().type()).isEqualTo(ExerciseGenerationEventDTO.Type.CANCELLED);
+        verify(jobService, never()).enterNonCancellablePhase(EXERCISE_ID, JOB_ID);
+    }
+
+    @Test
     void deadlineExceeded_mechanicallyVerifiedCandidate_isSavedInsteadOfDiscarded() {
         // The deadline stops further model work, but a candidate that already passed verification is paid for and persisting it costs no further provider calls.
         ArgumentCaptor<Runnable> deadline = ArgumentCaptor.forClass(Runnable.class);

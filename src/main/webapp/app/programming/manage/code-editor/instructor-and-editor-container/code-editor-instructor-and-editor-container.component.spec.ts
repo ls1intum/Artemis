@@ -2273,13 +2273,18 @@ describe('CodeEditorInstructorAndEditorContainerComponent - Adapt exercise', () 
         expect(generationService.generate).not.toHaveBeenCalled();
     });
 
-    it.each(['generationCapacityUnavailable', 'exerciseGenerationRunning', 'generationTokenBudgetExceeded'])('explains %s while retaining the feedback for retry', (errorKey) => {
+    it.each([
+        ['generationCapacityUnavailable', 'generationCapacityUnavailable'],
+        ['exerciseGenerationCapacityExceeded', 'generationCapacityUnavailable'],
+        ['exerciseGenerationRunning', 'exerciseGenerationRunning'],
+        ['generationTokenBudgetExceeded', 'generationTokenBudgetExceeded'],
+    ])('explains %s while retaining the feedback for retry', (errorKey, message) => {
         generationService.generate.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 503, error: { errorKey } })));
         reviewCommentService.threads.set([userThread(7)]);
         comp['openAdaptDialog']();
         comp['onAdaptDialogConfirmed']({ scope: 'EXERCISE', instructions: 'Keep my request', selectedFeedbackThreadIds: [7] });
         expect(comp.adaptDialogVisible()).toBe(true);
-        expect(comp.adaptSubmissionError()).toBe('error.' + errorKey);
+        expect(comp.adaptSubmissionError()).toBe('error.' + message);
         expect(selectedIds()).toEqual([7]);
     });
 

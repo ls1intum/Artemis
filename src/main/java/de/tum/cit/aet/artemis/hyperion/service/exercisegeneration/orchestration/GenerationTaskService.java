@@ -319,7 +319,7 @@ public class GenerationTaskService {
                             .withTerminationReason(TerminationReason.RUN_FAILED));
                     return;
                 }
-                if (tokenAccountingFailed.get()) {
+                if (tokenAccountingFailed.get() && event.refinementScope() == null) {
                     emitter.progress("Provider token usage could not be accounted for; keeping and saving the already-verified exercise instead of discarding it.");
                 }
                 if (tokenBudgetExceeded.get()) {
@@ -329,7 +329,9 @@ public class GenerationTaskService {
                                 .withTerminationReason(terminationReason));
                         return;
                     }
-                    emitter.progress("The token budget was reached; keeping and saving the already-verified exercise instead of discarding it.");
+                    if (event.refinementScope() == null) {
+                        emitter.progress("The token budget was reached; keeping and saving the already-verified exercise instead of discarding it.");
+                    }
                 }
                 if (deadlineExceeded.get()) {
                     // Same rule as the token budget above: the deadline stops further model work but does not invalidate a candidate that already passed verification.
@@ -338,7 +340,9 @@ public class GenerationTaskService {
                                 .withTerminationReason(terminationReason));
                         return;
                     }
-                    emitter.progress("The time budget was reached; keeping and saving the already-verified exercise for review instead of discarding it.");
+                    if (event.refinementScope() == null) {
+                        emitter.progress("The time budget was reached; keeping and saving the already-verified exercise for review instead of discarding it.");
+                    }
                 }
                 switch (outcome.loopResult().status()) {
                     case CANCELLED -> emitter.milestone(ExerciseGenerationEventDTO

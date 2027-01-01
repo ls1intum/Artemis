@@ -725,11 +725,9 @@ export class CodeEditorInstructorAndEditorContainerComponent extends CodeEditorI
                 error: (error: unknown) => {
                     if (requestSequence === this.generationStartSequence && this.exercise()?.id === exerciseId) {
                         const body = error instanceof HttpErrorResponse ? (error.error as { errorKey?: string } | undefined) : undefined;
-                        const knownError =
-                            body?.errorKey === 'generationCapacityUnavailable' ||
-                            body?.errorKey === 'exerciseGenerationRunning' ||
-                            body?.errorKey === 'generationTokenBudgetExceeded';
-                        this.adaptSubmissionError.set(knownError ? 'error.' + body.errorKey : 'artemisApp.review.adaptExercise.startFailed');
+                        const key = body?.errorKey === 'exerciseGenerationCapacityExceeded' ? 'generationCapacityUnavailable' : body?.errorKey;
+                        const knownError = key === 'generationCapacityUnavailable' || key === 'exerciseGenerationRunning' || key === 'generationTokenBudgetExceeded';
+                        this.adaptSubmissionError.set(knownError ? 'error.' + key : 'artemisApp.review.adaptExercise.startFailed');
                         if (!this.adaptDialogVisible()) {
                             this.alertService.error('artemisApp.hyperion.generationActivity.adaptStartFailed');
                         }
