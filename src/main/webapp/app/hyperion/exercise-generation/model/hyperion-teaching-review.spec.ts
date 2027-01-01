@@ -197,6 +197,15 @@ describe('teachingReview', () => {
         expect(teachingReview({ ...context, brief }).goals[0].level).toBe('APPLY');
     });
 
+    it.each([
+        ['Students should explain how to compute overlap.', 'UNDERSTAND'],
+        ['Learners will be able to explain how to compute the fare.', 'UNDERSTAND'],
+        ['Students can filter the list of readings.', 'APPLY'],
+        ['Students should explain how to compute overlap (Analyze).', 'ANALYZE'],
+    ])('preserves the quoted learner goal and prioritizes its requested action in %s', (brief, level) => {
+        expect(teachingReview({ ...context, brief }).goals[0]).toMatchObject({ text: brief, level });
+    });
+
     it('recognizes a learner action beginning with an umlaut', () => {
         const brief = 'Studierende üben Rekursion.';
         expect(teachingReview({ ...context, brief }).goals).toMatchObject([{ source: 'brief', text: brief }]);
