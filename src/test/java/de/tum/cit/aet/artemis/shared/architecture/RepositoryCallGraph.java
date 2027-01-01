@@ -1,5 +1,7 @@
 package de.tum.cit.aet.artemis.shared.architecture;
 
+import static de.tum.cit.aet.artemis.shared.architecture.Repositories.isRepository;
+
 import java.util.ArrayDeque;
 import java.util.Collection;
 import java.util.Deque;
@@ -19,7 +21,6 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.MappedSuperclass;
 
 import org.springframework.data.jpa.repository.Modifying;
-import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.FluentQuery;
 import org.springframework.web.bind.annotation.GetMapping;
 
@@ -40,8 +41,7 @@ import de.tum.cit.aet.artemis.core.web.annotation.QueryOrPostMapping;
  * Follows the calls from the production code to the repositories, to find out whether code that loads entities also writes to the database.
  * <p>
  * The graph knows calls and method references, including those in lambdas, but no conditions. It therefore contains more paths than the server ever takes: a caller counts as
- * writing as soon as one of its paths can write. Paths through Spring events and through listeners of distributed data are not followed. A reference to an inherited method that
- * loads, for example {@code repository::findById}, is not counted as a read, because the bytecode does not name the repository.
+ * writing as soon as one of its paths can write. Paths through Spring events and through listeners of distributed data are not followed.
  */
 class RepositoryCallGraph {
 
@@ -176,13 +176,16 @@ class RepositoryCallGraph {
     }
 
     private void addAccess(JavaCodeUnit caller, JavaAccess<?> access) {
-        JavaClass owner = access.getTargetOwner();
+        Repositories.ownersOf(access).forEach(owner -> addAccess(caller, access, owner));
+    }
+
+    private void addAccess(JavaCodeUnit caller, JavaAccess<?> access, JavaClass owner) {
         String name = access.getName();
         if (owner.isAssignableTo(EntityManager.class) && ENTITY_MANAGER_WRITES.contains(name)) {
             directWriters.add(caller);
             return;
         }
-        // The compiler names the interface of Spring Data as the owner of a reference to an inherited method, for example repository::delete.
+        // Generic code does not name a repository of Artemis.
         if (owner.getPackageName().startsWith(SPRING_DATA_PACKAGE) && isRepository(owner) && isWrite(name)) {
             directWriters.add(caller);
             return;
@@ -247,10 +250,6 @@ class RepositoryCallGraph {
             method.getOwner().getAllSubclasses().forEach(subclass -> subclass.tryGetMethod(method.getName(), parameterTypes).ifPresent(implementations::add));
         }
         implementations.forEach(implementation -> callers.computeIfAbsent(implementation, ignored -> new HashSet<>()).add(caller));
-    }
-
-    private static boolean isRepository(JavaClass javaClass) {
-        return javaClass.isInterface() && javaClass.isAssignableTo(Repository.class);
     }
 
     private static boolean returnsEntity(JavaType returnType) {

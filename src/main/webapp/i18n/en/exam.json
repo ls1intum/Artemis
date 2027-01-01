@@ -1043,6 +1043,9 @@
             "breadcrumb": "Exam timeline",
             "disabledTooltip": "You cannot view the exam timeline if the student exam has not been submitted."
         },
+        "timeline": {
+            "fileUploadNotSubmitted": "No file was uploaded."
+        },
         "examStatus": {
             "columnTitle": "Exam status",
             "preparation": {

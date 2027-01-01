@@ -23,11 +23,12 @@ public record ExerciseCourseScoreDTO(long id, ExerciseType type, @NotNull Includ
      * JPQL constructor that accepts the raw entity class produced by Hibernate's {@code TYPE(...)} function
      * and maps it to the {@link ExerciseType} discriminator used by the canonical record component.
      */
-    public ExerciseCourseScoreDTO(long id, Class<? extends Exercise> type, @NotNull IncludedInOverallScore includedInOverallScore, @NotNull AssessmentType assessmentType,
+    public ExerciseCourseScoreDTO(long id, Class<? extends Exercise> type, @NotNull IncludedInOverallScore includedInOverallScore, @Nullable AssessmentType assessmentType,
             @Nullable ZonedDateTime dueDate, @Nullable ZonedDateTime assessmentDueDate, @Nullable ZonedDateTime buildAndTestStudentSubmissionsAfterDueDate, double maxPoints,
             @Nullable Double bonusPoints, long courseId, @Nullable Long variantGroupId, @Nullable Double variantGroupMaxPoints) {
-        this(id, ExerciseType.getExerciseTypeFromClass(type), includedInOverallScore, assessmentType, dueDate, assessmentDueDate, buildAndTestStudentSubmissionsAfterDueDate,
-                maxPoints, bonusPoints, courseId, variantGroupId, variantGroupMaxPoints);
+        this(id, ExerciseType.getExerciseTypeFromClass(type), includedInOverallScore,
+                type == ProgrammingExercise.class ? ProgrammingExercise.assessmentTypeOrDefault(assessmentType) : assessmentType, dueDate, assessmentDueDate,
+                buildAndTestStudentSubmissionsAfterDueDate, maxPoints, bonusPoints, courseId, variantGroupId, variantGroupMaxPoints);
     }
 
     /**

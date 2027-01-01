@@ -967,4 +967,13 @@ class FileUploadSubmissionIntegrationTest extends AbstractFileUploadIntegrationT
         assertThat(studentParticipationRepository.findByIdWithSubmissionsElseThrow(participation.getId()).getSubmissions()).isEmpty();
     }
 
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void submissionLists_exerciseOfAnotherType_badRequest() throws Exception {
+        Course course = modelingExerciseUtilService.addEnrolledCourseWithOneModelingExercise("ClassDiagram", TEST_PREFIX);
+        ModelingExercise modelingExercise = ExerciseUtilService.findModelingExerciseWithTitle(course.getExercises(), "ClassDiagram");
+        String url = "/api/fileupload/exercises/" + modelingExercise.getId() + "/file-upload-submissions";
+        request.getList(url, HttpStatus.BAD_REQUEST, FileUploadSubmissionDTO.class);
+        request.getList(url + "/assessed-by-me", HttpStatus.BAD_REQUEST, FileUploadSubmissionDTO.class);
+    }
 }

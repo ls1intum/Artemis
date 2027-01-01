@@ -173,8 +173,7 @@ A `DELETE` query does not run the cascades of the entity. Check the children fir
 
 `RepositoryWriteArchitectureTest` rejects a delete method without `@Query`, and a method of Spring Data that loads an entity
 without cascades to delete it. The lists of older cases are `deletes-without-query.txt` and `inherited-deletes.txt` in
-`src/test/resources/architecture`. They may only become shorter. Write `key -> repository.delete(key)` instead of
-`repository::delete` for an entity with cascades, because the test cannot see the entity of a reference.
+`src/test/resources/architecture`. They may only become shorter.
 
 ### Delete children that need separate cleanup {/* #deleting-parent-entities-after-explicit-child-deletion */}
 

@@ -19,10 +19,12 @@ import java.util.Set;
 import java.util.stream.Stream;
 
 import org.assertj.core.api.InstanceOfAssertFactories;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.NullSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.test.context.support.WithMockUser;
@@ -38,6 +40,8 @@ import de.tum.cit.aet.artemis.assessment.domain.TutorParticipation;
 import de.tum.cit.aet.artemis.assessment.domain.Visibility;
 import de.tum.cit.aet.artemis.assessment.repository.GradingCriterionRepository;
 import de.tum.cit.aet.artemis.assessment.test_repository.TutorParticipationTestRepository;
+import de.tum.cit.aet.artemis.atlas.competency.util.CompetencyUtilService;
+import de.tum.cit.aet.artemis.atlas.test_repository.CompetencyExerciseLinkTestRepository;
 import de.tum.cit.aet.artemis.core.domain.CourseRole;
 import de.tum.cit.aet.artemis.core.domain.Language;
 import de.tum.cit.aet.artemis.core.domain.UserCourseRole;
@@ -129,6 +133,12 @@ class ExerciseIntegrationTest extends AbstractSpringIntegrationIndependentBatchT
     private ModelingExerciseUtilService modelingExerciseUtilService;
 
     @Autowired
+    private CompetencyUtilService competencyUtilService;
+
+    @Autowired
+    private CompetencyExerciseLinkTestRepository competencyExerciseLinkRepository;
+
+    @Autowired
     private UserCourseRoleTestRepository userCourseRoleTestRepository;
 
     @Autowired
@@ -163,6 +173,28 @@ class ExerciseIntegrationTest extends AbstractSpringIntegrationIndependentBatchT
         // Outsider users (student11, tutor6, instructor2) are created inside the individual
         // test methods that need them to avoid accidental enrollment when other tests create
         // a prefix-enrolled course in their own bodies.
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @EnumSource(value = AssessmentType.class, names = { "AUTOMATIC", "SEMI_AUTOMATIC" })
+    void shouldReadProgrammingExercisesWithoutStoredAssessmentTypeAsAutomatic(@Nullable AssessmentType storedType) {
+        Course course = courseUtilService.createEnrolledCourse(TEST_PREFIX);
+        ProgrammingExercise exercise = programmingExerciseUtilService.addProgrammingExerciseToCourse(course);
+        exercise.setAssessmentType(storedType);
+        exerciseRepository.save(exercise);
+        var competency = competencyUtilService.createCompetency(course);
+        competencyUtilService.linkExerciseToCompetency(competency, exercise);
+        AssessmentType expectedType = storedType == null ? AssessmentType.AUTOMATIC : storedType;
+
+        assertThat(exerciseRepository.findCourseExerciseScoreInformationByCourseId(course.getId())).singleElement()
+                .satisfies(row -> assertThat(row.assessmentType()).isEqualTo(expectedType));
+        assertThat(exerciseRepository.findForCourseOverview(course.getId(), ZonedDateTime.now(), true, false, "")).singleElement().satisfies(row -> {
+            assertThat(row.assessmentType()).isEqualTo(expectedType);
+            assertThat(row.toCourseScoreDTO(course.getId()).assessmentType()).isEqualTo(expectedType);
+        });
+        assertThat(competencyExerciseLinkRepository.findLinkedExercises(competency.getId())).singleElement()
+                .satisfies(row -> assertThat(row.assessmentType()).isEqualTo(expectedType));
     }
 
     @Test

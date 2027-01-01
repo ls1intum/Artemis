@@ -108,26 +108,27 @@ public record StudentParticipationDTO(@Schema(requiredMode = Schema.RequiredMode
         if (participation == null) {
             return null;
         }
-        return build(participation, includeStudent ? ParticipantViewDTO.of(initializedParticipant(participation)) : ParticipantViewDTO.HIDDEN,
-                ParticipationMapper.exercise(participation.getExercise()), null);
+        ParticipationExerciseDTO exercise = ParticipationMapper.exercise(participation.getExercise());
+        return includeStudent ? build(participation, ParticipantViewDTO.of(initializedParticipant(participation)), exercise, null)
+                : build(participation, ParticipantViewDTO.HIDDEN, exercise, null).withoutParticipantInformation();
     }
 
     /**
      * Maps a selected participation without its exercise and submissions.
      *
      * @param participation      the selected participation
-     * @param includeParticipant whether the student or team may be reported
+     * @param includeParticipant whether the student or team may be reported, including the repository and the build plan, whose names contain the participant
      * @return the participation response
      */
     public static StudentParticipationDTO of(ParticipationRowDTO participation, boolean includeParticipant) {
-        UserPublicInfoDTO student = includeParticipant && participation.studentId() != null ? new UserPublicInfoDTO(participation.studentId(), participation.studentLogin(),
-                participation.studentFirstName(), participation.studentLastName(), participation.studentImageUrl()) : null;
-        TeamDTO team = includeParticipant && student == null ? participation.team() : null;
-        String participantName = includeParticipant ? participation.participantName() : null;
-        String participantIdentifier = includeParticipant ? participation.participantIdentifier() : null;
-        return new StudentParticipationDTO(participation.id(), participation.initializationState(), participation.initializationDate(), participation.individualDueDate(),
-                participation.presentationScore(), participation.testRun(), participation.type(), participantName, participantIdentifier, student, team, null, null,
-                participation.repositoryUri(), participation.buildPlanId(), participation.branch());
+        UserPublicInfoDTO student = participation.studentId() != null
+                ? new UserPublicInfoDTO(participation.studentId(), participation.studentLogin(), participation.studentFirstName(), participation.studentLastName(),
+                        participation.studentImageUrl())
+                : null;
+        var identified = new StudentParticipationDTO(participation.id(), participation.initializationState(), participation.initializationDate(), participation.individualDueDate(),
+                participation.presentationScore(), participation.testRun(), participation.type(), participation.participantName(), participation.participantIdentifier(), student,
+                participation.team(), null, null, participation.repositoryUri(), participation.buildPlanId(), participation.branch());
+        return includeParticipant ? identified : identified.withoutParticipantInformation();
     }
 
     /**
