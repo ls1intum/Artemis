@@ -22,6 +22,7 @@ import de.tum.cit.aet.artemis.assessment.dto.FeedbackItemDTO;
 import de.tum.cit.aet.artemis.assessment.dto.GradingInstructionDTO;
 import de.tum.cit.aet.artemis.core.dto.UserNameDTO;
 import de.tum.cit.aet.artemis.core.util.KeepEmptyStringSerializer;
+import de.tum.cit.aet.artemis.exercise.dto.SubmissionResultRowDTO;
 import de.tum.cit.aet.artemis.programming.service.ProgrammingResultMapper;
 
 /**
@@ -46,7 +47,6 @@ import de.tum.cit.aet.artemis.programming.service.ProgrammingResultMapper;
  * @param assessmentType      automatic, semi-automatic or manual
  * @param correctionRound     which correction round this result belongs to; {@code null} for automatic results
  * @param hasComplaint        whether a complaint exists for this result
- * @param exampleResult       whether this result belongs to an example submission
  * @param testCaseCount       the number of executed test cases
  * @param passedTestCaseCount the number of passed test cases
  * @param codeIssueCount      the number of static code analysis issues
@@ -56,7 +56,7 @@ import de.tum.cit.aet.artemis.programming.service.ProgrammingResultMapper;
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
 public record ProgrammingAssessmentResultDTO(Long id, ZonedDateTime completionDate, Boolean successful, Double score, Boolean rated, AssessmentType assessmentType,
-        Integer correctionRound, Boolean hasComplaint, Boolean exampleResult, Integer testCaseCount, Integer passedTestCaseCount, Integer codeIssueCount, UserNameDTO assessor,
+        Integer correctionRound, Boolean hasComplaint, Integer testCaseCount, Integer passedTestCaseCount, Integer codeIssueCount, UserNameDTO assessor,
         AssessmentNoteDTO assessmentNote, List<ProgrammingAssessmentFeedbackDTO> feedbacks) implements Serializable {
 
     /**
@@ -129,7 +129,18 @@ public record ProgrammingAssessmentResultDTO(Long id, ZonedDateTime completionDa
         // Result#getAssessmentNote already guards the lazy backing list itself.
         AssessmentNoteDTO assessmentNote = AssessmentNoteDTO.of(result.getAssessmentNote());
         return new ProgrammingAssessmentResultDTO(result.getId(), result.getCompletionDate(), result.isSuccessful(), result.getScore(), result.isRated(),
-                result.getAssessmentType(), result.getCorrectionRound(), result.hasComplaint(), result.isExampleResult(), result.getTestCaseCount(),
-                result.getPassedTestCaseCount(), result.getCodeIssueCount(), assessor, assessmentNote, feedbacks);
+                result.getAssessmentType(), result.getCorrectionRound(), result.hasComplaint(), result.getTestCaseCount(), result.getPassedTestCaseCount(),
+                result.getCodeIssueCount(), assessor, assessmentNote, feedbacks);
+    }
+
+    /**
+     * Maps a selected result without its feedback and assessment note.
+     *
+     * @param result the selected result
+     * @return the result as the assessment dashboard lists it
+     */
+    public static ProgrammingAssessmentResultDTO of(SubmissionResultRowDTO result) {
+        return new ProgrammingAssessmentResultDTO(result.id(), result.completionDate(), result.successful(), result.score(), result.rated(), result.assessmentType(),
+                result.correctionRound(), result.hasComplaint(), result.testCaseCount(), result.passedTestCaseCount(), result.codeIssueCount(), result.assessor(), null, null);
     }
 }

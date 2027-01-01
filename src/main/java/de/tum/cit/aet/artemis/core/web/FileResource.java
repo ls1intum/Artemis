@@ -30,6 +30,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -71,7 +72,7 @@ import de.tum.cit.aet.artemis.course.repository.CourseRepository;
 import de.tum.cit.aet.artemis.exam.api.ExamAccessApi;
 import de.tum.cit.aet.artemis.exam.api.ExamUserApi;
 import de.tum.cit.aet.artemis.exam.config.ExamApiNotPresentException;
-import de.tum.cit.aet.artemis.exam.domain.ExamUser;
+import de.tum.cit.aet.artemis.exam.dto.ExamUserFilesDTO;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
 import de.tum.cit.aet.artemis.fileupload.api.FileUploadApi;
 import de.tum.cit.aet.artemis.fileupload.domain.FileUploadExercise;
@@ -85,7 +86,8 @@ import de.tum.cit.aet.artemis.lecture.domain.Attachment;
 import de.tum.cit.aet.artemis.lecture.domain.AttachmentType;
 import de.tum.cit.aet.artemis.lecture.domain.AttachmentVideoUnit;
 import de.tum.cit.aet.artemis.lecture.domain.Lecture;
-import de.tum.cit.aet.artemis.lecture.domain.Slide;
+import de.tum.cit.aet.artemis.lecture.dto.AttachmentVideoUnitFileDTO;
+import de.tum.cit.aet.artemis.lecture.dto.SlideFileDTO;
 import de.tum.cit.aet.artemis.quiz.domain.DragAndDropQuestionContent;
 import de.tum.cit.aet.artemis.quiz.domain.DragItem;
 import de.tum.cit.aet.artemis.quiz.repository.QuizQuestionRepository;
@@ -264,9 +266,7 @@ public class FileResource {
     private String quizPicture(long questionId, @Nullable Long itemId) {
         var picture = quizQuestionRepository.findPictureByQuestionId(questionId).orElseThrow(() -> new EntityNotFoundException("QuizQuestion", questionId));
         if (picture.exerciseGroupId() != null) {
-            var quiz = quizQuestionRepository.findExamQuizForPicture(questionId, picture.exerciseGroupId())
-                    .orElseThrow(() -> new EntityNotFoundException("QuizQuestion", questionId));
-            examAccessApi.orElseThrow(() -> new ExamApiNotPresentException(ExamAccessApi.class)).checkExamContentAvailableForStudentElseThrow(quiz,
+            examAccessApi.orElseThrow(() -> new ExamApiNotPresentException(ExamAccessApi.class)).checkExamContentAvailableForStudentElseThrow(picture.exerciseId(),
                     userRepository.getUserWithCourseRolesAndAuthorities());
         }
         else {
@@ -421,10 +421,14 @@ public class FileResource {
         log.debug("REST request to get signature for exam user : {}", examUserId);
         ExamUserApi api = examUserApi.orElseThrow(() -> new ExamApiNotPresentException(ExamUserApi.class));
 
-        ExamUser examUser = api.findByIdElseThrow(examUserId);
-        authorizationCheckService.checkHasAtLeastRoleInCourseElseThrow(Role.TEACHING_ASSISTANT, api.findCourseByExamUserIdElseThrow(examUserId), null);
+        ExamUserFilesDTO examUser = api.findFilesByIdElseThrow(examUserId);
+        authorizationCheckService.checkIsAtLeastRoleInCourseElseThrow(Role.TEACHING_ASSISTANT, examUser.courseId());
 
-        return buildFileResponse(new FileSystemLocation.ExamUserSignature(examUser.getSigningImagePath()).path(), 30);
+        String signingImagePath = examUser.signingImagePath();
+        if (signingImagePath == null) {
+            throw new EntityNotFoundException("ExamUserSignature", examUserId);
+        }
+        return buildFileResponse(new FileSystemLocation.ExamUserSignature(signingImagePath).path(), 30);
     }
 
     /**
@@ -441,10 +445,14 @@ public class FileResource {
         log.debug("REST request to get image for exam user : {}", examUserId);
         ExamUserApi api = examUserApi.orElseThrow(() -> new ExamApiNotPresentException(ExamUserApi.class));
 
-        ExamUser examUser = api.findByIdElseThrow(examUserId);
-        authorizationCheckService.checkHasAtLeastRoleInCourseElseThrow(Role.TEACHING_ASSISTANT, api.findCourseByExamUserIdElseThrow(examUserId), null);
+        ExamUserFilesDTO examUser = api.findFilesByIdElseThrow(examUserId);
+        authorizationCheckService.checkIsAtLeastRoleInCourseElseThrow(Role.TEACHING_ASSISTANT, examUser.courseId());
 
-        return buildFileResponse(new FileSystemLocation.ExamUserImage(examUserId, examUser.getStudentImagePath()).path(), 30);
+        String studentImagePath = examUser.studentImagePath();
+        if (studentImagePath == null) {
+            throw new EntityNotFoundException("ExamUserImage", examUserId);
+        }
+        return buildFileResponse(new FileSystemLocation.ExamUserImage(examUserId, studentImagePath).path(), 30);
     }
 
     /**
@@ -468,64 +476,46 @@ public class FileResource {
         log.debug("REST request to get lecture attachment : {}", attachmentName);
         LectureAttachmentApi api = lectureAttachmentApi.orElseThrow(() -> new LectureApiNotPresentException(LectureAttachmentApi.class));
 
-        List<Attachment> lectureAttachments = api.findAllInLecture(lectureId);
+        List<AttachmentVideoUnitFileDTO> lectureAttachments = api.findFilesInLecture(lectureId);
         // The oldest match wins, rather than whichever row the query happened to return first. All this URL carries is the display name, which nothing makes unique within a
         // lecture, so two attachments can answer to it. Until the files were moved out of the lecture directory the candidates were narrowed to the ones stored under it,
         // which usually left one; that filter cannot survive the move, so the tie is broken here instead. The lowest id is the oldest attachment, which is the one a link
         // written years ago was written for.
-        Attachment attachment = lectureAttachments.stream().filter(lectureAttachment -> lectureAttachment.getName().equals(FilenameUtils.getBaseName(attachmentName)))
-                .min(Comparator.comparing(Attachment::getId)).orElseThrow(() -> new EntityNotFoundException("Attachment", attachmentName));
-
-        // The attachment reaches its lecture through the unit that owns it; the query fetched both with the course.
-        Course course = attachment.getAttachmentVideoUnit().getLecture().getCourse();
+        AttachmentVideoUnitFileDTO attachment = lectureAttachments.stream().filter(lectureAttachment -> lectureAttachment.name().equals(FilenameUtils.getBaseName(attachmentName)))
+                .min(Comparator.comparing(AttachmentVideoUnitFileDTO::attachmentId)).orElseThrow(() -> new EntityNotFoundException("Attachment", attachmentName));
 
         // check if the user is authorized to access the requested attachment and the unit it belongs to. The user is loaded once for all checks.
         User user = userRepository.getUserWithCourseRolesAndAuthorities();
-        AttachmentVideoUnit attachmentVideoUnit = attachment.getAttachmentVideoUnit();
-        checkAttachmentAndUnitAvailableOrThrow(attachmentVideoUnit, user);
+        checkAttachmentAndUnitAvailableOrThrow(attachment, user);
 
-        Optional<String> downloadFilename = retrieveDownloadFilename(attachment);
         // Users below teaching assistant receive the version without hidden slides, like on the route of the unit
-        String studentVersion = attachment.getStudentVersion();
-        if (!authorizationCheckService.isAtLeastTeachingAssistantInCourse(course, user)) {
-            if (studentVersion != null) {
-                return buildAttachmentFileResponse(new FileSystemLocation.StudentVersionSlides(attachmentVideoUnit.getId(), studentVersion).path(), downloadFilename,
-                        AttachmentCachePolicy.PRIVATE_ONE_DAY, requestHeaders);
-            }
-            api.ensureStudentVersionAvailable(attachmentVideoUnit.getId());
+        if (!authorizationCheckService.isAtLeastTeachingAssistantInCourse(attachment.courseId(), user)) {
+            return buildStudentVersionResponse(api, attachment, requestHeaders);
         }
 
-        return buildAttachmentFileResponse(storedFileLocationElseThrow(attachment), downloadFilename, AttachmentCachePolicy.PRIVATE_ONE_DAY, requestHeaders);
+        return buildAttachmentFileResponse(storedFileLocationElseThrow(attachment), attachment.downloadFilename(), AttachmentCachePolicy.PRIVATE_ONE_DAY, requestHeaders);
     }
 
     /**
      * GET /files/attachments/lectures/{lectureId}/merge-pdf : Get the lecture units
      * PDF attachments merged
      *
-     * @param lectureId ID of the lecture, the lecture units belongs to
+     * @param lectureId       ID of the lecture, the lecture units belongs to
+     * @param markAsCompleted whether the user completes the merged lecture units. The default is only meant for the iOS and Android apps: a GET request must not write, so
+     *                            other clients send false and use {@link #completeMergedLecturePdfUnits(Long)}. Remove the parameter as soon as the apps do the same.
      * @return The merged PDF file, 403 if the logged-in user is not allowed to
      *         access it, or 404 if the files to be merged do not exist
      */
     @GetMapping("files/attachments/lectures/{lectureId}/merge-pdf")
     @EnforceAtLeastStudent
-    public ResponseEntity<byte[]> getLecturePdfAttachmentsMerged(@PathVariable Long lectureId) {
+    public ResponseEntity<byte[]> getLecturePdfAttachmentsMerged(@PathVariable Long lectureId, @RequestParam(defaultValue = "true") boolean markAsCompleted) {
         log.debug("REST request to get merged pdf files for a lecture with id : {}", lectureId);
         LectureRepositoryApi api = lectureRepositoryApi.orElseThrow(() -> new LectureApiNotPresentException(LectureRepositoryApi.class));
         LectureUnitApi unitApi = lectureUnitApi.orElseThrow(() -> new LectureApiNotPresentException(LectureUnitApi.class));
         LectureAttachmentApi attachmentApi = lectureAttachmentApi.orElseThrow(() -> new LectureApiNotPresentException(LectureAttachmentApi.class));
 
         User user = userRepository.getUserWithCourseRolesAndAuthorities();
-        Lecture lecture = api.findByIdElseThrow(lectureId);
-
-        authorizationCheckService.checkHasAtLeastRoleForLectureElseThrow(Role.STUDENT, lecture, user);
-
-        // Below teaching assistant, a unit contributes only if its attachment is available as well, as on the routes that serve a single attachment
-        boolean staff = authorizationCheckService.isAtLeastTeachingAssistantInCourse(lecture.getCourse(), user);
-        List<AttachmentVideoUnit> lectureAttachments = attachmentApi.findAllByLectureIdAndAttachmentTypeElseThrow(lectureId, AttachmentType.FILE).stream()
-                .filter(unit -> authorizationCheckService.isAllowedToSeeLectureUnit(unit, user) && (staff || unit.getAttachment().isVisibleToStudents())
-                        && "pdf".equals(StringUtils.substringAfterLast(unit.getAttachment().getLink(), ".")))
-                // External PDF links contribute no stored file and must not be marked complete by downloading the lecture's own PDFs.
-                .filter(unit -> unit.getAttachment().getStudentVersion() != null || unit.getAttachment().fileLocation().isPresent()).toList();
+        List<AttachmentVideoUnit> lectureAttachments = findUnitsOfMergedPdfElseThrow(lectureId, user);
 
         attachmentApi.ensureStudentVersionsAvailable(lectureAttachments);
 
@@ -549,8 +539,45 @@ public class FileResource {
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();
         }
 
-        unitApi.setCompletedForAllLectureUnits(lectureAttachments, user, true);
+        if (markAsCompleted) {
+            unitApi.setCompletedForAllLectureUnits(lectureAttachments, user, true);
+        }
         return ResponseEntity.ok().contentType(MediaType.APPLICATION_PDF).body(file.get());
+    }
+
+    /**
+     * PUT /files/attachments/lectures/{lectureId}/merge-pdf/completion : Mark the lecture units whose files are in the merged PDF as completed. The client calls it after the
+     * download.
+     *
+     * @param lectureId ID of the lecture, the lecture units belongs to
+     * @return 200, or 403 if the logged-in user is not allowed to access the lecture
+     */
+    @UsageInteraction(FeatureInteraction.AUTOMATIC)
+    @PutMapping("files/attachments/lectures/{lectureId}/merge-pdf/completion")
+    @EnforceAtLeastStudent
+    public ResponseEntity<Void> completeMergedLecturePdfUnits(@PathVariable Long lectureId) {
+        log.debug("REST request to complete the lecture units of the merged pdf file for a lecture with id : {}", lectureId);
+        LectureUnitApi unitApi = lectureUnitApi.orElseThrow(() -> new LectureApiNotPresentException(LectureUnitApi.class));
+        User user = userRepository.getUserWithCourseRolesAndAuthorities();
+        unitApi.setCompletedForAllLectureUnits(findUnitsOfMergedPdfElseThrow(lectureId, user), user, true);
+        return ResponseEntity.ok().build();
+    }
+
+    /** Finds the units with a stored PDF file that the user may see. */
+    private List<AttachmentVideoUnit> findUnitsOfMergedPdfElseThrow(long lectureId, User user) {
+        LectureRepositoryApi api = lectureRepositoryApi.orElseThrow(() -> new LectureApiNotPresentException(LectureRepositoryApi.class));
+        LectureAttachmentApi attachmentApi = lectureAttachmentApi.orElseThrow(() -> new LectureApiNotPresentException(LectureAttachmentApi.class));
+        Lecture lecture = api.findByIdElseThrow(lectureId);
+
+        authorizationCheckService.checkHasAtLeastRoleForLectureElseThrow(Role.STUDENT, lecture, user);
+
+        // Below teaching assistant, a unit contributes only if its attachment is available as well, as on the routes that serve a single attachment
+        boolean staff = authorizationCheckService.isAtLeastTeachingAssistantInCourse(lecture.getCourse(), user);
+        return attachmentApi.findAllByLectureIdAndAttachmentTypeElseThrow(lectureId, AttachmentType.FILE).stream()
+                .filter(unit -> authorizationCheckService.isAllowedToSeeLectureUnit(unit, user) && (staff || unit.getAttachment().isVisibleToStudents())
+                        && "pdf".equals(StringUtils.substringAfterLast(unit.getAttachment().getLink(), ".")))
+                // External PDF links contribute no stored file and must not be marked complete by downloading the lecture's own PDFs.
+                .filter(unit -> unit.getAttachment().getStudentVersion() != null || unit.getAttachment().fileLocation().isPresent()).toList();
     }
 
     /**
@@ -568,15 +595,11 @@ public class FileResource {
         log.debug("REST request to get the file for attachment video unit {} for tutors", attachmentVideoUnitId);
         LectureAttachmentApi api = lectureAttachmentApi.orElseThrow(() -> new LectureApiNotPresentException(LectureAttachmentApi.class));
 
-        AttachmentVideoUnit attachmentVideoUnit = api.findAttachmentVideoUnitByIdElseThrow(attachmentVideoUnitId);
-
-        // get the course for a lecture's attachment video unit
-        Attachment attachment = attachmentVideoUnit.getAttachment();
-        Course course = attachmentVideoUnit.getLecture().getCourse();
+        AttachmentVideoUnitFileDTO attachment = api.findFileOfAttachmentVideoUnitElseThrow(attachmentVideoUnitId);
 
         // check if the user is authorized to access the requested attachment video unit
-        checkAttachmentAuthorizationOrThrow(course, attachment);
-        return buildAttachmentFileResponse(storedFileLocationElseThrow(attachment), retrieveDownloadFilename(attachment), AttachmentCachePolicy.PRIVATE_ONE_DAY, requestHeaders);
+        checkAttachmentAuthorizationOrThrow(attachment, null);
+        return buildAttachmentFileResponse(storedFileLocationElseThrow(attachment), attachment.downloadFilename(), AttachmentCachePolicy.PRIVATE_ONE_DAY, requestHeaders);
     }
 
     /**
@@ -594,12 +617,12 @@ public class FileResource {
     public ResponseEntity<byte[]> getAttachmentVideoUnitFile(@PathVariable Long courseId, @PathVariable Long attachmentVideoUnitId, @RequestHeader HttpHeaders requestHeaders) {
         log.debug("REST request to get the file for attachment video unit {} for editors", attachmentVideoUnitId);
         LectureAttachmentApi api = lectureAttachmentApi.orElseThrow(() -> new LectureApiNotPresentException(LectureAttachmentApi.class));
-        AttachmentVideoUnit attachmentVideoUnit = api.findAttachmentVideoUnitByIdElseThrow(attachmentVideoUnitId);
-        Course course = courseRepository.findByIdElseThrow(courseId);
-        Attachment attachment = attachmentVideoUnit.getAttachment();
-        checkAttachmentVideoUnitExistsInCourseOrThrow(course, attachmentVideoUnit);
+        AttachmentVideoUnitFileDTO attachment = api.findFileOfAttachmentVideoUnitElseThrow(attachmentVideoUnitId);
+        if (attachment.courseId() != courseId) {
+            throw new EntityNotFoundException("This attachment video unit does not exist in this course.");
+        }
 
-        return buildAttachmentFileResponse(storedFileLocationElseThrow(attachment), retrieveDownloadFilename(attachment), AttachmentCachePolicy.NONE, requestHeaders);
+        return buildAttachmentFileResponse(storedFileLocationElseThrow(attachment), attachment.downloadFilename(), AttachmentCachePolicy.NONE, requestHeaders);
     }
 
     /**
@@ -616,13 +639,11 @@ public class FileResource {
         LectureAttachmentApi api = lectureAttachmentApi.orElseThrow(() -> new LectureApiNotPresentException(LectureAttachmentApi.class));
         SlideApi sApi = slideApi.orElseThrow(() -> new LectureApiNotPresentException(SlideApi.class));
 
-        AttachmentVideoUnit attachmentVideoUnit = api.findAttachmentVideoUnitByIdElseThrow(attachmentVideoUnitId);
-
-        checkAttachmentAndUnitAvailableOrThrow(attachmentVideoUnit, userRepository.getUserWithCourseRolesAndAuthorities());
+        checkAttachmentAndUnitAvailableOrThrow(api.findFileOfAttachmentVideoUnitElseThrow(attachmentVideoUnitId), userRepository.getUserWithCourseRolesAndAuthorities());
 
         int sNumber = Integer.parseInt(slideNumber);
 
-        Slide slide = sApi.findSlideByAttachmentVideoUnitIdAndSlideNumber(attachmentVideoUnitId, sNumber);
+        SlideFileDTO slide = sApi.findFileOfCurrentSlide(attachmentVideoUnitId, sNumber).orElseThrow(() -> new EntityNotFoundException("Slide", (long) sNumber));
 
         return getSlideResponse(slide, sNumber);
     }
@@ -639,12 +660,12 @@ public class FileResource {
         log.debug("REST request to get the slide with id {}", slideId);
         SlideApi api = slideApi.orElseThrow(() -> new LectureApiNotPresentException(SlideApi.class));
 
-        Slide slide = api.findSlideByIdElseThrow(slideId);
+        SlideFileDTO slide = api.findSlideFileByIdElseThrow(slideId);
 
         // The slide is requested on its own, so the attachment and the unit it belongs to decide whether it is available for this request, as for the lecture attachment
         LectureAttachmentApi attachmentApi = lectureAttachmentApi.orElseThrow(() -> new LectureApiNotPresentException(LectureAttachmentApi.class));
-        AttachmentVideoUnit attachmentVideoUnit = attachmentApi.findAttachmentVideoUnitByIdElseThrow(slide.getAttachmentVideoUnit().getId());
-        checkAttachmentAndUnitAvailableOrThrow(attachmentVideoUnit, userRepository.getUserWithCourseRolesAndAuthorities());
+        checkAttachmentAndUnitAvailableOrThrow(attachmentApi.findFileOfAttachmentVideoUnitElseThrow(slide.attachmentVideoUnitId()),
+                userRepository.getUserWithCourseRolesAndAuthorities());
 
         return getSlideResponse(slide, slideId);
     }
@@ -655,18 +676,18 @@ public class FileResource {
      * @param slideIdOrNumber the id or number of the slide that wanted to be retrieved
      * @return The requested file, 403 if the logged-in user is not allowed to access it, or 404 if the file doesn't exist
      */
-    private ResponseEntity<byte[]> getSlideResponse(Slide slide, long slideIdOrNumber) {
-        if (slide.getHidden() != null) {
+    private ResponseEntity<byte[]> getSlideResponse(SlideFileDTO slide, long slideIdOrNumber) {
+        if (slide.hidden() != null) {
             throw new AccessForbiddenException("Slide is hidden");
         }
 
         // A slide image is always a rendered PNG, so a stored value naming anything else belongs to a slide whose image was never written.
-        String filename = FileSystemLocation.filenameOf(slide.getSlideImagePath());
+        String filename = FileSystemLocation.filenameOf(slide.slideImagePath());
         if (!filename.endsWith(".png")) {
             throw new EntityNotFoundException("Slide", slideIdOrNumber);
         }
 
-        return buildFileResponse(new FileSystemLocation.Slide(slide.getAttachmentVideoUnit().getId(), slide.getSlideNumber(), filename).path(), false);
+        return buildFileResponse(new FileSystemLocation.Slide(slide.attachmentVideoUnitId(), slide.slideNumber(), filename).path(), false);
     }
 
     /**
@@ -683,20 +704,19 @@ public class FileResource {
         log.debug("REST request to get the student version of attachment video unit : {}", attachmentVideoUnitId);
         LectureAttachmentApi api = lectureAttachmentApi.orElseThrow(() -> new LectureApiNotPresentException(LectureAttachmentApi.class));
 
-        AttachmentVideoUnit attachmentVideoUnit = api.findAttachmentVideoUnitByIdElseThrow(attachmentVideoUnitId);
-        Attachment attachment = attachmentVideoUnit.getAttachment();
-        checkAttachmentAndUnitAvailableOrThrow(attachmentVideoUnit, userRepository.getUserWithCourseRolesAndAuthorities());
+        AttachmentVideoUnitFileDTO attachment = api.findFileOfAttachmentVideoUnitElseThrow(attachmentVideoUnitId);
+        checkAttachmentAndUnitAvailableOrThrow(attachment, userRepository.getUserWithCourseRolesAndAuthorities());
 
-        Optional<String> downloadFilename = retrieveDownloadFilename(attachment);
-        // check if hidden link is available in the attachment
-        String studentVersion = attachment.getStudentVersion();
-        if (studentVersion == null) {
-            api.ensureStudentVersionAvailable(attachmentVideoUnitId);
-            return buildAttachmentFileResponse(storedFileLocationElseThrow(attachment), downloadFilename, AttachmentCachePolicy.PRIVATE_ONE_DAY, requestHeaders);
-        }
+        return buildStudentVersionResponse(api, attachment, requestHeaders);
+    }
 
-        return buildAttachmentFileResponse(new FileSystemLocation.StudentVersionSlides(attachmentVideoUnitId, studentVersion).path(), downloadFilename,
-                AttachmentCachePolicy.PRIVATE_ONE_DAY, requestHeaders);
+    /** Serves the version without hidden slides, or the full file if it hides no slides. */
+    private ResponseEntity<byte[]> buildStudentVersionResponse(LectureAttachmentApi api, AttachmentVideoUnitFileDTO attachment, HttpHeaders requestHeaders) {
+        Path file = attachment.studentVersionLocation().map(FileSystemLocation::path).orElseGet(() -> {
+            api.ensureStudentVersionAvailable(attachment.attachmentVideoUnitId());
+            return storedFileLocationElseThrow(attachment);
+        });
+        return buildAttachmentFileResponse(file, attachment.downloadFilename(), AttachmentCachePolicy.PRIVATE_ONE_DAY, requestHeaders);
     }
 
     /**
@@ -704,23 +724,13 @@ public class FileResource {
      * <p>
      * An attachment may point at a document hosted elsewhere, and such an attachment has no file to serve: the client follows the link itself. Answering with the location its
      * last path segment resolves to would serve whichever unrelated attachment file happens to share that filename, under this attachment's visibility, so this is a 404
-     * instead. See {@link Attachment#fileLocation()}.
+     * instead. See {@link AttachmentVideoUnitFileDTO#fileLocation()}.
      *
      * @param attachment the attachment whose file was requested
      * @return the location of the file on disk
      */
-    private static Path storedFileLocationElseThrow(Attachment attachment) {
-        return attachment.fileLocation().orElseThrow(() -> new EntityNotFoundException("Stored file of attachment", attachment.getId())).path();
-    }
-
-    /**
-     * Derives the download filename from attachment name and file extension.
-     *
-     * @param attachment attachment metadata
-     * @return derived download filename
-     */
-    private static Optional<String> retrieveDownloadFilename(Attachment attachment) {
-        return Optional.of(attachment.getName() + "." + FilenameUtils.getExtension(attachment.getLink()));
+    private static Path storedFileLocationElseThrow(AttachmentVideoUnitFileDTO attachment) {
+        return attachment.fileLocation().orElseThrow(() -> new EntityNotFoundException("Stored file of attachment", attachment.attachmentId())).path();
     }
 
     /**
@@ -895,40 +905,16 @@ public class FileResource {
     }
 
     /**
-     * Checks if the user is authorized to access an attachment
+     * Checks that the user may access the attachment: students only after its release.
      *
-     * @param course     the course to check if the user is part of it
-     * @param attachment the attachment for which the authentication should be checked
-     */
-    private void checkAttachmentAuthorizationOrThrow(Course course, Attachment attachment) {
-        checkAttachmentAuthorizationOrThrow(course, attachment, null);
-    }
-
-    /**
-     * Checks that the user may access the attachment, for a caller that already loaded the user.
-     *
-     * @param course     the course of the attachment
      * @param attachment the attachment to access
      * @param user       the user to check, or null for the logged-in user
      */
-    private void checkAttachmentAuthorizationOrThrow(Course course, Attachment attachment, @Nullable User user) {
-        if (attachment.isVisibleToStudents()) {
-            authorizationCheckService.checkHasAtLeastRoleInCourseElseThrow(Role.STUDENT, course, user);
-        }
-        else {
-            authorizationCheckService.checkHasAtLeastRoleInCourseElseThrow(Role.TEACHING_ASSISTANT, course, user);
-        }
-    }
-
-    /**
-     * Checks that the lecture unit is available for the user, i.e. that students only reach the content of a unit that is released.
-     *
-     * @param attachmentVideoUnit the unit that holds the requested content
-     * @param user                the user to check
-     */
-    private void checkLectureUnitAvailableOrThrow(AttachmentVideoUnit attachmentVideoUnit, User user) {
-        if (!authorizationCheckService.isAllowedToSeeLectureUnit(attachmentVideoUnit, user)) {
-            throw new AccessForbiddenException("AttachmentVideoUnit", attachmentVideoUnit.getId());
+    private void checkAttachmentAuthorizationOrThrow(AttachmentVideoUnitFileDTO attachment, @Nullable User user) {
+        boolean allowed = attachment.isAttachmentVisibleToStudents() ? authorizationCheckService.isAtLeastStudentInCourse(attachment.courseId(), user)
+                : authorizationCheckService.isAtLeastTeachingAssistantInCourse(attachment.courseId(), user);
+        if (!allowed) {
+            throw new AccessForbiddenException("Course", attachment.courseId());
         }
     }
 
@@ -936,23 +922,13 @@ public class FileResource {
      * Checks that the user may access the content of the attachment of a unit: the attachment has to be available for the user, and so does the unit that holds it.
      * Every route that serves content of a unit to students applies this one check, so that the release dates of the attachment and of the unit decide alike on all of them.
      *
-     * @param attachmentVideoUnit the unit that holds the requested content, with its attachment and its lecture's course
-     * @param user                the user to check
+     * @param attachment the attachment that holds the requested content
+     * @param user       the user to check
      */
-    private void checkAttachmentAndUnitAvailableOrThrow(AttachmentVideoUnit attachmentVideoUnit, User user) {
-        checkAttachmentAuthorizationOrThrow(attachmentVideoUnit.getLecture().getCourse(), attachmentVideoUnit.getAttachment(), user);
-        checkLectureUnitAvailableOrThrow(attachmentVideoUnit, user);
-    }
-
-    /**
-     * Checks if the attachment exists in the mentioned course
-     *
-     * @param course              the course to check if the attachment is part of it
-     * @param attachmentVideoUnit the attachment video unit for which the existence should be checked
-     */
-    private void checkAttachmentVideoUnitExistsInCourseOrThrow(Course course, AttachmentVideoUnit attachmentVideoUnit) {
-        if (!attachmentVideoUnit.getLecture().getCourse().equals(course)) {
-            throw new EntityNotFoundException("This attachment video unit does not exist in this course.");
+    private void checkAttachmentAndUnitAvailableOrThrow(AttachmentVideoUnitFileDTO attachment, User user) {
+        checkAttachmentAuthorizationOrThrow(attachment, user);
+        if (!attachment.isUnitVisibleToStudents() && !authorizationCheckService.isAtLeastTeachingAssistantInCourse(attachment.courseId(), user)) {
+            throw new AccessForbiddenException("AttachmentVideoUnit", attachment.attachmentVideoUnitId());
         }
     }
 

@@ -1,13 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import dayjs from 'dayjs/esm';
 import { Competency } from 'app/atlas/shared/entities/competency.model';
-import { ExerciseType } from 'app/exercise/shared/entities/exercise/exercise.model';
+import { AssessmentType } from 'app/assessment/shared/entities/assessment-type.model';
+import { DifficultyLevel, ExerciseMode, ExerciseType, IncludedInOverallScore } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { ExerciseCategory } from 'app/exercise/shared/entities/exercise/exercise-category.model';
 import { GradingCriterion } from 'app/exercise/structured-grading-criterion/grading-criterion.model';
 import { GradingInstruction } from 'app/exercise/structured-grading-criterion/grading-instruction.model';
 import { ProgrammingExercise, ProgrammingLanguage } from 'app/programming/shared/entities/programming-exercise.model';
 import { createBaseHandlers, createExerciseMetadataHandlers } from 'app/exercise/synchronization/metadata/exercise-metadata-handlers';
-import { ExerciseSnapshotDTO } from 'app/exercise/synchronization/metadata/exercise-metadata-snapshot.dto';
+import { ExerciseSnapshot } from 'app/openapi/model/exercise-snapshot';
 
 const extractKeys = (handlers: { key: string }[]) => handlers.map((handler) => handler.key);
 
@@ -64,13 +65,17 @@ describe('ExerciseMetadataHandlers', () => {
         competency.title = 'Comp 99';
         exercise.course = { competencies: [competency], prerequisites: [] } as any;
 
-        const snapshot: ExerciseSnapshotDTO = {
+        const snapshot: ExerciseSnapshot = {
             id: 1,
             title: 'incoming title',
             shortName: 'incoming-short',
             channelName: 'incoming-channel',
             maxPoints: 10,
             bonusPoints: 2,
+            assessmentType: 'SEMI_AUTOMATIC',
+            difficulty: 'HARD',
+            mode: 'TEAM',
+            includedInOverallScore: 'INCLUDED_AS_BONUS',
             releaseDate: '2026-01-01T00:00:00.000Z',
             startDate: '2026-01-02T00:00:00.000Z',
             dueDate: '2026-01-03T00:00:00.000Z',
@@ -120,6 +125,10 @@ describe('ExerciseMetadataHandlers', () => {
         expect(exercise.channelName).toBe('incoming-channel');
         expect(exercise.maxPoints).toBe(10);
         expect(exercise.bonusPoints).toBe(2);
+        expect(exercise.assessmentType).toBe(AssessmentType.SEMI_AUTOMATIC);
+        expect(exercise.difficulty).toBe(DifficultyLevel.HARD);
+        expect(exercise.mode).toBe(ExerciseMode.TEAM);
+        expect(exercise.includedInOverallScore).toBe(IncludedInOverallScore.INCLUDED_AS_BONUS);
         expect(dayjs.isDayjs(exercise.releaseDate)).toBe(true);
         expect(dayjs.isDayjs(exercise.startDate)).toBe(true);
         expect(dayjs.isDayjs(exercise.dueDate)).toBe(true);
@@ -184,7 +193,7 @@ describe('ExerciseMetadataHandlers', () => {
     it('uses raw snapshot competency links when no resolver is provided', () => {
         const baseHandlers = createBaseHandlers();
         const competencyHandler = baseHandlers.find((handler) => handler.key === 'competencyLinks')!;
-        const snapshot: ExerciseSnapshotDTO = {
+        const snapshot: ExerciseSnapshot = {
             id: 1,
             competencyLinks: [{ competencyId: { competencyId: 7 }, weight: 1 }],
         };
@@ -231,7 +240,7 @@ describe('ExerciseMetadataHandlers', () => {
         const handlers = createExerciseMetadataHandlers(ExerciseType.PROGRAMMING);
         const categoriesHandler = handlers.find((handler) => handler.key === 'categories')!;
 
-        const snapshot: ExerciseSnapshotDTO = {
+        const snapshot: ExerciseSnapshot = {
             id: 1,
             categories: ['{"category":"alpha","color":"#123456"}', '{"category":"beta","color":"#abcdef"}'],
         };
@@ -267,7 +276,7 @@ describe('ExerciseMetadataHandlers', () => {
         const handlers = createExerciseMetadataHandlers(ExerciseType.PROGRAMMING);
         const gradingCriteriaHandler = handlers.find((handler) => handler.key === 'gradingCriteria')!;
 
-        const snapshot: ExerciseSnapshotDTO = {
+        const snapshot: ExerciseSnapshot = {
             id: 1,
             gradingCriteria: [
                 {

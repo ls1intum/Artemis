@@ -14,10 +14,7 @@ import jakarta.persistence.Table;
 
 import org.springframework.security.web.webauthn.api.AuthenticatorTransport;
 import org.springframework.security.web.webauthn.api.Bytes;
-import org.springframework.security.web.webauthn.api.CredentialRecord;
-import org.springframework.security.web.webauthn.api.ImmutableCredentialRecord;
 import org.springframework.security.web.webauthn.api.PublicKeyCose;
-import org.springframework.security.web.webauthn.api.PublicKeyCredentialType;
 
 import de.tum.cit.aet.artemis.account.dto.PasskeyDTO;
 import de.tum.cit.aet.artemis.core.domain.AbstractAuditingEntity;
@@ -128,10 +125,6 @@ public class PasskeyCredential extends AbstractAuditingEntity {
         this.credentialId = credentialId;
     }
 
-    public PublicKeyCose getPublicKeyCose() {
-        return publicKeyCose;
-    }
-
     public void setPublicKeyCose(PublicKeyCose publicKeyCose) {
         this.publicKeyCose = publicKeyCose;
     }
@@ -198,35 +191,6 @@ public class PasskeyCredential extends AbstractAuditingEntity {
 
     public void setSuperAdminApproved(boolean isSuperAdminApproved) {
         this.isSuperAdminApproved = isSuperAdminApproved;
-    }
-
-    /**
-     * Converts the current {@link PasskeyCredential} entity into a {@link CredentialRecord} object.
-     * <p>
-     * This method maps the fields of the {@link PasskeyCredential} entity to an immutable
-     * {@link CredentialRecord} object, which is used for WebAuthn-related operations.
-     * </p>
-     *
-     * @return A {@link CredentialRecord} object containing the mapped data from this entity.
-     */
-    public CredentialRecord toCredentialRecord() {
-        // @formatter:off
-        return ImmutableCredentialRecord.builder()
-            .userEntityUserId(getUser().getExternalId())
-            .label(getLabel())
-            .credentialType(PublicKeyCredentialType.valueOf(getCredentialType().label()))
-            .credentialId(Bytes.fromBase64(getCredentialId()))
-            .publicKey(getPublicKeyCose())
-            .signatureCount(getSignatureCount())
-            .uvInitialized(getUvInitialized())
-            .transports(getTransports())
-            .backupEligible(getBackupEligible())
-            .backupState(getBackupState())
-            .attestationObject(getAttestationObject())
-            .lastUsed(getLastUsed())
-            .created(getCreatedDate())
-            .build();
-        // @formatter:on
     }
 
     /**

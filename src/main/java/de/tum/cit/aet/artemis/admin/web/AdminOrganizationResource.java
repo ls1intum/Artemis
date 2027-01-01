@@ -2,9 +2,9 @@ package de.tum.cit.aet.artemis.admin.web;
 
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
-import java.util.stream.Collectors;
 
 import jakarta.validation.Valid;
 
@@ -312,8 +312,7 @@ public class AdminOrganizationResource {
     @GetMapping("organizations/users/{userId}")
     public ResponseEntity<Set<OrganizationDTO>> getAllOrganizationsByUser(@PathVariable Long userId) {
         log.debug("REST request to get all organizations of user : {}", userId);
-        Set<Organization> organizations = organizationRepository.findAllOrganizationsByUserId(userId);
-        return new ResponseEntity<>(organizations.stream().map(OrganizationDTO::of).collect(Collectors.toSet()), HttpStatus.OK);
+        return new ResponseEntity<>(new HashSet<>(organizationRepository.findAllOrganizationsByUserId(userId)), HttpStatus.OK);
     }
 
     /**

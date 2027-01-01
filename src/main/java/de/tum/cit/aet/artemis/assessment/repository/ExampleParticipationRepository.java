@@ -17,6 +17,7 @@ import org.springframework.stereotype.Repository;
 import de.tum.cit.aet.artemis.assessment.domain.ExampleParticipation;
 import de.tum.cit.aet.artemis.assessment.domain.Feedback;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
+import de.tum.cit.aet.artemis.assessment.dto.ExampleSubmissionInfoDTO;
 import de.tum.cit.aet.artemis.assessment.dto.dashboard.DashboardTutorDTO;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 
@@ -73,14 +74,19 @@ public interface ExampleParticipationRepository extends ArtemisJpaRepository<Exa
             """)
     Optional<ExampleParticipation> findByIdWithResultsAndFeedback(@Param("exampleParticipationId") long exampleParticipationId);
 
+    /**
+     * Reads the exercise and the tutorial flag of an example submission.
+     *
+     * @param submissionId the id of the submission
+     * @return the values, or empty if no example has this submission
+     */
     @Query("""
-            SELECT DISTINCT ex
+            SELECT ex.exercise.id, ex.usedForTutorial
             FROM ExampleParticipation ex
-                JOIN FETCH ex.submissions s
-                LEFT JOIN FETCH s.results
+                JOIN ex.submissions s
             WHERE s.id = :submissionId
             """)
-    Optional<ExampleParticipation> findWithResultsBySubmissionId(@Param("submissionId") long submissionId);
+    Optional<ExampleSubmissionInfoDTO> findInfoBySubmissionId(@Param("submissionId") long submissionId);
 
     @EntityGraph(type = LOAD, attributePaths = { "submissions", "submissions.results", "submissions.results.feedbacks", "exercise", "exercise.gradingCriteria" })
     Optional<ExampleParticipation> findWithSubmissionResultExerciseGradingCriteriaById(long exampleParticipationId);
@@ -101,8 +107,7 @@ public interface ExampleParticipationRepository extends ArtemisJpaRepository<Exa
 
         Result result = submission.getLatestResult();
 
-        // result.isExampleResult() can have 3 values: null, false, true. We return if it is not true
-        if (result == null || !Boolean.TRUE.equals(result.isExampleResult())) {
+        if (result == null) {
             return Set.of();
         }
 
@@ -111,10 +116,6 @@ public interface ExampleParticipationRepository extends ArtemisJpaRepository<Exa
 
     default ExampleParticipation findByIdWithEagerResultAndFeedbackElseThrow(long exampleParticipationId) {
         return getValueElseThrow(findByIdWithResultsAndFeedback(exampleParticipationId), exampleParticipationId);
-    }
-
-    default ExampleParticipation findBySubmissionIdWithResultsElseThrow(long submissionId) {
-        return getValueElseThrow(findWithResultsBySubmissionId(submissionId), submissionId);
     }
 
 }

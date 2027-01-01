@@ -202,10 +202,30 @@ describe('ExerciseActionsComponent', () => {
             expect(warning).not.toHaveBeenCalled();
         });
 
+        it.each([
+            [ProgrammingLanguage.PYTHON, undefined],
+            [ProgrammingLanguage.C, ProjectType.GCC],
+            [ProgrammingLanguage.OCAML, undefined],
+        ] as const)('offers %s variants to editors without a capability request on render', (language, projectType) => {
+            const exercise = programming();
+            exercise.programmingLanguage = language;
+            exercise.projectType = projectType;
+            fixture.componentRef.setInput('exercise', exercise);
+            expect(action()).toBeDefined();
+            expect(requests.describe).not.toHaveBeenCalled();
+            action()!.onClick!();
+            expect(requests.describe).toHaveBeenCalledExactlyOnceWith(exercise.id);
+        });
+
         it('keeps authorization and project prefilters without capability requests', () => {
-            fixture.componentRef.setInput('exercise', { ...programming(), isAtLeastEditor: false });
+            const unauthorized = programming();
+            unauthorized.isAtLeastEditor = false;
+            fixture.componentRef.setInput('exercise', unauthorized);
             expect(action()).toBeUndefined();
-            fixture.componentRef.setInput('exercise', { ...programming(), programmingLanguage: ProgrammingLanguage.PYTHON });
+            const unsupported = programming();
+            unsupported.programmingLanguage = ProgrammingLanguage.C;
+            unsupported.projectType = ProjectType.FACT;
+            fixture.componentRef.setInput('exercise', unsupported);
             expect(action()).toBeUndefined();
             expect(requests.describe).not.toHaveBeenCalled();
         });
@@ -251,17 +271,24 @@ describe('ExerciseActionsComponent', () => {
             expect(ids).not.toContain('scores');
         });
 
-        it('adds quiz-specific actions, including re-evaluate only when ended and instructor', () => {
+        it('adds quiz-specific actions', () => {
             const quiz = { id: 2, type: ExerciseType.QUIZ, isAtLeastInstructor: true, quizEnded: true } as QuizExercise;
             fixture.componentRef.setInput('exercise', quiz);
             const ids = component.mainActions().map((a) => a.id);
-            expect(ids).toEqual(expect.arrayContaining(['statistics', 'preview', 'solution', 're-evaluate']));
+            expect(ids).toEqual(expect.arrayContaining(['statistics', 'preview', 'solution']));
         });
 
-        it('omits re-evaluate when the quiz has not ended', () => {
-            const quiz = { id: 2, type: ExerciseType.QUIZ, isAtLeastInstructor: true, quizEnded: false } as QuizExercise;
+        it.each([
+            [true, 're-evaluate'],
+            [false, 'edit'],
+        ])('opens the right page when an instructor edits a quiz (ended: %s)', (quizEnded, page) => {
+            const quiz = { id: 2, type: ExerciseType.QUIZ, isAtLeastEditor: true, isAtLeastInstructor: true, quizEnded, isEditable: !quizEnded } as QuizExercise;
             fixture.componentRef.setInput('exercise', quiz);
-            expect(component.mainActions().map((a) => a.id)).not.toContain('re-evaluate');
+            const edits = component.mainActions().filter((a) => a.labelKey === 'entity.action.edit');
+            expect(edits).toHaveLength(1);
+            expect(edits[0].disabled).toBeUndefined();
+            expect(edits[0].disabledTooltip).toBeUndefined();
+            expect(edits[0].link?.at(-1)).toBe(page);
         });
 
         it('adds example submissions for modeling and text exercises with editor rights', () => {
@@ -302,7 +329,7 @@ describe('ExerciseActionsComponent', () => {
             expect(component.mainActions().map((a) => a.id)).not.toContain('edit');
         });
 
-        it('disables edit for a quiz that has ended', () => {
+        it('disables edit for editors when the quiz has ended', () => {
             const quiz = { id: 2, type: ExerciseType.QUIZ, isAtLeastEditor: true, quizEnded: true, isEditable: true } as QuizExercise;
             fixture.componentRef.setInput('exercise', quiz);
             const edit = component.mainActions().find((a) => a.id === 'edit');

@@ -14,7 +14,7 @@ import { facArtemisIntelligence } from 'app/foundation/icons/icons';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { AdaptFinding, reviewRepositoryLabel } from 'app/exercise/review/review-comment-utils';
-import { CommentThreadLocationType } from 'app/exercise/shared/entities/review/comment-thread.model';
+import { CommentThreadLocationType } from 'app/openapi/model/comment-thread-location-type';
 import { Severity } from 'app/openapi/model/severity';
 
 export interface ReviewAdaptExerciseDialogResult {
@@ -59,10 +59,10 @@ const SEVERITY_ORDER: Record<string, number> = {
 
 /** Group order follows how an instructor reads an exercise: the statement, then what students get, then the answer, then the tests. */
 const GROUP_ORDER: (CommentThreadLocationType | undefined)[] = [
-    CommentThreadLocationType.PROBLEM_STATEMENT,
-    CommentThreadLocationType.TEMPLATE_REPO,
-    CommentThreadLocationType.SOLUTION_REPO,
-    CommentThreadLocationType.TEST_REPO,
+    CommentThreadLocationType.ProblemStatement,
+    CommentThreadLocationType.TemplateRepo,
+    CommentThreadLocationType.SolutionRepo,
+    CommentThreadLocationType.TestRepo,
     undefined,
 ];
 

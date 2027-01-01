@@ -32,8 +32,8 @@ import de.tum.cit.aet.artemis.metis.service.MetisStudentCheckService;
  * The endpoints are keyed by the exercise alone. The service finds the requesting user's graded participation and its check, so no participation id is ever
  * sent and no other student's check can be reached; the role check of the exercise only guards the membership in its course.
  * <p>
- * The status counts as an automatic call for the usage analysis, because the exercise page asks for it whenever it shows a programming exercise. Reading the
- * check is a view: the tab shows it when the student opens it.
+ * The status counts as an automatic call for the usage analysis, because the exercise page asks for it whenever it shows a programming exercise. Refreshing
+ * the check is a view: the tab does it when the student opens it.
  */
 @Conditional(MetisEnabled.class)
 @Lazy
@@ -65,16 +65,18 @@ public class MetisStudentCheckResource {
     }
 
     /**
-     * GET exercises/{exerciseId}/check : the comprehension check of the requesting user on an exercise, with its presented status, the user's window, the open
-     * question and the answered questions.
+     * POST exercises/{exerciseId}/check/refresh : brings the comprehension check of the requesting user on an exercise up to date and returns it, with its
+     * presented status, the user's window, the open question and the answered questions. It is a POST because it also stores what changed since the last call:
+     * it queues the generation again after the user's consent or a longer window, and it resets a check whose due date moved.
      *
      * @param exerciseId the exercise
      * @return 200 with the check of the requesting user
      */
-    @GetMapping("exercises/{exerciseId}/check")
+    @UsageInteraction(FeatureInteraction.VIEW)
+    @PostMapping("exercises/{exerciseId}/check/refresh")
     @EnforceAtLeastStudentInExercise
-    public ResponseEntity<MetisStudentCheckDTO> getOwnCheck(@PathVariable long exerciseId) {
-        log.debug("REST request to get the own Metis check of exercise {}", exerciseId);
+    public ResponseEntity<MetisStudentCheckDTO> refreshOwnCheck(@PathVariable long exerciseId) {
+        log.debug("REST request to refresh the own Metis check of exercise {}", exerciseId);
         return ResponseEntity.ok(studentCheckService.getOwnCheck(exerciseId));
     }
 

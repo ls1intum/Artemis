@@ -29,7 +29,7 @@ import { CourseUnenrollmentModalComponent } from 'app/course/overview/course-une
 import { CourseTitleBarComponent } from 'app/course/shared/course-title-bar/course-title-bar.component';
 import { CourseTitleBarService } from 'app/course/shared/services/course-title-bar.service';
 import { FeatureToggle, FeatureToggleService } from 'app/foundation/feature-toggle/feature-toggle.service';
-import { ScienceSettingsService } from 'app/account/user/settings/profile/science-settings/science-settings.service';
+import { ScienceApi } from 'app/openapi/api/science-api';
 import { ScienceService } from 'app/foundation/science/science.service';
 import { LLMSelectionModalService } from 'app/logos/llm-selection-popup.service';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
@@ -69,7 +69,7 @@ export class CourseOverviewComponent extends BaseCourseContainerComponent implem
     private courseOverviewExercisesService = inject(CourseOverviewExercisesService);
     private courseOverviewTabDataService = inject(CourseOverviewTabDataService);
     private courseTabRefreshService = inject(CourseTabRefreshService);
-    private scienceSettingsService = inject(ScienceSettingsService);
+    private scienceApi = inject(ScienceApi);
     private scienceService = inject(ScienceService);
     private llmSelectionModalService = inject(LLMSelectionModalService);
     private featureToggleService = inject(FeatureToggleService);
@@ -425,8 +425,8 @@ export class CourseOverviewComponent extends BaseCourseContainerComponent implem
         this.scienceConsentSaving.set(true);
         // Reported here as well as by the global error handler: that one stays silent for a 404 or a proxy error page,
         // and a decision that was not stored must never fail silently. The dialog stays open either way.
-        this.scienceSettingsService
-            .saveConsentForCourse(consentCourse.courseId, active)
+        this.scienceApi
+            .saveConsentForCurrentUser(consentCourse.courseId, { active })
             .pipe(finalize(() => this.scienceConsentSaving.set(false)))
             .subscribe({
                 next: () => this.scienceService.setConsent({ courseId: consentCourse.courseId, active, scienceEnabled: consentCourse.scienceEnabled }),
@@ -490,6 +490,10 @@ export class CourseOverviewComponent extends BaseCourseContainerComponent implem
         if (tabs?.faq) {
             const faqItem = this.sidebarItemService.getFaqItem();
             sidebarItems.push(faqItem);
+        }
+
+        if (tabs?.presentations) {
+            sidebarItems.push(this.sidebarItemService.getPresentationsItem());
         }
 
         sidebarItems.push(this.sidebarItemService.getNotificationSettingsItem());

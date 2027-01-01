@@ -126,7 +126,7 @@ test.describe('Exam suspicious behavior analysis', { tag: '@slow' }, () => {
         const conduction = async (student: UserCredentials, fingerprint: string) => {
             await login(student);
             const studentExamId = await examAPIRequests.getOwnStudentExamId(exam);
-            const response = await page.request.get(`api/exam/courses/${course.id}/exams/${exam.id}/student-exams/${studentExamId}/conduction`, {
+            const response = await page.request.post(`api/exam/courses/${course.id}/exams/${exam.id}/student-exams/${studentExamId}/conduction`, {
                 headers: { 'X-Artemis-Client-Fingerprint': fingerprint, 'X-Artemis-Client-Instance-ID': `instance-${fingerprint}` },
             });
             expect(response.status()).toBe(200);

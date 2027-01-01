@@ -41,6 +41,7 @@ import de.tum.cit.aet.artemis.programming.AbstractProgrammingIntegrationLocalCIL
 import de.tum.cit.aet.artemis.programming.domain.AuthenticationMechanism;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseStudentParticipation;
 import de.tum.cit.aet.artemis.programming.domain.VcsAccessLog;
+import de.tum.cit.aet.artemis.programming.dto.VcsAccessLogEntryDTO;
 import de.tum.cit.aet.artemis.programming.service.VcsAccessLogOperations;
 import de.tum.cit.aet.artemis.programming.web.repository.RepositoryActionType;
 
@@ -131,7 +132,7 @@ class VcsAccessLogHttpsOperationsIntegrationTest extends AbstractProgrammingInte
      * advertisement of such an operation is written first and is not shown once its transfer is there, so an entry that is only an advertisement means the operation is still
      * running.
      */
-    private List<VcsAccessLog> awaitEntries(int count) {
+    private List<VcsAccessLogEntryDTO> awaitEntries(int count) {
         await().atMost(Duration.ofSeconds(10)).until(() -> entries().size() >= count && entries().stream().noneMatch(VcsAccessLogHttpsOperationsIntegrationTest::isAdvertisement));
         return entries();
     }
@@ -139,13 +140,13 @@ class VcsAccessLogHttpsOperationsIntegrationTest extends AbstractProgrammingInte
     /**
      * The entries when the operations did not move data, which is what the advertisement of each of them is.
      */
-    private List<VcsAccessLog> awaitEntriesWithAccesses(int count) {
+    private List<VcsAccessLogEntryDTO> awaitEntriesWithAccesses(int count) {
         await().atMost(Duration.ofSeconds(10)).until(() -> entries().size() >= count);
         return entries();
     }
 
-    private static boolean isAdvertisement(VcsAccessLog entry) {
-        return entry.getRepositoryActionType() == RepositoryActionType.READ || entry.getRepositoryActionType() == RepositoryActionType.WRITE;
+    private static boolean isAdvertisement(VcsAccessLogEntryDTO entry) {
+        return entry.repositoryActionType() == RepositoryActionType.READ || entry.repositoryActionType() == RepositoryActionType.WRITE;
     }
 
     /**
@@ -156,15 +157,14 @@ class VcsAccessLogHttpsOperationsIntegrationTest extends AbstractProgrammingInte
     }
 
     /** What the log shows: one entry per operation. */
-    private List<VcsAccessLog> entries() {
+    private List<VcsAccessLogEntryDTO> entries() {
         return VcsAccessLogOperations.oneEntryPerOperation(vcsAccessLogRepository.findAllByParticipationId(participation.getId())).stream()
-                .filter(entry -> entry.getUser() != null && student1Login.equals(entry.getUser().getLogin())).toList();
+                .filter(entry -> student1.getId().equals(entry.userId())).toList();
     }
 
     /** What was stored, with the advertisement of every operation. */
-    private List<VcsAccessLog> storedEntries() {
-        return vcsAccessLogRepository.findAllByParticipationId(participation.getId()).stream()
-                .filter(entry -> entry.getUser() != null && student1Login.equals(entry.getUser().getLogin())).toList();
+    private List<VcsAccessLogEntryDTO> storedEntries() {
+        return vcsAccessLogRepository.findAllByParticipationId(participation.getId()).stream().filter(entry -> student1.getId().equals(entry.userId())).toList();
     }
 
     private MockHttpServletRequest authorizedRequest(String method, RepositoryActionType action, AuthenticationMechanism mechanism) {
@@ -175,8 +175,8 @@ class VcsAccessLogHttpsOperationsIntegrationTest extends AbstractProgrammingInte
         return request;
     }
 
-    private static List<Object> kindAndHash(VcsAccessLog entry) {
-        return List.of(entry.getRepositoryActionType(), entry.getCommitHash());
+    private static List<Object> kindAndHash(VcsAccessLogEntryDTO entry) {
+        return List.of(entry.repositoryActionType(), entry.commitHash());
     }
 
     /**
@@ -218,7 +218,7 @@ class VcsAccessLogHttpsOperationsIntegrationTest extends AbstractProgrammingInte
         accessLogRecorder.recordPushHTTPS(pushWithoutCommands);
         accessLogRecorder.recordFetchHTTPS(cloneOne);
 
-        var written = entries().stream().filter(entry -> entry.getAuthenticationMechanism() == mechanism).toList();
+        var written = entries().stream().filter(entry -> entry.authenticationMechanism() == mechanism).toList();
         assertThat(written).extracting(VcsAccessLogHttpsOperationsIntegrationTest::kindAndHash).containsExactly(List.of(RepositoryActionType.PULL, "head-three"),
                 List.of(RepositoryActionType.CLONE, "head-two"), List.of(RepositoryActionType.PUSH, "pushed"), List.of(RepositoryActionType.PUSH_FAIL, "before-rejected"),
                 List.of(RepositoryActionType.CLONE, "head-one"));
@@ -235,10 +235,10 @@ class VcsAccessLogHttpsOperationsIntegrationTest extends AbstractProgrammingInte
 
         try (Git _ = cloneOverHttps()) {
             assertThat(awaitEntries(1)).singleElement().satisfies(entry -> {
-                assertThat(entry.getRepositoryActionType()).isEqualTo(RepositoryActionType.CLONE);
-                assertThat(entry.getUser().getLogin()).isEqualTo(student1Login);
-                assertThat(entry.getAuthenticationMechanism()).isEqualTo(AuthenticationMechanism.USER_VCS_ACCESS_TOKEN);
-                assertThat(entry.getCommitHash()).isEqualTo(head);
+                assertThat(entry.repositoryActionType()).isEqualTo(RepositoryActionType.CLONE);
+                assertThat(entry.userId()).isEqualTo(student1.getId());
+                assertThat(entry.authenticationMechanism()).isEqualTo(AuthenticationMechanism.USER_VCS_ACCESS_TOKEN);
+                assertThat(entry.commitHash()).isEqualTo(head);
             });
         }
     }
@@ -249,9 +249,9 @@ class VcsAccessLogHttpsOperationsIntegrationTest extends AbstractProgrammingInte
         String commit = pushNewCommit();
 
         assertThat(awaitEntries(1)).singleElement().satisfies(entry -> {
-            assertThat(entry.getRepositoryActionType()).isEqualTo(RepositoryActionType.PUSH);
-            assertThat(entry.getUser().getLogin()).isEqualTo(student1Login);
-            assertThat(entry.getCommitHash()).isEqualTo(commit);
+            assertThat(entry.repositoryActionType()).isEqualTo(RepositoryActionType.PUSH);
+            assertThat(entry.userId()).isEqualTo(student1.getId());
+            assertThat(entry.commitHash()).isEqualTo(commit);
         });
     }
 
@@ -264,9 +264,9 @@ class VcsAccessLogHttpsOperationsIntegrationTest extends AbstractProgrammingInte
 
             localVCLocalCITestService.testFetchSuccessful(clone, student1Login, projectKey1, assignmentRepositorySlug);
 
-            assertThat(awaitEntries(3)).extracting(VcsAccessLog::getRepositoryActionType).containsExactly(RepositoryActionType.CLONE, RepositoryActionType.PUSH,
+            assertThat(awaitEntries(3)).extracting(VcsAccessLogEntryDTO::repositoryActionType).containsExactly(RepositoryActionType.CLONE, RepositoryActionType.PUSH,
                     RepositoryActionType.PULL);
-            assertThat(entries().getLast().getCommitHash()).isEqualTo(pushed);
+            assertThat(entries().getLast().commitHash()).isEqualTo(pushed);
         }
     }
 
@@ -295,8 +295,8 @@ class VcsAccessLogHttpsOperationsIntegrationTest extends AbstractProgrammingInte
         localVCLocalCITestService.testPushSuccessful(assignmentRepository.workingCopy(), student1Login, projectKey1, assignmentRepositorySlug);
 
         assertThat(awaitEntriesWithAccesses(1)).singleElement().satisfies(entry -> {
-            assertThat(entry.getRepositoryActionType()).isEqualTo(RepositoryActionType.WRITE);
-            assertThat(entry.getCommitHash()).isEqualTo(head);
+            assertThat(entry.repositoryActionType()).isEqualTo(RepositoryActionType.WRITE);
+            assertThat(entry.commitHash()).isEqualTo(head);
         });
         assertNoMoreEntriesThan(1);
     }
@@ -329,8 +329,8 @@ class VcsAccessLogHttpsOperationsIntegrationTest extends AbstractProgrammingInte
         try (Git _ = cloneOverHttps()) {
             awaitEntries(1);
 
-            assertThat(storedEntries()).extracting(VcsAccessLog::getRepositoryActionType).containsExactly(RepositoryActionType.READ, RepositoryActionType.CLONE);
-            assertThat(entries()).extracting(VcsAccessLog::getRepositoryActionType).containsExactly(RepositoryActionType.CLONE);
+            assertThat(storedEntries()).extracting(VcsAccessLogEntryDTO::repositoryActionType).containsExactly(RepositoryActionType.READ, RepositoryActionType.CLONE);
+            assertThat(entries()).extracting(VcsAccessLogEntryDTO::repositoryActionType).containsExactly(RepositoryActionType.CLONE);
         }
     }
 
@@ -347,8 +347,8 @@ class VcsAccessLogHttpsOperationsIntegrationTest extends AbstractProgrammingInte
         pushRefusedBranch();
 
         assertThat(awaitEntries(1)).singleElement().satisfies(entry -> {
-            assertThat(entry.getRepositoryActionType()).isEqualTo(RepositoryActionType.PUSH_FAIL);
-            assertThat(entry.getCommitHash()).isEqualTo(before);
+            assertThat(entry.repositoryActionType()).isEqualTo(RepositoryActionType.PUSH_FAIL);
+            assertThat(entry.commitHash()).isEqualTo(before);
         });
     }
 
@@ -374,9 +374,9 @@ class VcsAccessLogHttpsOperationsIntegrationTest extends AbstractProgrammingInte
             localVCLocalCITestService.testPushReturnsError(assignmentRepository.workingCopy(), student1Login, "wrong-password", projectKey1, assignmentRepositorySlug,
                     NOT_AUTHORIZED);
 
-            assertThat(awaitEntries(2)).extracting(VcsAccessLog::getRepositoryActionType).containsExactlyInAnyOrder(RepositoryActionType.CLONE_FAIL,
+            assertThat(awaitEntries(2)).extracting(VcsAccessLogEntryDTO::repositoryActionType).containsExactlyInAnyOrder(RepositoryActionType.CLONE_FAIL,
                     RepositoryActionType.PUSH_FAIL);
-            assertThat(entries()).extracting(VcsAccessLog::getAuthenticationMechanism).containsOnly(AuthenticationMechanism.PASSWORD);
+            assertThat(entries()).extracting(VcsAccessLogEntryDTO::authenticationMechanism).containsOnly(AuthenticationMechanism.PASSWORD);
         }
     }
 

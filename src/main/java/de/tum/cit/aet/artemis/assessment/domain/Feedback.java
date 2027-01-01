@@ -356,30 +356,43 @@ public class Feedback extends DomainObject {
      * @return calculated total score from feedback elements set by SGI
      */
     public double computeTotalScore(double inputScore, Map<Long, Integer> gradingInstructions) {
+        var instruction = getGradingInstruction();
+        return computeTotalScore(inputScore, gradingInstructions, instruction.getId(), instruction.getCredits(), instruction.getUsageCount(), getCredits());
+    }
+
+    /**
+     * Adds the points of one feedback that was set using a structured grading instruction (SGI)
+     *
+     * @param inputScore          totalScore which is summed up.
+     * @param gradingInstructions how often each grading instruction was applied so far, updated by this method
+     * @param instructionId       the id of the grading instruction
+     * @param instructionCredits  the points of the grading instruction
+     * @param maxCount            how often the grading instruction counts, unlimited if it is not positive
+     * @param feedbackCredits     the points of the feedback
+     * @return the total score including the feedback
+     */
+    public static double computeTotalScore(double inputScore, Map<Long, Integer> gradingInstructions, Long instructionId, double instructionCredits, int maxCount,
+            Double feedbackCredits) {
         double totalScore = inputScore;
-        if (gradingInstructions.get(getGradingInstruction().getId()) != null) {
+        var encounters = gradingInstructions.get(instructionId);
+        if (encounters != null) {
             // We Encountered this grading instruction before
-            var maxCount = getGradingInstruction().getUsageCount();
-            var encounters = gradingInstructions.get(getGradingInstruction().getId());
             if (maxCount > 0) {
-                if (encounters >= maxCount) {
-                    // the structured grading instruction was applied on assessment models more often that the usageCount limit allows, so we don't sum the feedback credit
-                    gradingInstructions.put(getGradingInstruction().getId(), encounters + 1);
-                }
-                else {
+                // if the structured grading instruction was applied on assessment models more often that the usageCount limit allows, we don't sum the feedback credit
+                if (encounters < maxCount) {
                     // the usageCount limit was not exceeded yet, so we add the credit and increase the nrOfEncounters counter
-                    gradingInstructions.put(getGradingInstruction().getId(), encounters + 1);
-                    totalScore += getGradingInstruction().getCredits();
+                    totalScore += instructionCredits;
                 }
+                gradingInstructions.put(instructionId, encounters + 1);
             }
             else {
-                totalScore += getCredits();
+                totalScore += feedbackCredits;
             }
         }
         else {
             // First time encountering the grading instruction
-            gradingInstructions.put(getGradingInstruction().getId(), 1);
-            totalScore += getCredits();
+            gradingInstructions.put(instructionId, 1);
+            totalScore += feedbackCredits;
         }
         return totalScore;
     }

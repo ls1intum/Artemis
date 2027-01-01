@@ -16,6 +16,7 @@ import org.springframework.stereotype.Controller;
 import de.tum.cit.aet.artemis.core.dto.ContentTitleDTO;
 import de.tum.cit.aet.artemis.core.dto.CourseEntityIdDTO;
 import de.tum.cit.aet.artemis.core.dto.UserWithIdAndLoginDTO;
+import de.tum.cit.aet.artemis.course.dto.ActiveExamForCourseDashboardDTO;
 import de.tum.cit.aet.artemis.exam.config.ExamEnabled;
 import de.tum.cit.aet.artemis.exam.domain.Exam;
 import de.tum.cit.aet.artemis.exam.domain.ExerciseGroup;
@@ -64,7 +65,7 @@ public class ExamRepositoryApi extends AbstractExamApi {
         return examRepository.findExamIdsAfter(afterId, PageRequest.ofSize(limit));
     }
 
-    public Set<Exam> findActiveExams(Set<Long> courseIds, long userId, ZonedDateTime visible, ZonedDateTime end) {
+    public Set<ActiveExamForCourseDashboardDTO> findActiveExams(Set<Long> courseIds, long userId, ZonedDateTime visible, ZonedDateTime end) {
         return examRepository.findActiveExams(courseIds, userId, visible, end);
     }
 
@@ -74,10 +75,6 @@ public class ExamRepositoryApi extends AbstractExamApi {
 
     public List<CourseEntityIdDTO> findExamIdCourseIdPairsForCourses(Collection<Long> courseIds) {
         return examRepository.findExamIdCourseIdPairsForCourses(courseIds);
-    }
-
-    public Set<Exam> findByCourseIdForUser(Long courseId, long userId, ZonedDateTime now) {
-        return examRepository.findByCourseIdForUser(courseId, userId, now);
     }
 
     public List<UserWithIdAndLoginDTO> findExamScoreParticipants(long examId) {

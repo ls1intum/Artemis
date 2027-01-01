@@ -190,7 +190,7 @@ public interface LectureUnitProcessingStateRepository extends ArtemisJpaReposito
                 ps.errorKey = NULL, ps.retryEligibleAt = NULL, ps.revivalCount = 0, ps.unsettledAttempts = 0,
                 ps.currentStage = NULL, ps.stageStartedAt = NULL, ps.stageProgress = NULL, ps.stageTotal = NULL, ps.lastProgressAt = NULL,
                 ps.lastHeartbeatAt = NULL, ps.lockedBy = NULL,
-                ps.ingestionJobToken = NULL, ps.claimToken = NULL, ps.confirmedFingerprint = ps.contentFingerprint, ps.forceReingest = NULL
+                ps.ingestionJobToken = NULL, ps.claimToken = NULL, ps.confirmedFingerprint = ps.contentFingerprint, ps.forceReingest = FALSE
             WHERE ps.id = :id
                 AND ps.ingestionJobToken = :token
                 AND ps.phase IN (de.tum.cit.aet.artemis.lecture.domain.ProcessingPhase.TRANSCRIBING, de.tum.cit.aet.artemis.lecture.domain.ProcessingPhase.INGESTING)

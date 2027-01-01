@@ -5,7 +5,6 @@ import static org.springframework.test.web.client.match.MockRestRequestMatchers.
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.io.IOException;
@@ -22,10 +21,12 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.web.client.MockRestServiceServer;
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 
 import tools.jackson.databind.json.JsonMapper;
 
@@ -45,7 +46,7 @@ class ProblemStatementRenderingIntegrationTest extends AbstractSpringIntegration
 
     private static final String TEST_PREFIX = "psrendering";
 
-    private static final String POST_URL = "/api/exercise/problem-statement/render";
+    private static final String RENDER_URL = "/api/exercise/problem-statement/render";
 
     private static final String FIXTURE_IMAGE_NAME = "test-fixture.png";
 
@@ -143,7 +144,7 @@ class ProblemStatementRenderingIntegrationTest extends AbstractSpringIntegration
         var exercise = programmingExerciseUtilService.addEnrolledCourseExamExerciseGroupWithOneProgrammingExerciseAndTestCases(TEST_PREFIX);
         request.get(statementUrl(exercise), HttpStatus.FORBIDDEN, RenderedProblemStatementDTO.class);
         var body = new ProblemStatementRenderRequestDTO("preview", null, null, "en", false, false, false, false);
-        request.postWithResponseBody(statementUrl(createExercise()) + "/preview", body, RenderedProblemStatementDTO.class, HttpStatus.FORBIDDEN);
+        request.queryWithResponseBody(statementUrl(createExercise()) + "/preview", body, RenderedProblemStatementDTO.class, HttpStatus.FORBIDDEN);
     }
 
     @Test
@@ -155,7 +156,7 @@ class ProblemStatementRenderingIntegrationTest extends AbstractSpringIntegration
         var body = new ProblemStatementRenderRequestDTO("[task][Sort](testSort)\n\n@startuml\nclass A #testsColor(testSort)\n@enduml\n\n`[task][Literal](testSort)`", results, null,
                 "en", false, false, false, false);
         expectDiagram("@startuml\nclass A #green\n@enduml", false);
-        var response = request.postWithResponseBody(statementUrl(exercise) + "/preview", body, RenderedProblemStatementDTO.class, HttpStatus.OK);
+        var response = request.queryWithResponseBody(statementUrl(exercise) + "/preview", body, RenderedProblemStatementDTO.class, HttpStatus.OK);
         assertThat(response.html()).contains("artemis-task-success", "Rendered diagram", "[task][Literal](testSort)").doesNotContain("testsColor");
         assertThat(exerciseRepository.findByIdElseThrow(exercise.getId()).getProblemStatement()).isEqualTo("Saved statement");
     }
@@ -167,7 +168,7 @@ class ProblemStatementRenderingIntegrationTest extends AbstractSpringIntegration
     void shouldRenderPlainMarkdown() throws Exception {
         var body = new ProblemStatementRenderRequestDTO("# Hello\n\nThis is **bold** text.", null, null, "en", false, true, null, null);
 
-        RenderedProblemStatementDTO result = request.postWithResponseBody(POST_URL, body, RenderedProblemStatementDTO.class, HttpStatus.OK);
+        RenderedProblemStatementDTO result = request.queryWithResponseBody(RENDER_URL, body, RenderedProblemStatementDTO.class, HttpStatus.OK);
 
         assertThat(result.html()).startsWith("<!DOCTYPE html>");
         assertThat(result.html()).contains("<html lang=\"en\">");
@@ -180,12 +181,24 @@ class ProblemStatementRenderingIntegrationTest extends AbstractSpringIntegration
         assertThat(result.interactiveScript()).isNotNull();
     }
 
+    /** Released versions of the apps and the VS Code extension send POST. */
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void shouldAcceptPostFromOlderApps() throws Exception {
+        var body = new ProblemStatementRenderRequestDTO("# Hello", null, null, "en", false, true, null, null);
+
+        RenderedProblemStatementDTO queried = request.queryWithResponseBody(RENDER_URL, body, RenderedProblemStatementDTO.class, HttpStatus.OK);
+        RenderedProblemStatementDTO posted = request.postWithResponseBody(RENDER_URL, body, RenderedProblemStatementDTO.class, HttpStatus.OK);
+
+        assertThat(posted).isEqualTo(queried);
+    }
+
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void shouldRenderMarkdownTables() throws Exception {
         var body = new ProblemStatementRenderRequestDTO("| Col A | Col B |\n|-------|-------|\n| 1     | 2     |", null, null, "en", false, true, null, null);
 
-        RenderedProblemStatementDTO result = request.postWithResponseBody(POST_URL, body, RenderedProblemStatementDTO.class, HttpStatus.OK);
+        RenderedProblemStatementDTO result = request.queryWithResponseBody(RENDER_URL, body, RenderedProblemStatementDTO.class, HttpStatus.OK);
 
         assertThat(result.html()).contains("<table");
         assertThat(result.html()).contains("<th>Col A</th>");
@@ -196,7 +209,7 @@ class ProblemStatementRenderingIntegrationTest extends AbstractSpringIntegration
     void shouldReturnEmptyForBlankMarkdown() throws Exception {
         var body = new ProblemStatementRenderRequestDTO("   \n  \t  ", null, null, "en", false, true, null, null);
 
-        RenderedProblemStatementDTO result = request.postWithResponseBody(POST_URL, body, RenderedProblemStatementDTO.class, HttpStatus.OK);
+        RenderedProblemStatementDTO result = request.queryWithResponseBody(RENDER_URL, body, RenderedProblemStatementDTO.class, HttpStatus.OK);
 
         assertThat(result.html()).isEmpty();
     }
@@ -208,7 +221,7 @@ class ProblemStatementRenderingIntegrationTest extends AbstractSpringIntegration
     void shouldStripScriptTags() throws Exception {
         var body = new ProblemStatementRenderRequestDTO("<script>alert('xss')</script>\n\nSafe text", null, null, "en", false, true, null, null);
 
-        RenderedProblemStatementDTO result = request.postWithResponseBody(POST_URL, body, RenderedProblemStatementDTO.class, HttpStatus.OK);
+        RenderedProblemStatementDTO result = request.queryWithResponseBody(RENDER_URL, body, RenderedProblemStatementDTO.class, HttpStatus.OK);
 
         assertThat(result.html()).doesNotContain("alert('xss')");
         assertThat(result.html()).contains("Safe text");
@@ -220,7 +233,7 @@ class ProblemStatementRenderingIntegrationTest extends AbstractSpringIntegration
         var body = new ProblemStatementRenderRequestDTO("<img src=x onerror=alert('xss')>\n\n<a href=\"javascript:alert('xss')\">click</a>", null, null, "en", false, true, null,
                 null);
 
-        RenderedProblemStatementDTO result = request.postWithResponseBody(POST_URL, body, RenderedProblemStatementDTO.class, HttpStatus.OK);
+        RenderedProblemStatementDTO result = request.queryWithResponseBody(RENDER_URL, body, RenderedProblemStatementDTO.class, HttpStatus.OK);
 
         assertThat(result.html()).doesNotContain("<img src=x onerror");
         assertThat(result.html()).doesNotContain("href=\"javascript:");
@@ -234,7 +247,7 @@ class ProblemStatementRenderingIntegrationTest extends AbstractSpringIntegration
         var testResults = List.of(new TestFeedbackInputDTO(1L, "testSort", true, null, 1.0), new TestFeedbackInputDTO(2L, "testEdge", false, "Array index out of bounds", 0.0));
         var body = new ProblemStatementRenderRequestDTO("[task][Sort Method](<testid>1</testid>,<testid>2</testid>)", testResults, null, "en", false, true, null, null);
 
-        RenderedProblemStatementDTO result = request.postWithResponseBody(POST_URL, body, RenderedProblemStatementDTO.class, HttpStatus.OK);
+        RenderedProblemStatementDTO result = request.queryWithResponseBody(RENDER_URL, body, RenderedProblemStatementDTO.class, HttpStatus.OK);
 
         assertThat(result.html()).contains("data-task-name");
         assertThat(result.html()).contains("Sort Method");
@@ -249,7 +262,7 @@ class ProblemStatementRenderingIntegrationTest extends AbstractSpringIntegration
         var testResults = List.of(new TestFeedbackInputDTO(1L, "testA", true, null, 1.0));
         var body = new ProblemStatementRenderRequestDTO("[task][Task A](<testid>1</testid>)", testResults, null, "en", false, true, null, null);
 
-        RenderedProblemStatementDTO result = request.postWithResponseBody(POST_URL, body, RenderedProblemStatementDTO.class, HttpStatus.OK);
+        RenderedProblemStatementDTO result = request.queryWithResponseBody(RENDER_URL, body, RenderedProblemStatementDTO.class, HttpStatus.OK);
 
         assertThat(result.html()).contains("artemis-task-success");
     }
@@ -260,7 +273,7 @@ class ProblemStatementRenderingIntegrationTest extends AbstractSpringIntegration
         var testResults = List.of(new TestFeedbackInputDTO(1L, "testA", true, null, 1.0));
         var body = new ProblemStatementRenderRequestDTO("[task][Task](<testid>1</testid>,<testid>999</testid>)", testResults, null, "en", false, false, false, null);
 
-        RenderedProblemStatementDTO result = request.postWithResponseBody(POST_URL, body, RenderedProblemStatementDTO.class, HttpStatus.OK);
+        RenderedProblemStatementDTO result = request.queryWithResponseBody(RENDER_URL, body, RenderedProblemStatementDTO.class, HttpStatus.OK);
 
         assertThat(result.html()).contains("artemis-task-not-executed");
         assertThat(result.html()).contains("artemis-icon-no-result");
@@ -272,7 +285,7 @@ class ProblemStatementRenderingIntegrationTest extends AbstractSpringIntegration
     void shouldShowNoResultWhenNoTestResults() throws Exception {
         var body = new ProblemStatementRenderRequestDTO("[task][Sort](<testid>1</testid>)", null, null, "en", false, false, false, null);
 
-        RenderedProblemStatementDTO result = request.postWithResponseBody(POST_URL, body, RenderedProblemStatementDTO.class, HttpStatus.OK);
+        RenderedProblemStatementDTO result = request.queryWithResponseBody(RENDER_URL, body, RenderedProblemStatementDTO.class, HttpStatus.OK);
 
         assertThat(result.html()).doesNotContain("data-feedback");
         assertThat(result.html()).contains("artemis-task-no-result");
@@ -288,7 +301,7 @@ class ProblemStatementRenderingIntegrationTest extends AbstractSpringIntegration
     void shouldShowNoTestsWhenTaskHasNoTests() throws Exception {
         var body = new ProblemStatementRenderRequestDTO("[task][Empty]()", null, null, "en", false, false, false, null);
 
-        RenderedProblemStatementDTO result = request.postWithResponseBody(POST_URL, body, RenderedProblemStatementDTO.class, HttpStatus.OK);
+        RenderedProblemStatementDTO result = request.queryWithResponseBody(RENDER_URL, body, RenderedProblemStatementDTO.class, HttpStatus.OK);
 
         assertThat(result.html()).contains("artemis-task-no-tests");
         assertThat(result.html()).contains("data-test-status=\"no-tests\"");
@@ -301,7 +314,7 @@ class ProblemStatementRenderingIntegrationTest extends AbstractSpringIntegration
         var testResults = List.of(new TestFeedbackInputDTO(1L, "testA", true, null, 1.0));
         var body = new ProblemStatementRenderRequestDTO("[task][Empty]()", testResults, null, "en", false, false, false, null);
 
-        RenderedProblemStatementDTO result = request.postWithResponseBody(POST_URL, body, RenderedProblemStatementDTO.class, HttpStatus.OK);
+        RenderedProblemStatementDTO result = request.queryWithResponseBody(RENDER_URL, body, RenderedProblemStatementDTO.class, HttpStatus.OK);
 
         assertThat(result.html()).contains("artemis-task-no-tests");
         assertThat(result.html()).contains("No tests");
@@ -312,7 +325,7 @@ class ProblemStatementRenderingIntegrationTest extends AbstractSpringIntegration
     void shouldShowNoResultForNamedTestRefWithoutSubmission() throws Exception {
         var body = new ProblemStatementRenderRequestDTO("[task][Sort](testBubbleSort())", null, null, "en", false, false, false, null);
 
-        RenderedProblemStatementDTO result = request.postWithResponseBody(POST_URL, body, RenderedProblemStatementDTO.class, HttpStatus.OK);
+        RenderedProblemStatementDTO result = request.queryWithResponseBody(RENDER_URL, body, RenderedProblemStatementDTO.class, HttpStatus.OK);
 
         assertThat(result.html()).contains("artemis-task-no-result");
         assertThat(result.html()).contains("data-test-status=\"no-result\"");
@@ -326,7 +339,7 @@ class ProblemStatementRenderingIntegrationTest extends AbstractSpringIntegration
         var testResults = List.of(new TestFeedbackInputDTO(1L, "testA", true, null, 1.0));
         var body = new ProblemStatementRenderRequestDTO("[task][Sort](testBubbleSort())", testResults, null, "en", false, false, false, null);
 
-        RenderedProblemStatementDTO result = request.postWithResponseBody(POST_URL, body, RenderedProblemStatementDTO.class, HttpStatus.OK);
+        RenderedProblemStatementDTO result = request.queryWithResponseBody(RENDER_URL, body, RenderedProblemStatementDTO.class, HttpStatus.OK);
 
         assertThat(result.html()).contains("artemis-task-not-executed");
         assertThat(result.html()).doesNotContain("artemis-task-success");
@@ -339,7 +352,7 @@ class ProblemStatementRenderingIntegrationTest extends AbstractSpringIntegration
         var testResults = List.of(new TestFeedbackInputDTO(1L, "testA", true, null, 1.0));
         var body = new ProblemStatementRenderRequestDTO("[task][Sort](<testid>1</testid>,testB())", testResults, null, "en", false, false, false, null);
 
-        RenderedProblemStatementDTO result = request.postWithResponseBody(POST_URL, body, RenderedProblemStatementDTO.class, HttpStatus.OK);
+        RenderedProblemStatementDTO result = request.queryWithResponseBody(RENDER_URL, body, RenderedProblemStatementDTO.class, HttpStatus.OK);
 
         assertThat(result.html()).contains("artemis-task-not-executed");
         assertThat(result.html()).doesNotContain("artemis-task-success");
@@ -350,7 +363,7 @@ class ProblemStatementRenderingIntegrationTest extends AbstractSpringIntegration
     void shouldShowNoTestsForWhitespaceOnlyRefs() throws Exception {
         var body = new ProblemStatementRenderRequestDTO("[task][Sort]( )", null, null, "en", false, false, false, null);
 
-        RenderedProblemStatementDTO result = request.postWithResponseBody(POST_URL, body, RenderedProblemStatementDTO.class, HttpStatus.OK);
+        RenderedProblemStatementDTO result = request.queryWithResponseBody(RENDER_URL, body, RenderedProblemStatementDTO.class, HttpStatus.OK);
 
         assertThat(result.html()).contains("artemis-task-no-tests");
         assertThat(result.html()).contains("No tests");
@@ -363,7 +376,7 @@ class ProblemStatementRenderingIntegrationTest extends AbstractSpringIntegration
         var testResults = List.of(new TestFeedbackInputDTO(1L, "testA", true, null, 1.0));
         var body = new ProblemStatementRenderRequestDTO("[task][Sort](,)", testResults, null, "en", false, false, false, null);
 
-        RenderedProblemStatementDTO result = request.postWithResponseBody(POST_URL, body, RenderedProblemStatementDTO.class, HttpStatus.OK);
+        RenderedProblemStatementDTO result = request.queryWithResponseBody(RENDER_URL, body, RenderedProblemStatementDTO.class, HttpStatus.OK);
 
         assertThat(result.html()).contains("artemis-task-no-tests");
         assertThat(result.html()).contains("data-test-status=\"no-tests\"");
@@ -376,7 +389,7 @@ class ProblemStatementRenderingIntegrationTest extends AbstractSpringIntegration
         var testResults = List.of(new TestFeedbackInputDTO(1L, "testA", true, null, 1.0));
         var body = new ProblemStatementRenderRequestDTO("[task][Sort]( , , )", testResults, null, "en", false, false, false, null);
 
-        RenderedProblemStatementDTO result = request.postWithResponseBody(POST_URL, body, RenderedProblemStatementDTO.class, HttpStatus.OK);
+        RenderedProblemStatementDTO result = request.queryWithResponseBody(RENDER_URL, body, RenderedProblemStatementDTO.class, HttpStatus.OK);
 
         assertThat(result.html()).contains("artemis-task-no-tests");
         assertThat(result.html()).doesNotContain("artemis-task-success");
@@ -387,7 +400,7 @@ class ProblemStatementRenderingIntegrationTest extends AbstractSpringIntegration
     void shouldLocalizeNoResultInGerman() throws Exception {
         var body = new ProblemStatementRenderRequestDTO("[task][Sort](<testid>1</testid>)", null, null, "de", false, false, false, null);
 
-        RenderedProblemStatementDTO result = request.postWithResponseBody(POST_URL, body, RenderedProblemStatementDTO.class, HttpStatus.OK);
+        RenderedProblemStatementDTO result = request.queryWithResponseBody(RENDER_URL, body, RenderedProblemStatementDTO.class, HttpStatus.OK);
 
         assertThat(result.html()).contains("Keine Ergebnisse");
     }
@@ -398,7 +411,7 @@ class ProblemStatementRenderingIntegrationTest extends AbstractSpringIntegration
         var testResults = List.of(new TestFeedbackInputDTO(1L, "test", false, "Expected <div>hello</div> but got \"error\"", 0.0));
         var body = new ProblemStatementRenderRequestDTO("[task][T](<testid>1</testid>)", testResults, null, "en", false, true, null, null);
 
-        RenderedProblemStatementDTO result = request.postWithResponseBody(POST_URL, body, RenderedProblemStatementDTO.class, HttpStatus.OK);
+        RenderedProblemStatementDTO result = request.queryWithResponseBody(RENDER_URL, body, RenderedProblemStatementDTO.class, HttpStatus.OK);
 
         assertThat(result.html()).contains("&lt;div&gt;");
     }
@@ -412,7 +425,7 @@ class ProblemStatementRenderingIntegrationTest extends AbstractSpringIntegration
         var resultSummary = new ResultSummaryInputDTO(92.3, 10.0, 2.0, "deadbeef123", "2025-12-01T10:00:00Z", "AUTOMATIC");
         var body = new ProblemStatementRenderRequestDTO("[task][T](<testid>1</testid>)", testResults, resultSummary, "en", false, true, null, null);
 
-        RenderedProblemStatementDTO result = request.postWithResponseBody(POST_URL, body, RenderedProblemStatementDTO.class, HttpStatus.OK);
+        RenderedProblemStatementDTO result = request.queryWithResponseBody(RENDER_URL, body, RenderedProblemStatementDTO.class, HttpStatus.OK);
 
         assertThat(result.html()).contains("data-result");
         assertThat(result.html()).contains("deadbeef123");
@@ -424,7 +437,7 @@ class ProblemStatementRenderingIntegrationTest extends AbstractSpringIntegration
     void shouldNotEmbedResultWhenNull() throws Exception {
         var body = new ProblemStatementRenderRequestDTO("[task][T](<testid>1</testid>)", null, null, "en", false, false, null, null);
 
-        RenderedProblemStatementDTO result = request.postWithResponseBody(POST_URL, body, RenderedProblemStatementDTO.class, HttpStatus.OK);
+        RenderedProblemStatementDTO result = request.queryWithResponseBody(RENDER_URL, body, RenderedProblemStatementDTO.class, HttpStatus.OK);
 
         assertThat(result.html()).doesNotContain("data-result");
     }
@@ -437,7 +450,7 @@ class ProblemStatementRenderingIntegrationTest extends AbstractSpringIntegration
         var body = new ProblemStatementRenderRequestDTO("@startuml\n!pragma layout smetana\nclass A\n@enduml", null, null, "en", false, true, null, null);
         expectDiagram(body.markdown(), false);
 
-        RenderedProblemStatementDTO result = request.postWithResponseBody(POST_URL, body, RenderedProblemStatementDTO.class, HttpStatus.OK);
+        RenderedProblemStatementDTO result = request.queryWithResponseBody(RENDER_URL, body, RenderedProblemStatementDTO.class, HttpStatus.OK);
 
         assertThat(result.html()).contains("<svg", "Rendered diagram");
         // Document contains legitimate <script> tags (interactive JS), so only check SVG doesn't contain scripts
@@ -452,7 +465,7 @@ class ProblemStatementRenderingIntegrationTest extends AbstractSpringIntegration
                 null, "en", false, true, null, null);
         expectDiagram(body.markdown().replace("testsColor(<testid>42</testid>)", "green"), false);
 
-        RenderedProblemStatementDTO result = request.postWithResponseBody(POST_URL, body, RenderedProblemStatementDTO.class, HttpStatus.OK);
+        RenderedProblemStatementDTO result = request.queryWithResponseBody(RENDER_URL, body, RenderedProblemStatementDTO.class, HttpStatus.OK);
 
         assertThat(result.html()).doesNotContain("testsColor");
     }
@@ -465,7 +478,7 @@ class ProblemStatementRenderingIntegrationTest extends AbstractSpringIntegration
                 testResults, null, "en", false, true, null, null);
         expectDiagram(body.markdown().replace("testsColor(testClass[Vehicle])", "green"), false);
 
-        RenderedProblemStatementDTO result = request.postWithResponseBody(POST_URL, body, RenderedProblemStatementDTO.class, HttpStatus.OK);
+        RenderedProblemStatementDTO result = request.queryWithResponseBody(RENDER_URL, body, RenderedProblemStatementDTO.class, HttpStatus.OK);
 
         assertThat(result.html()).doesNotContain("testsColor");
     }
@@ -478,7 +491,7 @@ class ProblemStatementRenderingIntegrationTest extends AbstractSpringIntegration
                 true, null, null);
         expectDiagram(body.markdown().replace("testsColor(testClass[Car])", "red"), false);
 
-        RenderedProblemStatementDTO result = request.postWithResponseBody(POST_URL, body, RenderedProblemStatementDTO.class, HttpStatus.OK);
+        RenderedProblemStatementDTO result = request.queryWithResponseBody(RENDER_URL, body, RenderedProblemStatementDTO.class, HttpStatus.OK);
 
         assertThat(result.html()).doesNotContain("testsColor");
     }
@@ -491,7 +504,7 @@ class ProblemStatementRenderingIntegrationTest extends AbstractSpringIntegration
         var testResults = List.of(new TestFeedbackInputDTO(1L, "test", true, null, 1.0));
         var body = new ProblemStatementRenderRequestDTO("[task][T](<testid>1</testid>)", testResults, null, "de", false, true, null, null);
 
-        RenderedProblemStatementDTO result = request.postWithResponseBody(POST_URL, body, RenderedProblemStatementDTO.class, HttpStatus.OK);
+        RenderedProblemStatementDTO result = request.queryWithResponseBody(RENDER_URL, body, RenderedProblemStatementDTO.class, HttpStatus.OK);
 
         assertThat(result.html()).contains("von");
     }
@@ -504,7 +517,7 @@ class ProblemStatementRenderingIntegrationTest extends AbstractSpringIntegration
         var body = new ProblemStatementRenderRequestDTO("@startuml\n!pragma layout smetana\nclass A\n@enduml", null, null, "en", true, true, null, null);
         expectDiagram(body.markdown(), true);
 
-        RenderedProblemStatementDTO result = request.postWithResponseBody(POST_URL, body, RenderedProblemStatementDTO.class, HttpStatus.OK);
+        RenderedProblemStatementDTO result = request.queryWithResponseBody(RENDER_URL, body, RenderedProblemStatementDTO.class, HttpStatus.OK);
 
         assertThat(result.html()).contains("<svg", "Rendered diagram");
         assertThat(result.html()).doesNotContain("#FFFFFF");
@@ -517,7 +530,7 @@ class ProblemStatementRenderingIntegrationTest extends AbstractSpringIntegration
     void shouldRenderInlineAndDisplayMathFormulas() throws Exception {
         var body = new ProblemStatementRenderRequestDTO("Inline $E = mc^2$ and display:\n$$\\int_0^1 x\\,dx$$", null, null, "en", false, true, null, null);
 
-        RenderedProblemStatementDTO result = request.postWithResponseBody(POST_URL, body, RenderedProblemStatementDTO.class, HttpStatus.OK);
+        RenderedProblemStatementDTO result = request.queryWithResponseBody(RENDER_URL, body, RenderedProblemStatementDTO.class, HttpStatus.OK);
 
         assertThat(result.html()).contains("class=\"katex-formula\"");
         assertThat(result.html()).contains("data-formula=\"E = mc^2\"");
@@ -556,7 +569,7 @@ class ProblemStatementRenderingIntegrationTest extends AbstractSpringIntegration
         for (String markdown : pathological) {
             var body = new ProblemStatementRenderRequestDTO(markdown, null, null, "en", false, false, false, null);
             long startedAt = threadCpu.getCurrentThreadCpuTime();
-            request.postWithResponseBody(POST_URL, body, RenderedProblemStatementDTO.class, HttpStatus.OK);
+            request.queryWithResponseBody(RENDER_URL, body, RenderedProblemStatementDTO.class, HttpStatus.OK);
             long elapsedMillis = (threadCpu.getCurrentThreadCpuTime() - startedAt) / 1_000_000;
 
             // The limit sits between the two: an order of magnitude below the regression it has to catch, and an order of
@@ -575,7 +588,7 @@ class ProblemStatementRenderingIntegrationTest extends AbstractSpringIntegration
         String formula = "a$".repeat(5_000) + "b";
         var body = new ProblemStatementRenderRequestDTO("$$" + formula + "$$", null, null, "en", false, false, false, null);
 
-        RenderedProblemStatementDTO result = request.postWithResponseBody(POST_URL, body, RenderedProblemStatementDTO.class, HttpStatus.OK);
+        RenderedProblemStatementDTO result = request.queryWithResponseBody(RENDER_URL, body, RenderedProblemStatementDTO.class, HttpStatus.OK);
 
         assertThat(result.html()).contains("data-display-mode=\"true\"");
         assertThat(result.html()).contains(formula);
@@ -588,7 +601,7 @@ class ProblemStatementRenderingIntegrationTest extends AbstractSpringIntegration
         // show raw LaTeX until then. The source is the fallback for a document without script, not an addition to both.
         var body = new ProblemStatementRenderRequestDTO("Area is $$\\int_0^1 x\\,dx$$ today", null, null, "en", false, true, false, null);
 
-        RenderedProblemStatementDTO result = request.postWithResponseBody(POST_URL, body, RenderedProblemStatementDTO.class, HttpStatus.OK);
+        RenderedProblemStatementDTO result = request.queryWithResponseBody(RENDER_URL, body, RenderedProblemStatementDTO.class, HttpStatus.OK);
 
         assertThat(result.html()).contains("data-formula=\"\\int_0^1 x\\,dx\"");
         assertThat(result.html()).contains("></span>");
@@ -602,7 +615,7 @@ class ProblemStatementRenderingIntegrationTest extends AbstractSpringIntegration
         // statement contained math, whatever the caller asked for.
         var body = new ProblemStatementRenderRequestDTO("Display:\n$$\\int_0^1 x\\,dx$$", null, null, "en", false, false, true, null);
 
-        RenderedProblemStatementDTO result = request.postWithResponseBody(POST_URL, body, RenderedProblemStatementDTO.class, HttpStatus.OK);
+        RenderedProblemStatementDTO result = request.queryWithResponseBody(RENDER_URL, body, RenderedProblemStatementDTO.class, HttpStatus.OK);
 
         assertThat(result.html()).doesNotContain("<script");
         assertThat(result.html()).doesNotContain("katex.min.js");
@@ -617,7 +630,7 @@ class ProblemStatementRenderingIntegrationTest extends AbstractSpringIntegration
         // nothing at all; the source is at least readable.
         var body = new ProblemStatementRenderRequestDTO("Area is $$\\int_0^1 x\\,dx$$ today", null, null, "en", false, false, false, null);
 
-        RenderedProblemStatementDTO result = request.postWithResponseBody(POST_URL, body, RenderedProblemStatementDTO.class, HttpStatus.OK);
+        RenderedProblemStatementDTO result = request.queryWithResponseBody(RENDER_URL, body, RenderedProblemStatementDTO.class, HttpStatus.OK);
 
         assertThat(result.html()).contains("class=\"katex-formula\"");
         assertThat(result.html()).doesNotContain("></span>");
@@ -629,7 +642,7 @@ class ProblemStatementRenderingIntegrationTest extends AbstractSpringIntegration
     void shouldNotIncludeKatexResourcesWhenNoFormulas() throws Exception {
         var body = new ProblemStatementRenderRequestDTO("# No math here", null, null, "en", false, true, null, null);
 
-        RenderedProblemStatementDTO result = request.postWithResponseBody(POST_URL, body, RenderedProblemStatementDTO.class, HttpStatus.OK);
+        RenderedProblemStatementDTO result = request.queryWithResponseBody(RENDER_URL, body, RenderedProblemStatementDTO.class, HttpStatus.OK);
 
         // Unrelated mentions of the word "katex" in source comments are fine; only the stylesheet/script
         // loads are what this test is about.
@@ -656,7 +669,7 @@ class ProblemStatementRenderingIntegrationTest extends AbstractSpringIntegration
     void shouldExcludeScriptWhenNotInteractive() throws Exception {
         var body = new ProblemStatementRenderRequestDTO("# Hello", null, null, "en", false, false, null, null);
 
-        RenderedProblemStatementDTO result = request.postWithResponseBody(POST_URL, body, RenderedProblemStatementDTO.class, HttpStatus.OK);
+        RenderedProblemStatementDTO result = request.queryWithResponseBody(RENDER_URL, body, RenderedProblemStatementDTO.class, HttpStatus.OK);
 
         assertThat(result.interactiveScript()).isNull();
         assertThat(result.html()).contains("<h1>Hello</h1>");
@@ -673,7 +686,7 @@ class ProblemStatementRenderingIntegrationTest extends AbstractSpringIntegration
         // Body is not asserted because the shared test helper returns null for non-2xx responses.
         // The behavior under test here is that the status is 422 (i.e. validation-stage errors map to
         // Unprocessable Content rather than Bad Request), which MockMvc enforces via the expected status.
-        request.postWithResponseBody(POST_URL, body, String.class, HttpStatus.UNPROCESSABLE_CONTENT);
+        request.queryWithResponseBody(RENDER_URL, body, String.class, HttpStatus.UNPROCESSABLE_CONTENT);
     }
 
     // --- PlantUML diagram limit ---
@@ -691,7 +704,7 @@ class ProblemStatementRenderingIntegrationTest extends AbstractSpringIntegration
         }
         var body = new ProblemStatementRenderRequestDTO(markdown.toString(), null, null, "en", false, true, null, null);
 
-        RenderedProblemStatementDTO result = request.postWithResponseBody(POST_URL, body, RenderedProblemStatementDTO.class, HttpStatus.OK);
+        RenderedProblemStatementDTO result = request.queryWithResponseBody(RENDER_URL, body, RenderedProblemStatementDTO.class, HttpStatus.OK);
 
         assertThat(result.html()).contains("Diagram limit exceeded");
     }
@@ -703,7 +716,7 @@ class ProblemStatementRenderingIntegrationTest extends AbstractSpringIntegration
     void shouldNotProcessTaskInsideCodeBlock() throws Exception {
         var body = new ProblemStatementRenderRequestDTO("```\n[task][Sneaky](<testid>1</testid>)\n```", null, null, "en", false, true, null, null);
 
-        RenderedProblemStatementDTO result = request.postWithResponseBody(POST_URL, body, RenderedProblemStatementDTO.class, HttpStatus.OK);
+        RenderedProblemStatementDTO result = request.queryWithResponseBody(RENDER_URL, body, RenderedProblemStatementDTO.class, HttpStatus.OK);
 
         // Check that "Sneaky" was not processed as a task — it should appear as code, not as a task span
         assertThat(result.html()).doesNotContain("data-task-name=\"Sneaky\"");
@@ -717,7 +730,7 @@ class ProblemStatementRenderingIntegrationTest extends AbstractSpringIntegration
     void shouldExcludeCssWhenFlagIsFalse() throws Exception {
         var body = new ProblemStatementRenderRequestDTO("# Hello", null, null, "en", false, true, false, null);
 
-        RenderedProblemStatementDTO result = request.postWithResponseBody(POST_URL, body, RenderedProblemStatementDTO.class, HttpStatus.OK);
+        RenderedProblemStatementDTO result = request.queryWithResponseBody(RENDER_URL, body, RenderedProblemStatementDTO.class, HttpStatus.OK);
 
         assertThat(result.html()).doesNotContain("<style>");
         assertThat(result.html()).doesNotContain("<link rel=\"stylesheet\"");
@@ -729,7 +742,8 @@ class ProblemStatementRenderingIntegrationTest extends AbstractSpringIntegration
         // Deliberately omit includeJs and includeCss so Jackson deserializes them as null.
         String rawBody = "{\"markdown\":\"# Hello\",\"locale\":\"en\",\"darkMode\":false}";
 
-        var mvcResult = request.performMvcRequest(post(new URI(POST_URL)).contentType(MediaType.APPLICATION_JSON).content(rawBody)).andExpect(status().isOk()).andReturn();
+        var mvcResult = request.performMvcRequest(MockMvcRequestBuilders.request(HttpMethod.QUERY, new URI(RENDER_URL)).contentType(MediaType.APPLICATION_JSON).content(rawBody))
+                .andExpect(status().isOk()).andReturn();
         var result = objectMapper.readValue(mvcResult.getResponse().getContentAsString(), RenderedProblemStatementDTO.class);
 
         assertThat(result.interactiveScript()).isNotNull();
@@ -741,7 +755,7 @@ class ProblemStatementRenderingIntegrationTest extends AbstractSpringIntegration
     @Test
     void shouldRejectUnauthenticated() throws Exception {
         var body = new ProblemStatementRenderRequestDTO("# Hello", null, null, "en", false, true, null, null);
-        request.postWithResponseBody(POST_URL, body, String.class, HttpStatus.UNAUTHORIZED);
+        request.queryWithResponseBody(RENDER_URL, body, String.class, HttpStatus.UNAUTHORIZED);
     }
 
     // --- Markdown validation ---
@@ -750,7 +764,7 @@ class ProblemStatementRenderingIntegrationTest extends AbstractSpringIntegration
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void shouldRejectNullByteInMarkdown() throws Exception {
         var body = new ProblemStatementRenderRequestDTO("hello\u0000world", null, null, "en", false, true, null, null);
-        request.postWithResponseBody(POST_URL, body, String.class, HttpStatus.BAD_REQUEST);
+        request.queryWithResponseBody(RENDER_URL, body, String.class, HttpStatus.BAD_REQUEST);
     }
 
     @Test
@@ -758,7 +772,7 @@ class ProblemStatementRenderingIntegrationTest extends AbstractSpringIntegration
     void shouldAcceptMarkdownAtSizeLimit() throws Exception {
         String markdown = "a".repeat(100_000);
         var body = new ProblemStatementRenderRequestDTO(markdown, null, null, "en", false, false, null, null);
-        request.postWithResponseBody(POST_URL, body, RenderedProblemStatementDTO.class, HttpStatus.OK);
+        request.queryWithResponseBody(RENDER_URL, body, RenderedProblemStatementDTO.class, HttpStatus.OK);
     }
 
     @Test
@@ -766,7 +780,7 @@ class ProblemStatementRenderingIntegrationTest extends AbstractSpringIntegration
     void shouldRejectMarkdownOverSizeLimit() throws Exception {
         String markdown = "a".repeat(100_001);
         var body = new ProblemStatementRenderRequestDTO(markdown, null, null, "en", false, false, null, null);
-        request.postWithResponseBody(POST_URL, body, String.class, HttpStatus.BAD_REQUEST);
+        request.queryWithResponseBody(RENDER_URL, body, String.class, HttpStatus.BAD_REQUEST);
     }
 
     // --- testid preservation inside code blocks ---
@@ -776,7 +790,7 @@ class ProblemStatementRenderingIntegrationTest extends AbstractSpringIntegration
     void shouldPreserveTestidInsideCodeBlock() throws Exception {
         var body = new ProblemStatementRenderRequestDTO("`<testid>42</testid>`", null, null, "en", false, false, null, null);
 
-        RenderedProblemStatementDTO result = request.postWithResponseBody(POST_URL, body, RenderedProblemStatementDTO.class, HttpStatus.OK);
+        RenderedProblemStatementDTO result = request.queryWithResponseBody(RENDER_URL, body, RenderedProblemStatementDTO.class, HttpStatus.OK);
 
         assertThat(result.html()).contains("<code>").contains("&lt;testid&gt;42&lt;/testid&gt;");
     }
@@ -787,7 +801,7 @@ class ProblemStatementRenderingIntegrationTest extends AbstractSpringIntegration
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void shouldAddDarkModeClassOnContainer() throws Exception {
         var body = new ProblemStatementRenderRequestDTO("# Hi", null, null, "en", true, false, null, null);
-        RenderedProblemStatementDTO result = request.postWithResponseBody(POST_URL, body, RenderedProblemStatementDTO.class, HttpStatus.OK);
+        RenderedProblemStatementDTO result = request.queryWithResponseBody(RENDER_URL, body, RenderedProblemStatementDTO.class, HttpStatus.OK);
         assertThat(result.html()).contains("artemis-problem-statement--dark");
     }
 
@@ -799,8 +813,8 @@ class ProblemStatementRenderingIntegrationTest extends AbstractSpringIntegration
         var lightReq = new ProblemStatementRenderRequestDTO("# Hi", null, null, "en", false, true, null, null);
         var darkReq = new ProblemStatementRenderRequestDTO("# Hi", null, null, "en", true, true, null, null);
 
-        RenderedProblemStatementDTO lightResult = request.postWithResponseBody(POST_URL, lightReq, RenderedProblemStatementDTO.class, HttpStatus.OK);
-        RenderedProblemStatementDTO darkResult = request.postWithResponseBody(POST_URL, darkReq, RenderedProblemStatementDTO.class, HttpStatus.OK);
+        RenderedProblemStatementDTO lightResult = request.queryWithResponseBody(RENDER_URL, lightReq, RenderedProblemStatementDTO.class, HttpStatus.OK);
+        RenderedProblemStatementDTO darkResult = request.queryWithResponseBody(RENDER_URL, darkReq, RenderedProblemStatementDTO.class, HttpStatus.OK);
 
         // Both modes emit the shared base class; only dark adds the --dark modifier.
         assertThat(lightResult.html()).contains("<body class=\"artemis-ssr-body\">").doesNotContain("artemis-ssr-body--dark");
@@ -822,7 +836,7 @@ class ProblemStatementRenderingIntegrationTest extends AbstractSpringIntegration
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void shouldEmitInteractiveScriptWithExpectedStructure() throws Exception {
         var body = new ProblemStatementRenderRequestDTO("# Hello", null, null, "en", false, true, null, null);
-        RenderedProblemStatementDTO result = request.postWithResponseBody(POST_URL, body, RenderedProblemStatementDTO.class, HttpStatus.OK);
+        RenderedProblemStatementDTO result = request.queryWithResponseBody(RENDER_URL, body, RenderedProblemStatementDTO.class, HttpStatus.OK);
         // Verify the rewritten interactive.js is what actually shipped. These identifiers are the
         // contract between the server (class names, ids) and the rewrite — a regression in the JS
         // that renames any of them will surface here.
@@ -838,8 +852,8 @@ class ProblemStatementRenderingIntegrationTest extends AbstractSpringIntegration
         var body1 = new ProblemStatementRenderRequestDTO("# First", null, null, "en", false, true, null, null);
         var body2 = new ProblemStatementRenderRequestDTO("# Second", null, null, "en", false, true, null, null);
 
-        RenderedProblemStatementDTO result1 = request.postWithResponseBody(POST_URL, body1, RenderedProblemStatementDTO.class, HttpStatus.OK);
-        RenderedProblemStatementDTO result2 = request.postWithResponseBody(POST_URL, body2, RenderedProblemStatementDTO.class, HttpStatus.OK);
+        RenderedProblemStatementDTO result1 = request.queryWithResponseBody(RENDER_URL, body1, RenderedProblemStatementDTO.class, HttpStatus.OK);
+        RenderedProblemStatementDTO result2 = request.queryWithResponseBody(RENDER_URL, body2, RenderedProblemStatementDTO.class, HttpStatus.OK);
 
         assertThat(result1.rendererVersion()).isEqualTo("1.0.0");
         assertThat(result2.rendererVersion()).isEqualTo(result1.rendererVersion());
@@ -852,7 +866,7 @@ class ProblemStatementRenderingIntegrationTest extends AbstractSpringIntegration
     void shouldLeaveAbsoluteUrlsWhenNotInlining() throws Exception {
         var body = new ProblemStatementRenderRequestDTO("![img](/api/core/files/markdown/test.png)", null, null, "en", false, false, null, false);
 
-        RenderedProblemStatementDTO result = request.postWithResponseBody(POST_URL, body, RenderedProblemStatementDTO.class, HttpStatus.OK);
+        RenderedProblemStatementDTO result = request.queryWithResponseBody(RENDER_URL, body, RenderedProblemStatementDTO.class, HttpStatus.OK);
 
         assertThat(result.html()).contains("/api/core/files/markdown/test.png");
     }
@@ -862,7 +876,7 @@ class ProblemStatementRenderingIntegrationTest extends AbstractSpringIntegration
     void shouldDefaultToNotInlining() throws Exception {
         var body = new ProblemStatementRenderRequestDTO("![img](/api/core/files/markdown/test.png)", null, null, "en", false, false, null, null);
 
-        RenderedProblemStatementDTO result = request.postWithResponseBody(POST_URL, body, RenderedProblemStatementDTO.class, HttpStatus.OK);
+        RenderedProblemStatementDTO result = request.queryWithResponseBody(RENDER_URL, body, RenderedProblemStatementDTO.class, HttpStatus.OK);
 
         assertThat(result.html()).contains("/api/core/files/markdown/test.png");
     }
@@ -873,8 +887,8 @@ class ProblemStatementRenderingIntegrationTest extends AbstractSpringIntegration
         var inlineBody = new ProblemStatementRenderRequestDTO("# Hello", null, null, "en", false, false, null, true);
         var urlBody = new ProblemStatementRenderRequestDTO("# Hello", null, null, "en", false, false, null, false);
 
-        RenderedProblemStatementDTO inlineResult = request.postWithResponseBody(POST_URL, inlineBody, RenderedProblemStatementDTO.class, HttpStatus.OK);
-        RenderedProblemStatementDTO urlResult = request.postWithResponseBody(POST_URL, urlBody, RenderedProblemStatementDTO.class, HttpStatus.OK);
+        RenderedProblemStatementDTO inlineResult = request.queryWithResponseBody(RENDER_URL, inlineBody, RenderedProblemStatementDTO.class, HttpStatus.OK);
+        RenderedProblemStatementDTO urlResult = request.queryWithResponseBody(RENDER_URL, urlBody, RenderedProblemStatementDTO.class, HttpStatus.OK);
 
         assertThat(inlineResult.contentHash()).isNotEqualTo(urlResult.contentHash());
     }
@@ -884,7 +898,7 @@ class ProblemStatementRenderingIntegrationTest extends AbstractSpringIntegration
     void shouldLeaveOriginalUrlForUnresolvableImage() throws Exception {
         var body = new ProblemStatementRenderRequestDTO("![img](/api/core/files/markdown/nonexistent.png)", null, null, "en", false, false, null, false);
 
-        RenderedProblemStatementDTO result = request.postWithResponseBody(POST_URL, body, RenderedProblemStatementDTO.class, HttpStatus.OK);
+        RenderedProblemStatementDTO result = request.queryWithResponseBody(RENDER_URL, body, RenderedProblemStatementDTO.class, HttpStatus.OK);
 
         assertThat(result.html()).contains("/api/core/files/markdown/nonexistent.png");
     }
@@ -901,7 +915,7 @@ class ProblemStatementRenderingIntegrationTest extends AbstractSpringIntegration
 
         var body = new ProblemStatementRenderRequestDTO("![img](/api/core/files/markdown/" + FIXTURE_IMAGE_NAME + ")", null, null, "en", false, false, null, true);
 
-        RenderedProblemStatementDTO result = request.postWithResponseBody(POST_URL, body, RenderedProblemStatementDTO.class, HttpStatus.OK);
+        RenderedProblemStatementDTO result = request.queryWithResponseBody(RENDER_URL, body, RenderedProblemStatementDTO.class, HttpStatus.OK);
 
         assertThat(result.html()).contains("data:image/png;base64,");
         assertThat(result.html()).doesNotContain("/api/core/files/markdown/" + FIXTURE_IMAGE_NAME);
@@ -912,7 +926,7 @@ class ProblemStatementRenderingIntegrationTest extends AbstractSpringIntegration
     void shouldNotInlineImageWithPathTraversal() throws Exception {
         var body = new ProblemStatementRenderRequestDTO("![img](/api/core/files/markdown/..%2Fpasswd.png)", null, null, "en", false, false, null, true);
 
-        RenderedProblemStatementDTO result = request.postWithResponseBody(POST_URL, body, RenderedProblemStatementDTO.class, HttpStatus.OK);
+        RenderedProblemStatementDTO result = request.queryWithResponseBody(RENDER_URL, body, RenderedProblemStatementDTO.class, HttpStatus.OK);
 
         assertThat(result.html()).doesNotContain("data:image/png;base64,");
     }
@@ -922,7 +936,7 @@ class ProblemStatementRenderingIntegrationTest extends AbstractSpringIntegration
     void shouldNotInlineNonAllowedExtension() throws Exception {
         var body = new ProblemStatementRenderRequestDTO("![doc](/api/core/files/markdown/readme.txt)", null, null, "en", false, false, null, true);
 
-        RenderedProblemStatementDTO result = request.postWithResponseBody(POST_URL, body, RenderedProblemStatementDTO.class, HttpStatus.OK);
+        RenderedProblemStatementDTO result = request.queryWithResponseBody(RENDER_URL, body, RenderedProblemStatementDTO.class, HttpStatus.OK);
 
         assertThat(result.html()).doesNotContain("data:image/png;base64,");
     }
@@ -932,7 +946,7 @@ class ProblemStatementRenderingIntegrationTest extends AbstractSpringIntegration
     void shouldNotInlineNonexistentImage() throws Exception {
         var body = new ProblemStatementRenderRequestDTO("![img](/api/core/files/markdown/doesnotexist.png)", null, null, "en", false, false, null, true);
 
-        RenderedProblemStatementDTO result = request.postWithResponseBody(POST_URL, body, RenderedProblemStatementDTO.class, HttpStatus.OK);
+        RenderedProblemStatementDTO result = request.queryWithResponseBody(RENDER_URL, body, RenderedProblemStatementDTO.class, HttpStatus.OK);
 
         assertThat(result.html()).doesNotContain("data:image/png;base64,");
     }

@@ -109,14 +109,14 @@
                         <p class="text-sm font-medium m-0 mb-2" jhiTranslate="artemisApp.courseIngestionDashboard.browser.storedObjects"></p>
                         @if (records().length === 1) {
                             <!-- One object: a collapsed row would hide the only thing there is to show. -->
-                            <div class="border border-(--border-color) rounded p-2" data-testid="detail-single-record">
+                            <div class="border border-(--border-color) rounded-lg p-2" data-testid="detail-single-record">
                                 <jhi-course-ingestion-stored-fields [properties]="records()[0].properties ?? {}" />
                             </div>
                         } @else {
                             @for (record of pagedRecords(); track record.entityId) {
                                 @let rowKey = 'record:' + record.entityId;
                                 @let expanded = expandedRows().has(rowKey);
-                                <div class="mb-2 border border-(--border-color) rounded">
+                                <div class="mb-2 border border-(--border-color) rounded-lg">
                                     <button
                                         type="button"
                                         class="detail-row w-full flex items-center gap-2 px-2 py-1 bg-transparent border-0 text-left cursor-pointer"
@@ -191,14 +191,14 @@
                 @case ('collection') {
                     <div data-testid="detail-collection">
                         @if (labelledContent().length === 1) {
-                            <div class="border border-(--border-color) rounded p-2" data-testid="detail-single-content">
+                            <div class="border border-(--border-color) rounded-lg p-2" data-testid="detail-single-content">
                                 <jhi-course-ingestion-stored-fields [properties]="labelledContent()[0].object.properties ?? {}" />
                             </div>
                         } @else {
                             @for (entry of pagedContent(); track entry.key) {
                                 @let rowKey = 'content:' + entry.key;
                                 @let expanded = expandedRows().has(rowKey);
-                                <div class="mb-2 border border-(--border-color) rounded">
+                                <div class="mb-2 border border-(--border-color) rounded-lg">
                                     <button
                                         type="button"
                                         class="detail-row w-full flex items-center gap-2 px-2 py-1 bg-transparent border-0 text-left cursor-pointer"

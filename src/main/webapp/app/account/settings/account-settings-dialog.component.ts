@@ -79,7 +79,7 @@ export class AccountSettingsDialogComponent {
             validateHttp<string, EmailAllowedResponse>(path.email, {
                 request: ({ value }) => ({
                     url: EMAIL_ALLOWED_URL,
-                    method: 'POST',
+                    method: 'QUERY',
                     body: { email: value() },
                     context: emailAllowedRequestContext(),
                     timeout: EMAIL_ALLOWED_TIMEOUT_MS,

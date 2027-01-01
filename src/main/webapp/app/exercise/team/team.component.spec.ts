@@ -11,10 +11,9 @@ import { SessionStorageService } from 'app/foundation/service/session-storage.se
 import { MockProvider } from 'ng-mocks';
 import { of, throwError } from 'rxjs';
 import { Exercise, ExerciseType } from 'app/exercise/shared/entities/exercise/exercise.model';
-import { Team } from 'app/exercise/shared/entities/team/team.model';
 import { mockExercise, mockTeam, mockTeams } from 'test/helpers/mocks/service/mock-team.service';
 import { AlertService } from 'app/foundation/service/alert.service';
-import { HttpResponse, provideHttpClient } from '@angular/common/http';
+import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 import { TranslateService } from '@ngx-translate/core';
@@ -76,9 +75,9 @@ describe('TeamComponent', () => {
     it.each(['student', 'staff'] as const)('should select and pass the explicit %s team overview purpose from the route', (purpose) => {
         vi.spyOn(router, 'url', 'get').mockReturnValue(purpose === 'staff' ? '/course-management/1/exercises/2/teams/3' : '/courses/1/exercises/2/teams/3');
         const body = { ...mockExercise, isAtLeastInstructor: true };
-        const student = vi.spyOn(exerciseService, 'find').mockReturnValue(of(new HttpResponse({ body })));
-        const staff = vi.spyOn(exerciseService, 'findForStaff').mockReturnValue(of(new HttpResponse({ body })));
-        vi.spyOn(teamService, 'find').mockReturnValue(of(new HttpResponse({ body: mockTeam })));
+        const student = vi.spyOn(exerciseService, 'find').mockReturnValue(of(body));
+        const staff = vi.spyOn(exerciseService, 'findForStaff').mockReturnValue(of(body));
+        vi.spyOn(teamService, 'find').mockReturnValue(of(mockTeam));
         const route = TestBed.inject(ActivatedRoute) as MockActivatedRoute;
         route.setParameters({ courseId: 1, exerciseId: 2, teamId: 3 });
         const view = TestBed.createComponent(TeamComponent).componentInstance;
@@ -91,8 +90,8 @@ describe('TeamComponent', () => {
 
     describe('ngOnInit', () => {
         it('should set team and exercise from services and call find on exerciseService to retreive exercise', async () => {
-            const findSpy = vi.spyOn(exerciseService, 'find').mockReturnValue(of(new HttpResponse<Exercise>({ body: mockExercise })));
-            vi.spyOn(teamService, 'find').mockReturnValue(of(new HttpResponse<Team>({ body: mockTeam })));
+            const findSpy = vi.spyOn(exerciseService, 'find').mockReturnValue(of(mockExercise));
+            vi.spyOn(teamService, 'find').mockReturnValue(of(mockTeam));
             fixture.detectChanges();
             await fixture.whenStable();
             expect(comp.exercise()).toEqual(mockExercise);
@@ -105,8 +104,8 @@ describe('TeamComponent', () => {
             const existingExercise = { id: 2, type: ExerciseType.TEXT } as Exercise;
             courseStorageService.updateCourse({ id: 1, title: 'Course', exercises: [existingExercise] } as Course);
             const fetchedExercise = { ...mockExercise, type: ExerciseType.PROGRAMMING } as Exercise;
-            vi.spyOn(exerciseService, 'find').mockReturnValue(of(new HttpResponse<Exercise>({ body: fetchedExercise })));
-            vi.spyOn(teamService, 'find').mockReturnValue(of(new HttpResponse<Team>({ body: mockTeam })));
+            vi.spyOn(exerciseService, 'find').mockReturnValue(of(fetchedExercise));
+            vi.spyOn(teamService, 'find').mockReturnValue(of(mockTeam));
 
             fixture.detectChanges();
             await fixture.whenStable();
@@ -128,7 +127,7 @@ describe('TeamComponent', () => {
         });
 
         it('should call alert service error when team service fails', async () => {
-            vi.spyOn(exerciseService, 'find').mockReturnValue(of(new HttpResponse<Exercise>({ body: mockExercise })));
+            vi.spyOn(exerciseService, 'find').mockReturnValue(of(mockExercise));
             const teamStub = vi.spyOn(teamService, 'find').mockReturnValue(throwError(() => ({ status: 404, message: 'not found' })));
             const alertServiceStub = vi.spyOn(alertService, 'error');
             fixture.detectChanges();
@@ -144,8 +143,8 @@ describe('TeamComponent', () => {
             identityStub.mockReturnValue(Promise.resolve({ ...user, id: 1 } as User));
             fixture = TestBed.createComponent(TeamComponent);
             comp = fixture.componentInstance;
-            vi.spyOn(exerciseService, 'find').mockReturnValue(of(new HttpResponse<Exercise>({ body: mockExercise })));
-            vi.spyOn(teamService, 'find').mockReturnValue(of(new HttpResponse<Team>({ body: mockTeam })));
+            vi.spyOn(exerciseService, 'find').mockReturnValue(of(mockExercise));
+            vi.spyOn(teamService, 'find').mockReturnValue(of(mockTeam));
             fixture.detectChanges();
             await fixture.whenStable();
             expect(comp.isTeamOwner()).toBe(true);
@@ -161,8 +160,8 @@ describe('TeamComponent', () => {
 
     describe('onTeamDelete', () => {
         it('should go to teams overview on delete', async () => {
-            vi.spyOn(exerciseService, 'find').mockReturnValue(of(new HttpResponse<Exercise>({ body: mockExercise })));
-            vi.spyOn(teamService, 'find').mockReturnValue(of(new HttpResponse<Team>({ body: mockTeam })));
+            vi.spyOn(exerciseService, 'find').mockReturnValue(of(mockExercise));
+            vi.spyOn(teamService, 'find').mockReturnValue(of(mockTeam));
             fixture.detectChanges();
             await fixture.whenStable();
             const navigateSpy = vi.spyOn(router, 'navigate');

@@ -18,6 +18,7 @@ The universal WAR can run either process role.
 | `aiworker.web.admin`                              | Infrastructure status for administrators                                         |
 | `hyperion.service.worker`                         | Conditional Hyperion workload and typed translation                              |
 | `hyperion.service.worker.toolchain.javagradle`    | Java (Gradle and Maven) authoring and independent verification                   |
+| `hyperion.service.worker.toolchain.structured`    | Structured Python and C submissions and independent grading with pytest or GCC  |
 | Other `hyperion` packages                         | Instructor access, exercise state, persistence and review                        |
 
 `aiworker` must not import Hyperion. Its portable contracts must not import Spring
@@ -55,8 +56,15 @@ The worker calls the configured LLM provider directly; core does not proxy those
    and startup with core services absent. Qualify the exact sandbox image with a real
    build before enabling it.
 
-Only the Java Hyperion toolchain (`java-gradle`, which builds Gradle and Maven exercises) is qualified. A fake adapter in tests does
-not establish support for another language.
+Hyperion supports `java-gradle` for Java Gradle and Maven exercises,
+[`python-pytest` for Python and `c-gcc` for C generation](/admin/hyperion-workers#add-python-generation).
+To test the locally installed Python and C images with the actual Docker sandbox, run
+
+```bash
+AI_WORKER_PYTHON_TEST_IMAGE="$(docker image inspect ls1tum/artemis-python-docker:v1.1.0 --format '{{.Id}}')" \
+AI_WORKER_C_TEST_IMAGE="$(docker image inspect ls1tum/artemis-c-minimal-docker:1.0.0 --format '{{.Id}}')" \
+  ./gradlew test --tests PythonDockerTest --tests CGenerationAdapterTest -x webapp
+```
 
 ## Checks
 

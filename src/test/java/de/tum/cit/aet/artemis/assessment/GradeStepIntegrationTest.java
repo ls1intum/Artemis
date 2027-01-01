@@ -20,7 +20,6 @@ import de.tum.cit.aet.artemis.assessment.domain.GradeStep;
 import de.tum.cit.aet.artemis.assessment.domain.GradeType;
 import de.tum.cit.aet.artemis.assessment.domain.GradingScale;
 import de.tum.cit.aet.artemis.assessment.dto.GradeDTO;
-import de.tum.cit.aet.artemis.assessment.dto.GradeStepDTO;
 import de.tum.cit.aet.artemis.assessment.dto.GradeStepsDTO;
 import de.tum.cit.aet.artemis.assessment.repository.GradingScaleRepository;
 import de.tum.cit.aet.artemis.course.domain.Course;
@@ -31,7 +30,7 @@ import de.tum.cit.aet.artemis.exam.util.ExamUtilService;
 import de.tum.cit.aet.artemis.exercise.participation.util.ParticipationUtilService;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismCase;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismVerdict;
-import de.tum.cit.aet.artemis.plagiarism.repository.PlagiarismCaseRepository;
+import de.tum.cit.aet.artemis.plagiarism.test_repository.PlagiarismCaseTestRepository;
 import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentBatchTest;
 import de.tum.cit.aet.artemis.text.domain.TextExercise;
 import de.tum.cit.aet.artemis.text.util.TextExerciseUtilService;
@@ -50,7 +49,7 @@ class GradeStepIntegrationTest extends AbstractSpringIntegrationIndependentBatch
     private ExamTestRepository examRepository;
 
     @Autowired
-    private PlagiarismCaseRepository plagiarismCaseRepository;
+    private PlagiarismCaseTestRepository plagiarismCaseRepository;
 
     @Autowired
     private ExamUtilService examUtilService;
@@ -266,67 +265,6 @@ class GradeStepIntegrationTest extends AbstractSpringIntegrationIndependentBatch
     }
 
     /**
-     * Test get request for a single grade step when no grading scale exists
-     */
-    @Test
-    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
-    void testGetGradeStepByIdForCourseNoGradingScaleExists() throws Exception {
-        request.get("/api/assessment/courses/" + course.getId() + "/grading-scale/grade-steps/1", HttpStatus.NOT_FOUND, GradeStepDTO.class);
-    }
-
-    /**
-     * Test get request for a single grade step
-     */
-    @Test
-    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
-    void testGetGradeStepByIdForCourse() throws Exception {
-        GradeStep gradeStep = new GradeStep();
-        gradeStep.setGradeName("Name");
-        gradeStep.setLowerBoundPercentage(0);
-        gradeStep.setUpperBoundPercentage(60);
-        gradeStep.setGradingScale(courseGradingScale);
-        gradeSteps = Set.of(gradeStep);
-        courseGradingScale.setGradeSteps(gradeSteps);
-        courseGradingScale = gradingScaleRepository.save(courseGradingScale);
-        Long gradeStepId = courseGradingScale.getGradeSteps().stream().iterator().next().getId();
-
-        GradeStepDTO foundGradeStep = request.get("/api/assessment/courses/" + course.getId() + "/grading-scale/grade-steps/" + gradeStepId, HttpStatus.OK, GradeStepDTO.class);
-
-        assertThat(foundGradeStep).usingRecursiveComparison().ignoringFields("gradingScale", "id").isEqualTo(gradeStep);
-    }
-
-    /**
-     * Test get request for a single grade step when no grading scale exists
-     */
-    @Test
-    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
-    void testGetGradeStepByIdForExamNoGradingScaleExists() throws Exception {
-        request.get("/api/assessment/courses/" + course.getId() + "/grading-scale/grade-steps/1", HttpStatus.NOT_FOUND, GradeStepDTO.class);
-    }
-
-    /**
-     * Test get request for a single grade step
-     */
-    @Test
-    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
-    void testGetGradeStepByIdForExam() throws Exception {
-        GradeStep gradeStep = new GradeStep();
-        gradeStep.setGradeName("Name");
-        gradeStep.setLowerBoundPercentage(0);
-        gradeStep.setUpperBoundPercentage(60);
-        gradeStep.setGradingScale(examGradingScale);
-        gradeSteps = Set.of(gradeStep);
-        examGradingScale.setGradeSteps(gradeSteps);
-        examGradingScale = gradingScaleRepository.save(examGradingScale);
-        Long gradeStepId = examGradingScale.getGradeSteps().stream().iterator().next().getId();
-
-        GradeStepDTO foundGradeStep = request.get("/api/assessment/courses/" + course.getId() + "/exams/" + exam.getId() + "/grading-scale/grade-steps/" + gradeStepId,
-                HttpStatus.OK, GradeStepDTO.class);
-
-        assertThat(foundGradeStep).usingRecursiveComparison().ignoringFields("gradingScale", "id").isEqualTo(gradeStep);
-    }
-
-    /**
      * Test get request for a single grade step by grade percentage when no grading scale exists
      */
     @Test
@@ -470,32 +408,4 @@ class GradeStepIntegrationTest extends AbstractSpringIntegrationIndependentBatch
         assertThat(foundGrade.gradeType()).isEqualTo(GradeType.BONUS);
         assertThat(foundGrade.isPassingGrade()).isFalse();
     }
-
-    @Test
-    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
-    void singleGradeStepsBindBothScaleAndExamCourse() throws Exception {
-        GradeStep courseStep = saveSingleGuardGradeStep(courseGradingScale, "course grade");
-        GradeStep examStep = saveSingleGuardGradeStep(examGradingScale, "exam grade");
-        String courseUrl = "/api/assessment/courses/" + course.getId() + "/grading-scale/grade-steps/";
-        String examUrl = "/api/assessment/courses/" + course.getId() + "/exams/" + exam.getId() + "/grading-scale/grade-steps/";
-        assertThat(request.get(courseUrl + courseStep.getId(), HttpStatus.OK, GradeStepDTO.class).gradeName()).isEqualTo("course grade");
-        assertThat(request.get(examUrl + examStep.getId(), HttpStatus.OK, GradeStepDTO.class).gradeName()).isEqualTo("exam grade");
-        request.get(courseUrl + examStep.getId(), HttpStatus.FORBIDDEN, GradeStepDTO.class);
-        request.get(examUrl + courseStep.getId(), HttpStatus.FORBIDDEN, GradeStepDTO.class);
-        exam.setCourse(courseUtilService.createCourse());
-        examRepository.save(exam);
-        request.get(examUrl + examStep.getId(), HttpStatus.FORBIDDEN, GradeStepDTO.class);
-    }
-
-    private GradeStep saveSingleGuardGradeStep(GradingScale scale, String name) {
-        GradeStep step = new GradeStep();
-        step.setGradeName(name);
-        step.setLowerBoundPercentage(0);
-        step.setUpperBoundPercentage(100);
-        step.setUpperBoundInclusive(true);
-        step.setGradingScale(scale);
-        scale.setGradeSteps(Set.of(step));
-        return gradingScaleRepository.save(scale).getGradeSteps().iterator().next();
-    }
-
 }

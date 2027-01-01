@@ -31,7 +31,7 @@ public class UserRecoveryKey {
     private long userId;
 
     /**
-     * One-time key a user redeems through {@code GET /activate} to activate their own account. Only ever set while
+     * One-time key a user redeems through {@code POST /activate} to activate their own account. Only ever set while
      * {@link User#activated} is false on an internal account and self-registration is enabled - see that field for why an
      * externally managed account must never be given one, and for how the key's presence tells an account awaiting
      * activation apart from one an admin deactivated.

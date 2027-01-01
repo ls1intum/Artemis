@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MarkdownDirective } from 'app/foundation/directives/markdown.directive';
-import { HttpErrorResponse, HttpResponse, provideHttpClient } from '@angular/common/http';
+import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { TranslateService } from '@ngx-translate/core';
@@ -15,6 +15,7 @@ import { FaqService } from 'app/communication/faq/faq.service';
 import { CourseTitleBarComponent } from 'app/course/shared/course-title-bar/course-title-bar.component';
 import { CourseTitleBarService } from 'app/course/shared/services/course-title-bar.service';
 import { Faq } from 'app/communication/shared/entities/faq.model';
+import { FaqApi } from 'app/openapi/api/faq-api';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
 import { MockResizeObserver } from 'test/helpers/mocks/service/mock-resize-observer';
@@ -87,23 +88,9 @@ describe('FaqUpdateComponent', () => {
                     },
                 },
                 MockProvider(FaqService, {
-                    findForManagement: () => {
-                        return of(
-                            new HttpResponse({
-                                body: faq1,
-                                status: 200,
-                            }),
-                        );
-                    },
-                    findAllCategoriesForManagement: () => {
-                        return of(
-                            new HttpResponse({
-                                body: [],
-                                status: 200,
-                            }),
-                        );
-                    },
+                    findForManagement: () => of(faq1),
                 }),
+                MockProvider(FaqApi, { getFaqCategoriesForManagement: () => of([]) }),
 
                 MockProvider(ProfileService, {
                     // The mock must return a boolean to match the service method signature
@@ -131,7 +118,7 @@ describe('FaqUpdateComponent', () => {
 
     it('reloads newly proposed FAQ using management detail', () => {
         const management = vi.spyOn(faqService, 'findForManagement');
-        const student = vi.spyOn(faqService, 'find');
+        const student = vi.spyOn(TestBed.inject(FaqApi), 'getFaq');
         faqUpdateComponent.faq = new Faq();
         faqUpdateComponent['onSaveSuccess'](faq1);
         expect(management).toHaveBeenCalledExactlyOnceWith(faqUpdateComponent.courseId, faq1.id);
@@ -142,17 +129,13 @@ describe('FaqUpdateComponent', () => {
         faqUpdateComponent.faq = { questionTitle: 'test1' } as Faq;
         faqUpdateComponent.isAtLeastInstructor.set(true);
         const createSpy = vi.spyOn(faqService, 'create').mockReturnValue(
-            of(
-                new HttpResponse({
-                    body: {
-                        id: 3,
-                        questionTitle: 'test1',
-                        course: {
-                            id: 1,
-                        },
-                    } as Faq,
-                }),
-            ),
+            of({
+                id: 3,
+                questionTitle: 'test1',
+                course: {
+                    id: 1,
+                },
+            } as Faq),
         );
 
         faqUpdateComponent.save();
@@ -166,17 +149,13 @@ describe('FaqUpdateComponent', () => {
         faqUpdateComponent.faq = { questionTitle: 'test1' } as Faq;
         faqUpdateComponent.isAtLeastInstructor.set(false);
         const createSpy = vi.spyOn(faqService, 'create').mockReturnValue(
-            of(
-                new HttpResponse({
-                    body: {
-                        id: 3,
-                        questionTitle: 'test1',
-                        course: {
-                            id: 1,
-                        },
-                    } as Faq,
-                }),
-            ),
+            of({
+                id: 3,
+                questionTitle: 'test1',
+                course: {
+                    id: 1,
+                },
+            } as Faq),
         );
 
         faqUpdateComponent.save();
@@ -192,18 +171,14 @@ describe('FaqUpdateComponent', () => {
         faqUpdateComponent.faq = { id: 6, questionTitle: 'test1Updated' } as Faq;
 
         const updateSpy = vi.spyOn(faqService, 'update').mockReturnValue(
-            of<HttpResponse<Faq>>(
-                new HttpResponse({
-                    body: {
-                        id: 6,
-                        questionTitle: 'test1Updated',
-                        questionAnswer: 'answer',
-                        course: {
-                            id: 1,
-                        },
-                    } as Faq,
-                }),
-            ),
+            of({
+                id: 6,
+                questionTitle: 'test1Updated',
+                questionAnswer: 'answer',
+                course: {
+                    id: 1,
+                },
+            } as Faq),
         );
 
         faqUpdateComponent.save();
@@ -218,18 +193,14 @@ describe('FaqUpdateComponent', () => {
         faqUpdateComponent.faq = { id: 6, questionTitle: 'test1Updated' } as Faq;
 
         const updateSpy = vi.spyOn(faqService, 'update').mockReturnValue(
-            of<HttpResponse<Faq>>(
-                new HttpResponse({
-                    body: {
-                        id: 6,
-                        questionTitle: 'test1Updated',
-                        questionAnswer: 'answer',
-                        course: {
-                            id: 1,
-                        },
-                    } as Faq,
-                }),
-            ),
+            of({
+                id: 6,
+                questionTitle: 'test1Updated',
+                questionAnswer: 'answer',
+                course: {
+                    id: 1,
+                },
+            } as Faq),
         );
 
         faqUpdateComponent.save();

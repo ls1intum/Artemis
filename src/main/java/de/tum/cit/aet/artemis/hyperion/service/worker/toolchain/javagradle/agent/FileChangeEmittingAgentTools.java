@@ -1,6 +1,7 @@
 package de.tum.cit.aet.artemis.hyperion.service.worker.toolchain.javagradle.agent;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.function.Consumer;
 
@@ -80,6 +81,11 @@ public class FileChangeEmittingAgentTools implements TurnAware, SubmitVetoAware,
         return emitOnSuccess(delegate.writeFile(path, content), WRITE_SUCCESS_PREFIX, path, "write");
     }
 
+    @Tool(name = "write_files", description = AgentToolDescriptions.WRITE_FILES)
+    public String writeFiles(List<SandboxAgentTools.FileWrite> files) {
+        return delegate.writeFiles(files, (path, content) -> emit(path, "write", content));
+    }
+
     @Tool(name = "edit_file", description = AgentToolDescriptions.EDIT_FILE)
     public String editFile(@ToolParam(description = AgentToolDescriptions.EDIT_FILE_PATH) String path,
             @ToolParam(description = AgentToolDescriptions.EDIT_FILE_OLD_TEXT) String oldText, @ToolParam(description = AgentToolDescriptions.EDIT_FILE_NEW_TEXT) String newText) {
@@ -123,12 +129,9 @@ public class FileChangeEmittingAgentTools implements TurnAware, SubmitVetoAware,
 
     private String emitOnSuccess(@Nullable String result, String successPrefix, String path, String action) {
         if (result != null && result.startsWith(successPrefix)) {
-            if (activityTracker != null) {
-                activityTracker.recordFileWritten();
-            }
             String safePath = SandboxAgentTools.workspaceRelativePath(path);
             if (safePath != null) {
-                emit(safePath, action);
+                emit(safePath, action, delegate.latestMutationContent());
             }
         }
         return result;
@@ -138,9 +141,12 @@ public class FileChangeEmittingAgentTools implements TurnAware, SubmitVetoAware,
         return content == null || content.length() <= 65_536 ? content : content.substring(0, 65_536);
     }
 
-    private void emit(String path, String action) {
+    private void emit(String path, String action, @Nullable String content) {
+        if (activityTracker != null) {
+            activityTracker.recordFileWritten();
+        }
         try {
-            changeSink.accept(new FileChange(path, action, currentTurn, Instant.now(), boundedPreview(delegate.latestMutationContent())));
+            changeSink.accept(new FileChange(path, action, currentTurn, Instant.now(), boundedPreview(content)));
         }
         catch (RuntimeException e) {
             log.warn("Failed to stream file change for '{}': {}", path, e.getMessage());

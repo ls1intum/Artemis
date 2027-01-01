@@ -11,6 +11,7 @@ import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.domain.InitializationState;
 import de.tum.cit.aet.artemis.exercise.domain.participation.Participation;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
+import de.tum.cit.aet.artemis.exercise.dto.ParticipationRowDTO;
 import de.tum.cit.aet.artemis.fileupload.domain.FileUploadExercise;
 import io.swagger.v3.oas.annotations.media.Schema;
 
@@ -73,5 +74,21 @@ public record FileUploadParticipationDTO(@Schema(requiredMode = Schema.RequiredM
         return new FileUploadParticipationDTO(participation.getId(), participation.getInitializationState(), participation.getInitializationDate(),
                 participation.getIndividualDueDate(), presentationScore, participation.getType(), participation.isTestRun(), participantName, participantIdentifier, isOwner,
                 exerciseDTO);
+    }
+
+    /**
+     * Maps a participation that was read as a projection.
+     *
+     * @param participation      the participation
+     * @param includeParticipant whether to include participant names and identifiers
+     * @param isOwner            whether the current user owns the participation, null if the response does not report it
+     * @param exercise           the exercise, null if the response does not report it
+     * @return the participation
+     */
+    static FileUploadParticipationDTO of(ParticipationRowDTO participation, boolean includeParticipant, @Nullable Boolean isOwner,
+            @Nullable FileUploadExerciseContextDTO exercise) {
+        return new FileUploadParticipationDTO(participation.id(), participation.initializationState(), participation.initializationDate(), participation.individualDueDate(),
+                participation.presentationScore(), participation.type(), participation.testRun(), includeParticipant ? participation.participantName() : null,
+                includeParticipant ? participation.participantIdentifier() : null, isOwner, exercise);
     }
 }

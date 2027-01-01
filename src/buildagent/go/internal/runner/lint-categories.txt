@@ -1,0 +1,273 @@
+swift style attribute_name_spacing attributes closing_brace closure_end_indentation closure_parameter_position closure_spacing
+swift style collection_alignment colon comma comma_inheritance computed_accessors_order conditional_returns_on_newline
+swift style contrasted_opening_brace control_statement custom_rules direct_return empty_enum_arguments empty_parameters
+swift style empty_parentheses_with_trailing_closure explicit_self file_header file_types_order function_name_whitespace
+swift style identifier_name implicit_getter implicit_optional_initialization implicit_return inclusive_language indentation_width
+swift style leading_whitespace let_var_whitespace literal_expression_end_indentation modifier_order multiline_arguments
+swift style multiline_arguments_brackets multiline_call_arguments multiline_function_chains multiline_literal_brackets
+swift style multiline_parameters multiline_parameters_brackets multiple_closures_with_trailing_closure no_space_in_method_call
+swift style non_overridable_class_declaration number_separator opening_brace operator_usage_whitespace
+swift style optional_enum_case_matching period_spacing prefer_self_in_static_references prefer_self_type_over_type_of_self
+swift style prefixed_toplevel_constant protocol_property_accessors_order redundant_discardable_let redundant_self
+swift style return_arrow_whitespace self_binding shorthand_argument shorthand_operator single_test_class sorted_enum_cases
+swift style sorted_imports statement_position superfluous_else switch_case_alignment switch_case_on_newline trailing_closure
+swift style trailing_comma trailing_newline trailing_whitespace type_contents_order unneeded_parentheses_in_closure_argument
+swift style unused_optional_binding vertical_parameter_alignment vertical_parameter_alignment_on_call vertical_whitespace
+swift style vertical_whitespace_between_cases vertical_whitespace_closing_braces vertical_whitespace_opening_braces void_return
+swift idiomatic anonymous_argument_in_multiline_closure block_based_kvo convenience_type discouraged_assert discouraged_none_name
+swift idiomatic discouraged_object_literal discouraged_optional_boolean discouraged_optional_collection duplicate_imports
+swift idiomatic explicit_acl explicit_enum_raw_value explicit_init explicit_top_level_acl explicit_type_interface
+swift idiomatic extension_access_modifier fallthrough fatal_error_message file_name file_name_no_space for_where force_cast
+swift idiomatic force_try force_unwrapping function_default_parameter_at_end generic_type_name implicitly_unwrapped_optional
+swift idiomatic is_disjoint joined_default_parameter legacy_cggeometry_functions legacy_constant legacy_constructor
+swift idiomatic legacy_hashing legacy_multiple legacy_nsgeometry_functions legacy_objc_type legacy_random nimble_operator
+swift idiomatic no_empty_block no_extension_access_modifier no_fallthrough_only no_grouping_extension no_magic_numbers
+swift idiomatic object_literal one_declaration_per_file pattern_matching_keywords prefer_asset_symbols prefer_condition_list
+swift idiomatic prefer_key_path prefer_nimble prefer_type_checking prefer_zero_over_explicit_init private_over_fileprivate
+swift idiomatic redundant_nil_coalescing redundant_objc_attribute redundant_set_access_control redundant_string_enum_value
+swift idiomatic redundant_type_annotation redundant_void_return return_value_from_void_function shorthand_optional_binding
+swift idiomatic static_operator static_over_final_class strict_fileprivate syntactic_sugar toggle_bool trailing_semicolon
+swift idiomatic type_name unavailable_condition unavailable_function unneeded_break_in_switch unneeded_synthesized_initializer
+swift idiomatic untyped_error_in_catch unused_enumerated void_function_in_ternary xct_specific_matcher xctfail_message
+swift lint accessibility_label_for_image accessibility_trait_for_button array_init async_without_await balanced_xctest_lifecycle
+swift lint blanket_disable_command capture_variable class_delegate_protocol comment_spacing compiler_protocol_init
+swift lint deployment_target discarded_notification_center_observer discouraged_direct_init duplicate_conditions
+swift lint duplicate_enum_cases duplicated_key_in_dictionary_literal dynamic_inline empty_xctest_method expiring_todo
+swift lint ibinspectable_in_extension identical_operands incompatible_concurrency_annotation invalid_swiftlint_command
+swift lint local_doc_comment lower_acl_than_parent mark missing_docs non_optional_string_data_conversion
+swift lint notification_center_detachment ns_number_init_as_function_reference nslocalizedstring_key
+swift lint nslocalizedstring_require_bundle nsobject_prefer_isequal optional_data_string_conversion orphaned_doc_comment
+swift lint overridden_super_call override_in_extension private_action private_outlet private_subject private_swiftui_state
+swift lint private_unit_test prohibited_interface_builder prohibited_super_call quick_discouraged_call
+swift lint quick_discouraged_focused_test quick_discouraged_pending_test raw_value_for_camel_cased_codable_enum
+swift lint redundant_sendable required_deinit required_enum_case self_in_property_initialization strong_iboutlet
+swift lint superfluous_disable_command test_case_accessibility todo typesafe_array_init unhandled_throwing_task unneeded_escaping
+swift lint unneeded_override unneeded_throws_rethrows unowned_variable_capture unused_closure_parameter unused_control_flow_label
+swift lint unused_declaration unused_import unused_parameter unused_setter_value valid_ibinspectable weak_delegate yoda_condition
+swift metrics closure_body_length cyclomatic_complexity enum_case_associated_values_count file_length function_body_length
+swift metrics function_parameter_count large_tuple line_length nesting type_body_length
+swift performance contains_over_filter_count contains_over_filter_is_empty contains_over_first_not_nil
+swift performance contains_over_range_nil_comparison empty_collection_literal empty_count empty_string final_test_case
+swift performance first_where flatmap_over_map_reduce last_where reduce_boolean reduce_into sorted_first_last
+rust nonstandard_style non_camel_case_types non_snake_case non_upper_case_globals
+rust unused dead_code map_unit_fn path_statements redundant_semicolons unreachable_code unreachable_patterns unused_allocation
+rust unused unused_assignments unused_attributes unused_braces unused_doc_comments unused_extern_crates unused_features
+rust unused unused_imports unused_labels unused_macro_rules unused_macros unused_must_use unused_mut unused_parens unused_unsafe
+rust unused unused_variables
+rust unsafe_code unsafe_code
+rust restriction clippy::absolute_paths clippy::arbitrary_source_item_ordering clippy::as_conversions
+rust restriction clippy::inline_asm_x86_att_syntax clippy::inline_asm_x86_intel_syntax clippy::assertions_on_result_states
+rust restriction clippy::allow_attributes clippy::allow_attributes_without_reason clippy::as_pointer_underscore
+rust restriction clippy::as_underscore clippy::fn_to_numeric_cast_any clippy::cfg_not_test clippy::create_dir clippy::dbg_macro
+rust restriction clippy::default_numeric_fallback clippy::default_union_representation clippy::disallowed_script_idents
+rust restriction clippy::doc_include_without_cfg clippy::unnecessary_safety_doc clippy::mem_forget clippy::else_if_without_else
+rust restriction clippy::empty_drop clippy::empty_enum_variants_with_brackets clippy::empty_structs_with_brackets
+rust restriction clippy::big_endian_bytes clippy::host_endian_bytes clippy::little_endian_bytes clippy::error_impl_error
+rust restriction clippy::exhaustive_enums clippy::exhaustive_structs clippy::exit clippy::field_scoped_visibility_modifiers
+rust restriction clippy::lossy_float_literal clippy::impl_trait_in_params clippy::renamed_function_params
+rust restriction clippy::if_then_some_else_none clippy::implicit_return clippy::indexing_slicing clippy::multiple_inherent_impl
+rust restriction clippy::integer_division_remainder_used clippy::module_name_repetitions clippy::iter_over_hash_type
+rust restriction clippy::large_include_file clippy::let_underscore_must_use clippy::let_underscore_untyped
+rust restriction clippy::decimal_literal_representation clippy::infinite_loop clippy::rest_pat_in_fully_bound_structs
+rust restriction clippy::try_err clippy::wildcard_enum_match_arm clippy::clone_on_ref_ptr clippy::expect_used
+rust restriction clippy::filetype_is_file clippy::get_unwrap clippy::map_err_ignore clippy::map_with_unused_argument_over_ranges
+rust restriction clippy::return_and_then clippy::string_lit_chars_any clippy::unwrap_used clippy::verbose_file_reads
+rust restriction clippy::min_ident_chars clippy::separated_literal_suffix clippy::unneeded_field_pattern
+rust restriction clippy::unseparated_literal_suffix clippy::missing_assert_message clippy::missing_asserts_for_indexing
+rust restriction clippy::missing_docs_in_private_items clippy::missing_inline_in_public_items clippy::missing_trait_methods
+rust restriction clippy::mixed_read_write_in_expression clippy::mod_module_files clippy::self_named_module_files
+rust restriction clippy::multiple_unsafe_ops_per_block clippy::mutex_atomic clippy::mutex_integer clippy::non_zero_suggestions
+rust restriction clippy::arithmetic_side_effects clippy::float_arithmetic clippy::float_cmp_const clippy::integer_division
+rust restriction clippy::modulo_arithmetic clippy::panic_in_result_fn clippy::panic clippy::todo clippy::unimplemented
+rust restriction clippy::unreachable clippy::partial_pub_fields clippy::pathbuf_init_then_push clippy::pattern_type_mismatch
+rust restriction clippy::precedence_bits clippy::pub_use clippy::question_mark_used clippy::needless_raw_strings
+rust restriction clippy::deref_by_slicing clippy::redundant_type_annotations clippy::ref_patterns clippy::same_name_method
+rust restriction clippy::semicolon_inside_block clippy::semicolon_outside_block clippy::shadow_reuse clippy::shadow_same
+rust restriction clippy::shadow_unrelated clippy::single_call_fn clippy::single_char_lifetime_names clippy::alloc_instead_of_core
+rust restriction clippy::std_instead_of_alloc clippy::std_instead_of_core clippy::string_add clippy::string_slice
+rust restriction clippy::string_to_string clippy::str_to_string clippy::suspicious_xor_used_as_pow
+rust restriction clippy::tests_outside_test_module clippy::rc_buffer clippy::rc_mutex clippy::undocumented_unsafe_blocks
+rust restriction clippy::unnecessary_safety_comment clippy::non_ascii_literal clippy::unnecessary_self_imports
+rust restriction clippy::unused_result_ok clippy::unused_trait_names clippy::unwrap_in_result clippy::pub_without_shorthand
+rust restriction clippy::pub_with_shorthand clippy::print_stderr clippy::print_stdout clippy::use_debug
+rust suspicious clippy::almost_complete_range clippy::arc_with_non_send_sync clippy::blanket_clippy_restriction_lints
+rust suspicious clippy::deprecated_clippy_cfg_attr clippy::duplicated_attributes clippy::repr_packed_without_abi
+rust suspicious clippy::unnecessary_clippy_cfg clippy::await_holding_invalid_type clippy::await_holding_lock
+rust suspicious clippy::await_holding_refcell_ref clippy::cast_abs_to_unsigned clippy::cast_enum_constructor
+rust suspicious clippy::cast_enum_truncation clippy::cast_nan_to_int clippy::cast_slice_from_raw_parts clippy::crate_in_macro_def
+rust suspicious clippy::doc_nested_refdefs clippy::empty_docs clippy::empty_line_after_doc_comments
+rust suspicious clippy::empty_line_after_outer_attr clippy::suspicious_doc_comments clippy::test_attr_in_doctest
+rust suspicious clippy::drop_non_drop clippy::forget_non_drop clippy::duplicate_mod clippy::print_in_format_impl
+rust suspicious clippy::suspicious_assignment_formatting clippy::suspicious_else_formatting
+rust suspicious clippy::suspicious_unary_op_formatting clippy::four_forward_slashes clippy::from_raw_with_void_ptr
+rust suspicious clippy::misnamed_getters clippy::incompatible_msrv clippy::ineffective_open_options clippy::let_underscore_future
+rust suspicious clippy::lines_filter_map_ok clippy::empty_loop clippy::mut_range_bound clippy::macro_metavars_in_unsafe
+rust suspicious clippy::manual_unwrap_or_default clippy::const_is_empty clippy::iter_out_of_bounds clippy::join_absolute_paths
+rust suspicious clippy::needless_character_iteration clippy::no_effect_replace clippy::path_ends_with_ext
+rust suspicious clippy::suspicious_command_arg_space clippy::suspicious_map clippy::suspicious_open_options
+rust suspicious clippy::suspicious_to_owned clippy::type_id_on_box clippy::unnecessary_get_then_check
+rust suspicious clippy::unnecessary_result_map_or_else clippy::multi_assignments clippy::multiple_bound_locations
+rust suspicious clippy::mutable_key_type clippy::needless_maybe_sized clippy::non_canonical_clone_impl
+rust suspicious clippy::non_canonical_partial_ord_impl clippy::octal_escapes clippy::float_equality_without_abs
+rust suspicious clippy::misrefactored_assign_op clippy::permissions_set_readonly_false clippy::pointers_in_nomem_asm_block
+rust suspicious clippy::rc_clone_in_vec_init clippy::redundant_locals clippy::repeat_vec_with_capacity
+rust suspicious clippy::single_range_in_vec_init clippy::size_of_ref clippy::suspicious_arithmetic_impl
+rust suspicious clippy::suspicious_op_assign_impl clippy::swap_ptr_to_ref clippy::missing_transmute_annotations
+rust suspicious clippy::unconditional_recursion clippy::zero_repeat_side_effects clippy::zombie_processes
+rust correctness clippy::approx_constant clippy::async_yields_async clippy::deprecated_semver clippy::useless_attribute
+rust correctness clippy::overly_complex_bool_expr clippy::lint_groups_priority clippy::cast_slice_different_sizes
+rust correctness clippy::ifs_same_cond clippy::derived_hash_with_manual_eq clippy::derive_ord_xor_partial_ord
+rust correctness clippy::enum_clike_unportable_variant clippy::recursive_format_impl clippy::possible_missing_comma
+rust correctness clippy::not_unsafe_ptr_arg_deref clippy::if_let_mutex clippy::impl_hash_borrow_with_str_and_bytes
+rust correctness clippy::inverted_saturating_sub clippy::out_of_bounds_indexing clippy::infinite_iter
+rust correctness clippy::inherent_to_string_shadow_display clippy::inline_fn_without_body clippy::let_underscore_lock
+rust correctness clippy::mistyped_literal_suffixes clippy::iter_next_loop clippy::never_loop clippy::while_immutable_condition
+rust correctness clippy::match_str_case_mismatch clippy::mem_replace_with_uninit clippy::iterator_step_by_zero
+rust correctness clippy::iter_skip_zero clippy::nonsensical_open_options clippy::read_line_without_trim clippy::suspicious_splitn
+rust correctness clippy::uninit_assumed_init clippy::unit_hash clippy::vec_resize_to_zero clippy::zst_offset clippy::min_max
+rust correctness clippy::non_octal_unix_permissions clippy::absurd_extreme_comparisons clippy::bad_bit_mask clippy::eq_op
+rust correctness clippy::erasing_op clippy::impossible_comparisons clippy::ineffective_bit_mask clippy::modulo_one
+rust correctness clippy::redundant_comparisons clippy::self_assignment clippy::option_env_unwrap
+rust correctness clippy::panicking_overflow_checks clippy::invalid_null_ptr_usage clippy::mut_from_ref
+rust correctness clippy::reversed_empty_ranges clippy::invalid_regex clippy::serde_api_misuse clippy::size_of_in_element_count
+rust correctness clippy::almost_swapped clippy::eager_transmute clippy::transmute_null_to_fn clippy::transmuting_null
+rust correctness clippy::unsound_collection_transmute clippy::wrong_transmute clippy::invisible_characters clippy::uninit_vec
+rust correctness clippy::unit_return_expecting_ord clippy::unit_cmp clippy::unused_io_amount clippy::panicking_unwrap
+rust style clippy::assertions_on_constants clippy::mixed_attributes_style clippy::non_minimal_cfg clippy::blocks_in_conditions
+rust style clippy::bool_assert_comparison clippy::box_default clippy::byte_char_slices clippy::fn_to_numeric_cast
+rust style clippy::fn_to_numeric_cast_with_truncation clippy::zero_ptr clippy::collapsible_else_if clippy::collapsible_if
+rust style clippy::comparison_chain clippy::if_same_then_else clippy::field_reassign_with_default
+rust style clippy::default_instead_of_iter_empty clippy::needless_borrow clippy::disallowed_macros clippy::disallowed_methods
+rust style clippy::disallowed_names clippy::disallowed_types clippy::doc_lazy_continuation clippy::doc_overindented_list_items
+rust style clippy::missing_safety_doc clippy::needless_doctest_main clippy::redundant_closure clippy::excessive_precision
+rust style clippy::from_over_into clippy::from_str_radix_10 clippy::double_must_use clippy::must_use_unit clippy::result_unit_err
+rust style clippy::implicit_saturating_add clippy::implicit_saturating_sub clippy::inherent_to_string
+rust style clippy::init_numbered_fields clippy::enum_variant_names clippy::module_inception clippy::items_after_test_module
+rust style clippy::legacy_numeric_constants clippy::comparison_to_empty clippy::len_without_is_empty clippy::len_zero
+rust style clippy::inconsistent_digit_grouping clippy::unusual_byte_groupings clippy::for_kv_map clippy::manual_slice_fill
+rust style clippy::manual_while_let_some clippy::needless_range_loop clippy::same_item_push clippy::unused_enumerate_index
+rust style clippy::while_let_on_iterator clippy::main_recursion clippy::manual_async_fn clippy::manual_bits
+rust style clippy::manual_is_finite clippy::manual_is_infinite clippy::manual_is_ascii_check clippy::manual_non_exhaustive
+rust style clippy::manual_rotate clippy::match_result_ok clippy::collapsible_match clippy::infallible_destructuring_match
+rust style clippy::manual_map clippy::match_like_matches_macro clippy::match_overlapping_arm clippy::match_ref_pats
+rust style clippy::redundant_pattern_matching clippy::single_match clippy::mem_replace_option_with_none
+rust style clippy::mem_replace_with_default clippy::bytes_nth clippy::chars_last_cmp clippy::chars_next_cmp clippy::err_expect
+rust style clippy::filter_map_bool_then clippy::get_first clippy::into_iter_on_ref clippy::is_digit_ascii_radix
+rust style clippy::iter_cloned_collect clippy::iter_next_slice clippy::iter_nth clippy::iter_nth_zero clippy::iter_skip_next
+rust style clippy::manual_next_back clippy::manual_ok_or clippy::manual_repeat_n clippy::manual_saturating_arithmetic
+rust style clippy::map_clone clippy::map_collect_result_unit clippy::mut_mutex_lock clippy::new_ret_no_self
+rust style clippy::obfuscated_if_else clippy::ok_expect clippy::option_map_or_none clippy::result_map_or_into_option
+rust style clippy::should_implement_trait clippy::single_char_add_str clippy::string_extend_chars
+rust style clippy::unnecessary_fallible_conversions clippy::unnecessary_fold clippy::unnecessary_lazy_evaluations
+rust style clippy::unnecessary_map_or clippy::unwrap_or_default clippy::wrong_self_convention clippy::toplevel_ref_arg
+rust style clippy::builtin_type_shadow clippy::duplicate_underscore_argument clippy::mixed_case_hex_literals
+rust style clippy::redundant_pattern clippy::missing_enforced_import_renames clippy::unnecessary_mut_passed
+rust style clippy::needless_borrows_for_generic_args clippy::needless_else clippy::needless_late_init
+rust style clippy::needless_parens_on_range_literals clippy::neg_multiply clippy::new_without_default
+rust style clippy::borrow_interior_mutable_const clippy::declare_interior_mutable_const clippy::just_underscores_and_digits
+rust style clippy::assign_op_pattern clippy::op_ref clippy::ptr_eq clippy::partialeq_to_none clippy::cmp_null clippy::ptr_arg
+rust style clippy::question_mark clippy::manual_range_contains clippy::redundant_field_names clippy::redundant_static_lifetimes
+rust style clippy::let_and_return clippy::needless_return clippy::needless_return_with_question_mark
+rust style clippy::self_named_constructors clippy::single_component_path_imports clippy::manual_pattern_char_comparison
+rust style clippy::trim_split_whitespace clippy::tabs_in_doc_comments clippy::to_digit_is_some clippy::to_string_trait_impl
+rust style clippy::let_unit_value clippy::unnecessary_owned_empty_strings clippy::unneeded_struct_pattern
+rust style clippy::unsafe_removed_from_name clippy::unused_unit clippy::upper_case_acronyms clippy::needless_pub_self
+rust style clippy::println_empty_string clippy::print_literal clippy::print_with_newline clippy::writeln_empty_string
+rust style clippy::write_literal clippy::write_with_newline
+rust pedantic clippy::assigning_clones clippy::inline_always clippy::should_panic_without_expect clippy::bool_to_int_with_if
+rust pedantic clippy::borrow_as_ptr clippy::cast_lossless clippy::cast_possible_truncation clippy::cast_possible_wrap
+rust pedantic clippy::cast_precision_loss clippy::cast_ptr_alignment clippy::cast_sign_loss clippy::ptr_as_ptr
+rust pedantic clippy::ptr_cast_constness clippy::ref_as_ptr clippy::checked_conversions clippy::same_functions_in_if_condition
+rust pedantic clippy::copy_iterator clippy::default_trait_access clippy::explicit_deref_methods clippy::ref_binding_to_reference
+rust pedantic clippy::expl_impl_clone_on_copy clippy::unsafe_derive_deserialize clippy::doc_link_with_quotes clippy::doc_markdown
+rust pedantic clippy::missing_errors_doc clippy::missing_panics_doc clippy::empty_enum clippy::redundant_closure_for_method_calls
+rust pedantic clippy::fn_params_excessive_bools clippy::struct_excessive_bools clippy::uninlined_format_args
+rust pedantic clippy::format_push_string clippy::must_use_candidate clippy::ref_option clippy::too_many_lines clippy::if_not_else
+rust pedantic clippy::ignored_unit_patterns clippy::implicit_hasher clippy::inconsistent_struct_constructor
+rust pedantic clippy::index_refutable_slice clippy::maybe_infinite_iter clippy::manual_instant_elapsed
+rust pedantic clippy::unchecked_duration_subtraction clippy::invalid_upcast_comparisons clippy::struct_field_names
+rust pedantic clippy::items_after_statements clippy::iter_not_returning_iterator clippy::into_iter_without_iter
+rust pedantic clippy::iter_without_into_iter clippy::large_futures clippy::large_stack_arrays clippy::large_digit_groups
+rust pedantic clippy::unreadable_literal clippy::explicit_into_iter_loop clippy::explicit_iter_loop clippy::macro_use_imports
+rust pedantic clippy::manual_assert clippy::manual_is_power_of_two clippy::manual_let_else clippy::manual_string_new
+rust pedantic clippy::match_bool clippy::match_on_vec_items clippy::match_same_arms clippy::match_wildcard_for_single_variants
+rust pedantic clippy::match_wild_err_arm clippy::single_match_else clippy::case_sensitive_file_extension_comparisons
+rust pedantic clippy::cloned_instead_of_copied clippy::filter_map_next clippy::flat_map_option clippy::format_collect
+rust pedantic clippy::from_iter_instead_of_collect clippy::implicit_clone clippy::inefficient_to_string clippy::iter_filter_is_ok
+rust pedantic clippy::iter_filter_is_some clippy::manual_is_variant_and clippy::map_unwrap_or clippy::naive_bytecount
+rust pedantic clippy::option_as_ref_cloned clippy::stable_sort_primitive clippy::str_split_at_newline clippy::unnecessary_join
+rust pedantic clippy::used_underscore_binding clippy::used_underscore_items clippy::mismatching_type_param_order
+rust pedantic clippy::missing_fields_in_debug clippy::mut_mut clippy::needless_continue clippy::needless_for_each
+rust pedantic clippy::needless_pass_by_value clippy::no_effect_underscore_binding clippy::no_mangle_with_rust_abi
+rust pedantic clippy::many_single_char_names clippy::similar_names clippy::non_std_lazy_statics clippy::float_cmp
+rust pedantic clippy::needless_bitwise_bool clippy::verbose_bit_mask clippy::large_types_passed_by_value
+rust pedantic clippy::trivially_copy_pass_by_ref clippy::pub_underscore_fields clippy::range_minus_one clippy::range_plus_one
+rust pedantic clippy::needless_raw_string_hashes clippy::redundant_else clippy::ref_option_ref clippy::return_self_not_must_use
+rust pedantic clippy::semicolon_if_nothing_returned clippy::single_char_pattern clippy::string_add_assign
+rust pedantic clippy::transmute_ptr_to_ptr clippy::linkedlist clippy::option_option clippy::unicode_not_nfc
+rust pedantic clippy::unnecessary_box_returns clippy::unnecessary_literal_bound clippy::unnecessary_semicolon
+rust pedantic clippy::unnecessary_wraps clippy::unnested_or_patterns clippy::unused_async clippy::unused_self
+rust pedantic clippy::enum_glob_use clippy::wildcard_imports clippy::zero_sized_map_values
+rust complexity clippy::deprecated_cfg_attr clippy::nonminimal_bool clippy::borrow_deref_ref clippy::char_lit_as_u8
+rust complexity clippy::unnecessary_cast clippy::default_constructed_unit_structs clippy::explicit_auto_deref
+rust complexity clippy::derivable_impls clippy::double_parens clippy::excessive_nesting clippy::explicit_write
+rust complexity clippy::extra_unused_type_parameters clippy::useless_format clippy::unused_format_specs
+rust complexity clippy::too_many_arguments clippy::implied_bounds_in_impls clippy::int_plus_one clippy::let_with_type_underscore
+rust complexity clippy::extra_unused_lifetimes clippy::needless_lifetimes clippy::explicit_counter_loop clippy::manual_find
+rust complexity clippy::manual_flatten clippy::single_element_loop clippy::while_let_loop clippy::manual_clamp
+rust complexity clippy::manual_div_ceil clippy::manual_hash_one clippy::manual_main_separator_str clippy::manual_option_as_slice
+rust complexity clippy::manual_range_patterns clippy::manual_rem_euclid clippy::manual_slice_size_calculation
+rust complexity clippy::manual_strip clippy::option_map_unit_fn clippy::result_map_unit_fn clippy::manual_filter
+rust complexity clippy::manual_ok_err clippy::manual_unwrap_or clippy::match_as_ref clippy::match_single_binding
+rust complexity clippy::needless_match clippy::redundant_guards clippy::wildcard_in_or_patterns clippy::bind_instead_of_map
+rust complexity clippy::bytes_count_to_len clippy::clone_on_copy clippy::filter_map_identity clippy::filter_next
+rust complexity clippy::flat_map_identity clippy::get_last_with_len clippy::inspect_for_each clippy::iter_count
+rust complexity clippy::iter_kv_map clippy::manual_c_str_literals clippy::manual_filter_map clippy::manual_find_map
+rust complexity clippy::manual_inspect clippy::manual_split_once clippy::map_all_any_identity clippy::map_flatten
+rust complexity clippy::map_identity clippy::needless_as_bytes clippy::needless_option_as_deref clippy::needless_option_take
+rust complexity clippy::needless_splitn clippy::option_as_ref_deref clippy::option_filter_map clippy::or_then_unwrap
+rust complexity clippy::range_zip_with_len clippy::redundant_as_str clippy::repeat_once clippy::result_filter_map
+rust complexity clippy::search_is_some clippy::seek_from_current clippy::seek_to_start_instead_of_rewind clippy::skip_while_next
+rust complexity clippy::unnecessary_filter_map clippy::unnecessary_find_map clippy::unnecessary_first_then_check
+rust complexity clippy::unnecessary_literal_unwrap clippy::unnecessary_min_or_max clippy::unnecessary_sort_by
+rust complexity clippy::useless_asref clippy::useless_nonzero_new_unchecked clippy::short_circuit_statement
+rust complexity clippy::redundant_at_rest_pattern clippy::unneeded_wildcard_pattern clippy::zero_prefixed_literal
+rust complexity clippy::diverging_sub_expression clippy::needless_arbitrary_self_type clippy::bool_comparison
+rust complexity clippy::needless_bool clippy::needless_bool_assign clippy::needless_borrowed_reference clippy::needless_if
+rust complexity clippy::needless_question_mark clippy::needless_update clippy::neg_cmp_op_on_partial_ord clippy::no_effect
+rust complexity clippy::unnecessary_operation clippy::only_used_in_recursion clippy::double_comparisons clippy::duration_subsec
+rust complexity clippy::identity_op clippy::partialeq_ne_impl clippy::precedence clippy::ptr_offset_with_cast
+rust complexity clippy::redundant_async_block clippy::redundant_closure_call clippy::redundant_slicing clippy::deref_addrof
+rust complexity clippy::reserve_after_initialization clippy::string_from_utf8_as_bytes clippy::strlen_on_c_strings
+rust complexity clippy::manual_swap clippy::temporary_assignment clippy::crosspointer_transmute
+rust complexity clippy::transmutes_expressible_as_ptr_casts clippy::transmute_bytes_to_str clippy::transmute_float_to_int
+rust complexity clippy::transmute_int_to_bool clippy::transmute_int_to_char clippy::transmute_int_to_float
+rust complexity clippy::transmute_int_to_non_zero clippy::transmute_num_to_bytes clippy::transmute_ptr_to_ref
+rust complexity clippy::useless_transmute clippy::borrowed_box clippy::type_complexity clippy::vec_box clippy::unit_arg
+rust complexity clippy::unnecessary_map_on_constructor clippy::unnecessary_unwrap clippy::useless_conversion
+rust complexity clippy::zero_divided_by_zero
+rust cargo clippy::cargo_common_metadata clippy::multiple_crate_versions clippy::negative_feature_names
+rust cargo clippy::redundant_feature_names clippy::wildcard_dependencies
+rust nursery clippy::as_ptr_cast_mut clippy::cognitive_complexity clippy::collection_is_never_read clippy::branches_sharing_code
+rust nursery clippy::derive_partial_eq_without_eq clippy::too_long_first_doc_paragraph clippy::equatable_if_let
+rust nursery clippy::fallible_impl_from clippy::imprecise_flops clippy::suboptimal_flops clippy::future_not_send
+rust nursery clippy::large_stack_frames clippy::useless_let_if_seq clippy::literal_string_with_formatting_args
+rust nursery clippy::while_float clippy::significant_drop_in_scrutinee clippy::clear_with_drain clippy::iter_on_empty_collections
+rust nursery clippy::iter_on_single_items clippy::iter_with_drain clippy::needless_collect clippy::or_fun_call
+rust nursery clippy::path_buf_push_overwrite clippy::missing_const_for_fn clippy::debug_assert_with_mut_call
+rust nursery clippy::needless_pass_by_ref_mut clippy::non_send_fields_in_send_ty clippy::nonstandard_macro_braces
+rust nursery clippy::option_if_let_else clippy::read_zero_byte_vec clippy::redundant_clone clippy::redundant_pub_crate
+rust nursery clippy::trivial_regex clippy::set_contains_or_insert clippy::significant_drop_tightening clippy::single_option_map
+rust nursery clippy::string_lit_as_bytes clippy::suspicious_operation_groupings clippy::trailing_empty_array
+rust nursery clippy::trait_duplication_in_bounds clippy::type_repetition_in_bounds clippy::transmute_undefined_repr
+rust nursery clippy::tuple_array_conversions clippy::uninhabited_references clippy::unnecessary_struct_initialization
+rust nursery clippy::unused_peekable clippy::unused_rounding clippy::use_self
+rust perf clippy::map_entry clippy::boxed_local clippy::format_in_format_args clippy::to_string_in_format_args
+rust perf clippy::result_large_err clippy::large_const_arrays clippy::large_enum_variant clippy::manual_memcpy
+rust perf clippy::missing_spin_loop clippy::manual_ignore_case_cmp clippy::manual_retain clippy::collapsible_str_replace
+rust perf clippy::double_ended_iterator_last clippy::drain_collect clippy::expect_fun_call clippy::extend_with_drain
+rust perf clippy::iter_overeager_cloned clippy::manual_str_repeat clippy::manual_try_fold clippy::readonly_write_lock
+rust perf clippy::sliced_string_as_bytes clippy::unnecessary_to_owned clippy::waker_clone_wake
+rust perf clippy::missing_const_for_thread_local clippy::cmp_owned clippy::regex_creation_in_loops
+rust perf clippy::slow_vector_initialization clippy::box_collection clippy::redundant_allocation clippy::useless_vec
+rust perf clippy::vec_init_then_push

@@ -33,7 +33,7 @@ import org.springframework.web.client.ResourceAccessException;
 
 import de.tum.cit.aet.artemis.hyperion.protocol.GenerationOutput;
 import de.tum.cit.aet.artemis.hyperion.protocol.ProviderUsageUpdate;
-import de.tum.cit.aet.artemis.hyperion.service.worker.toolchain.javagradle.WorkerUsageRecorder;
+import de.tum.cit.aet.artemis.hyperion.service.worker.toolchain.WorkerUsageRecorder;
 
 class AgentLoopProviderFailureTest {
 

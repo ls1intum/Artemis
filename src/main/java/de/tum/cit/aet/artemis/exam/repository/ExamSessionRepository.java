@@ -14,6 +14,7 @@ import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 import de.tum.cit.aet.artemis.exam.config.ExamEnabled;
 import de.tum.cit.aet.artemis.exam.domain.ExamSession;
 import de.tum.cit.aet.artemis.exam.dto.ExamSessionAnalysisDTO;
+import de.tum.cit.aet.artemis.exam.dto.detail.ExamSessionForDetailDTO;
 
 /**
  * Spring Data JPA repository for the ExamSession entity.
@@ -36,6 +37,14 @@ public interface ExamSessionRepository extends ArtemisJpaRepository<ExamSession,
             WHERE es.studentExam.id = :studentExamId
             """)
     long findExamSessionCountByStudentExamId(@Param("studentExamId") Long studentExamId);
+
+    @Query("""
+            SELECT es.id, es.sessionToken, es.userAgent, es.browserFingerprintHash, es.instanceId, es.ipAddress, es.createdDate
+            FROM ExamSession es
+            WHERE es.studentExam.id = :studentExamId
+            ORDER BY es.id
+            """)
+    List<ExamSessionForDetailDTO> findForDetailByStudentExamId(@Param("studentExamId") long studentExamId);
 
     @Query("""
             SELECT es.id, se.id, se.testRun, e.id, e.course.id, u.id, u.login, es.browserFingerprintHash, es.ipAddress, es.userAgent, es.createdDate

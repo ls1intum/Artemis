@@ -7,7 +7,8 @@ import { TumAetUiTableLayoutComponent } from '@tumaet/ui-angular/table-layout';
 import { TumAetUiTagComponent } from '@tumaet/ui-angular/tag';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
-import { AppliedActionDTO, AppliedActionType } from 'app/atlas/shared/dto/competency-orchestration-dto';
+import { AppliedAction } from 'app/openapi/model/applied-action';
+import { AppliedActionType } from 'app/openapi/model/applied-action-type';
 
 const TYPES_KEY_PREFIX = 'artemisApp.atlasOrchestrator.resultDialog.types.';
 const WEIGHT_BANDS_KEY_PREFIX = 'artemisApp.atlasOrchestrator.resultDialog.weightBands.';
@@ -30,7 +31,7 @@ const WEIGHT_BANDS_KEY_PREFIX = 'artemisApp.atlasOrchestrator.resultDialog.weigh
 export class OrchestrationResultDialogComponent {
     readonly visible = model<boolean>(false);
     readonly summaryMessage = input<string | undefined>(undefined);
-    readonly appliedActions = input.required<AppliedActionDTO[]>();
+    readonly appliedActions = input.required<AppliedAction[]>();
 
     readonly hasActions = computed(() => this.appliedActions().length > 0);
 

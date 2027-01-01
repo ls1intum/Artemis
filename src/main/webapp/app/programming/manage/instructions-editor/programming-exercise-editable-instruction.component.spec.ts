@@ -47,8 +47,8 @@ import { MODULE_FEATURE_HYPERION } from 'app/app.constants';
 import { ProblemStatementSyncService, ProblemStatementSyncState } from 'app/exercise/synchronization/services/problem-statement-sync.service';
 import { editor } from 'test/helpers/mocks/mock-monaco-editor';
 import { ExerciseReviewCommentService } from 'app/exercise/review/exercise-review-comment.service';
-import { CommentType } from 'app/exercise/shared/entities/review/comment.model';
-import { CommentContentType } from 'app/exercise/shared/entities/review/comment-content.model';
+import { CommentType } from 'app/openapi/model/comment-type';
+import { ConsistencyIssueCommentContentContentTypeEnum } from 'app/openapi/model/consistency-issue-comment-content';
 import { MonacoBinding } from 'y-monaco';
 import enProgrammingExercise from '../../../../i18n/en/programmingExercise.json';
 import deProgrammingExercise from '../../../../i18n/de/programmingExercise.json';
@@ -1023,10 +1023,10 @@ describe('ProgrammingExerciseEditableInstructionComponent', () => {
                 comments: [
                     {
                         id: 20,
-                        type: CommentType.CONSISTENCY_CHECK,
+                        type: CommentType.ConsistencyCheck,
                         createdDate: '2024-01-01T00:00:00Z',
                         content: {
-                            contentType: CommentContentType.CONSISTENCY_CHECK,
+                            contentType: ConsistencyIssueCommentContentContentTypeEnum.ConsistencyCheck,
                             text: 'issue',
                         },
                     },

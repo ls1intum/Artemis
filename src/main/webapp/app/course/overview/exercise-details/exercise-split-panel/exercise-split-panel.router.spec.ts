@@ -5,14 +5,14 @@ import { ApplicationRef, Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Router, RouterOutlet, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
-import { HttpResponse, provideHttpClient } from '@angular/common/http';
+import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MockProvider } from 'ng-mocks';
 import { BehaviorSubject, EMPTY, Subject, of } from 'rxjs';
 import { CourseExerciseDetailsComponent } from 'app/course/overview/exercise-details/course-exercise-details.component';
 import { ExerciseSplitPanelComponent } from 'app/course/overview/exercise-details/exercise-split-panel/exercise-split-panel.component';
-import { EntityDetailsResponseType, ExerciseService } from 'app/exercise/services/exercise.service';
+import { ExerciseDetailsType, ExerciseService } from 'app/exercise/services/exercise.service';
 import { QuizExercise } from 'app/quiz/shared/entities/quiz-exercise.model';
 import { QuizExerciseService } from 'app/quiz/manage/service/quiz-exercise.service';
 import { TeamService } from 'app/exercise/team/team.service';
@@ -69,7 +69,7 @@ describe('ExerciseSplitPanelComponent browser history', () => {
                 { provide: IrisChatService, useValue: { openChat: vi.fn(), newIrisMessage: new BehaviorSubject(undefined), currentSessionId: () => of(undefined) } },
                 { provide: ProfileService, useClass: MockProfileService },
                 { provide: ParticipationWebsocketService, useClass: MockParticipationWebsocketService },
-                MockProvider(ExerciseService, { getExerciseDetails: () => of(new HttpResponse({ body: { exercise } })) }),
+                MockProvider(ExerciseService, { getExerciseDetails: () => of({ exercise }) }),
                 MockProvider(TeamService, { teamAssignmentUpdates: Promise.resolve(EMPTY) }),
                 MockProvider(QuizExerciseService),
                 MockProvider(ComplaintService),
@@ -129,7 +129,7 @@ describe('ExerciseSplitPanelComponent browser history', () => {
     it('waits for the next exercise instead of reopening the previous quiz', async () => {
         await harness.navigateByUrl('/courses/1/exercises/quiz-exercises/1/live');
         await TestBed.inject(ApplicationRef).whenStable();
-        const response = new Subject<EntityDetailsResponseType>();
+        const response = new Subject<ExerciseDetailsType>();
         const loadDetails = vi.spyOn(TestBed.inject(ExerciseService), 'getExerciseDetails').mockReturnValue(response);
 
         await harness.navigateByUrl('/courses/1/exercises/2');
@@ -139,7 +139,7 @@ describe('ExerciseSplitPanelComponent browser history', () => {
         const exercise = new QuizExercise(undefined, undefined);
         exercise.id = 2;
         exercise.studentParticipations = [];
-        response.next(new HttpResponse({ body: { exercise } }));
+        response.next({ exercise });
         response.complete();
         await TestBed.inject(ApplicationRef).whenStable();
         expect(router.url).toBe('/courses/1/exercises/quiz-exercises/2/live');

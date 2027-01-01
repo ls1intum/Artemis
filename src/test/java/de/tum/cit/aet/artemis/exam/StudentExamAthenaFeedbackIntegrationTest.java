@@ -205,7 +205,7 @@ class StudentExamAthenaFeedbackIntegrationTest extends AbstractAthenaTest {
         saveAthenaResult(submission, textExercise.getId(), ZonedDateTime.now().minusMinutes(29));
 
         attempt.getStudentParticipations().add(participation);
-        studentExamRepository.save(attempt);
+        studentExamRepository.saveWithStartAndHandIn(attempt);
     }
 
     private TextSubmission addTextSubmission(StudentParticipation participation, String text) {
@@ -446,7 +446,7 @@ class StudentExamAthenaFeedbackIntegrationTest extends AbstractAthenaTest {
             studentExam.addExercise(textExercise);
             studentExam.setSubmitted(true);
             studentExam.setSubmissionDate(ZonedDateTime.now());
-            studentExam = studentExamRepository.save(studentExam);
+            studentExam = studentExamRepository.saveWithStartAndHandIn(studentExam);
 
             StudentExam finalStudentExam = studentExam;
             assertThatExceptionOfType(BadRequestAlertException.class).isThrownBy(() -> studentExamAthenaFeedbackService.requestAthenaFeedback(finalStudentExam, student));
@@ -987,7 +987,7 @@ class StudentExamAthenaFeedbackIntegrationTest extends AbstractAthenaTest {
             studentExam.addExercise(textExercise);
             studentExam.setSubmitted(true);
             studentExam.setSubmissionDate(ZonedDateTime.now());
-            studentExam = studentExamRepository.save(studentExam);
+            studentExam = studentExamRepository.saveWithStartAndHandIn(studentExam);
 
             String url = "/api/exam/courses/" + course.getId() + "/exams/" + practiceExam.getId() + "/student-exams/" + studentExam.getId() + "/request-feedback";
             request.postWithoutResponseBody(url, null, HttpStatus.FORBIDDEN);

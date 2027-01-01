@@ -16,6 +16,7 @@ import de.tum.cit.aet.artemis.fileupload.domain.FileUploadSubmission;
 import de.tum.cit.aet.artemis.modeling.domain.ModelingSubmission;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingSubmission;
 import de.tum.cit.aet.artemis.text.domain.TextSubmission;
+import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
  * Submission information nested in a participation response.
@@ -33,9 +34,11 @@ import de.tum.cit.aet.artemis.text.domain.TextSubmission;
  * @param results                initialized lean results, or absent when results were not loaded
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
-public record ParticipationSubmissionDTO(Long id, @Nullable Boolean submitted, @Nullable ZonedDateTime submissionDate, String submissionExerciseType, @Nullable String commitHash,
-        @Nullable String text, @Nullable Language language, @Nullable String model, @Nullable String explanationText, @Nullable String filePath,
-        @Nullable List<ParticipationSubmissionResultDTO> results) {
+public record ParticipationSubmissionDTO(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) Long id, @Nullable Boolean submitted, @Nullable ZonedDateTime submissionDate,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED, allowableValues = {
+                "programming", "modeling", "quiz", "text", "file-upload" }) String submissionExerciseType,
+        @Nullable String commitHash, @Nullable String text, @Nullable Language language, @Nullable String model, @Nullable String explanationText, @Nullable String filePath,
+        @Nullable List<ParticipationSubmissionResultDTO> results){
 
     /**
      * Creates a response DTO from a submission without initializing lazy results.

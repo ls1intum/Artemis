@@ -4,9 +4,10 @@ import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Objects;
-import java.util.Optional;
 import java.util.Set;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -26,18 +27,18 @@ import org.springframework.web.server.ResponseStatusException;
 
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
-import de.tum.cit.aet.artemis.communication.domain.AnswerPost;
-import de.tum.cit.aet.artemis.communication.domain.Post;
 import de.tum.cit.aet.artemis.communication.domain.Posting;
 import de.tum.cit.aet.artemis.communication.domain.PostingType;
 import de.tum.cit.aet.artemis.communication.domain.SavedPostStatus;
+import de.tum.cit.aet.artemis.communication.dto.AnswerPostRowDTO;
+import de.tum.cit.aet.artemis.communication.dto.PostRowDTO;
 import de.tum.cit.aet.artemis.communication.dto.PostingDTO;
 import de.tum.cit.aet.artemis.communication.dto.SavedPostDTO;
 import de.tum.cit.aet.artemis.communication.repository.AnswerPostRepository;
 import de.tum.cit.aet.artemis.communication.repository.PostRepository;
 import de.tum.cit.aet.artemis.communication.service.AnswerMessageService;
+import de.tum.cit.aet.artemis.communication.service.PostingReadService;
 import de.tum.cit.aet.artemis.communication.service.SavedPostService;
-import de.tum.cit.aet.artemis.communication.service.conversation.ConversationService;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.core.security.Role;
@@ -47,6 +48,11 @@ import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;
 import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
 import de.tum.cit.aet.artemis.core.util.TimeLogUtil;
 import de.tum.cit.aet.artemis.course.domain.Course;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 
 /**
  * REST controller for managing Message Posts.
@@ -62,6 +68,8 @@ public class SavedPostResource {
 
     public static final String ENTITY_NAME = "savedPost";
 
+    private static final String TYPE_DESCRIPTION = "Whether the ID belongs to a message or an answer. The forwarded messages spell the same values in upper case.";
+
     private final SavedPostService savedPostService;
 
     private final PostRepository postRepository;
@@ -72,18 +80,18 @@ public class SavedPostResource {
 
     private final AnswerMessageService answerMessageService;
 
-    private final ConversationService conversationService;
+    private final PostingReadService postingReadService;
 
     private final AuthorizationCheckService authorizationCheckService;
 
     public SavedPostResource(SavedPostService savedPostService, PostRepository postRepository, AnswerPostRepository answerPostRepository, UserRepository userRepository,
-            AnswerMessageService answerMessageService, ConversationService conversationService, AuthorizationCheckService authorizationCheckService) {
+            AnswerMessageService answerMessageService, PostingReadService postingReadService, AuthorizationCheckService authorizationCheckService) {
         this.savedPostService = savedPostService;
         this.postRepository = postRepository;
         this.answerPostRepository = answerPostRepository;
         this.userRepository = userRepository;
         this.answerMessageService = answerMessageService;
-        this.conversationService = conversationService;
+        this.postingReadService = postingReadService;
         this.authorizationCheckService = authorizationCheckService;
     }
 
@@ -95,9 +103,13 @@ public class SavedPostResource {
      * @return ResponseEntity with status 200 (Success) if course id and status are ok,
      *         or with status 400 (Bad Request) if the checks on type or post validity fail
      */
+    @Operation(summary = "List the saved messages and answers of a course", description = "Lists what the caller saved with the given status. Leaves out what the caller may no longer read.")
+    @ApiResponse(responseCode = "200", description = "The saved messages and answers")
+    @ApiResponse(responseCode = "403", description = "The caller is not a member of the course.", content = @Content)
     @GetMapping("saved-posts")
     @EnforceAtLeastStudent
-    public ResponseEntity<List<PostingDTO>> getSavedPosts(@RequestParam Long courseId, @RequestParam(name = "status") String status) {
+    public ResponseEntity<List<PostingDTO>> getSavedPosts(@RequestParam Long courseId,
+            @Parameter(schema = @Schema(type = "string", allowableValues = { "in_progress", "completed", "archived" })) @RequestParam(name = "status") String status) {
         SavedPostStatus savedPostStatus = SavedPostStatus.fromString(status);
         log.debug("GET getSavedPosts invoked for course {} and status {}", courseId, savedPostStatus);
         long start = System.nanoTime();
@@ -106,30 +118,40 @@ public class SavedPostResource {
         var savedPosts = savedPostService.getSavedPostsForCurrentUserByStatus(savedPostStatus);
         var user = userRepository.getUserWithAuthorities();
 
-        List<Post> posts = postRepository.findByIdIn(savedPosts.stream().filter(savedPost -> savedPost.postType() == PostingType.POST).map(SavedPostDTO::postId).toList()).stream()
-                .filter(post -> Objects.equals(post.getCoursePostingBelongsTo().getId(), courseId))
-                .filter(post -> conversationService.isConversationVisibleToUser(post.getConversation(), user)).toList();
+        boolean staff = authorizationCheckService.isAtLeastTeachingAssistantInCourse(courseId, user);
+
+        List<PostRowDTO> posts = postRepository.findRowsByIdIn(findSavedIds(savedPosts, PostingType.POST));
         // findVisibleByIdIn drops unverified Iris replies for non-tutors, so a student cannot read pending Iris content
         // by bookmarking a guessed answer id and re-reading it here.
-        List<AnswerPost> answerPosts = answerMessageService
-                .findVisibleByIdIn(courseId, savedPosts.stream().filter(savedPost -> savedPost.postType() == PostingType.ANSWER).map(SavedPostDTO::postId).toList()).stream()
-                .filter(post -> Objects.equals(post.getCoursePostingBelongsTo().getId(), courseId))
-                .filter(post -> conversationService.isConversationVisibleToUser(post.getConversation(), user)).toList();
-        List<PostingDTO> postingList = new ArrayList<>();
+        List<AnswerPostRowDTO> answers = answerMessageService.findVisibleByIdIn(staff, findSavedIds(savedPosts, PostingType.ANSWER));
+        // students do not see a channel while its exercise or exam is hidden from them
+        var conversations = postingReadService
+                .findConversations(Stream.concat(posts.stream().map(PostRowDTO::conversationId), answers.stream().map(AnswerPostRowDTO::conversationId)));
+        conversations.values().removeIf(conversation -> conversation.courseId() != courseId || !(staff || conversation.isVisibleToStudents()));
+        var postsById = posts.stream().filter(post -> conversations.containsKey(post.conversationId())).collect(Collectors.toMap(PostRowDTO::id, Function.identity()));
+        var answersById = answers.stream().filter(answer -> conversations.containsKey(answer.conversationId()))
+                .collect(Collectors.toMap(AnswerPostRowDTO::id, Function.identity()));
+        var postReactions = postingReadService.findPostReactions(postsById.keySet());
+        var answerReactions = postingReadService.findAnswerReactions(answersById.keySet());
 
+        List<PostingDTO> postingList = new ArrayList<>();
         for (SavedPostDTO savedPost : savedPosts) {
-            Optional<? extends Posting> optionalPosting;
-            if (savedPost.postType() == PostingType.ANSWER) {
-                optionalPosting = answerPosts.stream().filter(answerPost -> answerPost.getId().equals(savedPost.postId())).findFirst();
+            var post = savedPost.postType() == PostingType.POST ? postsById.get(savedPost.postId()) : null;
+            var answer = savedPost.postType() == PostingType.ANSWER ? answersById.get(savedPost.postId()) : null;
+            if (post != null) {
+                postingList.add(PostingDTO.of(post, conversations.get(post.conversationId()), postReactions.getOrDefault(post.id(), List.of()), savedPost.status()));
             }
-            else {
-                optionalPosting = posts.stream().filter(post -> post.getId().equals(savedPost.postId())).findFirst();
+            else if (answer != null) {
+                postingList.add(PostingDTO.of(answer, conversations.get(answer.conversationId()), answerReactions.getOrDefault(answer.id(), List.of()), savedPost.status()));
             }
-            optionalPosting.ifPresent(posting -> postingList.add(new PostingDTO(posting, true, savedPost.status())));
         }
 
         log.info("getSavedPosts took {}", TimeLogUtil.formatDurationFrom(start));
         return ResponseEntity.ok(postingList);
+    }
+
+    private static List<Long> findSavedIds(List<SavedPostDTO> savedPosts, PostingType type) {
+        return savedPosts.stream().filter(savedPost -> savedPost.postType() == type).map(SavedPostDTO::postId).toList();
     }
 
     /**
@@ -140,9 +162,14 @@ public class SavedPostResource {
      * @return ResponseEntity with status 201 (Created) if successfully saved post,
      *         or with status 400 (Bad Request) if the checks on type or post validity fail
      */
+    @Operation(summary = "Save a message or an answer", description = "Changes nothing if the caller has already saved it.")
+    @ApiResponse(responseCode = "201", description = "The response has no body.", content = @Content)
+    @ApiResponse(responseCode = "400", description = "The caller has already saved 100 messages and answers.", content = @Content)
+    @ApiResponse(responseCode = "403", description = "The message or answer does not exist, or the caller may not read it.", content = @Content)
     @PostMapping("saved-posts/{postId}")
     @EnforceAtLeastStudent
-    public ResponseEntity<Void> savePost(@PathVariable Long postId, @RequestParam(name = "type") String type) {
+    public ResponseEntity<Void> savePost(@PathVariable Long postId,
+            @Parameter(description = TYPE_DESCRIPTION, schema = @Schema(type = "string", allowableValues = { "post", "answer" })) @RequestParam(name = "type") String type) {
         PostingType postingType = PostingType.fromString(type);
         log.debug("POST savePost invoked for post {}", postId);
         long start = System.nanoTime();
@@ -181,9 +208,14 @@ public class SavedPostResource {
      * @return ResponseEntity with status 204 (No content) if successfully deleted post,
      *         or with status 400 (Bad Request) if the checks on type or post validity fail
      */
+    @Operation(summary = "Remove a saved message or answer")
+    @ApiResponse(responseCode = "204", description = "The response has no body.", content = @Content)
+    @ApiResponse(responseCode = "400", description = "The message or answer does not exist.", content = @Content)
+    @ApiResponse(responseCode = "403", description = "The caller has not saved the message or answer.", content = @Content)
     @DeleteMapping("saved-posts/{postId}")
     @EnforceAtLeastStudent
-    public ResponseEntity<Void> deleteSavedPost(@PathVariable Long postId, @RequestParam(name = "type") String type) {
+    public ResponseEntity<Void> deleteSavedPost(@PathVariable Long postId,
+            @Parameter(description = TYPE_DESCRIPTION, schema = @Schema(type = "string", allowableValues = { "post", "answer" })) @RequestParam(name = "type") String type) {
         PostingType postingType = PostingType.fromString(type);
         log.debug("DELETE deletePost invoked for post {}", postId);
         long start = System.nanoTime();
@@ -209,9 +241,14 @@ public class SavedPostResource {
      * @return ResponseEntity with status 200 (Success) if successfully updated saved post status,
      *         or with status 400 (Bad Request) if the checks on type or post validity fail
      */
+    @Operation(summary = "Change the status of a saved message or answer", description = "Changes nothing if the caller has not saved it.")
+    @ApiResponse(responseCode = "200", description = "The response has no body.", content = @Content)
+    @ApiResponse(responseCode = "400", description = "The message or answer does not exist.", content = @Content)
     @PutMapping("saved-posts/{postId}")
     @EnforceAtLeastStudent
-    public ResponseEntity<Void> putSavedPost(@PathVariable Long postId, @RequestParam(name = "type") String type, @RequestParam(name = "status") String status) {
+    public ResponseEntity<Void> putSavedPost(@PathVariable Long postId,
+            @Parameter(description = TYPE_DESCRIPTION, schema = @Schema(type = "string", allowableValues = { "post", "answer" })) @RequestParam(name = "type") String type,
+            @Parameter(schema = @Schema(type = "string", allowableValues = { "in_progress", "completed", "archived" })) @RequestParam(name = "status") String status) {
         PostingType postingType = PostingType.fromString(type);
         SavedPostStatus savedPostStatus = SavedPostStatus.fromString(status);
         log.debug("DELETE putSavedPost invoked for post {}", postId);

@@ -29,8 +29,9 @@ artemis:
         ids: [worker-1]
 ```
 
-Core and worker connect to the same Redis or Valkey store. Worker IDs must match the configured pool. A missing capable worker returns `503 generationCapacityUnavailable`;
-starting a supervisor process is not evidence that generation is available.
+Set `artemis.aiworker.ids` to one or two distinct worker IDs, one per worker process. Each process must use its configured ID.
+Core and workers connect to the same Redis or Valkey store. If no worker can run the request, core returns `503 generationCapacityUnavailable`.
+Starting a supervisor process alone does not make generation available.
 
 Generation and adaptation accept mutable Java exercises built with Gradle
 (`PLAIN_GRADLE` or `GRADLE_GRADLE`) or Maven (`PLAIN_MAVEN` or `MAVEN_MAVEN`)
@@ -46,8 +47,24 @@ class list from the test sources before every build; the agent cannot edit the f
 only permission generation adds is the `org.junit.jupiter` package import, when the
 approved specification assigns test classes to students. The supervised package and
 all other resource permissions stay as seeded.
-The pre-provider readiness build rejects incompatible exercise harnesses before
-model authoring starts. The worker receives a frozen, bounded repository snapshot, not credentials or repository paths. Core validates returned artifacts
+Before the first model call, Gradle compiles a sample solution and its tests. Ares 2 runs when the first generated tests execute, so a runtime policy error can surface after authoring starts. Maven still runs the sample tests before authoring.
+
+For new exercises using the standard Java Gradle template, the worker keeps a compiler and test JVM warm for each side of the exercise in a single authoring sandbox.
+A solution edit reruns only the solution. A test or policy edit reruns both sides. A shell command invalidates both results.
+When the server supplies structural tests, the warm processes run them separately from the generated tests. Each group uses its own test sources, resources and Ares class list.
+Adaptations use the ordinary build.
+
+Each generation uses one container until teardown. A persistent process transfers archives and replaces the workspace in a single request.
+Before grading a changed draft, the transfer process stops earlier commands. The worker starts a separate command through Docker
+to verify that only Docker init, the transfer process and the check itself remain. That command clears the writable mounts.
+The worker requires Docker to confirm that the command exited successfully before it starts grading.
+If cleanup fails, the worker discards the session and stops the generation. It never restarts the container or creates a replacement during that job.
+Gradle and Ares check the captured draft independently. After grading succeeds, the worker starts fresh Java processes for review and any subsequent edits.
+Review reuses them across deliberately flawed solutions and proposed tests. The worker can compile the assignment once for a group of proposed tests.
+Each proposal gets separate bytecode and a fresh classloader. A proposal that fails to compile remains inconclusive while the others can still run.
+The worker restores the captured draft after each group.
+
+The worker receives a frozen, bounded repository snapshot, not credentials or repository paths. Core validates returned artifacts
 against that snapshot before persisting them, and checks repository heads and
 exercise metadata again before writing.
 
@@ -55,8 +72,7 @@ For the checks applied before a result can be saved, see [Generation checks](/ad
 
 ## Coordinate saves across nodes
 
-Configure exactly one AI Worker identity for generation. Use the same distributed-data
-provider on generation-capable core nodes and that worker. Core reserves one job
+Use the same distributed-data provider on generation-capable core nodes and all generation workers. Core reserves one job
 per exercise with an atomic operation on the shared job map. A second generation
 or adaptation for that exercise is rejected while its reservation exists. The
 worker can offer several execution slots for different exercises; this does not
@@ -95,19 +111,20 @@ state, not a durable SQL recovery journal. Do not flush or replace that state
 while writers run. After complete state loss, stop writers and reconcile
 interrupted operations before reopening writes. Asynchronous Redis or Valkey failover can lose ownership records.
 
-## One worker and concurrent exercise slots
+## Worker identities and concurrent exercise slots {/* #one-worker-and-concurrent-exercise-slots */}
 
-Configure exactly one worker identity in `artemis.aiworker.ids`. That worker
-process can handle several exercises concurrently. Set
-`artemis.aiworker.max-concurrent-executions=4` on the worker to offer four
-slots (default `1`, maximum `16`). Each execution has its own sandbox, state,
-lease and cancellation identity. A single exercise still permits only one active
-run: generation and adaptation must not race to replace its repositories.
+Use one worker ID per process. A worker runs up to four sessions concurrently by default.
+All supported languages share those four slots. Each generation
+has its own container, files, execution lease and cancellation identity. A single exercise
+still permits only one active generation or adaptation at a time.
+
+The optional `artemis.aiworker.max-concurrent-executions` setting accepts 1–16.
+Set it to 1 on a small VM. An explicit value takes precedence over the default.
 
 Core nodes reserve slots atomically through the distributed data provider. The
 same worker transport supports one core node or several core nodes. Set
 `artemis.hyperion.generation.max-concurrent-jobs-per-core-node` to accommodate the
-intended local concurrency; it defaults to `2`. Worker slots do not override
+intended local concurrency. It defaults to `4`. Worker slots do not override
 per-user token admission quotas or individual run budgets. A full worker rejects
 additional admission rather than accumulating an unbounded queue.
 
@@ -119,7 +136,7 @@ concurrency setting, not automatic host scaling. Keep generation outside the cor
 JVM: a single-host installation can run a separate isolated worker, while a
 multi-host installation uses the same selected provider. The worker connects to Redis or Valkey and has no database access.
 Deploy matching core and worker protocol versions together after draining runs.
-Protocol version 7 uses the shared AI Worker envelope, explicit workload schema/profile, the names
+Protocol version 7 uses the shared AI Worker envelope, heartbeat profiles with pinned images, the names
 of the LLM preset and the optional repair preset, and review findings that carry a location; core
 and worker must be upgraded together after draining.
 
@@ -133,14 +150,35 @@ The generic transport does not interpret briefs, tests, quality findings or exer
 The worker selects workload `hyperion-generation`, schema `1`, profile `java-gradle` by default;
 the shipped versioned offline sandbox image is pulled only if missing locally, as with build-agent images. The profile name predates Maven support:
 the same profile and image serve Java exercises built with Gradle or Maven, and the brief names
-the build tool. Only Java is qualified; naming another profile does not add a language implementation. Core admission
+the build tool. Core admission
 and returned evidence must agree on the workload schema, profile, image and execution.
 See [AI Worker operations](/admin/aiworker) for infrastructure configuration.
+
+### Python, C and OCaml generation {/* #add-python-generation */}
+
+The standard worker checks the LocalCI Python, C and OCaml images automatically. Use the same ID,
+process and model presets as for Java. No additional settings are required. If you override
+`artemis.continuous-integration.build.images.python.default`, `images.c.default`,
+`images.c.gcc` or `images.ocaml.default` under the same prefix, provide the same versioned image on core and the worker.
+
+At startup the worker resolves each image to an immutable local ID. It grades a known
+solution and starter offline before offering the language. A failed check leaves other
+qualified languages available. Check the worker log, correct the image and restart the drained
+worker to repeat the check. Instructors see a language when a qualified worker has a free slot.
+
+These languages support new drafts and variants of standard non-sequential course projects without
+static analysis or auxiliary repositories. The worker resets the isolated sandbox
+between solution and starter builds. Python uses the LocalCI `compileall` and `pytest` phases.
+C uses the GCC template and a fixed runner that compiles a C11 console program and compares
+its output with the expected output for each input. OCaml uses the standard Dune
+project with solution checkout and OUnit tests. All three require instructor review.
+
+### Deployment placement
 
 | Environment | Worker placement                              | Operational requirement                                                                                                                             |
 | ----------- | --------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Staging     | Dedicated generation process on a host        | Separate distributed-data and model-provider credentials and capacity from production. Qualify the exact images and configuration before promotion. |
-| Production  | Dedicated generation process on a host        | Start with one slot, monitor actual resource use, and increase only within host and provider limits. Keep generation off exam-critical hosts.       |
+| Production  | Dedicated generation process on a host        | Size the shared slots within host and provider limits. Monitor actual resource use. Keep generation off exam-critical hosts.       |
 | Test server | Dedicated generation process on the test host | No VM is required. Use a dedicated Docker execution environment; do not share core credentials or repository mounts with it.                        |
 
 The supervisor's Docker socket is host-level authority even when the supervisor

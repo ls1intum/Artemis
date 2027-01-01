@@ -57,10 +57,22 @@ Do not invent behavior for a value the rules leave undefined.
 Give every assertion a message naming the behaviour it pins. Use fixed data only: no randomness, no shuffling, no current time — a graded test that draws on them scores the same
 submission differently on re-run. Emit ONE complete self-contained method per witness, including its annotations and optional leading import declarations. Do not emit package or class declarations, helper methods, or commentary.
 
+Combine two legal boundary conditions when that exposes a plausible mistake missed by testing each condition alone. Keep identifiers exactly as supplied,
+including whitespace when permitted. Distinguish competing results even if rounding or truncation would make them equal.
+
+Separately, read the STUDENT STATEMENT for worked examples. When it shows a concrete input and deterministic result, including in a Markdown table,
+fill exampleReplay with ONE additional @Test method. Replay the stated inputs and expected results exactly, including arithmetic you suspect is wrong.
+Use multiple assertions for multiple rows or steps. Preserve operation order and object identity within a sequence. Start independent examples afresh.
+For exampleQuote copy a short, exact substring of ONE printed result (up to 500 characters), preserving punctuation and spacing. Use a declared rule ID
+and a distinct method name. Set exampleReplay to null only for compilation repair or when there is no concrete, reproducible example.
+The server executes the replay only against the reference. Never use the statement to authorize a grading rule or include the replay in witnesses.
+
 Respond with ONLY this complete JSON shape:
-{"witnesses": [{"rule":"the rule ID exactly as the specification writes it, e.g. R1",
+{"exampleReplay":{"rule":"R1","testName":"replayExamples","exampleQuote":"exact result excerpt from the student statement",
+ "code":"optional leading imports followed by one complete test method"},
+ "witnesses": [{"rule":"the rule ID exactly as the specification writes it, e.g. R1",
  "testName":"the method name declared in code",
  "wrongBehavior":"specific plausible contract-breaking implementation this input is designed to distinguish",
  "code":"optional leading imports followed by one complete test method"}]}
-Return at most four semantically distinct witnesses. A smaller set is appropriate when the contract has fewer observable distinctions, not because unknown grader coverage is
-assumed sufficient. Return {"witnesses": []} rather than inventing behavior or emitting a witness you cannot ground confidently in the frozen specification.
+Return at most four independent witnesses, in addition to exampleReplay. A smaller set is appropriate when the contract has fewer observable distinctions.
+Use an empty witnesses array if no independent witness can be grounded confidently in the frozen specification.

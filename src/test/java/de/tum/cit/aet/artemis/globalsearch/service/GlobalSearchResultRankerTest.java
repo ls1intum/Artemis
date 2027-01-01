@@ -8,22 +8,23 @@ import java.util.Map;
 
 import org.junit.jupiter.api.Test;
 
-import de.tum.cit.aet.artemis.course.domain.Course;
+import de.tum.cit.aet.artemis.course.domain.CourseInformationSharingConfiguration;
+import de.tum.cit.aet.artemis.course.dto.SearchedCourseDTO;
 import de.tum.cit.aet.artemis.globalsearch.config.schema.entityschemas.SearchableEntitySchema;
 
 class GlobalSearchResultRankerTest {
 
     private static final ZonedDateTime NOW = ZonedDateTime.parse("2026-10-13T12:00:00Z");
 
-    private final Course running = course(1L, "Software Engineering WS26/27", NOW.plusMonths(3));
+    private final SearchedCourseDTO running = course(1L, "Software Engineering WS26/27", NOW.plusMonths(3));
 
-    private final Course lastSemester = course(2L, "Software Engineering SS26", NOW.minusMonths(3));
+    private final SearchedCourseDTO lastSemester = course(2L, "Software Engineering SS26", NOW.minusMonths(3));
 
-    private final Course longAgo = course(3L, "Software Engineering WS22/23", NOW.minusYears(3));
+    private final SearchedCourseDTO longAgo = course(3L, "Software Engineering WS22/23", NOW.minusYears(3));
 
-    private final Course otherCourse = course(4L, "Databases", NOW.minusMonths(3));
+    private final SearchedCourseDTO otherCourse = course(4L, "Databases", NOW.minusMonths(3));
 
-    private final Map<Long, Course> courses = Map.of(1L, running, 2L, lastSemester, 3L, longAgo, 4L, otherCourse);
+    private final Map<Long, SearchedCourseDTO> courses = Map.of(1L, running, 2L, lastSemester, 3L, longAgo, 4L, otherCourse);
 
     @Test
     void ranksARowOfARunningCourseAboveASlightlyBetterMatchOfAnEndedCourse() {
@@ -250,13 +251,8 @@ class GlobalSearchResultRankerTest {
         assertThat(GlobalSearchResultRanker.withoutChannelsNotNamedBy(List.of(lecture, channel), null)).containsExactly(lecture, channel);
     }
 
-    private static Course course(long id, String title, ZonedDateTime endDate) {
-        var course = new Course();
-        course.setId(id);
-        course.setTitle(title);
-        course.setStartDate(endDate.minusMonths(6));
-        course.setEndDate(endDate);
-        return course;
+    private static SearchedCourseDTO course(long id, String title, ZonedDateTime endDate) {
+        return new SearchedCourseDTO(id, title, endDate, CourseInformationSharingConfiguration.COMMUNICATION_AND_MESSAGING);
     }
 
     private static Map<String, Object> row(String type, long courseId, String title) {

@@ -23,6 +23,9 @@ import de.tum.cit.aet.artemis.assessment.dto.AssessmentNoteDTO;
 import de.tum.cit.aet.artemis.assessment.dto.FeedbackDTO;
 import de.tum.cit.aet.artemis.assessment.dto.FeedbackItemDTO;
 import de.tum.cit.aet.artemis.assessment.dto.GradingInstructionDTO;
+import de.tum.cit.aet.artemis.assessment.dto.LatestVisibleResultDTO;
+import de.tum.cit.aet.artemis.assessment.dto.LatestVisibleResultDTO.SubmissionOfResultDTO;
+import de.tum.cit.aet.artemis.assessment.service.ResultService.VisibleFeedback.VisibleTestCount;
 import de.tum.cit.aet.artemis.core.dto.UserNameDTO;
 import de.tum.cit.aet.artemis.core.util.KeepEmptyStringSerializer;
 import de.tum.cit.aet.artemis.exercise.domain.InitializationState;
@@ -37,7 +40,6 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseStudentParti
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseTestCase;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseTestCaseType;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingSubmission;
-import de.tum.cit.aet.artemis.programming.domain.build.BuildLogEntry;
 
 /**
  * The {@link Result} shape served by {@code programming-exercise-participations/{id}/latest-result-with-feedbacks}.
@@ -70,7 +72,6 @@ import de.tum.cit.aet.artemis.programming.domain.build.BuildLogEntry;
  * @param assessmentType      automatic, semi-automatic or manual assessment
  * @param correctionRound     which correction round this result belongs to; {@code null} for automatic results
  * @param hasComplaint        whether the result has a complaint
- * @param exampleResult       whether this is an example result
  * @param testCaseCount       the total number of test cases
  * @param passedTestCaseCount the number of passed test cases
  * @param codeIssueCount      the number of static code analysis issues
@@ -79,30 +80,22 @@ import de.tum.cit.aet.artemis.programming.domain.build.BuildLogEntry;
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
 public record ProgrammingParticipationLatestResultDTO(Long id, Long exerciseId, ZonedDateTime completionDate, Boolean successful, Double score, Boolean rated,
-        SubmissionRefDTO submission, List<FeedbackRefDTO> feedbacks, AssessmentType assessmentType, Integer correctionRound, Boolean hasComplaint, Boolean exampleResult,
-        Integer testCaseCount, Integer passedTestCaseCount, Integer codeIssueCount, UserNameDTO assessor, AssessmentNoteDTO assessmentNote) implements Serializable {
+        SubmissionRefDTO submission, List<FeedbackRefDTO> feedbacks, AssessmentType assessmentType, Integer correctionRound, Boolean hasComplaint, Integer testCaseCount,
+        Integer passedTestCaseCount, Integer codeIssueCount, UserNameDTO assessor, AssessmentNoteDTO assessmentNote) implements Serializable {
 
     /**
-     * Converts a {@link Result} into a {@link ProgrammingParticipationLatestResultDTO}.
-     *
-     * @param result   the result to convert (may be {@code null})
-     * @param feedback the feedback items that the viewer may see, {@code null} when they are not loaded
-     * @return the converted DTO, or {@code null} if the input was {@code null}
+     * @param result        the stored values of the result
+     * @param participation the participation the result belongs to
+     * @param feedback      the feedback items that the viewer may see
+     * @param testCount     the number of tests that the viewer may see, null if the stored numbers may be shown
+     * @return the response, without the assessor and the assessment note, which this route never contains
      */
-    public static ProgrammingParticipationLatestResultDTO of(Result result, @Nullable List<FeedbackItemDTO> feedback) {
-        if (result == null) {
-            return null;
-        }
-        // Hibernate.isInitialized(null) is true, so every guard needs its own null check.
-        var submissionEntity = result.getSubmission();
-        SubmissionRefDTO submissionDTO = submissionEntity != null && Hibernate.isInitialized(submissionEntity) ? SubmissionRefDTO.of(submissionEntity) : null;
-        List<FeedbackRefDTO> feedbackDTOs = feedback == null ? null : feedback.stream().map(FeedbackRefDTO::of).toList();
-        var assessorEntity = result.getAssessor();
-        UserNameDTO assessor = assessorEntity != null && Hibernate.isInitialized(assessorEntity) ? UserNameDTO.of(assessorEntity) : null;
-        AssessmentNoteDTO assessmentNote = AssessmentNoteDTO.of(result.getAssessmentNote());
-        return new ProgrammingParticipationLatestResultDTO(result.getId(), result.getExerciseId(), result.getCompletionDate(), result.isSuccessful(), result.getScore(),
-                result.isRated(), submissionDTO, feedbackDTOs, result.getAssessmentType(), result.getCorrectionRound(), result.hasComplaint(), result.isExampleResult(),
-                result.getTestCaseCount(), result.getPassedTestCaseCount(), result.getCodeIssueCount(), assessor, assessmentNote);
+    public static ProgrammingParticipationLatestResultDTO of(LatestVisibleResultDTO result, Participation participation, List<FeedbackItemDTO> feedback,
+            @Nullable VisibleTestCount testCount) {
+        return new ProgrammingParticipationLatestResultDTO(result.id(), result.exerciseId(), result.completionDate(), result.successful(), result.score(), result.rated(),
+                SubmissionRefDTO.of(result.submission(), participation), feedback.stream().map(FeedbackRefDTO::of).toList(), result.assessmentType(), result.correctionRound(),
+                result.hasComplaint(), testCount == null ? result.testCaseCount() : (Integer) testCount.total(),
+                testCount == null ? result.passedTestCaseCount() : (Integer) testCount.passed(), result.codeIssueCount(), null, null);
     }
 
     /**
@@ -112,7 +105,7 @@ public record ProgrammingParticipationLatestResultDTO(Long id, Long exerciseId, 
      */
     public ProgrammingParticipationLatestResultDTO withoutParticipantInformation() {
         return new ProgrammingParticipationLatestResultDTO(id, exerciseId, completionDate, successful, score, rated,
-                submission == null ? null : submission.withoutParticipantInformation(), feedbacks, assessmentType, correctionRound, hasComplaint, exampleResult, testCaseCount,
+                submission == null ? null : submission.withoutParticipantInformation(), feedbacks, assessmentType, correctionRound, hasComplaint, testCaseCount,
                 passedTestCaseCount, codeIssueCount, assessor, assessmentNote);
     }
 
@@ -123,7 +116,7 @@ public record ProgrammingParticipationLatestResultDTO(Long id, Long exerciseId, 
      */
     public ProgrammingParticipationLatestResultDTO withoutStaffContentOfExercise() {
         return new ProgrammingParticipationLatestResultDTO(id, exerciseId, completionDate, successful, score, rated,
-                submission == null ? null : submission.withoutStaffContentOfExercise(), feedbacks, assessmentType, correctionRound, hasComplaint, exampleResult, testCaseCount,
+                submission == null ? null : submission.withoutStaffContentOfExercise(), feedbacks, assessmentType, correctionRound, hasComplaint, testCaseCount,
                 passedTestCaseCount, codeIssueCount, assessor, assessmentNote);
     }
 
@@ -248,7 +241,6 @@ public record ProgrammingParticipationLatestResultDTO(Long id, Long exerciseId, 
      * @param type                   how the submission was created (manual, instructor, test, ...)
      * @param submissionExerciseType the constant discriminator {@code "programming"}
      * @param submitted              whether the submission was submitted; never {@code null}, as on the entity wire
-     * @param exampleSubmission      whether this is an example submission
      * @param buildFailed            whether the build of this submission failed
      * @param empty                  the constant {@code false} a programming submission reports for {@code isEmpty()}
      * @param durationInMinutes      minutes between participation start and submission; {@code null} when either
@@ -260,41 +252,32 @@ public record ProgrammingParticipationLatestResultDTO(Long id, Long exerciseId, 
      */
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
     public record SubmissionRefDTO(Long id, ZonedDateTime submissionDate, String commitHash, SubmissionType type, String submissionExerciseType, Boolean submitted,
-            Boolean exampleSubmission, Boolean buildFailed, Boolean empty, Long durationInMinutes, List<BuildLogEntryDTO> buildLogEntries, ParticipationRefDTO participation)
-            implements Serializable {
+            Boolean buildFailed, Boolean empty, Long durationInMinutes, List<BuildLogEntryDTO> buildLogEntries, ParticipationRefDTO participation) implements Serializable {
 
         private static final String SUBMISSION_EXERCISE_TYPE = "programming";
 
         private SubmissionRefDTO withoutParticipantInformation() {
-            return new SubmissionRefDTO(id, submissionDate, commitHash, type, submissionExerciseType, submitted, exampleSubmission, buildFailed, empty, durationInMinutes,
-                    buildLogEntries, participation == null ? null : participation.withoutParticipantInformation());
+            return new SubmissionRefDTO(id, submissionDate, commitHash, type, submissionExerciseType, submitted, buildFailed, empty, durationInMinutes, buildLogEntries,
+                    participation == null ? null : participation.withoutParticipantInformation());
         }
 
         private SubmissionRefDTO withoutStaffContentOfExercise() {
-            return new SubmissionRefDTO(id, submissionDate, commitHash, type, submissionExerciseType, submitted, exampleSubmission, buildFailed, empty, durationInMinutes,
-                    buildLogEntries, participation == null ? null : participation.withoutStaffContentOfExercise());
+            return new SubmissionRefDTO(id, submissionDate, commitHash, type, submissionExerciseType, submitted, buildFailed, empty, durationInMinutes, buildLogEntries,
+                    participation == null ? null : participation.withoutStaffContentOfExercise());
         }
 
         /**
-         * Converts a {@link Submission} into a {@link SubmissionRefDTO}. Only {@link ProgrammingSubmission}s are
-         * supported; any other submission type maps to {@code null} (this route only ever serves programming
-         * exercise participations).
-         *
-         * @param submission the submission to convert (may be {@code null})
-         * @return the converted DTO, or {@code null} if the input was {@code null} or not a programming submission
+         * @param submission    the stored values of the submission
+         * @param participation the participation it belongs to
+         * @return the response, or {@code null} if it is not a programming submission (this route is meant for programming exercise participations)
          */
-        public static SubmissionRefDTO of(Submission submission) {
-            if (!(submission instanceof ProgrammingSubmission programmingSubmission)) {
+        private static SubmissionRefDTO of(SubmissionOfResultDTO submission, Participation participation) {
+            if (!submission.programming()) {
                 return null;
             }
-            Set<BuildLogEntry> entries = programmingSubmission.getBuildLogEntries();
-            List<BuildLogEntryDTO> buildLogEntries = entries != null && Hibernate.isInitialized(entries) ? entries.stream().map(BuildLogEntryDTO::of).toList() : null;
-            Participation participation = programmingSubmission.getParticipation();
-            // getDurationInMinutes() reads the participation's initialization date, so it must not run on a proxy.
-            Long durationInMinutes = participation != null && Hibernate.isInitialized(participation) ? programmingSubmission.getDurationInMinutes() : null;
-            return new SubmissionRefDTO(programmingSubmission.getId(), programmingSubmission.getSubmissionDate(), programmingSubmission.getCommitHash(),
-                    programmingSubmission.getType(), SUBMISSION_EXERCISE_TYPE, programmingSubmission.isSubmitted(), programmingSubmission.isExampleSubmission(),
-                    programmingSubmission.isBuildFailed(), programmingSubmission.isEmpty(), durationInMinutes, buildLogEntries, ParticipationRefDTO.of(participation));
+            return new SubmissionRefDTO(submission.id(), submission.submissionDate(), submission.commitHash(), submission.type(), SUBMISSION_EXERCISE_TYPE, submission.submitted(),
+                    submission.buildFailed(), false, Submission.durationInMinutes(participation.getInitializationDate(), submission.submissionDate()), null,
+                    ParticipationRefDTO.of(participation));
         }
     }
 

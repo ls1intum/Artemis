@@ -2,12 +2,15 @@ package de.tum.cit.aet.artemis.exam.dto.conduction;
 
 import java.util.List;
 
+import org.jspecify.annotations.Nullable;
+
 import com.fasterxml.jackson.annotation.JsonInclude;
 
 import tools.jackson.databind.annotation.JsonDeserialize;
 
 import de.tum.cit.aet.artemis.quiz.domain.QuizExercise;
 import de.tum.cit.aet.artemis.quiz.domain.QuizMode;
+import de.tum.cit.aet.artemis.quiz.domain.QuizQuestion;
 import de.tum.cit.aet.artemis.quiz.dto.question.QuizQuestionForExamDTO;
 import de.tum.cit.aet.artemis.quiz.dto.question.QuizQuestionWithSolutionDTO;
 import de.tum.cit.aet.artemis.quiz.dto.question.QuizQuestionWithoutSolutionDTO;
@@ -29,20 +32,22 @@ public record QuizExerciseForConductionDTO(Integer duration, boolean quizStarted
         @JsonDeserialize(contentAs = QuizQuestionWithSolutionDTO.class) List<QuizQuestionForExamDTO> quizQuestions) {
 
     /**
-     * Extracts the quiz-specific fields, guarding against uninitialized lazy quiz-question collections.
+     * Extracts the quiz-specific fields.
      *
-     * @param quizExercise     the quiz exercise to convert
+     * @param exercise         the values of the quiz exercise
+     * @param questions        the questions, or null if they are not loaded
      * @param includeSolutions whether the quiz questions should carry their full solutions ({@code true} only once the
      *                             student exam's results are published, decided by the summary caller)
      * @return the quiz-specific fields
      */
-    public static QuizExerciseForConductionDTO of(QuizExercise quizExercise, boolean includeSolutions) {
-        var entityQuestions = quizExercise.quizQuestionsIfLoaded();
-        List<QuizQuestionForExamDTO> quizQuestions = entityQuestions == null ? null
-                : entityQuestions.stream()
+    public static QuizExerciseForConductionDTO of(ExamExerciseRowDTO exercise, @Nullable List<QuizQuestion> questions, boolean includeSolutions) {
+        List<QuizQuestionForExamDTO> quizQuestions = questions == null ? null
+                : questions.stream()
                         .<QuizQuestionForExamDTO>map(question -> includeSolutions ? QuizQuestionWithSolutionDTO.of(question) : QuizQuestionWithoutSolutionDTO.of(question))
                         .toList();
-        return new QuizExerciseForConductionDTO(quizExercise.getDuration(), quizExercise.isQuizStarted(), quizExercise.isQuizEnded(), quizExercise.getQuizMode(),
-                quizExercise.isRandomizeQuestionOrder(), quizQuestions);
+        var quiz = exercise.quiz();
+        // a quiz has started as soon as it is visible
+        return new QuizExerciseForConductionDTO(quiz.duration(), exercise.visibleToStudents(), QuizExercise.isQuizEnded(exercise.dueDate()), quiz.quizMode(),
+                quiz.randomizeQuestionOrder(), quizQuestions);
     }
 }

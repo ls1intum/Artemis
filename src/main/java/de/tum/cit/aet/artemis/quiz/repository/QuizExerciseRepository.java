@@ -24,6 +24,7 @@ import de.tum.cit.aet.artemis.core.exception.NoUniqueQueryException;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 import de.tum.cit.aet.artemis.quiz.domain.QuizExercise;
 import de.tum.cit.aet.artemis.quiz.dto.exercise.QuizExerciseForCourseDTO;
+import de.tum.cit.aet.artemis.quiz.dto.exercise.QuizExerciseHeaderDTO;
 
 /**
  * Spring Data JPA repository for the QuizExercise entity.
@@ -277,7 +278,22 @@ public interface QuizExerciseRepository extends ArtemisJpaRepository<QuizExercis
             """)
     void updateDueDate(@Param("id") Long id, @Param("dueDate") ZonedDateTime dueDate);
 
-    @EntityGraph(attributePaths = { "course", "exerciseVariantGroup" })
-    Optional<QuizExercise> findStudentHeaderById(long id);
+    @Query("""
+            SELECT new de.tum.cit.aet.artemis.quiz.dto.exercise.QuizExerciseHeaderDTO(q.id, q.title, q.shortName, q.releaseDate, q.startDate, q.dueDate, q.assessmentDueDate,
+                q.difficulty, CASE WHEN q.exerciseGroup.id IS NOT NULL THEN TRUE ELSE FALSE END,
+                new de.tum.cit.aet.artemis.course.dto.CourseForQuizExerciseDTO(c.id, c.title, c.description, c.shortName, c.startDate, c.endDate, c.enrollmentStartDate,
+                    c.enrollmentEndDate, c.unenrollmentEndDate, c.semester, COALESCE(c.testCourse, FALSE), c.language, c.defaultProgrammingLanguage,
+                    COALESCE(c.onlineCourse, FALSE), c.courseInformationSharingConfiguration, c.maxComplaints, c.maxTeamComplaints,
+                    COALESCE(c.maxComplaintTimeDays, 0), COALESCE(c.maxRequestMoreFeedbackTimeDays, 0), COALESCE(c.maxComplaintTextLimit, 0),
+                    COALESCE(c.maxComplaintResponseTextLimit, 0), c.accuracyOfScores, c.presentationScore),
+                q.randomizeQuestionOrder, q.quizMode, q.duration, q.includedInOverallScore, q.mode, q.maxPoints, q.bonusPoints,
+                new de.tum.cit.aet.artemis.exercise.dto.ExerciseVariantGroupReferenceDTO(g.id, g.title, g.maxPoints, g.releaseDate, g.startDate, g.dueDate, g.assessmentDueDate,
+                    g.exampleSolutionPublicationDate))
+            FROM QuizExercise q
+                LEFT JOIN q.course c
+                LEFT JOIN q.exerciseVariantGroup g
+            WHERE q.id = :id
+            """)
+    Optional<QuizExerciseHeaderDTO> findStudentHeaderById(long id);
 
 }

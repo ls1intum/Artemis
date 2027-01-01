@@ -35,8 +35,8 @@ import {
     PresentationGradingMethod,
     PresentationRubricScale,
 } from 'app/presentation/shared/entities/presentation-assessment.model';
-import { ExerciseService } from 'app/exercise/services/exercise.service';
-import { ExerciseTitle } from 'app/exercise/shared/entities/exercise/exercise-title.model';
+import { ExerciseApi } from 'app/openapi/api/exercise-api';
+import { ExerciseTitle } from 'app/openapi/model/exercise-title';
 import { ExerciseType } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { TranslateService } from '@ngx-translate/core';
 import { User } from 'app/account/user/user.model';
@@ -128,8 +128,8 @@ describe('PresentationAssessmentManagementComponent', () => {
                 { provide: TumAetUiDialogService, useValue: dialogService },
                 { provide: AccountService, useClass: MockAccountService },
                 {
-                    provide: ExerciseService,
-                    useValue: { getTitlesForCourseForStaff: vi.fn().mockReturnValue(of([])) },
+                    provide: ExerciseApi,
+                    useValue: { getExerciseTitlesForStaff: vi.fn().mockReturnValue(of([])) },
                 },
                 {
                     provide: ActivatedRoute,
@@ -298,7 +298,7 @@ describe('PresentationAssessmentManagementComponent', () => {
         expect(component.courseId()).toBe(courseId);
         expect(component.course()).toBe(course);
         expect(presentationAssessmentService.findAllByCourseId).toHaveBeenCalledWith(courseId);
-        expect(TestBed.inject(ExerciseService).getTitlesForCourseForStaff).toHaveBeenCalledExactlyOnceWith(courseId);
+        expect(TestBed.inject(ExerciseApi).getExerciseTitlesForStaff).toHaveBeenCalledExactlyOnceWith(courseId);
         expect(component.presentationAssessments()).toEqual([presentationAssessment]);
     });
 
@@ -1550,11 +1550,11 @@ describe('PresentationAssessmentManagementComponent', () => {
 
     it('should keep the exercise titles of the current visit when a delayed load of an earlier visit arrives', () => {
         const firstVisit = new Subject<ExerciseTitle[]>();
-        const current: ExerciseTitle[] = [{ id: 7, title: 'Current exercise' }];
-        vi.mocked(TestBed.inject(ExerciseService).getTitlesForCourseForStaff).mockReturnValueOnce(firstVisit).mockReturnValueOnce(of([])).mockReturnValueOnce(of(current));
+        const current: ExerciseTitle[] = [{ id: 7, title: 'Current exercise', type: 'text' }];
+        vi.mocked(TestBed.inject(ExerciseApi).getExerciseTitlesForStaff).mockReturnValueOnce(firstVisit).mockReturnValueOnce(of([])).mockReturnValueOnce(of(current));
         visitCourseTwoThenThreeThenTwoAgain();
 
-        firstVisit.next([{ id: 8, title: 'Stale exercise' }]);
+        firstVisit.next([{ id: 8, title: 'Stale exercise', type: 'text' }]);
 
         expect(component.exercises()).toEqual(current);
     });

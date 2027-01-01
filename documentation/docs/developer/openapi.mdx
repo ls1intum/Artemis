@@ -10,7 +10,7 @@ import { CalloutVariant } from '../../src/components/Callout/Callout.types';
 
 We migrate the Artemis server to an API-driven development approach using OpenAPI specifications. This especially helps us with client generation to avoid subtle bugs that are often unnoticed in code reviews.
 
-The application OpenAPI specification covers the `aiworker`, `globalsearch`, `tutorialgroup`, `hyperion`, `calendar`, `metis`, `quiz`, `athena`, `lecture`, `assessment`, `sandbox`, `exam`, `plagiarism`, `notification`, `fileupload`, `lti`, `videosource`, `modeling`, `text`, and `iris` modules, plus four parts of `atlas`: the three standardized competency reads (`/{competencyId}`, `/for-tree-view`, and `/sources` under `/api/atlas/standardized-competencies`), the competencies and prerequisites of a course (`/api/atlas/courses/{courseId}/competencies` and `/api/atlas/courses/{courseId}/prerequisites`), the learning paths (`/api/atlas/learning-paths/**`, and the paths below `/api/atlas/courses/{courseId}` that start with `learning-path`), and the course competencies (`/api/atlas/course-competencies/**`, `/api/atlas/courses/{courseId}/course-competencies/**`, and the `contributions` of an exercise or a lecture unit). The callbacks under `/api/iris/internal`, which Pyris calls, stay outside, and so do the other Atlas operations. The agent specification uses annotation-selected endpoints across all modules. We only support API-driven development for endpoints that are DTO-only and do not return domain objects.
+The application OpenAPI specification covers the `aiworker`, `globalsearch`, `tutorialgroup`, `hyperion`, `calendar`, `metis`, `quiz`, `athena`, `lecture`, `assessment`, `sandbox`, `exam`, `plagiarism`, `notification`, `fileupload`, `lti`, `videosource`, `modeling`, `text`, `iris`, `atlas`, `communication`, and `exercise` modules. The callbacks under `/api/iris/internal`, which Pyris calls, stay outside. The two `/.well-known` resources of the `communication` module, which mobile operating systems read, stay outside too. The agent specification uses annotation-selected endpoints across all modules. We only support API-driven development for endpoints that are DTO-only and do not return domain objects.
 
 <Callout variant={CalloutVariant.info}>
     If you want to make use of the OpenAPI specs, you need to ensure that the endpoint you are working on is a DTO-only endpoint. This means that the endpoint should not return or
@@ -68,8 +68,7 @@ uses port 8080 and its SSH server port 7921. If a development server already use
 The server needs a database, so Docker has to be running. The task starts a throwaway PostgreSQL container on port 55432 and removes it
 afterwards. Add `-PopenApiDatabasePort=<port>` if that port is taken.
 
-Application generation limits both package scanning and matching paths. Scanning the Atlas package only adds the
-operations listed above; its other operations remain excluded by the application path allowlist.
+Application generation limits both package scanning and matching paths.
 
 ### Generate the Client Files
 
@@ -132,6 +131,9 @@ with `springdoc.paths-to-exclude` in `gradle/openapi.gradle`. `OpenApiOperationI
 and on such a clash in every pull request. When you regenerate, `pruneOpenApiSpec` fails on a numbered operation id, and on an id
 without the prefix of its tag, which happens when another customizer sets the id.
 
+OpenAPI 3.1 has no field for the HTTP method `QUERY`. The specification documents a `@QueryMapping` handler as `post` with the
+extension `x-http-method: QUERY`, and the generator then writes `http.request('QUERY', ...)`.
+
 ## Quiz Specification Check
 
 The generated client is built from the committed `config/openapi/openapi.yaml`. If a pull request changes a quiz endpoint or DTO
@@ -157,14 +159,47 @@ The test covers only the quiz operations. For the other modules, only the 2xx co
 as Spring `Resource` responses use inline binary schemas, not DTO references. Other quiz response objects must use DTOs:
 `pruneOpenApiSpec` removes an operation whose body is an entity, and the test then reports that operation as missing.
 
+## Pyris HTTP client
+
+For calls from Artemis to [Pyris](https://github.com/ls1intum/Pyris), Pyris owns the API. Edit `api/openapi.json` in the
+Pyris repository and run `go generate ./internal/api` there to update the Go server interface and wire types.
+
+Artemis keeps a copy of that contract in `config/openapi/pyris.json` so a build uses the same API even when the two
+repositories change independently. To adopt a new version with the repositories checked out side by side, run these
+commands from the Artemis root.
+
+```bash
+cp ../Pyris/api/openapi.json config/openapi/pyris.json
+./gradlew generatePyrisClient compileJava -x webapp
+```
+
+Commit the updated contract. Gradle generates `PyrisHttpClient` under the build directory whenever the input changes.
+When adding an operation, include its `operationId` in the filter of `generatePyrisClient` in `build.gradle` and map its
+request and response schemas to Artemis records. If your IDE builds without Gradle, run `./gradlew generatePyrisClient`
+before compiling. `PyrisOpenApiContractTest` checks that Jackson can map required fields on the records. Verify the
+serialized requests against Pyris as well. The normal, census and health clients share this interface and keep their own timeouts.
+
+For student searches, Artemis forwards the account's verified AI choice as `selection` on the synchronous lecture
+search and as `settings.selection` on the asynchronous answer request. Older callers omit the synchronous field and
+older Pyris versions ignore it. Upgrade Pyris first, then Artemis, and verify all local and shared provider assignments
+before enabling local AI.
+
+Artemis also searches its own index for suggestions and for the course items it passes to Pyris. In hybrid mode that
+index uses one [embedding preset](/admin/global-search-weaviate#settings) for all users. To keep these queries
+local, point the preset at a local endpoint or configure keyword search.
+
+Callbacks, worker claims and heartbeats go in the opposite direction. Artemis defines those endpoints under
+`/api/iris/internal` and the Pyris specification covers only requests that Pyris receives.
+
 ## Check of the Test Responses
 
-Server tests send most requests through `RequestUtilService`. It compares every successful JSON response with the schema of its endpoint in the committed `config/openapi/openapi.yaml`, and a test fails if they differ. No extra code is needed in the test. Endpoints that are not part of the specification are skipped.
+Server tests send most requests through `RequestUtilService`. It compares every successful JSON response with the schema of its endpoint in the committed `config/openapi/openapi.yaml`, and a test fails if they differ. A successful response without a body also fails, unless the specification documents it. No extra code is needed in the test. Endpoints that are not part of the specification are skipped.
 
 Typical causes of a failure are:
 
 - The DTO has changed, but the specification is still the old one. Generate the specification and the client again.
 - A value is declared as required, but the response does not contain it. `@JsonInclude(NON_EMPTY)` also leaves out empty strings and empty collections. Declare the component as `@Nullable`, so that the generated client treats it as optional, and generate again.
+- The handler answers without a body, for example because nothing matches. Annotate it with `@NullableSuccessBody` if it answers with `200`, or document the `204` with `@ApiResponse(responseCode = "204", description = "...", content = @Content)`. Generate again, and the client method returns `T | null`.
 - Two DTOs of a `oneOf` accept the same JSON. Give each DTO its own value of the type property with `@Schema(allowableValues = "...")`.
 
 ## The Agent API Specification

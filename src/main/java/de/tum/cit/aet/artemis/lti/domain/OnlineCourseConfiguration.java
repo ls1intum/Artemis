@@ -40,7 +40,7 @@ public class OnlineCourseConfiguration extends DomainObject {
     @Column(name = "user_prefix", nullable = false)
     private String userPrefix;
 
-    @Column(name = "require_existing_user")
+    @Column(name = "require_existing_user", nullable = false)
     private boolean requireExistingUser;
 
     @ManyToOne

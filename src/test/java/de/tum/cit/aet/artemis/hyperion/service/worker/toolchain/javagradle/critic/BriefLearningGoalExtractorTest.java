@@ -24,17 +24,45 @@ class BriefLearningGoalExtractorTest {
     @Test
     void anExplicitStartingStateIsRetainedWithItsSourceQuote() {
         String brief = "Write a constructor for an existing class that had none.";
-        var result = extractor.parse("""
-                {"goals":[{"quote":"Write a constructor for an existing class that had none.","constructorBaseline":"NO_EXPLICIT_CONSTRUCTORS","learnerArtifact":"UNSPECIFIED"}]}
-                """, brief);
+        var result = extractor.parse(
+                """
+                        {"suppliedDeclarations":[],"goals":[{"quote":"Write a constructor for an existing class that had none.","constructorBaseline":"NO_EXPLICIT_CONSTRUCTORS","learnerArtifact":"UNSPECIFIED"}]}
+                        """,
+                brief);
         assertThat(result).isNotNull();
         assertThat(result.goals()).containsExactly(new BriefLearningGoals.Goal("G1", brief, BriefLearningGoals.ConstructorBaseline.NO_EXPLICIT_CONSTRUCTORS));
     }
 
     @Test
+    void aMissingDeclarationInventoryIsDifferentFromAnExplicitlyEmptyOne() {
+        assertThat(extractor.parse("""
+                {"goals":[{"quote":"Implement reading.","constructorBaseline":"UNSPECIFIED","learnerArtifact":"UNSPECIFIED"}]}
+                """, "Implement reading.")).isNull();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { """
+            {"quote":"Invent a signature.","scope":"MEMBER","owner":"Meter","member":"reading"}
+            """, """
+            {"quote":"Supply its signature.","scope":"MEMBER","owner":"Meter","member":"read"}
+            """, """
+            {"quote":"Supply its signature.","scope":"TYPE","owner":"Gauge"}
+            """, """
+            {"quote":"Supply its signature.","scope":"MEMBER","owner":"Meter"}
+            """, """
+            {"quote":"Supply its signature.","scope":"PUBLIC_API","member":"reading"}
+            """ })
+    void ungroundedOrIncompleteDeclarationsCannotChangeOwnership(String declaration) {
+        assertThat(extractor.parse("""
+                {"goals":[{"quote":"Implement Meter.reading.","constructorBaseline":"UNSPECIFIED","learnerArtifact":"UNSPECIFIED"}],
+                 "suppliedDeclarations":[%s]}
+                """.formatted(declaration), "Implement Meter.reading. Supply its signature.")).isNull();
+    }
+
+    @Test
     void aMissingStartingStateDecisionCannotSilentlyBecomeUnspecified() {
         assertThat(extractor.parse("""
-                {"goals":[{"quote":"Add the first constructor."}]}
+                {"suppliedDeclarations":[],"goals":[{"quote":"Add the first constructor."}]}
                 """, "Add the first constructor.")).isNull();
     }
 
@@ -43,7 +71,7 @@ class BriefLearningGoalExtractorTest {
         String brief = "Preserve arrival order; choose the holder with the\nsmallest count.";
         BriefLearningGoals result = extractor.parse(
                 """
-                        {"goals":[{"quote":"Preserve arrival order","constructorBaseline":"UNSPECIFIED","learnerArtifact":"UNSPECIFIED"},{"quote":"choose the holder with the smallest count","constructorBaseline":"UNSPECIFIED","learnerArtifact":"UNSPECIFIED"}]}
+                        {"suppliedDeclarations":[],"goals":[{"quote":"Preserve arrival order","constructorBaseline":"UNSPECIFIED","learnerArtifact":"UNSPECIFIED"},{"quote":"choose the holder with the smallest count","constructorBaseline":"UNSPECIFIED","learnerArtifact":"UNSPECIFIED"}]}
                         """,
                 brief);
 
@@ -57,7 +85,7 @@ class BriefLearningGoalExtractorTest {
     void anInventedGoalInvalidatesTheInventoryInsteadOfLeavingAPartialScope() {
         assertThat(extractor.parse(
                 """
-                        {"goals":[{"quote":"Preserve arrival order","constructorBaseline":"UNSPECIFIED","learnerArtifact":"UNSPECIFIED"},{"quote":"sort holders alphabetically","constructorBaseline":"UNSPECIFIED","learnerArtifact":"UNSPECIFIED"}]}
+                        {"suppliedDeclarations":[],"goals":[{"quote":"Preserve arrival order","constructorBaseline":"UNSPECIFIED","learnerArtifact":"UNSPECIFIED"},{"quote":"sort holders alphabetically","constructorBaseline":"UNSPECIFIED","learnerArtifact":"UNSPECIFIED"}]}
                         """,
                 "Preserve arrival order; choose the holder with the smallest count.")).isNull();
     }
@@ -66,7 +94,7 @@ class BriefLearningGoalExtractorTest {
     void duplicateWrappedQuotesCannotMasqueradeAsDistinctGoals() {
         assertThat(extractor.parse(
                 """
-                        {"goals":[{"quote":"Preserve arrival order","constructorBaseline":"UNSPECIFIED","learnerArtifact":"UNSPECIFIED"},{"quote":"Preserve  arrival\\norder","constructorBaseline":"UNSPECIFIED","learnerArtifact":"UNSPECIFIED"}]}
+                        {"suppliedDeclarations":[],"goals":[{"quote":"Preserve arrival order","constructorBaseline":"UNSPECIFIED","learnerArtifact":"UNSPECIFIED"},{"quote":"Preserve  arrival\\norder","constructorBaseline":"UNSPECIFIED","learnerArtifact":"UNSPECIFIED"}]}
                         """,
                 "Preserve arrival order.")).isNull();
     }
@@ -82,7 +110,7 @@ class BriefLearningGoalExtractorTest {
         when(reviewer.configured()).thenReturn(true);
         when(reviewer.call(anyString(), anyString(), any(), any(), anyInt())).thenReturn("[]",
                 """
-                        {"goals":[{"quote":"Preserve arrival order","constructorBaseline":"UNSPECIFIED","learnerArtifact":"UNSPECIFIED"},{"quote":"Choose the smallest holder","constructorBaseline":"UNSPECIFIED","learnerArtifact":"UNSPECIFIED"}]}
+                        {"suppliedDeclarations":[],"goals":[{"quote":"Preserve arrival order","constructorBaseline":"UNSPECIFIED","learnerArtifact":"UNSPECIFIED"},{"quote":"Choose the smallest holder","constructorBaseline":"UNSPECIFIED","learnerArtifact":"UNSPECIFIED"}]}
                         """);
 
         var result = extractor.extract("Preserve arrival order. Choose the smallest holder.", null, () -> false);
@@ -97,10 +125,10 @@ class BriefLearningGoalExtractorTest {
         when(reviewer.configured()).thenReturn(true);
         when(reviewer.call(anyString(), anyString(), any(), any(), anyInt())).thenReturn(
                 """
-                        {"goals":[{"quote":"Preserve arrival order","constructorBaseline":"UNSPECIFIED","learnerArtifact":"UNSPECIFIED"},{"quote":"Sort by surname","constructorBaseline":"UNSPECIFIED","learnerArtifact":"UNSPECIFIED"}]}
+                        {"suppliedDeclarations":[],"goals":[{"quote":"Preserve arrival order","constructorBaseline":"UNSPECIFIED","learnerArtifact":"UNSPECIFIED"},{"quote":"Sort by surname","constructorBaseline":"UNSPECIFIED","learnerArtifact":"UNSPECIFIED"}]}
                         """,
                 """
-                        {"goals":[{"quote":"Preserve arrival order","constructorBaseline":"UNSPECIFIED","learnerArtifact":"UNSPECIFIED"},{"quote":"Choose the smallest holder","constructorBaseline":"UNSPECIFIED","learnerArtifact":"UNSPECIFIED"}]}
+                        {"suppliedDeclarations":[],"goals":[{"quote":"Preserve arrival order","constructorBaseline":"UNSPECIFIED","learnerArtifact":"UNSPECIFIED"},{"quote":"Choose the smallest holder","constructorBaseline":"UNSPECIFIED","learnerArtifact":"UNSPECIFIED"}]}
                         """);
 
         var result = extractor.extract("Preserve arrival order. Choose the smallest holder.", null, () -> false);
@@ -135,7 +163,7 @@ class BriefLearningGoalExtractorTest {
     void testAuthoringIntentIsRetainedBeforeTheCandidateCanReplaceItWithImplementation() {
         String brief = "Write unit tests that detect faults.";
         var result = extractor.parse("""
-                {"goals":[{"quote":"Write unit tests that detect faults.","constructorBaseline":"UNSPECIFIED","learnerArtifact":"TEST_SUITE"}]}
+                {"suppliedDeclarations":[],"goals":[{"quote":"Write unit tests that detect faults.","constructorBaseline":"UNSPECIFIED","learnerArtifact":"TEST_SUITE"}]}
                 """, brief);
         assertThat(result).isNotNull();
         assertThat(result.goals().getFirst().learnerArtifact()).isEqualTo(BriefLearningGoals.LearnerArtifact.TEST_SUITE);
@@ -144,7 +172,7 @@ class BriefLearningGoalExtractorTest {
     @Test
     void missingArtifactIntentCannotSilentlyBecomeAnImplementationGoal() {
         assertThat(extractor.parse("""
-                {"goals":[{"quote":"Write unit tests.","constructorBaseline":"UNSPECIFIED"}]}
+                {"suppliedDeclarations":[],"goals":[{"quote":"Write unit tests.","constructorBaseline":"UNSPECIFIED"}]}
                 """, "Write unit tests.")).isNull();
     }
 

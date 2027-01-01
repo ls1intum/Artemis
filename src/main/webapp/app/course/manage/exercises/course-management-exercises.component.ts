@@ -53,6 +53,7 @@ import {
     toCreateGroupPayload,
     toUpdateGroupPayload,
 } from 'app/course/manage/exercises/exercise-variant-group.service';
+import { ExerciseVariantGroupApi } from 'app/openapi/api/exercise-variant-group-api';
 import { CourseExerciseCard, ExerciseManagementView, buildCourseExerciseCards } from 'app/course/manage/exercises/course-exercise-cards';
 import { ExerciseGroupSyncService } from 'app/course/manage/exercises/exercise-group-sync.service';
 import { ExerciseTableComponent, TableGroupChange } from 'app/course/manage/exercises/exercise-row/exercise-table.component';
@@ -129,6 +130,7 @@ export class CourseManagementExercisesComponent implements OnInit {
     private readonly modelingExerciseApi = inject(ModelingExerciseApi);
     private readonly translateService = inject(TranslateService);
     private readonly exerciseVariantGroupService = inject(ExerciseVariantGroupService);
+    private readonly exerciseVariantGroupApi = inject(ExerciseVariantGroupApi);
     private readonly groupSync = inject(ExerciseGroupSyncService);
     private readonly deleteDialogService = inject(DeleteDialogService);
     private readonly alertService = inject(AlertService);
@@ -451,7 +453,7 @@ export class CourseManagementExercisesComponent implements OnInit {
         }
         const courseId = this.course()?.id;
         if (courseId !== undefined && exercise.id !== undefined) {
-            this.exerciseVariantGroupService.setExerciseVariantGroup(courseId, exercise.id, newGroup?.id).subscribe({
+            this.exerciseVariantGroupApi.setExerciseVariantGroup(exercise.id, courseId, { groupId: newGroup?.id }).subscribe({
                 next: () => this.loadGroupsFromServer(courseId),
                 error: (errorRes: HttpErrorResponse) => {
                     if (errorRes.error?.errorKey === 'automaticTestRunAfterAssessmentDueDate') {
@@ -677,7 +679,7 @@ export class CourseManagementExercisesComponent implements OnInit {
     private deleteGroup(group: CourseExerciseGroup): void {
         const courseId = this.course()?.id;
         if (courseId !== undefined && group.id !== undefined) {
-            this.exerciseVariantGroupService.deleteGroup(courseId, group.id).subscribe({
+            this.exerciseVariantGroupApi.deleteExerciseVariantGroup(group.id, courseId).subscribe({
                 next: () => {
                     this.groupDeleteError.next('');
                     this.loadGroupsFromServer(courseId);

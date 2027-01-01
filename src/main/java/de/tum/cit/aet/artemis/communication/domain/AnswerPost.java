@@ -25,8 +25,8 @@ import de.tum.cit.aet.artemis.course.domain.Course;
 @Table(name = "answer_post")
 public class AnswerPost extends Posting {
 
-    @Column(name = "resolves_post", columnDefinition = "boolean default false")
-    private Boolean resolvesPost = false;
+    @Column(name = "resolves_post", nullable = false)
+    private boolean resolvesPost = false;
 
     @OneToMany(mappedBy = "answerPost", cascade = CascadeType.REMOVE, orphanRemoval = true, fetch = FetchType.EAGER)
     private Set<Reaction> reactions = new HashSet<>();
@@ -36,7 +36,7 @@ public class AnswerPost extends Posting {
     @Parent
     private Post post;
 
-    public Boolean doesResolvePost() {
+    public boolean doesResolvePost() {
         return resolvesPost;
     }
 
@@ -64,7 +64,7 @@ public class AnswerPost extends Posting {
         this.hasForwardedMessages = hasForwardedMessages;
     }
 
-    public void setResolvesPost(Boolean resolvesPost) {
+    public void setResolvesPost(boolean resolvesPost) {
         this.resolvesPost = resolvesPost;
     }
 

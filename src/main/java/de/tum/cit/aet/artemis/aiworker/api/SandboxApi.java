@@ -12,6 +12,18 @@ public interface SandboxApi {
      */
     String prepare();
 
+    /** An additional local image, pinned with the same resource limits and container ownership. */
+    record ResolvedImage(String digest, SandboxApi sandbox) {
+    }
+
+    /**
+     * Binds a trusted deployment image to this worker without repeating worker-wide cleanup.
+     *
+     * @param reference a versioned operator-owned image reference
+     * @return the pinned image and its sandbox
+     */
+    ResolvedImage resolveImage(String reference);
+
     /**
      * Scopes sandbox creation and cleanup to an admitted execution.
      *

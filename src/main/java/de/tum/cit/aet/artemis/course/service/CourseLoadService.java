@@ -14,8 +14,8 @@ import org.springframework.stereotype.Service;
 import de.tum.cit.aet.artemis.atlas.api.CompetencyRepositoryApi;
 import de.tum.cit.aet.artemis.atlas.api.PrerequisitesApi;
 import de.tum.cit.aet.artemis.atlas.domain.competency.Competency;
-import de.tum.cit.aet.artemis.atlas.domain.competency.Prerequisite;
 import de.tum.cit.aet.artemis.course.domain.Course;
+import de.tum.cit.aet.artemis.course.dto.CourseWithContentDTO;
 import de.tum.cit.aet.artemis.course.repository.CourseRepository;
 import de.tum.cit.aet.artemis.exam.api.ExamRepositoryApi;
 import de.tum.cit.aet.artemis.exam.domain.Exam;
@@ -73,18 +73,13 @@ public class CourseLoadService {
      * Loads a course with all its exercises, lectures, lecture units, competencies and prerequisites.
      *
      * @param courseId the ID of the course to load
-     * @return the course with all its related entities loaded
+     * @return the course with all its content
      */
-    public Course loadCourseWithExercisesLecturesLectureUnitsCompetenciesAndPrerequisites(long courseId) {
+    public CourseWithContentDTO loadCourseWithExercisesLecturesLectureUnitsCompetenciesAndPrerequisites(long courseId) {
         ZonedDateTime now = ZonedDateTime.now();
         Course course = courseRepository.findByIdElseThrow(courseId);
         loadExercisesLecturesAndCompetencies(course, now);
-        Set<Prerequisite> prerequisites = new HashSet<>();
-        if (prerequisitesApi.isPresent()) {
-            prerequisites = prerequisitesApi.orElseThrow().findAllByCourseId(courseId);
-        }
-        course.setPrerequisites(prerequisites);
-        return course;
+        return CourseWithContentDTO.of(course, prerequisitesApi.map(api -> api.findSummariesByCourseId(courseId)).orElse(Set.of()));
     }
 
     private void loadExercisesLecturesAndCompetencies(Course course, ZonedDateTime now) {

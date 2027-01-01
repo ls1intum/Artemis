@@ -1127,7 +1127,7 @@ describe('QuizParticipationComponent - preview mode', () => {
 
         component.submitExercise();
 
-        httpMock.expectOne({ method: 'POST', url: `/api/quiz/exercises/${quizExercise.id}/submissions/preview` }).flush({
+        httpMock.expectOne({ method: 'QUERY', url: `/api/quiz/exercises/${quizExercise.id}/submissions/preview` }).flush({
             submissionDate: now,
             submitted: true,
             submission: { submittedAnswers: [], participation: { exercise: quizExercise } },

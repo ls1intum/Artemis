@@ -13,7 +13,8 @@ import { SessionStorageService } from 'app/foundation/service/session-storage.se
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 import { TextExercise } from 'app/text/shared/entities/text-exercise.model';
 import { Exam } from 'app/exam/shared/entities/exam.model';
-import { ChannelDTO, ChannelSubType, getAsChannelDTO } from 'app/communication/shared/entities/conversation/channel.model';
+import { ChannelDTO, getAsChannelDTO } from 'app/communication/shared/entities/conversation/channel.model';
+import { ChannelSubType } from 'app/openapi/model/channel-sub-type';
 import { provideHttpClient } from '@angular/common/http';
 import dayjs from 'dayjs/esm';
 import { ConversationDTO, ConversationType } from 'app/communication/shared/entities/conversation/conversation.model';
@@ -115,34 +116,34 @@ describe('CourseOverviewService', () => {
         generalChannel = new ChannelDTO();
         generalChannel.id = 11;
         generalChannel.name = 'General';
-        generalChannel.subType = ChannelSubType.GENERAL;
+        generalChannel.subType = ChannelSubType.General;
 
         examChannel = new ChannelDTO();
         examChannel.id = 12;
         examChannel.name = 'exam-test';
-        examChannel.subType = ChannelSubType.EXAM;
+        examChannel.subType = ChannelSubType.Exam;
 
         exerciseChannel = new ChannelDTO();
         exerciseChannel.id = 13;
         exerciseChannel.name = 'exercise-test';
-        exerciseChannel.subType = ChannelSubType.EXERCISE;
+        exerciseChannel.subType = ChannelSubType.Exercise;
 
         favoriteChannel = new ChannelDTO();
         favoriteChannel.id = 14;
         favoriteChannel.name = 'fav-channel';
-        favoriteChannel.subType = ChannelSubType.GENERAL;
+        favoriteChannel.subType = ChannelSubType.General;
         favoriteChannel.isFavorite = true;
 
         hiddenChannel = new ChannelDTO();
         hiddenChannel.id = 15;
         hiddenChannel.name = 'hidden-channel';
-        hiddenChannel.subType = ChannelSubType.GENERAL;
+        hiddenChannel.subType = ChannelSubType.General;
         hiddenChannel.isHidden = true;
 
         generalChannel2 = new ChannelDTO();
         generalChannel2.id = 16;
         generalChannel2.name = 'General 2';
-        generalChannel2.subType = ChannelSubType.GENERAL;
+        generalChannel2.subType = ChannelSubType.General;
     });
 
     afterEach(() => {
@@ -673,14 +674,14 @@ describe('CourseOverviewService', () => {
         // The dates now travel with the channel itself, projected server-side, rather than being looked up in the course
         const conversationWithinRange = {
             id: 5,
-            subType: ChannelSubType.EXERCISE,
+            subType: ChannelSubType.Exercise,
             subTypeReferenceId: 101,
             subTypeReferenceEndDate: oneAndHalfWeekBefore.add(3, 'day'),
             type: ConversationType.CHANNEL,
         } as ConversationDTO;
 
         const conversationOutsideRange = {
-            subType: ChannelSubType.LECTURE,
+            subType: ChannelSubType.Lecture,
             subTypeReferenceId: 102,
             subTypeReferenceStartDate: oneAndHalfWeekBefore.subtract(1, 'day'),
             type: ConversationType.CHANNEL,
@@ -1081,7 +1082,7 @@ describe('CourseOverviewService', () => {
                 const generalChannel3 = new ChannelDTO();
                 generalChannel3.id = 301;
                 generalChannel3.name = 'Any Channel';
-                generalChannel3.subType = ChannelSubType.GENERAL;
+                generalChannel3.subType = ChannelSubType.General;
 
                 const groupedConversations = courseOverviewService.groupConversationsByChannelType(
                     course,

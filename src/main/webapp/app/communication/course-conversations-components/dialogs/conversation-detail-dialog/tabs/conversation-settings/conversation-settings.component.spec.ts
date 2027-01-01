@@ -9,13 +9,14 @@ import { Course } from 'app/course/shared/entities/course.model';
 import { TumAetUiDialogRef, TumAetUiDialogService } from '@tumaet/ui-angular/dialog';
 import { Subject } from 'rxjs';
 import { ChannelService } from 'app/communication/conversations/service/channel.service';
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { GroupChatService } from 'app/communication/conversations/service/group-chat.service';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { ChannelDTO, isChannelDTO } from 'app/communication/shared/entities/conversation/channel.model';
 import { isGroupChatDTO } from 'app/communication/shared/entities/conversation/group-chat.model';
 import { of } from 'rxjs';
-import { HttpResponse } from '@angular/common/http';
 import { GenericConfirmationDialogComponent } from 'app/communication/course-conversations-components/generic-confirmation-dialog/generic-confirmation-dialog.component';
 import { defaultSecondLayerDialogOptions } from 'app/communication/course-conversations-components/other/conversation.util';
 import * as ConversationPermissionUtils from 'app/communication/conversations/conversation-permissions.utils';
@@ -30,7 +31,7 @@ examples.forEach((activeConversation) => {
     describe('ConversationSettingsComponent with ' + activeConversation.type, () => {
         let component: ConversationSettingsComponent;
         let fixture: ComponentFixture<ConversationSettingsComponent>;
-        const course = { id: 1 } as Course;
+        const course = { id: 4 } as Course;
         const canLeaveConversation = vi.spyOn(ConversationPermissionUtils, 'canLeaveConversation');
         const canChangeArchivalState = vi.spyOn(ConversationPermissionUtils, 'canChangeChannelArchivalState');
         const canDeleteChannel = vi.spyOn(ConversationPermissionUtils, 'canDeleteChannel');
@@ -42,6 +43,8 @@ examples.forEach((activeConversation) => {
                 providers: [
                     MockProvider(TumAetUiDialogService),
                     MockProvider(ChannelService),
+                    provideHttpClient(),
+                    provideHttpClientTesting(),
                     MockProvider(GroupChatService),
                     MockProvider(AlertService),
                     { provide: TranslateService, useClass: MockTranslateService },
@@ -110,7 +113,7 @@ examples.forEach((activeConversation) => {
             if (isChannelDTO(activeConversation)) {
                 const channelService = TestBed.inject(ChannelService);
                 const leaveConversationSpy = vi.spyOn(component.conversationLeave, 'emit');
-                vi.spyOn(channelService, 'deregisterUsersFromChannel').mockReturnValue(of(new HttpResponse({ status: 200 }) as HttpResponse<void>));
+                vi.spyOn(channelService, 'deregisterUsersFromChannel').mockReturnValue(of(undefined));
                 fixture.nativeElement.querySelector('.leave-conversation').click();
 
                 expect(channelService.deregisterUsersFromChannel).toHaveBeenCalledOnce();
@@ -121,7 +124,7 @@ examples.forEach((activeConversation) => {
             if (isGroupChatDTO(activeConversation)) {
                 const groupChatService = TestBed.inject(GroupChatService);
                 const leaveConversationSpy = vi.spyOn(component.conversationLeave, 'emit');
-                vi.spyOn(groupChatService, 'removeUsersFromGroupChat').mockReturnValue(of(new HttpResponse({ status: 200 }) as HttpResponse<void>));
+                vi.spyOn(groupChatService, 'removeUsersFromGroupChat').mockReturnValue(of(undefined));
                 fixture.nativeElement.querySelector('.leave-conversation').click();
 
                 expect(groupChatService.removeUsersFromGroupChat).toHaveBeenCalledOnce();
@@ -132,14 +135,13 @@ examples.forEach((activeConversation) => {
 
         it('should open archive dialog when button is pressed', async () => {
             if (isChannelDTO(activeConversation)) {
-                const channelService = TestBed.inject(ChannelService);
-                const archiveSpy = vi.spyOn(channelService, 'archive').mockReturnValue(of(new HttpResponse({ status: 200 }) as HttpResponse<void>));
+                const archivalChange = vi.spyOn(component.channelArchivalChange, 'emit');
                 const archiveButton = fixture.debugElement.nativeElement.querySelector('.archive-toggle');
 
                 genericConfirmationDialogTest(archiveButton);
                 await fixture.whenStable();
-                expect(archiveSpy).toHaveBeenCalledOnce();
-                expect(archiveSpy).toHaveBeenCalledWith(course.id, activeConversation.id);
+                TestBed.inject(HttpTestingController).expectOne({ method: 'POST', url: '/api/communication/courses/4/channels/1/archive' }).flush(null);
+                expect(archivalChange).toHaveBeenCalledOnce();
             }
         });
 
@@ -149,34 +151,30 @@ examples.forEach((activeConversation) => {
                 (activeConversationCopy as ChannelDTO).isArchived = true;
                 fixture.componentRef.setInput('activeConversation', activeConversationCopy as ConversationDTO);
                 fixture.changeDetectorRef.detectChanges();
-                const channelService = TestBed.inject(ChannelService);
-                const unarchivespy = vi.spyOn(channelService, 'unarchive').mockReturnValue(of(new HttpResponse({ status: 200 }) as HttpResponse<void>));
+                const archivalChange = vi.spyOn(component.channelArchivalChange, 'emit');
                 const archiveButton = fixture.debugElement.nativeElement.querySelector('.archive-toggle');
 
                 genericConfirmationDialogTest(archiveButton);
                 await fixture.whenStable();
-                expect(unarchivespy).toHaveBeenCalledOnce();
-                expect(unarchivespy).toHaveBeenCalledWith(course.id, activeConversation.id);
+                TestBed.inject(HttpTestingController).expectOne({ method: 'POST', url: '/api/communication/courses/4/channels/1/unarchive' }).flush(null);
+                expect(archivalChange).toHaveBeenCalledOnce();
             }
         });
 
         it('should call delete channel when callback is called', async () => {
             if (isChannelDTO(activeConversation)) {
-                const channelService = TestBed.inject(ChannelService);
-                const deleteSpy = vi.spyOn(channelService, 'delete').mockReturnValue(of(new HttpResponse({ status: 200 }) as HttpResponse<void>));
+                const channelDeleted = vi.spyOn(component.channelDeleted, 'emit');
                 component.deleteChannel();
                 await fixture.whenStable();
-                expect(deleteSpy).toHaveBeenCalledOnce();
-                expect(deleteSpy).toHaveBeenCalledWith(course.id, activeConversation.id);
+                TestBed.inject(HttpTestingController).expectOne({ method: 'DELETE', url: '/api/communication/courses/4/channels/1' }).flush(null);
+                expect(channelDeleted).toHaveBeenCalledOnce();
             }
         });
 
         it('should toggle channel privacy, update conversationAsChannel, and emit channelPrivacyChange', () => {
             if (isChannelDTO(activeConversation)) {
                 const channelService = TestBed.inject(ChannelService);
-                const toggleSpy = vi
-                    .spyOn(channelService, 'toggleChannelPrivacy')
-                    .mockReturnValue(of(new HttpResponse<ChannelDTO>({ body: { ...activeConversation, isPublic: false } })));
+                const toggleSpy = vi.spyOn(channelService, 'toggleChannelPrivacy').mockReturnValue(of({ ...activeConversation, isPublic: false } as ChannelDTO));
 
                 const privacyChangeSpy = vi.spyOn(component.channelPrivacyChange, 'emit');
 
@@ -208,7 +206,7 @@ examples.forEach((activeConversation) => {
                 fixture.changeDetectorRef.detectChanges();
 
                 const channelService = TestBed.inject(ChannelService);
-                vi.spyOn(channelService, 'toggleChannelPrivacy').mockReturnValue(of(new HttpResponse<ChannelDTO>({ body: { ...activeConversation, isPublic: true } })));
+                vi.spyOn(channelService, 'toggleChannelPrivacy').mockReturnValue(of({ ...activeConversation, isPublic: true } as ChannelDTO));
 
                 component.toggleChannelPrivacy();
                 vi.advanceTimersByTime(0);
@@ -231,7 +229,7 @@ examples.forEach((activeConversation) => {
                 fixture.changeDetectorRef.detectChanges();
 
                 const channelService = TestBed.inject(ChannelService);
-                vi.spyOn(channelService, 'toggleChannelPrivacy').mockReturnValue(of(new HttpResponse<ChannelDTO>({ body: { ...activeConversation, isPublic: false } })));
+                vi.spyOn(channelService, 'toggleChannelPrivacy').mockReturnValue(of({ ...activeConversation, isPublic: false } as ChannelDTO));
 
                 component.toggleChannelPrivacy();
                 vi.advanceTimersByTime(0);

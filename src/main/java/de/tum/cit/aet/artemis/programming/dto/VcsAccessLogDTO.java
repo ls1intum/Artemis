@@ -4,7 +4,6 @@ import java.time.ZonedDateTime;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 
-import de.tum.cit.aet.artemis.programming.domain.AbstractVcsAccessLogEntry;
 import de.tum.cit.aet.artemis.programming.domain.AuthenticationMechanism;
 import de.tum.cit.aet.artemis.programming.domain.VcsAccessLog;
 
@@ -33,23 +32,22 @@ public record VcsAccessLogDTO(Long id, Long userId, String name, String email, S
      * @param vcsAccessLog the entry to convert, from the access log of a participation or of the tests or an auxiliary repository
      * @return the DTO, with a null user id for an access by a build agent
      */
-    public static VcsAccessLogDTO of(AbstractVcsAccessLogEntry vcsAccessLog) {
+    public static VcsAccessLogDTO of(VcsAccessLogEntryDTO vcsAccessLog) {
         // A build agent clone has no user: it authenticates with the token of the build job it is processing, and the
         // agent and job are recorded in the name instead.
-        Long userId = vcsAccessLog.getUser() != null ? vcsAccessLog.getUser().getId() : null;
-        return new VcsAccessLogDTO(vcsAccessLog.getId(), userId, vcsAccessLog.getName(), vcsAccessLog.getEmail(), vcsAccessLog.getRepositoryActionType().name(),
-                vcsAccessLog.getAuthenticationMechanism().name(), vcsAccessLog.getCommitHash(), vcsAccessLog.getTimestamp(), isBuildAgentAccess(vcsAccessLog));
+        return new VcsAccessLogDTO(vcsAccessLog.id(), vcsAccessLog.userId(), vcsAccessLog.name(), vcsAccessLog.email(), vcsAccessLog.repositoryActionType().name(),
+                vcsAccessLog.authenticationMechanism().name(), vcsAccessLog.commitHash(), vcsAccessLog.timestamp(), isBuildAgentAccess(vcsAccessLog));
     }
 
     /**
      * A build agent has no user, like a person whose account was deleted afterwards, so the user alone does not tell them apart. The token of a build job is only ever used by a
      * build agent, and the entry of an agent that connected by SSH carries the name the agent was given.
      */
-    private static boolean isBuildAgentAccess(AbstractVcsAccessLogEntry vcsAccessLog) {
-        if (vcsAccessLog.getUser() != null) {
+    private static boolean isBuildAgentAccess(VcsAccessLogEntryDTO vcsAccessLog) {
+        if (vcsAccessLog.userId() != null) {
             return false;
         }
-        return vcsAccessLog.getAuthenticationMechanism() == AuthenticationMechanism.BUILD_JOB_TOKEN
-                || (vcsAccessLog.getName() != null && vcsAccessLog.getName().startsWith(VcsAccessLog.BUILD_AGENT_ACCESSOR_PREFIX));
+        return vcsAccessLog.authenticationMechanism() == AuthenticationMechanism.BUILD_JOB_TOKEN
+                || (vcsAccessLog.name() != null && vcsAccessLog.name().startsWith(VcsAccessLog.BUILD_AGENT_ACCESSOR_PREFIX));
     }
 }

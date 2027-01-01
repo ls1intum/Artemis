@@ -107,7 +107,7 @@ public interface ExerciseHomeRepository extends ArtemisJpaRepository<Exercise, L
                        q.quizMode AS quizMode, q.duration AS quizDuration
                 FROM Exercise e LEFT JOIN QuizExercise q ON q.id = e.id
                 WHERE e.course.id = :courseId AND e.exerciseGroup IS NULL
-                  AND (COALESCE(e.course.onlineCourse, FALSE) = FALSE OR EXISTS (
+                  AND (e.course.onlineCourse = FALSE OR EXISTS (
                       SELECT 1 FROM LtiResourceLaunch l WHERE l.exercise.id = e.id AND l.user.id = :userId))
                   AND (e.mode = de.tum.cit.aet.artemis.exercise.domain.ExerciseMode.INDIVIDUAL OR e.id IN (SELECT t.exerciseId FROM myTeams t))
             ), participationScope AS (

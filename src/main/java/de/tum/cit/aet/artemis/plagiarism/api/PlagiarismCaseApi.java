@@ -14,6 +14,7 @@ import de.tum.cit.aet.artemis.plagiarism.api.dtos.PlagiarismCaseScoreDTO;
 import de.tum.cit.aet.artemis.plagiarism.api.dtos.PlagiarismMapping;
 import de.tum.cit.aet.artemis.plagiarism.config.PlagiarismEnabled;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismCase;
+import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismVerdict;
 import de.tum.cit.aet.artemis.plagiarism.dto.PlagiarismCaseInfoDTO;
 import de.tum.cit.aet.artemis.plagiarism.repository.PlagiarismCaseRepository;
 import de.tum.cit.aet.artemis.plagiarism.service.PlagiarismCaseService;
@@ -53,8 +54,8 @@ public class PlagiarismCaseApi extends AbstractPlagiarismApi {
         return plagiarismCaseService.getPlagiarismCaseInfoForExerciseAndUser(exerciseId, userId);
     }
 
-    public List<PlagiarismCase> findByCourseIdAndStudentId(Long courseId, Long studentId) {
-        return plagiarismCaseRepository.findByCourseIdAndStudentId(courseId, studentId);
+    public boolean existsByCourseIdAndStudentIdAndVerdict(long courseId, long studentId, PlagiarismVerdict verdict) {
+        return plagiarismCaseRepository.existsByCourseIdAndStudentIdAndVerdict(courseId, studentId, verdict);
     }
 
     /**
@@ -69,10 +70,6 @@ public class PlagiarismCaseApi extends AbstractPlagiarismApi {
 
     public List<PlagiarismCaseScoreDTO> findScoreInformationByCourseAndStudents(long courseId, Set<Long> studentIds) {
         return plagiarismCaseRepository.findCourseScoreInformation(courseId, false, studentIds);
-    }
-
-    public List<PlagiarismCase> findByStudentIdAndExerciseIds(Long userId, Set<Long> exerciseIds) {
-        return plagiarismCaseRepository.findByStudentIdAndExerciseIds(userId, exerciseIds);
     }
 
     public List<PlagiarismCaseScoreDTO> findScoreInformationByStudentIdAndExerciseIds(long userId, Set<Long> exerciseIds) {

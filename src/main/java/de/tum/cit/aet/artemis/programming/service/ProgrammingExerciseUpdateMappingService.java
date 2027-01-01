@@ -155,8 +155,7 @@ public class ProgrammingExerciseUpdateMappingService {
      * update applied, because a mode that the request leaves out keeps its stored value.
      */
     private void validateParticipationModes(ProgrammingExercise updatedProgrammingExercise) {
-        boolean onlineEditorOrOfflineIde = Boolean.TRUE.equals(updatedProgrammingExercise.isAllowOnlineEditor())
-                || Boolean.TRUE.equals(updatedProgrammingExercise.isAllowOfflineIde());
+        boolean onlineEditorOrOfflineIde = updatedProgrammingExercise.isAllowOnlineEditor() || updatedProgrammingExercise.isAllowOfflineIde();
         if (moduleFeatureService.isTheiaEnabled()) {
             // Require 1 / 3 participation modes to be enabled
             if (!onlineEditorOrOfflineIde && !updatedProgrammingExercise.isAllowOnlineIde()) {

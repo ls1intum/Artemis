@@ -4,7 +4,7 @@ import { Mock, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { PresentationAssessmentFormDialogComponent, PresentationAssessmentFormDialogResult } from 'app/presentation/manage/presentation-assessment-form-dialog.component';
 import { PresentationAssessment, PresentationGradingMethod, PresentationRubricScale } from 'app/presentation/shared/entities/presentation-assessment.model';
-import { ExerciseTitle } from 'app/exercise/shared/entities/exercise/exercise-title.model';
+import { ExerciseTitle } from 'app/openapi/model/exercise-title';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 import { provideArtemisTumAetUiTranslator } from 'app/shared-ui/tum-aet-ui-integration/artemis-tumaet-ui-translator';
 import { typeIntoInputNumber } from 'src/test/javascript/spec/helpers/input-number-test-helpers';
@@ -25,7 +25,7 @@ describe('PresentationAssessmentFormDialogComponent', () => {
         maxPoints: 20,
         courseId,
     };
-    const exercise: ExerciseTitle = { id: 7, title: 'Linked exercise' };
+    const exercise: ExerciseTitle = { id: 7, title: 'Linked exercise', type: 'text' };
 
     beforeEach(async () => {
         saved = vi.fn();
@@ -100,7 +100,7 @@ describe('PresentationAssessmentFormDialogComponent', () => {
     it('should save a replacement exercise selected by the user', () => {
         fixture.componentRef.setInput('presentationAssessment', { ...presentationAssessment, exerciseId: exercise.id });
         fixture.detectChanges();
-        const replacement: ExerciseTitle = { id: 8, title: 'Replacement' };
+        const replacement: ExerciseTitle = { id: 8, title: 'Replacement', type: 'text' };
         component.editForm.controls.exercise.setValue(replacement);
         component.editForm.controls.exercise.markAsDirty();
 

@@ -11,7 +11,6 @@ export abstract class Submission implements BaseEntity {
     public submitted?: boolean;
     public submissionDate?: dayjs.Dayjs;
     public type?: SubmissionType;
-    public exampleSubmission?: boolean;
     public submissionExerciseType?: SubmissionExerciseType;
     public durationInMinutes?: number;
 

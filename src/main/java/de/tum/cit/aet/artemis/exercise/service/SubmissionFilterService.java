@@ -3,19 +3,24 @@ package de.tum.cit.aet.artemis.exercise.service;
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 
 import java.time.ZonedDateTime;
+import java.util.Collection;
 import java.util.Comparator;
-import java.util.Objects;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Service;
 
+import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
+import de.tum.cit.aet.artemis.exercise.domain.ExerciseType;
 import de.tum.cit.aet.artemis.exercise.domain.Submission;
 import de.tum.cit.aet.artemis.exercise.domain.participation.Participation;
+import de.tum.cit.aet.artemis.exercise.dto.GradingResultRowDTO;
 import de.tum.cit.aet.artemis.fileupload.domain.FileUploadSubmission;
 import de.tum.cit.aet.artemis.modeling.domain.ModelingSubmission;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingSubmission;
@@ -55,17 +60,30 @@ public class SubmissionFilterService {
     /**
      * Finds the official result of the latest eligible submission for the grade export.
      *
-     * @param submissions the participation's submissions
-     * @return the selected result without replacing the submission's results
+     * @param results  the results of all submissions of one participation
+     * @param exercise the exercise of the participation
+     * @return the selected result
      */
-    public Optional<Result> getLatestResultForExport(Set<Submission> submissions) {
-        return submissions.stream().map(submission -> {
-            if (submission instanceof ProgrammingSubmission programmingSubmission) {
-                Result latestResult = programmingSubmission.getLatestGradingResult();
-                return latestResult == null ? null : selectProgrammingResult(programmingSubmission, latestResult, true);
-            }
-            return isSubmissionRelevantForCourseDashboard(submission, true) ? submission.getLatestGradingResult() : null;
-        }).filter(Objects::nonNull).max(Comparator.comparing(Result::getSubmission));
+    public Optional<GradingResultRowDTO> getLatestResultForExport(Collection<GradingResultRowDTO> results, Exercise exercise) {
+        if (exercise instanceof QuizExercise quizExercise && quizExercise.shouldFilterForStudents() && !quizExercise.isExamExercise()) {
+            // results are never relevant before quiz has ended
+            return Optional.empty();
+        }
+        return results.stream().collect(Collectors.groupingBy(GradingResultRowDTO::submissionId)).values().stream()
+                .flatMap(resultsOfSubmission -> selectResultForExport(resultsOfSubmission, exercise.getExerciseType()).stream())
+                .max((left, right) -> Submission.compareSubmissionDates(left.submissionDate(), left.submissionId(), right.submissionDate(), right.submissionId()));
+    }
+
+    private static Optional<GradingResultRowDTO> selectResultForExport(List<GradingResultRowDTO> results, ExerciseType exerciseType) {
+        boolean programming = exerciseType == ExerciseType.PROGRAMMING;
+        Comparator<GradingResultRowDTO> byId = Comparator.comparing(GradingResultRowDTO::resultId);
+        Optional<GradingResultRowDTO> latestResult = results.stream().filter(result -> result.isGradeRelevant(programming)).max(byId);
+        if (programming && latestResult.filter(result -> result.isManual() && result.completionDate() == null).isPresent()) {
+            // the tutor is still assessing the submission, so the latest automatic result counts, see selectProgrammingResult
+            return results.stream().filter(result -> result.assessmentType() == AssessmentType.AUTOMATIC && result.completionDate() != null)
+                    .filter(result -> Boolean.TRUE.equals(result.rated())).max(byId);
+        }
+        return latestResult.filter(result -> Boolean.TRUE.equals(result.rated())).filter(result -> exerciseType != ExerciseType.QUIZ || result.completionDate() != null);
     }
 
     /**

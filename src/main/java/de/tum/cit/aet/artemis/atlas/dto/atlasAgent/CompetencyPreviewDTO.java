@@ -6,6 +6,9 @@ import jakarta.validation.constraints.NotNull;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 
+import de.tum.cit.aet.artemis.atlas.domain.competency.CompetencyTaxonomy;
+import io.swagger.v3.oas.annotations.media.Schema;
+
 /**
  * DTO for competency preview responses.
  * Used when previewing competencies in the agent chat interface.
@@ -19,5 +22,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
  * @param viewOnly     indicates whether this preview is read-only (true) or can be approved/saved (false/null)
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
-public record CompetencyPreviewDTO(String title, String description, @NotNull String taxonomy, Long competencyId, Boolean viewOnly) implements Serializable {
+public record CompetencyPreviewDTO(String title, String description,
+        @NotNull @Schema(implementation = CompetencyTaxonomy.class, requiredMode = Schema.RequiredMode.NOT_REQUIRED) String taxonomy, Long competencyId, Boolean viewOnly)
+        implements Serializable {
 }

@@ -7,22 +7,34 @@ import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.test.context.support.WithMockUser;
+
+import com.jayway.jsonpath.JsonPath;
 
 import de.tum.cit.aet.artemis.atlas.competency.util.CompetencyUtilService;
 import de.tum.cit.aet.artemis.atlas.domain.competency.CompetencyLectureUnitLink;
 import de.tum.cit.aet.artemis.core.domain.DomainObject;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.course.domain.CourseAthenaConfig;
+import de.tum.cit.aet.artemis.exercise.domain.DifficultyLevel;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
+import de.tum.cit.aet.artemis.exercise.domain.SubmissionType;
+import de.tum.cit.aet.artemis.exercise.domain.Team;
+import de.tum.cit.aet.artemis.exercise.participation.util.ParticipationFactory;
+import de.tum.cit.aet.artemis.exercise.participation.util.ParticipationUtilService;
+import de.tum.cit.aet.artemis.exercise.repository.TeamRepository;
 import de.tum.cit.aet.artemis.lecture.domain.AttachmentVideoUnit;
 import de.tum.cit.aet.artemis.lecture.domain.Lecture;
 import de.tum.cit.aet.artemis.lecture.domain.LectureTranscription;
@@ -32,6 +44,7 @@ import de.tum.cit.aet.artemis.lecture.domain.LectureUnitCompletion;
 import de.tum.cit.aet.artemis.lecture.domain.LectureUnitProcessingState;
 import de.tum.cit.aet.artemis.lecture.domain.OnlineUnit;
 import de.tum.cit.aet.artemis.lecture.domain.ProcessingPhase;
+import de.tum.cit.aet.artemis.lecture.domain.Slide;
 import de.tum.cit.aet.artemis.lecture.domain.TextUnit;
 import de.tum.cit.aet.artemis.lecture.domain.TranscriptionStatus;
 import de.tum.cit.aet.artemis.lecture.dto.LectureDetailsDTO;
@@ -41,17 +54,21 @@ import de.tum.cit.aet.artemis.lecture.dto.LectureUnitIngestedVersionsDTO;
 import de.tum.cit.aet.artemis.lecture.dto.LectureUnitMaterialVersionsDTO;
 import de.tum.cit.aet.artemis.lecture.repository.AttachmentRepository;
 import de.tum.cit.aet.artemis.lecture.repository.LectureTranscriptionRepository;
-import de.tum.cit.aet.artemis.lecture.repository.LectureUnitCompletionRepository;
 import de.tum.cit.aet.artemis.lecture.repository.LectureUnitProcessingStateRepository;
 import de.tum.cit.aet.artemis.lecture.repository.LectureUnitRepository;
 import de.tum.cit.aet.artemis.lecture.repository.TextUnitRepository;
 import de.tum.cit.aet.artemis.lecture.test_repository.AttachmentVideoUnitTestRepository;
 import de.tum.cit.aet.artemis.lecture.test_repository.LectureTestRepository;
+import de.tum.cit.aet.artemis.lecture.test_repository.LectureUnitCompletionTestRepository;
+import de.tum.cit.aet.artemis.lecture.test_repository.SlideTestRepository;
 import de.tum.cit.aet.artemis.lecture.util.LectureUtilService;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.util.ProgrammingExerciseFactory;
 import de.tum.cit.aet.artemis.programming.util.ProgrammingExerciseUtilService;
+import de.tum.cit.aet.artemis.quiz.domain.QuizMode;
+import de.tum.cit.aet.artemis.quiz.util.QuizExerciseUtilService;
 import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentBatchTest;
+import de.tum.cit.aet.artemis.text.util.TextExerciseUtilService;
 
 class LectureUnitIntegrationTest extends AbstractSpringIntegrationIndependentBatchTest {
 
@@ -77,7 +94,7 @@ class LectureUnitIntegrationTest extends AbstractSpringIntegrationIndependentBat
     private LectureTestRepository lectureRepository;
 
     @Autowired
-    private LectureUnitCompletionRepository lectureUnitCompletionRepository;
+    private LectureUnitCompletionTestRepository lectureUnitCompletionRepository;
 
     @Autowired
     private LectureUnitProcessingStateRepository lectureUnitProcessingStateRepository;
@@ -93,6 +110,21 @@ class LectureUnitIntegrationTest extends AbstractSpringIntegrationIndependentBat
 
     @Autowired
     private ProgrammingExerciseUtilService programmingExerciseUtilService;
+
+    @Autowired
+    private ParticipationUtilService participationUtilService;
+
+    @Autowired
+    private TextExerciseUtilService textExerciseUtilService;
+
+    @Autowired
+    private QuizExerciseUtilService quizExerciseUtilService;
+
+    @Autowired
+    private TeamRepository teamRepository;
+
+    @Autowired
+    private SlideTestRepository slideRepository;
 
     private Lecture lecture1;
 
@@ -224,6 +256,105 @@ class LectureUnitIntegrationTest extends AbstractSpringIntegrationIndependentBat
         assertThat(exerciseUnitDTO.exercise().showTestNamesToStudents()).isEqualTo(programmingExercise.getShowTestNamesToStudents());
         assertThat(exerciseUnitDTO.exercise().maxStaticCodeAnalysisPenalty()).isEqualTo(programmingExercise.getMaxStaticCodeAnalysisPenalty());
         assertThat(exerciseUnitDTO.lecture().course().id()).isEqualTo(lecture1.getCourse().getId());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "student1", "tutor1" })
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void getLectureUnitById_shouldHaveTheSameContentAsOnTheLecturePage(String login) throws Exception {
+        var course = lecture1.getCourse();
+        exerciseOfCourse1.setCategories(Set.of("{\"color\":\"#6ae8ac\",\"category\":\"Easy\"}"));
+        exerciseOfCourse1.setDifficulty(DifficultyLevel.EASY);
+        exerciseOfCourse1.setPresentationScoreEnabled(true);
+        exerciseRepository.save(exerciseOfCourse1);
+        var programmingParticipation = participationUtilService.addStudentParticipationForProgrammingExercise((ProgrammingExercise) exerciseOfCourse1, TEST_PREFIX + login);
+        programmingExerciseUtilService.addProgrammingSubmissionWithResult((ProgrammingExercise) exerciseOfCourse1,
+                ParticipationFactory.generateProgrammingSubmission(true, "abc", SubmissionType.MANUAL), TEST_PREFIX + login);
+        var textExercise = textExerciseUtilService.createIndividualTextExercise(course, ZonedDateTime.now().minusDays(3), ZonedDateTime.now().minusDays(2),
+                ZonedDateTime.now().minusDays(1));
+        participationUtilService.createSubmissionAndResult(participationUtilService.createAndSaveParticipationForExercise(textExercise, TEST_PREFIX + login), 80, true);
+        var teamExercise = textExerciseUtilService.createTeamTextExercise(course, ZonedDateTime.now().minusDays(1), ZonedDateTime.now().plusDays(1),
+                ZonedDateTime.now().plusDays(2));
+        var team = new Team();
+        team.setName("Team");
+        team.setShortName(TEST_PREFIX + "team" + teamExercise.getId());
+        team.setExercise(teamExercise);
+        team.setStudents(Set.of(userUtilService.getUserByLogin(TEST_PREFIX + login)));
+        teamRepository.save(team);
+        var quizExercise = quizExerciseUtilService.createQuiz(ZonedDateTime.now().minusHours(1), null, QuizMode.SYNCHRONIZED);
+        quizExercise.setCourse(course);
+        quizExercise = exerciseRepository.save(quizExercise);
+        for (var exercise : List.of(exerciseOfCourse1, textExercise, teamExercise, quizExercise)) {
+            lectureUtilService.addLectureUnitsToLecture(lecture1, List.of(lectureUtilService.createExerciseUnit(exercise, lecture1)));
+        }
+        attachmentVideoUnit.setVideoSource("https://www.youtube.com/watch?v=dQw4w9WgXcQ");
+        attachmentVideoUnit.setReleaseDate(null);
+        attachmentVideoUnit.getAttachment().setDisplayPageNumbers(List.of(1, 2, 2, 3));
+        attachmentRepository.save(attachmentVideoUnit.getAttachment());
+        attachmentVideoUnitRepository.save(attachmentVideoUnit);
+        saveHiddenSlide(2);
+        var competency = competencyUtilService.createCompetency(course);
+        competencyUtilService.linkLectureUnitToCompetency(competency, lectureUnitRepository.findByIdElseThrow(textUnit.getId()));
+        userUtilService.changeUser(TEST_PREFIX + login);
+        assertThat(programmingParticipation).isNotNull();
+
+        var lecturePage = request.get("/api/lecture/lectures/" + lecture1.getId() + "/details", HttpStatus.OK, String.class);
+
+        List<Map<String, Object>> units = JsonPath.read(lecturePage, "$.lectureUnits");
+        assertThat(units).hasSize(7);
+        for (var expected : units) {
+            var actual = request.get("/api/lecture/lecture-units/" + expected.get("id"), HttpStatus.OK, String.class);
+            Map<String, Object> unit = JsonPath.read(actual, "$");
+            // only the single unit carries the course, because it has no lecture around it
+            assertThat(JsonPath.<Integer>read(actual, "$.lecture.course.id")).isEqualTo(course.getId().intValue());
+            unit.remove("lecture");
+            expected.remove("lecture");
+            assertThat(unit).as("unit of type %s", expected.get("type")).usingRecursiveComparison().ignoringCollectionOrder().isEqualTo(expected);
+        }
+        assertThat(JsonPath.<List<Object>>read(lecturePage, "$.lectureUnits[?(@.exercise.studentParticipations[0].submissions[0].results[0])]")).as("the results are compared too")
+                .isNotEmpty();
+    }
+
+    @ParameterizedTest
+    @CsvSource({ "1, student1, FORBIDDEN", "-1, student1, OK", "1, tutor1, OK" })
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void lectureUnitWithAnExercise_shouldBeVisibleOnceTheExerciseIsReleased(int releasedInDays, String login, HttpStatus expectedStatus) throws Exception {
+        exerciseOfCourse1.setReleaseDate(ZonedDateTime.now().plusDays(releasedInDays));
+        exerciseRepository.save(exerciseOfCourse1);
+        var exerciseUnit = lectureUtilService.createExerciseUnit(exerciseOfCourse1, lecture1);
+        lectureUtilService.addLectureUnitsToLecture(lecture1, List.of(exerciseUnit));
+        userUtilService.changeUser(TEST_PREFIX + login);
+
+        for (String suffix : List.of("", "/for-learning-path-node-details", "/material-versions")) {
+            request.get("/api/lecture/lecture-units/" + exerciseUnit.getId() + suffix, expectedStatus, String.class);
+        }
+    }
+
+    private void saveHiddenSlide(int slideNumber) {
+        var slide = new Slide();
+        slide.setAttachmentVideoUnit(attachmentVideoUnit);
+        slide.setSlideNumber(slideNumber);
+        slide.setSlideImagePath("slide" + slideNumber + ".png");
+        slide.setHidden(ZonedDateTime.now().plusDays(1));
+        slideRepository.save(slide);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void getLectureUnitById_shouldReturnTheUrlsOfTheFiles() throws Exception {
+        var attachment = attachmentVideoUnit.getAttachment();
+        attachment.setLink("slides.pdf");
+        attachment = attachmentRepository.save(attachment);
+        // saving the entity never writes the student version
+        assertThat(attachmentRepository.updateStudentVersionIfUnchangedSince(attachment.getId(), "slides-student.pdf", attachment.getVersion(), attachment.getSha256Hash(), null))
+                .isOne();
+
+        var unit = (LectureDetailsDTO.AttachmentUnitDTO) request.get("/api/lecture/lecture-units/" + attachmentVideoUnit.getId(), HttpStatus.OK,
+                LectureDetailsDTO.LectureUnitDetailsDTO.class);
+
+        String directory = "attachments/attachment-video-units/" + attachmentVideoUnit.getId() + "/";
+        assertThat(unit.attachment().link()).isEqualTo(directory + "slides.pdf");
+        assertThat(unit.attachment().studentVersion()).isEqualTo(directory + "student/slides-student.pdf");
     }
 
     @Test

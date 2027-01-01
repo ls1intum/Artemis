@@ -189,7 +189,7 @@ class HyperionProblemStatementResourceTest extends AbstractSpringIntegrationLoca
 
         request.performMvcRequest(post("/api/hyperion/programming-exercises/{exerciseId}/consistency-check", exerciseId)).andExpect(status().isOk());
 
-        var threads = commentThreadRepository.findWithCommentsByExerciseId(exerciseId);
+        var threads = commentThreadRepository.findWithCommentsAndGroupByExerciseId(exerciseId);
         assertThat(threads).isNotEmpty();
         assertThat(threads).anySatisfy(thread -> {
             assertThat(thread.getComments()).isNotEmpty();
@@ -219,7 +219,7 @@ class HyperionProblemStatementResourceTest extends AbstractSpringIntegrationLoca
         request.performMvcRequest(post("/api/hyperion/programming-exercises/{exerciseId}/consistency-check", exerciseId).param("skipThreadContext", "true"))
                 .andExpect(status().isOk());
 
-        var threads = commentThreadRepository.findWithCommentsByExerciseId(exerciseId);
+        var threads = commentThreadRepository.findWithCommentsAndGroupByExerciseId(exerciseId);
         assertThat(threads).isEmpty();
     }
 

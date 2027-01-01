@@ -14,7 +14,6 @@
 
     /* A page whose panels have no frame of their own around the rail (the assessment pages) frames it, like the rail of the exercise details */
     border: var(--collapsed-panel-rail-border, 0);
-    border-radius: var(--collapsed-panel-rail-radius, 0);
     overflow: hidden;
 }
 

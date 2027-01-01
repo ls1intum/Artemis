@@ -24,6 +24,7 @@ import de.tum.cit.aet.artemis.plagiarism.dto.PlagiarismCaseDetailDTO;
 import de.tum.cit.aet.artemis.plagiarism.dto.PlagiarismCaseInfoDTO;
 import de.tum.cit.aet.artemis.plagiarism.dto.PlagiarismCaseOverviewDTO;
 import de.tum.cit.aet.artemis.plagiarism.dto.PlagiarismSubmissionForCaseDTO;
+import de.tum.cit.aet.artemis.plagiarism.dto.StudentPlagiarismCaseDTO;
 
 /**
  * Spring Data JPA repository for the PlagiarismCase entity.
@@ -251,52 +252,6 @@ public interface PlagiarismCaseRepository extends ArtemisJpaRepository<Plagiaris
     }
 
     /**
-     * The plagiarism cases affecting one student in a course, including those attached to their team.
-     * <p>
-     * Fetches the team and its members for the same reason as {@link #findByStudentIdAndExerciseIds}: consumers resolve
-     * a team case through {@code PlagiarismCase#getStudents()}, which walks {@code team.students}. The filtering join
-     * is kept separate from the fetch joins so that restricting to the requesting user cannot truncate the fetched
-     * membership.
-     *
-     * @param courseId  the course to look in
-     * @param studentId the student whose cases are wanted
-     * @return the student's plagiarism cases, individual and team
-     */
-    @Query("""
-            SELECT DISTINCT plagiarismCase
-            FROM PlagiarismCase plagiarismCase
-                LEFT JOIN plagiarismCase.team.students filterStudent
-                LEFT JOIN FETCH plagiarismCase.team fetchedTeam
-                LEFT JOIN FETCH fetchedTeam.students
-            WHERE plagiarismCase.exercise.course.id = :courseId
-                AND (plagiarismCase.student.id = :studentId OR filterStudent.id = :studentId)
-            """)
-    List<PlagiarismCase> findByCourseIdAndStudentId(@Param("courseId") Long courseId, @Param("studentId") Long studentId);
-
-    /**
-     * The plagiarism cases affecting one student in the given exercises, including those attached to their team.
-     * <p>
-     * The team and its members are fetched, not merely joined: consumers resolve a team case to its members through
-     * {@code PlagiarismCase#getStudents()}, which walks {@code team.students} and would otherwise fail outside a
-     * session. The filtering join is kept separate from the fetch joins so that restricting to the requesting user
-     * cannot truncate the fetched membership.
-     *
-     * @param userId      the student whose cases are wanted
-     * @param exerciseIds the exercises to look in
-     * @return the student's plagiarism cases, individual and team
-     */
-    @Query("""
-            SELECT DISTINCT plagiarismCase
-            FROM PlagiarismCase plagiarismCase
-                LEFT JOIN plagiarismCase.team.students filterStudent
-                LEFT JOIN FETCH plagiarismCase.team fetchedTeam
-                LEFT JOIN FETCH fetchedTeam.students
-            WHERE plagiarismCase.exercise.id IN :exerciseIds
-                AND (plagiarismCase.student.id = :userId OR filterStudent.id = :userId)
-            """)
-    List<PlagiarismCase> findByStudentIdAndExerciseIds(@Param("userId") Long userId, @Param("exerciseIds") Set<Long> exerciseIds);
-
-    /**
      * Projects only the plagiarism fields that affect one student's course score. Team cases are resolved to the
      * requesting team member in the query, so the calculator receives the same shape for individual and team exercises.
      *
@@ -316,16 +271,6 @@ public interface PlagiarismCaseRepository extends ArtemisJpaRepository<Plagiaris
                 AND (plagiarismCase.student.id = :userId OR teamStudent.id = :userId)
             """)
     List<PlagiarismCaseScoreDTO> findScoreInformationByStudentIdAndExerciseIds(@Param("userId") long userId, @Param("exerciseIds") Set<Long> exerciseIds);
-
-    @Query("""
-            SELECT DISTINCT plagiarismCase
-            FROM PlagiarismCase plagiarismCase
-                LEFT JOIN FETCH plagiarismCase.post p
-            WHERE plagiarismCase.exercise.id IN :exerciseIds
-                AND plagiarismCase.student.id = :userId
-                AND p.id IS NOT NULL
-            """)
-    List<PlagiarismCase> findByStudentIdAndExerciseIdsWithPost(@Param("userId") Long userId, @Param("exerciseIds") Set<Long> exerciseIds);
 
     @Query("""
             SELECT plagiarismCase
@@ -637,4 +582,36 @@ public interface PlagiarismCaseRepository extends ArtemisJpaRepository<Plagiaris
         plagiarismCase.get().setPost(null);
         return PostDeletionResult.DELETED;
     }
+
+    /**
+     * Whether a plagiarism case of the student or of a team of the student in the course has the given verdict.
+     *
+     * @param courseId  the course
+     * @param studentId the student
+     * @param verdict   the verdict to look for
+     * @return true if there is such a case
+     */
+    @Query("""
+            SELECT COUNT(plagiarismCase) > 0
+            FROM PlagiarismCase plagiarismCase
+                LEFT JOIN plagiarismCase.team team
+                LEFT JOIN team.students teamStudent
+            WHERE plagiarismCase.exercise.course.id = :courseId
+                AND plagiarismCase.verdict = :verdict
+                AND (plagiarismCase.student.id = :studentId OR teamStudent.id = :studentId)
+            """)
+    boolean existsByCourseIdAndStudentIdAndVerdict(@Param("courseId") long courseId, @Param("studentId") long studentId, @Param("verdict") PlagiarismVerdict verdict);
+
+    @Query("""
+            SELECT plagiarismCase.id, exercise.id, COALESCE(course.id, exam.course.id), plagiarismCase.verdict, plagiarismCase.createdByContinuousPlagiarismControl
+            FROM PlagiarismCase plagiarismCase
+                JOIN plagiarismCase.post post
+                JOIN plagiarismCase.exercise exercise
+                LEFT JOIN exercise.course course
+                LEFT JOIN exercise.exerciseGroup exerciseGroup
+                LEFT JOIN exerciseGroup.exam exam
+            WHERE exercise.id IN :exerciseIds
+                AND plagiarismCase.student.id = :userId
+            """)
+    List<StudentPlagiarismCaseDTO> findCommunicatedCasesOfStudent(@Param("userId") long userId, @Param("exerciseIds") Set<Long> exerciseIds);
 }

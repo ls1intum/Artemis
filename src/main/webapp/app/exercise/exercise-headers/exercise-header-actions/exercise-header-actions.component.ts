@@ -352,7 +352,7 @@ export class ExerciseHeaderActionsComponent extends StudentExerciseActionsDirect
         return {
             routerLink: `${this.baseResource()}re-evaluate`,
             icon: faWrench,
-            translation: 'entity.action.re-evaluate',
+            translation: 'entity.action.edit',
         };
     }
 

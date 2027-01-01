@@ -1,10 +1,14 @@
 package de.tum.cit.aet.artemis.quiz.test_repository;
 
+import static org.springframework.data.jpa.repository.EntityGraph.EntityGraphType.LOAD;
+
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Primary;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -27,4 +31,16 @@ public interface QuizSubmissionTestRepository extends QuizSubmissionRepository {
             WHERE exercise.id = :quizExerciseId
             """)
     Optional<QuizSubmission> findByQuizExerciseId(@Param("quizExerciseId") long quizExerciseId);
+
+    @EntityGraph(type = LOAD, attributePaths = { "submittedAnswers" })
+    List<QuizSubmission> findWithEagerSubmittedAnswersByParticipationId(long participationId);
+
+    @Query("""
+            SELECT DISTINCT submission
+            FROM QuizSubmission submission
+                LEFT JOIN FETCH submission.submittedAnswers
+                JOIN submission.results r
+            WHERE r.id = :resultId
+            """)
+    Optional<QuizSubmission> findWithEagerSubmittedAnswersByResultId(@Param("resultId") long resultId);
 }

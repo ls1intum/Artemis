@@ -3,6 +3,7 @@ package de.tum.cit.aet.artemis.programming.dto;
 import com.fasterxml.jackson.annotation.JsonInclude;
 
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
+import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
  * A DTO representing a consistency error.
@@ -11,7 +12,8 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
  * @param type                what is inconsistent
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
-public record ConsistencyErrorDTO(ProgrammingExerciseSummaryDTO programmingExercise, ErrorType type) {
+public record ConsistencyErrorDTO(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) ProgrammingExerciseSummaryDTO programmingExercise,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) ErrorType type) {
 
     /**
      * The exercise reference carried by a consistency error. The consistency-check table reads only the id and the
@@ -21,7 +23,7 @@ public record ConsistencyErrorDTO(ProgrammingExerciseSummaryDTO programmingExerc
      * @param title the exercise title
      */
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
-    public record ProgrammingExerciseSummaryDTO(Long id, String title) {
+    public record ProgrammingExerciseSummaryDTO(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) Long id, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String title) {
 
         /**
          * Projects a programming exercise onto the fields the consistency-check table reads.
@@ -37,6 +39,7 @@ public record ConsistencyErrorDTO(ProgrammingExerciseSummaryDTO programmingExerc
         }
     }
 
+    @Schema(name = "ConsistencyErrorType")
     public enum ErrorType {
         VCS_PROJECT_MISSING, TEMPLATE_REPO_MISSING, SOLUTION_REPO_MISSING, AUXILIARY_REPO_MISSING, TEST_REPO_MISSING, TEMPLATE_BUILD_PLAN_MISSING, SOLUTION_BUILD_PLAN_MISSING
     }

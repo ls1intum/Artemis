@@ -20,6 +20,8 @@ import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
@@ -50,12 +52,15 @@ import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import de.tum.cit.aet.artemis.aiworker.api.LlmChatOptions;
+import de.tum.cit.aet.artemis.hyperion.protocol.ProviderUsageUpdate;
 import de.tum.cit.aet.artemis.hyperion.protocol.SpecFidelityReport;
 import de.tum.cit.aet.artemis.hyperion.protocol.SpecFidelityReport.Kind;
 import de.tum.cit.aet.artemis.hyperion.runtime.agent.HyperionGenerationSettings;
 import de.tum.cit.aet.artemis.hyperion.runtime.agent.ProviderFailureCooldown;
 import de.tum.cit.aet.artemis.hyperion.runtime.agent.ProviderUsageSink;
+import de.tum.cit.aet.artemis.hyperion.runtime.agent.ProviderUsageTransport;
 import de.tum.cit.aet.artemis.hyperion.runtime.security.HyperionSecretMaterialPolicy;
+import de.tum.cit.aet.artemis.hyperion.service.worker.toolchain.WorkerUsageRecorder;
 import de.tum.cit.aet.artemis.hyperion.service.worker.toolchain.javagradle.PromptTemplates;
 import de.tum.cit.aet.artemis.hyperion.service.worker.toolchain.javagradle.RepositoryRole;
 import de.tum.cit.aet.artemis.hyperion.service.worker.toolchain.javagradle.verification.AgentVerifyReport;
@@ -181,7 +186,7 @@ class SpecFidelityCriticTest {
         }
     }
 
-    private record GoalInventoryFixture(List<GoalQuoteFixture> goals) {
+    private record GoalInventoryFixture(List<GoalQuoteFixture> goals, List<BriefLearningGoals.SuppliedDeclaration> suppliedDeclarations) {
     }
 
     private static ChatResponse exactRawResponse(String body) {
@@ -342,6 +347,47 @@ class SpecFidelityCriticTest {
         return criticScripted(response).critic();
     }
 
+    @Test
+    void contractReviewAsksForTheEvidenceBeforeTheVerdict() {
+        var prompt = new PromptTemplates().render("/prompts/hyperion/critic/contract_review_system.st", Map.of());
+        assertThat(prompt).containsSubsequence("\"contradictions\":", "\"reason\":", "\"contradicted\":");
+    }
+
+    @Test
+    void independentReviewsOverlapAndAccountForBothResponses() {
+        var started = new CountDownLatch(2);
+        var calls = new AtomicInteger();
+        var model = mock(ChatModel.class);
+        when(model.getOptions()).thenReturn(ChatOptions.builder().build());
+        when(model.call(any(Prompt.class))).thenAnswer(invocation -> {
+            int id = calls.incrementAndGet();
+            started.countDown();
+            assertThat(started.await(5, TimeUnit.SECONDS)).isTrue();
+            var usage = new ProviderUsageUpdate.Call("model", "request-" + id, 100, 20, 0L, null);
+            return new ChatResponse(jsonResponse("{\"findings\":[]}").getResults(), ProviderUsageTransport.restore(usage, null).getMetadata());
+        });
+        var usage = new WorkerUsageRecorder(1_000_000, 1, ignored -> {
+        });
+        var report = critique(new SpecFidelityCritic(ChatClient.create(model), objectMapper), "Return one.", "A clean problem statement.", List.of("test_x"), usage);
+        assertThat(report.findings()).isEmpty();
+        assertThat(usage.snapshot().providerRequestIds()).containsExactlyInAnyOrder("request-1", "request-2");
+        assertThat(usage.snapshot().inputTokens()).isEqualTo(200);
+    }
+
+    @Test
+    void aTightWorkerBudgetStopsBeforeTheSecondReview() {
+        var model = mock(ChatModel.class);
+        when(model.getOptions()).thenReturn(ChatOptions.builder().build());
+        var call = new ProviderUsageUpdate.Call("model", "last", 100, 20, 0L, null);
+        when(model.call(any(Prompt.class))).thenReturn(new ChatResponse(jsonResponse("{\"findings\":[]}").getResults(), ProviderUsageTransport.restore(call, null).getMetadata()));
+        var usage = new WorkerUsageRecorder(120, 1, ignored -> {
+        });
+        var report = new SpecFidelityCritic(ChatClient.create(model), objectMapper).critique("Return one.", "A clean problem statement.", List.of("test_x"),
+                minimalArtifacts(List.of("test_x")), usage, usage::shouldStopAuthoring, null, null, null, null);
+        verify(model).call(any(Prompt.class));
+        assertThat(report.findings()).extracting(SpecFidelityReport.Finding::kind).contains(Kind.QUALITY_REVIEW_UNAVAILABLE);
+    }
+
     private record ScriptedCritic(SpecFidelityCritic critic, ChatModel model) {
     }
 
@@ -363,8 +409,8 @@ class SpecFidelityCriticTest {
                 if (input.startsWith("{\"brief\":")) {
                     // These existing specification fixtures use one whole-brief goal. Dedicated coverage tests supply atomic inventories.
                     BriefGoalRequestFixture request = FIXTURE_MAPPER.readValue(input, BriefGoalRequestFixture.class);
-                    return exactRawResponse(FIXTURE_MAPPER
-                            .writeValueAsString(new GoalInventoryFixture(List.of(new GoalQuoteFixture(request.brief(), BriefLearningGoals.ConstructorBaseline.UNSPECIFIED)))));
+                    return exactRawResponse(FIXTURE_MAPPER.writeValueAsString(
+                            new GoalInventoryFixture(List.of(new GoalQuoteFixture(request.brief(), BriefLearningGoals.ConstructorBaseline.UNSPECIFIED)), List.of())));
                 }
                 return responses.get(Math.min(responseIndex.getAndIncrement(), responses.size() - 1));
             });
@@ -2139,6 +2185,7 @@ class SpecFidelityCriticTest {
                         """, null, null);
         assertThat(report.findings()).hasSize(1).allMatch((SpecFidelityReport.Finding finding) -> finding.kind() == Kind.INVENTED_REQUIREMENT);
         assertThat(report.findings()).extracting(SpecFidelityReport.Finding::requirement).containsExactly("O(1) extra space");
+        assertThat(report.findings().getFirst().detail()).contains("Evidence: O(1) extra space");
         assertThat(report.hasBlockingFindings()).isTrue();
     }
 
@@ -2794,11 +2841,11 @@ class SpecFidelityCriticTest {
     private static final String SPEC_WITH_RULES = "## Rules\n| ID | Rule |\n| R1 | A negative salary makes the record invalid. |\n";
 
     private List<ContractWitness> witnessesFrom(String body) {
-        return criticReturning(rawResponse(body)).authorContractWitnesses(SPEC_WITH_RULES, "class RosterParserTest { }", "class RosterParser { }", null, () -> false);
+        return criticReturning(rawResponse(body)).authorContractWitnesses(SPEC_WITH_RULES, "", "class RosterParserTest { }", "class RosterParser { }", null, () -> false);
     }
 
     private List<ContractWitness> witnessesFrom(String body, String testSources) {
-        return criticReturning(rawResponse(body)).authorContractWitnesses(SPEC_WITH_RULES, testSources, "class RosterParser { }", null, () -> false);
+        return criticReturning(rawResponse(body)).authorContractWitnesses(SPEC_WITH_RULES, "", testSources, "class RosterParser { }", null, () -> false);
     }
 
     @Test
@@ -2912,7 +2959,7 @@ class SpecFidelityCriticTest {
         ContractWitnessAuthor author = new ContractWitnessAuthor(reviewer, JsonMapper.builder().build());
 
         assertThatExceptionOfType(IllegalStateException.class)
-                .isThrownBy(() -> author.authorContractWitnesses(SPEC_WITH_RULES, "class Test {}", "class Solution {}", Map.of(), null, () -> false)).isSameAs(failure);
+                .isThrownBy(() -> author.authorContractWitnesses(SPEC_WITH_RULES, "", "class Test {}", "class Solution {}", Map.of(), null, () -> false)).isSameAs(failure);
     }
 
     @Test
@@ -2925,7 +2972,7 @@ class SpecFidelityCriticTest {
         SpecFidelityCritic critic = criticReturning(rawResponse(
                 "{\"witnesses\":[{\"rule\":\"R1\",\"testName\":\"testW\",\"code\":\"@Test void testW() { assertEquals(1, 1, \\\"w\\\"); }\",\"wrongBehavior\":\"wrong\"}]}"));
 
-        assertThat(critic.authorContractWitnesses(SPEC_WITH_RULES, "class T { }", "class S { }", null, () -> true)).isEmpty();
+        assertThat(critic.authorContractWitnesses(SPEC_WITH_RULES, "", "class T { }", "class S { }", null, () -> true)).isEmpty();
     }
 
     @Test
@@ -3135,7 +3182,7 @@ class SpecFidelityCriticTest {
                 {"witnesses":[{"rule":"R1","testName":"testBoundary","code":"@Test void testBoundary() { assertEquals(1, 1); }","wrongBehavior":"An incorrect boundary"}]}
                 """);
         ContractWitnessAuthor author = new ContractWitnessAuthor(reviewer, JsonMapper.builder().build());
-        assertThat(author.authorContractWitnesses(SPEC_WITH_RULES, "class Test {}", "class Solution {}", Map.of(), null, () -> false)).extracting(ContractWitness::testName)
+        assertThat(author.authorContractWitnesses(SPEC_WITH_RULES, "", "class Test {}", "class Solution {}", Map.of(), null, () -> false)).extracting(ContractWitness::testName)
                 .containsExactly("testBoundary");
         verify(reviewer, times(2)).call(anyString(), anyString(), any(), any(), anyInt());
     }

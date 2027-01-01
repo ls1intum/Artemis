@@ -26,6 +26,7 @@ import de.tum.cit.aet.artemis.hyperion.service.exercisegeneration.orchestration.
 import de.tum.cit.aet.artemis.hyperion.service.exercisegeneration.persistence.ExerciseGenerationRevertService;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseRepository;
+import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseRepository.ExerciseTitleAndCourse;
 
 /** Owner-scoped, bounded history with current course authorization; snapshots and model content are never loaded for listing. */
 @Lazy
@@ -67,9 +68,9 @@ public class GenerationHistoryService {
         if (visiblePage.isEmpty()) {
             return new AuthoringRunPageDTO(List.of(), null);
         }
-        Map<Long, ProgrammingExercise> destinations = authorizedDestinations(user, visiblePage);
+        Map<Long, ExerciseTitleAndCourse> destinations = authorizedDestinations(user, visiblePage);
         List<AuthoringRunDTO> authorized = visiblePage.stream().filter(run -> destinations.containsKey(run.getExerciseId()))
-                .map(run -> summary(run, destinations.get(run.getExerciseId()))).toList();
+                .map(run -> summary(run, destinations.get(run.getExerciseId()).courseId(), destinations.get(run.getExerciseId()).title())).toList();
         return new AuthoringRunPageDTO(authorized, page.size() > PAGE_SIZE ? visiblePage.getLast().getId() : null);
     }
 
@@ -82,16 +83,17 @@ public class GenerationHistoryService {
      */
     public List<String> authorizedRunIds(User user, List<String> jobIds) {
         List<AuthoringRun> owned = runs.findByOwnerIdAndJobIdIn(user.getId(), jobIds);
-        Map<Long, ProgrammingExercise> destinations = authorizedDestinations(user, owned);
+        Map<Long, ExerciseTitleAndCourse> destinations = authorizedDestinations(user, owned);
         return owned.stream().filter(run -> destinations.containsKey(run.getExerciseId())).map(AuthoringRun::getJobId).toList();
     }
 
-    private Map<Long, ProgrammingExercise> authorizedDestinations(User user, List<AuthoringRun> candidates) {
+    private Map<Long, ExerciseTitleAndCourse> authorizedDestinations(User user, List<AuthoringRun> candidates) {
         if (candidates.isEmpty()) {
             return Map.of();
         }
-        return exercises.findAllWithEagerCourseAndExamByIdIn(candidates.stream().map(AuthoringRun::getExerciseId).collect(Collectors.toSet())).stream()
-                .filter(exercise -> authorization.isAtLeastEditorForExercise(exercise, user)).collect(Collectors.toMap(ProgrammingExercise::getId, Function.identity()));
+        return exercises.findTitlesAndCoursesByIdIn(candidates.stream().map(AuthoringRun::getExerciseId).collect(Collectors.toSet())).stream()
+                .filter(exercise -> authorization.isAtLeastEditorInCourse(exercise.courseId(), user))
+                .collect(Collectors.toMap(ExerciseTitleAndCourse::exerciseId, Function.identity()));
     }
 
     /**
@@ -118,21 +120,22 @@ public class GenerationHistoryService {
             if (restorePending(run)) {
                 retained = retained.withEvents(java.util.stream.Stream.concat(retained.events().stream(), terminalEvents(run).stream()).toList());
             }
-            return retained.withRun(summary(run, exercise)).withRevertAvailability(revertible.isPresent(),
+            return retained.withRun(summary(run, exercise.getCourseViaExerciseGroupOrCourseMember().getId(), exercise.getTitle())).withRevertAvailability(revertible.isPresent(),
                     revertible.map(ExerciseGenerationRevertService.RevertibleRun::jobId).orElse(null),
                     revertible.map(ExerciseGenerationRevertService.RevertibleRun::mode).orElse(null));
         }
         boolean active = jobs.isActiveJob(exerciseId, jobId);
         return new ExerciseGenerationStatusDTO(jobId, active, mode(run), terminalEvents(run), List.of(), revertible.isPresent(),
                 revertible.map(ExerciseGenerationRevertService.RevertibleRun::jobId).orElse(null), revertible.map(ExerciseGenerationRevertService.RevertibleRun::mode).orElse(null),
-                true, false, null, null, ExerciseGenerationAccountingState.INCOMPLETE, null, false, null, summary(run, exercise));
+                true, false, null, null, ExerciseGenerationAccountingState.INCOMPLETE, null, false, null,
+                summary(run, exercise.getCourseViaExerciseGroupOrCourseMember().getId(), exercise.getTitle()));
     }
 
-    private AuthoringRunDTO summary(AuthoringRun run, ProgrammingExercise exercise) {
+    private AuthoringRunDTO summary(AuthoringRun run, Long courseId, String exerciseTitle) {
         boolean active = jobs.isActiveJob(run.getExerciseId(), run.getJobId());
         AuthoringRun.Status status = restorePending(run) ? AuthoringRun.Status.PARTIAL : run.getFinishedAt() == null && !active ? AuthoringRun.Status.UNKNOWN : run.getStatus();
-        return new AuthoringRunDTO(run.getJobId(), run.getExerciseId(), run.getSourceExerciseId(), exercise.getCourseViaExerciseGroupOrCourseMember().getId(), exercise.getTitle(),
-                run.getKind(), status, active, run.getStartedAt(), run.getFinishedAt(), run.getBeforeVersionId(), run.getAfterVersionId(), run.getRevertedAt());
+        return new AuthoringRunDTO(run.getJobId(), run.getExerciseId(), run.getSourceExerciseId(), courseId, exerciseTitle, run.getKind(), status, active, run.getStartedAt(),
+                run.getFinishedAt(), run.getBeforeVersionId(), run.getAfterVersionId(), run.getRevertedAt());
     }
 
     private static GenerationMode mode(AuthoringRun run) {

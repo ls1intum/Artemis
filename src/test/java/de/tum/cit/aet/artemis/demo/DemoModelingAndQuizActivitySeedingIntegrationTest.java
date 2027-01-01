@@ -41,8 +41,8 @@ import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.domain.Submission;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
 import de.tum.cit.aet.artemis.exercise.repository.ExerciseVersionRepository;
-import de.tum.cit.aet.artemis.exercise.repository.StudentParticipationRepository;
 import de.tum.cit.aet.artemis.exercise.service.ExerciseDeletionService;
+import de.tum.cit.aet.artemis.exercise.test_repository.StudentParticipationTestRepository;
 import de.tum.cit.aet.artemis.modeling.domain.ModelingExercise;
 import de.tum.cit.aet.artemis.modeling.domain.ModelingSubmission;
 import de.tum.cit.aet.artemis.modeling.service.ModelingSubmissionService;
@@ -99,7 +99,7 @@ class DemoModelingAndQuizActivitySeedingIntegrationTest extends AbstractSpringIn
     private QuizExerciseRepository quizExerciseRepository;
 
     @Autowired
-    private StudentParticipationRepository studentParticipationRepository;
+    private StudentParticipationTestRepository studentParticipationRepository;
 
     @Autowired
     private ExerciseVersionRepository exerciseVersionRepository;
@@ -137,8 +137,7 @@ class DemoModelingAndQuizActivitySeedingIntegrationTest extends AbstractSpringIn
                 }));
 
         // What a tutor gets when they start the next assessment on the assessment dashboard of the exercise.
-        assertThat(modelingSubmissionService.findRandomSubmissionWithoutExistingAssessment(false, 0, exercise, false)).as("the submissions are in the assessment queue")
-                .isPresent();
+        assertThat(modelingSubmissionService.findRandomSubmissionWithoutExistingAssessment(0, exercise)).as("the submissions are in the assessment queue").isPresent();
     }
 
     @Test

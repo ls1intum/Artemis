@@ -81,7 +81,7 @@ test.describe('Exam date verification', { tag: '@fast' }, () => {
             const overviewIds = ((await overview.json()) as { id: number }[]).map((exam) => exam.id);
             expect(overviewIds).toContain(visibleExam.id);
             expect(overviewIds).not.toContain(hiddenExam.id);
-            const ownStudentExam = await page.request.get(`api/exam/courses/${course.id}/exams/${hiddenExam.id}/own-student-exam`);
+            const ownStudentExam = await page.request.put(`api/exam/courses/${course.id}/exams/${hiddenExam.id}/own-student-exam`);
             expect(ownStudentExam.status()).toBe(403);
         });
 

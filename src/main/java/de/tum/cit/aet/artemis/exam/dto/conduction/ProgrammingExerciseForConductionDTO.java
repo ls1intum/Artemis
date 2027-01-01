@@ -5,7 +5,6 @@ import org.jspecify.annotations.Nullable;
 import com.fasterxml.jackson.annotation.JsonInclude;
 
 import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
-import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingLanguage;
 import de.tum.cit.aet.artemis.programming.domain.ProjectType;
 import de.tum.cit.aet.artemis.programming.domain.submissionpolicy.SubmissionPolicy;
@@ -21,20 +20,21 @@ public record ProgrammingExerciseForConductionDTO(Boolean allowOfflineIde, Boole
         Boolean staticCodeAnalysisEnabled, SubmissionPolicyForConductionDTO submissionPolicy, boolean testCasesChanged) {
 
     /**
-     * Extracts the programming-specific fields from a (masked) programming exercise.
+     * Extracts the programming-specific fields of a programming exercise.
      * <p>
      * {@code allowOnlineEditor} gates the embedded code editor the student works in
      * ({@code programming-exam-submission.component.html}) and drives the "offline IDE only" branches in the exam
      * navigation; {@code submissionPolicy} feeds the student's remaining-submissions indicator.
      *
-     * @param programmingExercise the programming exercise to convert
-     * @param submissionPolicy    its submission policy, or {@code null} when it has none or the response does not report it
+     * @param exercise         the values of the programming exercise
+     * @param submissionPolicy its submission policy, or {@code null} when it has none or the response does not report it
      * @return the programming-specific fields
      */
-    public static ProgrammingExerciseForConductionDTO of(ProgrammingExercise programmingExercise, @Nullable SubmissionPolicy submissionPolicy) {
-        return new ProgrammingExerciseForConductionDTO(programmingExercise.isAllowOfflineIde(), programmingExercise.isAllowOnlineEditor(), programmingExercise.isAllowOnlineIde(),
-                programmingExercise.getAssessmentType(), programmingExercise.getPackageName(), programmingExercise.getProgrammingLanguage(), programmingExercise.getProjectKey(),
-                programmingExercise.getProjectType(), programmingExercise.isReleaseTestsWithExampleSolution(), programmingExercise.getShowTestNamesToStudents(),
-                programmingExercise.isStaticCodeAnalysisEnabled(), SubmissionPolicyForConductionDTO.of(submissionPolicy), programmingExercise.getTestCasesChanged());
+    public static ProgrammingExerciseForConductionDTO of(ExamExerciseRowDTO exercise, @Nullable SubmissionPolicy submissionPolicy) {
+        var programming = exercise.programming();
+        return new ProgrammingExerciseForConductionDTO(programming.allowOfflineIde(), programming.allowOnlineEditor(), programming.allowOnlineIde(), exercise.assessmentType(),
+                programming.packageName(), programming.programmingLanguage(), programming.projectKey(), programming.projectType(), programming.releaseTestsWithExampleSolution(),
+                programming.showTestNamesToStudents(), programming.staticCodeAnalysisEnabled(), SubmissionPolicyForConductionDTO.of(submissionPolicy),
+                programming.testCasesChanged());
     }
 }

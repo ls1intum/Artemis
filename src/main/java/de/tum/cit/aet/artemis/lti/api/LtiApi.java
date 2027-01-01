@@ -2,6 +2,7 @@ package de.tum.cit.aet.artemis.lti.api;
 
 import java.util.Collection;
 import java.util.Optional;
+import java.util.Set;
 
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Lazy;
@@ -67,5 +68,14 @@ public class LtiApi extends AbstractLtiApi {
 
     public Collection<LtiResourceLaunch> findByUserAndExercise(User user, Exercise exercise) {
         return lti13ResourceLaunchRepository.findByUserAndExercise(user, exercise);
+    }
+
+    /**
+     * @param userId      the user who launched the exercises
+     * @param exerciseIds the exercises to check
+     * @return the ids of those exercises that the user launched through LTI
+     */
+    public Set<Long> findLaunchedExerciseIds(long userId, Set<Long> exerciseIds) {
+        return lti13ResourceLaunchRepository.findLaunchedExerciseIds(userId, exerciseIds);
     }
 }

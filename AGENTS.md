@@ -46,12 +46,21 @@ These are Artemis-specific rules. The linked guidelines give reasons and excepti
 
 ### Server
 
+- Avoid explicit database, JVM and distributed locks. Prefer unique keys, idempotent writes and conditional
+  updates. Get maintainer agreement before adding an exception. [Concurrency guidance](documentation/docs/developer/guidelines/server-development.mdx#avoid-explicit-locks)
 - Transactions belong in repositories, not services or controllers. Do not use `@Transactional`,
   `TransactionTemplate` or `PlatformTransactionManager` there. [server development](documentation/docs/developer/guidelines/server-development.mdx)
 - Do not keep `EntityManager` or `EntityManagerFactory` fields in production code. Use Spring Data
   repositories; raw JDBC access is limited to `core.config`. [server development](documentation/docs/developer/guidelines/server-development.mdx)
 - Do not use `FetchType.EAGER` for `@OneToOne`, `@OneToMany` or `@ManyToMany`. Explicitly set
   `@OneToOne` to LAZY; do not grow `FIELDS_ALLOWED_TO_FETCH_EAGERLY`. [database](documentation/docs/developer/guidelines/database.mdx)
+- Return a DTO projection from a query whose result is only read; load entities only to change and save them.
+  Check access and input with an ID, `EXISTS` or a projection, change a few columns with a `@Modifying` query, and delete
+  with a `DELETE` query. `EntityReadArchitectureTest` and `RepositoryWriteArchitectureTest` check parts of this; their lists
+  of older violations may only become shorter. [database](documentation/docs/developer/guidelines/database.mdx#entities-only-for-writes)
+- GET and QUERY handlers must not write, except for logging in an `@Async` method. Use `@QueryMapping` instead of
+  `@PostMapping` for a request that only reads but needs a body. `ReadRequestArchitectureTest` checks the writes.
+  [REST API guideline](documentation/docs/developer/guidelines/rest-api.mdx#controller-method-guidelines)
 - Do not fetch a lazy configuration through its parent entity, even with `@EntityGraph` or
   `JOIN FETCH`. A dependent configuration keeps the parent's key; the parent has no inverse
   `@OneToOne` field. Read it through its own repository. [database](documentation/docs/developer/guidelines/database.mdx)
@@ -79,6 +88,9 @@ These are Artemis-specific rules. The linked guidelines give reasons and excepti
   `LlmClientService`, without exceptions. A module adds only `llm-preset` keys and registers them as
   `LlmPresetAssignments`; no own URL, API key, model or option keys, no own provider client or HTTP call. A missing
   kind of call goes into `LlmClientService`. [AI pipelines](documentation/docs/developer/ai-pipelines.mdx#connect-a-feature-to-a-language-model)
+- The Docker build agent exists in Java (`buildagent` module) and in Go (`src/buildagent/go`). A PR that adds or
+  changes a feature of the agent, its settings or its messages does so in both, with tests for both. Only the
+  Kubernetes runner exists in Java alone. [Go build agent](src/buildagent/go/README.md)
 
 ### Client
 
@@ -102,7 +114,7 @@ These are Artemis-specific rules. The linked guidelines give reasons and excepti
   not add them again. If TUM AET UI lacks a reusable feature, extend it in its repository
   ([ls1intum/tum-aet-ui-angular](https://github.com/ls1intum/tum-aet-ui-angular)) on native HTML,
   Angular Aria or stable Angular CDK primitives, then update `@tumaet/ui-angular`. [TUM AET UI](documentation/docs/developer/guidelines/tum-aet-ui-kit.mdx)
-- Colours, text sizes and button sizes are the same on every page, and CI rejects any other.
+- Colours, text sizes, button sizes and corners are the same on every page, and CI rejects any other.
   [colors and sizes](documentation/docs/developer/guidelines/client-colors-and-sizes.mdx)
   - **Colours:** only the central ones, as a class (`text-state-danger`, `bg-surface-raised`, `bg-(--primary-bg)`) or a variable
     (`var(--border-color)`). Never a value, a colour name or a Tailwind colour (`#fff`, `white`, `text-red-500`, `bg-white`), and no
@@ -112,6 +124,8 @@ These are Artemis-specific rules. The linked guidelines give reasons and excepti
   - **Buttons:** `tumAetUiButton` with a `severity`, also for a link that looks like a button. Never a height, a vertical padding or a
     text size on it, and no own `<button>` with a border or a background.
   - Do not add an exception to make a check pass. Use the existing colour or size, or ask.
+  - **Corners:** `rounded` or `var(--radius)` (4px) for the frame of a page: sidebars, title bars, footers and content panels, and for checkboxes and small labels. `rounded-lg` or `var(--radius-lg)` (8px) for
+    cards, boxes, dialogs, buttons and inputs. No other radius. `rounded-full` is for circles and pills.
 
 ### Everywhere
 

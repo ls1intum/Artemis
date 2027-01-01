@@ -30,12 +30,13 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseBuildConfig;
 import de.tum.cit.aet.artemis.programming.domain.submissionpolicy.SubmissionPolicy;
 import de.tum.cit.aet.artemis.quiz.domain.QuizExercise;
 import de.tum.cit.aet.artemis.text.domain.TextExercise;
+import io.swagger.v3.oas.annotations.media.Schema;
 
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
 @JsonIgnoreProperties(ignoreUnknown = true)
 public record ExerciseSnapshotDTO(
         // fields of BaseExercise class
-        long id, String title, String shortName,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) long id, String title, String shortName,
         // channelName is not a column of the exercise and is included here so metadata sync can detect and apply channel updates across editors.
         String channelName, Double maxPoints, Double bonusPoints, AssessmentType assessmentType, ZonedDateTime releaseDate, ZonedDateTime startDate, ZonedDateTime dueDate,
         ZonedDateTime assessmentDueDate, ZonedDateTime exampleSolutionPublicationDate, DifficultyLevel difficulty, ExerciseMode mode,
@@ -87,7 +88,8 @@ public record ExerciseSnapshotDTO(
 
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
     @JsonIgnoreProperties(ignoreUnknown = true)
-    public record CompetencyExerciseLinkSnapshotDTO(CompetencyIdSnapshotDTO competencyId, double weight) implements Serializable {
+    public record CompetencyExerciseLinkSnapshotDTO(CompetencyIdSnapshotDTO competencyId, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) double weight)
+            implements Serializable {
 
         private static CompetencyExerciseLinkSnapshotDTO of(@Nullable CompetencyExerciseLink link) {
             if (link == null) {
@@ -109,7 +111,8 @@ public record ExerciseSnapshotDTO(
 
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
     @JsonIgnoreProperties(ignoreUnknown = true)
-    public record TeamAssignmentConfigSnapshotDTO(long id, int minTeamSize, int maxTeamSize) implements Serializable {
+    public record TeamAssignmentConfigSnapshotDTO(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) long id,
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int minTeamSize, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int maxTeamSize) implements Serializable {
 
         private static TeamAssignmentConfigSnapshotDTO of(@Nullable TeamAssignmentConfigDTO config) {
             if (config == null) {
@@ -121,8 +124,11 @@ public record ExerciseSnapshotDTO(
 
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
     @JsonIgnoreProperties(ignoreUnknown = true)
-    public record PlagiarismDetectionConfigSnapshotDTO(boolean continuousPlagiarismControlEnabled, boolean continuousPlagiarismControlPostDueDateChecksEnabled,
-            int continuousPlagiarismControlPlagiarismCaseStudentResponsePeriod, int similarityThreshold, int minimumScore, int minimumSize) implements Serializable {
+    public record PlagiarismDetectionConfigSnapshotDTO(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean continuousPlagiarismControlEnabled,
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean continuousPlagiarismControlPostDueDateChecksEnabled,
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int continuousPlagiarismControlPlagiarismCaseStudentResponsePeriod,
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int similarityThreshold, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int minimumScore,
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int minimumSize) implements Serializable {
 
         private static PlagiarismDetectionConfigSnapshotDTO of(@Nullable PlagiarismDetectionConfigDTO config) {
             if (config == null) {

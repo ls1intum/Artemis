@@ -31,6 +31,7 @@ import de.tum.cit.aet.artemis.assessment.dto.GradingScaleDTO;
 import de.tum.cit.aet.artemis.assessment.dto.GradingScaleUpdateDTO;
 import de.tum.cit.aet.artemis.assessment.repository.GradingScaleRepository;
 import de.tum.cit.aet.artemis.assessment.service.GradingScaleService;
+import de.tum.cit.aet.artemis.core.config.openapi.NullableSuccessBody;
 import de.tum.cit.aet.artemis.core.dto.SearchResultPageDTO;
 import de.tum.cit.aet.artemis.core.dto.pageablesearch.SearchTermPageableSearchDTO;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
@@ -96,6 +97,7 @@ public class GradingScaleResource {
      */
     @GetMapping("courses/{courseId}/grading-scale")
     @EnforceAtLeastInstructorInCourse
+    @NullableSuccessBody
     public ResponseEntity<GradingScaleDTO> getGradingScaleForCourse(@PathVariable Long courseId) {
         log.debug("REST request to get grading scale for course: {}", courseId);
         Optional<GradingScale> gradingScale = gradingScaleRepository.findByCourseId(courseId);
@@ -107,10 +109,11 @@ public class GradingScaleResource {
      *
      * @param courseId the course to which the exam belongs
      * @param examId   the exam to which the grading scale belongs
-     * @return ResponseEntity with status 200 (Ok) with body the grading scale dto if it exists and 404 (Not found) otherwise
+     * @return the ResponseEntity with status 200 (OK) and with body the grading scale, or with an empty body if the exam has no grading scale
      */
     @GetMapping("courses/{courseId}/exams/{examId}/grading-scale")
     @EnforceAtLeastInstructorInCourse
+    @NullableSuccessBody
     public ResponseEntity<GradingScaleDTO> getGradingScaleForExam(@PathVariable Long courseId, @PathVariable Long examId) {
         log.debug("REST request to get grading scale for exam: {}", examId);
         checkExamBelongsToCourseElseThrow(courseId, examId);

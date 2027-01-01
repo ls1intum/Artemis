@@ -23,9 +23,9 @@ import org.springframework.stereotype.Repository;
 
 import de.tum.cit.aet.artemis.account.repository.UserActivityRepository;
 import de.tum.cit.aet.artemis.admin.domain.ApplicationAuditEvent;
-import de.tum.cit.aet.artemis.admin.domain.PersistedAuditEvent;
 import de.tum.cit.aet.artemis.admin.domain.PersistentAuditEvent;
 import de.tum.cit.aet.artemis.admin.domain.SecurityAuditEvent;
+import de.tum.cit.aet.artemis.admin.dto.AuditLogEventDTO;
 import de.tum.cit.aet.artemis.core.config.ArtemisConfigHelper;
 import de.tum.cit.aet.artemis.core.config.audit.AuditEventConstants;
 import de.tum.cit.aet.artemis.core.config.audit.AuditEventConverter;
@@ -95,7 +95,7 @@ public class CustomAuditEventRepository implements AuditEventRepository {
             return events;
         }
 
-        Iterable<? extends PersistedAuditEvent> events = switch (AuditEventTypeClassifier.classify(type)) {
+        List<AuditLogEventDTO> events = switch (AuditEventTypeClassifier.classify(type)) {
             case GENERAL -> persistenceAuditEventRepository.findByPrincipalAndAuditEventDateAfterAndAuditEventType(principal, after, type);
             case SECURITY -> securityAuditEventRepository.findByPrincipalAndAuditEventDateAfterAndAuditEventType(principal, after, type);
             case APPLICATION -> applicationAuditEventRepository.findByPrincipalAndAuditEventDateAfterAndAuditEventType(principal, after, type);

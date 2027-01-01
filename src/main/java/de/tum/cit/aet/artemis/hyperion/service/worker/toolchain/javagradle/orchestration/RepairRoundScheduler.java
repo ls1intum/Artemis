@@ -27,8 +27,6 @@ class RepairRoundScheduler {
 
     private int roundsStarted;
 
-    private boolean witnessAdoptionAttempted;
-
     private boolean reviewRetried;
 
     private final Set<RepairSurface> repairedSurfaces = EnumSet.noneOf(RepairSurface.class);
@@ -61,17 +59,6 @@ class RepairRoundScheduler {
         return roundsStarted >= roundLimit;
     }
 
-    Optional<SemanticRepairBatch> witnessAdoption(SpecFidelityReport report) {
-        if (witnessAdoptionAttempted || budgetExhausted()) {
-            return Optional.empty();
-        }
-        return SemanticRepairBatch.witnessAdoption(report);
-    }
-
-    void markWitnessAdoptionAttempted() {
-        witnessAdoptionAttempted = true;
-    }
-
     Optional<SemanticRepairBatch> nextRepairBatch(SpecFidelityReport report) {
         SpecFidelityReport remaining = new SpecFidelityReport(
                 report.findings().stream().filter(finding -> !unchangedSurfaces.contains(SemanticRepairBatch.surfaceFor(finding.kind()))).toList());
@@ -92,11 +79,6 @@ class RepairRoundScheduler {
         consecutiveRoundsOnSurface = surface == currentSurface ? consecutiveRoundsOnSurface + 1 : 1;
         currentSurface = surface;
         repairedSurfaces.add(surface);
-    }
-
-    /** Adoption spends budget but claims no repair-surface fairness credit. */
-    void recordAdoptionRound() {
-        roundsStarted++;
     }
 
     /** Grants one clean re-review after the reviewer returned no verdict. */
@@ -193,7 +175,7 @@ class RepairRoundScheduler {
      * executed blockers is progress too; a prior survivor without a fresh verdict must be in {@code current} so that losing its evidence never reads as draining it. Otherwise the
      * reviewed blockers must strictly shrink, because text identity is then the only evidence there is. A blocker no repair
      * surface can address and that is unchanged on both sides (a contested specification or concept, for example) is ignored there: no repair could have drained it, so it
-     * must not turn a round that drained nothing else, such as a witness adoption, into a regression.
+     * must not turn a round that drained nothing else into a regression.
      *
      * @param repairedExecutedDefect whether execution proved a reference fix or a kill of a mutant the previous candidate's suite let survive
      */

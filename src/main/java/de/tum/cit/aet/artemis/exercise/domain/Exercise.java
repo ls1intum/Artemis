@@ -54,7 +54,6 @@ import de.tum.cit.aet.artemis.exercise.domain.participation.Participation;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
 import de.tum.cit.aet.artemis.modeling.domain.ModelingExercise;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismCase;
-import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.text.domain.TextExercise;
 
 /**
@@ -72,7 +71,7 @@ public abstract class Exercise extends BaseExercise implements LearningObject {
     @Column(name = "created_date")
     private ZonedDateTime createdDate;
 
-    @Column(name = "allow_complaints_for_automatic_assessments")
+    @Column(name = "allow_complaints_for_automatic_assessments", nullable = false)
     private boolean allowComplaintsForAutomaticAssessments;
 
     @Enumerated(EnumType.STRING)
@@ -96,13 +95,11 @@ public abstract class Exercise extends BaseExercise implements LearningObject {
     @OneToMany(mappedBy = "exercise", cascade = CascadeType.REMOVE, orphanRemoval = true, fetch = FetchType.LAZY)
     private Set<Team> teams = new HashSet<>();
 
-    @Nullable
-    @Column(name = "presentation_score_enabled")
-    private Boolean presentationScoreEnabled = false;
+    @Column(name = "presentation_score_enabled", nullable = false)
+    private boolean presentationScoreEnabled = false;
 
-    @Nullable
-    @Column(name = "second_correction_enabled")
-    private Boolean secondCorrectionEnabled = false;
+    @Column(name = "second_correction_enabled", nullable = false)
+    private boolean secondCorrectionEnabled = false;
 
     @ManyToOne
     @Parent(enforcedBy = "CHECK_EXERCISE_COURSE_OR_EXERCISE_GROUP")
@@ -435,17 +432,16 @@ public abstract class Exercise extends BaseExercise implements LearningObject {
         return releaseDate == null || releaseDate.isBefore(ZonedDateTime.now());
     }
 
-    @Nullable
-    public Boolean getPresentationScoreEnabled() {
+    public boolean getPresentationScoreEnabled() {
         return presentationScoreEnabled;
     }
 
-    public void setPresentationScoreEnabled(@Nullable Boolean presentationScoreEnabled) {
+    public void setPresentationScoreEnabled(boolean presentationScoreEnabled) {
         this.presentationScoreEnabled = presentationScoreEnabled;
     }
 
     public boolean getSecondCorrectionEnabled() {
-        return Boolean.TRUE.equals(secondCorrectionEnabled);
+        return secondCorrectionEnabled;
     }
 
     public void setSecondCorrectionEnabled(boolean secondCorrectionEnabled) {
@@ -459,11 +455,23 @@ public abstract class Exercise extends BaseExercise implements LearningObject {
      * @return true if this exercise type is Athena-supported and the course has grading feedback enabled, false otherwise
      */
     public boolean areFeedbackSuggestionsEnabled(CourseAthenaConfigDTO athenaConfig) {
-        if (!(this instanceof TextExercise || this instanceof ProgrammingExercise || this instanceof ModelingExercise)) {
+        return areFeedbackSuggestionsEnabled(getExerciseType(), getAssessmentType(), athenaConfig);
+    }
+
+    /**
+     * Checks whether Athena feedback suggestions are enabled for an exercise of which only these fields are known.
+     *
+     * @param exerciseType   the type of the exercise
+     * @param assessmentType the assessment type of the exercise
+     * @param athenaConfig   the Athena settings of the course the exercise belongs to
+     * @return true if this exercise type is Athena-supported and the course has grading feedback enabled, false otherwise
+     */
+    public static boolean areFeedbackSuggestionsEnabled(ExerciseType exerciseType, @Nullable AssessmentType assessmentType, CourseAthenaConfigDTO athenaConfig) {
+        if (exerciseType != ExerciseType.TEXT && exerciseType != ExerciseType.PROGRAMMING && exerciseType != ExerciseType.MODELING) {
             // Athena only supports text, programming, and modeling exercises
             return false;
         }
-        if (this instanceof ProgrammingExercise && getAssessmentType() != AssessmentType.SEMI_AUTOMATIC) {
+        if (exerciseType == ExerciseType.PROGRAMMING && assessmentType != AssessmentType.SEMI_AUTOMATIC) {
             // Automatically assessed programming exercises rely on unit-test feedback; Athena grading feedback is only
             // relevant for manually assessed submissions
             return false;
@@ -559,6 +567,16 @@ public abstract class Exercise extends BaseExercise implements LearningObject {
      */
     public boolean isExampleSolutionPublished() {
         ZonedDateTime exampleSolutionPublicationDate = this.isExamExercise() ? this.getExam().getExampleSolutionPublicationDate() : this.getExampleSolutionPublicationDate();
+        return isExampleSolutionPublished(exampleSolutionPublicationDate);
+    }
+
+    /**
+     * Scalar form of {@link #isExampleSolutionPublished()} for callers that read the exercise as a projection.
+     *
+     * @param exampleSolutionPublicationDate the publication date of the exercise, or of the exam for an exam exercise
+     * @return true if the example solution is published
+     */
+    public static boolean isExampleSolutionPublished(@Nullable ZonedDateTime exampleSolutionPublicationDate) {
         return exampleSolutionPublicationDate != null && ZonedDateTime.now().isAfter(exampleSolutionPublicationDate);
     }
 

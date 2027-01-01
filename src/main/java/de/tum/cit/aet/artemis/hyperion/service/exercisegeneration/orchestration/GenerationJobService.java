@@ -431,19 +431,19 @@ public class GenerationJobService {
     }
 
     /**
-     * Retains a terminal run's unsaved candidate so its work stays inspectable. Best effort: a retention failure must never change the outcome the instructor is told about.
+     * Retains a run's verified or unsaved candidate so its work stays inspectable. Best effort: a retention failure must never change the outcome the instructor is told about.
      *
      * @param exerciseId the exercise the run belonged to
      * @param jobId      the run that produced the candidate
      * @param userLogin  the instructor who started the run
      * @param artifacts  the bounded candidate snapshot
      */
-    public void retainUnsavedArtifacts(long exerciseId, String jobId, String userLogin, ExerciseGenerationRetainedArtifactsDTO artifacts) {
+    public void retainArtifacts(long exerciseId, String jobId, String userLogin, ExerciseGenerationRetainedArtifactsDTO artifacts) {
         try {
-            replayStore.retainUnsavedArtifacts(exerciseId, jobId, userLogin, artifacts);
+            replayStore.retainArtifacts(exerciseId, jobId, userLogin, artifacts);
         }
         catch (RuntimeException e) {
-            log.warn("Could not retain the unsaved candidate of exercise generation job {}", jobId, e);
+            log.warn("Could not retain the candidate of exercise generation job {}", jobId, e);
         }
     }
 
@@ -900,7 +900,7 @@ public class GenerationJobService {
         private static final long serialVersionUID = 1L;
     }
 
-    /** A terminal run's unsaved candidate, bound to the owner who started it so only they can read it back. */
+    /** A bounded candidate snapshot, bound to the owner who started the run so only they can read it back. */
     public record JobArtifacts(String jobId, String userLogin, ExerciseGenerationRetainedArtifactsDTO artifacts) implements Serializable {
 
         @Serial

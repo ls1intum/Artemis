@@ -13,6 +13,7 @@ import org.springframework.data.domain.Sort;
 
 import de.tum.cit.aet.artemis.globalsearch.domain.IngestionCoverageEntry;
 import de.tum.cit.aet.artemis.globalsearch.domain.IngestionCoverageStatus;
+import de.tum.cit.aet.artemis.globalsearch.dto.IngestionCoverageDTO;
 import de.tum.cit.aet.artemis.globalsearch.dto.IngestionTypeCountDTO;
 import de.tum.cit.aet.artemis.globalsearch.repository.IngestionCoverageRepository;
 import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentBatchTest;
@@ -104,7 +105,7 @@ class IngestionCoverageRepositoryTest extends AbstractSpringIntegrationIndepende
                 PageRequest.of(0, 1, Sort.by(Sort.Direction.DESC, "coverageGapScore")));
 
         assertThat(incompletePage.getTotalElements()).isEqualTo(2);
-        assertThat(incompletePage.getContent()).extracting(IngestionCoverageEntry::getCourseId).containsExactly(1L);
+        assertThat(incompletePage.getContent()).extracting(IngestionCoverageDTO::courseId).containsExactly(1L);
     }
 
     @Test
@@ -118,11 +119,11 @@ class IngestionCoverageRepositoryTest extends AbstractSpringIntegrationIndepende
 
         // A null status keeps both filters "any"; the active flag alone selects the inactive courses.
         var inactive = ingestionCoverageRepository.findFiltered(null, false, "", byGapScore);
-        assertThat(inactive.getContent()).extracting(IngestionCoverageEntry::getCourseId).containsExactly(2L, 3L);
+        assertThat(inactive.getContent()).extracting(IngestionCoverageDTO::courseId).containsExactly(2L, 3L);
 
         // Status and active combine: only the inactive INCOMPLETE course remains.
         var inactiveIncomplete = ingestionCoverageRepository.findFiltered(IngestionCoverageStatus.INCOMPLETE, false, "", byGapScore);
-        assertThat(inactiveIncomplete.getContent()).extracting(IngestionCoverageEntry::getCourseId).containsExactly(2L);
+        assertThat(inactiveIncomplete.getContent()).extracting(IngestionCoverageDTO::courseId).containsExactly(2L);
 
         // Both filters null and no search term returns every row.
         assertThat(ingestionCoverageRepository.findFiltered(null, null, "", byGapScore).getTotalElements()).isEqualTo(3);
@@ -138,11 +139,11 @@ class IngestionCoverageRepositoryTest extends AbstractSpringIntegrationIndepende
         PageRequest byTitle = PageRequest.of(0, 10, Sort.by(Sort.Direction.ASC, "courseTitle"));
 
         // The search is case-insensitive and matches anywhere in the title.
-        assertThat(ingestionCoverageRepository.findFiltered(null, null, "nayer", byTitle).getContent()).extracting(IngestionCoverageEntry::getCourseId).containsExactly(2L, 1L);
+        assertThat(ingestionCoverageRepository.findFiltered(null, null, "nayer", byTitle).getContent()).extracting(IngestionCoverageDTO::courseId).containsExactly(2L, 1L);
 
         // Search and status filter narrow together rather than one replacing the other.
-        assertThat(ingestionCoverageRepository.findFiltered(IngestionCoverageStatus.INCOMPLETE, null, "nayer", byTitle).getContent())
-                .extracting(IngestionCoverageEntry::getCourseId).containsExactly(1L);
+        assertThat(ingestionCoverageRepository.findFiltered(IngestionCoverageStatus.INCOMPLETE, null, "nayer", byTitle).getContent()).extracting(IngestionCoverageDTO::courseId)
+                .containsExactly(1L);
 
         // A wildcard in the term searches for itself rather than matching everything.
         assertThat(ingestionCoverageRepository.findFiltered(null, null, "%", byTitle).getTotalElements()).isZero();
@@ -158,8 +159,8 @@ class IngestionCoverageRepositoryTest extends AbstractSpringIntegrationIndepende
 
         // A backslash must be escaped before % and _ are, or it starts an escape sequence for whatever follows it in the
         // generated pattern instead of matching a literal backslash in the title.
-        assertThat(ingestionCoverageRepository.findFiltered(null, null, "C:\\Windows", byTitle).getContent()).extracting(IngestionCoverageEntry::getCourseId).containsExactly(1L);
-        assertThat(ingestionCoverageRepository.findFiltered(null, null, "\\", byTitle).getContent()).extracting(IngestionCoverageEntry::getCourseId).containsExactly(1L);
+        assertThat(ingestionCoverageRepository.findFiltered(null, null, "C:\\Windows", byTitle).getContent()).extracting(IngestionCoverageDTO::courseId).containsExactly(1L);
+        assertThat(ingestionCoverageRepository.findFiltered(null, null, "\\", byTitle).getContent()).extracting(IngestionCoverageDTO::courseId).containsExactly(1L);
     }
 
     /** Overrides the default "Course N" title, for the cases that search on it. */

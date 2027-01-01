@@ -4,6 +4,7 @@ import static de.tum.cit.aet.artemis.admin.web.ExportWebsocketTopics.COURSE_ARCH
 import static de.tum.cit.aet.artemis.admin.web.ExportWebsocketTopics.EXAM_ARCHIVE;
 import static de.tum.cit.aet.artemis.core.config.Constants.COURSE_OPERATION_PROGRESS_STATUS;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
@@ -139,11 +140,26 @@ class CourseArchiveFailureTest {
         exam.setId(5L);
         exam.setTitle("Exam");
         exam.setEndDate(course.getEndDate());
+        when(examRepository.updateExamArchivePath(eq(5L), any())).thenReturn(1);
         new ExamArchiveService(exporter, examRepository, directory).archiveExam(exam);
         var order = inOrder(examRepository, messaging);
-        order.verify(examRepository).saveAndFlush(exam);
+        order.verify(examRepository).updateExamArchivePath(eq(5L), any());
         order.verify(messaging).sendMessage(eq(EXAM_ARCHIVE.at(exam.getId())),
                 argThat((Object payload) -> payload instanceof Map<?, ?> message && "COMPLETED".equals(message.get("exportState"))));
+    }
+
+    @Test
+    void examDeletedDuringTheExportDoesNotAnnounceADownload() {
+        var examRepository = mock(ExamTestRepository.class);
+        var exam = new Exam();
+        exam.setId(5L);
+        exam.setTitle("Exam");
+        exam.setEndDate(course.getEndDate());
+        when(examRepository.updateExamArchivePath(eq(5L), any())).thenReturn(0);
+        assertThatIllegalStateException().isThrownBy(() -> new ExamArchiveService(exporter, examRepository, directory).archiveExam(exam));
+        verify(messaging).sendMessage(eq(EXAM_ARCHIVE.at(exam.getId())), argThat((Object payload) -> payload instanceof Map<?, ?> message
+                && "COMPLETED_WITH_ERRORS".equals(message.get("exportState")) && "PATH_NOT_SAVED".equals(message.get("subMessage"))));
+        verify(messaging, never()).sendMessage(any(), argThat((Object payload) -> payload instanceof Map<?, ?> message && "COMPLETED".equals(message.get("exportState"))));
     }
 
     @ParameterizedTest

@@ -14,7 +14,8 @@ import { faTriangleExclamation } from '@fortawesome/free-solid-svg-icons/faTrian
 import { faUser } from '@fortawesome/free-solid-svg-icons/faUser';
 import { faUserCheck } from '@fortawesome/free-solid-svg-icons/faUserCheck';
 import { faUserGraduate } from '@fortawesome/free-solid-svg-icons/faUserGraduate';
-import { DisplayPriority, UserRole } from 'app/communication/communication.util';
+import { DisplayPriority } from 'app/openapi/model/display-priority';
+import { UserRole } from 'app/openapi/model/user-role';
 import { AnswerPost } from 'app/communication/shared/entities/answer-post.model';
 import { Post } from 'app/communication/shared/entities/post.model';
 import { ProfilePictureComponent } from 'app/shared-ui/profile-picture/profile-picture.component';
@@ -96,7 +97,7 @@ export class PostingHeaderComponent implements OnInit {
 
     isPostPinned = computed<boolean>(() => {
         const posting = this.posting();
-        return this.isPost(posting) && posting.displayPriority == DisplayPriority.PINNED;
+        return this.isPost(posting) && posting.displayPriority == DisplayPriority.Pinned;
     });
 
     /**
@@ -178,16 +179,16 @@ export class PostingHeaderComponent implements OnInit {
             this.userAuthority.set('bot');
             this.userRoleBadge.set(roleBadgeTranslationPath + 'bot');
             this.userAuthorityTooltip.set(toolTipTranslationPath + 'bot');
-        } else if (this.posting()?.authorRole === UserRole.USER) {
+        } else if (this.posting()?.authorRole === UserRole.User) {
             this.userAuthority.set('student');
             this.userRoleBadge.set(roleBadgeTranslationPath + this.userAuthority());
             this.userAuthorityTooltip.set(toolTipTranslationPath + this.userAuthority());
-        } else if (this.posting()?.authorRole === UserRole.INSTRUCTOR) {
+        } else if (this.posting()?.authorRole === UserRole.Instructor) {
             this.userAuthorityIcon.set(faUserGraduate);
             this.userAuthority.set('instructor');
             this.userRoleBadge.set(roleBadgeTranslationPath + this.userAuthority());
             this.userAuthorityTooltip.set(toolTipTranslationPath + this.userAuthority());
-        } else if (this.posting()?.authorRole === UserRole.TUTOR) {
+        } else if (this.posting()?.authorRole === UserRole.Tutor) {
             this.userAuthorityIcon.set(faUserCheck);
             this.userAuthority.set('tutor');
             this.userRoleBadge.set(roleBadgeTranslationPath + this.userAuthority());

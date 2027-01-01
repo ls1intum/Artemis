@@ -531,6 +531,45 @@ class ApprovedOwnershipGateTest {
     }
 
     @Test
+    void suppliedNestedRecordCanShareAFileWithStudentWorkButMustStayIdenticalAndNested() {
+        String spec = """
+                ## Design
+                | Type | Role | Template status |
+                |---|---|---|
+                | WeatherStations | student work | stubbed |
+                | Reading | measurement | given |
+
+                ## Public API
+                ```java
+                public class WeatherStations {
+                    public record Reading(int value) {}
+                    public int warmest(java.util.List<Reading> readings);
+                }
+                ```
+                """;
+        String reading = "/** Measurement. */ public record Reading(int value) { private int copy() { return value; } }";
+        String solution = "public class WeatherStations { " + reading + " public int warmest(java.util.List<Reading> readings) { return readings.getFirst().value(); } }";
+        String starter = solution.replace("return readings.getFirst().value();", "throw new UnsupportedOperationException();");
+        String path = "src/WeatherStations.java";
+        Map<String, String> reference = map(path, solution);
+
+        assertThat(ApprovedOwnershipGate.approvedSpecificationReasons(spec, map(path, starter), reference)).isEmpty();
+        String withInsertionPoint = starter.replace(reading, "// TODO: Add a calibration method.\n // TODO: Add a conversion method.\n " + reading);
+        assertThat(ApprovedOwnershipGate.approvedSpecificationReasons(spec, map(path, withInsertionPoint), reference)).isEmpty();
+        for (String change : List.of(starter.replace("Measurement", "Changed"), starter.replace("int value", "long value"), starter.replace("return value;", "return 0;"),
+                starter.replace(reading, ""))) {
+            assertThat(ApprovedOwnershipGate.approvedSpecificationReasons(spec, map(path, change), reference)).anySatisfy(reason -> assertThat(reason).contains("Reading"));
+        }
+        String annotated = solution.replace("Reading(int value)", "Reading(@SuppressWarnings({\"unused\"}) int value)");
+        assertThat(ApprovedOwnershipGate.approvedSpecificationReasons(spec, map(path, annotated.replace("return value;", "return 0;")), map(path, annotated)))
+                .anySatisfy(reason -> assertThat(reason).contains("given declaration of Reading"));
+        Map<String, String> unrelated = map(path, starter.replace(reading, ""), "src/Other.java", "class Other { " + reading + " }");
+        assertThat(ApprovedOwnershipGate.approvedSpecificationReasons(spec, unrelated, reference)).anySatisfy(reason -> assertThat(reason).contains("enclosing:Other"));
+        Map<String, String> moved = map(path, starter.replace(reading, ""), "src/Reading.java", reading);
+        assertThat(ApprovedOwnershipGate.approvedSpecificationReasons(spec, moved, moved)).anySatisfy(reason -> assertThat(reason).contains("Reading"));
+    }
+
+    @Test
     void approvedSpecification_rejectsDivergentGivenTypes() {
         String spec = """
                 ## Design
@@ -619,6 +658,42 @@ class ApprovedOwnershipGateTest {
         String source = "class Player { String label = " + literal + ";\n // TODO: calculate a value\n int calculate() { return 0; }\n}";
 
         assertThat(ApprovedOwnershipGate.templateTodoSeamReasons(spec, Map.of("src/Player.java", source), Map.of())).isEmpty();
+    }
+
+    @Test
+    void learnerTasksNeedDistinctInstructionsWithoutCopyingTheGradingPlan() {
+        String spec = """
+                ## Design
+                | Type | Role | Template status |
+                |---|---|---|
+                | Booking | booking operations | stubbed |
+                ## Testing Strategy
+                | Seam | Owner type | Observable responsibility | Weight | Hidden variant |
+                |---|---|---|---|---|
+                | S1 | Booking | test adjacent and overlapping reservations | 3 | yes |
+                | S2 | Booking | assert removal and check missing rooms | 2 | yes |
+                """;
+        String starter = "class Booking { void reserve() { // TODO: Reserve the requested time slot.\n } void cancel() { // TODO: Cancel the reservation.\n } }";
+        assertThat(ApprovedOwnershipGate.templateTodoSeamReasons(spec, Map.of("Booking.java", starter), Map.of())).isEmpty();
+        assertThat(ApprovedOwnershipGate.templateTodoSeamReasons(spec, Map.of("Booking.java", starter.replace("Cancel the reservation", "")), Map.of())).hasSize(1);
+    }
+
+    @Test
+    void arithmeticOperatorsDistinguishInstructionsForMissingMembers() {
+        String spec = """
+                ## Design
+                | Type | Role | Template status |
+                |---|---|---|
+                | Calculator | arithmetic | stubbed |
+                ## Testing Strategy
+                | Seam | Owner type | Observable responsibility | Weight | Hidden variant |
+                |---|---|---|---|---|
+                | S1 | Calculator | add | 3 | no |
+                | S2 | Calculator | subtract | 2 | no |
+                """;
+        String starter = "class Calculator {\n // TODO: Calculate a + b.\n // TODO: Calculate a - b.\n}";
+        assertThat(ApprovedOwnershipGate.templateTodoSeamReasons(spec, Map.of("Calculator.java", starter), Map.of())).isEmpty();
+        assertThat(ApprovedOwnershipGate.templateTodoSeamReasons(spec, Map.of("Calculator.java", starter.replace("Calculate a - b", "-")), Map.of())).hasSize(1);
     }
 
     @Test
