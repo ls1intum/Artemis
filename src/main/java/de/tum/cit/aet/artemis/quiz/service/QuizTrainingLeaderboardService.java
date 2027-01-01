@@ -228,7 +228,8 @@ public class QuizTrainingLeaderboardService {
     }
 
     /**
-     * Stores whether the user is shown in the leaderboards. A user who has no entry in the given course yet gets one.
+     * Stores whether the user is shown in the leaderboards. A user who has no entry in the given course yet gets one, even if the course has no quiz training yet. Everything
+     * else is the same as in {@link #updateShowInLeaderboard}, because the setting applies to all courses.
      *
      * @param userId            the id of the user
      * @param courseId          the id of the course in which the user chose the visibility
@@ -238,8 +239,7 @@ public class QuizTrainingLeaderboardService {
         if (quizTrainingLeaderboardRepository.findRowByUserIdAndCourseId(userId, courseId).isEmpty()) {
             createEntryIfMissing(userId, courseId, showInLeaderboard);
         }
-        // last, so that all entries have the same value after simultaneous requests
-        quizTrainingLeaderboardRepository.updateShowInLeaderboard(userId, showInLeaderboard);
+        updateShowInLeaderboard(userId, showInLeaderboard);
     }
 
     /**

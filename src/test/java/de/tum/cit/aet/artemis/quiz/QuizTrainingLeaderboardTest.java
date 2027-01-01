@@ -188,9 +188,10 @@ class QuizTrainingLeaderboardTest extends AbstractSpringIntegrationIndependentTe
         assertThat(storedEntry.isShowInLeaderboard()).isTrue();
     }
 
-    @Test
+    @ParameterizedTest
+    @ValueSource(booleans = { false, true })
     @WithMockUser(username = TEST_PREFIX + "student6", roles = "USER")
-    void shouldStoreTheFirstVisibilityChoiceInTheOwnCoursesWithQuizTraining() throws Exception {
+    void shouldStoreTheFirstVisibilityChoiceInTheOwnCoursesWithQuizTraining(boolean chooseInTheSettings) throws Exception {
         User user = userTestRepository.getUserByLoginElseThrow(TEST_PREFIX + "student6");
         Course courseWithTraining = courseUtilService.createEnrolledCourse(TEST_PREFIX);
         saveEndedQuiz(courseWithTraining);
@@ -198,7 +199,13 @@ class QuizTrainingLeaderboardTest extends AbstractSpringIntegrationIndependentTe
         Course foreignCourse = courseUtilService.createCourse();
         saveEndedQuiz(foreignCourse);
 
-        request.put("/api/quiz/leaderboard-settings", new LeaderboardSettingDTO(true), OK);
+        if (chooseInTheSettings) {
+            request.put("/api/quiz/leaderboard-settings", new LeaderboardSettingDTO(true), OK);
+        }
+        else {
+            Course courseOfTheDialog = courseUtilService.createEnrolledCourse(TEST_PREFIX);
+            request.postWithoutResponseBody("/api/quiz/courses/" + courseOfTheDialog.getId() + "/leaderboard-entry", new LeaderboardSettingDTO(true), OK);
+        }
 
         assertThat(quizTrainingLeaderboardRepository.findByUserIdAndCourseId(user.getId(), courseWithTraining.getId())).get()
                 .satisfies(entry -> assertThat(entry.isShowInLeaderboard()).isTrue());
