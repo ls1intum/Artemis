@@ -1191,6 +1191,17 @@ public interface ProgrammingExerciseRepository extends ArtemisJpaRepository<Prog
             """)
     Optional<ProgrammingExercise> findByShortNameAndCourseIdWithCompetencies(@Param("shortName") String shortName, @Param("courseId") long courseId);
 
+    @Query("""
+            SELECT e.programmingLanguage
+            FROM ProgrammingExercise e
+            WHERE e.id = :exerciseId
+            """)
+    Optional<ProgrammingLanguage> findProgrammingLanguageById(@Param("exerciseId") long exerciseId);
+
+    default ProgrammingLanguage findProgrammingLanguageByIdElseThrow(long exerciseId) throws EntityNotFoundException {
+        return getArbitraryValueElseThrow(findProgrammingLanguageById(exerciseId), Long.toString(exerciseId));
+    }
+
     default ProgrammingExercise findByIdWithGradingCriteriaElseThrow(long exerciseId) {
         return getValueElseThrow(findByIdWithGradingCriteria(exerciseId), exerciseId);
     }

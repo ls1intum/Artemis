@@ -653,6 +653,17 @@ describe('SandboxConfigurationCardComponent', () => {
         expect(comp.repositoryActive()).toBe(false);
     });
 
+    it('keeps showing the chosen version after a failed activation, because activating again uses it', () => {
+        initEdit(inactiveConfig());
+        comp.onFrameworkVersionChanged('3.3.0');
+        api.activate.mockReturnValueOnce(throwError(() => new Error('SYNC_FAILED')));
+        activateConfirmed();
+
+        expect(comp.status()).toBe(SandboxCardStatus.ERROR);
+        expect(comp.activationVersion()).toBe('3.3.0');
+        expect(comp.selectedVersion()).toBe('3.3.0');
+    });
+
     it('on ERROR keeps the sandbox on after a failed deactivation', () => {
         initEdit(configuredConfig());
         api.deactivate.mockReturnValueOnce(throwError(() => new Error('SYNC_FAILED')));

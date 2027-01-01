@@ -213,8 +213,11 @@ export class SandboxConfigurationCardComponent {
     private readonly pendingVersion = signal<string | undefined>(undefined);
     /** The version chosen for the next activation while the sandbox is inactive. */
     private readonly chosenVersion = signal<string | undefined>(undefined);
-    /** The version the select shows: the one awaiting confirmation, the one an activation pins while the sandbox is inactive, otherwise the pinned one. */
-    readonly selectedVersion = computed(() => this.pendingVersion() ?? (this.isInactive() ? this.activationVersion() : this.state().frameworkVersion));
+    /** The version the select shows: the one awaiting confirmation, the one Activate pins while the sandbox is off, also after a failure, otherwise the pinned one. */
+    readonly selectedVersion = computed(() => {
+        const activates = this.isInactive() || (this.status() === SandboxCardStatus.ERROR && !this.repositoryActive());
+        return this.pendingVersion() ?? (activates ? this.activationVersion() : this.state().frameworkVersion);
+    });
     /** What to check before the exercise moves to the version awaiting confirmation, or else to the version an activation pins. */
     protected readonly pendingUpgradeNotes = computed(() => this.upgradeNotesFor(this.pendingVersion() ?? this.activationVersion()));
 

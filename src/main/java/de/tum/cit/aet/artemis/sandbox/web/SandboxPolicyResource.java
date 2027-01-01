@@ -121,8 +121,7 @@ public class SandboxPolicyResource {
     @EnforceAtLeastEditorInExercise
     public ResponseEntity<SandboxPoliciesDTO.PolicyDTO> readPolicyFile(@PathVariable long exerciseId, @RequestBody SandboxPolicyImportDTO file) {
         log.debug("REST request to read a sandbox policy file for programming exercise {}", exerciseId);
-        ProgrammingExercise exercise = programmingExerciseRepository.findByIdElseThrow(exerciseId);
-        return ResponseEntity.ok(policyService.readPolicyFile(exercise, file));
+        return ResponseEntity.ok(policyService.readPolicyFile(programmingExerciseRepository.findProgrammingLanguageByIdElseThrow(exerciseId), file));
     }
 
     /**
