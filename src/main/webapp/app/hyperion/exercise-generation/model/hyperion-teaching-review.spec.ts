@@ -207,6 +207,45 @@ describe('teachingReview', () => {
         expect(teachingReview({ ...context, brief }).goals).toEqual([]);
     });
 
+    it.each(['Compute overlap', 'Filter missing sensor data', 'Validate data input', 'Überlappung berechnen', 'Messwerte filtern', 'Zeitintervalle validieren'])(
+        'suggests applying a rule for the programming action %s',
+        (goal) => {
+            expect(teachingReview({ ...context, brief: 'Learning goals: ' + goal }).goals[0].level).toBe('APPLY');
+        },
+    );
+
+    it.each([
+        ['Explain the filter', 'UNDERSTAND'],
+        ['Explain how to compute overlap', 'UNDERSTAND'],
+        ['Filter the list of readings', 'APPLY'],
+        ['Validate readings (Analyze)', 'ANALYZE'],
+    ])('prefers the requested action or explicit level for %s', (goal, level) => {
+        expect(teachingReview({ ...context, brief: 'Learning goals: ' + goal }).goals[0].level).toBe(level);
+    });
+
+    it('recognizes a calculation by its subject and keeps the reason for the calculation as a separate question', () => {
+        const brief = 'Learning goals: Compute overlap; Explain interval boundaries';
+        const problemStatement = '[task][Calculate booking overlap](pushFull,reuse)\nEvaluate the interval boundary for adjacent bookings.';
+        const result = teachingReview({ ...context, brief }, { ...snapshot, problemStatement });
+        expect(result.goals.map((goal) => goal.tasks.length)).toEqual([1, 1]);
+        expect(result.evidence?.findings).toEqual([{ check: 'reasoning', evidence: 'Explain interval boundaries → Calculate booking overlap' }]);
+    });
+
+    it('keeps task-specific subjects distinct even when the same action is used', () => {
+        const brief = 'Learning goals: Validate dates; Validate readings';
+        const problemStatement = '[task][Validate each date](pushFull,reuse)\n[task][Validate each reading](mean)';
+        const result = teachingReview({ ...context, brief }, { ...snapshot, problemStatement });
+        expect(result.goals.map((goal) => goal.tasks.map((task) => task.title))).toEqual([['Validate each date'], ['Validate each reading']]);
+    });
+
+    it('keeps explanations with the preceding task when enumerated instructions end in a task bullet', () => {
+        const brief = 'Learning goals: Explain sensor calibration; Compute sensor averages';
+        const problemStatement = '1. Explain sensor calibration.\n   - [task][Calibrate sensor](pushFull,reuse)\n2. Compute sensor averages.\n   - [task][Aggregate samples](mean)';
+        const result = teachingReview({ ...context, brief }, { ...snapshot, problemStatement });
+        expect(result.goals.map((goal) => goal.tasks.map((task) => task.title))).toEqual([['Calibrate sensor'], ['Aggregate samples']]);
+        expect(result.evidence?.findings.map((item) => item.check)).toEqual(['oneTest']);
+    });
+
     it('handles inline goals, checking the exact topic even if it is only one word', () => {
         const goals = teachingReview({ ...context, brief: 'Learning objectives: overflow; recursion' }, snapshot).goals;
         expect(goals[0].tasks[0].title).toBe('Implement a bounded stack');

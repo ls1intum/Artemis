@@ -39,19 +39,28 @@ const GOAL_PREFIX = /^(?:learning (?:goals?|objectives?|outcomes?)|goals?|object
 const STUDENT_INTENT =
     /(?<![\p{L}\p{N}_])(?:students?|learners?|beginners?|they|studierende[nr]?|lernende[nr]?|sie)(?![\p{L}\p{N}_]).*?(?<![\p{L}\p{N}_])(?:should|will|must|can|learn|practi[cs]e|implement|design|choose|write|build|soll(?:en)?|lernen|üben|wählen|implementieren)(?![\p{L}\p{N}_])/iu;
 const PRIOR_KNOWLEDGE = /\b(?:can already|already (?:can|know|understand)|(?:können|wissen|kennen|beherrschen)\b.*?\b(?:schon|bereits))\b/i;
+// Filtering and validation are also concrete programming topics. Keep them when matching tasks, unlike generic verbs such as "implement".
+const OPERATIONS = /\b(?:filtern?|validate|validieren?)\b/i;
 const VERBS: [CompetencyTaxonomy, RegExp][] = [
     [CompetencyTaxonomy.CREATE, /\b(?:create|design|derive|entwerfen|entwickeln|erstellen|herleiten)\b/i],
     [CompetencyTaxonomy.EVALUATE, /\b(?:evaluate|justify|defend|bewerten?|evaluieren?|begründen?)\b/i],
     [CompetencyTaxonomy.ANALYZE, /\b(?:analy[sz]e|compare|distinguish|debug|analysieren?|vergleichen?|unterscheiden?)\b/i],
-    [CompetencyTaxonomy.APPLY, /\b(?:apply|implement|use|calculate|write|build|anwend(?:en)?|umsetzen|implementieren|berechnen|schreiben)\b/i],
+    [CompetencyTaxonomy.APPLY, /\b(?:apply|implement|use|calculate|compute|write|build|anwend(?:en)?|umsetzen|implementieren|berechnen|schreiben)\b/i],
     [CompetencyTaxonomy.UNDERSTAND, /\b(?:understand|explain|describe|verstehen?|erklären?|beschreiben?)\b/i],
     [CompetencyTaxonomy.REMEMBER, /\b(?:remember|recall|name|list|erinnern|nennen|auflisten)\b/i],
+    [CompetencyTaxonomy.APPLY, OPERATIONS],
 ];
 
 function cognitiveLevel(text: string): CompetencyTaxonomy | undefined {
     // A course competency has a single-word level after its title. Method parameters such as (List<Reading> readings) are not levels.
     const explicit = text.match(/(?:^|\s)\((\p{L}+)\)/u)?.[1];
-    return VERBS.find(([, pattern]) => pattern.test(explicit ?? ''))?.[0] ?? VERBS.find(([, pattern]) => pattern.test(text))?.[0];
+    // Prefer a leading imperative, e.g. "Explain how to compute" or "Filter the list".
+    const action = text.trim().split(/\s+/, 1)[0];
+    return (
+        VERBS.find(([, pattern]) => pattern.test(explicit ?? ''))?.[0] ??
+        VERBS.find(([, pattern]) => pattern.test(action))?.[0] ??
+        VERBS.find(([, pattern]) => pattern.test(text))?.[0]
+    );
 }
 
 /** Quote the author's own wording. A standalone imperative might be directed to Hyperion, so it remains a suggestion. */
@@ -145,7 +154,9 @@ function terms(text: string): Set<string> {
             .replace(/([a-z])([A-Z])/g, '$1 $2')
             .toLowerCase()
             .match(/[\p{L}\p{N}]+/gu) ?? [];
-    return new Set(words.filter((word) => word.length >= 3 && !COMMON.has(word) && !VERBS.some(([, pattern]) => pattern.test(word))));
+    // Match common English plurals in a learning goal to the singular concept in the task (e.g. intervals and interval).
+    const topics = words.filter((word) => word.length >= 3 && !COMMON.has(word) && !VERBS.some(([, pattern]) => pattern !== OPERATIONS && pattern.test(word)));
+    return new Set(topics.map((word) => (word.length < 5 ? word : word.replace(/ies$/, 'y').replace(/(?<![isu])s$/, ''))));
 }
 
 /** Include task subsections while keeping the next numbered task and sibling sections separate. */
