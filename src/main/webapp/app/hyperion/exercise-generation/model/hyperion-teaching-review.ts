@@ -179,12 +179,122 @@ function verifiedTasks(snapshot: ExerciseGenerationRetainedArtifacts) {
         const after = statement.slice(binding.index + binding[0].length, bindings[index + 1]?.index);
         const instruction = taskInstructions(before, after);
         const responsibility = row?.[2];
-        return { task: { title, responsibility, tests, work }, vocabulary: terms([title, instruction, type, responsibility].join(' ')) };
+        return { task: { title, responsibility, tests, work }, instruction, vocabulary: terms([title, instruction, type, responsibility].join(' ')) };
     });
 }
 
+type TeachingCheck = 'solutionHint' | 'noTask' | 'missingEvidence' | 'reasoning' | 'designChoice' | 'unclear' | 'oneTest' | 'multipleFiles' | 'noTasks';
+
+interface TeachingFinding {
+    check: TeachingCheck;
+    evidence: string;
+}
+
+interface TeachingEvidence {
+    taskCount: number;
+    assessedCount: number;
+    testCount: number;
+    findings: TeachingFinding[];
+}
+
+interface TeachingReview {
+    available: boolean;
+    goals: GoalReview[];
+    evidence?: TeachingEvidence;
+}
+
+const ACTIONS_REQUIRING_REASONING = new Set([CompetencyTaxonomy.ANALYZE, CompetencyTaxonomy.EVALUATE, CompetencyTaxonomy.UNDERSTAND]);
+
+// Look for a non-trivial solution expression copied into a TODO comment. Matching whole files or
+// ordinary code would also flag intentionally supplied declarations and helpers.
+function expression(line: string): string | undefined {
+    const statement = line.trim().replace(/;$/, '');
+    if (statement.length < 12 || !/[()+*/%<>=-]/.test(statement)) return undefined;
+    if (!/^(?:return\s|[a-zA-Z_]\w*\s*=(?!=)|(?:let\s+(?:rec\s+)?\w+\s+.+?=))/.test(statement)) return undefined;
+    return statement.replace(/\s+/g, ' ');
+}
+
+function starterHints(snapshot: ExerciseGenerationRetainedArtifacts): TeachingFinding[] {
+    const solutions = new Map(snapshot.files.filter((file) => file.repo === 'solution').map((file) => [file.path, file.content]));
+    const findings: TeachingFinding[] = [];
+    for (const file of snapshot.files) {
+        if (file.repo !== 'template' || !/\.(?:java|c|py|ml)$/.test(file.path)) continue;
+        const solution = solutions.get(file.path);
+        if (!solution) continue;
+        const expressions = new Set(solution.split(/\r?\n/).map(expression).filter(Boolean));
+        const lines = file.content.split(/\r?\n/);
+        const index = lines.findIndex((line) => {
+            const comment = line.trim().match(/^(?:\/\/|#|\/\*+|\(\*|\*)\s*TODO\b\s*[:-]?\s*(.+)$/i);
+            if (!comment) return false;
+            const candidate = expression(comment[1].replace(/(?:\*\/|\*\))$/, '').trim());
+            return !!candidate && expressions.has(candidate);
+        });
+        // Give the instructor a precise location without repeating solution code in the advice.
+        if (index >= 0) findings.push({ check: 'solutionHint', evidence: file.path + ':' + (index + 1) });
+    }
+    return findings;
+}
+
+function goalChecks(goals: GoalReview[], instructions: Map<Task, string>): TeachingFinding[] {
+    const findings: TeachingFinding[] = [];
+    for (const goal of goals) {
+        if (goal.source !== 'brief') continue;
+        if (!goal.tasks.length) {
+            findings.push({ check: 'noTask', evidence: goal.text });
+            continue;
+        }
+        // A solver can return the right value without doing the reasoning the instructor asked for.
+        if (goal.level && ACTIONS_REQUIRING_REASONING.has(goal.level)) {
+            const pattern = VERBS.find(([level]) => level === goal.level)?.[1];
+            if (goal.tasks.every((task) => !pattern?.test(instructions.get(task) ?? ''))) {
+                findings.push({ check: 'reasoning', evidence: goal.text + ' → ' + goal.tasks.map((task) => task.title).join(', ') });
+            }
+        }
+        if (goal.level === CompetencyTaxonomy.CREATE && goal.tasks.every((task) => task.work?.action === 'complete')) {
+            findings.push({ check: 'designChoice', evidence: goal.text + ' → ' + goal.tasks.map((task) => task.work?.path).join(', ') });
+        }
+    }
+    return findings;
+}
+
+function assessmentChecks(tasks: Task[], instructions: Map<Task, string>): TeachingFinding[] {
+    const findings: TeachingFinding[] = [];
+    for (const task of tasks) {
+        const instruction = instructions.get(task) ?? '';
+        if (/\b(?:TBD|FIXME|lorem ipsum|hier einfügen)\b/i.test(instruction) || !terms(instruction).size) {
+            findings.push({ check: 'unclear', evidence: task.title });
+        }
+        if (!task.tests.length) findings.push({ check: 'missingEvidence', evidence: task.title });
+    }
+    const single = tasks.filter((task) => task.tests.length === 1);
+    if (single.length) {
+        findings.push({ check: 'oneTest', evidence: single.map((task) => task.title + ' → ' + task.tests[0]).join(' · ') });
+    }
+    return findings;
+}
+
+/** Observable workload and review questions for this version only. Never infer achievement or assign a grade. */
+function teachingEvidence(snapshot: ExerciseGenerationRetainedArtifacts, goals: GoalReview[], bindings: { task: Task; instruction: string }[]): TeachingEvidence {
+    const instructions = new Map(bindings.map(({ task, instruction }) => [task, task.title + ' ' + instruction]));
+    const tasks = bindings.map(({ task }) => task);
+    const findings = starterHints(snapshot);
+    if (!tasks.length) {
+        findings.push({ check: 'noTasks', evidence: '' });
+    } else {
+        findings.push(...goalChecks(goals, instructions), ...assessmentChecks(tasks, instructions));
+        const created = new Set(tasks.flatMap(({ work }) => (work?.action === 'create' ? [work.path] : [])));
+        if (created.size > 1) findings.push({ check: 'multipleFiles', evidence: [...created].join(', ') });
+    }
+    return {
+        taskCount: tasks.length,
+        assessedCount: tasks.filter((task) => task.tests.length).length,
+        testCount: new Set(tasks.flatMap((task) => task.tests)).size,
+        findings,
+    };
+}
+
 /** Only an exact job and saved version can support an inference. Never combine an earlier preview with a later verdict. */
-export function teachingReview(context: TeachingReviewContext, snapshot?: ExerciseGenerationRetainedArtifacts): { available: boolean; goals: GoalReview[] } {
+export function teachingReview(context: TeachingReviewContext, snapshot?: ExerciseGenerationRetainedArtifacts): TeachingReview {
     const available =
         !!snapshot &&
         !!context.versionId &&
@@ -208,5 +318,5 @@ export function teachingReview(context: TeachingReviewContext, snapshot?: Exerci
             goals.push({ text: task.title, source: 'task', level: cognitiveLevel(task.title), tasks: [task] });
         }
     }
-    return { available, goals };
+    return { available, goals, evidence: available ? teachingEvidence(snapshot, goals, tasks) : undefined };
 }

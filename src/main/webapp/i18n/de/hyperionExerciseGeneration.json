@@ -180,7 +180,48 @@
                         "unknown": "Wähle eine beobachtbare Handlung und prüfe, ob die Vorlage sie den Studierenden überlässt."
                     },
                     "competencies": "Um Kurskompetenzen zu bestätigen, öffne die aktuelle Aufgabe im erweiterten Modus. Verwende die Checkliste in der Aufgabenstellung und prüfe jede vorgeschlagene Verknüpfung vor dem Übernehmen.",
-                    "edit": "Aufgabenformular öffnen"
+                    "edit": "Aufgabenformular öffnen",
+                    "checks": {
+                        "heading": "Vor der Freigabe prüfen",
+                        "workload": "Aufgaben mit sichtbarem Bewertungsnachweis: {{assessed}} von {{tasks}}. Unterschiedliche bestätigte Tests: {{tests}}. Der Schwierigkeitsgrad hängt vom Vorwissen ab.",
+                        "none": "Keine weiteren Hinweise aus den verfügbaren Daten. Prüfe, ob die Aufgabe zum Vorwissen deiner Gruppe passt.",
+                        "solutionHint": {
+                            "title": "Hinweis in der Vorlage prüfen",
+                            "advice": "Ein TODO wiederholt einen Ausdruck aus der Lösung. Wenn Studierende ihn selbst herleiten sollen, beschreibe stattdessen das gewünschte Verhalten."
+                        },
+                        "noTask": {
+                            "title": "Lernziel sichtbar machen",
+                            "advice": "Keine Aufgabe passt zu dieser Formulierung. Prüfe, ob das Ziel anders formuliert ist, oder ergänze eine passende Aufgabe."
+                        },
+                        "missingEvidence": {
+                            "title": "Bewertung prüfen",
+                            "advice": "Für diese Aufgabe wurde kein sichtbarer, bewerteter Test gefunden, der nachweislich in der Vorlage fehlschlägt. Prüfe die Zuordnung und probiere einen typischen Fehler aus."
+                        },
+                        "reasoning": {
+                            "title": "Begründung einfordern",
+                            "advice": "Die Aufgabe verlangt möglicherweise weniger als das Lernziel. Bitte um eine Begründung anhand eines Beispiels und lege fest, wie du sie bewertest."
+                        },
+                        "designChoice": {
+                            "title": "Entwurfsspielraum lassen",
+                            "advice": "Die passenden Aufgaben geben bereits Code vor. Prüfe, welche Entwurfsentscheidung die Studierenden selbst treffen, und erlaube verschiedene korrekte Entwürfe."
+                        },
+                        "unclear": {
+                            "title": "Erwartetes Ergebnis verdeutlichen",
+                            "advice": "Prüfe den Platzhalter oder die kurze Anweisung. Nenne ein beobachtbares Ergebnis und ein konkretes Beispiel."
+                        },
+                        "oneTest": {
+                            "title": "Bandbreite der Testfälle prüfen",
+                            "advice": "Für jede aufgeführte Aufgabe ist ein sichtbarer Test bestätigt. Er kann mehrere Fälle abdecken. Prüfe zuerst eine typische Eingabe und einen Grenzfall."
+                        },
+                        "multipleFiles": {
+                            "title": "Aufwand prüfen",
+                            "advice": "Studierende müssen mehrere Typen erstellen. Für eine erste Übung kannst du einen Typ vorgeben oder die Aufgabe in Schritte aufteilen."
+                        },
+                        "noTasks": {
+                            "title": "Aufgabenverknüpfungen prüfen",
+                            "advice": "Es wurden keine verknüpften Aufgaben gefunden. Prüfe die Aufgabenmarkierungen in der Beschreibung, bevor du die Testergebnisse interpretierst."
+                        }
+                    }
                 },
                 "artifacts": {
                     "title": "Aufgabenmaterialien",

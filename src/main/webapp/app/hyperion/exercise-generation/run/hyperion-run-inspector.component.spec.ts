@@ -197,12 +197,15 @@ describe('HyperionRunInspectorComponent', () => {
             fixture.detectChanges();
             const review = fixture.nativeElement.querySelector('jhi-hyperion-teaching-review');
             expect(review.textContent).toContain('testPush');
+            expect(testId('hyperion-teaching-evidence')?.textContent).toContain('1 of 1');
+            expect(review.textContent).toContain('Implement bounded push → testPush');
             expect(review.textContent).toContain('Could not locate the student work');
             expect(review.textContent).toContain('No task matched this wording');
             expect(testId('hyperion-goal-checklist')?.getAttribute('href')).toBe('/course-management/7/programming-exercises/42/edit');
             translate.use('de');
             fixture.detectChanges();
             expect(review.textContent).toContain('Keine Aufgabe passt');
+            expect(testId('hyperion-teaching-evidence')?.textContent).toContain('1 von 1');
             http.verify();
         });
 
@@ -213,6 +216,7 @@ describe('HyperionRunInspectorComponent', () => {
             TestBed.tick();
             expect(fixture.nativeElement.textContent).toContain('teaching.unavailable');
             expect(testId('hyperion-goal-checklist')).toBeNull();
+            expect(testId('hyperion-teaching-evidence')).toBeNull();
             TestBed.inject(HttpTestingController).expectNone(url);
         });
 

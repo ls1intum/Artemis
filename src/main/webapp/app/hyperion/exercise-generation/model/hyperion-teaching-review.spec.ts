@@ -31,6 +31,7 @@ describe('teachingReview', () => {
     it('matches quoted learner work to its specific task, starter and visible grading evidence', () => {
         expect(teachingReview(context, snapshot)).toEqual({
             available: true,
+            evidence: { taskCount: 2, assessedCount: 2, testCount: 3, findings: [{ check: 'oneTest', evidence: 'Compare station averages → mean' }] },
             goals: [
                 {
                     text: context.brief,
@@ -210,5 +211,64 @@ describe('teachingReview', () => {
         const goals = teachingReview({ ...context, brief: 'Learning objectives: overflow; recursion' }, snapshot).goals;
         expect(goals[0].tasks[0].title).toBe('Implement a bounded stack');
         expect(goals[1].tasks).toEqual([]);
+    });
+});
+
+describe('instructor checks on the saved exercise', () => {
+    it('distinguishes tasks lacking evidence from tasks with one or more visible cases', () => {
+        const problemStatement = '[task][Implement a bounded stack](pushFull,other)\n[task][Reuse a full stack](reuse)\n[task][Verify overflow](hidden)';
+        const result = teachingReview(context, { ...snapshot, problemStatement });
+        expect(result.evidence).toMatchObject({ taskCount: 3, assessedCount: 2, testCount: 3 });
+        expect(result.evidence?.findings).toEqual([
+            { check: 'missingEvidence', evidence: 'Verify overflow' },
+            { check: 'oneTest', evidence: 'Reuse a full stack → reuse' },
+        ]);
+    });
+
+    it.each([
+        ['fare.py', '# TODO: return min(12, 2 * stops)', 'return min(12, 2 * stops)'],
+        ['main.c', '// TODO return total + extra;', 'return total + extra;'],
+        ['Stack.java', '/* TODO: return size == limit; */', 'return size == limit;'],
+        ['assignment.ml', '(* TODO let double n = 2 * n *)', 'let double n = 2 * n'],
+    ])('points to a matching hint in %s without including the answer', (path, comment, solution) => {
+        const files: ExerciseGenerationRetainedArtifacts['files'] = [
+            { repo: 'template', path, content: '\n  ' + comment },
+            { repo: 'solution', path, content: solution },
+        ];
+        expect(teachingReview(context, { ...snapshot, files }).evidence?.findings[0]).toEqual({ check: 'solutionHint', evidence: path + ':2' });
+        expect(teachingReview(context, { ...snapshot, files, completeness: 'PARTIAL' }).evidence).toBeUndefined();
+        expect(teachingReview(context, { ...snapshot, files, savedExerciseVersionId: 43 }).evidence).toBeUndefined();
+    });
+
+    it('ignores shared boilerplate, intentionally provided code, and hints from a different file', () => {
+        const content = 'return total + extra;';
+        const files: ExerciseGenerationRetainedArtifacts['files'] = [
+            { repo: 'template', path: 'a.py', content: '# TODO: ' + content },
+            { repo: 'template', path: 'b.py', content: '# TODO: calculate total\n' + content },
+            { repo: 'solution', path: 'b.py', content },
+        ];
+        expect(teachingReview(context, { ...snapshot, files }).evidence?.findings.map((item) => item.check)).toEqual(['oneTest']);
+    });
+
+    it('compares the requested cognitive action with the task and the actual starter work', () => {
+        const brief = 'Learning goals: Justify the bounded stack; Design a bounded stack; Graph traversal';
+        const checks = teachingReview({ ...context, brief }, snapshot).evidence?.findings;
+        expect(checks?.map((check) => check.check)).toEqual(['reasoning', 'designChoice', 'noTask', 'oneTest']);
+        expect(checks?.[1].evidence).toContain('src/Stack.java');
+        const problemStatement = '[task][Implement a bounded stack](pushFull,reuse)\nJustify your choice.';
+        expect(teachingReview({ ...context, brief: 'Learning goals: Justify the bounded stack' }, { ...snapshot, problemStatement }).evidence?.findings).toEqual([]);
+    });
+
+    it('flags placeholders but distinguishes a missing task list from an individual missing test', () => {
+        const problemStatement = '[task][Stack operations](pushFull,reuse)\nTBD';
+        expect(teachingReview(context, { ...snapshot, problemStatement }).evidence?.findings).toContainEqual({ check: 'unclear', evidence: 'Stack operations' });
+        expect(teachingReview(context, { ...snapshot, problemStatement: 'Describe a stack.' }).evidence?.findings).toEqual([{ check: 'noTasks', evidence: '' }]);
+    });
+
+    it('identifies types that students create independently of how many tests reference them', () => {
+        const specDocument = snapshot.specDocument?.replace('stubbed', 'student-creates');
+        const files = snapshot.files.filter((file) => file.repo === 'solution');
+        const checks = teachingReview(context, { ...snapshot, specDocument, files }).evidence?.findings;
+        expect(checks).toContainEqual({ check: 'multipleFiles', evidence: 'src/Stack.java, src/Station.java' });
     });
 });
