@@ -79,7 +79,7 @@ class IrisChatResultValidationTest {
         IrisMessage message = handleIntermediate(payload);
         assertThat(message.getContent()).singleElement().isInstanceOfSatisfying(IrisTextMessageContent.class,
                 content -> assertThat(content.getTextContent()).isEqualTo("Sorry, I tried to generate a quiz question but the response was malformed. Please try again."));
-        assertThat(message.getIntermediate()).isTrue();
+        assertThat(message.isIntermediate()).isTrue();
     }
 
     static Stream<String> malformedMcqs() {

@@ -35,8 +35,8 @@ public class Post extends Posting {
     @Column(name = "title")
     private String title;
 
-    @Column(name = "visible_for_students")
-    private Boolean visibleForStudents;
+    @Column(name = "visible_for_students", nullable = false)
+    private boolean visibleForStudents = true;
 
     @OneToMany(mappedBy = "post", cascade = CascadeType.REMOVE, orphanRemoval = true, fetch = FetchType.EAGER)
     private Set<Reaction> reactions = new HashSet<>();
@@ -58,7 +58,7 @@ public class Post extends Posting {
     @JoinColumn(name = "plagiarism_case_id")
     private PlagiarismCase plagiarismCase;
 
-    @Column(name = "resolved")
+    @Column(name = "resolved", nullable = false)
     private boolean resolved;
 
     @Column(name = "has_forwarded_messages")
@@ -87,11 +87,11 @@ public class Post extends Posting {
         this.hasForwardedMessages = hasForwardedMessages;
     }
 
-    public Boolean isVisibleForStudents() {
+    public boolean isVisibleForStudents() {
         return visibleForStudents;
     }
 
-    public void setVisibleForStudents(Boolean visibleForStudents) {
+    public void setVisibleForStudents(boolean visibleForStudents) {
         this.visibleForStudents = visibleForStudents;
     }
 
@@ -149,9 +149,8 @@ public class Post extends Posting {
         return resolved;
     }
 
-    public void setResolved(Boolean resolved) {
-        // the case "null" should NOT happen and is only a safety measurement
-        this.resolved = resolved != null ? resolved : false;
+    public void setResolved(boolean resolved) {
+        this.resolved = resolved;
     }
 
     /**

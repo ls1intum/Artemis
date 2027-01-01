@@ -9,6 +9,7 @@ import { ActivatedRoute, Params, Router, convertToParamMap } from '@angular/rout
 import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ParticipationService } from 'app/exercise/participation/participation.service';
+import { RepositoryReopenService } from 'app/programming/shared/services/repository-reopen.service';
 import { FilterProp, ParticipationComponent } from 'app/exercise/participation/participation.component';
 import { AssessmentType } from 'app/assessment/shared/entities/assessment-type.model';
 import { Course } from 'app/course/shared/entities/course.model';
@@ -1010,6 +1011,40 @@ describe('ParticipationComponent', () => {
 
             expect(errorSpy).toHaveBeenCalledOnce();
             expect(component.isSaving()).toBe(false);
+        });
+
+        describe('of a programming exercise', () => {
+            beforeEach(() => {
+                component.exercise.set({ ...exercise, type: ExerciseType.PROGRAMMING });
+                component.startEditDueDate(sampleDto);
+                component.setPendingDueDate(sampleDto.participationId, dayjs().add(2, 'days'));
+            });
+
+            it('should save the due date once archived repositories are restored', () => {
+                const restored = new Subject<boolean>();
+                const prepareStub = vi.spyOn(TestBed.inject(RepositoryReopenService), 'prepareIndividualDueDate').mockReturnValue(restored);
+                const newDate = component.getPendingDueDate(sampleDto.participationId)!;
+
+                component.saveIndividualDueDate(sampleDto);
+
+                expect(prepareStub).toHaveBeenCalledWith(exercise.id, sampleDto.participationId, newDate, expect.anything());
+                httpMock.expectNone(dueDateRequest);
+                restored.next(true);
+                restored.complete();
+                const request = httpMock.expectOne(dueDateRequest);
+                expect(request.request.body).toEqual([{ id: sampleDto.participationId, exerciseId: exercise.id, individualDueDate: newDate.toJSON() }]);
+                request.flush([updatedParticipation]);
+                expect(component.isSaving()).toBe(false);
+            });
+
+            it('should not save the due date when the instructor declined to restore archived repositories', () => {
+                vi.spyOn(TestBed.inject(RepositoryReopenService), 'prepareIndividualDueDate').mockReturnValue(of(false));
+
+                component.saveIndividualDueDate(sampleDto);
+
+                httpMock.expectNone(dueDateRequest);
+                expect(component.isSaving()).toBe(false);
+            });
         });
     });
 

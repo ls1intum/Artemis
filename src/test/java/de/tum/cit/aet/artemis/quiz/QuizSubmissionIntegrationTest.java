@@ -371,7 +371,7 @@ class QuizSubmissionIntegrationTest extends AbstractSpringIntegrationIndependent
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
-    void shouldUseLatestResultPerRatingAndTreatNullRatedAsUnratedWhenCalculatingStatisticsOnDemand() throws Exception {
+    void shouldUseLatestResultPerRatingWhenCalculatingStatisticsOnDemand() throws Exception {
         QuizExercise quizExercise = quizExerciseService.save(setupQuizExerciseParameters());
         ZonedDateTime tiedCompletionDate = ZonedDateTime.now().minusMinutes(1);
 
@@ -391,10 +391,9 @@ class QuizSubmissionIntegrationTest extends AbstractSpringIntegrationIndependent
         newerUnscoredResult.score(null);
         resultRepository.saveAndFlush(newerUnscoredResult);
 
-        QuizSubmission nullRatedSubmission = createScoredSubmission(quizExercise, false, tiedCompletionDate.plusSeconds(1));
-        participationUtilService.addSubmission(quizExercise, nullRatedSubmission, TEST_PREFIX + "student2");
-        Result nullRatedResult = participationUtilService.addResultToSubmission(AssessmentType.AUTOMATIC, tiedCompletionDate.plusSeconds(1), nullRatedSubmission, true, false, 0);
-        assertThat(resultRepository.setRatedToNull(nullRatedResult.getId())).isOne();
+        QuizSubmission unratedSubmission = createScoredSubmission(quizExercise, false, tiedCompletionDate.plusSeconds(1));
+        participationUtilService.addSubmission(quizExercise, unratedSubmission, TEST_PREFIX + "student2");
+        participationUtilService.addResultToSubmission(AssessmentType.AUTOMATIC, tiedCompletionDate.plusSeconds(1), unratedSubmission, true, false, 0);
 
         QuizSubmission ratedSubmission = createScoredSubmission(quizExercise, true, tiedCompletionDate.plusSeconds(2));
         participationUtilService.addSubmission(quizExercise, ratedSubmission, TEST_PREFIX + "student3");

@@ -20,14 +20,14 @@ import de.tum.cit.aet.artemis.exam.domain.StudentExam;
  * @param exam        the settings of the exam the student exam belongs to
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
-public record StudentExamAccessDTO(long id, @Nullable Long userId, @Nullable Boolean testRun, @Nullable Boolean submitted, @Nullable ZonedDateTime startedDate,
-        @Nullable Integer workingTime, ExamContentScheduleDTO exam) {
+public record StudentExamAccessDTO(long id, @Nullable Long userId, boolean testRun, boolean submitted, @Nullable ZonedDateTime startedDate, @Nullable Integer workingTime,
+        ExamContentScheduleDTO exam) {
 
     /**
      * @return true if the student exam is an instructor test run
      */
     public boolean isTestRun() {
-        return Boolean.TRUE.equals(testRun);
+        return testRun;
     }
 
     /**

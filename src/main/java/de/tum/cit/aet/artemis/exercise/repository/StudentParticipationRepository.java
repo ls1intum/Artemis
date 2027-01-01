@@ -643,19 +643,19 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
             FROM StudentParticipation participation
             WHERE participation.exercise.id = :exerciseId
                 AND participation.student.id = :studentId
-                AND COALESCE(participation.testRun, FALSE) = :testRun
+                AND participation.testRun = :testRun
             """)
     Set<Integer> findAttemptsByExerciseIdAndStudentIdAndTestRun(@Param("exerciseId") long exerciseId, @Param("studentId") long studentId, @Param("testRun") boolean testRun);
 
-    // Start and autosave must use the same row. Prefer an explicit flag over a legacy null (graded only),
-    // then the lowest id as in the migration. Select the id before joining submissions to avoid paging a collection fetch.
+    // Start and autosave must use the same row: the lowest id, as in the migration.
+    // Select the id before joining submissions to avoid paging a collection fetch.
     String PREFERRED_PARTICIPATION = """
             WHERE p.id = (
-                SELECT COALESCE(MIN(CASE WHEN candidate.testRun IS NOT NULL THEN candidate.id END), MIN(candidate.id))
+                SELECT MIN(candidate.id)
                 FROM StudentParticipation candidate
                 WHERE candidate.exercise.id = :exerciseId
                     AND candidate.student.id = :studentId
-                    AND COALESCE(candidate.testRun, FALSE) = :testRun
+                    AND candidate.testRun = :testRun
             )
             """;
 
@@ -669,7 +669,7 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
      */
     @Query("""
             SELECT new de.tum.cit.aet.artemis.exercise.dto.StudentParticipationSubmitTargetDTO(
-                p.id, p.initializationState, p.initializationDate, p.individualDueDate, COALESCE(p.testRun, FALSE), p.presentationScore)
+                p.id, p.initializationState, p.initializationDate, p.individualDueDate, p.testRun, p.presentationScore)
             FROM StudentParticipation p
             """ + PREFERRED_PARTICIPATION)
     Optional<StudentParticipationSubmitTargetDTO> findSubmitTargetByExerciseIdAndStudentIdAndTestRun(@Param("exerciseId") long exerciseId, @Param("studentId") long studentId,
@@ -689,7 +689,7 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
      */
     @Query("""
             SELECT new de.tum.cit.aet.artemis.exercise.dto.StudentParticipationSubmitTargetDTO(
-                p.id, p.initializationState, p.initializationDate, p.individualDueDate, COALESCE(p.testRun, FALSE), p.presentationScore)
+                p.id, p.initializationState, p.initializationDate, p.individualDueDate, p.testRun, p.presentationScore)
             FROM StudentParticipation p
             WHERE p.exercise.id = :exerciseId
                 AND p.student.id = :studentId
@@ -718,7 +718,7 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
      */
     @Query("""
             SELECT new de.tum.cit.aet.artemis.exercise.dto.StudentParticipationSubmitTargetDTO(
-                p.id, p.initializationState, p.initializationDate, p.individualDueDate, COALESCE(p.testRun, FALSE), p.presentationScore)
+                p.id, p.initializationState, p.initializationDate, p.individualDueDate, p.testRun, p.presentationScore)
             FROM StudentParticipation p
             WHERE p.exercise.id = :exerciseId
                 AND p.team.id = :teamId
@@ -1193,7 +1193,7 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
 
     @Query("""
             SELECT new de.tum.cit.aet.artemis.exercise.repository.StudentParticipationRepository$VisibleResult(r.submission.id,
-                new de.tum.cit.aet.artemis.exercise.dto.DetailedResultDTO(r.id, r.completionDate, r.successful, r.score, COALESCE(r.rated, FALSE),
+                new de.tum.cit.aet.artemis.exercise.dto.DetailedResultDTO(r.id, r.completionDate, r.successful, r.score, r.rated,
                     null, r.assessmentType, r.correctionRound, r.hasComplaint, r.testCaseCount, r.passedTestCaseCount, r.codeIssueCount, r.exerciseId))
             FROM Result r
             WHERE r.submission.id IN :submissionIds AND (
@@ -1248,7 +1248,7 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
                     SELECT COUNT(r2)
                     FROM Result r2
                     WHERE r2.assessor IS NOT NULL
-                        AND (r2.rated IS NULL OR r2.rated = FALSE)
+                        AND r2.rated = FALSE
                         AND r2.submission = submission
                 )
                 AND :correctionRound = (
@@ -1931,7 +1931,7 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
     @Query("""
             SELECT p.exercise.id, p.testRun, COUNT(p)
             FROM StudentParticipation p
-            WHERE p.exercise.id IN :exerciseIds AND p.testRun IS NOT NULL
+            WHERE p.exercise.id IN :exerciseIds
             GROUP BY p.exercise.id, p.testRun
             """)
     List<ExamParticipationCount> countExamParticipations(Set<Long> exerciseIds);

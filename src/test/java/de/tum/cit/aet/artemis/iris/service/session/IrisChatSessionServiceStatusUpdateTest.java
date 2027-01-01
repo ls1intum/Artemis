@@ -259,7 +259,7 @@ class IrisChatSessionServiceStatusUpdateTest {
         var messageCaptor = ArgumentCaptor.forClass(IrisMessage.class);
         verify(irisMessageService).saveMessage(messageCaptor.capture(), eq(session), eq(IrisMessageSender.LLM));
         var savedMessage = messageCaptor.getValue();
-        assertThat(savedMessage.getIntermediate()).isTrue();
+        assertThat(savedMessage.isIntermediate()).isTrue();
         assertThat(savedMessage.getToolActivity()).isNull();
         assertThat(IrisMessageResponseDTO.of(savedMessage).finalResult()).isFalse();
 
@@ -287,7 +287,7 @@ class IrisChatSessionServiceStatusUpdateTest {
         var messageCaptor = ArgumentCaptor.forClass(IrisMessage.class);
         verify(irisMessageService).saveMessage(messageCaptor.capture(), eq(session), eq(IrisMessageSender.LLM));
         var savedMessage = messageCaptor.getValue();
-        assertThat(savedMessage.getIntermediate()).isTrue();
+        assertThat(savedMessage.isIntermediate()).isTrue();
         assertThat(savedMessage.getToolActivity()).containsExactly(step);
         assertThat(IrisMessageResponseDTO.of(savedMessage).activities()).containsExactly(step);
     }

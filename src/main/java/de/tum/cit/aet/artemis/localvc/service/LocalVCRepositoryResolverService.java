@@ -24,6 +24,8 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Service;
 
 import de.tum.cit.aet.artemis.core.util.TimeLogUtil;
+import de.tum.cit.aet.artemis.localvc.exception.LocalVCForbiddenException;
+import de.tum.cit.aet.artemis.programming.web.repository.RepositoryActionType;
 
 /**
  * Finds the bare repositories of the local version control on disk and reads what a git request or a repository path says about them.
@@ -83,11 +85,14 @@ public class LocalVCRepositoryResolverService {
         }
 
         log.debug("Path to resolve repository from: {}", sanitizedPath);
-        if (!Files.exists(repositoryDir)) {
+        // An archived repository is served from its ZIP file, which is what remains of the directory
+        boolean archived = RepositoryArchive.isArchived(repositoryDir);
+        Path repositoryLocation = archived ? RepositoryArchive.zipPath(repositoryDir) : repositoryDir;
+        if (!Files.exists(repositoryLocation)) {
             // A client asking for a path that does not exist is not a server error: students' tools poll the predictable URL of their repository before they have started
             // the exercise. A storage that is gone or unreadable is one. Files.exists is also false then, so the repository only counts as missing for the client if the
             // base path is a directory and the repository is known not to exist.
-            if (Files.isDirectory(normalizedBasePath) && Files.notExists(repositoryDir)) {
+            if (Files.isDirectory(normalizedBasePath) && Files.notExists(repositoryLocation)) {
                 log.warn("Could not find local repository with name {}", sanitizedPath);
             }
             else {
@@ -99,7 +104,7 @@ public class LocalVCRepositoryResolverService {
         // After confirming the path exists, resolve symlinks and verify the real path is still within the base
         try {
             Path realBasePath = localVCBasePath.toRealPath();
-            Path realRepositoryDir = repositoryDir.toRealPath();
+            Path realRepositoryDir = repositoryLocation.toRealPath();
             if (!realRepositoryDir.startsWith(realBasePath)) {
                 log.error("Blocked symlink-based path traversal for repository path: {}", sanitizedPath);
                 throw new RepositoryNotFoundException(repositoryPath);
@@ -111,7 +116,7 @@ public class LocalVCRepositoryResolverService {
 
         log.debug("Opening local repository {}", sanitizedPath);
         try {
-            Repository repository = FileRepositoryBuilder.create(repositoryDir.toFile());
+            Repository repository = archived ? ArchivedGitRepository.open(repositoryLocation) : FileRepositoryBuilder.create(repositoryDir.toFile());
             // Enable pushing without credentials, authentication is handled by the LocalVCPushFilter.
             repository.getConfig().setBoolean("http", null, "receivepack", true);
 
@@ -123,6 +128,29 @@ public class LocalVCRepositoryResolverService {
         catch (IOException e) {
             log.error("Unable to open local repository {}", sanitizedPath);
             throw new RepositoryNotFoundException(repositoryPath, e);
+        }
+    }
+
+    /**
+     * The directory a repository has when it is live, also if only its archive exists. The path is only valid after {@link #resolveRepository} accepted it.
+     *
+     * @param repositoryPath the path of the repository, below the base path of the repositories
+     * @return the directory of the repository
+     */
+    public Path getRepositoryDirectory(String repositoryPath) {
+        return localVCBasePath.normalize().resolve(repositoryPath).normalize();
+    }
+
+    /**
+     * The archive of a repository is read-only for everyone, staff included. A repository is archived only after the date that closes it for students plus the margin.
+     *
+     * @param repositoryUri the URI of the repository
+     * @param actionType    what the request does with the repository
+     * @throws LocalVCForbiddenException if the request writes to an archived repository
+     */
+    public void requireNotArchivedForWrite(LocalVCRepositoryUri repositoryUri, RepositoryActionType actionType) throws LocalVCForbiddenException {
+        if (actionType == RepositoryActionType.WRITE && RepositoryArchive.isArchived(repositoryUri.getLocalRepositoryPath(localVCBasePath))) {
+            throw new LocalVCForbiddenException("The repository is archived and read-only");
         }
     }
 

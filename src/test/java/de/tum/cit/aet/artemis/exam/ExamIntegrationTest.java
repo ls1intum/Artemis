@@ -2806,7 +2806,6 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
         unopened.setExam(exam1);
         unopened.setUser(student1);
         unopened.setTestRun(false);
-        unopened.setSubmitted(null);
         studentExamRepository.save(unopened);
         StudentExam started = examUtilService.addStudentExamWithUser(exam1, userUtilService.getUserByLogin(TEST_PREFIX + "student2"));
         started.setTestRun(false);
@@ -2819,23 +2818,23 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
         testRun.setSubmitted(true);
         studentExamRepository.save(testRun);
 
-        StudentExam unsetTestRun = new StudentExam();
-        unsetTestRun.setExam(exam1);
-        unsetTestRun.setUser(userUtilService.getUserByLogin(TEST_PREFIX + "student3"));
-        unsetTestRun.setStartedAndStartDate(now());
-        unsetTestRun.setSubmitted(true);
-        studentExamRepository.save(unsetTestRun);
+        StudentExam secondSubmitted = new StudentExam();
+        secondSubmitted.setExam(exam1);
+        secondSubmitted.setUser(userUtilService.getUserByLogin(TEST_PREFIX + "student3"));
+        secondSubmitted.setStartedAndStartDate(now());
+        secondSubmitted.setSubmitted(true);
+        studentExamRepository.save(secondSubmitted);
 
-        StudentExam unopenedWithUnsetTestRun = new StudentExam();
-        unopenedWithUnsetTestRun.setExam(exam1);
-        unopenedWithUnsetTestRun.setUser(userUtilService.getUserByLogin(TEST_PREFIX + "student4"));
-        studentExamRepository.save(unopenedWithUnsetTestRun);
-        StudentExam startedWithUnsetTestRun = new StudentExam();
-        startedWithUnsetTestRun.setExam(exam1);
-        startedWithUnsetTestRun.setUser(userUtilService.getUserByLogin(TEST_PREFIX + "student42"));
-        startedWithUnsetTestRun.setStartedAndStartDate(now());
-        startedWithUnsetTestRun.setSubmitted(false);
-        studentExamRepository.save(startedWithUnsetTestRun);
+        StudentExam secondUnopened = new StudentExam();
+        secondUnopened.setExam(exam1);
+        secondUnopened.setUser(userUtilService.getUserByLogin(TEST_PREFIX + "student4"));
+        studentExamRepository.save(secondUnopened);
+        StudentExam onlyStarted = new StudentExam();
+        onlyStarted.setExam(exam1);
+        onlyStarted.setUser(userUtilService.getUserByLogin(TEST_PREFIX + "student42"));
+        onlyStarted.setStartedAndStartDate(now());
+        onlyStarted.setSubmitted(false);
+        studentExamRepository.save(onlyStarted);
 
         queryInterceptor.startQueryCount();
         var counts = request.get("/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId() + "/statistics/conduction", HttpStatus.OK, ExamConductionCountsDTO.class);

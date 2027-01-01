@@ -722,8 +722,8 @@ public class ExamService {
                 submission instanceof FileUploadSubmission file && file.getFilePath() != null && !file.getFilePath().isEmpty(),
                 submission instanceof ModelingSubmission model ? model.getModel() : null,
                 submission instanceof ModelingSubmission model && model.getExplanationText() != null && !model.getExplanationText().isBlank(),
-                submission != null && submission.getSubmissionDate() != null, submission != null && Boolean.TRUE.equals(submission.isSubmitted()),
-                submission instanceof ProgrammingSubmission programming && programming.isBuildFailed(), result != null, result != null && Boolean.TRUE.equals(result.isRated()),
+                submission != null && submission.getSubmissionDate() != null, submission != null && submission.isSubmitted(),
+                submission instanceof ProgrammingSubmission programming && programming.isBuildFailed(), result != null, result != null && result.isRated(),
                 result == null ? null : result.getScore());
     }
 
@@ -888,7 +888,7 @@ public class ExamService {
         for (var attempt : attempts) {
             long id = attempt.getUser().getId();
             var inputs = selectExamResultInputs(ScoreAttempt.of(attempt), grades.getOrDefault(id, Set.of()), practice.getOrDefault(attempt.getId(), List.of()));
-            boolean submitted = Boolean.TRUE.equals(attempt.isSubmitted());
+            boolean submitted = attempt.isSubmitted();
             var studentCases = cases.getPlagiarismCasesForStudent(id);
             var verdict = submitted ? PlagiarismVerdict.findMostSevereVerdict(studentCases.values().stream().map(PlagiarismCaseScoreDTO::verdict).toList()) : null;
             Double points = 0.0;
@@ -908,7 +908,7 @@ public class ExamService {
     /** Selects the newest created submitted attempt, using its id to break creation-time ties; unfinished attempts and test runs never replace an earned bonus. */
     private Map<Long, StudentExam> latestSubmittedPracticeAttempts(Collection<StudentExam> attempts) {
         Comparator<StudentExam> recency = Comparator.comparing(StudentExam::getCreatedDate, Comparator.nullsFirst(Comparator.naturalOrder())).thenComparing(StudentExam::getId);
-        return attempts.stream().filter(attempt -> Boolean.TRUE.equals(attempt.isSubmitted()) && !attempt.isTestRun())
+        return attempts.stream().filter(attempt -> attempt.isSubmitted() && !attempt.isTestRun())
                 .collect(Collectors.toMap(attempt -> attempt.getUser().getId(), Function.identity(), (first, second) -> recency.compare(first, second) >= 0 ? first : second));
     }
 
@@ -954,7 +954,7 @@ public class ExamService {
     void checkGradePublication(StudentExam studentExam, boolean accessingUserIsAtLeastInstructor) {
         boolean accessToSummaryAlwaysAllowed = studentExam.isTestRun() || accessingUserIsAtLeastInstructor;
         // check that the studentExam has been submitted, otherwise /student-exams/conduction should be used
-        if (!Boolean.TRUE.equals(studentExam.isSubmitted()) && !accessToSummaryAlwaysAllowed) {
+        if (!studentExam.isSubmitted() && !accessToSummaryAlwaysAllowed) {
             throw new AccessForbiddenException(NOT_ALLOWED_TO_ACCESS_THE_GRADE_SUMMARY + "which was NOT submitted!");
         }
         if (!studentExam.areResultsPublishedYet() && !accessToSummaryAlwaysAllowed) {

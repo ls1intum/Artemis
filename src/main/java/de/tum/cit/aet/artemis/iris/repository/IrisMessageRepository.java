@@ -41,7 +41,7 @@ public interface IrisMessageRepository extends ArtemisJpaRepository<IrisMessage,
      * The values of a chat message that clients display, without its contents.
      */
     record DisplayedMessageRow(Long id, @Nullable ZonedDateTime sentAt, @Nullable Boolean helpful, IrisMessageSender sender, @Nullable IrisMessageOrigin origin,
-            @Nullable IrisProactiveOutcome proactiveOutcome, @Nullable String proactiveEpisodeId, @Nullable List<PyrisActivityDTO> toolActivity, @Nullable Boolean intermediate) {
+            @Nullable IrisProactiveOutcome proactiveOutcome, @Nullable String proactiveEpisodeId, @Nullable List<PyrisActivityDTO> toolActivity, boolean intermediate) {
     }
 
     /**
@@ -103,7 +103,7 @@ public interface IrisMessageRepository extends ArtemisJpaRepository<IrisMessage,
                 AND m.sender IN (
                     de.tum.cit.aet.artemis.iris.domain.message.IrisMessageSender.USER,
                     de.tum.cit.aet.artemis.iris.domain.message.IrisMessageSender.LLM)
-                AND (m.intermediate IS NULL OR m.intermediate = FALSE)
+                AND m.intermediate = FALSE
             """)
     long countUserMessagesAndAnswersInCourses(@Param("courseIds") Set<Long> courseIds);
 
@@ -123,7 +123,7 @@ public interface IrisMessageRepository extends ArtemisJpaRepository<IrisMessage,
                 JOIN TREAT (m.session AS IrisChatSession) s
             WHERE s.userId = :userId
                 AND m.sender = de.tum.cit.aet.artemis.iris.domain.message.IrisMessageSender.LLM
-                AND (m.intermediate IS NULL OR m.intermediate = FALSE)
+                AND m.intermediate = FALSE
                 AND m.sentAt BETWEEN :start AND :end
             """)
     int countFinalLlmResponsesOfUserWithinTimeframe(@Param("userId") long userId, @Param("start") ZonedDateTime start, @Param("end") ZonedDateTime end);

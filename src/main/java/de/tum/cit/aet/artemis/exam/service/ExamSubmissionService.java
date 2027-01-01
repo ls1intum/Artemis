@@ -126,7 +126,7 @@ public class ExamSubmissionService {
     public Optional<StudentExamSubmissionGateDTO> findSubmissionGateForUser(User user, Exam exam, long exerciseId) {
         var now = ZonedDateTime.now();
         boolean practice = exam.isTestOrPractice(now);
-        var submissionGates = studentExamRepository.findSubmissionGatesByUserIdAndExamId(user.getId(), exam.getId(), exerciseId, practice);
+        var submissionGates = studentExamRepository.findSubmissionGatesByUserIdAndExamId(user.getId(), exam.getId(), exerciseId);
         if (exam.getExamMode().isReal()) {
             return submissionGates.stream().findFirst();
         }

@@ -95,7 +95,7 @@ public interface ExamRepository extends ArtemisJpaRepository<Exam, Long> {
                     FROM StudentExam se
                     WHERE se.exam.id IN (SELECT e.id FROM realExams e)
                         AND se.started = TRUE
-                        AND (se.testRun IS NULL OR se.testRun = FALSE)
+                        AND se.testRun = FALSE
                         AND se.user.deleted = FALSE
                         AND se.user.isTestUser = FALSE)
             )

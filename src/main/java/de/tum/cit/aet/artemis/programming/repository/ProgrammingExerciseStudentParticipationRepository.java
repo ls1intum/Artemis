@@ -27,6 +27,7 @@ import de.tum.cit.aet.artemis.exercise.domain.Submission;
 import de.tum.cit.aet.artemis.exercise.domain.SubmissionType;
 import de.tum.cit.aet.artemis.exercise.dto.ParticipationAccessDTO;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseStudentParticipation;
+import de.tum.cit.aet.artemis.programming.dto.ArchiveParticipationDTO;
 import de.tum.cit.aet.artemis.programming.dto.BuildConfigAdvancedSettingsProjectionDTO;
 import de.tum.cit.aet.artemis.programming.dto.GitRepositoryAccessDTO;
 import de.tum.cit.aet.artemis.programming.dto.ParticipationBuildTriggerDTO;
@@ -101,6 +102,28 @@ public interface ProgrammingExerciseStudentParticipationRepository extends Artem
             WHERE p.id = :participationId
             """)
     Optional<BuildAccess> findBuildAccess(long participationId, String login);
+
+    /**
+     * Reads what the archiving needs to know about the repositories of the participations of an exercise, without loading the participations.
+     *
+     * @param exerciseId the exercise
+     * @return the repository URI, practice flag and individual due date of each participation that has a repository
+     */
+    @Query("""
+            SELECT new de.tum.cit.aet.artemis.programming.dto.ArchiveParticipationDTO(p.id, p.repositoryUri, p.testRun, p.individualDueDate)
+            FROM ProgrammingExerciseStudentParticipation p
+            WHERE p.exercise.id = :exerciseId
+                AND p.repositoryUri IS NOT NULL
+            """)
+    List<ArchiveParticipationDTO> findArchiveParticipationsByExerciseId(@Param("exerciseId") long exerciseId);
+
+    /** Recheck only the participations whose repositories were just archived. */
+    @Query("""
+            SELECT new de.tum.cit.aet.artemis.programming.dto.ArchiveParticipationDTO(p.id, p.repositoryUri, p.testRun, p.individualDueDate)
+            FROM ProgrammingExerciseStudentParticipation p
+            WHERE p.exercise.id = :exerciseId AND p.id IN :ids AND p.repositoryUri IS NOT NULL
+            """)
+    List<ArchiveParticipationDTO> findArchiveParticipationsByIds(long exerciseId, Collection<Long> ids);
 
     @EntityGraph(type = LOAD, attributePaths = { "submissions.results", "exercise", "team.students" })
     List<ProgrammingExerciseStudentParticipation> findWithResultsAndExerciseAndTeamStudentsByBuildPlanId(String buildPlanId);

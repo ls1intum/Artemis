@@ -2069,7 +2069,7 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         request.post(examUrl + "/student-exams/submit", SubmitStudentExamRequests.of(studentExamForPracticeExam1), HttpStatus.FORBIDDEN);
 
         StudentExam unstartedStudentExam = studentExamRepository.findByIdElseThrow(studentExamForPracticeExam1.getId());
-        assertThat(unstartedStudentExam.isSubmitted()).isNull();
+        assertThat(unstartedStudentExam.isSubmitted()).isFalse();
         assertThat(unstartedStudentExam.getSubmissionDate()).isNull();
         assertThat(unstartedStudentExam.getStartedDate()).isNull();
 
@@ -4816,7 +4816,7 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
 
         assertThat(studentExamForStart.user().id()).isEqualTo(student1.getId());
         assertThat(studentExamForStart.exam().id()).isEqualTo(practiceExamWithExercises.getId());
-        assertThat(studentExamForStart.started()).isNull();
+        assertThat(studentExamForStart.started()).isFalse();
         assertThat(studentExamForStart.submitted()).isFalse();
         assertThat(studentExamForStart.startedDate()).isNull();
         assertThat(studentExamForStart.submissionDate()).isNull();

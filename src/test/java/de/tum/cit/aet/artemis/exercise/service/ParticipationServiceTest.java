@@ -279,45 +279,27 @@ class ParticipationServiceTest extends AbstractSpringIntegrationJenkinsLocalVCTe
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
-    void reusesGradedParticipationWithLegacyNullTestRun() throws Exception {
+    void startAndAutosaveUseTheOldestGradedParticipation() throws Exception {
         var exercise = textExerciseUtilService.addEnrolledCourseWithOneReleasedTextExercise("Text", TEST_PREFIX).getExercises().iterator().next();
         User student = userUtilService.getUserByLogin(TEST_PREFIX + "student1");
-        var graded = new StudentParticipation();
-        graded.setAttempt(1);
-        graded.setParticipant(student);
-        graded.setExercise(exercise);
-        graded.setInitializationState(InitializationState.INITIALIZED);
-        ReflectionTestUtils.setField(graded, "testRun", null);
-        studentParticipationRepository.saveAndFlush(graded);
+        var oldest = participationService.startExercise(exercise, student, true, false);
+        var newer = new StudentParticipation();
+        newer.setParticipant(student);
+        newer.setExercise(exercise);
+        newer.setAttempt(1);
+        newer.setInitializationState(InitializationState.INITIALIZED);
+        studentParticipationRepository.saveAndFlush(newer);
 
-        assertThat(participationService.startExercise(exercise, student, true, false).getId()).isEqualTo(graded.getId());
+        assertThat(participationService.startExercise(exercise, student, true, false).getId()).isEqualTo(oldest.getId());
         var target = participationService.findSubmitTargetByExerciseAndStudent(exercise, student).orElseThrow();
-        assertThat(target.id()).isEqualTo(graded.getId());
+        assertThat(target.id()).isEqualTo(oldest.getId());
         assertThat(target.testRun()).isFalse();
         assertThat(participationService.findOnePracticeByExerciseAndParticipant(exercise, student)).isEmpty();
 
         var saved = request.putWithResponseBody("/api/text/exercises/" + exercise.getId() + "/text-submissions",
                 new TextSubmissionRequestDTO(null, "Autosaved answer", Language.ENGLISH, false), TextSubmissionResponseDTO.class, HttpStatus.OK);
-        assertThat(saved.participation().id()).isEqualTo(graded.getId());
+        assertThat(saved.participation().id()).isEqualTo(oldest.getId());
         assertThat(saved.text()).isEqualTo("Autosaved answer");
-    }
-
-    @Test
-    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
-    void startAndSubmissionPreferExplicitGradedParticipationOverNewerLegacyRow() {
-        var exercise = textExerciseUtilService.addEnrolledCourseWithOneReleasedTextExercise("Text", TEST_PREFIX).getExercises().iterator().next();
-        User student = userUtilService.getUserByLogin(TEST_PREFIX + "student1");
-        var graded = participationService.startExercise(exercise, student, true, false);
-        var legacy = new StudentParticipation();
-        legacy.setParticipant(student);
-        legacy.setExercise(exercise);
-        legacy.setAttempt(1);
-        legacy.setInitializationState(InitializationState.INITIALIZED);
-        ReflectionTestUtils.setField(legacy, "testRun", null);
-        studentParticipationRepository.saveAndFlush(legacy);
-
-        assertThat(participationService.startExercise(exercise, student, true, false).getId()).isEqualTo(graded.getId());
-        assertThat(participationService.findSubmitTargetByExerciseAndStudent(exercise, student).orElseThrow().id()).isEqualTo(graded.getId());
     }
 
     @Test

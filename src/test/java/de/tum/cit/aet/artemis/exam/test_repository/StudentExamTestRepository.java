@@ -88,8 +88,8 @@ public interface StudentExamTestRepository extends StudentExamRepository {
                 se.submissionDate = :submissionDate
             WHERE se.id = :studentExamId
             """)
-    void updateStartAndHandIn(@Param("studentExamId") long studentExamId, @Param("started") Boolean started, @Param("startedDate") ZonedDateTime startedDate,
-            @Param("submitted") Boolean submitted, @Param("submissionDate") ZonedDateTime submissionDate);
+    void updateStartAndHandIn(@Param("studentExamId") long studentExamId, @Param("started") boolean started, @Param("startedDate") ZonedDateTime startedDate,
+            @Param("submitted") boolean submitted, @Param("submissionDate") ZonedDateTime submissionDate);
 
     /**
      * Saves a student exam together with its start and hand-in. A plain save writes these columns only for a new student exam.
