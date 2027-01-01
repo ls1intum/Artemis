@@ -532,7 +532,7 @@ public class FileResource {
      */
     @GetMapping("files/attachments/lectures/{lectureId}/merge-pdf")
     @EnforceAtLeastStudent
-    @Operation(summary = "Download the PDF files of a lecture as one file", description = "Contains the PDF files that the user may see, in the order of the lecture. Changes nothing unless markAsCompleted is true.")
+    @Operation(summary = "Download the PDF files of a lecture as one file", description = "Contains the PDF files that the user may see, in the order of the lecture. Only files whose name ends in .pdf in lower case count as PDF files. Changes nothing unless markAsCompleted is true.")
     @ApiResponse(responseCode = "200", description = "The merged PDF file.", content = @Content(mediaType = MediaType.APPLICATION_PDF_VALUE, schema = @Schema(type = "string", format = "binary")))
     @ApiResponse(responseCode = "400", description = "The ID is not a number, or markAsCompleted is neither true nor false.", content = @Content)
     @ApiResponse(responseCode = "403", description = "The user is not in the course of the lecture.", content = @Content)
@@ -654,7 +654,7 @@ public class FileResource {
     @ApiResponse(responseCode = "200", description = "The file, with its name in the Filename header.", content = @Content(mediaType = MediaType.ALL_VALUE, schema = @Schema(type = "string", format = "binary")))
     @ApiResponse(responseCode = "400", description = "An ID is not a number.", content = @Content)
     @ApiResponse(responseCode = "403", description = "The user is not at least an editor of the course.", content = @Content)
-    @ApiResponse(responseCode = "404", description = "There is no such unit in the course, or the unit has no stored file.", content = @Content)
+    @ApiResponse(responseCode = "404", description = "There is no such unit in the course, or it has no attachment with a stored file.", content = @Content)
     @ApiResponse(responseCode = "500", description = "The file could not be read.", content = @Content)
     public ResponseEntity<byte[]> getAttachmentVideoUnitFile(@PathVariable Long courseId, @PathVariable Long attachmentVideoUnitId,
             @Parameter(hidden = true) @RequestHeader HttpHeaders requestHeaders) {

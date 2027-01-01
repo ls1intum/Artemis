@@ -62,7 +62,7 @@ public class AdminFileResource {
     @Operation(summary = "Upload a file for a Markdown text outside of a course, such as a legal document")
     @ApiResponse(responseCode = "201", description = "The file is stored.")
     @ApiResponse(responseCode = "400", description = "The file is missing, or its type is not allowed.", content = @Content)
-    @ApiResponse(responseCode = "403", description = "The user is not an administrator.", content = @Content)
+    @ApiResponse(responseCode = "403", description = "The caller is not an administrator, or the server requires a sign-in with an approved passkey.", content = @Content)
     @ApiResponse(responseCode = "413", description = "The file is larger than the server accepts.", content = @Content)
     @ApiResponse(responseCode = "500", description = "The file could not be stored.", content = @Content)
     public ResponseEntity<FileUploadResponseDTO> saveMarkdownFile(@RequestParam(value = "file") MultipartFile file,
