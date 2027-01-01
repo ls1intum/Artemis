@@ -33,7 +33,7 @@
         @if (!showImportFromExercise()) {
             <div class="mb-4">
                 <div class="flex items-end">
-                    <jhi-teams-import-from-file-form (teamsChanged)="onTeamsChanged($event)" />
+                    <jhi-teams-import-from-file-form (teamsChanged)="onTeamsChanged($event)" (importFailed)="setShowImportFromExercise(false)" />
                 </div>
             </div>
         }

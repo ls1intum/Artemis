@@ -43,6 +43,7 @@ export class TeamsImportFromFileFormComponent {
     private translateService = inject(TranslateService);
 
     readonly teamsChanged = output<Team[]>();
+    readonly importFailed = output<void>();
     sourceTeams?: Team[];
     importedTeams: StudentWithTeam[] = [];
     importFile?: File;
@@ -87,6 +88,7 @@ export class TeamsImportFromFileFormComponent {
             }
         } catch (e) {
             this.loading.set(false);
+            this.importFailed.emit();
             const message = `${this.translateService.instant('artemisApp.team.errors.importFailed')} ${String(e)}`;
             alert(message);
         }
