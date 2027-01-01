@@ -22,13 +22,13 @@ import de.tum.cit.aet.artemis.exercise.domain.IncludedInOverallScore;
 import de.tum.cit.aet.artemis.quiz.domain.QuizMode;
 
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
-public record QuizExerciseForCourseDTO(long id, @NotEmpty String title, boolean quizStarted, boolean quizEnded, boolean isEditable, int duration, double maxPoints,
+public record QuizExerciseForCourseDTO(long id, @NotEmpty String title, boolean quizStarted, boolean quizEnded, boolean isEditable, @Nullable Integer duration, double maxPoints,
         ZonedDateTime releaseDate, ZonedDateTime startDate, ZonedDateTime dueDate, @NotNull IncludedInOverallScore includedInOverallScore,
         @Nullable Set<QuizBatchForCourseDTO> quizBatches, @NotNull QuizMode quizMode, Set<String> categories, boolean hasDragAndDropQuestions) {
 
     /** A quiz with a single optional category. Batch visibility is independent of whether any batch has started. */
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
-    public record QuizRowDTO(long id, String title, int duration, double maxPoints, ZonedDateTime releaseDate, ZonedDateTime startDate, ZonedDateTime dueDate,
+    public record QuizRowDTO(long id, String title, @Nullable Integer duration, double maxPoints, ZonedDateTime releaseDate, ZonedDateTime startDate, ZonedDateTime dueDate,
             IncludedInOverallScore includedInOverallScore, QuizMode quizMode, @Nullable String category, boolean hasDragAndDropQuestions, @Nullable ZonedDateTime firstBatchStart) {
 
         private QuizExerciseForCourseDTO toListItem(Set<String> categories, Set<QuizBatchForCourseDTO> batches, boolean started, boolean ended, boolean editable) {
