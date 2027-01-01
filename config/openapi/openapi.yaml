@@ -3356,6 +3356,23 @@ paths:
         schema: {type: integer, format: int64}
       responses:
         '200': {description: OK}
+  /api/core/data-exports/{dataExportId}/mark-as-downloaded:
+    put:
+      tags: [data-export]
+      summary: Store that the user downloaded an export of the own data
+      description: The client calls this when the server starts to send the file.
+      operationId: DataExport_markDataExportAsDownloaded
+      parameters:
+      - name: dataExportId
+        in: path
+        description: The id of the export.
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200': {description: The time of the download is stored.}
+        '403': {description: 'The export belongs to another user, or it cannot be
+            downloaded in its current state.'}
+        '404': {description: The export or its file does not exist.}
   /api/communication/saved-posts/{postId}:
     put:
       tags: [saved-post]
@@ -8029,6 +8046,19 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ExamImportResult'}
+  /api/core/data-exports:
+    post:
+      tags: [data-export]
+      summary: Request an export of the own data
+      description: The server creates the export later and tells the user by email.
+      operationId: DataExport_requestDataExport
+      responses:
+        '200':
+          description: The export that was requested.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/RequestDataExport'}
+        '403': {description: The last request is too recent.}
   /api/communication/forwarded-messages:
     get:
       tags: [forwarded-message]
@@ -15287,6 +15317,19 @@ paths:
               schema:
                 type: array
                 items: {$ref: '#/components/schemas/UpcomingExam'}
+  /api/core/public/usage-statistics:
+    get:
+      tags: [public-usage-statistics]
+      summary: Get the public usage statistics
+      description: Everybody can read them without signing in. They hold only totals
+        of whole semesters.
+      operationId: PublicUsageStatistics_getUsageStatistics
+      responses:
+        '200':
+          description: The usage of the last semesters.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PublicUsageStatistics'}
   /api/core/public/privacy-statement:
     get:
       tags: [public-privacy-statement]
@@ -15331,6 +15374,272 @@ paths:
         '400': {description: 'The language is missing or not supported, or there is
             no imprint in any language.'}
         '500': {description: The file of the imprint cannot be read.}
+  /api/core/management/statistics/exercise-statistics:
+    get:
+      tags: [statistics]
+      summary: Get the scores, participations and posts of an exercise
+      operationId: Statistics_getExerciseStatistics
+      parameters:
+      - name: exerciseId
+        in: query
+        description: The id of the exercise.
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: The statistics of the exercise.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ExerciseManagementStatistics'}
+        '400': {description: The id is missing or invalid.}
+        '403': {description: The user is not at least a tutor in the course of the
+            exercise.}
+        '404': {description: The exercise does not exist.}
+  /api/core/management/statistics/data-for-content:
+    get:
+      tags: [statistics]
+      summary: Get the numbers of a chart of a course or an exercise
+      description: The user must be at least a tutor in the course.
+      operationId: Statistics_getChartData
+      parameters:
+      - name: span
+        in: query
+        description: The length of the period.
+        required: true
+        schema: {$ref: '#/components/schemas/SpanType'}
+      - name: periodIndex
+        in: query
+        description: 'Which period to look at: 0 is the current one, -1 is the one
+          before it.'
+        required: true
+        schema: {type: integer, format: int32}
+      - name: graphType
+        in: query
+        description: What to count. For an exercise, the server refuses RELEASED_EXERCISES,
+          EXERCISES_DUE, CONDUCTED_EXAMS, EXAM_PARTICIPATIONS and EXAM_REGISTRATIONS.
+        required: true
+        schema: {$ref: '#/components/schemas/GraphType'}
+      - name: view
+        in: query
+        description: Whether the id names a course or an exercise. The server refuses
+          ARTEMIS.
+        required: true
+        schema: {$ref: '#/components/schemas/StatisticsView'}
+      - name: entityId
+        in: query
+        description: The id of the course or the exercise.
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: One number for each part of the period, the oldest first.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {type: integer, format: int32}
+        '400': {description: A parameter is missing or invalid.}
+        '403': {description: The user is not at least a tutor in the course.}
+        '404': {description: The course or the exercise does not exist.}
+        '500': {description: 'The server cannot count this for an exercise, or the
+            view is ARTEMIS.'}
+  /api/core/management/statistics/course-statistics:
+    get:
+      tags: [statistics]
+      summary: Get the average scores of a course and its exercises
+      operationId: Statistics_getCourseStatistics
+      parameters:
+      - name: courseId
+        in: query
+        description: The id of the course.
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: The average scores of the course and of each exercise that
+            has a score.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CourseManagementStatistics'}
+        '400': {description: The id is missing or invalid.}
+        '403': {description: The user is not at least a tutor in the course.}
+  /api/core/files/templates/{language}:
+    get:
+      tags: [template-file]
+      summary: Get the default problem statement for a programming language
+      operationId: TemplateFile_getTemplateFileOfLanguage
+      parameters:
+      - name: language
+        in: path
+        description: The programming language.
+        required: true
+        schema: {$ref: '#/components/schemas/ProgrammingLanguage'}
+      responses:
+        '200':
+          description: The problem statement as Markdown.
+          content:
+            text/plain:
+              schema: {type: string}
+        '400': {description: The programming language is unknown.}
+        '404': {description: There is no problem statement for the programming language.}
+  /api/core/files/templates/{language}/{projectType}:
+    get:
+      tags: [template-file]
+      summary: Get the default problem statement for a programming language and a
+        project type
+      operationId: TemplateFile_getTemplateFile
+      parameters:
+      - name: language
+        in: path
+        description: The programming language.
+        required: true
+        schema: {$ref: '#/components/schemas/ProgrammingLanguage'}
+      - name: projectType
+        in: path
+        description: The project type.
+        required: true
+        schema: {$ref: '#/components/schemas/ProjectType'}
+      responses:
+        '200':
+          description: The problem statement as Markdown. A project type without its
+            own one gets that of the language.
+          content:
+            text/plain:
+              schema: {type: string}
+        '400': {description: The programming language or the project type is unknown.}
+        '404': {description: There is no problem statement for the programming language.}
+  /api/core/files/templates/code-of-conduct:
+    get:
+      tags: [template-file]
+      summary: Get the template for the code of conduct of a course
+      operationId: TemplateFile_getCourseCodeOfConduct
+      responses:
+        '503':
+          description: The template cannot be read. The body is the reason as plain
+            text.
+          content: {}
+        '200':
+          description: The template as Markdown.
+          content:
+            text/plain:
+              schema: {type: string}
+  /api/core/data-exports/{dataExportId}/can-download:
+    get:
+      tags: [data-export]
+      summary: Check whether a certain export of the own data can be downloaded
+      operationId: DataExport_canDownloadSpecificExport
+      parameters:
+      - name: dataExportId
+        in: path
+        description: The id of the export.
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: True if the export can be downloaded.
+          content:
+            application/json:
+              schema: {type: boolean}
+        '403': {description: The export belongs to another user.}
+        '404': {description: The export does not exist.}
+  /api/core/data-exports/can-request:
+    get:
+      tags: [data-export]
+      summary: Check whether the user can request an export of the own data
+      operationId: DataExport_canRequestExport
+      responses:
+        '200':
+          description: True if the user can request an export now.
+          content:
+            application/json:
+              schema: {type: boolean}
+  /api/core/data-exports/can-download:
+    get:
+      tags: [data-export]
+      summary: Get the export of the own data that can be downloaded
+      operationId: DataExport_canDownloadAnyExport
+      responses:
+        '200':
+          description: The newest export that can be downloaded, or the newest one
+            without its id if none can be downloaded. Without any export, all fields
+            are absent.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DataExport'}
+  /api/core/admin/health:
+    get:
+      tags: [admin-health]
+      summary: Get the health of all services
+      description: The answer has the status 200 also if a service is down, which
+        its body tells.
+      operationId: AdminHealth_getHealth
+      parameters:
+      - name: live
+        in: query
+        description: Whether to check all services now instead of returning the latest
+          check.
+        required: false
+        schema: {type: boolean, default: false}
+      responses:
+        '200':
+          description: The health of all services, in groups.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SystemHealthOverview'}
+        '400': {description: The parameter is invalid.}
+        '403': {description: The user is not an administrator.}
+  /api/core/admin/error-analysis:
+    get:
+      tags: [admin-error-analysis]
+      summary: Get the errors of the server and the clients, grouped by what they
+        have in common
+      operationId: AdminErrorAnalysis_getErrorAnalysis
+      parameters:
+      - name: span
+        in: query
+        description: How far to look back from now, or the release that is running.
+        required: false
+        schema: {$ref: '#/components/schemas/ErrorAnalysisSpan', default: RELEASE}
+      - name: location
+        in: query
+        description: Where the errors happened. Without it, the errors of the server
+          and the clients.
+        required: false
+        schema: {$ref: '#/components/schemas/ErrorLocation'}
+      - name: minSeverity
+        in: query
+        description: The least serious errors to include.
+        required: false
+        schema: {$ref: '#/components/schemas/ErrorSeverity', default: ERROR}
+      - name: sortBy
+        in: query
+        description: What to sort the groups by.
+        required: false
+        schema: {$ref: '#/components/schemas/ErrorAnalysisSortField', default: COUNT}
+      - name: direction
+        in: query
+        description: The direction of the sort order.
+        required: false
+        schema: {$ref: '#/components/schemas/Direction', default: DESC}
+      - name: page
+        in: query
+        description: The number of the page, starting at 0.
+        required: false
+        schema: {type: integer, format: int32, default: 0}
+      - name: size
+        in: query
+        description: How many groups a page has, from 1 to 100.
+        required: false
+        schema: {type: integer, format: int32, default: 25}
+      responses:
+        '200':
+          description: One page of the groups, with the totals of all pages.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorAnalysisPage'}
+        '400': {description: 'A parameter is invalid, or the page or its size is out
+            of range.'}
+        '403': {description: The user is not an administrator.}
   /api/communication/saved-posts:
     get:
       tags: [saved-post]
@@ -25396,6 +25705,17 @@ components:
         incompleteExercises:
           type: array
           items: {type: string}
+    DataExportState:
+      type: string
+      enum: [REQUESTED, IN_CREATION, EMAIL_SENT, DOWNLOADED, DOWNLOADED_DELETED, DELETED,
+        FAILED, EMAIL_FAILED]
+    RequestDataExport:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        dataExportState: {$ref: '#/components/schemas/DataExportState'}
+        createdDate: {type: string, format: date-time}
+      required: [createdDate, dataExportState, id]
     ForwardedMessage:
       type: object
       properties:
@@ -29831,6 +30151,233 @@ components:
         visibleDate: {type: string, format: date-time}
         startDate: {type: string, format: date-time}
         endDate: {type: string, format: date-time}
+    BuildUsage:
+      type: object
+      properties:
+        count: {type: integer, format: int64}
+        averageDurationSeconds: {type: number, format: double}
+      required: [count]
+    CommunicationUsage:
+      type: object
+      properties:
+        posts: {type: integer, format: int64}
+        replies: {type: integer, format: int64}
+        reactions: {type: integer, format: int64}
+        faqs: {type: integer, format: int64}
+      required: [faqs, posts, reactions, replies]
+    PublicUsageStatistics:
+      type: object
+      properties:
+        generatedAt: {type: string, format: date-time, description: When the numbers
+            were computed.}
+        semesters:
+          type: array
+          description: The newest semester first. Absent if there is none.
+          items: {$ref: '#/components/schemas/UsageSemester'}
+      required: [generatedAt]
+    UsageSemester:
+      type: object
+      properties:
+        label: {type: string}
+        courses: {type: integer, format: int64}
+        students: {type: integer, format: int64}
+        enrollments: {type: integer, format: int64}
+        instructors: {type: integer, format: int64}
+        tutors: {type: integer, format: int64}
+        activeStudents: {type: integer, format: int64}
+        submissions: {type: integer, format: int64}
+        lectures: {type: integer, format: int64}
+        lectureUnits: {type: integer, format: int64}
+        exercisesByType:
+          type: object
+          additionalProperties: {type: integer, format: int64}
+        builds: {$ref: '#/components/schemas/BuildUsage'}
+        communication: {$ref: '#/components/schemas/CommunicationUsage'}
+        irisMessages: {type: integer, format: int64}
+        tutorialGroups: {type: integer, format: int64}
+        exams: {type: integer, format: int64}
+        examRegistrations: {type: integer, format: int64}
+        examParticipations: {type: integer, format: int64}
+        competencies: {type: integer, format: int64}
+      required: [activeStudents, communication, courses, enrollments, exercisesByType,
+        instructors, label, lectureUnits, lectures, students, submissions, tutors]
+    ExerciseManagementStatistics:
+      type: object
+      properties:
+        averageScoreOfExercise: {type: number, format: double}
+        maxPointsOfExercise: {type: number, format: double}
+        scoreDistribution:
+          type: array
+          description: How many participants have a score in each step of ten percent,
+            the lowest step first.
+          items: {type: integer, format: int32}
+        numberOfExerciseScores: {type: integer, format: int32}
+        numberOfParticipations: {type: integer, format: int64}
+        numberOfStudentsOrTeamsInCourse: {type: integer, format: int64}
+        numberOfPosts: {type: integer, format: int64}
+        numberOfResolvedPosts: {type: integer, format: int64}
+      required: [averageScoreOfExercise, maxPointsOfExercise, numberOfExerciseScores,
+        numberOfParticipations, numberOfPosts, numberOfResolvedPosts, numberOfStudentsOrTeamsInCourse,
+        scoreDistribution]
+    SpanType:
+      type: string
+      enum: [DAY, WEEK, MONTH, QUARTER, YEAR]
+    GraphType:
+      type: string
+      enum: [SUBMISSIONS, ACTIVE_USERS, LOGGED_IN_USERS, RELEASED_EXERCISES, EXERCISES_DUE,
+        CONDUCTED_EXAMS, EXAM_PARTICIPATIONS, EXAM_REGISTRATIONS, ACTIVE_TUTORS, CREATED_RESULTS,
+        CREATED_FEEDBACKS, POSTS, RESOLVED_POSTS]
+    StatisticsView:
+      type: string
+      enum: [ARTEMIS, COURSE, EXERCISE]
+    CourseManagementStatistics:
+      type: object
+      properties:
+        averageScoreOfCourse: {type: number, format: double, description: 'The average
+            score in percent, 0 without any rated score.'}
+        averageScoresOfExercises:
+          type: array
+          description: The exercises that have a score, in the order of their release
+            dates. Absent if there are none.
+          items: {$ref: '#/components/schemas/CourseStatisticsAverageScore'}
+      required: [averageScoreOfCourse]
+    CourseStatisticsAverageScore:
+      type: object
+      properties:
+        exerciseId: {type: integer, format: int64}
+        exerciseName: {type: string}
+        releaseDate: {type: string, format: date-time}
+        averageScore: {type: number, format: double, description: The average score
+            in percent.}
+        exerciseType: {$ref: '#/components/schemas/ExerciseType'}
+        categories:
+          type: array
+          items: {type: string, description: 'A category serialized as JSON, e.g.
+              {"category":"Exams","color":"#123456"}'}
+          uniqueItems: true
+      required: [averageScore, exerciseId, exerciseType]
+    DataExport:
+      type: object
+      properties:
+        id: {type: integer, format: int64, description: Only present if the export
+            can be downloaded.}
+        dataExportState: {$ref: '#/components/schemas/DataExportState'}
+        createdDate: {type: string, format: date-time}
+        nextRequestDate: {type: string, format: date-time, description: 'When this
+            export was requested plus the waiting period. Whether the user can request
+            an export now is told by can-request, also before this date if the last
+            export failed.'}
+    HealthGroup:
+      type: object
+      properties:
+        id: {type: string}
+        status:
+          type: string
+          description: The worst status of a service of the group.
+          enum: [UP, DEGRADED, DOWN, UNKNOWN]
+        services:
+          type: array
+          items: {$ref: '#/components/schemas/ServiceHealth'}
+      required: [id, services, status]
+    HealthMetric:
+      type: object
+      properties:
+        id: {type: string}
+        unit: {$ref: '#/components/schemas/HealthMetricUnit'}
+        value: {type: integer, format: int64}
+        max: {type: integer, format: int64}
+      required: [id, unit, value]
+    HealthMetricUnit:
+      type: string
+      enum: [COUNT, BYTES]
+    ServiceHealth:
+      type: object
+      properties:
+        key: {type: string}
+        group: {type: string}
+        status:
+          type: string
+          enum: [UP, DEGRADED, DOWN, UNKNOWN]
+        product: {type: string}
+        version: {type: string}
+        url: {type: string}
+        responseTimeMs: {type: integer, format: int64}
+        metrics:
+          type: array
+          items: {$ref: '#/components/schemas/HealthMetric'}
+        details:
+          type: object
+          additionalProperties: {}
+          description: What else the service reports. The values can have any type.
+        history:
+          type: array
+          description: One status for each interval, the oldest first. Absent if the
+            service has no history.
+          items:
+            type: string
+            enum: [UP, DEGRADED, DOWN, UNKNOWN, NO_DATA]
+      required: [group, key, responseTimeMs, status]
+    SystemHealthOverview:
+      type: object
+      properties:
+        status:
+          type: string
+          description: The worst status of a service. An unknown status does not count.
+          enum: [UP, DEGRADED, DOWN]
+        serviceCount: {type: integer, format: int32}
+        degradedCount: {type: integer, format: int32}
+        downCount: {type: integer, format: int32}
+        unknownCount: {type: integer, format: int32}
+        checkedAt: {type: string, format: date-time}
+        historyIntervalSeconds: {type: integer, format: int32, description: How many
+            seconds one entry of the history of a service covers.}
+        groups:
+          type: array
+          items: {$ref: '#/components/schemas/HealthGroup'}
+        ageSeconds: {type: integer, format: int32, description: How many seconds ago
+            the services were checked.}
+      required: [ageSeconds, checkedAt, degradedCount, downCount, groups, historyIntervalSeconds,
+        serviceCount, status, unknownCount]
+    ErrorAnalysisSpan:
+      type: string
+      enum: [RELEASE, DAY, WEEK, MONTH]
+    ErrorLocation:
+      type: string
+      enum: [SERVER, CLIENT]
+    ErrorSeverity:
+      type: string
+      enum: [INFO, WARN, ERROR, CRITICAL]
+    ErrorAnalysisSortField:
+      type: string
+      enum: [COUNT, SEVERITY, LOCATION, MESSAGE, FIRST_SEEN, LAST_SEEN]
+    Direction:
+      type: string
+      enum: [ASC, DESC]
+    ErrorAnalysisPage:
+      type: object
+      properties:
+        groups:
+          type: array
+          description: Absent if the page has no groups.
+          items: {$ref: '#/components/schemas/ErrorGroup'}
+        totalGroups: {type: integer, format: int64, description: How many groups all
+            pages have.}
+        totalErrors: {type: integer, format: int64, description: How many errors the
+            groups of all pages have.}
+      required: [totalErrors, totalGroups]
+    ErrorGroup:
+      type: object
+      properties:
+        location: {$ref: '#/components/schemas/ErrorLocation'}
+        severity: {$ref: '#/components/schemas/ErrorSeverity'}
+        message: {type: string, description: 'What the errors have in common, with
+            placeholders for numbers, identifiers and personal data.'}
+        count: {type: integer, format: int64, description: How often the errors happened
+            in the selected time span.}
+        firstSeen: {type: string, format: date-time, description: 'When the first
+            of them happened, which can be before the selected time span.'}
+        lastSeen: {type: string, format: date-time}
+      required: [count, firstSeen, lastSeen, location, message, severity]
     ConversationType:
       type: string
       enum: [CHANNEL, DIRECT]
@@ -30290,9 +30837,6 @@ components:
           type: array
           items: {$ref: '#/components/schemas/PresentationRubricCriterion'}
         assessedInstanceCount: {type: integer, format: int64}
-    Direction:
-      type: string
-      enum: [ASC, DESC]
     PresentationAssessmentStudentRow:
       type: object
       properties:
