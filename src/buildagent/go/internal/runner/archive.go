@@ -18,6 +18,7 @@ import (
 	"github.com/containerd/errdefs"
 	"github.com/moby/moby/client"
 
+	"github.com/ls1intum/Artemis/buildagent/internal/gradle"
 	"github.com/ls1intum/Artemis/buildagent/internal/model"
 )
 
@@ -115,7 +116,7 @@ var errCopy = errors.New("copy repositories")
 
 // populate copies the repositories into the container and then to their directories. It
 // also writes the build script there. The id is the one of the container.
-func (runner *Runner) populate(ctx context.Context, id, jobID string, repos []repository, logs *buildLogs) error {
+func (runner *Runner) populate(ctx context.Context, id, jobID string, repos []repository, configureReports bool, logs *buildLogs) error {
 	// Copy tests first so an assignment checkout nested below the test
 	// project wins collisions. Paths are arguments, never shell source.
 	repos = slices.Clone(repos)
@@ -151,7 +152,11 @@ func (runner *Runner) populate(ctx context.Context, id, jobID string, repos []re
 	if err != nil {
 		return fmt.Errorf("%w: %w", errCopy, err)
 	}
-	args := []string{"bash", "-ec", prepareScript, "prepare"}
+	script := prepareScript
+	if configureReports {
+		script = gradle.ConfigureReports + script
+	}
+	args := []string{"bash", "-ec", script, "prepare"}
 	for _, repo := range repos {
 		args = append(args, "/var/tmp/"+repo.slug, repo.checkout)
 	}

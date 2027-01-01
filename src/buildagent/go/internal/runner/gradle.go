@@ -35,9 +35,10 @@ func (runner *Runner) InterruptPreparation() { runner.gradle.Interrupt() }
 func (runner *Runner) createPrepared(
 	ctx context.Context, options client.ContainerCreateOptions, job model.Job,
 	repositories []repository, logs *buildLogs,
-) (client.ContainerCreateResult, error) {
-	if !runner.config.Docker.GradleCache || !hasStandardLayout(repositories) {
-		return runner.create(ctx, options)
+) (client.ContainerCreateResult, bool, error) {
+	if len(runner.config.Docker.Proxy) > 0 || !hasStandardLayout(repositories) {
+		created, err := runner.create(ctx, options)
+		return created, false, err
 	}
 	return runner.gradle.CreateContainer(ctx, job, options, repositories[0].directory, repositories[1].directory, runner.create, logs.line)
 }

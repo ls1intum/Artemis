@@ -47,6 +47,8 @@ Use a restart policy such as `restart: on-failure`. After a short outage of the 
 
 Preparation is experimental and off by default. It saves repeated Gradle setup for submissions to the same exercise. Before enabling it for grading, compare individual test messages and static analysis findings on a staging agent, including large reports and submissions rejected by Ares. See [the rollout criteria](https://github.com/ls1intum/Artemis/issues/15466). To turn it off, set `ARTEMIS_CONTINUOUSINTEGRATION_GRADLECACHE_ENABLED=false` and restart the agent.
 
+An **exercise archive** is a local tar file containing Gradle configuration, compiled build scripts and dependencies for one exercise. Each submission receives a private copy. The archive contains no student files, compiled submissions or test results.
+
 1. The first build of an exercise runs normally. The agent keeps a copy of its build files.
 2. When a slot is free and the queue is empty, the agent starts a container with the image, the network and the limits of the exercise. It contains the build files, an empty class and an empty test, but no submission, solution, real tests, Git data or credentials. Gradle runs the phases of the build plan and stores its state.
 3. A second container without network gets this state. Every phase has to reuse the configuration, and the empty test and the static code analysis have to run.
@@ -63,6 +65,13 @@ The agent builds normally if the script was changed, if the exercise has more re
 Gradle keeps every decision of a build file in the prepared state, for example a deadline. So `build.gradle` and `settings.gradle` may only contain lines that cannot decide anything: the lines in `internal/gradle/known-lines.txt`, which come from the templates and some existing exercises, dependencies with a fixed version, and names, versions and addresses as plain text. Comments, spaces and the order do not matter. With any other line, also with another plugin, the exercise builds normally, and the log of the agent contains the file and the number of the line. It also builds normally whenever a step fails or if the copy takes longer than 30 seconds.
 
 The key of a state covers the course, the exercise, the ID of the image, the network, the limits, the script and all build files. Only the running agent can use a state. It checks the complete archive against the SHA-256 digest it holds in memory before each upload. After a failed preparation it waits ten minutes before trying this exercise again.
+
+### Grading feedback
+
+The Go agent applies the same reporting settings to supported Java Gradle builds whether preparation is on or off. It checks the image, wrapper, generated script and exercise files before installing these settings in the disposable container. The repositories stay unchanged.
+
+- Gradle omits standard output and standard error from the JUnit XML. The template still prints them to the build log, subject to its usual limits. This keeps debug output from displacing test results and failure messages. The 16 MiB report limit still applies.
+- Ares checks reserved packages before tests run. In the separate analysis phase (`check -x test`), Checkstyle, PMD and SpotBugs finish before Gradle repeats the Ares check. A rejection still fails the build. The older single-phase script already uses `--continue` for independent checks.
 
 ### Disk space on small agents
 

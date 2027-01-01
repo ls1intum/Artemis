@@ -33,6 +33,29 @@ const (
 		" --enable-native-access=ALL-UNNAMED -Xms128m -Xmx512m -XX:MaxMetaspaceSize=384m"
 )
 
+// ConfigureReports runs before Gradle in ordinary, seed, verification and prepared
+// containers. Keep verbose output in the build log, out of the size-limited JUnit
+// XML. During the separate analysis phase a failed Ares check must not interrupt
+// independent report writers. The check still gates every test as usual.
+const ConfigureReports = `
+mkdir -p /root/.gradle/init.d
+cat > /root/.gradle/init.d/artemis-reports.gradle <<'EOF'
+allprojects { project ->
+    project.tasks.withType(Test).configureEach {
+        reports.junitXml.includeSystemOutLog = false
+        reports.junitXml.includeSystemErrLog = false
+    }
+    if (gradle.startParameter.taskNames == ['check'] && gradle.startParameter.excludedTaskNames.contains('test')) {
+        project.tasks.configureEach { task ->
+            if (task.name == 'verifyAresReservedPackagesV2') {
+                task.mustRunAfter(project.tasks.names.findAll { it in ['checkstyleMain', 'pmdMain', 'spotbugsMain'] })
+            }
+        }
+    }
+}
+EOF
+`
+
 // probeScript runs the phases of the exercise and checks that each one did what a build
 // needs: Gradle stored or reused its configuration, the empty test ran, the reserved
 // packages were checked and the analysis wrote its reports. The arguments are the
@@ -45,6 +68,7 @@ cd /var/tmp/testing-dir
 [ "$HOME" = /root ] && [ "$(id -u)" = 0 ] || exit 1
 test ! -e /root/.gradle/gradle.properties
 test ! -e build
+` + ConfigureReports + `
 version="$1"
 mode="$2"
 shift 2

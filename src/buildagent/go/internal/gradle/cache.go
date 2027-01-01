@@ -106,13 +106,20 @@ func New(settings Settings) *Cache {
 // anything goes wrong, the result is the normal container. The repository with the tests
 // must be checked out at the default place, next to nothing but the assignment. The
 // function create is the one of the runner, and the log is the one of the job.
+// The second result tells the runner to apply the same reporting settings on
+// every supported build, even on a miss or when preparation is disabled.
 func (cache *Cache) CreateContainer(
 	ctx context.Context, job model.Job, options client.ContainerCreateOptions, assignment, tests string,
 	create Create, log Log,
-) (client.ContainerCreateResult, error) {
-	state := cache.find(ctx, job, options, assignment, tests, log)
+) (client.ContainerCreateResult, bool, error) {
+	plan := cache.plan(ctx, job, options, assignment, tests)
+	var state *preparedState
+	if plan != nil && cache.settings.Enabled {
+		state = cache.find(plan, log)
+	}
 	if state == nil {
-		return create(ctx, options)
+		created, err := create(ctx, options)
+		return created, plan != nil, err
 	}
 	defer func() {
 		cache.mutex.Lock()
@@ -128,25 +135,25 @@ func (cache *Cache) CreateContainer(
 	if err == nil {
 		if err = cache.restore(ctx, created.ID, state); err == nil {
 			log("Gradle preparation restored %s", state.plan.shortKey())
-			return created, nil
+			return created, true, nil
 		}
 		cache.settings.Remove(created.ID)
 	}
 	if ctx.Err() != nil {
-		return client.ContainerCreateResult{}, ctx.Err()
+		return client.ContainerCreateResult{}, false, ctx.Err()
 	}
 	slog.Warn("Gradle preparation not restored", "job", job.ID, "error", err)
 	log("Gradle preparation unavailable, using the original build")
 	cache.discard(state)
-	return create(ctx, options)
+	created, err = create(ctx, options)
+	return created, true, err
 }
 
-// find returns the state for a job, or nil for a normal build. An exercise that can be
-// prepared then waits for a free slot.
-func (cache *Cache) find(
-	ctx context.Context, job model.Job, options client.ContainerCreateOptions, assignment, tests string, log Log,
-) *preparedState {
-	if !cache.settings.Enabled || !supported(job.BuildConfig, options.Config.Image) {
+// plan checks the entire profile before the agent changes any Gradle settings.
+func (cache *Cache) plan(
+	ctx context.Context, job model.Job, options client.ContainerCreateOptions, assignment, tests string,
+) *exercisePlan {
+	if !supported(job.BuildConfig, options.Config.Image) {
 		return nil
 	}
 	image, err := cache.settings.Docker.ImageInspect(ctx, options.Config.Image)
@@ -162,6 +169,11 @@ func (cache *Cache) find(
 	if !plan.hasSourceDirectory(assignment) {
 		return nil
 	}
+	return plan
+}
+
+// find reserves a copy of a prepared state, or schedules the exercise for an idle slot.
+func (cache *Cache) find(plan *exercisePlan, log Log) *preparedState {
 	cache.mutex.Lock()
 	defer cache.mutex.Unlock()
 	cache.expire()

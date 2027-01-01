@@ -36,13 +36,14 @@ type createdContainer struct {
 // cache.
 type lab struct {
 	*Cache
-	t          *testing.T
-	job        model.Job
-	options    client.ContainerCreateOptions
-	tests      string
-	assignment string
-	dockerRoot string
-	logs       []string
+	t                *testing.T
+	job              model.Job
+	options          client.ContainerCreateOptions
+	tests            string
+	assignment       string
+	dockerRoot       string
+	logs             []string
+	configureReports bool
 
 	mutex      sync.Mutex
 	containers []*createdContainer
@@ -149,8 +150,9 @@ func (lab *lab) serve(writer http.ResponseWriter, request *http.Request) {
 func (lab *lab) build(ctx context.Context) (string, error) {
 	lab.logs = nil
 	log := func(format string, values ...any) { lab.logs = append(lab.logs, fmt.Sprintf(format, values...)) }
-	created, err := lab.CreateContainer(ctx, lab.job, lab.options, lab.assignment, lab.tests,
+	created, configureReports, err := lab.CreateContainer(ctx, lab.job, lab.options, lab.assignment, lab.tests,
 		lab.settings.Docker.ContainerCreate, log)
+	lab.configureReports = configureReports
 	return created.ID, err
 }
 
@@ -322,6 +324,9 @@ func TestNoPreparation(t *testing.T) {
 	writeFile(t, custom.tests, "gradle.properties", "")
 	custom.expectNormalBuild()
 	for _, lab := range []*lab{disabled, unknown, image, custom} {
+		if lab.configureReports != (lab == disabled) {
+			t.Error("only the supported exercise should get the standard reporting settings")
+		}
 		if lab.PrepareNext(); lab.finished != nil || len(lab.containers) != 1 {
 			t.Error("started a preparation")
 		}

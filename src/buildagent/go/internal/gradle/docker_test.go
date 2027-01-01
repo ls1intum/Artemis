@@ -333,7 +333,7 @@ func TestPreparedExercise(t *testing.T) {
 		// Ares must still reject a class in a reserved package. Compare the
 		// actual feedback and findings, including the forced analysis phase.
 		file := filepath.Join(exercise.root, "assignment", "src", "ReservedInput.java")
-		if err := os.WriteFile(file, []byte("package metatest; public class ReservedInput {}\n"), 0600); err != nil {
+		if err := os.WriteFile(file, []byte("package metatest; public class ReservedInput {public int number=42;}\n"), 0600); err != nil {
 			t.Fatal(err)
 		}
 		exercise.push("assignment")
@@ -342,8 +342,26 @@ func TestPreparedExercise(t *testing.T) {
 		normalLog, cold, expected := exercise.build(0)
 		exercise.job.ExerciseID--
 		const reason = "rejected student output"
-		if !strings.Contains(rejected, reason) || !strings.Contains(normalLog, reason) || prepared[0]+prepared[1] != 0 || prepared != cold || actual != expected {
+		if !strings.Contains(rejected, reason) || !strings.Contains(normalLog, reason) || prepared[0]+prepared[1] != 0 || prepared[2] == 0 || prepared != cold || actual != expected {
 			t.Fatalf("reserved package: prepared %v, normal %v, same feedback %v, rejection %v/%v", prepared, cold, actual == expected, strings.Contains(rejected, reason), strings.Contains(normalLog, reason))
+		}
+		// Check the reports themselves, even if a tool happens to find no issues.
+		for _, tool := range []string{"CHECKSTYLE", "PMD", "SPOTBUGS"} {
+			if !strings.Contains(actual, `report "`+tool+`"`) {
+				t.Errorf("missing %s report on Ares rejection", tool)
+			}
+		}
+		for _, output := range []string{normalLog, rejected} {
+			before, analysis, found := strings.Cut(output, "executing static_code_analysis")
+			if !found || !strings.Contains(analysis, reason) || !strings.Contains(before, reason) {
+				t.Fatal("expected Ares rejection before tests and again in the forced analysis phase")
+			}
+			for _, task := range []string{"checkstyleMain", "pmdMain", "spotbugsMain"} {
+				index := strings.Index(analysis, "> Task :"+task)
+				if index < 0 || index > strings.Index(analysis, "> Task :verifyAresReservedPackagesV2 FAILED") {
+					t.Errorf("missing or interrupted %s task", task)
+				}
+			}
 		}
 		if err := os.Remove(file); err != nil {
 			t.Fatal(err)
@@ -400,6 +418,27 @@ func TestPreparedExercise(t *testing.T) {
 		if second, prepared, actual := exercise.build(1); actual != baseline || prepared != normal || !strings.Contains(second, "Gradle preparation restored") {
 			t.Fatalf("results %v instead of %v, log: %s", prepared, normal, second)
 		}
+		// More than 16 MiB across the two streams used to hide a whole JUnit report,
+		// including the assertion that should have cost the student points.
+		const verboseTest = `class VerboseTest {
+    @org.junit.jupiter.api.Test void verboseFailure() {
+        String chunk = "x".repeat(8192);
+        for (int i = 0; i < 1152; i++) {
+            System.out.println(chunk);
+            System.err.println(chunk);
+        }
+        org.junit.jupiter.api.Assertions.fail("meaningful assertion");
+    }
+}`
+		file := filepath.Join(exercise.root, "tests", "test", "VerboseTest.java")
+		if err := os.WriteFile(file, []byte(verboseTest), 0600); err != nil {
+			t.Fatal(err)
+		}
+		exercise.push("tests")
+		_, prepared, actual := exercise.build(1)
+		if prepared[0] != normal[0] || prepared[1] != 1 || !strings.Contains(actual, "meaningful assertion") {
+			t.Fatalf("missing assertion in prepared build with verbose output: %v", prepared)
+		}
 		// A damaged archive leads to a normal build of the same job.
 		archives, err := filepath.Glob(filepath.Join(exercise.root, "jobs", "agent", "gradle-*.tar"))
 		if err != nil || len(archives) != 1 {
@@ -408,8 +447,8 @@ func TestPreparedExercise(t *testing.T) {
 		if err = os.Truncate(archives[0], 1000); err != nil {
 			t.Fatal(err)
 		}
-		if third, results, actual := exercise.build(0); actual != baseline || results != normal || !strings.Contains(third, "Gradle preparation unavailable") {
-			t.Fatalf("results %v instead of %v, log: %s", results, normal, third)
+		if third, results, ordinary := exercise.build(0); actual != ordinary || results != prepared || !strings.Contains(third, "Gradle preparation unavailable") {
+			t.Fatalf("verbose test after archive damage: prepared %v, normal %v, same feedback %v", prepared, results, actual == ordinary)
 		}
 	})
 }
