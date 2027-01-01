@@ -2,6 +2,7 @@
     @if (sidebarData(); as currentSidebarData) {
         <div [class.sidebar-collapsed]="isCollapsed()" [inert]="isCollapsed()">
             <jhi-sidebar
+                [fitContainerHeight]="true"
                 [itemSelected]="presentationSelected()"
                 [courseId]="courseId()"
                 [sidebarData]="currentSidebarData"

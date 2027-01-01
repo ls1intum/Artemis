@@ -1,16 +1,18 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
-import { ActivatedRoute, ParamMap, convertToParamMap, provideRouter } from '@angular/router';
+import { ActivatedRoute, ParamMap, Router, convertToParamMap, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { TranslateService } from '@ngx-translate/core';
 import dayjs from 'dayjs/esm';
 import { MockComponent, MockProvider } from 'ng-mocks';
 import { BehaviorSubject, Observable, Subject, of, throwError } from 'rxjs';
 
+import { CourseStorageService } from 'app/course/manage/services/course-storage.service';
 import { CourseOverviewService } from 'app/course/overview/services/course-overview.service';
 import { CourseTabRefreshService } from 'app/course/overview/services/course-tab-refresh.service';
 import { SidebarComponent } from 'app/course/sidebar/sidebar.component';
+import { SessionStorageService } from 'app/foundation/service/session-storage.service';
 import { PresentationAssessmentApi } from 'app/openapi/api/presentation-assessment-api';
 import { StudentPresentationAssessment } from 'app/openapi/model/student-presentation-assessment';
 import { CoursePresentationDetailsComponent } from 'app/presentation/overview/course-presentation-details.component';
@@ -36,6 +38,7 @@ describe('CoursePresentationsComponent', () => {
             providers: [
                 MockProvider(PresentationAssessmentApi, { getPresentationsForStudent }),
                 MockProvider(CourseTabRefreshService, { reselections: () => tabReselections }),
+                MockProvider(Router),
                 MockProvider(CourseOverviewService, { getSidebarCollapseStateFromStorage: () => false, setSidebarCollapseState }),
                 { provide: TranslateService, useClass: MockTranslateService },
                 { provide: ActivatedRoute, useValue: { parent: { paramMap: courseParams } } },
@@ -44,6 +47,43 @@ describe('CoursePresentationsComponent', () => {
         const fixture = TestBed.createComponent(CoursePresentationsComponent);
         fixture.detectChanges();
         return fixture;
+    }
+
+    /** Opens the page through its routes. The router decides which presentation is shown. */
+    function openPage(url: string, response: Observable<StudentPresentationAssessment[]>, lastSelectedId?: number): Promise<RouterTestingHarness> {
+        TestBed.configureTestingModule({
+            providers: [
+                provideRouter([
+                    {
+                        path: 'courses/:courseId',
+                        children: [
+                            {
+                                path: 'presentations',
+                                component: CoursePresentationsComponent,
+                                children: [{ path: ':instanceId', component: CoursePresentationDetailsComponent }],
+                            },
+                        ],
+                    },
+                ]),
+                MockProvider(PresentationAssessmentApi, {
+                    getPresentationsForStudent: vi.fn<PresentationAssessmentApi['getPresentationsForStudent']>().mockReturnValue(response),
+                }),
+                MockProvider(CourseOverviewService, { getSidebarCollapseStateFromStorage: () => false }),
+                MockProvider(CourseStorageService),
+                MockProvider(SessionStorageService, { retrieve: <T>() => lastSelectedId as T | undefined }),
+                { provide: TranslateService, useClass: MockTranslateService },
+            ],
+        }).overrideComponent(CoursePresentationsComponent, { remove: { imports: [SidebarComponent] }, add: { imports: [MockComponent(SidebarComponent)] } });
+        return RouterTestingHarness.create(url);
+    }
+
+    /** Presentations with the ids 1, 2, ... on the given days relative to today, earliest first like the server sends them. */
+    function presentationsInDays(days: number[]): StudentPresentationAssessment[] {
+        return days.map((day, index) => ({
+            instanceId: index + 1,
+            presentationDate: dayjs().startOf('day').add(day, 'day').toISOString(),
+            presentationAssessment: { id: index + 1, title: `Pitch ${index + 1}`, gradingMethod: 'PASS_FAIL' },
+        }));
     }
 
     function placeholderText(fixture: ComponentFixture<CoursePresentationsComponent>): string {
@@ -81,32 +121,31 @@ describe('CoursePresentationsComponent', () => {
     });
 
     it('should report a failed load when a presentation is opened directly', async () => {
-        TestBed.configureTestingModule({
-            providers: [
-                provideRouter([
-                    {
-                        path: 'courses/:courseId',
-                        children: [
-                            {
-                                path: 'presentations',
-                                component: CoursePresentationsComponent,
-                                children: [{ path: ':instanceId', component: CoursePresentationDetailsComponent }],
-                            },
-                        ],
-                    },
-                ]),
-                MockProvider(PresentationAssessmentApi, {
-                    getPresentationsForStudent: vi.fn<PresentationAssessmentApi['getPresentationsForStudent']>().mockReturnValue(throwError(() => new Error('failed'))),
-                }),
-                MockProvider(CourseOverviewService, { getSidebarCollapseStateFromStorage: () => false }),
-                { provide: TranslateService, useClass: MockTranslateService },
-            ],
-        });
-
-        const harness = await RouterTestingHarness.create('/courses/5/presentations/3');
+        const harness = await openPage(
+            '/courses/5/presentations/3',
+            throwError(() => new Error('failed')),
+        );
 
         const placeholder = harness.routeNativeElement!.querySelector('[data-testid="student-presentations-placeholder"]');
         expect(placeholder?.textContent).toContain('artemisApp.presentationAssessment.studentView.loadFailed');
+    });
+
+    it.each([
+        { opened: 'the next presentation', days: [-7, 0, 7], lastSelected: undefined, url: '/courses/5/presentations/2' },
+        { opened: 'the latest presentation if all are over', days: [-21, -14, -7], lastSelected: undefined, url: '/courses/5/presentations/3' },
+        { opened: 'the last selected presentation', days: [-7, 0, 7], lastSelected: 1, url: '/courses/5/presentations/1' },
+        { opened: 'the next presentation if the last selected one is gone', days: [-7, 0, 7], lastSelected: 9, url: '/courses/5/presentations/2' },
+    ])('should preselect $opened', async ({ days, lastSelected, url }) => {
+        await openPage('/courses/5/presentations', of(presentationsInDays(days)), lastSelected);
+
+        await vi.waitFor(() => expect(TestBed.inject(Router).url).toBe(url));
+    });
+
+    it('should keep a presentation that is opened directly', async () => {
+        const harness = await openPage('/courses/5/presentations/3', of(presentationsInDays([-7, 0, 7])), 1);
+        await harness.fixture.whenStable();
+
+        expect(TestBed.inject(Router).url).toBe('/courses/5/presentations/3');
     });
 
     it('should load the presentations again when the course changes', () => {
@@ -120,7 +159,7 @@ describe('CoursePresentationsComponent', () => {
 
     it.each([
         { label: 'artemisApp.presentationAssessment.filter.all', ids: [3, 4] },
-        { label: 'artemisApp.presentationAssessment.pending', ids: [4] },
+        { label: 'artemisApp.presentationAssessment.filter.pending', ids: [4] },
         { label: 'artemisApp.presentationAssessment.assessed', ids: [3] },
     ])('should list the matching presentations after a click on $label', ({ label, ids }) => {
         const pendingPresentation: StudentPresentationAssessment = { instanceId: 4, presentationAssessment: { id: 2, title: 'Final Pitch', gradingMethod: 'PASS_FAIL' } };
