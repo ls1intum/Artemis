@@ -92,7 +92,10 @@ describe('Component Tests', () => {
 
             await comp.finishReset();
 
-            finishRequest().flush(null);
+            const request = finishRequest();
+            // without the choice the server would revoke every credential
+            expect(JSON.parse(request.request.serializeBody() as string).revokeCredentials).toStrictEqual({ passkeys: false, sshKeys: false, gitTokens: false });
+            request.flush(null);
 
             expect(confirmSpy).toHaveBeenCalledExactlyOnceWith({ passkeys: false, sshKeys: false, gitTokens: false });
 
@@ -168,6 +171,19 @@ describe('Component Tests', () => {
             expect(request.request.body.revokeCredentials).toStrictEqual({ passkeys: true, sshKeys: false, gitTokens: false });
             request.flush(null);
             expect(comp.success()).toBe(true);
+        });
+
+        it.each([
+            { kept: 'SSH keys', sshKeys: false, gitTokens: true },
+            { kept: 'Git tokens', sshKeys: true, gitTokens: false },
+        ])('should keep only the $kept if the user chose so', async ({ sshKeys, gitTokens }) => {
+            comp.passwordForm.patchValue({ newPassword: 'password', confirmPassword: 'password' });
+            comp.revokeSshKeys.set(sshKeys);
+            comp.revokeGitTokens.set(gitTokens);
+
+            await comp.finishReset();
+
+            expect(finishRequest().request.body.revokeCredentials).toStrictEqual({ passkeys: true, sshKeys, gitTokens });
         });
 
         it.each(['ä'.repeat(37), '€'.repeat(25), '😀'.repeat(19), 'ä'.repeat(36) + 'a'])(
