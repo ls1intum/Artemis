@@ -2,6 +2,11 @@
     "artemisApp": {
         "repository": {
             "title": "Repository",
+            "reopen": {
+                "title": "Restore archived repositories",
+                "single": "Restore {{ repositories }} archived repository before saving this date? It will be writable again. This may take a moment.",
+                "text": "Restore {{ repositories }} archived repositories before saving this date? They will be writable again. This may take a moment."
+            },
             "source": "Source",
             "toggleInlineFeedback": {
                 "show": "Show inline feedback",

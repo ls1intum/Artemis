@@ -739,6 +739,7 @@ public class LocalVCServletService {
             LocalVCRepositoryUri localVCRepositoryUri, Supplier<? extends P> participationForRepository, LongFunction<? extends P> solutionParticipation, Consumer<P> accessCheck)
             throws LocalVCForbiddenException {
 
+        repositoryResolver.requireNotArchivedForWrite(localVCRepositoryUri, repositoryActionType);
         if (checkAccessToStaffRepository(exercise, repositoryTypeOrUserName, repositoryActionType, user)) {
             // For tests and auxiliary repos, no participation is needed (they don't have dedicated participations).
             // For template and solution repos, load the participation so callers can use it for access logging.
