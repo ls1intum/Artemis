@@ -129,6 +129,7 @@ public interface PlagiarismSubmissionRepository extends ArtemisJpaRepository<Pla
 
     /**
      * Counts the submissions in the comparisons of a plagiarism result whose user still exists.
+     * The submission id of a programming exercise is the id of the participation, see {@link PlagiarismSubmission}.
      * A deleted user keeps the account with a flag. A team has no user, unless a user has its short name as login.
      *
      * @param plagiarismResultId the plagiarism result
@@ -137,12 +138,16 @@ public interface PlagiarismSubmissionRepository extends ArtemisJpaRepository<Pla
     @Query("""
             SELECT COUNT(DISTINCT plagiarismSubmission.id)
             FROM PlagiarismSubmission plagiarismSubmission
-                JOIN Submission submission ON submission.id = plagiarismSubmission.submissionId
-                JOIN StudentParticipation participation ON participation.id = submission.participation.id
+                JOIN plagiarismSubmission.plagiarismComparison comparison
+                JOIN comparison.plagiarismResult result
+                JOIN result.exercise exercise
+                LEFT JOIN Submission submission ON submission.id = plagiarismSubmission.submissionId
+                JOIN StudentParticipation participation
+                    ON participation.id = CASE WHEN TYPE(exercise) = ProgrammingExercise THEN plagiarismSubmission.submissionId ELSE submission.participation.id END
                 LEFT JOIN participation.student student
                 LEFT JOIN participation.team team
                 JOIN User user ON user.login = COALESCE(student.login, team.shortName)
-            WHERE plagiarismSubmission.plagiarismComparison.plagiarismResult.id = :plagiarismResultId
+            WHERE result.id = :plagiarismResultId
                 AND user.deleted = FALSE
             """)
     long countOfExistingUsersByResultId(@Param("plagiarismResultId") long plagiarismResultId);

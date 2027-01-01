@@ -883,8 +883,8 @@ public class LearningPathRecommendationService {
     }
 
     /**
-     * Reads the profile the user keeps for the course of a competency, defaulting to a neutral one where the user has
-     * none yet.
+     * Reads the profile the user keeps for the course of a competency, defaulting to the same preferences as the navigation where
+     * the user has none yet.
      * <p>
      * Read here rather than through the account: hanging the profile off {@link User} made every account load fetch
      * one that almost no caller wants. A caller that examines several competencies reads it once and passes it in,
@@ -895,7 +895,7 @@ public class LearningPathRecommendationService {
      * @return the profile that shapes the recommendation
      */
     private LearningPreferencesDTO courseLearnerProfileOf(long userId, long courseId) {
-        return courseLearnerProfileRepository.findPreferences(userId, courseId).orElseGet(() -> new LearningPreferencesDTO(0, 0, 0));
+        return courseLearnerProfileRepository.findPreferences(userId, courseId).orElse(LearningPreferencesDTO.DEFAULT);
     }
 
     /**

@@ -9,10 +9,13 @@ import java.time.ZonedDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.stream.Stream;
 
 import org.assertj.core.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.test.context.support.WithMockUser;
 
@@ -58,7 +61,7 @@ class QuizTrainingLeaderboardTest extends AbstractSpringIntegrationIndependentTe
 
     @BeforeEach
     void setUp() {
-        userUtilService.addUsers(TEST_PREFIX, 7, 0, 0, 0);
+        userUtilService.addUsers(TEST_PREFIX, 9, 0, 0, 0);
     }
 
     private QuizTrainingLeaderboard getQuizTrainingLeaderboard(Course course, User user) {
@@ -168,8 +171,9 @@ class QuizTrainingLeaderboardTest extends AbstractSpringIntegrationIndependentTe
         LeaderboardWithCurrentUserEntryDTO leaderboard = request.get("/api/quiz/courses/" + course.getId() + "/training/leaderboard", OK, LeaderboardWithCurrentUserEntryDTO.class);
 
         assertThat(leaderboard.hasUserSetSettings()).isTrue();
-        assertThat(leaderboard.leaderboardEntries()).extracting(LeaderboardEntryDTO::userId).containsExactly(other.getId(), user.getId());
-        assertThat(leaderboard.leaderboardEntries()).extracting(LeaderboardEntryDTO::rank).containsExactly(1, 2);
+        assertThat(leaderboard.leaderboardEntries()).extracting(LeaderboardEntryDTO::userId).as("the ranking contains only stored entries, so that it is the same for everyone")
+                .containsExactly(other.getId());
+        assertThat(leaderboard.currentUserEntry().userId()).isEqualTo(user.getId());
         assertThat(quizTrainingLeaderboardRepository.findByUserIdAndCourseId(user.getId(), course.getId())).isEmpty();
 
         QuizQuestionProgressData data = new QuizQuestionProgressData();
@@ -184,9 +188,10 @@ class QuizTrainingLeaderboardTest extends AbstractSpringIntegrationIndependentTe
         assertThat(storedEntry.isShowInLeaderboard()).isTrue();
     }
 
-    @Test
+    @ParameterizedTest
+    @ValueSource(booleans = { false, true })
     @WithMockUser(username = TEST_PREFIX + "student6", roles = "USER")
-    void shouldStoreTheFirstVisibilityChoiceInTheOwnCoursesWithQuizTraining() throws Exception {
+    void shouldStoreTheFirstVisibilityChoiceInTheOwnCoursesWithQuizTraining(boolean chooseInTheSettings) throws Exception {
         User user = userTestRepository.getUserByLoginElseThrow(TEST_PREFIX + "student6");
         Course courseWithTraining = courseUtilService.createEnrolledCourse(TEST_PREFIX);
         saveEndedQuiz(courseWithTraining);
@@ -194,7 +199,13 @@ class QuizTrainingLeaderboardTest extends AbstractSpringIntegrationIndependentTe
         Course foreignCourse = courseUtilService.createCourse();
         saveEndedQuiz(foreignCourse);
 
-        request.put("/api/quiz/leaderboard-settings", new LeaderboardSettingDTO(true), OK);
+        if (chooseInTheSettings) {
+            request.put("/api/quiz/leaderboard-settings", new LeaderboardSettingDTO(true), OK);
+        }
+        else {
+            Course courseOfTheDialog = courseUtilService.createEnrolledCourse(TEST_PREFIX);
+            request.postWithoutResponseBody("/api/quiz/courses/" + courseOfTheDialog.getId() + "/leaderboard-entry", new LeaderboardSettingDTO(true), OK);
+        }
 
         assertThat(quizTrainingLeaderboardRepository.findByUserIdAndCourseId(user.getId(), courseWithTraining.getId())).get()
                 .satisfies(entry -> assertThat(entry.isShowInLeaderboard()).isTrue());
@@ -219,6 +230,43 @@ class QuizTrainingLeaderboardTest extends AbstractSpringIntegrationIndependentTe
         request.postWithoutResponseBody(url, new LeaderboardSettingDTO(true), OK);
         assertThat(quizTrainingLeaderboardRepository.findByUserIdAndCourseId(user.getId(), course.getId())).get()
                 .satisfies(entry -> assertThat(entry.isShowInLeaderboard()).isTrue());
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = { false, true })
+    @WithMockUser(username = TEST_PREFIX + "student8", roles = "USER")
+    void shouldShowTheSameRankingToAllStudentsBeforeTheFirstAnswer(boolean chooseInTheSettings) throws Exception {
+        User first = userTestRepository.getUserByLoginElseThrow(TEST_PREFIX + "student8");
+        User second = userTestRepository.getUserByLoginElseThrow(TEST_PREFIX + "student9");
+        Course otherCourse = courseUtilService.createEnrolledCourse(TEST_PREFIX);
+        quizTrainingLeaderboardRepository.save(getQuizTrainingLeaderboard(otherCourse, first));
+        quizTrainingLeaderboardRepository.save(getQuizTrainingLeaderboard(otherCourse, second));
+        Course course = courseUtilService.createEnrolledCourse(TEST_PREFIX);
+        saveEndedQuiz(course);
+        assertRankingForBothStudents(course, first, second);
+
+        for (User user : List.of(second, first)) {
+            userUtilService.changeUser(user.getLogin());
+            if (chooseInTheSettings) {
+                request.put("/api/quiz/leaderboard-settings", new LeaderboardSettingDTO(true), OK);
+            }
+            else {
+                request.postWithoutResponseBody("/api/quiz/courses/" + course.getId() + "/leaderboard-entry", new LeaderboardSettingDTO(true), OK);
+            }
+            if (user.equals(second)) {
+                assertRankingForBothStudents(course, first, second, second);
+            }
+        }
+        assertRankingForBothStudents(course, first, second, first, second);
+    }
+
+    private void assertRankingForBothStudents(Course course, User first, User second, User... expectedRanking) throws Exception {
+        for (User viewer : List.of(first, second)) {
+            userUtilService.changeUser(viewer.getLogin());
+            var leaderboard = request.get("/api/quiz/courses/" + course.getId() + "/training/leaderboard", OK, LeaderboardWithCurrentUserEntryDTO.class);
+            assertThat(leaderboard.leaderboardEntries()).extracting(LeaderboardEntryDTO::userId).containsExactly(Stream.of(expectedRanking).map(User::getId).toArray(Long[]::new));
+            assertThat(leaderboard.currentUserEntry().userId()).isEqualTo(viewer.getId());
+        }
     }
 
     private static LeaderboardEntryDTO expectedEntry(QuizTrainingLeaderboard entry, int rank) {

@@ -93,7 +93,8 @@ public interface QuizTrainingLeaderboardRepository extends ArtemisJpaRepository<
     Optional<QuizTrainingLeaderboard> findFirstByUser_Id(long userId);
 
     /**
-     * Finds the courses of a user that offer the quiz training, i.e. that have a quiz question whose exercise is past its due date.
+     * Finds the courses of a user that offer the quiz training, i.e. that have a quiz question whose exercise is past its due date, but in which the user
+     * has no leaderboard entry yet.
      *
      * @param userId the id of the user
      * @param now    the current time
@@ -108,6 +109,11 @@ public interface QuizTrainingLeaderboardRepository extends ArtemisJpaRepository<
                     FROM QuizQuestion q
                     WHERE q.exercise.course.id = ucr.course.id AND q.exercise.dueDate < :now
                 )
+                AND NOT EXISTS (
+                    SELECT qtl.id
+                    FROM QuizTrainingLeaderboard qtl
+                    WHERE qtl.user.id = :userId AND qtl.course.id = ucr.course.id
+                )
             """)
-    Set<Long> findCourseIdsWithQuizTrainingByUserId(@Param("userId") long userId, @Param("now") ZonedDateTime now);
+    Set<Long> findCourseIdsWithQuizTrainingWithoutEntryByUserId(@Param("userId") long userId, @Param("now") ZonedDateTime now);
 }
