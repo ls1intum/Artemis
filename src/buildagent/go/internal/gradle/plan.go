@@ -40,6 +40,16 @@ type launcher struct {
 	analysisFiles []string
 }
 
+// Both generations of the split templates run the same tasks. The grading
+// container keeps the original script, including its JVM options and EXIT trap.
+var (
+	split             = launcher{phases: []string{"clean compileJava compileTestJava", "test"}}
+	splitWithAnalysis = launcher{
+		phases:        []string{"clean compileJava compileTestJava", "test", "check -x test"},
+		analysisFiles: []string{"checkstyle-configuration.xml", "pmd-configuration.xml", "spotbugs-exclusions.xml"},
+	}
+)
+
 // launchers holds the scripts that can be prepared, by the SHA-256 of their complete
 // text. They identify a script and not an exercise. An own script of an instructor can
 // do anything, so the agent must never run its commands in advance.
@@ -50,20 +60,18 @@ var launchers = map[string]launcher{
 		phases:        []string{"clean test checkstyleMain pmdMain --continue"},
 		analysisFiles: []string{"checkstyle-configuration.xml", "pmd-configuration.xml"},
 	},
+	// Split phases before the templates added JAVA_TOOL_OPTIONS in #14873.
+	"55222f0c0870c68626919b313d9648f03528e79ddf8366d062b15bdb4fe48803": split,
+	"6d8d1e86a8e52b51cadb23d0c2ec5785872b7542109ce1f481ba2601107cd3f9": splitWithAnalysis,
 	// The current templates in src/main/resources/templates/phases/java.
-	"432d45d2f580fd5ef4cd39e4fdd3bf06c68d4dfb7decd03dba9e48d1d9258dcc": {
-		phases: []string{"clean compileJava compileTestJava", "test"},
-	},
-	"ce3bb2778ef287fa97d78fb64d97b279b9bb16becb4e9b638ec24c5e369b9bce": {
-		phases:        []string{"clean compileJava compileTestJava", "test", "check -x test"},
-		analysisFiles: []string{"checkstyle-configuration.xml", "pmd-configuration.xml", "spotbugs-exclusions.xml"},
-	},
+	"432d45d2f580fd5ef4cd39e4fdd3bf06c68d4dfb7decd03dba9e48d1d9258dcc": split,
+	"ce3bb2778ef287fa97d78fb64d97b279b9bb16becb4e9b638ec24c5e369b9bce": splitWithAnalysis,
 }
 
 // singlePhase tells whether the script calls Gradle only once.
 func (script launcher) singlePhase() bool { return len(script.phases) == 1 }
 
-// Only the two exact standard scripts can also carry the core's prewarming header.
+// Only exact split-phase scripts can also carry the core's prewarming header.
 // The marker never authorizes other commands.
 func findLauncher(script string) (launcher, bool) {
 	const shebang = "#!/usr/bin/env bash\n"

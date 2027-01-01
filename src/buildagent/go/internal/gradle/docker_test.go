@@ -356,6 +356,39 @@ func TestPreparedExercise(t *testing.T) {
 		}
 	})
 
+	t.Run("earlier split compilation failures", func(t *testing.T) {
+		exercise := newExercise(t, "split", log)
+		first, normal, _ := exercise.build(0)
+		if normal[0] == 0 || normal[1] != 0 {
+			t.Fatalf("unexpected results %v of the normal build, log: %s", normal, first)
+		}
+		exercise.prepare(exercise.scheduled(first))
+		checkFailure := func(task string) {
+			t.Helper()
+			// Only the compile phase should run. Compare with the same submission on a fresh exercise.
+			preparedLog, prepared, actual := exercise.build(1)
+			exercise.job.ExerciseID++
+			ordinaryLog, ordinary, expected := exercise.build(0)
+			exercise.job.ExerciseID--
+			if !strings.Contains(preparedLog, "Gradle preparation restored") || prepared != ordinary || prepared[0]+prepared[1] != 0 || actual != expected {
+				t.Fatalf("%s: prepared %v, ordinary %v, same feedback %v", task, prepared, ordinary, actual == expected)
+			}
+			for _, output := range []string{preparedLog, ordinaryLog} {
+				if !strings.Contains(output, "Execution failed for task ':"+task+"'") || !strings.Contains(output, ".java:") || !strings.Contains(output, "error:") {
+					t.Fatalf("missing compiler diagnostic for %s, log: %s", task, output)
+				}
+			}
+		}
+		exercise.change("assignment", "src/de/example/BubbleSort.java", "> 0)", "> )")
+		checkFailure("compileJava")
+		exercise.change("assignment", "src/de/example/BubbleSort.java", "> )", "> 0)")
+		// The submission is internally consistent but no longer exposes the method used by the tests.
+		for _, name := range []string{"SortStrategy", "MergeSort", "BubbleSort", "Context"} {
+			exercise.change("assignment", "src/de/example/"+name+".java", "performSort(", "renamedSort(")
+		}
+		checkFailure("compileTestJava")
+	})
+
 	t.Run("single phase", func(t *testing.T) {
 		t.Parallel()
 		exercise := newExercise(t, "legacy", log)

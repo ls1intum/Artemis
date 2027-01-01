@@ -258,6 +258,39 @@ func TestPreparedBuild(t *testing.T) {
 	}
 }
 
+// The java25-7 template used Gradle 9.9.2 and pinned two dependencies on the
+// AspectJ classpath. Grading must still run the original script with its EXIT trap.
+func TestPreparedSplitAnalysis(t *testing.T) {
+	t.Parallel()
+	lab := newLab(t, nil)
+	lab.job, lab.options = exampleJob(t, "split-analysis")
+	lab.job.BuildConfig.DockerImage = "ls1tum/artemis-maven-template:java25-7"
+	lab.options.Config.Image = lab.job.BuildConfig.DockerImage
+	lab.tests = t.TempDir()
+	CopyTestTemplate(t, lab.tests, true)
+	properties := readFile(t, lab.tests, wrapperProperties)
+	writeFile(t, lab.tests, wrapperProperties, strings.Replace(properties, currentGradleVersion(t), "9.9.2", 1))
+	lab.state = validState(t, "9.9.2")
+	build := readFile(t, lab.tests, "build.gradle")
+	writeFile(t, lab.tests, "build.gradle", strings.Replace(build, "constraints {", `constraints {
+        aspect 'com.google.guava:guava:33.8.0-jre'
+        aspect 'commons-beanutils:commons-beanutils:1.11.0'`, 1))
+
+	lab.prepare()
+	if _, err := lab.build(t.Context()); err != nil || len(lab.logs) != 1 || !strings.HasPrefix(lab.logs[0], "Gradle preparation restored ") {
+		t.Fatalf("not prepared: %v, %v", lab.logs, err)
+	}
+	for i, mode := range []string{"seed", "verify"} {
+		if !slices.Equal(lab.commands[i][4:], []string{"9.9.2", mode, "clean compileJava compileTestJava", "test", "check -x test"}) {
+			t.Errorf("unexpected %s phases: %q", mode, lab.commands[i][4:])
+		}
+	}
+	env := lab.containers[len(lab.containers)-1].Env
+	if len(env) != 2 || env[0] != "SCRIPT="+GeneratedScript(t, "split-analysis") || strings.Contains(env[1], "JAVA_TOOL_OPTIONS") {
+		t.Error("changed the original grading script or its JVM options")
+	}
+}
+
 // A changed build file never uses the old state, but the old state stays valid for the
 // old file.
 func TestChangedBuildFilesNeedANewPreparation(t *testing.T) {

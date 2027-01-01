@@ -109,6 +109,8 @@ gradlePluginPortal()
 id 'com.github.spotbugs' version '6.5.13'
 id 'com.teamscale' version '40.0.1'
 aspect "de.tum.cit.ase:ares:${aresVersion}"
+aspect 'com.google.guava:guava:33.8.0-jre'
+aspect 'commons-beanutils:commons-beanutils:1.11.0'
 id 'com.github.spotbugs' version '6.5.12'
 id 'com.teamscale' version '39.0.0'
 id 'io.freefair.aspectj.post-compile-weaving' version '9.8.0'
