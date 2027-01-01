@@ -18,6 +18,7 @@ import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pip
 import { ExamNavigationBarComponent } from 'app/exam/manage/student-exams/student-exam-timeline/exam-navigation-bar/exam-navigation-bar.component';
 import { MockTranslateValuesDirective } from 'test/helpers/mocks/directive/mock-translate-values.directive';
 import { SubmissionService } from 'app/exercise/submission/submission.service';
+import { Exercise } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { TextExercise } from 'app/text/shared/entities/text-exercise.model';
 import { FileUploadExercise } from 'app/fileupload/shared/entities/file-upload-exercise.model';
 import dayjs from 'dayjs/esm';
@@ -29,13 +30,17 @@ import { ExamSubmissionComponent } from 'app/exam/overview/exercises/exam-submis
 import { SubmissionVersionService } from 'app/exercise/submission-version/submission-version.service';
 import { ProgrammingExerciseExamDiffComponent } from 'app/exam/manage/student-exams/student-exam-timeline/programming-exam-diff/programming-exercise-exam-diff.component';
 import { StudentParticipation } from 'app/exercise/shared/entities/participation/student-participation.model';
-import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
-import { TranslateService } from '@ngx-translate/core';
+import { TranslateService, provideTranslateService } from '@ngx-translate/core';
 import { ProgrammingExercise } from 'app/programming/shared/entities/programming-exercise.model';
 import { ProgrammingSubmission } from 'app/programming/shared/entities/programming-submission.model';
 import { SubmissionVersion } from 'app/exam/shared/entities/submission-version.model';
+import { AccountService } from 'app/core/auth/account.service';
+import { MockAccountService } from 'test/helpers/mocks/service/mock-account.service';
+import enExam from '../../../../../i18n/en/exam.json';
+import deExam from '../../../../../i18n/de/exam.json';
 
 describe('Student Exam Timeline Component', () => {
     let fixture: ComponentFixture<StudentExamTimelineComponent>;
@@ -63,6 +68,7 @@ describe('Student Exam Timeline Component', () => {
     } as unknown as ProgrammingSubmission;
     let fileUploadSubmission1 = {
         id: 5,
+        submissionExerciseType: 'file-upload',
         submissionDate: dayjs('2023-05-07'),
         filePath: 'abc',
     } as unknown as FileUploadSubmission;
@@ -365,5 +371,77 @@ describe('Student Exam Timeline Component', () => {
             component.submissionTimeStamps.set([]);
             expect(component.submissionTickPercentages()).toEqual([]);
         });
+    });
+});
+
+describe('Student Exam Timeline Component with an empty file upload', () => {
+    const textExercise = { id: 2, type: 'text', studentParticipations: [{ id: 2, submissions: [{ id: 2 }] }] } as TextExercise;
+    const fileUploadExercise = { id: 3, type: 'file-upload', studentParticipations: [{ id: 3, submissions: [{ id: 5 }] }] } as FileUploadExercise;
+    const textVersions = [
+        { id: 1, createdDate: '2023-01-07T10:00:00Z', content: 'first text', submission: { id: 2, participation: { id: 2, exercise: { id: 2, type: 'text' } } } },
+        { id: 2, createdDate: '2023-01-07T10:20:00Z', content: 'last text', submission: { id: 2, participation: { id: 2, exercise: { id: 2, type: 'text' } } } },
+    ];
+    // the server leaves out the submission date and the file path if the student did not upload a file
+    const emptyFileUpload = { id: 5, submissionExerciseType: 'file-upload', submitted: false, participation: { id: 3, exercise: { id: 3, type: 'file-upload' } } };
+
+    let fixture: ComponentFixture<StudentExamTimelineComponent>;
+
+    async function openTimeline(exercises: Exercise[]) {
+        TestBed.configureTestingModule({
+            providers: [
+                { provide: ActivatedRoute, useValue: { data: of({ studentExam: { studentExam: { id: 3, exercises } } }) } },
+                { provide: AccountService, useClass: MockAccountService },
+                provideTranslateService(),
+                provideHttpClient(),
+                provideHttpClientTesting(),
+            ],
+        });
+        const translateService = TestBed.inject(TranslateService);
+        translateService.setTranslation('en', enExam);
+        translateService.setTranslation('de', deExam);
+        translateService.use('en');
+        fixture = TestBed.createComponent(StudentExamTimelineComponent);
+        fixture.detectChanges();
+        const httpMock = TestBed.inject(HttpTestingController);
+        httpMock.match((request) => request.url.endsWith('submissions/2/versions')).forEach((request) => request.flush(textVersions));
+        httpMock.expectOne((request) => request.url.endsWith('participations/3/submissions')).flush([emptyFileUpload]);
+        await fixture.whenStable();
+    }
+
+    /** The exercise that is not hidden. */
+    function shownExercise(): HTMLElement | null {
+        return fixture.nativeElement.querySelector('div:not([hidden]) > :is(jhi-text-editor-exam, jhi-file-upload-submission-exam)');
+    }
+
+    it('should open the exercise and say that no file was uploaded', async () => {
+        await openTimeline([textExercise, fileUploadExercise]);
+
+        fixture.nativeElement.querySelector('jhi-exam-navigation-bar .navigation-item:last-child button').click();
+        await fixture.whenStable();
+
+        expect(shownExercise()?.tagName).toBe('JHI-FILE-UPLOAD-SUBMISSION-EXAM');
+        expect(shownExercise()?.textContent).toContain('No file was uploaded.');
+        TestBed.inject(TranslateService).use('de');
+        await fixture.whenStable();
+        expect(shownExercise()?.textContent).toContain('Es wurde keine Datei hochgeladen.');
+    });
+
+    it('should show the last submission at the end of the slider', async () => {
+        await openTimeline([textExercise, fileUploadExercise]);
+        const slider = fixture.nativeElement.querySelector('input[type="range"]') as HTMLInputElement;
+
+        slider.value = slider.max;
+        slider.dispatchEvent(new Event('input'));
+        slider.dispatchEvent(new Event('change'));
+        await fixture.whenStable();
+
+        expect(fixture.nativeElement.querySelector('#exam-timeline-selected-timestamp').textContent).toContain(dayjs('2023-01-07T10:20:00Z').format('HH:mm:ss'));
+        expect(shownExercise()?.querySelector('textarea')?.value).toBe('last text');
+    });
+
+    it('should open an exam that has no other exercise', async () => {
+        await openTimeline([fileUploadExercise]);
+
+        expect(shownExercise()?.tagName).toBe('JHI-FILE-UPLOAD-SUBMISSION-EXAM');
     });
 });
