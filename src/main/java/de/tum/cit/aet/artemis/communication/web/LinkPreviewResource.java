@@ -25,6 +25,10 @@ import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.core.security.annotations.EnforceAtLeastStudent;
 import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;
 import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 
 /**
  * REST controller for Link Preview.
@@ -76,9 +80,13 @@ public class LinkPreviewResource {
      * @return A {@link LinkPreviewDTO} containing metadata extracted from the URL.
      * @throws BadRequestAlertException If the URL is invalid or deemed unsafe.
      */
+    @Operation(summary = "Get a preview of a web page")
+    @ApiResponse(responseCode = "200", description = "The preview. It has no fields if the page lacks a title, a description, an image or a URL in its Open Graph data.")
+    @ApiResponse(responseCode = "400", description = "The URL is invalid or does not point to a public web page.", content = @Content)
     @GetMapping("link-preview")
     @EnforceAtLeastStudent
-    public ResponseEntity<LinkPreviewDTO> getLinkPreview(@RequestParam String url) {
+    public ResponseEntity<LinkPreviewDTO> getLinkPreview(
+            @Parameter(description = "URL of the page, percent-encoded once more than a query parameter needs, because the server decodes the value a second time") @RequestParam String url) {
         String decodedUrl = URLDecoder.decode(url, StandardCharsets.UTF_8);
         log.debug("REST request to get link preview for URL: {}", decodedUrl);
 

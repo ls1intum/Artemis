@@ -4,7 +4,7 @@ import { ComponentRef } from '@angular/core';
 import { RedirectToIrisButtonComponent } from 'app/communication/shared/redirect-to-iris-button/redirect-to-iris-button.component';
 import { faCircleNotch } from '@fortawesome/free-solid-svg-icons/faCircleNotch';
 import { ConversationDTO, ConversationType } from 'app/communication/shared/entities/conversation/conversation.model';
-import { ChannelSubType } from 'app/communication/shared/entities/conversation/channel.model';
+import { ChannelSubType } from 'app/openapi/model/channel-sub-type';
 import { Course } from 'app/course/shared/entities/course.model';
 import { mockCourseSettings } from 'test/helpers/mocks/iris/mock-settings';
 import { of, throwError } from 'rxjs';
@@ -75,7 +75,7 @@ describe('RedirectToIrisButtonComponent', () => {
 
         const mockChannelDTO = {
             type: ConversationType.CHANNEL,
-            subType: ChannelSubType.EXERCISE,
+            subType: ChannelSubType.Exercise,
             subTypeReferenceId: 42,
         } as ConversationDTO;
 
@@ -96,7 +96,7 @@ describe('RedirectToIrisButtonComponent', () => {
 
         const mockChannelDTO = {
             type: ConversationType.CHANNEL,
-            subType: ChannelSubType.LECTURE,
+            subType: ChannelSubType.Lecture,
             subTypeReferenceId: 42,
         } as ConversationDTO;
 
@@ -117,7 +117,7 @@ describe('RedirectToIrisButtonComponent', () => {
 
         const mockChannelDTO = {
             type: ConversationType.CHANNEL,
-            subType: ChannelSubType.GENERAL,
+            subType: ChannelSubType.General,
             subTypeReferenceId: 42,
         } as ConversationDTO;
 
@@ -138,7 +138,7 @@ describe('RedirectToIrisButtonComponent', () => {
 
         const mockChannelDTO = {
             type: ConversationType.CHANNEL,
-            subType: ChannelSubType.EXERCISE,
+            subType: ChannelSubType.Exercise,
             subTypeReferenceId: 42,
         } as ConversationDTO;
 
@@ -159,7 +159,7 @@ describe('RedirectToIrisButtonComponent', () => {
 
         const mockChannelDTO = {
             type: ConversationType.CHANNEL,
-            subType: ChannelSubType.GENERAL,
+            subType: ChannelSubType.General,
             subTypeReferenceId: 42,
         } as ConversationDTO;
 
@@ -180,7 +180,7 @@ describe('RedirectToIrisButtonComponent', () => {
 
         const mockChannelDTO = {
             type: ConversationType.CHANNEL,
-            subType: ChannelSubType.LECTURE,
+            subType: ChannelSubType.Lecture,
             subTypeReferenceId: 42,
         } as ConversationDTO;
 
@@ -201,7 +201,7 @@ describe('RedirectToIrisButtonComponent', () => {
 
         const mockChannelDTO = {
             type: ConversationType.CHANNEL,
-            subType: ChannelSubType.EXERCISE,
+            subType: ChannelSubType.Exercise,
             subTypeReferenceId: 42,
         } as ConversationDTO;
 
@@ -222,7 +222,7 @@ describe('RedirectToIrisButtonComponent', () => {
 
         const mockChannelDTO = {
             type: ConversationType.CHANNEL,
-            subType: ChannelSubType.GENERAL,
+            subType: ChannelSubType.General,
             subTypeReferenceId: 42,
         } as ConversationDTO;
 
@@ -274,7 +274,7 @@ describe('RedirectToIrisButtonComponent', () => {
 
         const mockChannelDTO = {
             type: ConversationType.CHANNEL,
-            subType: ChannelSubType.EXERCISE,
+            subType: ChannelSubType.Exercise,
             subTypeReferenceId: 42,
         } as ConversationDTO;
 
@@ -296,8 +296,8 @@ describe('RedirectToIrisButtonComponent', () => {
         vi.spyOn(profileService, 'isModuleFeatureActive').mockReturnValue(true);
         const spyCheckIrisSettings = vi.spyOn(component as any, 'checkIrisSettings');
 
-        const firstConversation = { id: 1, type: ConversationType.CHANNEL, subType: ChannelSubType.EXERCISE } as ConversationDTO;
-        const secondConversation = { id: 2, type: ConversationType.CHANNEL, subType: ChannelSubType.EXERCISE } as ConversationDTO;
+        const firstConversation = { id: 1, type: ConversationType.CHANNEL, subType: ChannelSubType.Exercise } as ConversationDTO;
+        const secondConversation = { id: 2, type: ConversationType.CHANNEL, subType: ChannelSubType.Exercise } as ConversationDTO;
         vi.spyOn(component.courseConversationsService, 'activeConversation$', 'get').mockReturnValue(of(firstConversation, secondConversation));
 
         component.ngOnInit();
@@ -310,7 +310,7 @@ describe('RedirectToIrisButtonComponent', () => {
         vi.spyOn(profileService, 'isModuleFeatureActive').mockReturnValue(true);
         const spyCheckIrisSettings = vi.spyOn(component as any, 'checkIrisSettings');
 
-        const sameConversation = { id: 1, type: ConversationType.CHANNEL, subType: ChannelSubType.EXERCISE } as ConversationDTO;
+        const sameConversation = { id: 1, type: ConversationType.CHANNEL, subType: ChannelSubType.Exercise } as ConversationDTO;
         vi.spyOn(component.courseConversationsService, 'activeConversation$', 'get').mockReturnValue(of(sameConversation, sameConversation));
 
         component.ngOnInit();

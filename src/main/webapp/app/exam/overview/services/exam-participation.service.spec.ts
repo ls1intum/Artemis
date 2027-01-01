@@ -51,7 +51,7 @@ describe('ExamParticipationService', () => {
     it('should request explicit instructor-owner conduction with normal conversion', () => {
         let result: StudentExam | undefined;
         service.loadStudentExamWithExercisesForConduction(1, 2, 3, 'instructor-owner').subscribe((value) => (result = value));
-        const req = httpMock.expectOne({ method: 'GET' });
+        const req = httpMock.expectOne({ method: 'POST' });
         req.flush({ id: 3, exercises: [], exam: { startDate: '2026-10-25T08:00:00Z' } });
         expect(req.request.url).toBe('/api/exam/courses/1/exams/2/student-exams/3/conduction/for-instructor');
         expect(dayjs.isDayjs(result?.exam?.startDate)).toBe(true);
@@ -74,7 +74,7 @@ describe('ExamParticipationService', () => {
             httpMock.expectNone({ method: 'GET' });
 
             releaseFingerprint('fingerprint');
-            await vi.waitFor(() => httpMock.expectOne({ method: 'GET' }).flush({ id: 3, exercises: [] }));
+            await vi.waitFor(() => httpMock.expectOne({ method: 'POST' }).flush({ id: 3, exercises: [] }));
         });
 
         it('should request the conduction at once when the fingerprint is not pending', () => {
@@ -83,7 +83,7 @@ describe('ExamParticipationService', () => {
 
             service.loadStudentExamWithExercisesForConduction(1, 2, 3).subscribe();
 
-            httpMock.expectOne({ method: 'GET' }).flush({ id: 3, exercises: [] });
+            httpMock.expectOne({ method: 'POST' }).flush({ id: 3, exercises: [] });
             expect(ensureFingerprint).not.toHaveBeenCalled();
         });
 
@@ -93,7 +93,7 @@ describe('ExamParticipationService', () => {
             let result: StudentExam | undefined;
 
             service.loadStudentExamWithExercisesForConduction(1, 2, 3).subscribe((value) => (result = value));
-            await vi.waitFor(() => httpMock.expectOne({ method: 'GET' }).flush({ id: 3, exercises: [] }));
+            await vi.waitFor(() => httpMock.expectOne({ method: 'POST' }).flush({ id: 3, exercises: [] }));
 
             expect(result?.id).toBe(3);
         });
@@ -107,7 +107,7 @@ describe('ExamParticipationService', () => {
             .pipe(take(1))
             .subscribe((resp) => expect(resp).toMatchObject(returnedFromService));
 
-        const req = httpMock.expectOne({ method: 'GET', url: '/api/exam/courses/1/exams/1/student-exams/1/conduction' });
+        const req = httpMock.expectOne({ method: 'POST', url: '/api/exam/courses/1/exams/1/student-exams/1/conduction' });
         req.flush(returnedFromService);
         expect(onServerLoad).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ id: returnedFromService.id }));
     });
@@ -116,7 +116,7 @@ describe('ExamParticipationService', () => {
         let received: StudentExam | undefined;
         service.loadStudentExamWithExercisesForConduction(1, 1, 1).subscribe((attempt) => (received = attempt));
         const startedDate = '2026-10-25T08:00:00.000Z';
-        httpMock.expectOne({ method: 'GET' }).flush({ id: 1, started: true, startedDate, exercises: [] });
+        httpMock.expectOne({ method: 'POST' }).flush({ id: 1, started: true, startedDate, exercises: [] });
         expect(dayjs.isDayjs(received?.startedDate)).toBe(true);
         expect(received?.startedDate?.toISOString()).toBe(startedDate);
     });
@@ -142,7 +142,7 @@ describe('ExamParticipationService', () => {
             .pipe(take(1))
             .subscribe((resp) => (received = resp));
 
-        httpMock.expectOne({ method: 'GET' }).error(new ProgressEvent('error'), { status: 500 });
+        httpMock.expectOne({ method: 'POST' }).error(new ProgressEvent('error'), { status: 500 });
 
         expect(received).toBeDefined();
         expect(received!.id).toBe(42);
@@ -220,7 +220,7 @@ describe('ExamParticipationService', () => {
         it('should GET the own student exam and convert the dates of the student exam and its exam', () => {
             let loaded: StudentExam | undefined;
             service.getOwnStudentExam(1, 1).subscribe((value) => (loaded = value));
-            httpMock.expectOne({ method: 'GET', url: '/api/exam/courses/1/exams/1/own-student-exam' }).flush(ownStudentExam);
+            httpMock.expectOne({ method: 'PUT', url: '/api/exam/courses/1/exams/1/own-student-exam' }).flush(ownStudentExam);
 
             expect(loaded).toEqual({
                 ...ownStudentExam,
@@ -242,7 +242,7 @@ describe('ExamParticipationService', () => {
         it('should leave ended and numberOfExamSessions undefined when the server omits them', () => {
             let loaded: StudentExam | undefined;
             service.getOwnStudentExam(1, 1).subscribe((value) => (loaded = value));
-            httpMock.expectOne({ method: 'GET' }).flush({ id: 3, testRun: false });
+            httpMock.expectOne({ method: 'PUT' }).flush({ id: 3, testRun: false });
 
             expect(loaded?.ended).toBeUndefined();
             expect(loaded?.numberOfExamSessions).toBeUndefined();
@@ -250,15 +250,15 @@ describe('ExamParticipationService', () => {
     });
 
     it.each([
-        ['conduction', () => service.loadStudentExamWithExercisesForConduction(1, 2, 3), '/api/exam/courses/1/exams/2/student-exams/3/conduction'],
-        ['summary', () => service.loadStudentExamWithExercisesForSummary(1, 2, 3), '/api/exam/courses/1/exams/2/student-exams/3/summary'],
-        ['test run', () => service.loadTestRunWithExercisesForConduction(1, 2, 3), '/api/exam/courses/1/exams/2/test-runs/3/conduction'],
-    ])('should keep an omitted ended flag undefined and keep a sent one for %s', (_name, load, url) => {
+        ['conduction', () => service.loadStudentExamWithExercisesForConduction(1, 2, 3), 'POST', '/api/exam/courses/1/exams/2/student-exams/3/conduction'],
+        ['summary', () => service.loadStudentExamWithExercisesForSummary(1, 2, 3), 'GET', '/api/exam/courses/1/exams/2/student-exams/3/summary'],
+        ['test run', () => service.loadTestRunWithExercisesForConduction(1, 2, 3), 'POST', '/api/exam/courses/1/exams/2/test-runs/3/conduction'],
+    ])('should keep an omitted ended flag undefined and keep a sent one for %s', (_name, load, method, url) => {
         const results: (StudentExam | undefined)[] = [];
         load().subscribe((value) => results.push(value));
-        httpMock.expectOne({ method: 'GET', url }).flush({ id: 3, exercises: [] });
+        httpMock.expectOne({ method, url }).flush({ id: 3, exercises: [] });
         load().subscribe((value) => results.push(value));
-        httpMock.expectOne({ method: 'GET', url }).flush({ id: 3, ended: false, exercises: [] });
+        httpMock.expectOne({ method, url }).flush({ id: 3, ended: false, exercises: [] });
 
         expect(results[0]?.ended).toBeUndefined();
         expect(results[0]?.numberOfExamSessions).toBeUndefined();
@@ -322,7 +322,7 @@ describe('ExamParticipationService', () => {
             .pipe(take(1))
             .subscribe((resp) => expect(resp).toMatchObject(returnedFromService));
 
-        const req = httpMock.expectOne({ method: 'GET' });
+        const req = httpMock.expectOne({ method: 'POST' });
         req.flush(returnedFromService);
     });
 
@@ -364,7 +364,7 @@ describe('ExamParticipationService', () => {
             .pipe(take(1))
             .subscribe((resp) => expect(resp).toMatchObject(expected));
 
-        const req = httpMock.expectOne({ method: 'GET', url: '/api/exam/courses/1/exams/1/test-runs/1/conduction' });
+        const req = httpMock.expectOne({ method: 'POST', url: '/api/exam/courses/1/exams/1/test-runs/1/conduction' });
         req.flush(returnedFromService);
     });
 
@@ -624,7 +624,7 @@ describe('ExamParticipationService', () => {
             expect(loaded?.exercises?.[0].exerciseGroup?.exam).toBe(loaded?.exam);
             expect(loaded?.exam?.startDate?.toISOString()).toBe('2026-01-01T10:00:00.000Z');
         });
-        httpMock.expectOne({ method: 'GET', url: '/api/exam/courses/1/exams/2/student-exams/3/conduction' }).flush({
+        httpMock.expectOne({ method: 'POST', url: '/api/exam/courses/1/exams/2/student-exams/3/conduction' }).flush({
             id: 3,
             startedDate: '2026-01-01T10:05:00Z',
             exam: { id: 2, startDate: '2026-01-01T10:00:00Z' },
@@ -646,9 +646,9 @@ describe('ExamParticipationService', () => {
         const loaded: StudentExam[] = [];
         service.getOwnStudentExam(1, 2).subscribe((value) => loaded.push(value));
         const { exercises: _exercises, ...ownResponse } = response;
-        httpMock.expectOne({ method: 'GET', url: '/api/exam/courses/1/exams/2/own-student-exam' }).flush(ownResponse);
+        httpMock.expectOne({ method: 'PUT', url: '/api/exam/courses/1/exams/2/own-student-exam' }).flush(ownResponse);
         service.loadTestRunWithExercisesForConduction(1, 2, 3).subscribe((value) => loaded.push(value));
-        httpMock.expectOne({ method: 'GET', url: '/api/exam/courses/1/exams/2/test-runs/3/conduction' }).flush(response);
+        httpMock.expectOne({ method: 'POST', url: '/api/exam/courses/1/exams/2/test-runs/3/conduction' }).flush(response);
 
         expect(loaded).toHaveLength(2);
         for (const studentExam of loaded) {
@@ -730,7 +730,7 @@ describe('ExamParticipationService', () => {
             service.currentlyLoadedStudentExam.subscribe((value) => emitted.push(value));
             let loaded: StudentExam | undefined;
             service.loadStudentExamWithExercisesForConduction(1, 2, 3).subscribe((value) => (loaded = value));
-            const req = httpMock.expectOne({ method: 'GET', url: '/api/exam/courses/1/exams/2/student-exams/3/conduction' });
+            const req = httpMock.expectOne({ method: 'POST', url: '/api/exam/courses/1/exams/2/student-exams/3/conduction' });
             req.flush(conductionResponse());
 
             expect(loaded).toBeDefined();
@@ -772,7 +772,7 @@ describe('ExamParticipationService', () => {
         it('posts the exact hand-in body for a student exam as the conduction response delivers it', () => {
             let loaded: StudentExam | undefined;
             service.loadStudentExamWithExercisesForConduction(1, 2, 3).subscribe((value) => (loaded = value));
-            httpMock.expectOne({ method: 'GET' }).flush(conductionResponse());
+            httpMock.expectOne({ method: 'POST' }).flush(conductionResponse());
 
             service.submitStudentExam(1, 2, loaded!).subscribe();
             const req = httpMock.expectOne({ method: 'POST', url: '/api/exam/courses/1/exams/2/student-exams/submit' });

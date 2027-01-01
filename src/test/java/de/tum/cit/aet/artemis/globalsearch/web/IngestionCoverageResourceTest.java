@@ -180,24 +180,24 @@ class IngestionCoverageResourceTest {
     }
 
     @ParameterizedTest
-    @EnumSource(value = CoverageRecomputeService.RecomputeOutcome.class, names = { "FAILED", "LOCK_TIMEOUT" })
-    void storedCoverageReturns503InsteadOfRowsAfterARecomputeFailure(CoverageRecomputeService.RecomputeOutcome outcome) {
+    @EnumSource(CoverageRecomputeService.RecomputeOutcome.class)
+    void refreshOfAStaleProjectionFailsOnlyIfItCouldNotBeRecomputed(CoverageRecomputeService.RecomputeOutcome outcome) {
         when(coverageRecomputeService.triggerRecomputeIfStale()).thenReturn(outcome);
-        setRequestContext("/api/global-search/admin/coverage");
 
-        var response = resource.getStoredCoverage(null, null, null, PageRequest.of(0, 25));
+        var response = resource.refreshCoverage(true);
 
-        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
+        boolean upToDate = outcome == CoverageRecomputeService.RecomputeOutcome.FRESH || outcome == CoverageRecomputeService.RecomputeOutcome.RECOMPUTED;
+        assertThat(response.getStatusCode()).isEqualTo(upToDate ? HttpStatus.OK : HttpStatus.SERVICE_UNAVAILABLE);
         assertThat(response.getBody()).isNull();
-        verify(coverageRecomputeService, never()).readStoredCoverage(any(), any(), any(), any());
+        verify(coverageRecomputeService, never()).forceRecompute();
     }
 
     @ParameterizedTest
-    @EnumSource(CoverageRecomputeService.RecomputeOutcome.class)
+    @EnumSource(value = CoverageRecomputeService.RecomputeOutcome.class, names = "FRESH", mode = EnumSource.Mode.EXCLUDE)
     void refreshIsBodylessAndSucceedsOnlyAfterRecomputation(CoverageRecomputeService.RecomputeOutcome outcome) {
         when(coverageRecomputeService.forceRecompute()).thenReturn(outcome);
 
-        var response = resource.refreshCoverage();
+        var response = resource.refreshCoverage(false);
 
         assertThat(response.getStatusCode()).isEqualTo(outcome == CoverageRecomputeService.RecomputeOutcome.RECOMPUTED ? HttpStatus.OK : HttpStatus.SERVICE_UNAVAILABLE);
         assertThat(response.getBody()).isNull();
@@ -213,7 +213,6 @@ class IngestionCoverageResourceTest {
         var page = new PageImpl<>(List.of(row), pageable, 57);
         String path = live ? "/api/global-search/admin/coverage/page" : "/api/global-search/admin/coverage";
         setRequestContext(path);
-        when(coverageRecomputeService.triggerRecomputeIfStale()).thenReturn(CoverageRecomputeService.RecomputeOutcome.RECOMPUTED);
         when(coverageRecomputeService.readStoredCoverage(IngestionCoverageStatus.EMPTY, false, " C++ & Über ", pageable)).thenReturn(page);
         when(coverageRecomputeService.computeLiveCoveragePage(" C++ & Über ", pageable)).thenReturn(page);
 
@@ -223,6 +222,7 @@ class IngestionCoverageResourceTest {
         assertThat(response.getBody()).containsExactly(row);
         assertThat(response.getHeaders().getFirst("X-Total-Count")).isEqualTo("57");
         assertThat(response.getHeaders().getFirst("Link")).contains(path, "page=1", "rel=\"next\"", "page=56", "rel=\"last\"");
+        verify(coverageRecomputeService, never()).triggerRecomputeIfStale();
     }
 
     @Test

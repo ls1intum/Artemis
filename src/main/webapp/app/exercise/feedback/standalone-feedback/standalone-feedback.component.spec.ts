@@ -3,7 +3,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ActivatedRoute } from '@angular/router';
 import { BehaviorSubject, Subject, of } from 'rxjs';
 import { By } from '@angular/platform-browser';
-import { HttpResponse } from '@angular/common/http';
 import { ExerciseService } from 'app/exercise/services/exercise.service';
 import { ExerciseCacheService } from 'app/exercise/services/exercise-cache.service';
 import { StandaloneFeedbackComponent } from 'app/exercise/feedback/standalone-feedback/standalone-feedback.component';
@@ -57,7 +56,7 @@ describe('StandaloneFeedbackComponent', () => {
         participation.submissions = [{ results: [result] }];
         exercise.studentParticipations = [participation];
         course.exercises = [exercise];
-        getExerciseDetailsMock.mockReturnValue(of({ body: { exercise: exercise } }));
+        getExerciseDetailsMock.mockReturnValue(of({ exercise }));
 
         exerciseCacheService = TestBed.inject(ExerciseCacheService);
         getLatestDueDateMock = vi.spyOn(exerciseCacheService, 'getLatestDueDate');
@@ -79,12 +78,12 @@ describe('StandaloneFeedbackComponent', () => {
         const nextResult = { id: 5, score: 60 };
         const outdatedResult = { id: 4, score: 90 };
         participation.submissions = [{ results: [result, outdatedResult, nextResult] }];
-        const outdatedRequest = new Subject<HttpResponse<{ exercise: ProgrammingExercise }>>();
+        const outdatedRequest = new Subject<{ exercise: ProgrammingExercise }>();
         getExerciseDetailsMock.mockReturnValueOnce(outdatedRequest);
 
         routeParams.next({ exerciseId: '1', participationId: '2', resultId: '4' });
         routeParams.next({ exerciseId: '1', participationId: '2', resultId: '5' });
-        outdatedRequest.next(new HttpResponse({ body: { exercise } }));
+        outdatedRequest.next({ exercise });
         fixture.detectChanges();
 
         expect(component.result()).toBe(nextResult);

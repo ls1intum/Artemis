@@ -1,13 +1,13 @@
 import { Component, OnInit, computed, inject, signal, viewChild } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
-import { HttpErrorResponse, HttpResponse } from '@angular/common/http';
+import { HttpErrorResponse } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { onError } from 'app/foundation/util/global.utils';
 import { ArtemisNavigationUtilService } from 'app/foundation/util/navigation.utils';
 import { FAQ_TEXT_MAX_LENGTH } from 'app/foundation/constants/input.constants';
 import { FormulaAction } from 'app/editor/monaco-editor/model/actions/formula.action';
-import { CreateFaqDTO, Faq, FaqState, UpdateFaqDTO } from 'app/communication/shared/entities/faq.model';
+import { CreateFaqDTO, Faq, UpdateFaqDTO } from 'app/communication/shared/entities/faq.model';
 import { FaqService } from 'app/communication/faq/faq.service';
 import { FaqCategory } from 'app/communication/shared/entities/faq-category.model';
 import { loadCourseFaqCategories } from 'app/communication/faq/faq.utils';
@@ -32,6 +32,8 @@ import { formSectionKey } from 'app/shared-ui/form/form-section/form-section-sta
 import { FormSectionComponent } from 'app/shared-ui/form/form-section/form-section.component';
 import { TumAetUiFormFieldComponent } from '@tumaet/ui-angular/form-field';
 import { TumAetUiInputDirective } from '@tumaet/ui-angular/input';
+import { FaqApi } from 'app/openapi/api/faq-api';
+import { FaqState } from 'app/openapi/model/faq-state';
 
 @Component({
     selector: 'jhi-faq-update',
@@ -54,6 +56,7 @@ import { TumAetUiInputDirective } from '@tumaet/ui-angular/input';
 export class FaqUpdateComponent implements OnInit {
     private alertService = inject(AlertService);
     private faqService = inject(FaqService);
+    private faqApi = inject(FaqApi);
     private activatedRoute = inject(ActivatedRoute);
     private navigationUtilService = inject(ArtemisNavigationUtilService);
     private router = inject(Router);
@@ -180,7 +183,7 @@ export class FaqUpdateComponent implements OnInit {
             return;
         }
         this.isSaving.set(true);
-        this.faq.faqState = this.isAtLeastInstructor() ? FaqState.ACCEPTED : FaqState.PROPOSED;
+        this.faq.faqState = this.isAtLeastInstructor() ? FaqState.Accepted : FaqState.Proposed;
         if (this.faq.id !== undefined) {
             this.subscribeToSaveResponse(this.faqService.update(this.courseId, UpdateFaqDTO.toUpdateDto(this.faq)));
         } else {
@@ -189,11 +192,11 @@ export class FaqUpdateComponent implements OnInit {
     }
 
     /**
-     * @param result The Http response from the server
+     * @param result the request that saves the FAQ
      */
-    protected subscribeToSaveResponse(result: Observable<HttpResponse<Faq>>) {
+    protected subscribeToSaveResponse(result: Observable<Faq>) {
         result.subscribe({
-            next: (response: HttpResponse<Faq>) => this.onSaveSuccess(response.body!),
+            next: (faq: Faq) => this.onSaveSuccess(faq),
             error: (error: HttpErrorResponse) => this.onSaveError(error),
         });
     }
@@ -204,12 +207,9 @@ export class FaqUpdateComponent implements OnInit {
     protected onSaveSuccess(faq: Faq) {
         if (!this.faq.id) {
             this.faqService.findForManagement(this.courseId, faq.id!).subscribe({
-                next: (response: HttpResponse<Faq>) => {
+                next: (savedFaq: Faq) => {
                     this.isSaving.set(false);
-                    const faqBody = response.body;
-                    if (faqBody) {
-                        this.faq = faqBody;
-                    }
+                    this.faq = savedFaq;
                     this.showSuccessAlert(faq, false);
                     void this.router.navigate(['course-management', this.courseId, 'faqs']);
                 },
@@ -250,7 +250,7 @@ export class FaqUpdateComponent implements OnInit {
     }
 
     private loadCourseFaqCategories(courseId: number) {
-        loadCourseFaqCategories(courseId, this.alertService, this.faqService, undefined, 'management').subscribe((existingCategories) => {
+        loadCourseFaqCategories(courseId, this.alertService, this.faqApi, undefined, 'management').subscribe((existingCategories) => {
             this.existingCategories.set(existingCategories);
         });
     }

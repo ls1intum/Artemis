@@ -178,6 +178,12 @@ describe('exercise management route composition', () => {
         }
     });
 
+    it('asks before leaving unsaved changes of an ended quiz in courses and exams', () => {
+        const examChildren = examManagementRoutes.find((route) => route.path === '' && route.children)?.children ?? [];
+        const reEvaluateRoutes = [...quizRoutes, ...examManagementRoutes, ...examChildren].filter((route) => route.path?.endsWith('quiz-exercises/:exerciseId/re-evaluate'));
+        expect(reEvaluateRoutes.map((route) => route.canDeactivate)).toEqual([[PendingChangesGuard], [PendingChangesGuard]]);
+    });
+
     it('keeps the leaving guards of quiz updates in course management and preserves course import titles', () => {
         for (const { name, routes } of courseRoutes) {
             const updates = routes.filter((route) => route.path?.endsWith('/new') || route.path?.endsWith('/edit') || route.path?.includes('/import'));

@@ -136,15 +136,25 @@ export class FileService {
     }
 
     /**
-     * Downloads the merged PDF file.
+     * Downloads the merged PDF file. Call completeUnitsOfMergedFile after the download.
      *
      * @param lectureId the id of the lecture
      */
     downloadMergedFile(lectureId: number): Observable<HttpResponse<Blob>> {
         return this.http.get(`${this.resourceUrl}/attachments/lectures/${lectureId}/merge-pdf`, {
+            params: { markAsCompleted: false },
             observe: 'response',
             responseType: 'blob',
         });
+    }
+
+    /**
+     * Marks the lecture units that are part of the merged PDF file as completed.
+     *
+     * @param lectureId the id of the lecture
+     */
+    completeUnitsOfMergedFile(lectureId: number): Observable<void> {
+        return this.http.put<void>(`${this.resourceUrl}/attachments/lectures/${lectureId}/merge-pdf/completion`, null);
     }
 
     /**

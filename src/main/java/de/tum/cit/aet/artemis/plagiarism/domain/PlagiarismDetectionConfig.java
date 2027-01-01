@@ -40,10 +40,10 @@ public class PlagiarismDetectionConfig extends DomainObject {
     @Column(name = "exercise_id", insertable = false, updatable = false)
     private Long exerciseId;
 
-    @Column(name = "continuous_plagiarism_control_enabled")
+    @Column(name = "continuous_plagiarism_control_enabled", nullable = false)
     private boolean continuousPlagiarismControlEnabled = false;
 
-    @Column(name = "continuous_plagiarism_control_post_due_date_checks_enabled")
+    @Column(name = "continuous_plagiarism_control_post_due_date_checks_enabled", nullable = false)
     private boolean continuousPlagiarismControlPostDueDateChecksEnabled = false;
 
     @Column(name = "continuous_plagiarism_control_case_student_response_period")

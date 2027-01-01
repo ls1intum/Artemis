@@ -23,6 +23,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.regex.Pattern;
 
@@ -146,7 +147,22 @@ public class SharedQueueProcessingService {
 
     private final BuildLogsMap buildLogsMap;
 
-    private final AtomicInteger consecutiveBuildJobFailures = new AtomicInteger(0);
+    // A successful build resets the count and the timeout history together, even when other builds finish in parallel.
+    private final AtomicReference<FailureStreak> failures = new AtomicReference<>(FailureStreak.EMPTY);
+
+    private record FailureStreak(int count, Set<Long> timedOutParticipations) {
+
+        private static final FailureStreak EMPTY = new FailureStreak(0, Set.of());
+
+        private FailureStreak withTimeout(long participationId) {
+            if (timedOutParticipations.contains(participationId)) {
+                return this;
+            }
+            var updated = new HashSet<>(timedOutParticipations);
+            updated.add(participationId);
+            return new FailureStreak(count + 1, Set.copyOf(updated));
+        }
+    }
 
     private final AtomicInteger localProcessingJobs = new AtomicInteger(0);
 
@@ -612,6 +628,8 @@ public class SharedQueueProcessingService {
 
             // Add the build job back to the queue
             if (buildJob != null) {
+                // Release the slot first, because the data store can fail below
+                localProcessingJobs.decrementAndGet();
                 boolean removed = distributedDataAccessService.removeProcessingAttempt(buildJob);
                 if (!removed) {
                     log.debug("Rejected attempt for job {} was already removed or replaced.", buildJob.id());
@@ -627,7 +645,6 @@ public class SharedQueueProcessingService {
                     log.info("Adding build job {} back to the queue with retry count {}", buildJob, buildJob.retryCount());
                     distributedDataAccessService.getDistributedBuildJobQueue().add(buildJob);
                 }
-                localProcessingJobs.decrementAndGet();
             }
 
             buildAgentInformationService.updateLocalBuildAgentInformation(isPaused::get);
@@ -773,14 +790,11 @@ public class SharedQueueProcessingService {
                 buildLogsMap.removeBuildLogs(buildJob.id());
 
                 ResultQueueItem resultQueueItem = new ResultQueueItem(buildResult, finishedJob, buildLogs, null);
-                enqueueBuildResult(resultQueueItem);
-                // This is the single point where localProcessingJobs is decremented for successful jobs.
-                // Other code (e.g., stale job cleanup) must NOT decrement the counter directly.
-                removeProcessingJob(buildJob);
+                publishResultAndReleaseSlot(resultQueueItem, buildJob);
 
-                buildAgentInformationService.updateLocalBuildAgentInformationWithRecentJob(finishedJob, isPaused::get, false, consecutiveBuildJobFailures.get());
+                buildAgentInformationService.updateLocalBuildAgentInformationWithRecentJob(finishedJob, isPaused::get, false, failures.get().count());
 
-                consecutiveBuildJobFailures.set(0);
+                failures.set(FailureStreak.EMPTY);
 
                 // process next build job if node is available
                 checkAvailabilityAndProcessNextBuild();
@@ -811,7 +825,7 @@ public class SharedQueueProcessingService {
                 if (isCausedByTimeoutException(ex, buildJob.id())) {
                     status = BuildStatus.TIMEOUT;
                     log.info("Build job with id {} was timed out", buildJob.id());
-                    consecutiveBuildJobFailures.incrementAndGet();
+                    failures.updateAndGet(streak -> streak.withTimeout(buildJob.participationId()));
                 }
                 else if (isCausedByCancelledException(ex, buildJob.id())) {
                     status = BuildStatus.CANCELLED;
@@ -826,7 +840,7 @@ public class SharedQueueProcessingService {
                         log.error("Error while processing build job: {}", buildJob, ex);
                     }
                     if (!isCausedByImagePullFailedException(ex) && !isCausedByNetworkNotAllowed(ex)) {
-                        consecutiveBuildJobFailures.incrementAndGet();
+                        failures.updateAndGet(streak -> new FailureStreak(streak.count() + 1, streak.timedOutParticipations()));
                     }
                 }
 
@@ -839,15 +853,12 @@ public class SharedQueueProcessingService {
                         buildLogs, false);
 
                 ResultQueueItem resultQueueItem = new ResultQueueItem(failedResult, finishedBuildJob, buildLogs, ResultQueueExceptionNormalizer.normalize(ex));
-                enqueueBuildResult(resultQueueItem);
-                // This is the single point where localProcessingJobs is decremented for failed/cancelled jobs.
-                // Other code (e.g., stale job cleanup) must NOT decrement the counter directly.
-                removeProcessingJob(buildJob);
+                publishResultAndReleaseSlot(resultQueueItem, buildJob);
 
-                buildAgentInformationService.updateLocalBuildAgentInformationWithRecentJob(finishedBuildJob, isPaused::get, false, consecutiveBuildJobFailures.get());
+                buildAgentInformationService.updateLocalBuildAgentInformationWithRecentJob(finishedBuildJob, isPaused::get, false, failures.get().count());
 
-                if (consecutiveBuildJobFailures.get() >= buildAgentConfiguration.getPauseAfterConsecutiveFailedJobs()) {
-                    log.error("Build agent has failed to process build jobs {} times in a row. Pausing build agent.", consecutiveBuildJobFailures.get());
+                if (failures.get().count() >= buildAgentConfiguration.getPauseAfterConsecutiveFailedJobs()) {
+                    log.error("Build agent has failed to process build jobs {} times in a row. Pausing build agent.", failures.get().count());
                     pauseBuildAgent(true);
                     return null;
                 }
@@ -948,7 +959,10 @@ public class SharedQueueProcessingService {
     }
 
     /**
-     * Removes a processing job from the distributed map and decrements the local job counter.
+     * Publishes the result of a finished build job, removes the job from the distributed map and decrements the local job counter.
+     * <p>
+     * The counter is decremented even if the data store fails. Otherwise the slot would stay occupied until the agent restarts,
+     * and an agent with a single slot would never build again. The core retries a job whose result was lost.
      * <p>
      * <b>Counter Management Contract:</b> This method is the single point of responsibility for
      * decrementing {@code localProcessingJobs} when a build job completes (successfully, with error,
@@ -966,11 +980,17 @@ public class SharedQueueProcessingService {
      * The distributed map removal is idempotent - if the job was already removed by another code path,
      * the remove operation simply returns null.
      *
-     * @param buildJob the build job to remove
+     * @param resultQueueItem the build result to enqueue
+     * @param buildJob        the build job to remove
      */
-    private void removeProcessingJob(BuildJobQueueItem buildJob) {
-        distributedDataAccessService.removeProcessingAttempt(buildJob);
-        localProcessingJobs.decrementAndGet();
+    private void publishResultAndReleaseSlot(ResultQueueItem resultQueueItem, BuildJobQueueItem buildJob) {
+        try {
+            enqueueBuildResult(resultQueueItem);
+            distributedDataAccessService.removeProcessingAttempt(buildJob);
+        }
+        finally {
+            localProcessingJobs.decrementAndGet();
+        }
     }
 
     /**
@@ -1054,7 +1074,7 @@ public class SharedQueueProcessingService {
             removeQueueListenerAndCancelScheduledTask();
 
             // Persist the paused state so other components in the system see the agent as PAUSED.
-            buildAgentInformationService.updateLocalBuildAgentInformation(isPaused::get, dueToFailures, consecutiveBuildJobFailures.get());
+            buildAgentInformationService.updateLocalBuildAgentInformation(isPaused::get, dueToFailures, failures.get().count());
 
             log.info("Gracefully cancelling running build jobs");
             runningBuildJobIds = buildJobManagementService.getRunningBuildJobIds();
@@ -1261,7 +1281,7 @@ public class SharedQueueProcessingService {
             buildAgentConfiguration.openBuildAgentServices();
 
             // Reset the consecutive failure counter so that previous failures do not penalize new runs.
-            consecutiveBuildJobFailures.set(0);
+            failures.set(FailureStreak.EMPTY);
 
             // Cleanup stale execution resources from previous runs or aborted jobs.
             buildJobRunner.cleanupOrphans();

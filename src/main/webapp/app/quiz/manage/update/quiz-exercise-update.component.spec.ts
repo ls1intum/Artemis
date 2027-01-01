@@ -258,6 +258,26 @@ describe('QuizExerciseUpdateComponent', () => {
                 expect(initStub).toHaveBeenCalledOnce();
             });
 
+            it.each([
+                ['redirects an instructor to the re-evaluate page', true, true, true],
+                ['does not redirect an editor', true, false, false],
+                ['does not redirect while the quiz has not ended', false, true, false],
+            ])('%s', (_name, quizEnded, isAtLeastInstructor, redirects) => {
+                configureStubs();
+                quizExerciseServiceStub.mockReturnValue(of(Object.assign(new QuizExercise(course, undefined), { id: 456, quizEnded, isAtLeastInstructor })));
+                const navigate = vi.spyOn(comp['router'], 'navigate').mockResolvedValue(true);
+
+                comp.ngOnInit();
+
+                if (redirects) {
+                    expect(navigate).toHaveBeenCalledExactlyOnceWith(['../re-evaluate'], { relativeTo: comp['route'], replaceUrl: true });
+                    expect(initStub).not.toHaveBeenCalled();
+                } else {
+                    expect(navigate).not.toHaveBeenCalled();
+                    expect(initStub).toHaveBeenCalledOnce();
+                }
+            });
+
             it('should default quizQuestions to an empty array when the server omits them', () => {
                 // GIVEN a quiz without questions, whose empty collection is dropped during serialization
                 configureStubs();
@@ -1434,6 +1454,18 @@ describe('QuizExerciseUpdateComponent', () => {
                 saveAndExpectAlertService();
             });
 
+            it('adds no further alert to the reason of a refused update', () => {
+                quizExerciseServiceUpdateStub.mockReturnValue(throwError(() => ({ status: 403, error: { title: 'Forbidden', message: 'error.quizEndedBeforeSaving' } })));
+                const error = vi.spyOn(alertService, 'error');
+                const addErrorAlert = vi.spyOn(alertService, 'addErrorAlert');
+
+                saveQuizWithPendingChangesCache();
+
+                expect(error).not.toHaveBeenCalled();
+                expect(addErrorAlert).not.toHaveBeenCalled();
+                expect(comp.isSaving()).toBe(false);
+            });
+
             it('should call alert service if import fails', () => {
                 comp.isImport.set(true);
                 comp.quizExercise().id = undefined;
@@ -1538,29 +1570,6 @@ describe('QuizExerciseUpdateComponent', () => {
                 comp.quizExercise().exerciseGroup = { id: 4, exam: { id: 5, course } };
                 comp.previousState();
                 expect(routerSpy).toHaveBeenCalledWith(['/course-management', course.id, 'exams', 5, 'exercise-groups']);
-            });
-
-            it('should return correct re-evaluate URL for course quiz', () => {
-                comp.quizExercise().id = 456;
-                comp.courseId.set(123);
-                comp.isExamMode.set(false);
-                expect(comp.reEvaluateUrl()).toEqual(['/course-management', '123', 'quiz-exercises', '456', 're-evaluate']);
-            });
-
-            it('should return correct re-evaluate URL for exam quiz', () => {
-                comp.quizExercise().id = 456;
-                comp.courseId.set(123);
-                comp.examId = 789;
-                comp.isExamMode.set(true);
-                const testRoute = {
-                    snapshot: {
-                        paramMap: convertToParamMap({ courseId: 123, examId: 789, exerciseGroupId: 111, exerciseId: 456 }),
-                        pathFromRoot: [{ params: { courseId: 123, examId: 789, exerciseGroupId: 111, exerciseId: 456 } }],
-                    },
-                    queryParams: of({}),
-                } as any as ActivatedRoute;
-                (comp as any).route = testRoute;
-                expect(comp.reEvaluateUrl()).toEqual(['/course-management', '123', 'exams', '789', 'exercise-groups', '111', 'quiz-exercises', '456', 're-evaluate']);
             });
         });
 
@@ -2558,11 +2567,10 @@ describe('QuizExerciseUpdateComponent', () => {
             comp.quizState.set(comp.quizExercise());
             expect(comp.quizIsValid()).toBe(true);
             expect(comp.invalidReasons()).toEqual([]);
-            expect(comp.hasWarnings()).toBe(false);
+            expect(comp.invalidWarnings()).toHaveLength(0);
 
             answerOption1.explanation = '';
             comp.quizState.set(comp.quizExercise());
-            expect(comp.hasWarnings()).toBe(true);
             expect(comp.invalidWarnings()).toHaveLength(1);
         });
 

@@ -21,6 +21,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
+import de.tum.cit.aet.artemis.core.domain.FeatureInteraction;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.core.exception.InternalServerErrorException;
 import de.tum.cit.aet.artemis.core.security.Role;
@@ -31,10 +32,13 @@ import de.tum.cit.aet.artemis.core.service.AuthorizationCheckService;
 import de.tum.cit.aet.artemis.core.service.feature.Feature;
 import de.tum.cit.aet.artemis.core.service.feature.FeatureToggle;
 import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;
+import de.tum.cit.aet.artemis.core.service.featureusage.UsageInteraction;
 import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
 import de.tum.cit.aet.artemis.core.util.ResponseUtil;
+import de.tum.cit.aet.artemis.core.web.annotation.QueryMapping;
 import de.tum.cit.aet.artemis.course.repository.CourseRepository;
 import de.tum.cit.aet.artemis.exam.api.ExerciseGroupApi;
+import de.tum.cit.aet.artemis.exercise.dto.ExerciseDataDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ExerciseSettingsDTO;
 import de.tum.cit.aet.artemis.exercise.dto.SubmissionExportOptionsDTO;
 import de.tum.cit.aet.artemis.exercise.service.ExerciseConfigurationService;
@@ -162,13 +166,14 @@ public class TextExerciseExportImportResource {
     }
 
     /**
-     * POST /text-exercises/:exerciseId/export-submissions : sends exercise submissions as zip
+     * QUERY /text-exercises/:exerciseId/export-submissions : sends exercise submissions as zip
      *
      * @param exerciseId              the id of the exercise to get the repos from
      * @param submissionExportOptions the options that should be used for the export
      * @return ResponseEntity with status
      */
-    @PostMapping("text-exercises/{exerciseId}/export-submissions")
+    @UsageInteraction(FeatureInteraction.ACTION)
+    @QueryMapping("text-exercises/{exerciseId}/export-submissions")
     @EnforceAtLeastInstructorInExercise
     @FeatureToggle(Feature.Exports)
     public ResponseEntity<Resource> exportTextSubmissions(@PathVariable long exerciseId, @RequestBody SubmissionExportOptionsDTO submissionExportOptions) {
@@ -188,7 +193,8 @@ public class TextExerciseExportImportResource {
     public ResponseEntity<Resource> exportTextExercise(@PathVariable long exerciseId) {
         TextExercise textExercise = textExerciseRepository.findWithCompetenciesCategoriesAndGradingCriteriaByIdElseThrow(exerciseId);
         try {
-            return ResponseUtil.ok(textExerciseWithSubmissionsExportService.exportExerciseForDownload(textExercise));
+            return ResponseUtil.ok(textExerciseWithSubmissionsExportService.exportExerciseForDownload(ExerciseDataDTO.of(textExercise, null),
+                    settings -> TextExerciseResponseDTO.forExport(textExercise, settings)));
         }
         catch (IOException e) {
             log.error("Error while exporting text exercise with id {} for instructor", exerciseId, e);

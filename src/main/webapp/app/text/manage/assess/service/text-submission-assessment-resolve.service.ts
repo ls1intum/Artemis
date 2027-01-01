@@ -59,7 +59,7 @@ export class NewStudentParticipationResolver implements Resolve<TextAssessmentRo
         // reach the server as NaN, a fraction or a negative round.
         const correctionRound = parseCorrectionRound(route.queryParamMap.get('correction-round'));
         if (exerciseId) {
-            return this.textSubmissionService.getSubmissionWithoutAssessment(exerciseId, 'lock', correctionRound).pipe(
+            return this.textSubmissionService.getSubmissionWithoutAssessment(exerciseId, true, correctionRound).pipe(
                 map((submission?: TextSubmission) => ({ participation: submission?.participation, correctionRound })),
                 catchError((error: HttpErrorResponse) => routeDataForError(error, correctionRound)),
             );

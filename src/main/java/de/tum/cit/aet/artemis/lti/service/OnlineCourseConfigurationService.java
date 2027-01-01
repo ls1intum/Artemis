@@ -9,6 +9,7 @@ import java.util.Optional;
 import java.util.regex.Pattern;
 
 import org.apache.commons.lang3.StringUtils;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -50,7 +51,9 @@ public class OnlineCourseConfigurationService implements ClientRegistrationRepos
 
     public List<ClientRegistration> getAllClientRegistrations() {
         // TODO: we should avoid findAll() and instead try to retrieve the correct object directly from the database, potentially in a batch
-        return ltiPlatformConfigurationRepository.findAll().stream().map(this::getClientRegistration).filter(Objects::nonNull).toList();
+        return ltiPlatformConfigurationRepository.findAllBy().stream()
+                .map(platform -> buildClientRegistration(platform.registrationId(), platform.clientId(), platform.authorizationUri(), platform.jwkSetUri(), platform.tokenUri()))
+                .filter(Objects::nonNull).toList();
     }
 
     @Override
@@ -87,12 +90,17 @@ public class OnlineCourseConfigurationService implements ClientRegistrationRepos
         if (ltiPlatformConfiguration == null) {
             return null;
         }
+        return buildClientRegistration(ltiPlatformConfiguration.getRegistrationId(), ltiPlatformConfiguration.getClientId(), ltiPlatformConfiguration.getAuthorizationUri(),
+                ltiPlatformConfiguration.getJwkSetUri(), ltiPlatformConfiguration.getTokenUri());
+    }
+
+    private @Nullable ClientRegistration buildClientRegistration(String registrationId, String clientId, String authorizationUri, String jwkSetUri, String tokenUri) {
         try {
-            return ClientRegistration.withRegistrationId(ltiPlatformConfiguration.getRegistrationId()) // formatting
-                    .clientId(ltiPlatformConfiguration.getClientId()) //
-                    .authorizationUri(ltiPlatformConfiguration.getAuthorizationUri()) //
-                    .jwkSetUri(ltiPlatformConfiguration.getJwkSetUri()) //
-                    .tokenUri(ltiPlatformConfiguration.getTokenUri()) //
+            return ClientRegistration.withRegistrationId(registrationId) // formatting
+                    .clientId(clientId) //
+                    .authorizationUri(authorizationUri) //
+                    .jwkSetUri(jwkSetUri) //
+                    .tokenUri(tokenUri) //
                     .redirectUri(artemisServerUrl + CustomLti13Configurer.LTI13_LOGIN_REDIRECT_PROXY_PATH) //
                     .scope("openid") //
                     .authorizationGrantType(LTIAuthorizationGrantType.IMPLICIT) //

@@ -6,7 +6,7 @@ import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.
 import { ConsistencyIssueCategory } from 'app/openapi/model/consistency-issue-category';
 import { Severity } from 'app/openapi/model/severity';
 import { AdaptFinding, adaptFindingTagSeverity } from 'app/exercise/review/review-comment-utils';
-import { CommentThreadLocationType } from 'app/exercise/shared/entities/review/comment-thread.model';
+import { CommentThreadLocationType } from 'app/openapi/model/comment-thread-location-type';
 import { ReviewAdaptExerciseDialogComponent, ReviewAdaptExerciseDialogResult } from 'app/hyperion/review/adapt-exercise-dialog/review-adapt-exercise-dialog.component';
 
 function finding(severity: Severity, description: string, extra: Partial<AdaptFinding> = {}): AdaptFinding {
@@ -16,12 +16,12 @@ function finding(severity: Severity, description: string, extra: Partial<AdaptFi
         severity,
         tagSeverity: adaptFindingTagSeverity(severity),
         description,
-        targetType: CommentThreadLocationType.SOLUTION_REPO,
+        targetType: CommentThreadLocationType.SolutionRepo,
         ...extra,
     };
 }
 
-function comment(threadId: number, description: string, targetType = CommentThreadLocationType.PROBLEM_STATEMENT): AdaptFinding {
+function comment(threadId: number, description: string, targetType: CommentThreadLocationType = CommentThreadLocationType.ProblemStatement): AdaptFinding {
     return { threadId, source: 'comment', description, tagSeverity: 'info', targetType, authorName: 'Instructor' };
 }
 
@@ -241,9 +241,9 @@ describe('ReviewAdaptExerciseDialogComponent', () => {
 
     it('groups comments by where they sit, selects a whole group through its checkbox, and clears everything', async () => {
         const { fixture, component } = await setup([
-            comment(1, 'statement first', CommentThreadLocationType.PROBLEM_STATEMENT),
-            comment(2, 'template', CommentThreadLocationType.TEMPLATE_REPO),
-            comment(3, 'template again', CommentThreadLocationType.TEMPLATE_REPO),
+            comment(1, 'statement first', CommentThreadLocationType.ProblemStatement),
+            comment(2, 'template', CommentThreadLocationType.TemplateRepo),
+            comment(3, 'template again', CommentThreadLocationType.TemplateRepo),
         ]);
         fixture.componentRef.setInput('selectedFeedbackThreadIds', [1]);
         fixture.detectChanges();
@@ -273,7 +273,7 @@ describe('ReviewAdaptExerciseDialogComponent', () => {
         const { fixture, component } = await setup([
             comment(1, 'rename the method'),
             comment(2, 'rename the class'),
-            comment(3, 'add a test', CommentThreadLocationType.TEST_REPO),
+            comment(3, 'add a test', CommentThreadLocationType.TestRepo),
             finding(Severity.High, 'return type mismatch', { threadId: 4 }),
             finding(Severity.Low, 'unused import', { threadId: 5 }),
         ]);

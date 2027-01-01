@@ -4,6 +4,8 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 
+import org.jspecify.annotations.Nullable;
+
 import com.fasterxml.jackson.annotation.JsonInclude;
 
 import de.tum.cit.aet.artemis.account.domain.User;
@@ -53,6 +55,24 @@ public class UserPublicInfoDTO {
         this.name = User.displayName(firstName, lastName, login);
         this.imageUrl = ServedFileUrl.profilePicture(id, member.imageUrl());
         assignRoleProperties(member.roles(), this);
+    }
+
+    /**
+     * Builds a public profile without roles from the selected columns of a user.
+     *
+     * @param id        the user id
+     * @param login     the login
+     * @param firstName the first name, may be null
+     * @param lastName  the last name, may be null
+     * @param imageUrl  the stored profile picture, may be null
+     */
+    public UserPublicInfoDTO(Long id, String login, @Nullable String firstName, @Nullable String lastName, @Nullable String imageUrl) {
+        this.id = id;
+        this.login = login;
+        this.name = User.displayName(firstName, lastName, login);
+        this.firstName = firstName;
+        this.lastName = lastName;
+        this.imageUrl = ServedFileUrl.profilePicture(id, imageUrl);
     }
 
     public UserPublicInfoDTO(User user) {

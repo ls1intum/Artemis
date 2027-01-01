@@ -1,5 +1,5 @@
 <div id="preview" class="-me-2 mt-1 mb-1 flex flex-wrap pt-1 pb-1">
-    <div class="w-auto flex-none rounded-[0.15rem] px-2 pt-1 pb-1 preview-box">
+    <div class="w-auto flex-none rounded px-2 pt-1 pb-1 preview-box">
         <div>
             <div>
                 <span jhiTranslate="artemisApp.programmingExercise.preview.repositories"></span>
@@ -51,7 +51,7 @@
         </div>
     </div>
     @if (!isLocalCIEnabled()) {
-        <div class="w-auto flex-none rounded-[0.15rem] px-2 pt-1 pb-1 preview-box">
+        <div class="w-auto flex-none rounded px-2 pt-1 pb-1 preview-box">
             <div>
                 <span jhiTranslate="artemisApp.programmingExercise.preview.buildPlans"></span>
             </div>
@@ -80,7 +80,7 @@
             </ul>
         </div>
     } @else if (checkoutDirectories(); as checkoutDirectories) {
-        <div class="w-auto flex-none rounded-[0.15rem] px-2 pt-1 pb-1 preview-box" id="checkout-directory-preview-submission-build-plan">
+        <div class="w-auto flex-none rounded px-2 pt-1 pb-1 preview-box" id="checkout-directory-preview-submission-build-plan">
             <div>
                 <span jhiTranslate="artemisApp.programmingExercise.preview.submissionBuildPlan"></span>
                 <jhi-help-icon text="artemisApp.programmingExercise.preview.templateBuildPlanTooltip" />
@@ -90,7 +90,7 @@
                 [auxiliaryRepositories]="programmingExercise().auxiliaryRepositories ?? []"
             />
         </div>
-        <div class="w-auto flex-none rounded-[0.15rem] px-2 pt-1 pb-1 preview-box" id="checkout-directory-preview-solution-build-plan">
+        <div class="w-auto flex-none rounded px-2 pt-1 pb-1 preview-box" id="checkout-directory-preview-solution-build-plan">
             <div>
                 <span jhiTranslate="artemisApp.programmingExercise.preview.solutionBuildPlan"></span>
                 <jhi-help-icon text="artemisApp.programmingExercise.preview.solutionBuildPlanTooltip" />
@@ -107,7 +107,7 @@
     <li>
         <code
             [class]="
-                'label-preview inline-block rounded-sm px-[0.65em] py-[0.35em] leading-none font-bold whitespace-nowrap text-white! ' +
+                'label-preview inline-block rounded px-[0.65em] py-[0.35em] leading-none font-bold whitespace-nowrap text-white! ' +
                 (isBuildPlan ? 'uppercase' : 'lowercase') +
                 (isAuxRepo ? ' bg-(--category-green)' : ' bg-(--primary)')
             "

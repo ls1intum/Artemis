@@ -4,10 +4,13 @@ import java.io.Serial;
 import java.io.Serializable;
 import java.time.ZonedDateTime;
 
+import org.jspecify.annotations.Nullable;
+
 import com.fasterxml.jackson.annotation.JsonInclude;
 
 import de.tum.cit.aet.artemis.exercise.domain.EntityDeletionStatus;
 import de.tum.cit.aet.artemis.exercise.domain.EntityDeletionType;
+import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
  * The progress of an asynchronous deletion of an exercise, an exam or an exercise group, sent over a websocket and kept for clients that connect later.
@@ -28,9 +31,12 @@ import de.tum.cit.aet.artemis.exercise.domain.EntityDeletionType;
  * @param errorMessage            why the deletion failed, a single short line
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
-public record EntityDeletionProgressDTO(EntityDeletionType entityType, long entityId, EntityDeletionStatus status, String currentStep, int stepsCompleted, int totalSteps,
-        int itemsProcessed, int totalItems, String currentItemTitle, double weightedProgressPercent, ZonedDateTime startedAt, ZonedDateTime updatedAt, String errorMessage)
-        implements Serializable {
+public record EntityDeletionProgressDTO(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) EntityDeletionType entityType,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) long entityId, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) EntityDeletionStatus status,
+        @Nullable String currentStep, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int stepsCompleted, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int totalSteps,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int itemsProcessed, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int totalItems,
+        @Nullable String currentItemTitle, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) double weightedProgressPercent, ZonedDateTime startedAt, ZonedDateTime updatedAt,
+        @Nullable String errorMessage) implements Serializable {
 
     @Serial
     private static final long serialVersionUID = 1L;

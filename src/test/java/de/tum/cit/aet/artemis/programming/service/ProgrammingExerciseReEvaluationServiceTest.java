@@ -30,12 +30,9 @@ import de.tum.cit.aet.artemis.core.exception.InternalServerErrorAlertException;
 import de.tum.cit.aet.artemis.exercise.service.ExerciseConfigurationService;
 import de.tum.cit.aet.artemis.exercise.service.ExerciseService;
 import de.tum.cit.aet.artemis.exercise.service.ExerciseVersionService;
-import de.tum.cit.aet.artemis.exercise.test_repository.ParticipationTestRepository;
 import de.tum.cit.aet.artemis.lecture.api.SlideApi;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseBuildConfig;
-import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseStudentParticipation;
-import de.tum.cit.aet.artemis.programming.domain.ProgrammingSubmission;
 import de.tum.cit.aet.artemis.programming.dto.UpdateProgrammingExerciseDTO;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseBuildConfigRepository;
 import de.tum.cit.aet.artemis.programming.repository.SubmissionPolicyRepository;
@@ -60,8 +57,6 @@ class ProgrammingExerciseReEvaluationServiceTest {
 
     private ExerciseService exerciseService;
 
-    private ParticipationTestRepository participationRepository;
-
     private SubmissionPolicyRepository submissionPolicyRepository;
 
     private SlideApi slideApi;
@@ -77,7 +72,6 @@ class ProgrammingExerciseReEvaluationServiceTest {
         mappingService = mock(ProgrammingExerciseUpdateMappingService.class);
         creationUpdateService = mock(ProgrammingExerciseCreationUpdateService.class);
         exerciseService = mock(ExerciseService.class);
-        participationRepository = mock(ParticipationTestRepository.class);
         submissionPolicyRepository = mock(SubmissionPolicyRepository.class);
         slideApi = mock(SlideApi.class);
         exerciseVersionService = mock(ExerciseVersionService.class);
@@ -99,8 +93,7 @@ class ProgrammingExerciseReEvaluationServiceTest {
         }).when(mappingService).apply(any(), any(), any(), any());
 
         service = new ProgrammingExerciseReEvaluationService(mock(ProgrammingExerciseTestRepository.class), buildConfigRepository, submissionPolicyRepository, mappingService,
-                mutationGuard, creationUpdateService, exerciseService, Optional.empty(), Optional.of(slideApi), participationRepository, exerciseVersionService,
-                mock(ExerciseConfigurationService.class));
+                mutationGuard, creationUpdateService, exerciseService, Optional.empty(), Optional.of(slideApi), exerciseVersionService, mock(ExerciseConfigurationService.class));
     }
 
     @Test
@@ -173,8 +166,8 @@ class ProgrammingExerciseReEvaluationServiceTest {
         // a retry would take the saved due date for the original one and would not repeat these, so they have to have happened, and with the due date from before the update:
         // with the saved one, the cleanup of individual due dates and the slides would see no change
         assertThat(exercise.getDueDate()).isEqualTo(MAPPED_DUE_DATE);
-        InOrder order = inOrder(participationRepository, slideApi, exerciseVersionService, submissionPolicyRepository);
-        order.verify(participationRepository).removeIndividualDueDatesIfBeforeDueDate(exercise, ORIGINAL_DUE_DATE);
+        InOrder order = inOrder(creationUpdateService, slideApi, exerciseVersionService, submissionPolicyRepository);
+        order.verify(creationUpdateService).handleDueDateChange(exercise, ORIGINAL_DUE_DATE);
         order.verify(slideApi).handleDueDateChange(ORIGINAL_DUE_DATE, exercise);
         order.verify(exerciseVersionService).createExerciseVersion(exercise, user);
         order.verify(submissionPolicyRepository).findByProgrammingExerciseId(EXERCISE_ID);
@@ -183,11 +176,10 @@ class ProgrammingExerciseReEvaluationServiceTest {
     @Test
     void resultsThatCouldNotBeReEvaluatedAreReportedOnlyAfterTheUpdateIsFinished() {
         var user = new User();
-        var submission = new ProgrammingSubmission();
-        submission.setParticipation(new ProgrammingExerciseStudentParticipation());
-        var failed = new Result();
-        failed.setSubmission(submission);
-        when(exerciseService.reEvaluateExercise(any(), anyBoolean())).thenReturn(List.of(failed));
+        var failedResults = List.of(new Result());
+        when(exerciseService.reEvaluateExercise(any(), anyBoolean())).thenReturn(failedResults);
+        doThrow(new InternalServerErrorAlertException("incomplete", "exercise", "reEvaluationIncomplete")).when(exerciseService).throwIfReEvaluationIncomplete(failedResults,
+                exercise);
         when(creationUpdateService.updateProgrammingExercise(any(), any(), any(), any(), any(), any(), any(), any(), any(), any())).thenReturn(exercise);
 
         assertThatThrownBy(() -> service.reEvaluateAndUpdate(EXERCISE_ID, exercise, mock(UpdateProgrammingExerciseDTO.class), false, Set.of(), user))

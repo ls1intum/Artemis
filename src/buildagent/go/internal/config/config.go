@@ -77,7 +77,7 @@ type Docker struct {
 	StallTimeout    time.Duration // the longest time without any progress of a pull
 	Probe           bool          // check that the build networks cannot reach protected services
 	ProbeImage      string
-	DefaultNetwork  string   // only for this check, the core has already applied it to the jobs
+	DefaultNetwork  string   // only for the test containers, the core has already applied it to the jobs
 	ProbeTargets    []string // protected services as host:port, in addition to Redis
 	// ContainerExpiry is the age from which a container without a job is removed.
 	// ContainerCleanup is the time between two checks.
@@ -283,7 +283,7 @@ func parse(lookup func(string) (string, bool), revision string) (Config, error) 
 		Name: name, DisplayName: displayName, Revision: revision, Member: member, Slots: slots,
 		Port:         number("SERVER_PORT", 8080, 0),
 		PauseGrace:   time.Duration(number(ciPrefix+"PAUSEGRACEPERIODSECONDS", 60, 0)) * time.Second,
-		FailureLimit: number(ciPrefix+"PAUSEAFTERCONSECUTIVEFAILEDJOBS", 100, 1),
+		FailureLimit: number(ciPrefix+"PAUSEAFTERCONSECUTIVEFAILEDJOBS", 10, 1),
 		Timeout:      seconds(ciPrefix+"BUILDTIMEOUTSECONDS_MAX", 240),
 		LogLines:     min(100000, number(ciPrefix+"BUILDLOGS_MAXLINESPERJOB", 10000, 1)), LogChars: number(ciPrefix+"BUILDLOGS_MAXCHARSPERLINE", 1024, 1),
 		FeedbackChars: number("ARTEMIS_FEEDBACK_MAXFEEDBACKLENGTH", 20000, 1),

@@ -143,11 +143,18 @@ public class GenerationAdmissionService {
             capabilities.requireMutable(exercise);
         }
         capabilities.requireSupportedConfiguration(exercise);
+        if (newDestination && !capabilities.supportsVariantTests(exercise)) {
+            throw new BadRequestAlertException("Variants require visible tests with supported test_ names. C and OCaml allow up to 64 graded tests.", ENTITY_NAME,
+                    "variantTestsUnsupported");
+        }
+        if (!newDestination && request.mode() == GenerationMode.ADAPT && !LanguageGenerationProfile.supportsAdaptation(exercise)) {
+            throw new BadRequestAlertException("This configuration does not support adaptation in place.", ENTITY_NAME, "unsupportedGenerationLanguage");
+        }
         if (!newDestination) {
             jobService.rejectIfActiveJob(exerciseId);
         }
-        if (request.mode() == GenerationMode.GENERATE && (request.prompt() == null || request.prompt().isBlank())
-                && !generationRequestService.isAuthoritativeProblemStatement(exercise)) {
+        String sourceBrief = request.mode() == GenerationMode.GENERATE && request.prompt() != null && !request.prompt().isBlank() ? request.prompt().strip() : null;
+        if (request.mode() == GenerationMode.GENERATE && sourceBrief == null && !generationRequestService.isAuthoritativeProblemStatement(exercise)) {
             throw new BadRequestAlertException("Enter a brief before generating an exercise without a problem statement.", ENTITY_NAME, "generationBriefRequired");
         }
         if (!workerRegistry.hasAvailableGenerationSandboxSlot(LanguageGenerationProfile.toolchainFor(exercise))) {
@@ -162,7 +169,6 @@ public class GenerationAdmissionService {
         }
         // Reserves what this run may spend rather than the fleet-wide worst case, so a course drafting small exercises is not throttled at the largest job's cost.
         HyperionGenerationBudgetService.BudgetReservation budgetReservation = generationBudgetService.reserveGenerationBudget(user.getId(), courseId, settings.maxTokensPerJob());
-        String sourceBrief = request.mode() == GenerationMode.GENERATE && request.prompt() != null && !request.prompt().isBlank() ? request.prompt().strip() : null;
         return new ReservedRun(user, exercise, request, settings, prompt, sourceBrief,
                 new ExerciseGenerationInputDTO(request.prompt(), feedback.feedback(), newDestination ? exerciseId : null), budgetReservation.id());
     }

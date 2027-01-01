@@ -13,7 +13,7 @@
     padding: 0.25rem 0.5rem;
     background-color: var(--module-bg);
     border: 1px solid var(--border-color);
-    border-radius: 0.25rem;
+    border-radius: var(--radius);
     white-space: nowrap;
 }
 

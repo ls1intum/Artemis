@@ -8,7 +8,7 @@ import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { faCheck } from '@fortawesome/free-solid-svg-icons/faCheck';
 import { faTrash } from '@fortawesome/free-solid-svg-icons/faTrash';
 import { TumAetUiAutoCompleteComponent, TumAetUiAutoCompleteSearchEvent } from '@tumaet/ui-angular/autocomplete';
-import { TumAetUiButtonComponent, TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
+import { TumAetUiButtonComponent } from '@tumaet/ui-angular/button';
 import { TumAetUiInputDirective } from '@tumaet/ui-angular/input';
 import { TumAetUiMessageComponent } from '@tumaet/ui-angular/message';
 import { TumAetUiRadioButtonComponent } from '@tumaet/ui-angular/radio-button';
@@ -16,7 +16,7 @@ import { TumAetUiRadioButtonComponent } from '@tumaet/ui-angular/radio-button';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { PresentationAssessment, PresentationGradingMethod } from 'app/presentation/shared/entities/presentation-assessment.model';
-import { ExerciseTitle } from 'app/exercise/shared/entities/exercise/exercise-title.model';
+import { ExerciseTitle } from 'app/openapi/model/exercise-title';
 import { DeleteButtonDirective } from 'app/shared-ui/delete-dialog/directive/delete-button.directive';
 import { ActionType } from 'app/shared-ui/delete-dialog/delete-dialog.model';
 import { PointsInputComponent } from 'app/shared-ui/tum-aet-ui-integration/points-input/points-input.component';
@@ -56,7 +56,6 @@ const exerciseSelected: ValidatorFn = (control: AbstractControl): ValidationErro
         FaIconComponent,
         TumAetUiAutoCompleteComponent,
         TumAetUiButtonComponent,
-        TumAetUiButtonDirective,
         TumAetUiInputDirective,
         PointsInputComponent,
         TumAetUiMessageComponent,

@@ -51,6 +51,15 @@ describe('CourseIngestionDashboardService', () => {
         typeCounts: [{ type: 'lecture_unit', expected: 1, indexed: 1, missing: 0, orphaned: 0 }],
     };
 
+    const STALE_REFRESH_URL = '/api/global-search/admin/coverage/refresh?onlyIfStale=true';
+
+    /** Answers the request that refreshes a stale projection before a stored read. */
+    function flushStaleRefresh(): void {
+        const refresh = httpMock.expectOne(STALE_REFRESH_URL);
+        expect(refresh.request.method).toBe('POST');
+        refresh.flush(null);
+    }
+
     beforeEach(() => {
         TestBed.configureTestingModule({
             providers: [provideHttpClient(), provideHttpClientTesting()],
@@ -111,8 +120,30 @@ describe('CourseIngestionDashboardService', () => {
         httpMock.verify();
     });
 
+    it('should refresh a stale projection before it reads the stored coverage', async () => {
+        const result = firstValueFrom(service.getStoredCoverage());
+
+        httpMock.expectNone('/api/global-search/admin/coverage');
+        flushStaleRefresh();
+        httpMock.expectOne('/api/global-search/admin/coverage').flush(mockCoverage, { headers: { 'X-Total-Count': '1' } });
+
+        await expect(result).resolves.toEqual({ content: mockCoverage, totalElements: 1 });
+        httpMock.verify();
+    });
+
+    it('should not read the stored coverage when the refresh fails', async () => {
+        const rejection = expect(firstValueFrom(service.getStoredCoverage())).rejects.toMatchObject({ status: 503 });
+
+        httpMock.expectOne(STALE_REFRESH_URL).flush(null, { status: 503, statusText: 'Service Unavailable' });
+
+        await rejection;
+        httpMock.expectNone('/api/global-search/admin/coverage');
+        httpMock.verify();
+    });
+
     it('should GET stored coverage with status, search and pagination params and read X-Total-Count', async () => {
         const resultPromise = firstValueFrom(service.getStoredCoverage({ status: 'INCOMPLETE', search: 'algo', page: 0, size: 20, sort: 'coverageGapScore,desc' }));
+        flushStaleRefresh();
 
         const req = httpMock.expectOne((r) => new URL(r.urlWithParams, 'https://artemis.test').pathname === `/api/global-search/admin/coverage` && r.method === 'GET');
         expect(new URL(req.request.urlWithParams, 'https://artemis.test').searchParams.get('status')).toBe('INCOMPLETE');
@@ -131,6 +162,7 @@ describe('CourseIngestionDashboardService', () => {
 
     it('should GET stored coverage without optional params when none are provided', async () => {
         const resultPromise = firstValueFrom(service.getStoredCoverage());
+        flushStaleRefresh();
 
         const req = httpMock.expectOne((r) => new URL(r.urlWithParams, 'https://artemis.test').pathname === `/api/global-search/admin/coverage` && r.method === 'GET');
         expect(new URL(req.request.urlWithParams, 'https://artemis.test').searchParams.has('status')).toBe(false);
@@ -149,6 +181,7 @@ describe('CourseIngestionDashboardService', () => {
 
     it('should GET stored coverage with the active filter param', async () => {
         const resultPromise = firstValueFrom(service.getStoredCoverage({ active: false, page: 0, size: 20 }));
+        flushStaleRefresh();
 
         const req = httpMock.expectOne((r) => new URL(r.urlWithParams, 'https://artemis.test').pathname === `/api/global-search/admin/coverage` && r.method === 'GET');
         expect(new URL(req.request.urlWithParams, 'https://artemis.test').searchParams.get('active')).toBe('false');
@@ -177,6 +210,7 @@ describe('CourseIngestionDashboardService', () => {
 
     it('should default missing stored coverage response fields to an empty page', async () => {
         const resultPromise = firstValueFrom(service.getStoredCoverage({ sort: '' }));
+        flushStaleRefresh();
 
         const req = httpMock.expectOne((r) => new URL(r.urlWithParams, 'https://artemis.test').pathname === `/api/global-search/admin/coverage` && r.method === 'GET');
         expect(new URL(req.request.urlWithParams, 'https://artemis.test').searchParams.has('sort')).toBe(false);
@@ -199,13 +233,14 @@ describe('CourseIngestionDashboardService', () => {
     });
 
     describe.each([
-        { path: '/api/global-search/admin/coverage', load: () => service.getStoredCoverage() },
-        { path: '/api/global-search/admin/coverage/page', load: () => service.getLiveCoveragePage() },
-    ])('$path generated transport', ({ path, load }) => {
+        { path: '/api/global-search/admin/coverage', load: () => service.getStoredCoverage(), prepare: () => flushStaleRefresh() },
+        { path: '/api/global-search/admin/coverage/page', load: () => service.getLiveCoveragePage(), prepare: () => {} },
+    ])('$path generated transport', ({ path, load, prepare }) => {
         it('is cold, preserves JSON arrays and uses the total header independently of page length', async () => {
             const page$ = load();
             httpMock.expectNone((r) => new URL(r.urlWithParams, 'https://artemis.test').pathname === path);
             const result = firstValueFrom(page$);
+            prepare();
             const req = httpMock.expectOne(path);
             expect(req.request.method).toBe('GET');
             expect(req.request.body).toBeNull();
@@ -224,6 +259,7 @@ describe('CourseIngestionDashboardService', () => {
             { body: null, headers: { 'X-Total-Count': '12' }, content: [], total: 12 },
         ])('preserves successful body/header fallbacks: $total', async ({ body, headers, content, total }) => {
             const result = firstValueFrom(load());
+            prepare();
             httpMock.expectOne(path).flush(body, { headers });
             await expect(result).resolves.toEqual({ content, totalElements: total });
             httpMock.verify();
@@ -231,11 +267,13 @@ describe('CourseIngestionDashboardService', () => {
 
         it.each([400, 401, 403, 503])('propagates %s without retry and recovers on an explicit read', async (status) => {
             const result = firstValueFrom(load());
+            prepare();
             const rejected = expect(result).rejects.toMatchObject({ status });
             httpMock.expectOne(path).flush(null, { status, statusText: 'Failed' });
             await rejected;
             httpMock.expectNone(path);
             const recovered = firstValueFrom(load());
+            prepare();
             httpMock.expectOne(path).flush(mockCoverage, { headers: { 'X-Total-Count': '1' } });
             await expect(recovered).resolves.toEqual({ content: mockCoverage, totalElements: 1 });
             httpMock.verify();
@@ -243,6 +281,7 @@ describe('CourseIngestionDashboardService', () => {
 
         it('cancels pending HTTP on unsubscription', () => {
             const subscription = load().subscribe();
+            prepare();
             const req = httpMock.expectOne(path);
             expect(req.cancelled).toBe(false);
             subscription.unsubscribe();
@@ -253,6 +292,7 @@ describe('CourseIngestionDashboardService', () => {
 
     it.each(['COMPLETE', 'INCOMPLETE', 'EMPTY'] as const)('serializes stored status %s, page zero and inactive false', async (status) => {
         const result = firstValueFrom(service.getStoredCoverage({ status, active: false, page: 0, size: 20, sort: 'courseTitle,asc' }));
+        flushStaleRefresh();
         const req = httpMock.expectOne((r) => new URL(r.urlWithParams, 'https://artemis.test').pathname === '/api/global-search/admin/coverage');
         const params = new URL(req.request.urlWithParams, 'https://artemis.test').searchParams;
         expect([...params.keys()].sort()).toEqual(['active', 'page', 'size', 'sort', 'status']);
@@ -269,6 +309,9 @@ describe('CourseIngestionDashboardService', () => {
         const search = '  C++ & 50%_\\ Überprüfung 東京  ';
         const request = { search, page: 0, sort: 'title,desc' };
         const result = firstValueFrom(mode === 'stored' ? service.getStoredCoverage(request) : service.getLiveCoveragePage(request));
+        if (mode === 'stored') {
+            flushStaleRefresh();
+        }
         const path = mode === 'stored' ? '/api/global-search/admin/coverage' : '/api/global-search/admin/coverage/page';
         const req = httpMock.expectOne((r) => new URL(r.urlWithParams, 'https://artemis.test').pathname === path);
         const params = new URL(req.request.urlWithParams, 'https://artemis.test').searchParams;
@@ -284,6 +327,9 @@ describe('CourseIngestionDashboardService', () => {
     it.each(['stored', 'live'] as const)('omits empty sort and search without inventing pagination on %s', async (mode) => {
         const request = { sort: '', search: '' };
         const result = firstValueFrom(mode === 'stored' ? service.getStoredCoverage(request) : service.getLiveCoveragePage(request));
+        if (mode === 'stored') {
+            flushStaleRefresh();
+        }
         httpMock.expectOne(mode === 'stored' ? '/api/global-search/admin/coverage' : '/api/global-search/admin/coverage/page').flush([]);
         await expect(result).resolves.toEqual({ content: [], totalElements: 0 });
         httpMock.verify();
@@ -360,11 +406,11 @@ describe('CourseIngestionDashboardService', () => {
         });
     });
 
-    it('should GET the complete browser payload for the requested course', async () => {
+    it('should POST to open a course and return the complete browser payload', async () => {
         const resultPromise = firstValueFrom(service.getCourseBrowserData(1));
 
         const req = httpMock.expectOne(`/api/global-search/admin/courses/1/browser`);
-        expect(req.request.method).toBe('GET');
+        expect(req.request.method).toBe('POST');
         req.flush(mockBrowserData);
 
         await expect(resultPromise).resolves.toEqual(mockBrowserData);
@@ -394,24 +440,27 @@ describe('CourseIngestionDashboardService', () => {
     });
     describe.each([
         {
+            method: 'POST',
             path: '/api/global-search/admin/courses/7/browser',
             query: '',
             load: () => service.getCourseBrowserData(7),
             body: { entities: [{ type: 'lecture_unit', entityId: 0, expected: false }], contentPresence: [], missingEntities: [], contentGaps: [], typeCounts: [] },
         },
         {
+            method: 'GET',
             path: '/api/global-search/admin/courses/7/entities',
             query: 'type=lecture_unit',
             load: () => service.getIndexedEntityRecords(7, 'lecture_unit'),
             body: [{ type: 'lecture_unit', entityId: 0, properties: { zero: 0, flag: false, nested: { text: '東京' } } }],
         },
         {
+            method: 'GET',
             path: '/api/global-search/admin/courses/7/units/0/content',
             query: 'key=slides',
             load: () => service.getUnitContent(7, 0, 'slides'),
             body: [{ properties: { page_number: 0, flag: false } }],
         },
-    ])('$path generated browser transport', ({ path, query, load, body }) => {
+    ])('$path generated browser transport', ({ method, path, query, load, body }) => {
         it('is cold and returns the JSON body with exact query/IDs and sparse values', async () => {
             const value$ = load();
             httpMock.expectNone((r) => new URL(r.urlWithParams, 'https://artemis.test').pathname === path);
@@ -419,7 +468,7 @@ describe('CourseIngestionDashboardService', () => {
             const req = httpMock.expectOne((r) => new URL(r.urlWithParams, 'https://artemis.test').pathname === path);
             const url = new URL(req.request.urlWithParams, 'https://artemis.test');
             expect(url.searchParams.toString()).toBe(query);
-            expect(req.request.method).toBe('GET');
+            expect(req.request.method).toBe(method);
             expect(req.request.body).toBeNull();
             expect(req.request.responseType).toBe('json');
             req.flush(body);

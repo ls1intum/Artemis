@@ -34,4 +34,12 @@ public interface ModelingExerciseTestRepository extends ModelingExerciseReposito
 
     @EntityGraph(type = LOAD, attributePaths = { "competencyLinks", "competencyLinks.competency" })
     Optional<ModelingExercise> findWithCompetencyLinksById(Long exerciseId);
+
+    @EntityGraph(type = LOAD, attributePaths = { "categories", "competencyLinks.competency" })
+    Optional<ModelingExercise> findWithCompetencyLinksAndCategoriesById(Long exerciseId);
+
+    @NotNull
+    default ModelingExercise findWithCompetencyLinksAndCategoriesByIdElseThrow(long exerciseId) {
+        return getValueElseThrow(findWithCompetencyLinksAndCategoriesById(exerciseId), exerciseId);
+    }
 }

@@ -5,11 +5,14 @@ import java.util.Optional;
 
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Lazy;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 import de.tum.cit.aet.artemis.modeling.config.ModelingEnabled;
 import de.tum.cit.aet.artemis.modeling.domain.ApollonDiagram;
+import de.tum.cit.aet.artemis.modeling.dto.ApollonDiagramDTO;
 
 /**
  * Spring Data JPA repository for the ApollonDiagram entity.
@@ -19,7 +22,13 @@ import de.tum.cit.aet.artemis.modeling.domain.ApollonDiagram;
 @Repository
 public interface ApollonDiagramRepository extends ArtemisJpaRepository<ApollonDiagram, Long> {
 
-    List<ApollonDiagram> findDiagramsByCourseId(Long courseId);
+    @Query("""
+            SELECT new de.tum.cit.aet.artemis.modeling.dto.ApollonDiagramDTO(diagram.id, diagram.title, diagram.jsonRepresentation, diagram.diagramType, diagram.course.id)
+            FROM ApollonDiagram diagram
+            WHERE diagram.course.id = :courseId
+            ORDER BY diagram.id
+            """)
+    List<ApollonDiagramDTO> findDiagramsByCourseId(@Param("courseId") Long courseId);
 
     Optional<ApollonDiagram> findByIdAndCourseId(long apollonDiagramId, long courseId);
 

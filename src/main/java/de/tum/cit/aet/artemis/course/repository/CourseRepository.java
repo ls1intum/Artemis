@@ -45,16 +45,21 @@ import de.tum.cit.aet.artemis.course.domain.CourseInformationSharingConfiguratio
 import de.tum.cit.aet.artemis.course.domain.Course_;
 import de.tum.cit.aet.artemis.course.dto.ActiveCourseDTO;
 import de.tum.cit.aet.artemis.course.dto.CourseContentAvailabilityDTO;
+import de.tum.cit.aet.artemis.course.dto.CourseDashboardDTO;
 import de.tum.cit.aet.artemis.course.dto.CourseForArchiveDTO;
 import de.tum.cit.aet.artemis.course.dto.CourseForOverviewDTO;
 import de.tum.cit.aet.artemis.course.dto.CourseForRoleAssignmentDTO;
 import de.tum.cit.aet.artemis.course.dto.CourseForSearchFilterDTO;
+import de.tum.cit.aet.artemis.course.dto.CourseManagementDTO;
 import de.tum.cit.aet.artemis.course.dto.CourseManagementOverviewDTO;
 import de.tum.cit.aet.artemis.course.dto.CourseMemberDTO;
 import de.tum.cit.aet.artemis.course.dto.CourseQuizRowDTO;
 import de.tum.cit.aet.artemis.course.dto.CourseRequestInstructorCourseRowDTO;
 import de.tum.cit.aet.artemis.course.dto.CourseScoreColumnDTO;
+import de.tum.cit.aet.artemis.course.dto.CoveredCourseDTO;
 import de.tum.cit.aet.artemis.course.dto.ExerciseOverviewContextDTO;
+import de.tum.cit.aet.artemis.course.dto.OnlineCourseDTO;
+import de.tum.cit.aet.artemis.course.dto.SearchedCourseDTO;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.fileupload.domain.FileUploadExercise;
 import de.tum.cit.aet.artemis.modeling.domain.ModelingExercise;
@@ -95,6 +100,21 @@ public interface CourseRepository extends ArtemisJpaRepository<Course, Long>, Jp
             WHERE c.id = :courseId
             """)
     int updateCourseArchivePath(@Param("courseId") long courseId, @Param("archivePath") String archivePath);
+
+    /**
+     * Enables the learning paths of a course without writing any other column, so that course settings that were saved while the paths were generated are kept.
+     *
+     * @param courseId the course
+     * @return the number of updated rows, zero if the course no longer exists
+     */
+    @Transactional // ok because of modifying query
+    @Modifying
+    @Query("""
+            UPDATE Course c
+            SET c.learningPathsEnabled = TRUE
+            WHERE c.id = :courseId
+            """)
+    int enableLearningPaths(@Param("courseId") long courseId);
 
     /**
      * Stores a course and initializes its permanent configuration rows on first creation, including rows of disabled
@@ -173,7 +193,8 @@ public interface CourseRepository extends ArtemisJpaRepository<Course, Long>, Jp
 
     /**
      * Answers in one query whether a course has lectures, competencies, tutorial groups, accepted FAQs, quiz questions
-     * available for practice, an exam already visible to the user, and student Smart Quizzes enabled.
+     * available for practice, an exam already visible to the user, student Smart Quizzes enabled and presentation
+     * assessments enabled.
      * <p>
      * These six used to be six separate round trips, one per feature module, issued on every course entry to build the
      * sidebar. The schema is shared regardless of which modules are enabled, so a single course-side query can answer
@@ -213,7 +234,8 @@ public interface CourseRepository extends ArtemisJpaRepository<Course, Long>, Jp
                         )
                 ) THEN TRUE ELSE FALSE END,
                 CASE WHEN EXISTS (SELECT 1 FROM HyperionCourseSettingsEntity h WHERE h.courseId = :courseId AND h.studentPracticeEnabled = TRUE) THEN TRUE ELSE FALSE END,
-                c.courseInformationSharingConfiguration, c.learningPathsEnabled
+                c.courseInformationSharingConfiguration, c.learningPathsEnabled,
+                CASE WHEN EXISTS (SELECT 1 FROM CourseConfiguration cfg WHERE cfg.courseId = :courseId AND cfg.presentationAssessmentsEnabled = TRUE) THEN TRUE ELSE FALSE END
             )
             FROM Course c
                 JOIN User viewer ON viewer.login = :login
@@ -299,26 +321,38 @@ public interface CourseRepository extends ArtemisJpaRepository<Course, Long>, Jp
     }
 
     /**
-     * Returns all courses for the consolidated course dashboard. Active courses are included for every enrolled role;
-     * courses that have not started yet are included only when the user has a management role.
+     * Returns all courses for the consolidated course dashboard, without their exercises. Active courses are included for every enrolled role;
+     * courses that have not started yet are included only when the user has a management role. An administrator sees every course that has not ended.
      *
-     * @param userId the id of the user
-     * @param now    the current time used to determine whether a course is active or has ended
+     * @param userId  the id of the user
+     * @param isAdmin whether administrator access is active
+     * @param now     the current time used to determine whether a course is active or has ended
      * @return the courses visible to the user on the consolidated dashboard
      */
     @Query("""
-            SELECT DISTINCT c
+            SELECT NEW de.tum.cit.aet.artemis.course.dto.CourseDashboardDTO(
+                c.id, c.title, c.shortName, c.description, c.semester, c.startDate, c.endDate, c.testCourse, c.language, c.defaultProgrammingLanguage, c.timeZone,
+                c.color, c.courseIcon, c.enrollmentEnabled, c.unenrollmentEnabled, c.enrollmentStartDate, c.enrollmentEndDate, c.unenrollmentEndDate,
+                c.enrollmentConfirmationMessage, c.onlineCourse, c.courseInformationSharingConfiguration, c.courseInformationSharingMessagingCodeOfConduct,
+                c.maxComplaints, c.maxTeamComplaints, c.maxComplaintTimeDays, c.maxRequestMoreFeedbackTimeDays, c.maxComplaintTextLimit,
+                c.maxComplaintResponseTextLimit, c.presentationScore, c.maxPoints, c.accuracyOfScores, c.learningPathsEnabled)
             FROM Course c
-                JOIN UserCourseRole ucr ON ucr.course = c AND ucr.user.id = :userId
             WHERE c.endDate >= :now
                 AND (
-                    c.startDate <= :now
-                    OR ucr.role IN (de.tum.cit.aet.artemis.core.domain.CourseRole.TEACHING_ASSISTANT,
-                                    de.tum.cit.aet.artemis.core.domain.CourseRole.EDITOR,
-                                    de.tum.cit.aet.artemis.core.domain.CourseRole.INSTRUCTOR)
+                    :isAdmin = TRUE
+                    OR EXISTS (
+                        SELECT ucr FROM UserCourseRole ucr
+                        WHERE ucr.course.id = c.id AND ucr.user.id = :userId
+                            AND (
+                                c.startDate <= :now
+                                OR ucr.role IN (de.tum.cit.aet.artemis.core.domain.CourseRole.TEACHING_ASSISTANT,
+                                                de.tum.cit.aet.artemis.core.domain.CourseRole.EDITOR,
+                                                de.tum.cit.aet.artemis.core.domain.CourseRole.INSTRUCTOR)
+                            )
+                    )
                 )
             """)
-    List<Course> findAllForDashboardWhereUserHasAnyRole(@Param("userId") long userId, @Param("now") ZonedDateTime now);
+    List<CourseDashboardDTO> findDashboardCourses(@Param("userId") long userId, @Param("isAdmin") boolean isAdmin, @Param("now") ZonedDateTime now);
 
     /**
      * Returns the active courses with learning paths enabled in which the given user holds any role. Equivalent to
@@ -366,17 +400,6 @@ public interface CourseRepository extends ArtemisJpaRepository<Course, Long>, Jp
             """)
     Set<ActiveCourseDTO> findAllActiveWithoutTestCourses(@Param("now") ZonedDateTime now);
 
-    @Query("""
-            SELECT DISTINCT c
-            FROM Course c
-                LEFT JOIN FETCH c.organizations organizations
-                LEFT JOIN FETCH c.prerequisites prerequisites
-            WHERE c.enrollmentEnabled = TRUE
-                AND c.enrollmentStartDate <= :now
-                AND c.enrollmentEndDate >= :now
-            """)
-    List<Course> findAllEnrollmentActiveWithOrganizationsAndPrerequisites(@Param("now") ZonedDateTime now);
-
     /**
      * @param courseId course being archived
      * @return all score columns, including unreleased and bonus exercises
@@ -416,15 +439,6 @@ public interface CourseRepository extends ArtemisJpaRepository<Course, Long>, Jp
     @Query("""
             SELECT course
             FROM Course course
-                LEFT JOIN FETCH course.organizations organizations
-                LEFT JOIN FETCH course.prerequisites prerequisites
-            WHERE course.id = :courseId
-            """)
-    Optional<Course> findSingleWithOrganizationsAndPrerequisites(@Param("courseId") long courseId);
-
-    @Query("""
-            SELECT course
-            FROM Course course
                 LEFT JOIN FETCH course.organizations
             WHERE course.id = :courseId
             """)
@@ -450,20 +464,30 @@ public interface CourseRepository extends ArtemisJpaRepository<Course, Long>, Jp
     Optional<Course> findWithEagerOrganizationsAndCompetenciesAndPrerequisitesAndLearningPaths(@Param("courseId") long courseId);
 
     /**
-     * Fetches the online courses of an LTI platform. The configuration holds the key to its course, so the query starts
+     * Fetches the online courses of an LTI platform in which the user is an instructor. The configuration holds the key to its course, so the query starts
      * from it; every course returned belongs to the platform with the given registration id.
      *
      * @param registrationId The LTI platform's registration ID.
-     * @return Set of courses.
+     * @param userId         the id of the user who has to be an instructor of the courses
+     * @return the courses
      */
     @Query("""
-            SELECT course
+            SELECT new de.tum.cit.aet.artemis.course.dto.OnlineCourseDTO(
+                course.id, course.title, course.shortName, onlineCourseConfiguration.ltiPlatformConfiguration.registrationId, course.startDate, course.endDate, course.description
+            )
             FROM OnlineCourseConfiguration onlineCourseConfiguration
                 JOIN onlineCourseConfiguration.course course
             WHERE course.onlineCourse = TRUE
                 AND onlineCourseConfiguration.ltiPlatformConfiguration.registrationId = :registrationId
+                AND EXISTS (
+                    SELECT ucr.id
+                    FROM UserCourseRole ucr
+                    WHERE ucr.course.id = course.id
+                        AND ucr.user.id = :userId
+                        AND ucr.role = de.tum.cit.aet.artemis.core.domain.CourseRole.INSTRUCTOR
+                )
             """)
-    Set<Course> findOnlineCoursesWithRegistrationId(@Param("registrationId") String registrationId);
+    List<OnlineCourseDTO> findOnlineCoursesOfInstructor(@Param("registrationId") String registrationId, @Param("userId") long userId);
 
     List<Course> findAllByShortName(String shortName);
 
@@ -554,19 +578,6 @@ public interface CourseRepository extends ArtemisJpaRepository<Course, Long>, Jp
             GROUP BY weekIndex
             """)
     List<WeeklyActivity> getActiveStudents(Set<Long> exerciseIds, ZonedDateTime startDate, ZonedDateTime endDate, LocalDate firstMonday);
-
-    /**
-     * Get all courses that are not ended yet.
-     *
-     * @param now the current time
-     * @return a list of courses that are not ended yet
-     */
-    @Query("""
-            SELECT c
-            FROM Course c
-            WHERE c.endDate >= :now
-            """)
-    List<Course> findAllNotEnded(@Param("now") ZonedDateTime now);
 
     /**
      * Management also includes upcoming courses. Only the end date matters for the active filter.
@@ -668,16 +679,6 @@ public interface CourseRepository extends ArtemisJpaRepository<Course, Long>, Jp
     }
 
     /**
-     * Get a single course to enroll with eagerly loaded organizations and prerequisites.
-     *
-     * @param courseId the id of the course
-     * @return the course entity
-     */
-    default Course findSingleWithOrganizationsAndPrerequisitesElseThrow(long courseId) {
-        return getValueElseThrow(findSingleWithOrganizationsAndPrerequisites(courseId), courseId);
-    }
-
-    /**
      * Add organization to course, if not contained already
      *
      * @param courseId     the id of the course to add to the organization
@@ -732,7 +733,9 @@ public interface CourseRepository extends ArtemisJpaRepository<Course, Long>, Jp
         return getValueElseThrow(findWithEagerCompetenciesAndPrerequisitesById(courseId), courseId);
     }
 
-    Page<Course> findByTitleIgnoreCaseContaining(String partialTitle, Pageable pageable);
+    Page<CoveredCourseDTO> findByTitleIgnoreCaseContaining(String partialTitle, Pageable pageable);
+
+    Page<CoveredCourseDTO> findAllBy(Pageable pageable);
 
     /**
      * Checks if the messaging feature is enabled for a course.
@@ -762,14 +765,7 @@ public interface CourseRepository extends ArtemisJpaRepository<Course, Long>, Jp
      * @return true if the user is member of at least one organization of the course. false otherwise
      */
     default boolean checkIfUserIsMemberOfCourseOrganizations(User user, Course course) {
-        boolean isMember = false;
-        for (Organization organization : findWithEagerOrganizationsElseThrow(course.getId()).getOrganizations()) {
-            if (user.getOrganizations().contains(organization)) {
-                isMember = true;
-                break;
-            }
-        }
-        return isMember;
+        return findWithEagerOrganizationsElseThrow(course.getId()).getOrganizations().stream().anyMatch(user.getOrganizations()::contains);
     }
 
     @Query("""
@@ -823,7 +819,11 @@ public interface CourseRepository extends ArtemisJpaRepository<Course, Long>, Jp
      * @return a list of courses where the user has at least TA access
      */
     @Query("""
-            SELECT c
+            SELECT c.id, c.title, c.shortName, c.description, c.semester, c.startDate, c.endDate, c.enrollmentStartDate, c.enrollmentEndDate, c.unenrollmentEndDate, c.testCourse,
+                c.language, c.defaultProgrammingLanguage, c.timeZone, c.color, c.courseIcon, c.courseArchivePath, c.enrollmentEnabled, c.unenrollmentEnabled,
+                c.enrollmentConfirmationMessage, c.onboardingDone, c.onlineCourse, c.courseInformationSharingConfiguration, c.courseInformationSharingMessagingCodeOfConduct,
+                c.maxComplaints, c.maxTeamComplaints, c.maxComplaintTimeDays, c.maxRequestMoreFeedbackTimeDays, c.maxComplaintTextLimit, c.maxComplaintResponseTextLimit,
+                c.presentationScore, c.maxPoints, c.accuracyOfScores, c.learningPathsEnabled
             FROM Course c
             WHERE :isAdmin = TRUE
                 OR EXISTS (
@@ -834,7 +834,7 @@ public interface CourseRepository extends ArtemisJpaRepository<Course, Long>, Jp
                                     de.tum.cit.aet.artemis.core.domain.CourseRole.INSTRUCTOR)
                )
             """)
-    List<Course> findCoursesForAtLeastTutor(@Param("userId") Long userId, @Param("isAdmin") boolean isAdmin);
+    List<CourseManagementDTO> findCoursesForAtLeastTutor(@Param("userId") Long userId, @Param("isAdmin") boolean isAdmin);
 
     /**
      * Finds all courses where the user has any role (student, TA, editor, or instructor).
@@ -878,9 +878,27 @@ public interface CourseRepository extends ArtemisJpaRepository<Course, Long>, Jp
     List<CourseForSearchFilterDTO> findAllAccessibleCoursesForSearchFilter(@Param("userId") long userId, @Param("isAdmin") boolean isAdmin, @Param("now") ZonedDateTime now);
 
     /**
+     * Finds the same courses as {@link #findAllAccessibleCoursesForUser}, as the fields the global search needs to build its access filter and to rank and label its results.
+     *
+     * @param userId  the id of the user
+     * @param isAdmin whether the user is an admin
+     * @return the courses accessible to the user
+     */
+    @Query("""
+            SELECT new de.tum.cit.aet.artemis.course.dto.SearchedCourseDTO(c.id, c.title, c.endDate, c.courseInformationSharingConfiguration)
+            FROM Course c
+            WHERE :isAdmin = TRUE
+                OR EXISTS (
+                    SELECT ucr FROM UserCourseRole ucr
+                    WHERE ucr.course.id = c.id AND ucr.user.id = :userId
+               )
+            """)
+    List<SearchedCourseDTO> findAllAccessibleCoursesForSearch(@Param("userId") long userId, @Param("isAdmin") boolean isAdmin);
+
+    /**
      * Finds the courses among the requested ids where the user has any role (student, TA, editor, or instructor).
      * <p>
-     * Same access rule as {@link #findAllAccessibleCoursesForUser}, narrowed in the query so a scoped request does not
+     * Same access rule as {@link #findAllAccessibleCoursesForSearch}, narrowed in the query so a scoped request does not
      * load every accessible course only to drop most of them. Ids the user cannot access are simply not returned.
      *
      * @param userId    the id of the user
@@ -889,7 +907,7 @@ public interface CourseRepository extends ArtemisJpaRepository<Course, Long>, Jp
      * @return the requested courses the user can access
      */
     @Query("""
-            SELECT c
+            SELECT new de.tum.cit.aet.artemis.course.dto.SearchedCourseDTO(c.id, c.title, c.endDate, c.courseInformationSharingConfiguration)
             FROM Course c
             WHERE c.id IN :courseIds
                 AND (:isAdmin = TRUE
@@ -898,7 +916,9 @@ public interface CourseRepository extends ArtemisJpaRepository<Course, Long>, Jp
                         WHERE ucr.course.id = c.id AND ucr.user.id = :userId
                    ))
             """)
-    List<Course> findAllAccessibleCoursesForUserAndIdIn(@Param("userId") Long userId, @Param("isAdmin") boolean isAdmin, @Param("courseIds") Collection<Long> courseIds);
+    List<SearchedCourseDTO> findAccessibleCoursesForSearchByIds(@Param("userId") long userId, @Param("isAdmin") boolean isAdmin, @Param("courseIds") Collection<Long> courseIds);
+
+    List<SearchedCourseDTO> findSearchedCoursesByIdIn(Collection<Long> courseIds);
 
     @Query("""
             SELECT course.timeZone

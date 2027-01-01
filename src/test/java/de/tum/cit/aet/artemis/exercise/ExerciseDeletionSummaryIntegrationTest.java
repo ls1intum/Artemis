@@ -11,7 +11,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.test.context.support.WithMockUser;
-import org.springframework.test.util.ReflectionTestUtils;
 
 import de.tum.cit.aet.artemis.account.util.UserUtilService;
 import de.tum.cit.aet.artemis.assessment.domain.ComplaintType;
@@ -342,8 +341,8 @@ class ExerciseDeletionSummaryIntegrationTest extends AbstractSpringIntegrationIn
         plagiarismComparisonRepository.save(comparison);
 
         // two example submissions
-        participationUtilService.addExampleSubmission(participationUtilService.generateExampleSubmission("first example", textExercise, true));
-        participationUtilService.addExampleSubmission(participationUtilService.generateExampleSubmission("second example", textExercise, true));
+        participationUtilService.addExampleSubmission(participationUtilService.generateExampleSubmission("first example", textExercise));
+        participationUtilService.addExampleSubmission(participationUtilService.generateExampleSubmission("second example", textExercise));
 
         // one competency link and two lecture units that link to the exercise
         competencyUtilService.linkExerciseToCompetency(competencyUtilService.createCompetency(course), textExercise);
@@ -385,17 +384,12 @@ class ExerciseDeletionSummaryIntegrationTest extends AbstractSpringIntegrationIn
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
-    void testGetDeletionSummary_countsStudentExamsWithoutTestRunFlagAsRegularButNotTestRuns() throws Exception {
+    void testGetDeletionSummary_doesNotCountTestRuns() throws Exception {
         TextExercise examExercise = examUtilService.addEnrolledCourseExamExerciseGroupWithOneTextExercise(TEST_PREFIX);
         Exam exam = examExercise.getExerciseGroup().getExam();
-        StudentExam withFlag = examUtilService.addStudentExamWithUser(exam, TEST_PREFIX + "student1");
-        withFlag.setExercises(List.of(examExercise));
-        studentExamRepository.save(withFlag);
-        // the column is nullable, a student exam without the flag is a regular one
-        StudentExam withoutFlag = examUtilService.addStudentExamWithUser(exam, TEST_PREFIX + "student2");
-        ReflectionTestUtils.setField(withoutFlag, "testRun", null);
-        withoutFlag.setExercises(List.of(examExercise));
-        studentExamRepository.save(withoutFlag);
+        StudentExam studentExam = examUtilService.addStudentExamWithUser(exam, TEST_PREFIX + "student1");
+        studentExam.setExercises(List.of(examExercise));
+        studentExamRepository.save(studentExam);
         // a test run of an instructor is no student exam of the real exam
         StudentExam testRun = examUtilService.addStudentExamWithUser(exam, TEST_PREFIX + "instructor1");
         testRun.setTestRun(true);
@@ -404,7 +398,7 @@ class ExerciseDeletionSummaryIntegrationTest extends AbstractSpringIntegrationIn
 
         var summary = request.get("/api/exercise/exercises/" + examExercise.getId() + "/deletion-summary", HttpStatus.OK, ExerciseDeletionSummaryDTO.class);
 
-        assertThat(summary.numberOfStudentExams()).isEqualTo(2);
+        assertThat(summary.numberOfStudentExams()).isEqualTo(1);
     }
 
     @Test

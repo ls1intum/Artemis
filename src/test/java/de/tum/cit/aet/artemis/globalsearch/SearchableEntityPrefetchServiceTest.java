@@ -23,6 +23,8 @@ import org.mockito.ArgumentCaptor;
 
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.core.dto.ContentTitleDTO;
+import de.tum.cit.aet.artemis.course.domain.CourseInformationSharingConfiguration;
+import de.tum.cit.aet.artemis.course.dto.SearchedCourseDTO;
 import de.tum.cit.aet.artemis.globalsearch.config.schema.entityschemas.SearchableEntitySchema;
 import de.tum.cit.aet.artemis.globalsearch.dto.SearchableEntityCandidateDTO;
 import de.tum.cit.aet.artemis.globalsearch.repository.SearchMetadataRepository;
@@ -53,9 +55,7 @@ class SearchableEntityPrefetchServiceTest {
     }
 
     private void givenAccessibleRows(List<Map<String, Object>> rows, java.util.Set<Long> editorCourseIds, java.util.Set<Long> staffCourseIds) {
-        var course = new de.tum.cit.aet.artemis.course.domain.Course();
-        course.setId(9L);
-        course.setTitle("Patterns in Software Engineering");
+        var course = new SearchedCourseDTO(9L, "Patterns in Software Engineering", null, CourseInformationSharingConfiguration.COMMUNICATION_AND_MESSAGING);
         when(accessFilterService.buildSearchableItemFilter(any(), any(), any(), anySet()))
                 .thenReturn(new SearchableEntityAccessFilterService.FilterBuildResult(null, true, Map.of(9L, course), staffCourseIds, editorCourseIds));
         when(weaviateService.searchEntityCandidatesForAnswer(any(), any(), anyInt())).thenReturn(withoutPassages(rows));

@@ -27,6 +27,7 @@ import java.util.TreeSet;
 import java.util.function.Function;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -302,7 +303,9 @@ class QuizOpenApiSpecificationArchitectureTest extends AbstractArchitectureTest 
             String[] paths = mapping.path().length == 0 ? new String[] { "" } : mapping.path();
             for (String prefix : prefixes) {
                 for (String path : paths) {
-                    for (RequestMethod requestMethod : mapping.method()) {
+                    // The specification lists QUERY as post, because OpenAPI 3.1 does not know it.
+                    for (RequestMethod requestMethod : Stream.of(mapping.method()).map(httpMethod -> httpMethod == RequestMethod.QUERY ? RequestMethod.POST : httpMethod).distinct()
+                            .toList()) {
                         endpoints.add(new Endpoint(requestMethod.name(), normalized(prefix, path), method.getName(), schemaReferences, parameters));
                     }
                 }

@@ -28,6 +28,7 @@ import de.tum.cit.aet.artemis.localvc.exception.LocalVCInternalException;
 import de.tum.cit.aet.artemis.localvc.service.ssh.SshConstants;
 import de.tum.cit.aet.artemis.programming.domain.AuthenticationMechanism;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
+import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseParticipation;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseRepository;
 import de.tum.cit.aet.artemis.programming.web.repository.RepositoryActionType;
 
@@ -116,9 +117,10 @@ public class SshGitLocationResolverService implements GitLocationResolver {
         }
         else {
             try {
-                var participation = localVCServletService.authorizeUser(repositoryTypeOrUserName, user, exercise, repositoryAction, localVCRepositoryUri, true);
-                accessLogRecorder.cacheAttributesInSshSession(user, participation, accessLogRecorder.targetOf(participation, exercise.getId(), localVCRepositoryUri),
-                        AuthenticationMechanism.SSH, AuthenticationContext.hostAddressOf(session.getClientAddress()), session);
+                var participation = localVCServletService.authorizeUser(repositoryTypeOrUserName, user, exercise, repositoryAction, localVCRepositoryUri);
+                accessLogRecorder.cacheAttributesInSshSession(user, participation,
+                        accessLogRecorder.targetOf(participation.map(ProgrammingExerciseParticipation::getId), exercise.getId(), localVCRepositoryUri), AuthenticationMechanism.SSH,
+                        AuthenticationContext.hostAddressOf(session.getClientAddress()), session);
             }
             catch (LocalVCForbiddenException e) {
                 log.warn("User {} does not have access to the repository {}", user.getLogin(), repositoryPath);
@@ -131,7 +133,8 @@ public class SshGitLocationResolverService implements GitLocationResolver {
         // we cannot trust unvalidated user input
         final var localRepositoryPath = localVCRepositoryUri.getRelativeRepositoryPath().toString();
         try (Repository repo = repositoryResolver.resolveRepository(localRepositoryPath)) {
-            return repo.getDirectory().toPath();
+            // An archived repository has no directory, the command opens it from its archive
+            return repo.getDirectory() != null ? repo.getDirectory().toPath() : repositoryResolver.getRepositoryDirectory(localRepositoryPath);
         }
     }
 

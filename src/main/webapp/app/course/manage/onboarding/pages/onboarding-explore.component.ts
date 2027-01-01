@@ -42,7 +42,7 @@ interface ExploreArea {
 
             .explore-card {
                 border: 1px solid var(--border-color);
-                border-radius: 0.25rem;
+                border-radius: var(--radius);
                 text-align: center;
                 padding: 1.75rem 1.25rem;
                 transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
@@ -120,7 +120,7 @@ interface ExploreArea {
             .explore-icon-wrapper {
                 width: 56px;
                 height: 56px;
-                border-radius: 0.25rem;
+                border-radius: var(--radius);
                 display: inline-flex;
                 align-items: center;
                 justify-content: center;
@@ -172,7 +172,7 @@ interface ExploreArea {
                 gap: 0 12px;
                 padding: 12px;
                 text-align: start;
-                border-radius: var(--tumaet-ui-radius-md);
+                border-radius: var(--radius-lg);
             }
 
             .explore-grid--compact .explore-icon-wrapper {
@@ -181,7 +181,7 @@ interface ExploreArea {
                 height: var(--control-height);
                 margin: 0;
                 font-size: var(--text-sm);
-                border-radius: var(--tumaet-ui-radius-md);
+                border-radius: var(--radius-lg);
             }
 
             .explore-grid--compact .explore-card h5 {

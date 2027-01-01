@@ -76,6 +76,8 @@ import de.tum.cit.aet.artemis.communication.dto.PostBroadcastDTO;
 import de.tum.cit.aet.artemis.communication.dto.PostContextFilterDTO;
 import de.tum.cit.aet.artemis.communication.dto.PostResponseDTO;
 import de.tum.cit.aet.artemis.communication.dto.PostingDetailsDTO;
+import de.tum.cit.aet.artemis.communication.dto.ReactionDTO;
+import de.tum.cit.aet.artemis.communication.dto.ReactionResponseDTO;
 import de.tum.cit.aet.artemis.communication.dto.UpdatePostingDTO;
 import de.tum.cit.aet.artemis.communication.repository.AnswerPostRepository;
 import de.tum.cit.aet.artemis.communication.repository.ConversationMessageRepository;
@@ -612,6 +614,34 @@ class MessageIntegrationTest extends AbstractSpringIntegrationIndependentTest {
         List<PostResponseDTO> returnedPosts = request.getList("/api/communication/courses/" + courseId + "/messages", HttpStatus.OK, PostResponseDTO.class, params);
         assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains("user_course_role") && sql.contains("login=?")).hasSize(1);
         assertThat(returnedPosts).hasSize(existingConversationMessages.stream().filter(post -> Objects.equals(post.getConversation().getId(), conversationId)).toList().size());
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void getMessages_sendsEachReactionWithItsOwnMessageOrAnswer() throws Exception {
+        String url = "/api/communication/courses/" + courseId;
+        long conversationId = existingCourseWideMessages.getFirst().getConversation().getId();
+        long messageId = request.postWithResponseBody(url + "/messages", new CreatePostDTO("text", "title", false, new CreatePostConversationDTO(conversationId)),
+                PostResponseDTO.class, HttpStatus.CREATED).id();
+        long answerId = request
+                .postWithResponseBody(url + "/answer-messages", new CreateAnswerPostDTO("answer", new ParentPostDTO(messageId)), AnswerPostResponseDTO.class, HttpStatus.CREATED)
+                .id();
+        long messageReactionId = request
+                .postWithResponseBody(url + "/postings/reactions", new ReactionDTO(null, null, null, "smile", messageId, PostingType.POST), ReactionDTO.class, HttpStatus.CREATED)
+                .id();
+        long answerReactionId = request
+                .postWithResponseBody(url + "/postings/reactions", new ReactionDTO(null, null, null, "smile", answerId, PostingType.ANSWER), ReactionDTO.class, HttpStatus.CREATED)
+                .id();
+
+        var params = new LinkedMultiValueMap<String, String>();
+        params.add("conversationIds", String.valueOf(conversationId));
+        params.add("size", "50");
+        List<PostResponseDTO> messages = request.getList(url + "/messages", HttpStatus.OK, PostResponseDTO.class, params);
+
+        PostResponseDTO message = messages.stream().filter(candidate -> candidate.id() == messageId).findFirst().orElseThrow();
+        AnswerPostResponseDTO answer = message.answers().stream().filter(candidate -> candidate.id() == answerId).findFirst().orElseThrow();
+        assertThat(message.reactions()).extracting(ReactionResponseDTO::id).containsExactly(messageReactionId);
+        assertThat(answer.reactions()).extracting(ReactionResponseDTO::id).containsExactly(answerReactionId);
     }
 
     @Test

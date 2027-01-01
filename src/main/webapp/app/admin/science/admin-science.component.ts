@@ -9,13 +9,14 @@ import { faPlus } from '@fortawesome/free-solid-svg-icons/faPlus';
 import { faToggleOff } from '@fortawesome/free-solid-svg-icons/faToggleOff';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { AdminTitleBarTitleDirective } from 'app/admin/shared/admin-title-bar-title.directive';
-import { AdminScienceService } from 'app/admin/science/admin-science.service';
-import { ScienceEnabledCourse, ScienceResearchExportAudit } from 'app/admin/science/admin-science.model';
-import { CourseForRoleAssignment } from 'app/account/user/shared/user-course-role.model';
+import { AdminScienceApi } from 'app/openapi/api/admin-science-api';
+import { CourseForRoleAssignment } from 'app/openapi/model/course-for-role-assignment';
+import { ScienceEnabledCourse } from 'app/openapi/model/science-enabled-course';
+import { ScienceResearchExportAudit } from 'app/openapi/model/science-research-export-audit';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
-import { ScienceEventType } from 'app/foundation/science/science.model';
+import { ScienceEventType } from 'app/openapi/model/science-event-type';
 import { ArtemisDatePipe } from 'app/foundation/pipes/artemis-date.pipe';
 import { downloadFile } from 'app/foundation/util/download.util';
 import { TumAetUiAutoCompleteComponent, TumAetUiAutoCompleteSearchEvent } from '@tumaet/ui-angular/autocomplete';
@@ -69,7 +70,7 @@ const toCourseOption = (course: CourseForRoleAssignment): CourseOption => {
     ],
 })
 export class AdminScienceComponent implements OnInit {
-    private readonly adminScienceService = inject(AdminScienceService);
+    private readonly adminScienceApi = inject(AdminScienceApi);
     private readonly alertService = inject(AlertService);
 
     readonly courses = signal<ScienceEnabledCourse[]>([]);
@@ -109,7 +110,7 @@ export class AdminScienceComponent implements OnInit {
     constructor() {
         this.searchTexts
             .pipe(
-                switchMap((searchText) => this.adminScienceService.searchSelectableCourses(searchText, COURSE_SUGGESTION_COUNT).pipe(catchError(() => of([])))),
+                switchMap((searchText) => this.adminScienceApi.searchSelectableCourses(searchText, COURSE_SUGGESTION_COUNT).pipe(catchError(() => of([])))),
                 takeUntilDestroyed(),
             )
             .subscribe((courses) => this.courseSuggestions.set(courses.map(toCourseOption)));
@@ -129,7 +130,7 @@ export class AdminScienceComponent implements OnInit {
 
     load(): void {
         this.loading.set(true);
-        this.adminScienceService.getCourses().subscribe({
+        this.adminScienceApi.getScienceEnabledCourseHistory().subscribe({
             next: (courses) => {
                 this.courses.set(courses);
                 this.loading.set(false);
@@ -139,7 +140,7 @@ export class AdminScienceComponent implements OnInit {
                 this.reportError(error);
             },
         });
-        this.adminScienceService.getExportAudits().subscribe({
+        this.adminScienceApi.getScienceResearchExportAudits().subscribe({
             next: (audits) => this.audits.set(audits),
             error: (error) => this.reportError(error),
         });
@@ -149,7 +150,7 @@ export class AdminScienceComponent implements OnInit {
         if (!courseId) {
             return;
         }
-        this.adminScienceService.enableCourse(courseId).subscribe({
+        this.adminScienceApi.enableScienceForCourse(courseId).subscribe({
             next: () => {
                 this.courseInput.set(undefined);
                 this.load();
@@ -159,7 +160,7 @@ export class AdminScienceComponent implements OnInit {
     }
 
     disableCourse(course: ScienceEnabledCourse): void {
-        this.adminScienceService.disableCourse(course.courseId).subscribe({
+        this.adminScienceApi.disableScienceForCourse(course.courseId).subscribe({
             next: () => this.load(),
             error: (error) => this.reportError(error),
         });
@@ -191,8 +192,8 @@ export class AdminScienceComponent implements OnInit {
         }
         const from = this.exportFrom();
         const to = this.exportTo();
-        this.adminScienceService
-            .createExport({
+        this.adminScienceApi
+            .createScienceResearchExport({
                 courseIds,
                 from: from ? new Date(from).toISOString() : undefined,
                 to: to ? new Date(to).toISOString() : undefined,
@@ -200,8 +201,10 @@ export class AdminScienceComponent implements OnInit {
                 purpose: this.exportPurpose().trim(),
             })
             .subscribe({
-                next: (blob) => {
-                    downloadFile(blob, 'science-research-export.csv');
+                next: ({ body }) => {
+                    if (body) {
+                        downloadFile(body, 'science-research-export.csv');
+                    }
                     // Reloads the audit history so the export that was just recorded appears without a manual refresh.
                     this.load();
                 },

@@ -2,7 +2,7 @@
 id: ai-pipelines
 title: AI Pipelines and Service Boundaries
 sidebar_label: AI Pipelines
-last_reviewed: 2026-12-05
+last_reviewed: 2026-12-16
 ---
 
 This catalog describes the **Artemis-owned control plane** for AI-enabled workflows: the requests Artemis creates, the data and authorization it owns, and the integration contracts it exposes. It is not generated API documentation and does not replace the implementation documentation of Iris, Athena, or Logos.
@@ -21,7 +21,7 @@ Use this page together with the [Artemis Intelligence ecosystem map](/admin/arte
 
 ## Iris and Pyris
 
-`PyrisPipelineService` and `PyrisConnectorService` are the central Artemis integration boundary for Iris (whose implementation repository calls the service Pyris). Artemis prepares typed execution DTOs, creates a `PyrisJob` token before dispatch, and sends the request to the matching Iris endpoint. The common execution settings carry the job token, the Artemis callback base URL, the selected pipeline variant and support level, and—where supported—the user's AI-selection decision.
+`PyrisPipelineService` registers a job and builds the request record. `PyrisConnectorService` dispatches it through the [generated Pyris HTTP client](/developer/openapi#pyris-http-client). The execution settings include a run ID, a separate bearer token for callbacks, the Artemis base URL, the pipeline variant, the support level and the user's AI selection.
 
 `PyrisInternalStatusUpdateResource` is the callback entry point. It authenticates the tracked job and verifies that the path run ID matches it before `PyrisStatusUpdateService` routes the update to the Artemis owner of that job. Terminal updates remove the job; non-terminal updates keep it available for subsequent callbacks. The callback contract, rather than a direct connection to Iris internals, is the stable Artemis responsibility.
 
@@ -36,7 +36,7 @@ For the implementation hierarchy, executor behavior, and Iris-owned agents, see 
 | Autonomous tutor      | `AutonomousTutorForwardingService` calls `PyrisPipelineService.executeAutonomousTutorPipeline` for the communication context.                                        | The authenticated callback is handled by `AutonomousTutorService`, which applies the Artemis-side post/decision behavior.                                                                                                                           |
 | Competency extraction | `IrisCompetencyGenerationService` starts the typed Pyris pipeline through `PyrisPipelineService`.                                                                    | The competency-extraction callback is routed back to `IrisCompetencyGenerationService`, which owns the Artemis-side result handling.                                                                                                                |
 
-Chat sessions follow the visibility of what they are about. A student can open or continue an exercise chat only for an exercise that is released, and the data sent to Pyris for a student leaves out unreleased exercises, exams and lecture units. Teaching assistants and above are not restricted. The chat DTOs for exercises carry the problem statement and dates but not the template, solution or test repositories or the example solution of a text exercise, because the chat pipelines read the submission of the student instead. Pyris errors reach the user as a status only; the detail Pyris reports is written to the server log.
+Chat sessions follow the visibility of what they are about. A student can open or continue an exercise chat only for an exercise that is released, and the data sent to Pyris for a student leaves out unreleased exercises, exams and lecture units. Teaching assistants and above are not restricted. The chat DTOs for exercises carry the problem statement and dates but not the template, solution or test repositories or the example solution of a text exercise, because the chat pipelines read the submission of the student instead. Artemis reports the HTTP status when Pyris rejects a request. It discards the response text because an upstream error can echo a callback token.
 
 The callbacks of Athena, Pyris and the sharing platform that authenticate with a shared secret compare it in constant time, and a failed check counts against the calling address (`SERVICE_CREDENTIAL_FAILURE`, see the [security guide](/admin/production-setup/security)).
 

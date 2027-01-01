@@ -29,7 +29,7 @@ public class ExerciseGroup extends DomainObject {
      * Mandatory exercise groups need to be included in the exam
      */
     @Column(name = "is_mandatory", nullable = false)
-    private Boolean isMandatory = true;
+    private boolean isMandatory = true;
 
     @ManyToOne
     @JoinColumn(name = "exam_id", nullable = false)
@@ -63,11 +63,11 @@ public class ExerciseGroup extends DomainObject {
         this.title = title != null ? title.strip() : null;
     }
 
-    public Boolean getIsMandatory() {
+    public boolean getIsMandatory() {
         return isMandatory;
     }
 
-    public void setIsMandatory(Boolean isMandatory) {
+    public void setIsMandatory(boolean isMandatory) {
         this.isMandatory = isMandatory;
     }
 

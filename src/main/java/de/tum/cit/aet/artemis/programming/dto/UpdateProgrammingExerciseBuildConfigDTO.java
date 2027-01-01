@@ -78,7 +78,7 @@ public record UpdateProgrammingExerciseBuildConfigDTO(Long id, Boolean sequentia
     public ProgrammingExerciseBuildConfig toEntity() {
         ProgrammingExerciseBuildConfig buildConfig = new ProgrammingExerciseBuildConfig();
         buildConfig.setId(id);
-        buildConfig.setSequentialTestRuns(sequentialTestRuns);
+        buildConfig.setSequentialTestRuns(Boolean.TRUE.equals(sequentialTestRuns));
         buildConfig.setBranch(branch);
         buildConfig.setBuildPlanConfiguration(buildPlanConfiguration);
         buildConfig.setCheckoutSolutionRepository(checkoutSolutionRepository);

@@ -21,6 +21,7 @@ import de.tum.cit.aet.artemis.hyperion.runtime.agent.ProviderFailureClass;
 import de.tum.cit.aet.artemis.hyperion.runtime.agent.ProviderFailureCooldown;
 import de.tum.cit.aet.artemis.hyperion.runtime.agent.ProviderRetryPolicy;
 import de.tum.cit.aet.artemis.hyperion.runtime.agent.ProviderUsageSink;
+import de.tum.cit.aet.artemis.hyperion.service.worker.toolchain.WorkerUsageRecorder;
 import de.tum.cit.aet.artemis.hyperion.service.worker.toolchain.javagradle.PromptTemplates;
 
 /**
@@ -92,6 +93,10 @@ final class ReviewerClient {
     /** Whether an AI reviewer is configured at all; a blocking pass returns an explicit unavailable verdict rather than an empty one when it is not. */
     boolean configured() {
         return chatClient != null;
+    }
+
+    boolean canReviewConcurrently(@Nullable Consumer<ChatResponse> usageSink) {
+        return usageSink instanceof WorkerUsageRecorder worker && worker.canReviewConcurrently(contextWindowTokens);
     }
 
     void setProviderRetryTimingForTests(long baseMillis, long capMillis) {

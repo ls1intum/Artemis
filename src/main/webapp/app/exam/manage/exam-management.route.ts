@@ -581,6 +581,7 @@ export const examManagementRoutes: Routes = [
                     pageTitle: 'artemisApp.quizExercise.home.title',
                 },
                 canActivate: [UserRouteAccessService],
+                canDeactivate: [PendingChangesGuard],
             },
             {
                 path: ':examId/exercise-groups/:exerciseGroupId/quiz-exercises/:exerciseId/quiz-point-statistic',

@@ -20,13 +20,13 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
-import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.test_repository.UserTestRepository;
 import de.tum.cit.aet.artemis.notification.domain.GlobalNotificationType;
+import de.tum.cit.aet.artemis.notification.dto.CourseNotificationRecipientDTO;
 import de.tum.cit.aet.artemis.notification.dto.MailRecipientDTO;
 import de.tum.cit.aet.artemis.notification.service.GlobalNotificationSettingService;
 import de.tum.cit.aet.artemis.notification.service.notifications.MailSendingService;
-import de.tum.cit.aet.artemis.programming.domain.UserSshPublicKey;
+import de.tum.cit.aet.artemis.programming.dto.ExpiredSshKeyDTO;
 import de.tum.cit.aet.artemis.programming.repository.UserSshPublicKeyRepository;
 
 /**
@@ -58,30 +58,20 @@ class UserSshPublicKeyExpiryNotificationServiceTest {
     @InjectMocks
     private UserSshPublicKeyExpiryNotificationService service;
 
-    private static User user() {
-        User user = new User();
-        user.setId(USER_ID);
-        user.setLogin("ge12abc");
-        user.setFirstName("Ada");
-        user.setLastName("Lovelace");
-        user.setEmail("ada@example.com");
-        return user;
+    private static CourseNotificationRecipientDTO user() {
+        return new CourseNotificationRecipientDTO(USER_ID, "ge12abc", "ada@example.com", null, "Ada", "Lovelace", false);
     }
 
-    private static UserSshPublicKey expiredKey() {
-        UserSshPublicKey key = new UserSshPublicKey();
-        key.setUserId(USER_ID);
-        key.setLabel("laptop");
-        key.setExpiryDate(EXPIRY_DATE);
-        return key;
+    private static ExpiredSshKeyDTO expiredKey() {
+        return new ExpiredSshKeyDTO(USER_ID, "laptop", "SHA512:hash", EXPIRY_DATE);
     }
 
     @Test
     void notifyUserOnExpiredKey_mailsTheOwnerOfEveryKeyThatExpired() {
-        UserSshPublicKey key = expiredKey();
+        ExpiredSshKeyDTO key = expiredKey();
         when(userSshPublicKeyRepository.findByExpiryDateBetween(any(), any())).thenReturn(List.of(key));
-        when(userRepository.findAllByIdIn(anyList())).thenReturn(List.of(user()));
-        when(globalNotificationSettingService.isNotificationEnabled(any(User.class), eq(GlobalNotificationType.SSH_KEY_EXPIRED))).thenReturn(true);
+        when(userRepository.findNotificationRecipientsByIdIn(anyList())).thenReturn(List.of(user()));
+        when(globalNotificationSettingService.isNotificationEnabled(eq(USER_ID), eq(false), eq(GlobalNotificationType.SSH_KEY_EXPIRED))).thenReturn(true);
 
         service.notifyUserOnExpiredKey();
 
@@ -114,7 +104,7 @@ class UserSshPublicKeyExpiryNotificationServiceTest {
 
     @Test
     void notifyUserAboutExpiredSshKey_whenTheUserTurnedTheNotificationOff_sendsNothing() {
-        when(globalNotificationSettingService.isNotificationEnabled(any(User.class), eq(GlobalNotificationType.SSH_KEY_EXPIRED))).thenReturn(false);
+        when(globalNotificationSettingService.isNotificationEnabled(eq(USER_ID), eq(false), eq(GlobalNotificationType.SSH_KEY_EXPIRED))).thenReturn(false);
 
         service.notifyUserAboutExpiredSshKey(user(), expiredKey());
 
@@ -124,9 +114,8 @@ class UserSshPublicKeyExpiryNotificationServiceTest {
     @Test
     void notifyUserAboutExpiredSshKey_forAKeyWithoutAnExpiryDate_rendersAPlaceholder() {
         // A key without an expiry date never expires, but the mail template reads the variable unconditionally, so it has to be there.
-        UserSshPublicKey keyWithoutExpiryDate = expiredKey();
-        keyWithoutExpiryDate.setExpiryDate(null);
-        when(globalNotificationSettingService.isNotificationEnabled(any(User.class), eq(GlobalNotificationType.SSH_KEY_EXPIRED))).thenReturn(true);
+        ExpiredSshKeyDTO keyWithoutExpiryDate = new ExpiredSshKeyDTO(USER_ID, "laptop", "SHA512:hash", null);
+        when(globalNotificationSettingService.isNotificationEnabled(eq(USER_ID), eq(false), eq(GlobalNotificationType.SSH_KEY_EXPIRED))).thenReturn(true);
 
         service.notifyUserAboutExpiredSshKey(user(), keyWithoutExpiryDate);
 
@@ -139,8 +128,8 @@ class UserSshPublicKeyExpiryNotificationServiceTest {
     void sendKeyExpirationNotifications_notifiesTheOwnersOfTheExpiredKeys() {
         // This is the entry point the scheduler calls; it must do the same work as the method a caller would invoke directly.
         when(userSshPublicKeyRepository.findByExpiryDateBetween(any(), any())).thenReturn(List.of(expiredKey()));
-        when(userRepository.findAllByIdIn(anyList())).thenReturn(List.of(user()));
-        when(globalNotificationSettingService.isNotificationEnabled(any(User.class), eq(GlobalNotificationType.SSH_KEY_EXPIRED))).thenReturn(true);
+        when(userRepository.findNotificationRecipientsByIdIn(anyList())).thenReturn(List.of(user()));
+        when(globalNotificationSettingService.isNotificationEnabled(eq(USER_ID), eq(false), eq(GlobalNotificationType.SSH_KEY_EXPIRED))).thenReturn(true);
 
         service.sendKeyExpirationNotifications();
 

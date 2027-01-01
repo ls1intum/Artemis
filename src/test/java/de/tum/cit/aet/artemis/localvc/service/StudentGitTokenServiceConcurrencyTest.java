@@ -17,8 +17,8 @@ import de.tum.cit.aet.artemis.core.exception.ConflictException;
 import de.tum.cit.aet.artemis.exercise.repository.TeamRepository;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseStudentParticipation;
-import de.tum.cit.aet.artemis.programming.repository.StudentGitTokenRepository;
 import de.tum.cit.aet.artemis.programming.test_repository.ProgrammingExerciseStudentParticipationTestRepository;
+import de.tum.cit.aet.artemis.programming.test_repository.StudentGitTokenTestRepository;
 
 /**
  * Two requests creating the access token for the same participation at the same moment.
@@ -41,7 +41,7 @@ class StudentGitTokenServiceConcurrencyTest {
     private static final String USER_LOGIN = "student1";
 
     @Mock
-    private StudentGitTokenRepository studentGitTokenRepository;
+    private StudentGitTokenTestRepository studentGitTokenRepository;
 
     @Mock
     private ProgrammingExerciseStudentParticipationTestRepository programmingExerciseStudentParticipationRepository;

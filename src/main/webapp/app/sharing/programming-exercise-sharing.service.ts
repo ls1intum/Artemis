@@ -38,7 +38,7 @@ export class ProgrammingExerciseSharingService {
 
     loadDetailsForExercises(sharingInfo: SharingInfo): Observable<ProgrammingExercise> {
         return this.http
-            .post<ProgrammingExercise>(this.resourceUrlBasket + 'exercise-details', sharingInfo, { observe: 'response' })
+            .request<ProgrammingExercise>('QUERY', this.resourceUrlBasket + 'exercise-details', { body: sharingInfo, observe: 'response' })
             .pipe(map((res: EntityResponseType) => convertProgrammingExerciseResponseDatesFromServer(res).body!));
     }
 

@@ -15,7 +15,6 @@ import org.springframework.stereotype.Service;
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.atlas.dto.metrics.ExerciseProgressSnapshotDTO;
-import de.tum.cit.aet.artemis.exercise.repository.ParticipationRepository;
 import de.tum.cit.aet.artemis.exercise.service.ExerciseConfigurationService;
 import de.tum.cit.aet.artemis.exercise.service.ExerciseService;
 import de.tum.cit.aet.artemis.exercise.service.ExerciseVersionService;
@@ -54,8 +53,6 @@ public class ProgrammingExerciseReEvaluationService {
 
     private final Optional<SlideApi> slideApi;
 
-    private final ParticipationRepository participationRepository;
-
     private final ExerciseVersionService exerciseVersionService;
 
     private final ExerciseConfigurationService exerciseConfigurationService;
@@ -64,8 +61,8 @@ public class ProgrammingExerciseReEvaluationService {
             ProgrammingExerciseBuildConfigRepository programmingExerciseBuildConfigRepository, SubmissionPolicyRepository submissionPolicyRepository,
             ProgrammingExerciseUpdateMappingService programmingExerciseUpdateMappingService, ProgrammingExerciseMutationGuardService programmingExerciseMutationGuard,
             ProgrammingExerciseCreationUpdateService programmingExerciseCreationUpdateService, ExerciseService exerciseService,
-            Optional<AutomaticAfterDueDateService> automaticAfterDueDateService, Optional<SlideApi> slideApi, ParticipationRepository participationRepository,
-            ExerciseVersionService exerciseVersionService, ExerciseConfigurationService exerciseConfigurationService) {
+            Optional<AutomaticAfterDueDateService> automaticAfterDueDateService, Optional<SlideApi> slideApi, ExerciseVersionService exerciseVersionService,
+            ExerciseConfigurationService exerciseConfigurationService) {
         this.programmingExerciseRepository = programmingExerciseRepository;
         this.programmingExerciseBuildConfigRepository = programmingExerciseBuildConfigRepository;
         this.submissionPolicyRepository = submissionPolicyRepository;
@@ -75,7 +72,6 @@ public class ProgrammingExerciseReEvaluationService {
         this.exerciseService = exerciseService;
         this.automaticAfterDueDateService = automaticAfterDueDateService;
         this.slideApi = slideApi;
-        this.participationRepository = participationRepository;
         this.exerciseVersionService = exerciseVersionService;
         this.exerciseConfigurationService = exerciseConfigurationService;
     }
@@ -138,7 +134,7 @@ public class ProgrammingExerciseReEvaluationService {
             // Apply all post-save side effects that the normal update path performs
             exerciseService.logUpdate(savedExercise, savedExercise.getCourseViaExerciseGroupOrCourseMember(), user);
 
-            participationRepository.removeIndividualDueDatesIfBeforeDueDate(savedExercise, originalDueDate);
+            programmingExerciseCreationUpdateService.handleDueDateChange(savedExercise, originalDueDate);
             slideApi.ifPresent(api -> api.handleDueDateChange(originalDueDate, savedExercise));
             if (lease.coordinated()) {
                 exerciseVersionService.createExerciseVersionSynchronously(savedExercise, user);
@@ -146,7 +142,7 @@ public class ProgrammingExerciseReEvaluationService {
             else {
                 exerciseVersionService.createExerciseVersion(savedExercise, user);
             }
-            ExerciseService.throwIfReEvaluationIncomplete(failedResults);
+            exerciseService.throwIfReEvaluationIncomplete(failedResults, savedExercise);
 
             // The update leaves the submission policy as it is, and the response carries the stored one, like the stored settings.
             // They are read last, as in the ordinary update: the version reads the exercise itself, and a failed read cannot keep the effects or the version from happening. A

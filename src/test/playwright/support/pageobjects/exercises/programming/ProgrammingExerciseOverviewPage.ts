@@ -1,5 +1,5 @@
 import { expect, Locator, Page } from '@playwright/test';
-import { StudentParticipationDTO } from 'app/exercise/shared/entities/participation/student-participation.dto';
+import type { StudentParticipation } from 'app/openapi/model/student-participation';
 import { UserCredentials } from '../../../users';
 import { Commands } from '../../../commands';
 import { RELOAD_RENDER_TIMEOUT } from '../../../timeouts';
@@ -147,7 +147,7 @@ export class ProgrammingExerciseOverviewPage {
      * verifies score is 0. Exact percentages can vary between CI environments due to
      * sanitizer test behavior (e.g., TestOutputLSan fails on ARM64 Docker).
      */
-    static verifyResultScore(participation: StudentParticipationDTO, expectedResult: string) {
+    static verifyResultScore(participation: StudentParticipation, expectedResult: string) {
         const results = (participation.submissions ?? []).flatMap((submission) => submission.results ?? []).sort((a, b) => b.id - a.id);
         const score = results[0]?.score;
         if (expectedResult === '0%' || expectedResult === '0') {

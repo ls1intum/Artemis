@@ -1,7 +1,7 @@
 import { Component, OnInit, computed, inject, signal, viewChild } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { AlertService } from 'app/foundation/service/alert.service';
-import { HttpErrorResponse, HttpResponse } from '@angular/common/http';
+import { HttpErrorResponse } from '@angular/common/http';
 import { ExampleSubmissionApi } from 'app/openapi/api/example-submission-api';
 import { Result } from 'app/exercise/shared/entities/result/result.model';
 import { UMLModel, importDiagram } from '@tumaet/apollon/model';
@@ -261,8 +261,7 @@ export class ExampleModelingSubmissionComponent implements OnInit, FeedbackMarke
             exerciseSource$ = forkJoin([exerciseSource$, exampleSubmissionSource$]).pipe(map(([exercise]) => exercise));
         }
 
-        exerciseSource$.subscribe((exerciseResponse: HttpResponse<ModelingExercise>) => {
-            const exercise = exerciseResponse.body!;
+        exerciseSource$.subscribe((exercise) => {
             this.exercise.set(exercise);
             this.course.set(getCourseFromExercise(exercise));
             this.isExamMode = exercise.exerciseGroup != undefined;
@@ -308,7 +307,6 @@ export class ExampleModelingSubmissionComponent implements OnInit, FeedbackMarke
         const submission = deepClone(this.modelingSubmission ?? new ModelingSubmission());
         submission.model = JSON.stringify(model);
         submission.explanationText = explanation;
-        submission.exampleSubmission = true;
         const exampleSubmission = deepClone(this.exampleSubmission());
         exampleSubmission.submission = submission;
         exampleSubmission.exercise = this.exercise();

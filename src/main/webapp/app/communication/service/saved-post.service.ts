@@ -1,97 +1,58 @@
-import { HttpClient, HttpParams, HttpResponse } from '@angular/common/http';
 import { Service, inject } from '@angular/core';
-import { AnswerPost } from 'app/communication/shared/entities/answer-post.model';
-import { ConversationType } from 'app/communication/shared/entities/conversation/conversation.model';
+import { toSavedPosting } from 'app/communication/service/posting-dto-mapper';
 import { Post } from 'app/communication/shared/entities/post.model';
-import { Posting, PostingType, SavedPostStatus } from 'app/communication/shared/entities/posting.model';
-import { convertDateFromServer } from 'app/foundation/util/date.utils';
+import { Posting } from 'app/communication/shared/entities/posting.model';
+import { SavedPostApi } from 'app/openapi/api/saved-post-api';
+import { SavedPostStatus } from 'app/openapi/model/saved-post-status';
 import { Observable } from 'rxjs';
 import { map } from 'rxjs/operators';
-import { hydrate } from 'app/foundation/util/deep-clone.util';
+
+/** The requests name the status in lower case, the answers in upper case. */
+const STATUS_PARAMETERS = {
+    IN_PROGRESS: 'in_progress',
+    COMPLETED: 'completed',
+    ARCHIVED: 'archived',
+} as const satisfies Record<SavedPostStatus, string>;
 
 @Service()
 export class SavedPostService {
-    private readonly http: HttpClient = inject(HttpClient);
-
-    private resourceUrl = 'api/communication/saved-posts';
+    private readonly savedPostApi = inject(SavedPostApi);
 
     /**
-     * saves a post
-     * @param {Posting} post
-     * @return {Observable<Object>}
+     * saves a message or an answer
+     * @param post an instance of {@link Post} or of AnswerPost
      */
-    public savePost(post: Posting): Observable<object> {
-        const params = new HttpParams().set('type', this.getPostingType(post).toString().toLowerCase());
-        return this.http.post(`${this.resourceUrl}/${post.id}`, {}, { observe: 'response', params });
+    public savePost(post: Posting): Observable<void> {
+        return this.savedPostApi.savePost(post.id!, this.getTypeParameter(post));
     }
 
     /**
-     * un-saves a post
-     * @param {Posting} post
-     * @return {Observable<Object>}
+     * un-saves a message or an answer
+     * @param post an instance of {@link Post} or of AnswerPost
      */
-    public removeSavedPost(post: Posting): Observable<object> {
-        const params = new HttpParams().set('type', this.getPostingType(post).toString().toLowerCase());
-        return this.http.delete(`${this.resourceUrl}/${post.id}`, { observe: 'response', params });
+    public removeSavedPost(post: Posting): Observable<void> {
+        return this.savedPostApi.deleteSavedPost(post.id!, this.getTypeParameter(post));
     }
 
     /**
-     * updates a posts status
-     * Note: it's best practice to send query params in lower case, the server can handle this
-     * @param post to update
-     * @param status of a post (progress, archived, completed)
-     * @return an observable that can be used by the caller
+     * updates the status of a saved message or answer
+     * @param post an instance of {@link Post} or of AnswerPost
+     * @param status the new status
      */
-    public changeSavedPostStatus(post: Posting, status: SavedPostStatus): Observable<object> {
-        const params = new HttpParams().set('type', this.getPostingType(post).toString().toLowerCase()).set('status', status.toString().toLowerCase());
-        return this.http.put(`${this.resourceUrl}/${post.id}`, null, { observe: 'response', params });
+    public changeSavedPostStatus(post: Posting, status: SavedPostStatus): Observable<void> {
+        return this.savedPostApi.putSavedPost(post.id!, this.getTypeParameter(post), STATUS_PARAMETERS[status]);
     }
 
     /**
-     * Fetches the saved postings for a given status
-     * Note: it's best practice to send query params in lower case, the server can handle this
-     * @param courseId the courseId of the postings
-     * @param status of the saved post (progress, archived, completed)
-     * @return an observable that can be used by the caller
+     * fetches the saved messages and answers with a given status
+     * @param courseId the course they belong to
+     * @param status the status to look for
      */
-    public fetchSavedPosts(courseId: number, status: SavedPostStatus): Observable<HttpResponse<Posting[]>> {
-        const params = new HttpParams().set('status', status.toString().toLowerCase()).set('courseId', courseId.toString());
-        return this.http.get<Posting[]>(`${this.resourceUrl}`, { observe: 'response', params }).pipe(map(this.convertPostResponseFromServer));
+    public fetchSavedPosts(courseId: number, status: SavedPostStatus): Observable<Posting[]> {
+        return this.savedPostApi.getSavedPosts(courseId, STATUS_PARAMETERS[status]).pipe(map((postings) => postings.map(toSavedPosting)));
     }
 
-    /**
-     * Converts posting to the corresponding type
-     * @param post to convert
-     * @return the converted post or answer post
-     */
-    public convertPostingToCorrespondingType(post: Posting) {
-        return hydrate(post.postingType === PostingType.POST ? new Post() : new AnswerPost(), post);
-    }
-
-    /**
-     * takes an array of postings and converts the date from the server
-     * @param   {HttpResponse<Posting[]>} res
-     * @return  {HttpResponse<Posting[]>}
-     */
-    private convertPostResponseFromServer(res: HttpResponse<Posting[]>): HttpResponse<Posting[]> {
-        if (res.body) {
-            res.body.forEach((post) => {
-                post.creationDate = convertDateFromServer(post.creationDate);
-                post.updatedDate = convertDateFromServer(post.updatedDate);
-                if (post.conversation?.type !== undefined) {
-                    post.conversation.type = post.conversation.type.toLowerCase() as ConversationType;
-                }
-            });
-        }
-        return res;
-    }
-
-    /**
-     * Retrieves the proper enum type for a posting
-     * @param {Posting} post
-     * @return {PostingType}
-     */
-    private getPostingType(post: Posting): PostingType {
-        return post instanceof Post ? PostingType.POST : PostingType.ANSWER;
+    private getTypeParameter(post: Posting): 'post' | 'answer' {
+        return post instanceof Post ? 'post' : 'answer';
     }
 }

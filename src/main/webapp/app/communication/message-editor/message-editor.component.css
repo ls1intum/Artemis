@@ -76,7 +76,7 @@ jhi-message-editor .message-editor-content ol {
 }
 
 jhi-message-editor .message-editor-content [data-message-reference] {
-    border-radius: 0.25rem;
+    border-radius: var(--radius);
     background: color-mix(in srgb, var(--primary) 24%, var(--module-bg));
     outline: 1px solid color-mix(in srgb, var(--primary) 60%, var(--border-color));
     color: var(--body-color);
@@ -148,7 +148,7 @@ jhi-message-editor .message-editor-content [data-message-selected] {
     background: color-mix(in srgb, var(--primary) 25%, var(--module-bg));
     outline: 2px solid var(--primary);
     outline-offset: 1px;
-    border-radius: 0.25rem;
+    border-radius: var(--radius);
 }
 
 .message-suggestions {

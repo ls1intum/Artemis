@@ -51,7 +51,7 @@ import type { IncludedInOverallScore as IncludedInOverallScoreResponse } from 'a
 import type { LectureUnitForCompetency } from 'app/openapi/model/lecture-unit-for-competency';
 import type { RelationType } from 'app/openapi/model/relation-type';
 
-const taxonomyByValue: Record<CompetencyTaxonomyResponse, CompetencyTaxonomy> = {
+export const taxonomyByValue: Record<CompetencyTaxonomyResponse, CompetencyTaxonomy> = {
     REMEMBER: CompetencyTaxonomy.REMEMBER,
     UNDERSTAND: CompetencyTaxonomy.UNDERSTAND,
     APPLY: CompetencyTaxonomy.APPLY,

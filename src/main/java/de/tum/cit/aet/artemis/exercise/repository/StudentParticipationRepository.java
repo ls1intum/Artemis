@@ -2,7 +2,6 @@ package de.tum.cit.aet.artemis.exercise.repository;
 
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 import static java.util.stream.Collectors.toMap;
-import static org.springframework.data.jpa.repository.EntityGraph.EntityGraphType.LOAD;
 
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
@@ -26,7 +25,6 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
-import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -34,14 +32,15 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
-import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
+import de.tum.cit.aet.artemis.assessment.dto.ExportedResultRowDTO;
 import de.tum.cit.aet.artemis.assessment.dto.FeedbackAffectedStudentDTO;
 import de.tum.cit.aet.artemis.assessment.dto.FeedbackDetailDTO;
 import de.tum.cit.aet.artemis.assessment.dto.UserNameAndLoginDTO;
 import de.tum.cit.aet.artemis.core.dto.PagedSearchDTO;
 import de.tum.cit.aet.artemis.core.dto.SortingOrder;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
+import de.tum.cit.aet.artemis.exam.domain.ExamMode;
 import de.tum.cit.aet.artemis.exam.domain.StudentExam;
 import de.tum.cit.aet.artemis.exam.dto.ExamSubmissionGateDTO;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
@@ -59,9 +58,16 @@ import de.tum.cit.aet.artemis.exercise.dto.ExamGradeScoreDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ExamParticipationRowDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ExamSubmissionScoreDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ExerciseAttemptIdDTO;
+import de.tum.cit.aet.artemis.exercise.dto.ExerciseParticipationRowDTO;
+import de.tum.cit.aet.artemis.exercise.dto.GradingResultRowDTO;
+import de.tum.cit.aet.artemis.exercise.dto.LatestSubmissionRowDTO;
+import de.tum.cit.aet.artemis.exercise.dto.ParticipationContextDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ParticipationOverviewRowDTO;
+import de.tum.cit.aet.artemis.exercise.dto.ParticipationRowDTO;
+import de.tum.cit.aet.artemis.exercise.dto.PracticeExamAttemptDTO;
 import de.tum.cit.aet.artemis.exercise.dto.PracticeExamSubmissionDTO;
 import de.tum.cit.aet.artemis.exercise.dto.StartedExerciseDTO;
+import de.tum.cit.aet.artemis.exercise.dto.StudentDetailRowDTO;
 import de.tum.cit.aet.artemis.exercise.dto.StudentParticipationSubmitTargetDTO;
 import de.tum.cit.aet.artemis.exercise.dto.TeamParticipationNameRowDTO;
 
@@ -72,6 +78,64 @@ import de.tum.cit.aet.artemis.exercise.dto.TeamParticipationNameRowDTO;
 @Lazy
 @Repository
 public interface StudentParticipationRepository extends ArtemisJpaRepository<StudentParticipation, Long>, JpaSpecificationExecutor<StudentParticipation> {
+
+    /** Constructs the columns of a student participation {@code p} with its participant. Needs the joins of {@link #JOIN_PARTICIPATION_ROW}. */
+    String PARTICIPATION_ROW = """
+            new de.tum.cit.aet.artemis.exercise.dto.ParticipationRowDTO(p.id, TYPE(p), p.testRun, p.initializationState, p.initializationDate, p.individualDueDate,
+                p.presentationScore, programming.repositoryUri, programming.branch, programming.buildPlanId,
+                student.id, student.login, student.firstName, student.lastName, student.imageUrl, team.id, team.name, team.shortName)
+            """;
+
+    /** Joins what {@link #PARTICIPATION_ROW} selects. */
+    String JOIN_PARTICIPATION_ROW = """
+                LEFT JOIN p.student student
+                LEFT JOIN p.team team
+                LEFT JOIN ProgrammingExerciseStudentParticipation programming ON programming.id = p.id
+            """;
+
+    /** Selects the columns of a student participation {@code p} with its participant and exercise. */
+    String SELECT_EXERCISE_PARTICIPATION_ROW = "SELECT new de.tum.cit.aet.artemis.exercise.dto.ExerciseParticipationRowDTO(" + PARTICIPATION_ROW + """
+            , p.exercise.id, p.attempt)
+            FROM StudentParticipation p
+            """ + JOIN_PARTICIPATION_ROW;
+
+    /** Selects a student participation {@code p} with its participant, its exercise and the course or exam of the exercise. */
+    String SELECT_CONTEXT = "SELECT new de.tum.cit.aet.artemis.exercise.dto.ParticipationContextDTO(" + PARTICIPATION_ROW + """
+            , new de.tum.cit.aet.artemis.exercise.dto.ExerciseContextDTO(
+                new de.tum.cit.aet.artemis.exercise.dto.ExerciseRowDTO(e.id, TYPE(e), e.title, e.shortName, e.difficulty, e.mode, e.maxPoints, e.bonusPoints,
+                    e.includedInOverallScore, e.releaseDate, e.startDate, e.dueDate, e.assessmentDueDate, e.exampleSolutionPublicationDate, e.assessmentType,
+                    e.secondCorrectionEnabled, e.presentationScoreEnabled, e.problemStatement, modelingExercise.diagramType, fileUploadExercise.filePattern,
+                    e.allowComplaintsForAutomaticAssessments),
+                new de.tum.cit.aet.artemis.exercise.dto.ExerciseSolutionRowDTO(e.gradingInstructions, COALESCE(textExercise.exampleSolution, fileUploadExercise.exampleSolution),
+                    modelingExercise.exampleSolutionModel, modelingExercise.exampleSolutionExplanation),
+                new de.tum.cit.aet.artemis.course.dto.CourseForQuizExerciseDTO(c.id, c.title, c.description, c.shortName, c.startDate, c.endDate, c.enrollmentStartDate,
+                    c.enrollmentEndDate, c.unenrollmentEndDate, c.semester, c.testCourse, c.language, c.defaultProgrammingLanguage, COALESCE(c.onlineCourse, FALSE),
+                    c.courseInformationSharingConfiguration, c.maxComplaints, c.maxTeamComplaints, c.maxComplaintTimeDays, c.maxRequestMoreFeedbackTimeDays,
+                    c.maxComplaintTextLimit, c.maxComplaintResponseTextLimit, c.accuracyOfScores, c.presentationScore),
+                new de.tum.cit.aet.artemis.exercise.dto.ExamGroupRowDTO(examGroup.id, examGroup.title, examGroup.isMandatory, exam.id, exam.title, exam.examMode, exam.startDate,
+                    exam.endDate, exam.gracePeriod, exam.workingTime, exam.publishResultsDate, exam.exampleSolutionPublicationDate, exam.examSummaryPublicationDate,
+                    exam.numberOfCorrectionRoundsInExam)))
+            FROM StudentParticipation p
+                JOIN p.exercise e
+                LEFT JOIN TextExercise textExercise ON textExercise.id = e.id
+                LEFT JOIN ModelingExercise modelingExercise ON modelingExercise.id = e.id
+                LEFT JOIN FileUploadExercise fileUploadExercise ON fileUploadExercise.id = e.id
+                LEFT JOIN e.exerciseGroup examGroup
+                LEFT JOIN examGroup.exam exam
+                JOIN Course c ON c.id = COALESCE(e.course.id, exam.course.id)
+            """ + JOIN_PARTICIPATION_ROW;
+
+    /**
+     * Selects the student participation a submission belongs to.
+     *
+     * @param submissionId the id of the submission
+     * @return the participation, or empty if the submission belongs to an example or to the template or solution of an exercise
+     */
+    @Query(SELECT_EXERCISE_PARTICIPATION_ROW + """
+                JOIN Submission s ON s.participation.id = p.id
+            WHERE s.id = :submissionId
+            """)
+    Optional<ExerciseParticipationRowDTO> findRowBySubmissionId(@Param("submissionId") long submissionId);
 
     /**
      * Converts List<[participationId, submissionCount]> into Map<participationId -> submissionCount>
@@ -530,21 +594,21 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
             """)
     Set<ExamGradeScoreDTO> findGradesByExamId(@Param("examId") long examId);
 
-    @Query("""
-            SELECT p
-            FROM StudentParticipation p
+    /**
+     * Selects the participations of a team in all exercises of a course.
+     *
+     * @param courseId      the course id
+     * @param teamShortName the short name of the team, which is the same in every exercise
+     * @return the participations of the team, ordered by id
+     */
+    @Query(SELECT_EXERCISE_PARTICIPATION_ROW + """
             WHERE p.exercise.course.id = :courseId
-                AND p.team.shortName = :teamShortName
+                AND team.shortName = :teamShortName
+            ORDER BY p.id
             """)
-    List<StudentParticipation> findAllByCourseIdAndTeamShortName(@Param("courseId") long courseId, @Param("teamShortName") String teamShortName);
+    List<ExerciseParticipationRowDTO> findRowsByCourseIdAndTeamShortName(@Param("courseId") long courseId, @Param("teamShortName") String teamShortName);
 
     List<StudentParticipation> findByTeamId(long teamId);
-
-    @EntityGraph(type = LOAD, attributePaths = "submissions.results")
-    Optional<StudentParticipation> findWithEagerResultsByExerciseIdAndStudentIdAndTestRun(long exerciseId, long studentId, boolean testRun);
-
-    @EntityGraph(type = LOAD, attributePaths = "submissions.results")
-    Optional<StudentParticipation> findWithEagerResultsByExerciseIdAndTeamId(long exerciseId, long teamId);
 
     @Query("""
             SELECT DISTINCT p
@@ -565,7 +629,7 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
     /**
      * The attempts in use by the student's participations for an exercise on one side of the test run divide.
      * <p>
-     * The table is unique on (student_id, exercise_id, initialization_state, attempt), so a second participation for the
+     * The table is unique on (student_id, exercise_id, attempt), so a second participation for the
      * same student and exercise - a test run next to a graded attempt - needs an attempt that the other side does not
      * use. A participation without the flag counts as graded.
      *
@@ -579,9 +643,21 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
             FROM StudentParticipation participation
             WHERE participation.exercise.id = :exerciseId
                 AND participation.student.id = :studentId
-                AND COALESCE(participation.testRun, FALSE) = :testRun
+                AND participation.testRun = :testRun
             """)
     Set<Integer> findAttemptsByExerciseIdAndStudentIdAndTestRun(@Param("exerciseId") long exerciseId, @Param("studentId") long studentId, @Param("testRun") boolean testRun);
+
+    // Start and autosave must use the same row: the lowest id, as in the migration.
+    // Select the id before joining submissions to avoid paging a collection fetch.
+    String PREFERRED_PARTICIPATION = """
+            WHERE p.id = (
+                SELECT MIN(candidate.id)
+                FROM StudentParticipation candidate
+                WHERE candidate.exercise.id = :exerciseId
+                    AND candidate.student.id = :studentId
+                    AND candidate.testRun = :testRun
+            )
+            """;
 
     /**
      * The student's graded or practice participation in an exercise, as far as saving a submission needs it.
@@ -595,10 +671,7 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
             SELECT new de.tum.cit.aet.artemis.exercise.dto.StudentParticipationSubmitTargetDTO(
                 p.id, p.initializationState, p.initializationDate, p.individualDueDate, p.testRun, p.presentationScore)
             FROM StudentParticipation p
-            WHERE p.exercise.id = :exerciseId
-                AND p.student.id = :studentId
-                AND p.testRun = :testRun
-            """)
+            """ + PREFERRED_PARTICIPATION)
     Optional<StudentParticipationSubmitTargetDTO> findSubmitTargetByExerciseIdAndStudentIdAndTestRun(@Param("exerciseId") long exerciseId, @Param("studentId") long studentId,
             @Param("testRun") boolean testRun);
 
@@ -724,10 +797,7 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
                 LEFT JOIN FETCH exerciseGroup.exam exam
                 LEFT JOIN FETCH exam.course
                 LEFT JOIN FETCH p.student
-            WHERE p.exercise.id = :exerciseId
-                AND p.student.id = :studentId
-                AND p.testRun = :testRun
-            """)
+            """ + PREFERRED_PARTICIPATION)
     Optional<StudentParticipation> findWithEagerSubmissionsByExerciseIdAndStudentIdAndTestRun(@Param("exerciseId") long exerciseId, @Param("studentId") long studentId,
             @Param("testRun") boolean testRun);
 
@@ -769,8 +839,28 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
             """)
     Optional<StudentParticipation> findByIdWithEagerTeamStudents(@Param("participationId") long participationId);
 
-    @EntityGraph(attributePaths = { "student", "team.students", "exercise.course", "exercise.exerciseGroup.exam.course" })
-    Optional<StudentParticipation> findEditorContextById(long id);
+    /**
+     * Reads what decides who may see the submissions of a participation, together with the exercise shown next to them. The team has no members yet.
+     *
+     * @param participationId the id of the participation
+     * @return the participation with its exercise
+     */
+    @Query(SELECT_CONTEXT + """
+            WHERE p.id = :participationId
+            """)
+    Optional<ParticipationContextDTO> findContextById(@Param("participationId") long participationId);
+
+    /**
+     * Like {@link #findContextById}, for the student participation of a submission. A join with the submission would come after more joins than PostgreSQL reorders, so
+     * that it reads all participations first.
+     *
+     * @param submissionId the id of the submission
+     * @return the participation with its exercise, empty if the submission does not exist or belongs to another kind of participation
+     */
+    @Query(SELECT_CONTEXT + """
+            WHERE p.id = (SELECT s.participation.id FROM Submission s WHERE s.id = :submissionId)
+            """)
+    Optional<ParticipationContextDTO> findContextBySubmissionId(@Param("submissionId") long submissionId);
 
     @Query("""
             SELECT COUNT(p) > 0
@@ -794,29 +884,38 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
     List<StudentParticipation> findByExerciseIdAndTestRunWithEagerSubmissionsResult(@Param("exerciseId") long exerciseId, @Param("testRun") boolean testRun);
 
     /**
-     * Get all participations of an exercise with their submissions, the results of those submissions and the participant.
-     * <p>
-     * Deliberately does <em>not</em> fetch {@code r.feedbacks}: callers select a single relevant result per participation and would discard the feedbacks of every other result.
-     * Fetch-joining three collections ({@code submissions}, {@code results}, {@code feedbacks}) multiplies the row count by the feedback fan-out (~18x in production) for rows
-     * that are thrown away. Hydrate the selected results afterwards via {@code ResultRepository#findResultsWithFeedbacksAndAssessorByIdIn}.
-     * <p>
-     * {@code student} and {@code team} are fetched explicitly because they are {@code @ManyToOne} (i.e. eager) and would otherwise cost one extra select per participation.
+     * Selects all results of the graded participations in an exercise with the columns that decide which result is the official one.
      *
-     * @param exerciseId the id of the exercise
-     * @param testRun    whether to return test run participations
-     * @return the participations with eagerly loaded submissions, results and participant
+     * @param exerciseId the exercise id
+     * @return the results, ordered by participation
      */
     @Query("""
-            SELECT DISTINCT p
+            SELECT p.id, s.id, s.submissionDate, s.submitted, r.id, r.assessmentType, r.rated, r.successful, r.completionDate
             FROM StudentParticipation p
-                LEFT JOIN FETCH p.student
-                LEFT JOIN FETCH p.team
-                LEFT JOIN FETCH p.submissions s
-                LEFT JOIN FETCH s.results r
+                JOIN p.submissions s
+                JOIN s.results r
             WHERE p.exercise.id = :exerciseId
-                AND p.testRun = :testRun
+                AND p.testRun = FALSE
+                AND (p.student.id IS NOT NULL OR p.team.id IS NOT NULL)
+            ORDER BY p.id, r.id
             """)
-    Set<StudentParticipation> findByExerciseIdAndTestRunWithEagerSubmissionsResultsAndParticipant(@Param("exerciseId") long exerciseId, @Param("testRun") boolean testRun);
+    List<GradingResultRowDTO> findGradingResultRowsByExerciseId(@Param("exerciseId") long exerciseId);
+
+    /**
+     * Selects what the export of the exercise scores reads from results and their participations.
+     *
+     * @param resultIds the ids of results of student participations
+     * @return the results that still exist
+     */
+    @Query("SELECT new de.tum.cit.aet.artemis.assessment.dto.ExportedResultRowDTO(r.id, r.score, r.completionDate, s.id, " + PARTICIPATION_ROW + """
+            )
+            FROM StudentParticipation p
+                JOIN p.submissions s
+                JOIN s.results r
+            """ + JOIN_PARTICIPATION_ROW + """
+            WHERE r.id IN :resultIds
+            """)
+    List<ExportedResultRowDTO> findExportedResultRowsByResultIds(@Param("resultIds") Collection<Long> resultIds);
 
     /**
      * Reads only recipient delivery fields and scores needed to publish completed assessments, including all team members.
@@ -976,21 +1075,13 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
     List<ExamSubmissionGateDTO> findExamSubmissionGateByExerciseIdAndTeamId(@Param("exerciseId") long exerciseId, @Param("teamId") long teamId);
 
     @Query("""
-            SELECT p
-            FROM StudentParticipation p
-            WHERE p.exercise.id = :exerciseId
-                AND p.student.id = :studentId
-            """)
-    List<StudentParticipation> findByExerciseIdAndStudentId(@Param("exerciseId") long exerciseId, @Param("studentId") long studentId);
-
-    @Query("""
-            SELECT p.exercise.id, p.id
+            SELECT p.exercise.id, p.id, p.attempt, p.practiceStudentExamId, p.initializationState
             FROM StudentParticipation p
             WHERE p.exercise.id IN :exerciseIds
                 AND p.student.id = :studentId
             ORDER BY p.initializationDate DESC, p.id DESC
             """)
-    List<ExerciseAttemptIdDTO> findPracticeExamAttemptIds(Collection<Long> exerciseIds, long studentId);
+    List<PracticeExamAttemptDTO> findPracticeExamAttempts(Collection<Long> exerciseIds, long studentId);
 
     /**
      * Only the links of the current attempt can satisfy a retry of partially completed practice setup.
@@ -1023,19 +1114,19 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
     void finishPreviousAttempts(List<Long> previousIds, long studentId, long exerciseId);
 
     /**
-     * Number the new practice attempt from all previous participations, including test runs. Finish only the
+     * Publish a practice participation together with its first submission or Git token. A concurrent start that loses the unique
+     * insert can then reuse the complete participation without creating another submission. Finish only the
      * registrations seen before the insert, so a concurrent start cannot be finished by this update.
      *
-     * @param participation       new participation, with the test run flag already set
-     * @param previousIds         the learner's prior participation ids for this exercise
-     * @param provisionCredential store the Git token for a programming attempt
+     * @param participation new participation, with the test run flag and the attempt number already set
+     * @param previousIds   the learner's prior participation ids for this exercise that have to be finished
+     * @param complete      store the initial submission, or the Git token for a programming attempt
      * @return the newly inserted participation
      */
-    @Transactional // ok because the insert and the transition of the previous attempts must succeed together
-    default StudentParticipation insertPracticeExamAttempt(StudentParticipation participation, List<Long> previousIds, Consumer<StudentParticipation> provisionCredential) {
-        participation.setAttempt(previousIds.size());
+    @Transactional // ok because the insert, the initial submission or token and the transition of the previous attempts must succeed together
+    default StudentParticipation insertPracticeExamAttempt(StudentParticipation participation, List<Long> previousIds, Consumer<StudentParticipation> complete) {
         var inserted = saveAndFlush(participation);
-        provisionCredential.accept(inserted);
+        complete.accept(inserted);
         if (!previousIds.isEmpty()) {
             finishPreviousAttempts(previousIds, getArbitraryValueElseThrow(participation.getStudent()).getId(), participation.getExercise().getId());
         }
@@ -1062,20 +1153,48 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
             """)
     List<StartedExerciseDTO> findStartedStudents(Collection<Long> exerciseIds, Collection<InitializationState> states);
 
-    // Do not join the exercise again, or repeat the submission text/model for every correction.
-    @EntityGraph(attributePaths = { "student", "submissions.id" })
-    List<StudentParticipation> findForDetailsByExerciseIdAndStudentId(long exerciseId, long studentId);
-
-    @EntityGraph(attributePaths = { "student", "team.owner", "team.students", "submissions.id" })
-    List<StudentParticipation> findForDetailsByExerciseIdAndTeamStudentsIdOrExerciseIdAndStudentId(long exerciseId, long memberId, long practiceExerciseId, long studentId);
+    /**
+     * Selects the participations of a student in an exercise, including those of the student's team, with their submissions.
+     *
+     * @param exerciseId the exercise id
+     * @param studentId  the id of the student
+     * @param teamMode   whether to include the participation of the student's team
+     * @return one row per submission and one for each participation without a submission, ordered by the ids of the participation and the submission
+     */
+    @Query("SELECT new de.tum.cit.aet.artemis.exercise.dto.StudentDetailRowDTO(new de.tum.cit.aet.artemis.exercise.dto.ExerciseParticipationRowDTO(" + PARTICIPATION_ROW
+            + """
+                    , e.id, p.attempt),
+                        new de.tum.cit.aet.artemis.exercise.dto.ParticipantUserDTO(viewer.id, viewer.createdDate, viewer.login, viewer.firstName, viewer.lastName, viewer.email,
+                            viewer.imageUrl, viewer.activated, viewer.langKey, viewer.internal, viewer.isTestUser, viewer.deleted),
+                        new de.tum.cit.aet.artemis.exercise.dto.ParticipantTeamRowDTO(team.id, team.createdDate, team.createdBy, team.lastModifiedDate, team.lastModifiedBy, team.name,
+                            team.shortName, team.image, team.owner.id),
+                        new de.tum.cit.aet.artemis.exercise.dto.ParticipantUserDTO(teamOwner.id, teamOwner.createdDate, teamOwner.login, teamOwner.firstName, teamOwner.lastName, teamOwner.email,
+                            teamOwner.imageUrl, teamOwner.activated, teamOwner.langKey, teamOwner.internal, teamOwner.isTestUser, teamOwner.deleted),
+                        s.id, new de.tum.cit.aet.artemis.exercise.dto.SubmissionDetailRowDTO(p.id,
+                    """
+            + SubmissionRepository.SUBMISSION_ROW + """
+                    , s.scoreInPoints, s.quizBatch))
+                    FROM StudentParticipation p
+                        JOIN p.exercise e
+                        JOIN User viewer ON viewer.id = :studentId
+                        LEFT JOIN p.submissions s
+                    """ + JOIN_PARTICIPATION_ROW
+            + """
+                        LEFT JOIN team.owner teamOwner
+                    WHERE e.id = :exerciseId
+                        AND (student.id = :studentId
+                            OR (:teamMode = TRUE AND EXISTS (SELECT 1 FROM Team memberTeam JOIN memberTeam.students teamStudent WHERE memberTeam.id = team.id AND teamStudent.id = :studentId)))
+                    ORDER BY p.id, s.id
+                    """)
+    List<StudentDetailRowDTO> findDetailRowsByExerciseIdAndStudentId(@Param("exerciseId") long exerciseId, @Param("studentId") long studentId, @Param("teamMode") boolean teamMode);
 
     record VisibleResult(long submissionId, DetailedResultDTO result) {
     }
 
     @Query("""
             SELECT new de.tum.cit.aet.artemis.exercise.repository.StudentParticipationRepository$VisibleResult(r.submission.id,
-                new de.tum.cit.aet.artemis.exercise.dto.DetailedResultDTO(r.id, r.completionDate, r.successful, r.score, COALESCE(r.rated, FALSE),
-                    null, r.assessmentType, r.correctionRound, r.hasComplaint, r.exampleResult, r.testCaseCount, r.passedTestCaseCount, r.codeIssueCount, r.exerciseId))
+                new de.tum.cit.aet.artemis.exercise.dto.DetailedResultDTO(r.id, r.completionDate, r.successful, r.score, r.rated,
+                    null, r.assessmentType, r.correctionRound, r.hasComplaint, r.testCaseCount, r.passedTestCaseCount, r.codeIssueCount, r.exerciseId))
             FROM Result r
             WHERE r.submission.id IN :submissionIds AND (
                 :allResults = TRUE OR (:completed = TRUE AND r.completionDate IS NOT NULL)
@@ -1104,27 +1223,6 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
             """)
     List<StudentParticipation> findWithTeamStudentsAndSubmissionsAndResultsByExerciseIdAndTeamId(@Param("exerciseId") long exerciseId, @Param("teamId") long teamId);
 
-    // NOTE: we should not fetch too elements here so we leave out feedback and test cases, otherwise the query will be very slow
-    @Query("""
-            SELECT DISTINCT p
-            FROM StudentParticipation p
-                LEFT JOIN FETCH p.submissions s
-                LEFT JOIN FETCH s.results r
-            WHERE p.exercise.id = :exerciseId
-                AND p.student.id = :studentId
-                AND p.testRun = :testRun
-                AND (
-                    r.id = (
-                        SELECT MAX(r2.id)
-                        FROM Submission s2 JOIN s2.results r2
-                        WHERE s2.participation = p
-                    )
-                    OR r.id IS NULL
-                )
-            """)
-    Optional<StudentParticipation> findByExerciseIdAndStudentIdAndTestRunWithLatestResult(@Param("exerciseId") long exerciseId, @Param("studentId") long studentId,
-            @Param("testRun") boolean testRun);
-
     // As in Submission.getResultForCorrectionRound, the lowest result id wins when a round has duplicates.
     @Query("""
             SELECT submission.id
@@ -1150,7 +1248,7 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
                     SELECT COUNT(r2)
                     FROM Result r2
                     WHERE r2.assessor IS NOT NULL
-                        AND (r2.rated IS NULL OR r2.rated = FALSE)
+                        AND r2.rated = FALSE
                         AND r2.submission = submission
                 )
                 AND :correctionRound = (
@@ -1231,32 +1329,6 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
             """)
     boolean isOwnerOfStudentParticipation(@Param("login") String login, @Param("participationId") long participationId);
 
-    @EntityGraph(type = LOAD, attributePaths = { "submissions", "submissions.results", "submissions.results.assessor" })
-    List<StudentParticipation> findAllWithEagerSubmissionsAndEagerResultsAndEagerAssessorByExerciseId(long exerciseId);
-
-    @Query("""
-            SELECT DISTINCT p
-            FROM StudentParticipation p
-                LEFT JOIN FETCH p.submissions s
-                LEFT JOIN FETCH s.results r
-                LEFT JOIN FETCH r.assessor a
-            WHERE p.exercise.id = :exerciseId
-                AND p.testRun = FALSE
-            """)
-    Set<StudentParticipation> findAllWithEagerSubmissionsAndEagerResultsAndEagerAssessorByExerciseIdIgnoreTestRuns(@Param("exerciseId") long exerciseId);
-
-    @Query("""
-            SELECT p
-            FROM StudentParticipation p
-                LEFT JOIN FETCH p.submissions s
-                LEFT JOIN FETCH s.results sr
-                LEFT JOIN FETCH sr.feedbacks
-                LEFT JOIN FETCH p.team t
-                LEFT JOIN FETCH t.students
-            WHERE p.id = :participationId
-            """)
-    Optional<StudentParticipation> findWithEagerSubmissionsResultsFeedbacksById(@Param("participationId") long participationId);
-
     @Query("""
             SELECT p.id
             FROM StudentParticipation p
@@ -1270,9 +1342,6 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
                 )
             """)
     List<Long> findIdsByExerciseIdAndStudentName(@Param("exerciseId") long exerciseId, @Param("partialStudentName") String partialStudentName, Pageable pageable);
-
-    @EntityGraph(type = LOAD, attributePaths = { "submissions", "submissions.results" })
-    List<StudentParticipation> findStudentParticipationWithSubmissionsAndResultsByIdIn(List<Long> ids);
 
     @Query("""
             SELECT COUNT(p)
@@ -1290,24 +1359,19 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
     long countByExerciseIdAndStudentName(@Param("exerciseId") long exerciseId, @Param("partialStudentName") String partialStudentName);
 
     /**
-     * Retrieves a paginated list of {@link StudentParticipation} entities associated with a specific exercise,
-     * and optionally filtered by a partial student name. The entities are fetched with eager loading of submissions and results.
+     * Retrieves a page of the participations in an exercise that have a completed result, optionally filtered by a partial student name.
      *
      * @param exerciseId         the ID of the exercise.
-     * @param partialStudentName the partial name of the student to filter by (can be empty or null to include all students).
+     * @param partialStudentName the partial name of the student to filter by (can be empty to include all students).
      * @param pageable           the pagination information.
-     * @return a paginated list of {@link StudentParticipation} entities associated with the specified exercise and student name filter.
-     *         If no entities are found, returns an empty page.
+     * @return the ids of the participations in the requested order, or an empty page
      */
-    default Page<StudentParticipation> findAllWithEagerSubmissionsAndResultsByExerciseId(long exerciseId, String partialStudentName, Pageable pageable) {
+    default Page<Long> findIdPageByExerciseIdAndStudentName(long exerciseId, String partialStudentName, Pageable pageable) {
         List<Long> ids = findIdsByExerciseIdAndStudentName(exerciseId, partialStudentName, pageable);
         if (ids.isEmpty()) {
             return Page.empty(pageable);
         }
-        List<StudentParticipation> result = findStudentParticipationWithSubmissionsAndResultsByIdIn(ids);
-        Map<Long, StudentParticipation> resultById = result.stream().collect(toMap(StudentParticipation::getId, participation -> participation));
-        List<StudentParticipation> orderedResult = ids.stream().map(resultById::get).filter(Objects::nonNull).toList();
-        return new PageImpl<>(orderedResult, pageable, countByExerciseIdAndStudentName(exerciseId, partialStudentName));
+        return new PageImpl<>(ids, pageable, countByExerciseIdAndStudentName(exerciseId, partialStudentName));
     }
 
     /**
@@ -1415,25 +1479,6 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
                 ), r.completionDate))
             """)
     List<DashboardParticipationRowDTO> findTeamDashboardRows(long studentId, Set<Long> exerciseIds);
-
-    @Query("""
-            SELECT DISTINCT p
-            FROM StudentParticipation p
-                LEFT JOIN FETCH p.submissions s
-                LEFT JOIN FETCH s.results r
-                LEFT JOIN FETCH p.exercise ex
-            WHERE p.student.id = :studentId
-                AND p.exercise IN :exercises
-                AND (p.testRun = FALSE OR :includeTestRuns = TRUE)
-                AND (s.submissionDate IS NULL OR s.submissionDate = (SELECT MAX(s2.submissionDate) FROM Submission s2 WHERE s2.participation = p))
-                AND (r.completionDate IS NULL OR r.completionDate = COALESCE((
-                    SELECT MAX(r2.completionDate) FROM Result r2 WHERE r2.submission = s
-                        AND (r2.assessmentType IS NULL OR r2.assessmentType <> de.tum.cit.aet.artemis.assessment.domain.AssessmentType.AUTOMATIC_ATHENA
-                            OR (TYPE(ex) <> ProgrammingExercise AND r2.successful = TRUE))
-                ), r.completionDate))
-            """)
-    Set<StudentParticipation> findByStudentIdAndIndividualExercisesWithLatestSubmissionLatestResult(@Param("studentId") long studentId,
-            @Param("exercises") Collection<Exercise> exercises, @Param("includeTestRuns") boolean includeTestRuns);
 
     /**
      * Projects the requesting user's individual participations and the latest submission's visible-result candidates
@@ -1555,11 +1600,11 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
                 LEFT JOIN FETCH p.student
             WHERE p.testRun = FALSE
                 AND p.student.id = :studentId
-                AND p.exercise IN :exercises
+                AND p.exercise.id IN :exerciseIds
                 AND (s.id = (SELECT MAX(s2.id) FROM p.submissions s2) OR s.id IS NULL)
             """)
     List<StudentParticipation> findByStudentIdAndIndividualExercisesWithEagerLatestSubmissionResultIgnoreTestRuns(@Param("studentId") long studentId,
-            @Param("exercises") Collection<Exercise> exercises);
+            @Param("exerciseIds") Collection<Long> exerciseIds);
 
     @Query("""
             SELECT DISTINCT p
@@ -1575,44 +1620,6 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
             """)
     List<StudentParticipation> findByStudentIdAndIndividualExercisesWithEagerSubmissionsIgnoreTestRuns(@Param("studentId") long studentId,
             @Param("exercises") List<Exercise> exercises);
-
-    @Query("""
-            SELECT DISTINCT p
-            FROM StudentParticipation p
-                LEFT JOIN FETCH p.submissions s
-                LEFT JOIN FETCH s.results r
-                JOIN FETCH p.exercise ex
-                LEFT JOIN FETCH ex.exerciseGroup eg
-                LEFT JOIN FETCH eg.exam exam
-                LEFT JOIN FETCH exam.course
-                LEFT JOIN FETCH p.student
-                LEFT JOIN FETCH r.assessor
-            WHERE p.testRun = FALSE
-                AND p.student.id = :studentId
-                AND p.exercise IN :exercises
-                AND (s.id = (SELECT MAX(s2.id) FROM p.submissions s2) OR s.id IS NULL)
-            """)
-    List<StudentParticipation> findByStudentIdAndIndividualExercisesWithEagerLatestSubmissionResultAndAssessorIgnoreTestRuns(@Param("studentId") long studentId,
-            @Param("exercises") List<Exercise> exercises);
-
-    @Query("""
-            SELECT DISTINCT p
-            FROM StudentExam se
-                JOIN se.exam e
-                JOIN se.studentParticipations p
-                LEFT JOIN FETCH p.exercise exercise
-                LEFT JOIN FETCH exercise.exerciseGroup exerciseGroup
-                LEFT JOIN FETCH exerciseGroup.exam
-                LEFT JOIN FETCH p.submissions s
-                LEFT JOIN FETCH s.results r
-                LEFT JOIN FETCH r.assessor
-            WHERE p.testRun = FALSE
-                AND se.id IN :studentExamId
-                AND e.examMode <> de.tum.cit.aet.artemis.exam.domain.ExamMode.REAL
-                AND (s.id = (SELECT MAX(s2.id) FROM p.submissions s2) OR s.id IS NULL)
-            """)
-    List<StudentParticipation> findPracticeExamParticipationsByStudentIdAndIndividualExercisesWithEagerLatestSubmissionResultAndAssessorIgnoreTestRuns(
-            @Param("studentExamId") long studentExamId);
 
     @Query("""
             SELECT DISTINCT p
@@ -1643,10 +1650,10 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
                 LEFT JOIN FETCH p.student
             WHERE p.testRun = TRUE
                 AND p.student.id = :studentId
-                AND p.exercise IN :exercises
+                AND p.exercise.id IN :exerciseIds
             """)
     List<StudentParticipation> findTestRunParticipationsByStudentIdAndIndividualExercisesWithEagerSubmissionsResult(@Param("studentId") long studentId,
-            @Param("exercises") List<Exercise> exercises);
+            @Param("exerciseIds") Collection<Long> exerciseIds);
 
     @Query("""
             SELECT DISTINCT p
@@ -1662,26 +1669,6 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
             """)
     List<StudentParticipation> findTestRunParticipationsByStudentIdAndIndividualExercisesWithEagerSubmissions(@Param("studentId") long studentId,
             @Param("exercises") List<Exercise> exercises);
-
-    @Query("""
-            SELECT DISTINCT p
-            FROM StudentParticipation p
-                LEFT JOIN FETCH p.submissions s
-                LEFT JOIN FETCH s.results r
-                LEFT JOIN FETCH p.exercise ex
-                LEFT JOIN FETCH p.team t
-                LEFT JOIN FETCH t.students teamStudent
-            WHERE teamStudent.id = :studentId
-                AND p.exercise IN :exercises
-                AND (s.submissionDate IS NULL OR s.submissionDate = (SELECT MAX(s2.submissionDate) FROM Submission s2 WHERE s2.participation = p))
-                AND (r.completionDate IS NULL OR r.completionDate = COALESCE((
-                    SELECT MAX(r2.completionDate) FROM Result r2 WHERE r2.submission = s
-                        AND (r2.assessmentType IS NULL OR r2.assessmentType <> de.tum.cit.aet.artemis.assessment.domain.AssessmentType.AUTOMATIC_ATHENA
-                            OR (TYPE(ex) <> ProgrammingExercise AND r2.successful = TRUE))
-                ), r.completionDate))
-            """)
-    Set<StudentParticipation> findByStudentIdAndTeamExercisesWithLatestSubmissionsLatestResult(@Param("studentId") long studentId,
-            @Param("exercises") Collection<Exercise> exercises);
 
     /**
      * Team counterpart of {@link #findIndividualRowsForCourseOverview(long, Collection, boolean)}.
@@ -1781,17 +1768,6 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
             """)
     List<ParticipationOverviewRowDTO> findTeamRowsForCourseOverview(@Param("studentId") long studentId, @Param("exerciseIds") Collection<Long> exerciseIds);
 
-    @Query("""
-            SELECT DISTINCT p
-            FROM StudentParticipation p
-                LEFT JOIN FETCH p.submissions s
-                LEFT JOIN FETCH s.results r
-                LEFT JOIN FETCH p.team t
-            WHERE p.exercise.course.id = :courseId
-                AND t.shortName = :teamShortName
-            """)
-    List<StudentParticipation> findAllByCourseIdAndTeamShortNameWithEagerSubmissionsResult(@Param("courseId") long courseId, @Param("teamShortName") String teamShortName);
-
     /**
      * Count the number of submissions for each participation for a given team in a course
      *
@@ -1808,26 +1784,6 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
             GROUP BY p.id
             """)
     List<long[]> countSubmissionsPerParticipationByCourseIdAndTeamShortName(@Param("courseId") long courseId, @Param("teamShortName") String teamShortName);
-
-    @Query("""
-            SELECT DISTINCT p
-            FROM StudentParticipation p
-                LEFT JOIN FETCH p.submissions s
-                LEFT JOIN FETCH s.results r
-            WHERE p.exercise.id = :exerciseId
-                AND p.testRun = FALSE
-                AND s.id = (SELECT MAX(s1.id) FROM p.submissions s1)
-                AND EXISTS (
-                    SELECT s1
-                    FROM p.submissions s1
-                    WHERE s1.participation.id = p.id
-                        AND s1.submitted = TRUE
-                        AND (r.assessor = :assessor
-                            OR r.assessor.id IS NULL)
-                )
-            """)
-    List<StudentParticipation> findAllByParticipationExerciseIdAndResultAssessorAndCorrectionRoundIgnoreTestRuns(@Param("exerciseId") long exerciseId,
-            @Param("assessor") User assessor);
 
     @NonNull
     default StudentParticipation findByIdWithResultsElseThrow(long participationId) {
@@ -1872,11 +1828,6 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
             @Param("initializationDate") ZonedDateTime initializationDate);
 
     @NonNull
-    default StudentParticipation findByIdWithLatestSubmissionsResultsFeedbackElseThrow(long participationId) {
-        return getValueElseThrow(findWithEagerSubmissionsResultsFeedbacksById(participationId), participationId);
-    }
-
-    @NonNull
     default StudentParticipation findByIdWithSubmissionsElseThrow(long participationId) {
         return getValueElseThrow(findWithEagerSubmissionsById(participationId), participationId);
     }
@@ -1890,31 +1841,32 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
      * Get all participations for the given studentExam and exercises combined with their latest submissions with result.
      * Distinguishes between real exams, practice exams and test runs and only loads the respective participations
      *
-     * @param studentExam  studentExam with exercises loaded
-     * @param withAssessor (only for non-test runs) if assessor should be loaded with the result
+     * @param studentExam studentExam with exercises loaded
      * @return student's participations with submissions and results
      */
-    default List<StudentParticipation> findByStudentExamWithEagerLatestSubmissionResult(StudentExam studentExam, boolean withAssessor) {
-        if (studentExam.isTestRun()) {
-            return findTestRunParticipationsByStudentIdAndIndividualExercisesWithEagerSubmissionsResult(studentExam.getUser().getId(), studentExam.getExercises());
-        }
+    default List<StudentParticipation> findByStudentExamWithEagerLatestSubmissionResult(StudentExam studentExam) {
+        var exerciseIds = studentExam.getExercises().stream().filter(Objects::nonNull).map(Exercise::getId).toList();
+        return findByStudentExamWithEagerLatestSubmissionResult(studentExam.getId(), studentExam.isTestRun(), studentExam.getExamMode(), studentExam.getUser().getId(),
+                exerciseIds);
+    }
 
-        if (!studentExam.getExamMode().isReal()) {
-            if (withAssessor) {
-                return findPracticeExamParticipationsByStudentIdAndIndividualExercisesWithEagerLatestSubmissionResultAndAssessorIgnoreTestRuns(studentExam.getId());
-            }
-            else {
-                return findPracticeExamParticipationsByStudentIdAndIndividualExercisesWithEagerLatestSubmissionResultIgnoreTestRuns(studentExam.getId());
-            }
+    /**
+     * Variant of {@link #findByStudentExamWithEagerLatestSubmissionResult(StudentExam)} for callers that did not load the student exam.
+     *
+     * @param studentExamId the id of the student exam
+     * @param testRun       whether the student exam is a test run
+     * @param examMode      the mode of the exam
+     * @param studentId     the id of the student
+     * @param exerciseIds   the ids of the exercises of the student exam
+     * @return student's participations with submissions and results
+     */
+    default List<StudentParticipation> findByStudentExamWithEagerLatestSubmissionResult(Long studentExamId, boolean testRun, ExamMode examMode, Long studentId,
+            Collection<Long> exerciseIds) {
+        if (testRun) {
+            return findTestRunParticipationsByStudentIdAndIndividualExercisesWithEagerSubmissionsResult(studentId, exerciseIds);
         }
-        else {
-            if (withAssessor) {
-                return findByStudentIdAndIndividualExercisesWithEagerLatestSubmissionResultAndAssessorIgnoreTestRuns(studentExam.getUser().getId(), studentExam.getExercises());
-            }
-            else {
-                return findByStudentIdAndIndividualExercisesWithEagerLatestSubmissionResultIgnoreTestRuns(studentExam.getUser().getId(), studentExam.getExercises());
-            }
-        }
+        return examMode.isReal() ? findByStudentIdAndIndividualExercisesWithEagerLatestSubmissionResultIgnoreTestRuns(studentId, exerciseIds)
+                : findPracticeExamParticipationsByStudentIdAndIndividualExercisesWithEagerLatestSubmissionResultIgnoreTestRuns(studentExamId);
     }
 
     /**
@@ -1979,41 +1931,10 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
     @Query("""
             SELECT p.exercise.id, p.testRun, COUNT(p)
             FROM StudentParticipation p
-            WHERE p.exercise.id IN :exerciseIds AND p.testRun IS NOT NULL
+            WHERE p.exercise.id IN :exerciseIds
             GROUP BY p.exercise.id, p.testRun
             """)
     List<ExamParticipationCount> countExamParticipations(Set<Long> exerciseIds);
-
-    /**
-     * Gets all the participations of the user in the given exercises
-     *
-     * @param user            the user to get the participations for
-     * @param exercises       the exercise to get the participations for
-     * @param includeTestRuns flag that indicates whether test run participations should be included
-     * @return an unmodifiable list of participations of the user in the exercises
-     */
-    default Set<StudentParticipation> getAllParticipationsOfUserInExercises(User user, Set<Exercise> exercises, boolean includeTestRuns) {
-        Map<ExerciseMode, List<Exercise>> exercisesGroupedByExerciseMode = exercises.stream().collect(Collectors.groupingBy(Exercise::getMode));
-
-        Set<Exercise> individualExercises = exercisesGroupedByExerciseMode.getOrDefault(ExerciseMode.INDIVIDUAL, List.of()).stream().filter(Objects::nonNull)
-                .collect(Collectors.toSet());
-
-        Set<Exercise> teamExercises = exercisesGroupedByExerciseMode.getOrDefault(ExerciseMode.TEAM, List.of()).stream().filter(Objects::nonNull).collect(Collectors.toSet());
-
-        // Note: we need two database calls here, because of performance reasons: the entity structure for team is significantly different and a combined database call
-        // would lead to a SQL statement that cannot be optimized. However, we only call the database if needed, i.e. if the exercise set is not empty
-
-        // 1st: fetch participations, submissions and results for individual exercises
-        Set<StudentParticipation> individualParticipations = individualExercises.isEmpty() ? Set.of()
-                : findByStudentIdAndIndividualExercisesWithLatestSubmissionLatestResult(user.getId(), individualExercises, includeTestRuns);
-
-        // 2nd: fetch participations, submissions and results for team exercises
-        Set<StudentParticipation> teamParticipations = teamExercises.isEmpty() ? Set.of()
-                : findByStudentIdAndTeamExercisesWithLatestSubmissionsLatestResult(user.getId(), teamExercises);
-
-        // 3rd: merge both into one set for further processing
-        return Stream.concat(individualParticipations.stream(), teamParticipations.stream()).collect(Collectors.toSet());
-    }
 
     /**
      * Checks if the exercise has any test runs
@@ -2257,11 +2178,11 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
      * Grouping is done by feedback detail text and test case name, and the maximum feedback count is returned.
      *
      * @param exerciseId The ID of the exercise for which the maximum feedback count is to be retrieved.
-     * @return The maximum count of feedback occurrences for the given exercise.
+     * @return The maximum count of feedback occurrences for the given exercise, 0 if there is no negative feedback.
      */
     // TODO: move this query to a more appropriate repository, either feedbackRepository or exerciseRepository
     @Query("""
-            SELECT MAX(feedbackCounts.feedbackCount)
+            SELECT COALESCE(MAX(feedbackCounts.feedbackCount), 0)
             FROM (
                 SELECT COUNT(f.id) AS feedbackCount
                 FROM ProgrammingExerciseStudentParticipation p
@@ -2485,52 +2406,39 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
     List<PracticeExamSubmissionDTO> findPracticeExamSubmissionScores(Collection<Long> attemptIds, boolean withContent, String nonBlank);
 
     /**
-     * Load participations by their IDs with the latest submission (individual mode).
-     * Used as the data-loading step after the paginated ID query.
+     * Selects participations with their student or team by their ids.
      *
-     * @param ids the participation IDs to load
-     * @return participations with student and latest submission eagerly fetched
+     * @param ids the participation ids
+     * @return the participations
      */
-    @Query("""
-            SELECT DISTINCT p
+    @Query("SELECT " + PARTICIPATION_ROW + """
+
             FROM StudentParticipation p
-                LEFT JOIN FETCH p.student
-                LEFT JOIN FETCH p.submissions s
-                LEFT JOIN FETCH s.results
+            """ + JOIN_PARTICIPATION_ROW + """
             WHERE p.id IN :ids
-                AND (s.id IS NULL
-                    OR s.id = (
-                        SELECT MAX(s2.id)
-                        FROM Submission s2
-                        WHERE s2.participation = p
-                    ))
             """)
-    List<StudentParticipation> findByIdsWithLatestSubmission(@Param("ids") Collection<Long> ids);
+    List<ParticipationRowDTO> findRowsByIds(@Param("ids") Collection<Long> ids);
 
     /**
-     * Load participations by their IDs with the latest submission (team mode).
-     * Used as the data-loading step after the paginated ID query.
+     * Selects the latest submission of each given participation, determined by id, with the type of its newest result. The result of a running build is ignored.
      *
-     * @param ids the participation IDs to load
-     * @return participations with team, team students, student, and latest submission eagerly fetched; the student is the one of a practice participation, which has no team
+     * @param ids the participation ids
+     * @return one row per participation that has a submission
      */
     @Query("""
-            SELECT DISTINCT p
-            FROM StudentParticipation p
-                LEFT JOIN FETCH p.student
-                LEFT JOIN FETCH p.team t
-                LEFT JOIN FETCH t.students
-                LEFT JOIN FETCH p.submissions s
-                LEFT JOIN FETCH s.results
-            WHERE p.id IN :ids
-                AND (s.id IS NULL
-                    OR s.id = (
-                        SELECT MAX(s2.id)
-                        FROM Submission s2
-                        WHERE s2.participation = p
-                    ))
+            SELECT s.participation.id, s.id, s.buildFailed, r.assessmentType
+            FROM Submission s
+                LEFT JOIN Result r ON r.id = (
+                    SELECT MAX(r2.id)
+                    FROM Result r2
+                    WHERE r2.submission.id = s.id
+                        AND (r2.completionDate IS NOT NULL
+                            OR r2.assessmentType IS NULL
+                            OR r2.assessmentType <> de.tum.cit.aet.artemis.assessment.domain.AssessmentType.AUTOMATIC))
+            WHERE s.participation.id IN :ids
+                AND s.id = (SELECT MAX(s2.id) FROM Submission s2 WHERE s2.participation.id = s.participation.id)
             """)
-    List<StudentParticipation> findByIdsWithLatestSubmissionWithTeamInformation(@Param("ids") Collection<Long> ids);
+    List<LatestSubmissionRowDTO> findLatestSubmissionRowsByIds(@Param("ids") Collection<Long> ids);
 
     /**
      * Count the number of submissions for each participation identified by the given IDs.

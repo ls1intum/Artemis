@@ -368,7 +368,7 @@ class StandardizedCompetencyIntegrationTest extends AbstractAtlasIntegrationTest
                 source2.setId(2L);
 
                 // do not put knowledgeArea2, it is not top-level
-                var importData = new StandardizedCompetencyCatalogDTO(List.of(knowledgeArea1), List.of(SourceDTO.of(source1), SourceDTO.of(source2)));
+                var importData = new StandardizedCompetencyCatalogDTO(List.of(knowledgeArea1), List.of(sourceDTO(source1), sourceDTO(source2)));
                 request.put("/api/atlas/admin/standardized-competencies/import", importData, HttpStatus.OK);
 
                 var competencies = standardizedCompetencyRepository.findAll(Sort.by(Sort.Direction.ASC, "id"));
@@ -433,7 +433,7 @@ class StandardizedCompetencyIntegrationTest extends AbstractAtlasIntegrationTest
                 knowledgeArea2.setChildren(null);
 
                 var expectedKnowledgeAreas = Stream.of(knowledgeArea, knowledgeArea1).map(StandardizedCompetencyCatalogDTO.KnowledgeAreaForCatalogDTO::of).toList();
-                var expectedSources = Stream.of(source, source1, source2).map(SourceDTO::of).toList();
+                var expectedSources = Stream.of(source, source1, source2).map(StandardizedCompetencyIntegrationTest::sourceDTO).toList();
 
                 var actualCatalogJson = request.get("/api/atlas/admin/standardized-competencies/export", HttpStatus.OK, String.class);
                 var actualCatalog = request.getObjectMapper().readValue(actualCatalogJson, StandardizedCompetencyCatalogDTO.class);
@@ -536,7 +536,7 @@ class StandardizedCompetencyIntegrationTest extends AbstractAtlasIntegrationTest
                 var source2 = new Source("title2", "author2", null);
                 var source3 = new Source("title3", "author3", "");
                 sourceRepository.saveAll(List.of(source1, source2, source3));
-                var expectedSources = List.of(SourceDTO.of(source), SourceDTO.of(source1), new SourceDTO(source2.getId(), "title2", "author2", null),
+                var expectedSources = List.of(sourceDTO(source), sourceDTO(source1), new SourceDTO(source2.getId(), "title2", "author2", null),
                         new SourceDTO(source3.getId(), "title3", "author3", null));
                 // The catalog is shared with earlier tests, whose @BeforeEach also saved sources, so only this test's rows are compared.
                 var expectedIds = Set.of(source.getId(), source1.getId(), source2.getId(), source3.getId());
@@ -555,5 +555,9 @@ class StandardizedCompetencyIntegrationTest extends AbstractAtlasIntegrationTest
                 });
             }
         }
+    }
+
+    private static SourceDTO sourceDTO(Source source) {
+        return new SourceDTO(source.getId(), source.getTitle(), source.getAuthor(), source.getUri());
     }
 }

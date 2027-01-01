@@ -9,7 +9,7 @@ import Callout from '../../../src/components/Callout/Callout';
 import { CalloutVariant } from '../../../src/components/Callout/Callout.types';
 import ThemeColor from '../../../src/components/ThemeColor/ThemeColor';
 
-Artemis has one set of colors, three text sizes and one size of buttons. They are the same on every page, for students and for
+Artemis has one set of colors, three text sizes, one size of buttons and two corner radii. They are the same on every page, for students and for
 instructors. Each of them is defined in one place, and CI fails when a pull request uses another one.
 
 ## The rules
@@ -19,6 +19,7 @@ instructors. Each of them is defined in one place, and CI fails when a pull requ
 | **Colors** | A [central color](#colors): a class such as `text-muted-color` or `bg-(--primary-bg)`, or a variable such as `var(--danger)` | A value (`#3779b4`, `rgb(…)`), the name of a color (`white`, `red`), the colors of Tailwind (`text-red-500`, `bg-white`), and a class or a variable that does not exist (`bg-muted`, `var(--brand)`) |
 | **Text sizes** | Nothing for text and headings, because they already have [their size](#text-sizes). Otherwise `text-lg`, `text-sm` or `text-xs`, or `var(--text-lg)`, `var(--text-sm)` or `var(--text-xs)` | `text-base`, `text-xl`, `text-[13px]`, `font-size: 1rem`, `fontSize: 13` |
 | **Buttons** | `<button tumAetUiButton>` or `<a tumAetUiButton>` with a `severity` and, for less emphasis, a `variant` | A height, a vertical padding or a text size on [a button](#buttons) (`h-10`, `py-2`, `text-xs`), and a `<button>` or a filled link that is not from TUM AET UI |
+| **Corners** | `rounded` (4px) for the frame of a page, `rounded-lg` (8px) [for what is inside](#corners) | `rounded-md`, `rounded-xl`, `rounded-[8px]`, `border-radius: 8px`, a variable with another radius |
 
 The rules apply to templates, stylesheets and TypeScript, and to code that an AI agent writes. An [exception](#exceptions) needs a reason
 that a reviewer can read.
@@ -47,6 +48,7 @@ that a reviewer can read.
 | `size="small"`, `h-7` or `py-1` on a button | Nothing. `variant="text"` or `variant="outlined"` gives it less emphasis |
 | `h-10` or `text-lg` on an important button | Nothing. `severity="primary"` gives it more emphasis |
 | `<a class="rounded bg-primary px-4 py-2 text-white">` | `<a tumAetUiButton severity="primary">` |
+| `rounded-md`, `rounded-xl`, `border-radius: 8px` | `rounded-lg`, `border-radius: var(--radius-lg)`, or `rounded`, `border-radius: var(--radius)` for the frame of a page |
 
 ## Colors
 
@@ -155,6 +157,32 @@ line up with the button beside them.
 [Button intent and hierarchy](/developer/guidelines/client-theming#button-intent-and-hierarchy) explains which `severity` and `variant` an
 action gets.
 
+## Corners
+
+The large areas that divide a page have a radius of 4px, the elements inside them one of 8px. `--radius` and `--radius-lg` in `tailwind.css`
+define them, and TUM AET UI and the modeling editor follow them.
+
+| Radius | Elements |
+| --- | --- |
+| 4px | Sidebars and their entries, title bars, footers, content panels, sections of a form, the frame of the modeling editor, and elements too small for 8px: checkboxes, small labels, key hints |
+| 8px | Cards, boxes, dialogs, menus, messages, buttons, inputs, search fields and the Markdown editor as a field of a form |
+
+| Shape | Template | Stylesheet |
+| --- | --- | --- |
+| Corners of the frame of a page | `rounded` | `var(--radius)` |
+| Corners of a card, a box, a button or an input | `rounded-lg` | `var(--radius-lg)` |
+| Corners on one side only | `rounded-t`, `rounded-t-lg` | `var(--radius) var(--radius) 0 0` |
+| Square corners, where two elements touch | `rounded-none` | `0` |
+| Circle: a profile picture, a dot, the number of a step | `rounded-full` | `50%` |
+| Pill: a counter, a small label, a progress bar | `rounded-full` | `9999px` |
+| An area that fits into the border of an element | | `calc(var(--radius-lg) - 1px)` |
+
+- **The other radii of Tailwind do not exist.** `tailwind.css` removes them, so `rounded-md` has no effect.
+- **The checks know the frame of a page by its classes,** such as `shell-title-bar`, `page-top-bar`, `sidebar` and `scrollable-content`, and reject 8px
+  there. They also reject 4px for a button or an input. For other elements the reviewer decides.
+- **A circle or a pill is for a small element of one line.** The checks cannot see how large an element is, so they accept both everywhere. Do
+  not use them for a panel or a card.
+
 ## Exceptions
 
 These already have their own sizes: the landing page, rendered Markdown and code, the editors for Markdown, code and diagrams, profile
@@ -170,6 +198,7 @@ without a reason fails the check as well.
 | A text size in a stylesheet | The comment `stylelint-disable-next-line` with the reason, as shown below |
 | A text size in a template, also in an inline one | `<!-- eslint-disable-next-line localRules/enforce-text-and-button-sizes -- reason -->` in the line above the element |
 | A text size in TypeScript, or a button in the `styles` of a component | `// oxlint-disable-next-line localRules/enforce-text-and-button-sizes -- reason` |
+| Another corner | The file, the number of its corners and the reason in `FILES_WITH_OWN_CORNERS` of `config/eslint/rules/corner-radius.spec.mjs` |
 | A color, for example in a canvas that cannot read variables, or a word that is no color, such as the provider `'azure'` | The file, the number of its colors and the reason in `FILES_WITH_OWN_COLORS` of `config/eslint/rules/central-colors.spec.mjs` |
 
 ```css
@@ -191,7 +220,7 @@ All checks run for every pull request that changes the client, and a pull reques
 | --- | --- |
 | `pnpm run lint` | Text sizes and buttons in templates and in TypeScript, also in the `styles` of a component (`localRules/enforce-text-and-button-sizes`), and the colors of Tailwind in templates (`localRules/no-raw-tailwind-color-palette`) |
 | `pnpm run stylelint` | Text sizes, color values and rules for buttons in stylesheets. An exception without a reason and an exception that is no longer needed fail, too |
-| `pnpm run test:rules` | Colors in all files of the client, classes and variables that do not exist, the contrast of text and background in both themes, and the definitions of the colors and sizes (`central-colors.spec.mjs`, `enforce-text-and-button-sizes.spec.mjs`) |
+| `pnpm run test:rules` | Colors in all files of the client, classes and variables that do not exist, the contrast of text and background in both themes, the definitions of the colors and sizes, and corners in all files of the client, in TUM AET UI and in the modeling editor (`central-colors.spec.mjs`, `enforce-text-and-button-sizes.spec.mjs`, `corner-radius.spec.mjs`) |
 
 The stylesheets of the client are CSS files. The checks do not read Sass or Less, so CI rejects such a file.
 

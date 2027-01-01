@@ -1,5 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { HttpResponse, provideHttpClient } from '@angular/common/http';
+import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ActivatedRoute } from '@angular/router';
 import { TranslateService } from '@ngx-translate/core';
@@ -82,7 +82,7 @@ describe('ExerciseStatisticsComponent', () => {
         service = TestBed.inject(StatisticsService);
         exerciseService = TestBed.inject(ExerciseService);
         statisticsSpy = vi.spyOn(service, 'getExerciseStatistics').mockReturnValue(of(exerciseStatistics));
-        exerciseSpy = vi.spyOn(exerciseService, 'findForStaff').mockReturnValue(of({ body: exercise } as HttpResponse<Exercise>));
+        exerciseSpy = vi.spyOn(exerciseService, 'findForStaff').mockReturnValue(of(exercise));
     });
 
     afterEach(() => {
@@ -173,7 +173,7 @@ describe('ExerciseStatisticsComponent explicit course capability', () => {
         const fixture = TestBed.createComponent(ExerciseStatisticsComponent);
         http = TestBed.inject(HttpTestingController);
         fixture.detectChanges();
-        const exerciseRequest = http.expectOne((request) => request.url.startsWith(`api/exercise/exercises/${exerciseId}/`));
+        const exerciseRequest = http.expectOne((request) => request.url.startsWith(`/api/exercise/exercises/${exerciseId}/`));
         const statisticsRequest = http.expectOne((request) => request.url === 'api/core/management/statistics/exercise-statistics');
         expect(statisticsRequest.request.method).toBe('GET');
         expect(statisticsRequest.request.params.keys()).toEqual(['exerciseId']);
@@ -202,7 +202,7 @@ describe('ExerciseStatisticsComponent explicit course capability', () => {
         fixture.detectChanges();
         expect(exerciseRequest.request.method).toBe('GET');
         expect(exerciseRequest.request.params.keys()).toEqual([]);
-        expect(exerciseRequest.request.url).toBe(`api/exercise/exercises/${exerciseId}/${suffix}`);
+        expect(exerciseRequest.request.url).toBe(`/api/exercise/exercises/${exerciseId}/${suffix}`);
         expect(fixture.nativeElement.querySelector('#statistics-page-heading')).not.toBeNull();
         expect(fixture.componentInstance.exercise()?.id).toBe(exerciseId);
         expect(fixture.componentInstance.course()?.id).toBe(courseId);

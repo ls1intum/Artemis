@@ -21,13 +21,12 @@ import org.springframework.web.bind.annotation.RestController;
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
 import de.tum.cit.aet.artemis.account.service.UserAiPreferenceService;
-import de.tum.cit.aet.artemis.core.domain.FeatureInteraction;
 import de.tum.cit.aet.artemis.core.security.RateLimitType;
 import de.tum.cit.aet.artemis.core.security.annotations.EnforceAtLeastStudent;
 import de.tum.cit.aet.artemis.core.security.annotations.LimitRequestsPerMinute;
 import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;
-import de.tum.cit.aet.artemis.core.service.featureusage.UsageInteraction;
 import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
+import de.tum.cit.aet.artemis.core.web.annotation.QueryMapping;
 import de.tum.cit.aet.artemis.globalsearch.api.SearchableEntityPrefetchApi;
 import de.tum.cit.aet.artemis.globalsearch.exception.WeaviateException;
 import de.tum.cit.aet.artemis.iris.config.IrisEnabled;
@@ -90,7 +89,7 @@ public class IrisGlobalSearchResource {
     }
 
     /**
-     * POST api/iris/lecture-search: Search for lecture units using Pyris.
+     * QUERY api/iris/lecture-search: Search for lecture units using Pyris.
      * <p>
      * This is search, not an Iris feature: it covers every course the caller can access, including courses with Iris switched off in the course
      * settings, because that setting only switches off the Iris chat and the other interactive Iris features.
@@ -101,20 +100,20 @@ public class IrisGlobalSearchResource {
      * @return the {@link ResponseEntity} with status {@code 200 (OK)} and the list of search results
      */
     @FeatureUsage(UserFeature.GLOBAL_SEARCH)
-    @UsageInteraction(FeatureInteraction.VIEW)
-    @PostMapping("lecture-search")
+    @QueryMapping("lecture-search")
     @EnforceAtLeastStudent
     @LimitRequestsPerMinute(type = RateLimitType.CONTENT_SEARCH)
     public ResponseEntity<List<PyrisLectureSearchResultDTO>> search(@RequestBody @Valid GlobalSearchLectureRequestDTO requestDTO) {
         var user = userRepository.getUserWithCourseRolesAndAuthorities();
-        userAiPreferenceService.hasOptedIntoLlmUsageElseThrow(user.getId());
+        var selectedLlmUsage = userAiPreferenceService.hasOptedIntoLlmUsageElseThrow(user.getId());
         var accessContext = irisAccessContextService.resolveAccessContext(user);
         var scope = irisSearchScopeService.resolveScope(requestDTO.courseIds(), requestDTO.excludeCourseIds(), accessContext, false);
         if (scope.searchesNothing()) {
             return ResponseEntity.ok(List.of());
         }
         try {
-            return ResponseEntity.ok(pyrisConnectorService.searchLectures(requestDTO.query(), requestDTO.limit(), scope.courseIds(), scope.excludeCourseIds(), accessContext));
+            return ResponseEntity
+                    .ok(pyrisConnectorService.searchLectures(requestDTO.query(), requestDTO.limit(), scope.courseIds(), scope.excludeCourseIds(), accessContext, selectedLlmUsage));
         }
         catch (PyrisUnavailableException e) {
             // Pyris is not reachable or too slow. That is no defect of this request, so it is answered as an unavailable service instead of an unhandled error.
@@ -136,8 +135,7 @@ public class IrisGlobalSearchResource {
     @ApiResponse(responseCode = "202", description = "Search answer requested", content = @Content)
     public ResponseEntity<Void> ask(@RequestBody @Valid GlobalSearchAskRequestDTO requestDTO, Principal principal) {
         var user = userRepository.getUserWithCourseRolesAndAuthorities();
-        userAiPreferenceService.hasOptedIntoLlmUsageElseThrow(user.getId());
-        var selectedLlmUsage = userAiPreferenceService.findDecision(user.getId());
+        var selectedLlmUsage = userAiPreferenceService.hasOptedIntoLlmUsageElseThrow(user.getId());
         var accessContext = irisAccessContextService.resolveAccessContext(user);
         // Resolved BEFORE the job is registered: an all-courses-Iris-disabled request is a
         // genuine rejection (AccessForbiddenAlertException from resolveScope), not a transient

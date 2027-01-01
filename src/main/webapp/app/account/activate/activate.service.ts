@@ -18,7 +18,7 @@ export class ActivateService {
      * @returns Observable that completes on successful activation or errors on failure
      */
     activate(activationKey: string): Observable<object> {
-        return this.http.get('api/core/public/activate', {
+        return this.http.post('api/core/public/activate', null, {
             params: new HttpParams().set('key', activationKey),
         });
     }

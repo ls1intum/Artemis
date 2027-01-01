@@ -1,6 +1,9 @@
 package de.tum.cit.aet.artemis.plagiarism.web;
 
+import java.util.List;
 import java.util.Objects;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -33,9 +36,10 @@ import de.tum.cit.aet.artemis.course.repository.CourseRepository;
 import de.tum.cit.aet.artemis.plagiarism.config.PlagiarismEnabled;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismComparisonSide;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismStatus;
-import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismSubmission;
 import de.tum.cit.aet.artemis.plagiarism.dto.PlagiarismComparisonDTO;
 import de.tum.cit.aet.artemis.plagiarism.dto.PlagiarismComparisonStatusDTO;
+import de.tum.cit.aet.artemis.plagiarism.dto.PlagiarismSubmissionElementRowDTO;
+import de.tum.cit.aet.artemis.plagiarism.dto.PlagiarismSubmissionRowDTO;
 import de.tum.cit.aet.artemis.plagiarism.repository.PlagiarismCaseRepository;
 import de.tum.cit.aet.artemis.plagiarism.repository.PlagiarismComparisonRepository;
 import de.tum.cit.aet.artemis.plagiarism.repository.PlagiarismResultRepository;
@@ -137,15 +141,23 @@ public class PlagiarismResource {
         authCheckService.checkHasAtLeastRoleInCourseElseThrow(Role.STUDENT, course, user);
 
         var comparison = plagiarismComparisonRepository.findByIdWithSubmissionsStudentsElseThrow(comparisonId);
-        // Read one side at a time: both element lists are bags, and a single query cannot fetch two of those.
-        var submissionA = plagiarismSubmissionRepository.findWithElementsByComparisonIdAndSide(comparisonId, PlagiarismComparisonSide.FIRST).orElse(null);
-        var submissionB = plagiarismSubmissionRepository.findWithElementsByComparisonIdAndSide(comparisonId, PlagiarismComparisonSide.SECOND).orElse(null);
+        var submissions = plagiarismSubmissionRepository.findRowsByComparisonId(comparisonId).stream()
+                .collect(Collectors.toMap(PlagiarismSubmissionRowDTO::side, Function.identity()));
+        var submissionA = submissions.get(PlagiarismComparisonSide.FIRST);
+        var submissionB = submissions.get(PlagiarismComparisonSide.SECOND);
+        String loginA = submissionA == null ? null : submissionA.studentLogin();
+        String loginB = submissionB == null ? null : submissionB.studentLogin();
 
         // Students get the same answer as for a nonexistent comparison, so they cannot find out about comparisons of others or comparisons they were not notified about yet.
         // These checks come before the course check for the same reason.
         if (authCheckService.isOnlyStudentInCourse(course, user)) {
-            // Note: this calls also checks that the student is allowed to see the complaint, and throws otherwise
-            checkStudentAccess(submissionA, submissionB, user.getLogin(), comparisonId);
+            // A student must not get to know the login of the other student.
+            boolean isStudentA = user.getLogin().equals(loginA);
+            if (!isStudentA && !user.getLogin().equals(loginB)) {
+                throw new EntityNotFoundException(PLAGIARISM_COMPARISON_ENTITY_NAME, comparisonId);
+            }
+            loginA = isStudentA ? YOUR_SUBMISSION : OTHER_SUBMISSION;
+            loginB = isStudentA ? OTHER_SUBMISSION : YOUR_SUBMISSION;
             // the comparison is only shown once the instructors have communicated the case to the student
             if (!plagiarismCaseRepository.existsCommunicatedCaseForComparisonAndUser(comparisonId, user.getLogin())) {
                 throw new EntityNotFoundException(PLAGIARISM_COMPARISON_ENTITY_NAME, comparisonId);
@@ -157,31 +169,11 @@ public class PlagiarismResource {
             throw new BadRequestAlertException("The courseId does not belong to the given comparisonId", PLAGIARISM_COMPARISON_ENTITY_NAME, "idMismatch");
         }
 
-        return ResponseEntity.ok(PlagiarismComparisonDTO.fromComparison(comparison, submissionA, submissionB));
-    }
-
-    /**
-     * Check if the passed userLogin is related to the plagiarism comparison. If this is not the case, the user is not allowed to access.
-     * Also anonymizes the comparison for the student view.
-     * A student should not have sensitive information (e.g. the userLogin of the other student)
-     *
-     * @param submissionA  the first submission in the comparison
-     * @param submissionB  the second submission in the comparison
-     * @param userLogin    of the student asking to see their plagiarism comparison.
-     * @param comparisonId the id of the comparison, for the answer if the student is not related to it
-     */
-    private void checkStudentAccess(PlagiarismSubmission submissionA, PlagiarismSubmission submissionB, String userLogin, long comparisonId) {
-        if (Objects.equals(submissionA.getStudentLogin(), userLogin)) {
-            submissionA.setStudentLogin(YOUR_SUBMISSION);
-            submissionB.setStudentLogin(OTHER_SUBMISSION);
-        }
-        else if (Objects.equals(submissionB.getStudentLogin(), userLogin)) {
-            submissionA.setStudentLogin(OTHER_SUBMISSION);
-            submissionB.setStudentLogin(YOUR_SUBMISSION);
-        }
-        else {
-            throw new EntityNotFoundException(PLAGIARISM_COMPARISON_ENTITY_NAME, comparisonId);
-        }
+        var elements = plagiarismSubmissionRepository.findElementsByComparisonId(comparisonId).stream().collect(Collectors.groupingBy(
+                PlagiarismSubmissionElementRowDTO::plagiarismSubmissionId, Collectors.mapping(PlagiarismSubmissionElementRowDTO::toResponse, Collectors.toUnmodifiableList())));
+        var responseA = submissionA == null ? null : submissionA.toResponse(loginA, elements.getOrDefault(submissionA.id(), List.of()));
+        var responseB = submissionB == null ? null : submissionB.toResponse(loginB, elements.getOrDefault(submissionB.id(), List.of()));
+        return ResponseEntity.ok(PlagiarismComparisonDTO.fromComparison(comparison, responseA, responseB));
     }
 
     /**

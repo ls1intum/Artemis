@@ -26,11 +26,11 @@ describe('LectureSearchService', () => {
         expect(service).toBeTruthy();
     });
 
-    it('should POST to /api/iris/lecture-search with query and default limit of 10', () => {
+    it('should send a QUERY to /api/iris/lecture-search with query and default limit of 10', () => {
         service.search('angular signals').subscribe();
 
         const req = httpTesting.expectOne('/api/iris/lecture-search');
-        expect(req.request.method).toBe('POST');
+        expect(req.request.method).toBe('QUERY');
         expect(req.request.body).toEqual({ query: 'angular signals', limit: 10 });
 
         req.flush([]);

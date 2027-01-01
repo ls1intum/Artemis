@@ -41,12 +41,12 @@ import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.repository.ExerciseRepository;
 import de.tum.cit.aet.artemis.plagiarism.api.dtos.PlagiarismCaseScoreDTO;
 import de.tum.cit.aet.artemis.plagiarism.config.PlagiarismEnabled;
-import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismCase;
 import de.tum.cit.aet.artemis.plagiarism.dto.PlagiarismCaseDetailDTO;
 import de.tum.cit.aet.artemis.plagiarism.dto.PlagiarismCaseInfoDTO;
 import de.tum.cit.aet.artemis.plagiarism.dto.PlagiarismCaseOverviewDTO;
 import de.tum.cit.aet.artemis.plagiarism.dto.PlagiarismCaseVerdictResponseDTO;
 import de.tum.cit.aet.artemis.plagiarism.dto.PlagiarismVerdictRequestDTO;
+import de.tum.cit.aet.artemis.plagiarism.dto.StudentPlagiarismCaseDTO;
 import de.tum.cit.aet.artemis.plagiarism.repository.PlagiarismCaseRepository;
 import de.tum.cit.aet.artemis.plagiarism.service.PlagiarismCaseService;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -229,19 +229,15 @@ public class PlagiarismCaseResource {
         var user = userRepository.getUserWithAuthorities();
         authenticationCheckService.checkHasAtLeastRoleInCourseElseThrow(Role.STUDENT, course, user);
 
-        List<PlagiarismCase> plagiarismCasePerExerciseList = plagiarismCaseRepository.findByStudentIdAndExerciseIdsWithPost(user.getId(), exerciseIds);
-        for (PlagiarismCase plagiarismCase : plagiarismCasePerExerciseList) {
-            var plagiarismCaseCourse = plagiarismCase.getExercise().getCourseViaExerciseGroupOrCourseMember();
-            if (!plagiarismCaseCourse.getId().equals(courseId)) {
-                throw new ConflictException("Plagiarism case with id " + plagiarismCase.getId() + " is not related to the given course id " + courseId, ENTITY_NAME,
-                        "courseMismatch");
+        var plagiarismCases = plagiarismCaseRepository.findCommunicatedCasesOfStudent(user.getId(), exerciseIds);
+        for (var plagiarismCase : plagiarismCases) {
+            if (plagiarismCase.courseId() != courseId) {
+                throw new ConflictException("Plagiarism case with id " + plagiarismCase.id() + " is not related to the given course id " + courseId, ENTITY_NAME, "courseMismatch");
             }
         }
-        Map<Long, PlagiarismCaseInfoDTO> plagiarismCaseInfoDTOs = plagiarismCasePerExerciseList.stream()
-                // the following line is already checked in the SQL statement, but we want to ensure it 100%
-                .filter(plagiarismCase -> plagiarismCase.getPost() != null)
-                .collect(Collectors.toMap(plagiarismCase -> plagiarismCase.getExercise().getId(),
-                        plagiarismCase -> new PlagiarismCaseInfoDTO(plagiarismCase.getId(), plagiarismCase.getVerdict(), plagiarismCase.isCreatedByContinuousPlagiarismControl()),
+        Map<Long, PlagiarismCaseInfoDTO> plagiarismCaseInfoDTOs = plagiarismCases.stream()
+                .collect(Collectors.toMap(StudentPlagiarismCaseDTO::exerciseId,
+                        plagiarismCase -> new PlagiarismCaseInfoDTO(plagiarismCase.id(), plagiarismCase.verdict(), plagiarismCase.createdByContinuousPlagiarismControl()),
                         (case1, case2) -> case1));
 
         return ResponseEntity.ok(plagiarismCaseInfoDTOs);

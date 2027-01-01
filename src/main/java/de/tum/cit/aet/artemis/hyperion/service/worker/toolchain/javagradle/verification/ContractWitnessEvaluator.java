@@ -1,11 +1,12 @@
 package de.tum.cit.aet.artemis.hyperion.service.worker.toolchain.javagradle.verification;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.function.Supplier;
+import java.util.function.IntFunction;
 import java.util.stream.Collectors;
 
 import org.slf4j.Logger;
@@ -26,7 +27,13 @@ final class ContractWitnessEvaluator {
     }
 
     static List<ContractWitnessOutcome> evaluate(InteractiveSandbox sandbox, String sessionId, Long exerciseId, Map<String, String> producedTestsFiles,
-            List<ContractWitness> candidates, Runnable restoreCandidate, Runnable seedVerifyScript, Supplier<BuildSummary> solutionBuild, Supplier<BuildSummary> templateBuild) {
+            List<ContractWitness> candidates, Runnable restoreCandidate, boolean batch, IntFunction<BuildSummary> solutionBuild, IntFunction<BuildSummary> templateBuild) {
+        if (candidates.isEmpty()) {
+            return List.of();
+        }
+        if (producedTestsFiles.isEmpty()) {
+            return inconclusive(candidates, "No executable Java test host was available.");
+        }
         Set<String> duplicateNames = candidates.stream().collect(Collectors.groupingBy(ContractWitness::testName, Collectors.counting())).entrySet().stream()
                 .filter(entry -> entry.getValue() > 1).map(Map.Entry::getKey).collect(Collectors.toSet());
         List<ContractWitnessOutcome> outcomes = new ArrayList<>();
@@ -52,51 +59,64 @@ final class ContractWitnessEvaluator {
             outcomes.addAll(inconclusive(runnable, "The contract-witness probe path was unavailable."));
             return List.copyOf(outcomes);
         }
+        Map<ContractWitness, ContractWitness> executions = new LinkedHashMap<>();
+        for (ContractWitness candidate : runnable) {
+            try {
+                executions.put(candidate, ContractWitnessProbe.forExecution(candidate, producedTestsFiles));
+            }
+            catch (IllegalArgumentException invalidWitness) {
+                outcomes.add(new ContractWitnessOutcome(candidate, ContractWitnessOutcome.Disposition.INCONCLUSIVE, invalidWitness.getMessage()));
+            }
+        }
         try {
-            for (ContractWitness candidate : runnable) {
-                ContractWitness execution;
-                try {
-                    execution = ContractWitnessProbe.forExecution(candidate, producedTestsFiles);
+            // Only the warm runner gives each probe an independent compiler output and class loader within a single call.
+            boolean distinctNames = executions.values().stream().map(ContractWitness::testName).distinct().count() == executions.size();
+            int size = batch && distinctNames && producedTestsFiles.keySet().stream().noneMatch(path -> path.startsWith(probePath + ".")) ? runnable.size() : 1;
+            var valid = List.copyOf(executions.keySet());
+            for (int start = 0; start < valid.size(); start += size) {
+                var group = valid.subList(start, Math.min(start + size, valid.size()));
+                var probes = group.stream().map(executions::get).toList();
+                restoreCandidate.run();
+                install(sandbox, sessionId, producedTestsFiles, probePath, host.get().getValue(), probes);
+                BuildSummary solution = solutionBuild.apply(group.size());
+                List<ContractWitness> passed = new ArrayList<>();
+                for (ContractWitness candidate : group) {
+                    var execution = executions.get(candidate);
+                    if (solution.timedOut() || !ContractWitnessProbe.executed(execution, solution.testNames())) {
+                        outcomes.add(new ContractWitnessOutcome(candidate, ContractWitnessOutcome.Disposition.INCONCLUSIVE, solution.buildDiagnostic()));
+                    }
+                    else if (ContractWitnessProbe.failed(execution, solution.testFailedNames())) {
+                        outcomes.add(outcome(candidate, execution, ContractWitnessOutcome.Disposition.REFERENCE_TEST_FAILED, solution));
+                    }
+                    else if ((solution.exitCode() == 0 && solution.failures() == 0) || (group.size() > 1 && solution.exitCode() == 1)) {
+                        if (candidate.exampleQuote() != null) {
+                            outcomes.add(new ContractWitnessOutcome(candidate, ContractWitnessOutcome.Disposition.EXAMPLE_PASSED, ""));
+                        }
+                        else {
+                            passed.add(candidate);
+                        }
+                    }
+                    else {
+                        outcomes.add(new ContractWitnessOutcome(candidate, ContractWitnessOutcome.Disposition.INCONCLUSIVE, solution.buildDiagnostic()));
+                    }
                 }
-                catch (IllegalArgumentException invalidWitness) {
-                    outcomes.add(new ContractWitnessOutcome(candidate, ContractWitnessOutcome.Disposition.INCONCLUSIVE, invalidWitness.getMessage()));
+                if (passed.isEmpty()) {
                     continue;
                 }
                 restoreCandidate.run();
-                String probeSource = ContractWitnessProbe.buildProbeSource(host.get().getValue(), List.of(execution));
-                Map<String, String> overlay = ContractWitnessProbe.workspaceOverlay(producedTestsFiles, probePath, probeSource);
-                sandbox.copyIn(sessionId, GenerationWorkspace.WORKSPACE, WorkspaceArchive.buildWorkspaceTarStream(overlay, Map.of()));
-                seedVerifyScript.run();
-                BuildSummary solution = solutionBuild.get();
-                if (ContractWitnessProbe.executed(execution, solution.testNames()) && ContractWitnessProbe.failed(execution, solution.testFailedNames()) && !solution.timedOut()) {
-                    outcomes.add(outcome(candidate, execution, ContractWitnessOutcome.Disposition.REFERENCE_TEST_FAILED, solution));
-                    continue;
-                }
-                boolean solutionPassedWitness = ContractWitnessProbe.executed(execution, solution.testNames())
-                        && !ContractWitnessProbe.failed(execution, solution.testFailedNames()) && !solution.timedOut() && solution.exitCode() == 0 && solution.failures() == 0;
-                if (!solutionPassedWitness) {
-                    log.info("Contract-witness {} for exercise {} was rejected before starter comparison: solution tests={}, failures={}, exit={}; diagnostic={}",
-                            candidate.testName(), exerciseId, solution.tests(), solution.failures(), solution.exitCode(), solution.buildDiagnostic());
-                    outcomes.add(new ContractWitnessOutcome(candidate, ContractWitnessOutcome.Disposition.INCONCLUSIVE, solution.buildDiagnostic()));
-                    continue;
-                }
-                // Source-isolated execution removes every live Java source before Surefire starts. Rebuild the exact probe workspace before the starter run rather than letting
-                // the second half observe the source-deleted residue of the reference run.
-                restoreCandidate.run();
-                sandbox.copyIn(sessionId, GenerationWorkspace.WORKSPACE, WorkspaceArchive.buildWorkspaceTarStream(overlay, Map.of()));
-                seedVerifyScript.run();
-                BuildSummary template = templateBuild.get();
-                if (ContractWitnessProbe.executed(execution, template.testNames()) && ContractWitnessProbe.failed(execution, template.testFailedNames()) && !template.timedOut()) {
-                    outcomes.add(outcome(candidate, execution, ContractWitnessOutcome.Disposition.REFERENCE_PASSED_STARTER_FAILED, template));
-                }
-                else if (ContractWitnessProbe.executed(execution, template.testNames()) && !ContractWitnessProbe.failed(execution, template.testFailedNames())
-                        && !template.timedOut()) {
-                    outcomes.add(new ContractWitnessOutcome(candidate, ContractWitnessOutcome.Disposition.REFERENCE_PASSED_STARTER_NOT_FAILED, ""));
-                }
-                else {
-                    log.info("Contract-witness {} for exercise {} passed the solution but did not execute and fail at the starter seam: starter tests={}, failures={}, exit={}; "
-                            + "diagnostic={}", candidate.testName(), exerciseId, template.tests(), template.failures(), template.exitCode(), template.buildDiagnostic());
-                    outcomes.add(new ContractWitnessOutcome(candidate, ContractWitnessOutcome.Disposition.INCONCLUSIVE, template.buildDiagnostic()));
+                install(sandbox, sessionId, producedTestsFiles, probePath, host.get().getValue(), passed.stream().map(executions::get).toList());
+                BuildSummary template = templateBuild.apply(passed.size());
+                for (ContractWitness candidate : passed) {
+                    var execution = executions.get(candidate);
+                    if (template.timedOut() || !ContractWitnessProbe.executed(execution, template.testNames())) {
+                        outcomes.add(new ContractWitnessOutcome(candidate, ContractWitnessOutcome.Disposition.INCONCLUSIVE, template.buildDiagnostic()));
+                    }
+                    else if (ContractWitnessProbe.failed(execution, template.testFailedNames())) {
+                        outcomes.add(outcome(candidate, execution, ContractWitnessOutcome.Disposition.REFERENCE_PASSED_STARTER_FAILED, template));
+                    }
+                    else {
+                        outcomes.add(new ContractWitnessOutcome(candidate, ContractWitnessOutcome.Disposition.REFERENCE_PASSED_STARTER_NOT_FAILED, ""));
+                    }
                 }
             }
             Map<ContractWitnessOutcome.Disposition, Long> counts = outcomes.stream().collect(Collectors.groupingBy(ContractWitnessOutcome::disposition, Collectors.counting()));
@@ -120,6 +140,12 @@ final class ContractWitnessEvaluator {
             throw new VerificationInfrastructureException("The contract-witness probe could not restore the verified candidate", exception);
         }
         return List.copyOf(outcomes);
+    }
+
+    private static void install(InteractiveSandbox sandbox, String sessionId, Map<String, String> tests, String path, String host, List<ContractWitness> probes) {
+        var sources = probes.stream().map(probe -> ContractWitnessProbe.buildProbeSource(host, List.of(probe))).toList();
+        var overlay = ContractWitnessProbe.workspaceOverlay(tests, path, sources);
+        sandbox.copyIn(sessionId, GenerationWorkspace.WORKSPACE, WorkspaceArchive.buildWorkspaceTarStream(overlay, Map.of()));
     }
 
     static List<ContractWitnessOutcome> inconclusive(List<ContractWitness> candidates, String diagnostic) {

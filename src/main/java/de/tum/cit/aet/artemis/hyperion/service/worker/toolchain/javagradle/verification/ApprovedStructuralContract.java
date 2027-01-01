@@ -4,11 +4,13 @@ import java.io.StringReader;
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.MatchResult;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -21,6 +23,7 @@ import com.thoughtworks.qdox.model.JavaAnnotatedElement;
 import com.thoughtworks.qdox.model.JavaAnnotation;
 import com.thoughtworks.qdox.model.JavaClass;
 import com.thoughtworks.qdox.model.JavaConstructor;
+import com.thoughtworks.qdox.model.JavaExecutable;
 import com.thoughtworks.qdox.model.JavaField;
 import com.thoughtworks.qdox.model.JavaMethod;
 import com.thoughtworks.qdox.model.JavaParameter;
@@ -43,6 +46,16 @@ import de.tum.cit.aet.artemis.hyperion.service.worker.toolchain.javagradle.verif
 final class ApprovedStructuralContract {
 
     private static final Pattern SKELETON_ELLIPSIS = Pattern.compile("\\{\\s*\\.\\.\\.\\s*}");
+
+    private static final String IDENTIFIER = "\\p{javaJavaIdentifierStart}\\p{javaJavaIdentifierPart}*+";
+
+    private static final Pattern QUOTED_SIGNATURE = Pattern.compile("(?<!\\p{javaJavaIdentifierPart})(" + IDENTIFIER + ")\\s*+\\(([^()]*+)\\)");
+
+    private static final Pattern FINAL_MODIFIER = Pattern.compile("^final\\s++");
+
+    private static final Pattern PARAMETER_NAME = Pattern.compile("^\\s++" + IDENTIFIER + "(?=,|$)");
+
+    private static final Pattern PARAMETER_START = Pattern.compile("([\\p{javaJavaIdentifierPart}.]++)(?:\\s++(" + IDENTIFIER + "))?+(?=,|<|\\[|$)");
 
     private static final Pattern TYPE_NAME = Pattern.compile("[\\w$.]+");
 
@@ -86,7 +99,8 @@ final class ApprovedStructuralContract {
         long ownedMembers = builder.getClasses().stream().mapToLong(type -> type.getMethods().stream().filter(ApprovedStructuralContract::studentCreates).count()
                 + type.getConstructors().stream().filter(ApprovedStructuralContract::studentCreates).count()).sum();
         if (ownershipMarkers != ownedMembers) {
-            errors.add("Each @studentCreates marker must be a Javadoc block tag immediately before one constructor or method declaration. "
+            errors.add("Use the bare /** @studentCreates */ tag immediately before one constructor or method declaration only when students add the entire declaration. "
+                    + "For body work omit the tag and supply the signature in a stubbed owner. "
                     + "Line comments, ordinary comments, fields, and type declarations do not assign member ownership. Keep the complete final signature, including throws "
                     + "clauses: the tag omits the whole member from the template, not part of its signature.");
         }
@@ -186,6 +200,91 @@ final class ApprovedStructuralContract {
                 || type.getConstructors().stream().anyMatch(ApprovedStructuralContract::studentCreates)).map(JavaClass::getSimpleName).collect(Collectors.toSet());
     }
 
+    /** Match a quoted signature before considering name-only evidence. Parameter names are not part of Java overload identity. */
+    boolean suppliesMember(String owner, String name, String quote) {
+        JavaClass type = types.get(owner);
+        if (type == null) {
+            return false;
+        }
+        List<? extends JavaExecutable> members = owner.equals(name) ? type.getConstructors() : type.getMethods().stream().filter(method -> method.getName().equals(name)).toList();
+        List<MatchResult> signatures = QUOTED_SIGNATURE.matcher(quote).results().filter(match -> name.equals(match.group(1))).limit(2).toList();
+        // Multiple overloads or explanatory parentheses only establish that the named member must be provided.
+        if (signatures.size() != 1) {
+            return members.stream().anyMatch(member -> !studentCreates(member));
+        }
+        MatchResult signature = signatures.getFirst();
+        if (owner.equals(name) && members.isEmpty() && signature.group(2).isBlank()) {
+            return hasVisibleDefaultConstructor(type);
+        }
+        // QDox omits spaces after commas, including inside generic type arguments.
+        String parameters = Arrays.stream(signature.group(2).split(",", -1)).map(String::strip).collect(Collectors.joining(","));
+        String canonical = canonicalTypeName(parameters, typeNames(), type.getPackageName());
+        var matching = members.stream().filter(member -> matchesParameters(member, canonical)).toList();
+        if (!matching.isEmpty()) {
+            return matching.stream().anyMatch(member -> !studentCreates(member));
+        }
+        boolean attached = signature.start(2) == signature.end(1) + 1;
+        return !canonical.isEmpty() && !startsWithParameterType(canonical, attached) && members.stream().anyMatch(member -> !studentCreates(member));
+    }
+
+    private boolean startsWithParameterType(String parameters, boolean attached) {
+        Matcher parameter = PARAMETER_START.matcher(FINAL_MODIFIER.matcher(parameters).replaceFirst(""));
+        if (!parameter.lookingAt()) {
+            return false;
+        }
+        String type = parameter.group(1).replace("...", "");
+        if (type.isEmpty() || type.endsWith(".")) {
+            return false;
+        }
+        if (types.containsKey(type) || Set.of("boolean", "byte", "short", "int", "long", "char", "float", "double").contains(type)) {
+            return true;
+        }
+        // A detached phrase like "reading (Current value)" resembles a named parameter. Only a known type makes this a signature.
+        if (!attached && parameter.group(2) != null && !type.contains(".")) {
+            return ModuleLayer.boot().modules().stream().filter(module -> module.getName().startsWith("java."))
+                    .flatMap(module -> module.getPackages().stream().filter(module::isExported)).anyMatch(packageName -> platformTypeExists(packageName, type));
+        }
+        return Character.isUpperCase(type.codePointAt(type.lastIndexOf('.') + 1));
+    }
+
+    private static boolean platformTypeExists(String packageName, String name) {
+        return ClassLoader.getPlatformClassLoader().getResource(packageName.replace('.', '/') + "/" + name + ".class") != null;
+    }
+
+    /** A brief may omit the package of a declared type, unless that simple name already belongs to an exercise type or an implicit import. */
+    private String briefTypeName(String token, String parameters) {
+        String name = token.replace("...", "");
+        int simpleStart = name.lastIndexOf('.') + 1;
+        if (simpleStart == 0 || parameters.contains(name)) {
+            return token;
+        }
+        String simple = name.substring(simpleStart);
+        if (types.containsKey(simple) || platformTypeExists("java.lang", simple) || platformTypeExists("java.util", simple)) {
+            return token;
+        }
+        return token.substring(simpleStart);
+    }
+
+    private boolean matchesParameters(JavaExecutable member, String parameters) {
+        String remaining = parameters;
+        List<String> types = exactParameterTypes(member.getParameters(), typeNames(), member.getDeclaringClass().getPackageName());
+        for (int i = 0; i < types.size(); i++) {
+            if (i > 0) {
+                if (!remaining.startsWith(",")) {
+                    return false;
+                }
+                remaining = remaining.substring(1);
+            }
+            String type = TYPE_NAME.matcher(types.get(i)).replaceAll(match -> Matcher.quoteReplacement(briefTypeName(match.group(), parameters)));
+            remaining = FINAL_MODIFIER.matcher(remaining).replaceFirst("");
+            if (!remaining.startsWith(type)) {
+                return false;
+            }
+            remaining = PARAMETER_NAME.matcher(remaining.substring(type.length())).replaceFirst("");
+        }
+        return remaining.isEmpty();
+    }
+
     Set<String> learnerTestOwners(Set<String> writableTypes) {
         Set<String> testAnnotations = Set.of("org.junit.jupiter.api.Test", "org.junit.jupiter.api.RepeatedTest", "org.junit.jupiter.api.TestFactory",
                 "org.junit.jupiter.api.TestTemplate", "org.junit.jupiter.params.ParameterizedTest");
@@ -230,7 +329,8 @@ final class ApprovedStructuralContract {
     }
 
     private static boolean studentCreates(JavaAnnotatedElement member) {
-        return member.getTagByName("studentCreates") != null;
+        var marker = member.getTagByName("studentCreates");
+        return marker != null && marker.getValue().isBlank();
     }
 
     /**
@@ -436,9 +536,27 @@ final class ApprovedStructuralContract {
         return canonicalTypeName(shape.toString(), exerciseTypes, owner.getPackageName()).replace(", ", ",");
     }
 
+    /** Nested types share the outermost type's source file, even when the two have different template ownership. */
+    Map<String, String> nestedTypeFiles() {
+        Map<String, String> files = new LinkedHashMap<>();
+        for (JavaClass type : types.values()) {
+            JavaClass outer = type;
+            while (outer.getDeclaringClass() != null) {
+                outer = outer.getDeclaringClass();
+            }
+            if (outer != type) {
+                files.put(type.getSimpleName(), outer.getSimpleName());
+            }
+        }
+        return files;
+    }
+
     private static Set<String> canonicalSurface(JavaClass type, Set<String> exerciseTypes, boolean template) {
         String exercisePackage = type.getPackageName();
         Set<String> surface = new LinkedHashSet<>();
+        if (type.getDeclaringClass() != null) {
+            surface.add("enclosing:" + type.getDeclaringClass().getSimpleName());
+        }
         surface.add("type:" + typeKind(type) + ":modifiers=" + type.getModifiers().stream().sorted().toList() + ":parameters="
                 + type.getTypeParameters().stream().map(parameter -> canonicalTypeName(parameter.getGenericValue(), exerciseTypes, exercisePackage)).toList() + ":extends="
                 + superclass(type, exerciseTypes) + ":implements="
@@ -461,7 +579,7 @@ final class ApprovedStructuralContract {
                         + exactParameterTypes(constructor.getParameters(), exerciseTypes, exercisePackage) + ":throws="
                         + constructor.getExceptionTypes().stream().map(exception -> canonicalType(exception, exerciseTypes, exercisePackage)).sorted().toList())
                 .forEach(surface::add);
-        if (declaredConstructors.isEmpty() && !type.isInterface() && !type.isEnum() && !type.isRecord() && (type.isPublic() || type.isProtected())) {
+        if (declaredConstructors.isEmpty() && hasVisibleDefaultConstructor(type)) {
             surface.add("constructor:" + (type.isPublic() ? "[public]" : "[protected]") + "[][]:throws=[]");
         }
         type.getFields().stream().filter(JavaField::isEnumConstant).map(field -> "enum:" + field.getName()).forEach(surface::add);
@@ -479,6 +597,10 @@ final class ApprovedStructuralContract {
             return "enum";
         }
         return "class";
+    }
+
+    private static boolean hasVisibleDefaultConstructor(JavaClass type) {
+        return !type.isInterface() && !type.isEnum() && !type.isRecord() && (type.isPublic() || type.isProtected());
     }
 
     private static String superclass(JavaClass type, Set<String> exerciseTypes) {

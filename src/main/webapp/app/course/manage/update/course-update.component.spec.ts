@@ -20,6 +20,7 @@ import { ImageCropperComponent } from 'app/shared-ui/image-cropper/component/ima
 import { OrganizationManagementService } from 'app/admin/organization-management/organization-management.service';
 import { Organization } from 'app/admin/organization-management/organization.model';
 import dayjs from 'dayjs/esm';
+import { RepositoryReopenService } from 'app/programming/shared/services/repository-reopen.service';
 import { CourseAdminService } from 'app/course/manage/services/course-admin.service';
 import { AccountService } from 'app/core/auth/account.service';
 import { MockAccountService } from 'test/helpers/mocks/service/mock-account.service';
@@ -42,7 +43,7 @@ import { ProgrammingLanguage } from 'app/programming/shared/entities/programming
 import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
 import { ProfileInfo } from 'app/core/layouts/profiles/profile-info.model';
 import { FileService } from 'app/foundation/service/file.service';
-import { CompetencyOrchestrationApiService } from 'app/atlas/shared/services/competency-orchestration-api.service';
+import { CompetencyOrchestrationApi } from 'app/openapi/api/competency-orchestration-api';
 import { deepClone } from 'app/foundation/util/deep-clone.util';
 import { ArtemisNavigationUtilService } from 'app/foundation/util/navigation.utils';
 import { TumAetUiDialogComponent } from '@tumaet/ui-angular/dialog';
@@ -53,7 +54,7 @@ import { TumAetUiDialogComponent } from '@tumaet/ui-angular/dialog';
 beforeEach(() => {
     // jsdom does not lay out the page, so it cannot scroll to a field.
     Element.prototype.scrollTo = vi.fn();
-    vi.spyOn(CompetencyOrchestrationApiService.prototype, 'getDefaults').mockResolvedValue({ debounceWindowSeconds: 1800, maxDailyOrchestrations: 10 });
+    vi.spyOn(CompetencyOrchestrationApi.prototype, 'getDefaults').mockReturnValue(of({ debounceWindowSeconds: 1800, maxDailyOrchestrations: 10 }));
 });
 
 describe('Course Management Update Component', () => {
@@ -541,6 +542,43 @@ describe('Course Management Update Component', () => {
             expect(updateStub).toHaveBeenCalledOnce();
             expect(updateStub).toHaveBeenCalledWith(entity.id, entity, undefined);
             expect(comp.isSaving()).toBe(false);
+        });
+
+        describe('with a changed end date', () => {
+            const oldEndDate = dayjs('2030-01-01T10:00:00Z');
+            const newEndDate = dayjs('2030-03-01T10:00:00Z');
+
+            const saveWithEndDate = () => {
+                const entity = new Course();
+                entity.id = 123;
+                entity.endDate = oldEndDate;
+                entity.courseConfiguration = { gradeRelevant: true, dataRetentionHold: false, autoOrchestratorEnabled: false };
+                // ngOnInit reads the loaded course from the route data and remembers its end date
+                (comp as unknown as { originalEndDate?: dayjs.Dayjs }).originalEndDate = oldEndDate;
+                comp.course = entity;
+                comp.courseForm = new FormGroup({ id: new FormControl(entity.id), endDate: new FormControl(newEndDate) });
+                comp.save();
+            };
+
+            it('should save the course once archived repositories are restored', () => {
+                const prepareStub = vi.spyOn(TestBed.inject(RepositoryReopenService), 'prepareCourseEnd').mockReturnValue(of(true));
+                const updateStub = vi.spyOn(courseManagementService, 'update').mockReturnValue(of(new HttpResponse({ body: new Course() })));
+
+                saveWithEndDate();
+
+                expect(prepareStub).toHaveBeenCalledWith(123, newEndDate, expect.anything());
+                expect(updateStub).toHaveBeenCalledOnce();
+            });
+
+            it('should not save the course when the instructor declined to restore archived repositories', () => {
+                vi.spyOn(TestBed.inject(RepositoryReopenService), 'prepareCourseEnd').mockReturnValue(of(false));
+                const updateStub = vi.spyOn(courseManagementService, 'update');
+
+                saveWithEndDate();
+
+                expect(updateStub).not.toHaveBeenCalled();
+                expect(comp.isSaving()).toBe(false);
+            });
         });
 
         it('should call create service on save for new entity', async () => {
@@ -2560,7 +2598,6 @@ describe('Course Management Update Component Atlas Auto-Orchestration', () => {
         vi.spyOn(profileService, 'getProfileInfo').mockReturnValue(profileInfo);
         vi.spyOn(organizationService, 'getOrganizationsByCourse').mockReturnValue(of([]));
 
-        comp.ngOnInit();
         fixture.detectChanges();
         await Promise.resolve();
     }
@@ -2679,7 +2716,7 @@ describe('Course Management Update Component Atlas Auto-Orchestration', () => {
     });
 
     it('should load the global orchestration defaults to back the override placeholders when auto orchestration is available', async () => {
-        vi.spyOn(CompetencyOrchestrationApiService.prototype, 'getDefaults').mockResolvedValue({ debounceWindowSeconds: 1800, maxDailyOrchestrations: 10 });
+        vi.spyOn(CompetencyOrchestrationApi.prototype, 'getDefaults').mockReturnValue(of({ debounceWindowSeconds: 1800, maxDailyOrchestrations: 10 }));
         await setupWithCourse(buildCourse(false));
         await Promise.resolve();
 
@@ -2687,10 +2724,27 @@ describe('Course Management Update Component Atlas Auto-Orchestration', () => {
         expect(comp.maxDailyOrchestrationDefault()).toBe(10);
     });
 
+    it('should request the global orchestration defaults and show them as the placeholders of the empty overrides', async () => {
+        vi.mocked(CompetencyOrchestrationApi.prototype.getDefaults).mockRestore();
+        await setupWithCourse(buildCourse(true));
+        // The mock returns only the key, so the value that the instructor reads has to be added here.
+        vi.spyOn(TestBed.inject(TranslateService), 'instant').mockImplementation((key, params) => (params ? `${key} ${JSON.stringify(params)}` : String(key)));
+
+        const request = TestBed.inject(HttpTestingController).expectOne({ method: 'GET', url: '/api/atlas/orchestrator/defaults' });
+        request.flush({ debounceWindowSeconds: 2700, maxDailyOrchestrations: 4 });
+        await Promise.resolve();
+        await Promise.resolve();
+        fixture.detectChanges();
+
+        const placeholder = (id: string) => (fixture.nativeElement.querySelector(id) as HTMLInputElement).placeholder;
+        expect(placeholder('#field_debounceWindowSecondsOverride')).toBe('artemisApp.course.autoOrchestration.overridePlaceholderWithValue {"value":2700}');
+        expect(placeholder('#field_maxDailyOrchestrationOverride')).toBe('artemisApp.course.autoOrchestration.overridePlaceholderWithValue {"value":4}');
+    });
+
     it('should not ask for the orchestration defaults when Atlas is active but AtlasLLM is not', async () => {
         // CompetencyOrchestrationResource is not registered without AtlasLLM, so the request would fail on every
         // course-edit load and be swallowed by the best-effort catch, leaving no trace of why the page is slow.
-        const getDefaultsSpy = vi.spyOn(CompetencyOrchestrationApiService.prototype, 'getDefaults');
+        const getDefaultsSpy = vi.spyOn(CompetencyOrchestrationApi.prototype, 'getDefaults');
         await setupWithCourse(buildCourse(false), [MODULE_FEATURE_ATLAS]);
         await Promise.resolve();
 

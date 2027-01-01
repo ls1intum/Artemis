@@ -12,6 +12,8 @@ import jakarta.persistence.Entity;
 @DiscriminatorValue("P")
 public class Prerequisite extends CourseCompetency {
 
+    public static final String TYPE = "prerequisite";
+
     public Prerequisite(String title, String description, ZonedDateTime softDueDate, Integer masteryThreshold, CompetencyTaxonomy taxonomy, boolean optional) {
         super(title, description, softDueDate, masteryThreshold, taxonomy, optional);
     }
@@ -33,6 +35,6 @@ public class Prerequisite extends CourseCompetency {
 
     @Override
     public String getType() {
-        return "prerequisite";
+        return TYPE;
     }
 }

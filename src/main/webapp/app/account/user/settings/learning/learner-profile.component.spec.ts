@@ -9,18 +9,19 @@ import { MockAlertService } from 'test/helpers/mocks/service/mock-alert.service'
 import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { MockProvider } from 'ng-mocks';
-import { LearnerProfileApiService } from './learner-profile-api.service';
+import { CourseLearnerProfileApi } from 'app/openapi/api/course-learner-profile-api';
+import { LearnerProfileApi } from 'app/openapi/api/learner-profile-api';
+import { of, throwError } from 'rxjs';
 import { CourseManagementService } from 'app/course/manage/services/course-management.service';
 import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
 import { MockProfileService } from 'test/helpers/mocks/service/mock-profile.service';
 import { MODULE_FEATURE_ATLAS, MODULE_FEATURE_IRIS } from 'app/app.constants';
-import { LearnerProfileDTO } from './dto/learner-profile-dto.model';
 
 describe('LearnerProfileComponent', () => {
     let component: LearnerProfileComponent;
     let fixture: ComponentFixture<LearnerProfileComponent>;
     let profileService: ProfileService;
-    let learnerProfileApiService: LearnerProfileApiService;
+    let learnerProfileApi: LearnerProfileApi;
 
     beforeEach(async () => {
         await TestBed.configureTestingModule({
@@ -30,7 +31,8 @@ describe('LearnerProfileComponent', () => {
                 { provide: AlertService, useClass: MockAlertService },
                 { provide: TranslateService, useClass: MockTranslateService },
                 { provide: ProfileService, useClass: MockProfileService },
-                MockProvider(LearnerProfileApiService),
+                MockProvider(LearnerProfileApi),
+                MockProvider(CourseLearnerProfileApi),
                 MockProvider(CourseManagementService),
                 provideHttpClient(),
                 provideHttpClientTesting(),
@@ -40,7 +42,7 @@ describe('LearnerProfileComponent', () => {
         fixture = TestBed.createComponent(LearnerProfileComponent);
         component = fixture.componentInstance;
         profileService = TestBed.inject(ProfileService);
-        learnerProfileApiService = TestBed.inject(LearnerProfileApiService);
+        learnerProfileApi = TestBed.inject(LearnerProfileApi);
         fixture.detectChanges();
     });
 
@@ -71,7 +73,7 @@ describe('LearnerProfileComponent', () => {
         const sectionSeparator = () => query('[data-testid="learning-settings-sections"] > hr');
 
         it('should not request the learner profile nor render the atlas sections when the atlas module is inactive', async () => {
-            const getLearnerProfile = vi.spyOn(learnerProfileApiService, 'getLearnerProfileForCurrentUser');
+            const getLearnerProfile = vi.spyOn(learnerProfileApi, 'getLearnerProfile');
             setActiveModules([MODULE_FEATURE_IRIS]);
 
             await render();
@@ -85,8 +87,8 @@ describe('LearnerProfileComponent', () => {
         });
 
         it('should request the learner profile and render every section when the atlas module is active', async () => {
-            const getLearnerProfile = vi.spyOn(learnerProfileApiService, 'getLearnerProfileForCurrentUser').mockResolvedValue(new LearnerProfileDTO({ id: 1 }));
-            vi.spyOn(learnerProfileApiService, 'getCourseLearnerProfilesForCurrentUser').mockResolvedValue([]);
+            const getLearnerProfile = vi.spyOn(learnerProfileApi, 'getLearnerProfile').mockReturnValue(of({ id: 1, feedbackDetail: 2, feedbackFormality: 2 }));
+            vi.spyOn(TestBed.inject(CourseLearnerProfileApi), 'createMissingCourseLearnerProfiles').mockReturnValue(of([]));
             setActiveModules([MODULE_FEATURE_ATLAS, MODULE_FEATURE_IRIS]);
 
             await render();
@@ -100,8 +102,8 @@ describe('LearnerProfileComponent', () => {
         });
 
         it('should report a failing atlas request as information and still open the course panel', async () => {
-            vi.spyOn(learnerProfileApiService, 'getLearnerProfileForCurrentUser').mockRejectedValue(new HttpErrorResponse({ status: 500, statusText: 'Internal Server Error' }));
-            vi.spyOn(learnerProfileApiService, 'getCourseLearnerProfilesForCurrentUser').mockResolvedValue([]);
+            vi.spyOn(learnerProfileApi, 'getLearnerProfile').mockReturnValue(throwError(() => new HttpErrorResponse({ status: 500, statusText: 'Internal Server Error' })));
+            vi.spyOn(TestBed.inject(CourseLearnerProfileApi), 'createMissingCourseLearnerProfiles').mockReturnValue(of([]));
             setActiveModules([MODULE_FEATURE_ATLAS]);
             const info = vi.spyOn(TestBed.inject(AlertService), 'info');
 

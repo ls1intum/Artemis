@@ -1,10 +1,14 @@
 package de.tum.cit.aet.artemis.quiz.domain;
 
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.DiscriminatorValue;
 import jakarta.persistence.Entity;
+
+import org.jspecify.annotations.Nullable;
 
 import de.tum.cit.aet.artemis.core.domain.DomainObject;
 import de.tum.cit.aet.artemis.quiz.domain.scoring.ScoringStrategy;
@@ -107,6 +111,24 @@ public class MultipleChoiceQuestion extends QuizQuestion {
             }
         }
         return null;
+    }
+
+    /**
+     * @param submittedSelection the stored selection of a student, null if the student selected nothing
+     * @return the selected options that still exist on this question
+     */
+    public Set<AnswerOption> resolveSelectedOptions(@Nullable SubmittedAnswerSelection submittedSelection) {
+        Set<AnswerOption> result = new HashSet<>();
+        if (!(submittedSelection instanceof MultipleChoiceSubmittedAnswerSelection selection)) {
+            return result;
+        }
+        for (Long optionId : selection.getSelectedOptionIds()) {
+            AnswerOption option = findAnswerOptionById(optionId);
+            if (option != null) {
+                result.add(option);
+            }
+        }
+        return result;
     }
 
     @Override

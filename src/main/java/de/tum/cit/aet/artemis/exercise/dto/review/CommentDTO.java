@@ -23,6 +23,13 @@ public record CommentDTO(@Schema(description = "Comment identifier.") @NotNull L
         @Schema(description = "Initial commit SHA for repository-based comments, if available.") String initialCommitSha,
         @Schema(description = "Creation timestamp.") @NotNull Instant createdDate, @Schema(description = "Last modification timestamp.") @NotNull Instant lastModifiedDate) {
 
+    /** Maps a row of the query for the comments of an exercise. The name fields are {@code null} for a comment without an author. */
+    public CommentDTO(Long id, Long threadId, String authorFirstName, String authorLastName, String authorLogin, CommentType type, CommentContentDTO content, Long initialVersionId,
+            String initialCommitSha, Instant createdDate, Instant lastModifiedDate) {
+        this(id, threadId, nullIfBlank(User.displayName(authorFirstName, authorLastName, authorLogin)), type, content, initialVersionId, initialCommitSha, createdDate,
+                lastModifiedDate);
+    }
+
     /**
      * Maps a Comment entity to a DTO.
      *
@@ -49,13 +56,10 @@ public record CommentDTO(@Schema(description = "Comment identifier.") @NotNull L
     }
 
     private static String extractAuthorName(User author) {
-        if (author == null) {
-            return null;
-        }
-        String name = author.getName();
-        if (name != null && !name.isBlank()) {
-            return name;
-        }
-        return null;
+        return author == null ? null : nullIfBlank(author.getName());
+    }
+
+    private static String nullIfBlank(String name) {
+        return name != null && !name.isBlank() ? name : null;
     }
 }

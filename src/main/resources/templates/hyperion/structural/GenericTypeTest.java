@@ -4,9 +4,12 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.InputStream;
+import java.lang.reflect.GenericArrayType;
 import java.lang.reflect.Modifier;
+import java.lang.reflect.ParameterizedType;
 import java.lang.reflect.Type;
 import java.lang.reflect.TypeVariable;
+import java.lang.reflect.WildcardType;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -15,6 +18,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -102,8 +106,34 @@ class GenericTypeTest {
         return Arrays.stream(types).map(type -> shape(type, owner, contract)).toList();
     }
 
+    // A signature may refer to a member of another class. Read the actual declarations so a literal dollar sign stays intact.
+    private static String sourceName(Type type) {
+        if (type instanceof Class<?> declaration) {
+            return declaration.getCanonicalName();
+        }
+        if (type instanceof ParameterizedType generic) {
+            String name = sourceName(generic.getRawType());
+            if (generic.getOwnerType() instanceof ParameterizedType enclosing && generic.getRawType() instanceof Class<?> member) {
+                name = sourceName(enclosing) + "." + member.getSimpleName();
+            }
+            Type[] arguments = generic.getActualTypeArguments();
+            return arguments.length == 0 ? name : name + Arrays.stream(arguments).map(GenericTypeTest::sourceName).collect(Collectors.joining(",", "<", ">"));
+        }
+        if (type instanceof GenericArrayType array) {
+            return sourceName(array.getGenericComponentType()) + "[]";
+        }
+        if (type instanceof WildcardType wildcard) {
+            if (wildcard.getLowerBounds().length > 0) {
+                return "? super " + sourceName(wildcard.getLowerBounds()[0]);
+            }
+            Type upper = wildcard.getUpperBounds()[0];
+            return upper == Object.class ? "?" : "? extends " + sourceName(upper);
+        }
+        return type.getTypeName();
+    }
+
     private static String shape(Type type, Class<?> owner, JSONObject contract) {
-        String name = type.getTypeName().replace(", ", ",");
+        String name = sourceName(type);
         // Bind type variables before shortening qualified class names, which may shadow those variables.
         TypeVariable<?>[] variables = owner.getTypeParameters();
         for (int i = 0; i < variables.length; i++) {

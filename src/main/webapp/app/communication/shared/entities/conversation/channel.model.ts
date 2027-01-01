@@ -3,16 +3,7 @@ import { Conversation, ConversationDTO, ConversationType } from 'app/communicati
 import { Exercise } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { Lecture } from 'app/lecture/shared/entities/lecture.model';
 import { Exam } from 'app/exam/shared/entities/exam.model';
-
-// IMPORTANT NOTICE: The following strings have to be consistent with
-// the types defined in ChannelSubType.java
-export enum ChannelSubType {
-    GENERAL = 'general',
-    EXERCISE = 'exercise',
-    LECTURE = 'lecture',
-    EXAM = 'exam',
-    FEEDBACK_DISCUSSION = 'feedbackDiscussion',
-}
+import { ChannelSubType } from 'app/openapi/model/channel-sub-type';
 
 /**
  * Entity
@@ -62,14 +53,6 @@ export class ChannelDTO extends ConversationDTO {
     constructor() {
         super(ConversationType.CHANNEL);
     }
-}
-
-/**
- * A DTO representing a channel which contains only the id and name
- */
-export class ChannelIdAndNameDTO {
-    public id?: number;
-    public name?: string;
 }
 
 export function isChannelDTO(conversation: ConversationDTO | Conversation): conversation is ChannelDTO {

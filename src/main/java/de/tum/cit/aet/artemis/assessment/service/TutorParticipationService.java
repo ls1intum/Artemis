@@ -273,7 +273,7 @@ public class TutorParticipationService {
         }
 
         // Check if it is a tutorial or not
-        boolean isTutorial = Boolean.TRUE.equals(originalExampleParticipation.isUsedForTutorial());
+        boolean isTutorial = originalExampleParticipation.isUsedForTutorial();
 
         // If it is a tutorial we check the assessment
         if (isTutorial) {
@@ -292,9 +292,7 @@ public class TutorParticipationService {
                 // Otherwise, the tutor could not reach the total number of example submissions, if there are example submissions without assessment.
                 // In this case the tutor could not reach status "TRAINED" in the if statement below and would not be allowed
                 // to assess student submissions in the assessment dashboard.
-                .filter(exSub -> exSub.getSubmission() != null && exSub.getSubmission().getLatestResult() != null
-                        && Boolean.TRUE.equals(exSub.getSubmission().getLatestResult().isExampleResult()))
-                .count();
+                .filter(exSub -> exSub.getSubmission() != null && exSub.getSubmission().getLatestResult() != null).count();
         int numberOfAlreadyAssessedSubmissions = alreadyAssessedSubmissions.size() + 1;  // +1 because we haven't added yet the one we just did
 
         /*

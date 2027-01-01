@@ -1,5 +1,6 @@
 package de.tum.cit.aet.artemis.aiworker.api;
 
+import java.util.Map;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 
@@ -30,6 +31,11 @@ public interface WorkloadApi {
      * @return the exact supported workload schema and execution profile
      */
     WorkloadCapabilityDTO capability();
+
+    /** @return other qualified profiles and their immutable image IDs, sharing the same execution slots */
+    default Map<String, String> additionalProfiles() {
+        return Map.of();
+    }
 
     /**
      * Executes validated workload data. A stop signal asks the handler to return its best available result promptly;

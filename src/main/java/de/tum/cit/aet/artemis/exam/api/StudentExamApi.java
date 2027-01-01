@@ -14,11 +14,12 @@ import org.springframework.stereotype.Controller;
 
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.exam.config.ExamEnabled;
+import de.tum.cit.aet.artemis.exam.domain.Exam;
 import de.tum.cit.aet.artemis.exam.domain.StudentExam;
+import de.tum.cit.aet.artemis.exam.dto.StudentExamWritingTimeDTO;
 import de.tum.cit.aet.artemis.exam.repository.StudentExamRepository;
 import de.tum.cit.aet.artemis.exam.service.ExamService;
-import de.tum.cit.aet.artemis.exercise.domain.Exercise;
-import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
+import de.tum.cit.aet.artemis.exercise.dto.ParticipationVisibilityDTO;
 
 @Conditional(ExamEnabled.class)
 @Controller
@@ -31,33 +32,36 @@ public class StudentExamApi extends AbstractExamApi {
         this.studentExamRepository = studentExamRepository;
     }
 
-    public Optional<StudentExam> findStudentExam(Exercise exercise, StudentParticipation participation) {
-        return studentExamRepository.findStudentExam(exercise, participation);
+    /**
+     * Finds the end of the individual working time of the student in the exam of an exercise, counted from the start of the exam.
+     *
+     * @param exerciseId the id of the exam exercise
+     * @param studentId  the id of the student
+     * @return the end, or empty if no student exam of the student contains the exercise
+     */
+    public Optional<ZonedDateTime> findIndividualEndDate(long exerciseId, long studentId) {
+        return studentExamRepository.findWritingTimeByExerciseIdAndUserId(exerciseId, studentId).map(StudentExamWritingTimeDTO::endDate);
     }
 
     /**
-     * Checks result visibility for a real exam, reusing the exam already loaded with the exercise.
+     * Checks result visibility for a real exam.
      * An absent attempt or unknown end time cannot grant access during the exam.
      *
      * @param participation the individual real-exam participation
      * @param studentId     the owner's user ID
      * @return whether the owner may see the result
      */
-    public boolean shouldStudentSeeRealExamResult(StudentParticipation participation, long studentId) {
-        var exercise = participation.getExercise();
-        var exam = exercise.getExam();
-        return studentExamRepository.findWorkingPeriodByExerciseIdAndUserId(exercise.getId(), studentId).map(period -> {
-            var ended = StudentExam.isEnded(exam, period.testRun(), period.started(), period.startedDate(), period.workingTime());
-            return ExamService.shouldStudentSeeResult(exam, ended, exam.resultsPublished(), participation);
+    public boolean shouldStudentSeeRealExamResult(ParticipationVisibilityDTO participation, long studentId) {
+        return studentExamRepository.findWorkingPeriodByExerciseIdAndUserId(participation.exerciseId(), studentId).map(period -> {
+            var ended = StudentExam.isEnded(participation.examMode(), participation.examStartDate(), participation.examWorkingTime(), period.testRun(), period.started(),
+                    period.startedDate(), period.workingTime());
+            return ExamService.shouldStudentSeeResult(participation.examStartDate(), ended, Exam.resultsPublished(participation.examPublishResultDate()),
+                    participation.programmingExercise());
         }).orElse(false);
     }
 
     public Set<StudentExam> findAllWithExercisesByExamId(long examId) {
         return studentExamRepository.findAllWithExercisesByExamId(examId);
-    }
-
-    public Optional<StudentExam> findByExamIdAndParticipationId(long examId, long participationId) {
-        return studentExamRepository.findByExamIdAndParticipationId(examId, participationId);
     }
 
     public Optional<Boolean> isSubmitted(long examId, long userId) {

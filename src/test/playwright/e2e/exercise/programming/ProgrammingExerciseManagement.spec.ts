@@ -88,7 +88,7 @@ test.describe('Programming Exercise Management', { tag: '@fast' }, () => {
             await expectExerciseFormLayout(page, page.locator('#jhi-programming-exercise-heading-create'));
         });
 
-        test('Scrolls the other sections out of view when a section is opened', async ({ login, exerciseForm }) => {
+        test('Scrolls the other sections out of view when a section is opened', async ({ login, page, exerciseForm }) => {
             await login(admin, `/course-management/${course.id}/programming-exercises/new`);
             await exerciseForm.switchMode('Advanced');
 
@@ -101,6 +101,15 @@ test.describe('Programming Exercise Management', { tag: '@fast' }, () => {
             await exerciseForm.openSection('General');
             await exerciseForm.expectSectionInView('General');
             await expect(exerciseForm.getSectionHeading('Grading')).not.toBeInViewport();
+
+            // The line below a section shows which part of it is visible.
+            await expect.poll(() => exerciseForm.getVisiblePart('General')).toEqual({ start: 0, end: 1 });
+            expect(await exerciseForm.getVisiblePart('Grading')).toEqual({ start: 0, end: 0 });
+            await exerciseForm.getSectionHeading('General').hover();
+            await page.mouse.wheel(0, 100);
+            await expect.poll(async () => (await exerciseForm.getVisiblePart('General')).start).toBeGreaterThan(0.1);
+            expect(await exerciseForm.getVisiblePart('General')).toEqual({ start: expect.any(Number), end: 1 });
+            expect((await exerciseForm.getVisiblePart('General')).start).toBeLessThan(0.9);
         });
     });
 
@@ -134,8 +143,7 @@ test.describe('Programming Exercise Management', { tag: '@fast' }, () => {
     });
 
     test('Keeps detail buttons compact and editing actions readable at every screen width', async ({ cleanup, login, page, exerciseAPIRequests }) => {
-        // The layout must also hold when a deployment exposes generation. This exercises the visible,
-        // configuration-disabled C variant action without requiring a generation worker or changing server settings.
+        // Keep the C variant action visible even on a server without a worker, where the capability lookup can offer a retry.
         await showModuleFeatures(page, 'hyperion', 'hyperion-exercise-generation');
         await login(admin);
         const exercise = await exerciseAPIRequests.createProgrammingExercise({
@@ -191,10 +199,12 @@ test.describe('Programming Exercise Management', { tag: '@fast' }, () => {
                     .toBe(1);
             };
             await forEachViewport(page, checkDetails);
-            await test.step('390px phone with the management sidebar', async () => {
-                await page.setViewportSize({ width: 390, height: 844 });
-                await checkDetails();
-            });
+            for (const width of [540, 390, 360]) {
+                await test.step(`${width}px phone with the management sidebar`, async () => {
+                    await page.setViewportSize({ width, height: 844 });
+                    await checkDetails();
+                });
+            }
         } finally {
             cleanup.deleteExercise(ExerciseType.PROGRAMMING, exercise.id);
         }

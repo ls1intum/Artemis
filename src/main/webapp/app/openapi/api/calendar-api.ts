@@ -46,16 +46,6 @@ export class CalendarApi {
     }
 
     /**
-     *
-     *
-     * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
-     */
-    getCalendarEventSubscriptionToken(options?: import('./request-options').RequestOptions): Observable<string> {
-        const url = `${this.basePath}/api/calendar/subscription-token`;
-        return this.http.get(url, { ...(options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) }), responseType: 'text' });
-    }
-
-    /**
      * Get calendar events grouped by month
      *
      * @param courseId
@@ -73,6 +63,16 @@ export class CalendarApi {
         const query = queryString ? '?' + queryString : '';
         const url = `${this.basePath}/api/calendar/courses/${courseId}/calendar-events${query}`;
         return this.http.get<{ [key: string]: Array<CalendarEvent>; }>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
+    }
+
+    /**
+     *
+     *
+     * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
+     */
+    getOrCreateCalendarEventSubscriptionToken(options?: import('./request-options').RequestOptions): Observable<string> {
+        const url = `${this.basePath}/api/calendar/subscription-token`;
+        return this.http.put(url, null, { ...(options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) }), responseType: 'text' });
     }
 
     /**

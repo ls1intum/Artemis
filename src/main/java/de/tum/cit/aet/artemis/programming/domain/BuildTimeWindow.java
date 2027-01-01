@@ -12,6 +12,8 @@ import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonInclude;
 
+import io.swagger.v3.oas.annotations.media.Schema;
+
 /**
  * The period in which pushes to student repositories of a programming exercise trigger a build. Pushes outside the period are kept in the repository but
  * neither create a submission nor queue a build.
@@ -25,6 +27,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
 @JsonIgnoreProperties(ignoreUnknown = true)
+@Schema(name = "BuildTimeWindowDTO")
 public record BuildTimeWindow(@Nullable @JsonFormat(shape = JsonFormat.Shape.STRING) ZonedDateTime start, @Nullable @JsonFormat(shape = JsonFormat.Shape.STRING) ZonedDateTime end)
         implements Serializable {
 

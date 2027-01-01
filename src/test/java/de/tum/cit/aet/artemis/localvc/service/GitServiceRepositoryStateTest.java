@@ -174,6 +174,29 @@ class GitServiceRepositoryStateTest {
     }
 
     @Test
+    void getOrCheckoutRepository_pullsTheLastPushBeforeArchivingWithoutDiscardingLocalEdits() throws Exception {
+        String slug = "abc-archived";
+        Path workingCopy;
+        try (Repository checkout = checkoutOf(slug)) {
+            workingCopy = checkout.getWorkTree().toPath();
+        }
+        FileUtils.write(workingCopy.resolve("draft.txt").toFile(), "unsaved", StandardCharsets.UTF_8);
+        Path origin = pathFor(slug);
+        try (Git other = Git.cloneRepository().setURI(origin.toUri().toString()).setDirectory(baseDir.resolve("other").toFile()).call()) {
+            FileUtils.write(baseDir.resolve("other/README.md").toFile(), "last push", StandardCharsets.UTF_8);
+            GitService.commit(other).setAll(true).setMessage("Update from the offline IDE").call();
+            other.push().call();
+        }
+        assertThat(RepositoryArchive.archive(origin)).isTrue();
+
+        try (Repository checkout = gitService.getOrCheckoutRepositoryWithLocalPath(uriFor(slug), workingCopy, true, false)) {
+            assertThat(checkout.getLocalPath().resolve("README.md")).hasContent("last push");
+            assertThat(checkout.getLocalPath().resolve("draft.txt")).hasContent("unsaved");
+            assertThat(origin).doesNotExist();
+        }
+    }
+
+    @Test
     void getOrCheckoutRepository_withAnIncompleteWorkingCopy_clonesTheRepositoryAgain() throws Exception {
         checkoutOf("abc-incomplete").close();
         // The skeleton a partially failed deletion leaves behind: the git directory still has objects, but no HEAD and no config.

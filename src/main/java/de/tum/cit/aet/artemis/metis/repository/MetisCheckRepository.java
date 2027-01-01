@@ -74,7 +74,7 @@ public interface MetisCheckRepository extends ArtemisJpaRepository<MetisCheck, L
                 LEFT JOIN MetisCheck c ON c.participationId = p.id
             WHERE e.id = :exerciseId
                 AND c.id IS NULL
-                AND COALESCE(p.testRun, FALSE) = FALSE
+                AND p.testRun = FALSE
                 AND p.repositoryUri IS NOT NULL
                 AND COALESCE(p.individualDueDate, e.dueDate) <= :cutoff
                 AND NOT EXISTS (
@@ -142,38 +142,26 @@ public interface MetisCheckRepository extends ArtemisJpaRepository<MetisCheck, L
                 LEFT JOIN MetisCheck c ON c.participationId = p.id
             WHERE e.id = :exerciseId
                 AND student.login = :login
-                AND COALESCE(p.testRun, FALSE) = FALSE
+                AND p.testRun = FALSE
             """)
     List<MetisOwnParticipationDTO> findOwnGradedParticipations(@Param("exerciseId") long exerciseId, @Param("login") String login);
 
     /**
-     * One check, provided it belongs to the given exercise. An endpoint that authorizes the caller for an exercise reads the check through this method, so that
+     * The status of one check, provided it belongs to the given exercise. An endpoint that authorizes the caller for an exercise reads the check through this method, so that
      * a check id of another exercise is not found.
      *
      * @param checkId    the check
      * @param exerciseId the exercise the caller is authorized for
-     * @return the check, or empty when it does not exist or belongs to another exercise
+     * @return the status of the check, or empty when it does not exist or belongs to another exercise
      */
     @Query("""
-            SELECT c
+            SELECT c.status
             FROM MetisCheck c
                 JOIN StudentParticipation p ON p.id = c.participationId
             WHERE c.id = :checkId
                 AND p.exercise.id = :exerciseId
             """)
-    Optional<MetisCheck> findByIdAndExerciseId(@Param("checkId") long checkId, @Param("exerciseId") long exerciseId);
-
-    /**
-     * One check of an exercise, or an exception when there is none.
-     *
-     * @param checkId    the check
-     * @param exerciseId the exercise the caller is authorized for
-     * @return the check
-     * @throws de.tum.cit.aet.artemis.core.exception.EntityNotFoundException when the check does not exist or belongs to another exercise
-     */
-    default MetisCheck findByIdAndExerciseIdElseThrow(long checkId, long exerciseId) {
-        return getValueElseThrow(findByIdAndExerciseId(checkId, exerciseId), checkId);
-    }
+    Optional<MetisCheckStatus> findStatusByIdAndExerciseId(@Param("checkId") long checkId, @Param("exerciseId") long exerciseId);
 
     /**
      * One row per check of an exercise with the student's login and name, every column of the check and the individual due date of its participation, so

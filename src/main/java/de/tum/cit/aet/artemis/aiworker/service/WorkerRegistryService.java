@@ -27,6 +27,7 @@ import de.tum.cit.aet.artemis.aiworker.dto.WorkloadCapabilityDTO;
 import de.tum.cit.aet.artemis.aiworker.service.messaging.WorkerTransport;
 import de.tum.cit.aet.artemis.core.exception.ServiceUnavailableAlertException;
 import de.tum.cit.aet.artemis.core.service.distributed.api.DistributedDataProvider;
+import de.tum.cit.aet.artemis.core.service.distributed.api.map.CanonicalMaps;
 import de.tum.cit.aet.artemis.core.service.distributed.api.map.DistributedMap;
 
 /** Discovers worker capacity through the application distributed-data provider. */
@@ -95,12 +96,16 @@ public class WorkerRegistryService {
     }
 
     private void updatePresence(String destinationWorker, WorkerEventDTO event, boolean heartbeat) {
-        List<SlotExecution> executions = event.capacity() != null ? event.capacity().executions().stream().map(SlotExecution::from).toList()
-                : heartbeat && event.identity() != null ? List.of(SlotExecution.from(event.identity())) : List.of();
-        int slots = event.capacity() == null ? 1 : event.capacity().slots();
-        Presence updated = new Presence(event.incarnation(), event.sequence(), Instant.now(), event.imageDigest(), event.ready(), slots, executions, event.capability());
+        List<SlotExecution> executions = event.capacity().executions().stream().map(SlotExecution::from).toList();
         for (int attempt = 0; attempt < 3; attempt++) {
             Presence current = presence.get(destinationWorker);
+            // Completion updates occupancy, never the set of images advertised by the last heartbeat.
+            if (!heartbeat && current == null) {
+                return;
+            }
+            Presence updated = new Presence(event.incarnation(), event.sequence(), Instant.now(), heartbeat ? event.imageDigest() : current.imageDigest(), event.ready(),
+                    event.capacity().slots(), executions, heartbeat ? event.capability() : current.capability(),
+                    heartbeat ? event.capacity().additionalProfiles() : current.additionalProfiles());
             if (current == null) {
                 if (presence.putIfAbsent(destinationWorker, updated) == null) {
                     return;
@@ -133,7 +138,7 @@ public class WorkerRegistryService {
     public boolean hasAvailableSlot(WorkloadCapabilityDTO capability) {
         return properties.ids().stream().anyMatch(worker -> {
             Presence value = presence.get(worker);
-            return value != null && capability.equals(value.capability()) && availableSlots(worker, value) > 0;
+            return value != null && value.imageFor(capability) != null && availableSlots(worker, value) > 0;
         });
     }
 
@@ -146,7 +151,8 @@ public class WorkerRegistryService {
     public ExecutionClaimDTO claim(String jobId, String resourceId, WorkloadCapabilityDTO capability) {
         for (String worker : properties.ids()) {
             Presence observed = presence.get(worker);
-            if (!available(observed) || !capability.equals(observed.capability())) {
+            String image = observed == null ? null : observed.imageFor(capability);
+            if (image == null || !available(observed)) {
                 continue;
             }
             for (int slot = 0; slot < observed.slots(); slot++) {
@@ -156,7 +162,7 @@ public class WorkerRegistryService {
                 UUID execution = UUID.randomUUID();
                 var identity = new ExecutionIdentityDTO(jobId, resourceId, execution, worker, observed.incarnation(), slot);
                 if (leases.putIfAbsent(slotKey(identity), execution) == null) {
-                    return new ExecutionClaimDTO(identity, observed.imageDigest(), capability);
+                    return new ExecutionClaimDTO(identity, image, capability);
                 }
             }
         }
@@ -172,8 +178,8 @@ public class WorkerRegistryService {
     public boolean renew(ExecutionClaimDTO claim) {
         String worker = slotKey(claim.identity());
         Presence live = presence.get(claim.identity().workerId());
-        if (live == null || !claim.identity().workerIncarnation().equals(live.incarnation()) || !claim.imageDigest().equals(live.imageDigest())
-                || !claim.capability().equals(live.capability()) || !claim.identity().executionId().equals(leases.get(worker))) {
+        if (live == null || !claim.identity().workerIncarnation().equals(live.incarnation()) || !claim.imageDigest().equals(live.imageFor(claim.capability()))
+                || !claim.identity().executionId().equals(leases.get(worker))) {
             return false;
         }
         return leases.refreshTimeToLive(worker, properties.leaseTtl()) && claim.identity().executionId().equals(leases.get(worker));
@@ -265,7 +271,17 @@ public class WorkerRegistryService {
     }
 
     private record Presence(UUID incarnation, long sequence, Instant receivedAt, String imageDigest, boolean ready, int slots, List<SlotExecution> executions,
-            WorkloadCapabilityDTO capability) implements Serializable {
+            WorkloadCapabilityDTO capability, Map<String, String> additionalProfiles) implements Serializable {
+
+        private Presence {
+            // Records serialized by single-profile coordinators have no additional profiles.
+            additionalProfiles = CanonicalMaps.copyOf(additionalProfiles == null ? Map.of() : additionalProfiles);
+        }
+
+        @Nullable
+        String imageFor(WorkloadCapabilityDTO requested) {
+            return capability.imageFor(requested, imageDigest, additionalProfiles);
+        }
     }
 
     private record SlotExecution(int slot, UUID executionId, String jobId, String resourceId) implements Serializable {

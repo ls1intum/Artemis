@@ -131,11 +131,10 @@ class ExerciseReviewServiceTest extends AbstractSpringIntegrationLocalCILocalVCT
         comment.setThread(thread);
         commentRepository.save(comment);
 
-        Set<CommentThread> threads = exerciseReviewService.findThreadsWithCommentsByExerciseId(programmingExercise.getId());
+        var threads = exerciseReviewService.findThreadsWithCommentsByExerciseId(programmingExercise.getId());
 
         assertThat(threads).hasSize(1);
-        CommentThread loaded = threads.iterator().next();
-        assertThat(loaded.getComments()).hasSize(1);
+        assertThat(threads.getFirst().comments()).hasSize(1);
     }
 
     @Test
@@ -196,7 +195,7 @@ class ExerciseReviewServiceTest extends AbstractSpringIntegrationLocalCILocalVCT
         ConsistencyIssueDTO issue = buildConsistencyIssue("New consistency issue", ArtifactType.PROBLEM_STATEMENT, "", 2);
         exerciseReviewService.createConsistencyCheckThreads(programmingExercise.getId(), List.of(issue));
 
-        Set<CommentThread> threads = commentThreadRepository.findWithCommentsByExerciseId(programmingExercise.getId());
+        Set<CommentThread> threads = commentThreadRepository.findWithCommentsAndGroupByExerciseId(programmingExercise.getId());
         assertThat(threads).hasSize(3);
 
         CommentThread persistedUserThread = threads.stream().filter(thread -> thread.getId().equals(userThread.getId())).findFirst().orElseThrow();
@@ -287,7 +286,7 @@ class ExerciseReviewServiceTest extends AbstractSpringIntegrationLocalCILocalVCT
                 Map.of(RepositoryType.TEMPLATE, capturedTemplateCommit.getName()));
 
         assertThat(threads).isEmpty();
-        assertThat(commentThreadRepository.findWithCommentsByExerciseId(programmingExercise.getId())).isEmpty();
+        assertThat(commentThreadRepository.findWithCommentsAndGroupByExerciseId(programmingExercise.getId())).isEmpty();
     }
 
     @Test
@@ -299,7 +298,7 @@ class ExerciseReviewServiceTest extends AbstractSpringIntegrationLocalCILocalVCT
 
         exerciseReviewService.createConsistencyCheckThreads(programmingExercise.getId(), List.of(issue));
 
-        Set<CommentThread> threads = commentThreadRepository.findWithCommentsByExerciseId(programmingExercise.getId());
+        Set<CommentThread> threads = commentThreadRepository.findWithCommentsAndGroupByExerciseId(programmingExercise.getId());
         assertThat(threads).singleElement().satisfies(thread -> {
             assertThat(thread.getTargetType()).isEqualTo(CommentThreadLocationType.PROBLEM_STATEMENT);
             assertThat(thread.getLineNumber()).isEqualTo(2);
@@ -326,7 +325,7 @@ class ExerciseReviewServiceTest extends AbstractSpringIntegrationLocalCILocalVCT
 
         exerciseReviewService.createConsistencyCheckThreads(programmingExercise.getId(), List.of(issue));
 
-        Set<CommentThread> threads = commentThreadRepository.findWithCommentsByExerciseId(programmingExercise.getId());
+        Set<CommentThread> threads = commentThreadRepository.findWithCommentsAndGroupByExerciseId(programmingExercise.getId());
         assertThat(threads).singleElement().satisfies(thread -> {
             var content = thread.getComments().iterator().next().getContent();
             assertThat(content).isInstanceOf(ConsistencyIssueCommentContentDTO.class);
@@ -343,7 +342,7 @@ class ExerciseReviewServiceTest extends AbstractSpringIntegrationLocalCILocalVCT
 
         exerciseReviewService.createConsistencyCheckThreads(programmingExercise.getId(), List.of(issue));
 
-        Set<CommentThread> threads = commentThreadRepository.findWithCommentsByExerciseId(programmingExercise.getId());
+        Set<CommentThread> threads = commentThreadRepository.findWithCommentsAndGroupByExerciseId(programmingExercise.getId());
         assertThat(threads).singleElement().satisfies(thread -> {
             var content = thread.getComments().iterator().next().getContent();
             assertThat(content).isInstanceOf(ConsistencyIssueCommentContentDTO.class);
@@ -383,7 +382,7 @@ class ExerciseReviewServiceTest extends AbstractSpringIntegrationLocalCILocalVCT
 
         exerciseReviewService.createConsistencyCheckThreads(programmingExercise.getId(), List.of(issue));
 
-        Set<CommentThread> threads = commentThreadRepository.findWithCommentsByExerciseId(programmingExercise.getId());
+        Set<CommentThread> threads = commentThreadRepository.findWithCommentsAndGroupByExerciseId(programmingExercise.getId());
         assertThat(threads).singleElement().satisfies(thread -> {
             assertThat(thread.getTargetType()).isEqualTo(CommentThreadLocationType.TEMPLATE_REPO);
             assertThat(thread.getFilePath()).isEqualTo("src/Main.java");
@@ -410,7 +409,7 @@ class ExerciseReviewServiceTest extends AbstractSpringIntegrationLocalCILocalVCT
 
         exerciseReviewService.createConsistencyCheckThreads(programmingExercise.getId(), List.of(issue));
 
-        CommentThread thread = commentThreadRepository.findWithCommentsByExerciseId(programmingExercise.getId()).iterator().next();
+        CommentThread thread = commentThreadRepository.findWithCommentsAndGroupByExerciseId(programmingExercise.getId()).iterator().next();
         ConsistencyIssueCommentContentDTO content = (ConsistencyIssueCommentContentDTO) thread.getComments().iterator().next().getContent();
         assertThat(content.suggestedFix()).isNotNull();
         assertThat(content.suggestedFix().expectedCode()).isEqualTo("echo old");
@@ -448,7 +447,7 @@ class ExerciseReviewServiceTest extends AbstractSpringIntegrationLocalCILocalVCT
 
         exerciseReviewService.createConsistencyCheckThreads(programmingExercise.getId(), List.of(firstIssue, secondIssue));
 
-        Set<CommentThread> threads = commentThreadRepository.findWithCommentsByExerciseId(programmingExercise.getId());
+        Set<CommentThread> threads = commentThreadRepository.findWithCommentsAndGroupByExerciseId(programmingExercise.getId());
         assertThat(threads).hasSize(4);
 
         List<CommentThread> firstIssueThreads = threads.stream()
@@ -522,7 +521,7 @@ class ExerciseReviewServiceTest extends AbstractSpringIntegrationLocalCILocalVCT
 
         exerciseReviewService.createConsistencyCheckThreads(programmingExercise.getId(), List.of(issue));
 
-        Set<CommentThread> threads = commentThreadRepository.findWithCommentsByExerciseId(programmingExercise.getId());
+        Set<CommentThread> threads = commentThreadRepository.findWithCommentsAndGroupByExerciseId(programmingExercise.getId());
         assertThat(threads).isEmpty();
     }
 
@@ -703,7 +702,7 @@ class ExerciseReviewServiceTest extends AbstractSpringIntegrationLocalCILocalVCT
         CommentThread thread = exerciseReviewService.createThread(programmingExercise.getId(), buildThreadDto()).thread();
         exerciseReviewService.createUserComment(programmingExercise.getId(), thread.getId(), buildUserCommentContent("First"));
 
-        Set<CommentThread> threads = commentThreadRepository.findWithCommentsByExerciseId(programmingExercise.getId());
+        Set<CommentThread> threads = commentThreadRepository.findWithCommentsAndGroupByExerciseId(programmingExercise.getId());
 
         assertThat(threads).hasSize(1);
         assertThat(threads.iterator().next().getComments()).hasSize(2);
@@ -1329,7 +1328,7 @@ class ExerciseReviewServiceTest extends AbstractSpringIntegrationLocalCILocalVCT
 
         exerciseReviewVersionChangeService.updateThreadsForVersionChange(previous, current);
 
-        assertThat(commentThreadRepository.findWithCommentsByExerciseId(programmingExercise.getId())).isEmpty();
+        assertThat(commentThreadRepository.findWithCommentsAndGroupByExerciseId(programmingExercise.getId())).isEmpty();
     }
 
     private CommentThread buildThreadEntity() {

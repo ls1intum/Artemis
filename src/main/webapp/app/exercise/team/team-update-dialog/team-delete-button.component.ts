@@ -4,7 +4,7 @@ import { faTrash } from '@fortawesome/free-solid-svg-icons/faTrash';
 import { Component, OnDestroy, inject, input, output } from '@angular/core';
 import { Team } from 'app/exercise/shared/entities/team/team.model';
 import { Subject } from 'rxjs';
-import { TeamService } from 'app/exercise/team/team.service';
+import { TeamApi } from 'app/openapi/api/team-api';
 import { Exercise } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
@@ -35,7 +35,7 @@ import { DeleteButtonDirective } from 'app/shared-ui/delete-dialog/directive/del
 })
 export class TeamDeleteButtonComponent implements OnDestroy {
     private alertService = inject(AlertService);
-    private teamService = inject(TeamService);
+    private readonly teamApi = inject(TeamApi);
     readonly faTrash = faTrash;
 
     readonly team = input.required<Team>();
@@ -58,7 +58,7 @@ export class TeamDeleteButtonComponent implements OnDestroy {
      *
      */
     removeTeam = () => {
-        this.teamService.delete(this.exercise(), this.team().id!).subscribe({
+        this.teamApi.deleteTeam(this.exercise().id!, this.team().id!).subscribe({
             next: () => {
                 this.delete.emit(this.team());
                 this.dialogErrorSource.next('');

@@ -113,7 +113,7 @@ class StudentExamDtoWireContractTest extends AbstractSpringIntegrationIndependen
         StudentExam studentExam = examUtilService.addStudentExamWithUser(exam, student);
         studentExam.setSubmitted(true);
         studentExam.addExercise(textExercise);
-        studentExam = studentExamRepository.save(studentExam);
+        studentExam = studentExamRepository.saveWithStartAndHandIn(studentExam);
 
         StudentParticipation participation = ParticipationFactory.generateStudentParticipation(InitializationState.INITIALIZED, textExercise, student);
         participation = studentParticipationRepository.save(participation);
@@ -226,7 +226,7 @@ class StudentExamDtoWireContractTest extends AbstractSpringIntegrationIndependen
         testRun.setTestRun(true);
         testRun.setSubmitted(true);
         testRun.addExercise(textExercise);
-        testRun = studentExamRepository.save(testRun);
+        testRun = studentExamRepository.saveWithStartAndHandIn(testRun);
 
         JsonNode summaryWire = request.get("/api/exam/courses/" + course.getId() + "/exams/" + exam.getId() + "/student-exams/" + testRun.getId() + "/summary", HttpStatus.OK,
                 JsonNode.class);

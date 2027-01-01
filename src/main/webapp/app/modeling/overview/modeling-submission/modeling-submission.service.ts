@@ -61,27 +61,30 @@ export class ModelingSubmissionService {
     /**
      * Get an unassessed modeling exercise for an exercise
      * @param exerciseId - Id of the exercise
-     * @param {boolean?} lock - True if assessment is locked
+     * @param {boolean?} lock - whether to lock the submission for the current assessor
      * @param correctionRound correctionRound for which to get the Submissions
      * @returns the submission, or undefined when the server answers with an empty body because none is left
      */
     getSubmissionWithoutAssessment(exerciseId: number, lock?: boolean, correctionRound = 0): Observable<ModelingSubmission | undefined> {
-        return this.modelingSubmissionApi
-            .getModelingSubmissionWithoutAssessment(exerciseId, lock || undefined, sentCorrectionRound(correctionRound))
-            .pipe(map((response?: ModelingSubmissionResponse | null) => (response ? this.fromServer(response) : undefined)));
+        const sentRound = sentCorrectionRound(correctionRound);
+        const request = lock
+            ? this.modelingSubmissionApi.lockModelingSubmissionWithoutAssessment(exerciseId, sentRound)
+            : this.modelingSubmissionApi.getModelingSubmissionWithoutAssessment(exerciseId, sentRound);
+        return request.pipe(map((response) => (response ? this.fromServer(response) : undefined)));
     }
 
     /**
-     * Get a submission for assessment with the given Id
+     * Opens a submission for assessment: loads the given result, or locks the submission for the current assessor if none is given
      * @param submissionId - Id of the submission
      * @param correctionRound
      * @param resultId
      */
     getSubmission(submissionId: number, correctionRound = 0, resultId?: number): Observable<ModelingSubmission> {
-        const sentResultId = resultId && resultId > 0 ? resultId : undefined;
-        return this.modelingSubmissionApi
-            .getModelingSubmissionForAssessment(submissionId, sentCorrectionRound(correctionRound), sentResultId)
-            .pipe(map((response) => this.fromServer(response)));
+        const request =
+            resultId && resultId > 0
+                ? this.modelingSubmissionApi.getModelingSubmissionForAssessment(submissionId, resultId)
+                : this.modelingSubmissionApi.lockModelingSubmission(submissionId, sentCorrectionRound(correctionRound));
+        return request.pipe(map((response) => this.fromServer(response)));
     }
 
     /**

@@ -378,7 +378,7 @@ public class TextExerciseCreationUpdateResource {
         competencyProgressApi.ifPresent(api -> api.updateProgressForUpdatedExerciseAsync(originalProgress, savedExercise));
         exerciseVersionService.createExerciseVersion(savedExercise);
 
-        ExerciseService.throwIfReEvaluationIncomplete(failedResults);
+        exerciseService.throwIfReEvaluationIncomplete(failedResults, savedExercise);
         return ResponseEntity.ok(TextExerciseResponseDTO.of(savedExercise, exerciseConfigurationService.loadConfigurations(savedExercise)));
     }
 

@@ -5,13 +5,11 @@ import dayjs from 'dayjs/esm';
 import { Exercise, ExerciseType, IncludedInOverallScore } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { QuizExercise } from 'app/quiz/shared/entities/quiz-exercise.model';
 import { ParticipationService } from 'app/exercise/participation/participation.service';
-import { map, tap } from 'rxjs/operators';
+import { map } from 'rxjs/operators';
 import { AccountService } from 'app/core/auth/account.service';
-import { StatsForDashboard } from 'app/assessment/shared/assessment-dashboard/stats-for-dashboard.model';
-import { ExerciseTitle } from 'app/exercise/shared/entities/exercise/exercise-title.model';
 import { TranslateService } from '@ngx-translate/core';
 import { ExerciseCategory, SerializedExerciseCategory } from 'app/exercise/shared/entities/exercise/exercise-category.model';
-import { convertDateFromClient, convertDateFromServer } from 'app/foundation/util/date.utils';
+import { convertDateFromClient, convertDateFromServer, convertDateStringFromServer } from 'app/foundation/util/date.utils';
 import { parseJson } from 'app/foundation/util/json.util';
 import { ProgrammingExercise } from 'app/programming/shared/entities/programming-exercise.model';
 import { InitializationState } from 'app/exercise/shared/entities/participation/participation.model';
@@ -22,13 +20,18 @@ import type { ArtemisMarkdownService } from 'app/foundation/service/markdown.ser
 import { SafeHtml } from '@angular/platform-browser';
 import { PlagiarismCaseInfo } from 'app/plagiarism/shared/entities/PlagiarismCaseInfo';
 import { EntityTitleService, EntityType } from 'app/core/navbar/entity-title.service';
-import { ExerciseDeletionSummaryDTO } from 'app/exercise/shared/entities/exercise-deletion-summary.model';
 import { EntitySummaryCategory } from 'app/shared-ui/delete-dialog/delete-dialog.model';
 import { summaryCategories, summaryCategory, summaryItem } from 'app/shared-ui/delete-dialog/entity-summary.util';
 import { UMLModel } from '@tumaet/apollon/model';
 import { cloneWith } from 'app/foundation/util/deep-clone.util';
 import { validateStrictDateSequence } from 'app/exercise/util/exercise.utils';
+import { exerciseDetailsFromResponse, exerciseFromResponse, exerciseFromUpcomingExercise } from 'app/exercise/services/exercise-response.mapper';
+import { AdminExerciseApi } from 'app/openapi/api/admin-exercise-api';
+import { ExerciseApi } from 'app/openapi/api/exercise-api';
 import { FileUploadExerciseApi } from 'app/openapi/api/file-upload-exercise-api';
+import { ExerciseDeletionSummary } from 'app/openapi/model/exercise-deletion-summary';
+import { ExerciseResponse } from 'app/openapi/model/exercise-response';
+import { ExerciseTitle } from 'app/openapi/model/exercise-title';
 
 export type EntityResponseType = HttpResponse<Exercise>;
 export type EntityArrayResponseType = HttpResponse<Exercise[]>;
@@ -48,7 +51,6 @@ export type ExerciseUpdateRequestOptions = {
     deleteFeedback?: boolean;
 };
 
-export type EntityDetailsResponseType = HttpResponse<ExerciseDetailsType>;
 export type ExerciseDetailsType = {
     exercise: Exercise;
     plagiarismCaseInfo?: PlagiarismCaseInfo;
@@ -82,31 +84,16 @@ export class ExerciseService {
     private translateService = inject(TranslateService);
     private entityTitleService = inject(EntityTitleService);
     private readonly fileUploadExerciseApi = inject(FileUploadExerciseApi);
-
-    public resourceUrl = 'api/exercise/exercises';
-
-    /**
-     * Fetches the id, title and type of the course exercises the user may see, for callers that only have to name
-     * exercises rather than show them.
-     * @param courseId the course to fetch the exercise titles for
-     */
-    getTitlesForCourse(courseId: number): Observable<ExerciseTitle[]> {
-        return this.loadTitlesForCourse(courseId, false);
-    }
-
-    getTitlesForCourseForStaff(courseId: number): Observable<ExerciseTitle[]> {
-        return this.loadTitlesForCourse(courseId, true);
-    }
+    private readonly exerciseApi = inject(ExerciseApi);
+    private readonly adminExerciseApi = inject(AdminExerciseApi);
 
     /** The catalogue is shared by course reference pickers; choose from the known course membership before loading. */
     getTitlesForAccessibleCourse(courseId: number): Observable<ExerciseTitle[]> {
-        return this.accountService.isAtLeastTutorInCourseWithId(courseId) ? this.getTitlesForCourseForStaff(courseId) : this.getTitlesForCourse(courseId);
+        return this.accountService.isAtLeastTutorInCourseWithId(courseId)
+            ? this.exerciseApi.getExerciseTitlesForStaff(courseId)
+            : this.exerciseApi.getExerciseTitlesForCourse(courseId);
     }
 
-    private loadTitlesForCourse(courseId: number, staff: boolean): Observable<ExerciseTitle[]> {
-        return this.http.get<ExerciseTitle[]>(`api/exercise/courses/${courseId}/exercise-titles${staff ? '/for-staff' : ''}`);
-    }
-    public adminResourceUrl = 'api/exercise/admin/exercises';
     public courseResourceUrl = 'api/course/courses';
 
     /**
@@ -160,46 +147,34 @@ export class ExerciseService {
      * Get exercise with exerciseId from server
      * @param exerciseId - Exercise that should be loaded
      */
-    find(exerciseId: number): Observable<EntityResponseType> {
-        return this.loadExercise(exerciseId, '');
+    find(exerciseId: number): Observable<Exercise> {
+        return this.exerciseApi.getExercise(exerciseId).pipe(map((response) => this.exerciseWithTitleFromResponse(response)));
     }
 
-    findForStaff(exerciseId: number): Observable<EntityResponseType> {
-        return this.loadExercise(exerciseId, '/for-staff');
+    findForStaff(exerciseId: number): Observable<Exercise> {
+        return this.exerciseApi.getExerciseForStaff(exerciseId).pipe(map((response) => this.exerciseWithTitleFromResponse(response)));
     }
 
-    findForExamAssessment(exerciseId: number): Observable<EntityResponseType> {
-        return this.loadExercise(exerciseId, '/for-exam-assessment');
+    findForExamAssessment(exerciseId: number): Observable<Exercise> {
+        return this.exerciseApi.getExerciseForExamAssessment(exerciseId).pipe(map((response) => this.exerciseWithTitleFromResponse(response)));
     }
 
-    findForExamManagement(exerciseId: number): Observable<EntityResponseType> {
-        return this.loadExercise(exerciseId, '/for-exam-management');
-    }
-
-    private loadExercise(exerciseId: number, suffix: string): Observable<EntityResponseType> {
-        return this.http
-            .get<Exercise>(`${this.resourceUrl}/${exerciseId}${suffix}`, { observe: 'response' })
-            .pipe(map((res: EntityResponseType) => this.processExerciseEntityResponse(res)));
+    findForExamManagement(exerciseId: number): Observable<Exercise> {
+        return this.exerciseApi.getExerciseForExamManagement(exerciseId).pipe(map((response) => this.exerciseWithTitleFromResponse(response)));
     }
 
     /**
      * Get exercise details including up to the latest 20 results for the currently logged-in user
      * @param exerciseId - Id of the exercise to get the repos from
      */
-    getExerciseDetails(exerciseId: number): Observable<EntityDetailsResponseType> {
-        return this.http.get<ExerciseDetailsType>(`${this.resourceUrl}/${exerciseId}/details`, { observe: 'response' }).pipe(
-            map((res: EntityDetailsResponseType) => {
-                if (res.body) {
-                    res.body.exercise = ExerciseService.convertExerciseDatesFromServer(res.body.exercise)!;
-                    ExerciseService.parseExerciseCategories(res.body.exercise);
-                    // Make sure to set the access rights for the exercise
-                    this.accountService.setAccessRightsForExerciseAndReferencedCourse(res.body.exercise);
-                    // insert an empty list to avoid additional calls in case the list is empty on the server (because then it would be undefined in the client)
-                    if (res.body.exercise.posts === undefined) {
-                        res.body.exercise.posts = [];
-                    }
-                }
-                return res;
+    getExerciseDetails(exerciseId: number): Observable<ExerciseDetailsType> {
+        return this.exerciseApi.getExerciseDetails(exerciseId).pipe(
+            map((response) => {
+                const details = exerciseDetailsFromResponse(response);
+                this.completeExercise(details.exercise, response.exercise.categories);
+                // insert an empty list to avoid additional calls, because the server does not send the posts
+                details.exercise.posts = [];
+                return details;
             }),
         );
     }
@@ -209,20 +184,23 @@ export class ExerciseService {
      * published, returns error.
      * @param exerciseId - Id of the exercise to get the example solution
      */
-    getExerciseForExampleSolution(exerciseId: number): Observable<EntityResponseType> {
-        return this.http.get<Exercise>(`${this.resourceUrl}/${exerciseId}/example-solution`, { observe: 'response' }).pipe(
-            tap((res: EntityResponseType) => {
-                this.processExerciseEntityResponse(res);
-            }),
-        );
+    getExerciseForExampleSolution(exerciseId: number): Observable<Exercise> {
+        return this.exerciseApi.getExerciseForExampleSolution(exerciseId).pipe(map((response) => this.exerciseWithTitleFromResponse(response)));
     }
 
-    /**
-     * Resets an exercise with exerciseId by deleting all its participations.
-     * @param exerciseId - Id of exercise that should be reset
-     */
-    reset(exerciseId: number): Observable<HttpResponse<void>> {
-        return this.http.delete<void>(`${this.resourceUrl}/${exerciseId}/reset`, { observe: 'response' });
+    /** Converts an exercise of the generated client and reports its title to the title service. */
+    private exerciseWithTitleFromResponse(response: ExerciseResponse): Exercise {
+        const exercise = exerciseFromResponse(response);
+        this.completeExercise(exercise, response.categories);
+        this.sendExerciseTitleToTitleService(exercise);
+        return exercise;
+    }
+
+    /** Sets what the conversion cannot know: the parsed categories, the access rights, and the empty list that the screens expect without participations. */
+    private completeExercise(exercise: Exercise, categories?: string[]): void {
+        exercise.categories = categories && this.convertExerciseCategoriesAsStringFromServer(categories);
+        exercise.studentParticipations ??= [];
+        this.accountService.setAccessRightsForExerciseAndReferencedCourse(exercise);
     }
 
     /**
@@ -236,15 +214,11 @@ export class ExerciseService {
             return of<EntitySummaryCategory[]>([]);
         }
 
-        return this.http.get<ExerciseDeletionSummaryDTO>(`${this.resourceUrl}/${exercise.id}/deletion-summary`, { observe: 'response' }).pipe(
-            map((response) => {
-                const summary = response.body;
-                return summary ? this.createExerciseEntitySummary(summary, exercise.type!) : [];
-            }),
-        );
+        const type = exercise.type;
+        return this.exerciseApi.getDeletionSummary(exercise.id).pipe(map((summary) => this.createExerciseEntitySummary(summary, type)));
     }
 
-    private createExerciseEntitySummary(dto: ExerciseDeletionSummaryDTO, exerciseType: ExerciseType): EntitySummaryCategory[] {
+    private createExerciseEntitySummary(dto: ExerciseDeletionSummary, exerciseType: ExerciseType): EntitySummaryCategory[] {
         const prefix = 'artemisApp.exercise.delete.summary';
         const isProgramming = exerciseType === ExerciseType.PROGRAMMING;
         const isQuiz = exerciseType === ExerciseType.QUIZ;
@@ -275,10 +249,16 @@ export class ExerciseService {
         ]);
     }
 
-    getUpcomingExercises(): Observable<EntityArrayResponseType> {
-        return this.http
-            .get<Exercise[]>(`${this.adminResourceUrl}/upcoming`, { observe: 'response' })
-            .pipe(map((res: EntityArrayResponseType) => this.processExerciseEntityArrayResponse(res)));
+    getUpcomingExercises(): Observable<Exercise[]> {
+        return this.adminExerciseApi.getUpcomingExercises().pipe(
+            map((response) =>
+                response.map((upcomingExercise) => {
+                    const exercise = exerciseFromUpcomingExercise(upcomingExercise);
+                    this.sendExerciseTitleToTitleService(exercise);
+                    return exercise;
+                }),
+            ),
+        );
     }
 
     /**
@@ -514,18 +494,8 @@ export class ExerciseService {
      * Get the "exerciseId" exercise with data useful for tutors.
      * @param exerciseId - Id of exercise to retrieve
      */
-    getForTutors(exerciseId: number): Observable<HttpResponse<Exercise>> {
-        return this.http
-            .get<Exercise>(`${this.resourceUrl}/${exerciseId}/for-assessment-dashboard`, { observe: 'response' })
-            .pipe(map((res: EntityResponseType) => this.processExerciseEntityResponse(res)));
-    }
-
-    /**
-     * Retrieve a collection of useful statistics for the tutor exercise dashboard of the exercise with the given exerciseId
-     * @param exerciseId - Id of exercise to retrieve the stats for
-     */
-    getStatsForTutors(exerciseId: number): Observable<HttpResponse<StatsForDashboard>> {
-        return this.http.get<StatsForDashboard>(`${this.resourceUrl}/${exerciseId}/stats-for-assessment-dashboard`, { observe: 'response' });
+    getForTutors(exerciseId: number): Observable<Exercise> {
+        return this.exerciseApi.getExerciseForAssessmentDashboard(exerciseId).pipe(map((response) => this.exerciseWithTitleFromResponse(response)));
     }
 
     /**
@@ -551,10 +521,6 @@ export class ExerciseService {
             case IncludedInOverallScore.NOT_INCLUDED:
                 return this.translateService.instant('artemisApp.exercise.no');
         }
-    }
-
-    toggleSecondCorrection(exerciseId: number): Observable<boolean> {
-        return this.http.put<boolean>(`${this.resourceUrl}/${exerciseId}/toggle-second-correction`, { observe: 'response' });
     }
 
     /**
@@ -622,9 +588,7 @@ export class ExerciseService {
     }
 
     public getLatestDueDate(exerciseId: number): Observable<dayjs.Dayjs | undefined> {
-        return this.http
-            .get<dayjs.Dayjs>(`${this.resourceUrl}/${exerciseId}/latest-due-date`, { observe: 'response' })
-            .pipe(map((res: HttpResponse<dayjs.Dayjs>) => (res.body ? dayjs(res.body) : undefined)));
+        return this.exerciseApi.getLatestDueDate(exerciseId).pipe(map((latestDueDate) => convertDateStringFromServer(latestDueDate ?? undefined)));
     }
 
     private static isExampleSolutionPublished(exercise: Exercise) {

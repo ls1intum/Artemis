@@ -1,5 +1,8 @@
 package de.tum.cit.aet.artemis.quiz.dto.question.reevaluate;
 
+import static de.tum.cit.aet.artemis.core.config.Constants.MAX_QUIZ_QUESTION_TEXT_LENGTH;
+import static de.tum.cit.aet.artemis.core.config.Constants.MAX_QUIZ_QUESTION_TITLE_LENGTH;
+
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -8,6 +11,7 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 
@@ -20,8 +24,9 @@ import io.swagger.v3.oas.annotations.media.SchemaProperty;
 @Schema(requiredProperties = { "type" })
 @SchemaProperty(name = "type", schema = @Schema(type = "string", allowableValues = { "short-answer" }, defaultValue = "short-answer"))
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
-public record ShortAnswerQuestionReEvaluateDTO(@NotNull Long id, @NotBlank String title, @NotNull String text, @NotNull ScoringType scoringType, @NotNull Boolean randomizeOrder,
-        @NotNull Boolean invalid, @NotNull Integer similarityValue, @NotNull Boolean matchLetterCase, @NotEmpty List<@Valid ShortAnswerSpotReEvaluateDTO> spots,
+public record ShortAnswerQuestionReEvaluateDTO(@NotNull Long id, @NotBlank @Size(max = MAX_QUIZ_QUESTION_TITLE_LENGTH) String title,
+        @NotNull @Size(max = MAX_QUIZ_QUESTION_TEXT_LENGTH) String text, @NotNull ScoringType scoringType, @NotNull Boolean randomizeOrder, @NotNull Boolean invalid,
+        @NotNull Integer similarityValue, @NotNull Boolean matchLetterCase, @NotEmpty List<@Valid ShortAnswerSpotReEvaluateDTO> spots,
         @NotEmpty List<@Valid ShortAnswerSolutionReEvaluateDTO> solutions, @NotEmpty List<@Valid ShortAnswerMappingReEvaluateDTO> correctMappings)
         implements QuizQuestionReEvaluateDTO {
 

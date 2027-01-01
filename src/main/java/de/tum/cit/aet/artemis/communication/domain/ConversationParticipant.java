@@ -33,8 +33,8 @@ public class ConversationParticipant extends DomainObject {
     /**
      * Currently only used for {@link de.tum.cit.aet.artemis.communication.domain.conversation.Channel}
      */
-    @Column(name = "is_moderator")
-    private Boolean isModerator;
+    @Column(name = "is_moderator", nullable = false)
+    private boolean isModerator;
 
     @Column(name = "is_favorite", nullable = false)
     private boolean isFavorite;
@@ -110,11 +110,11 @@ public class ConversationParticipant extends DomainObject {
         setLastRead(null);
     }
 
-    public Boolean getIsModerator() {
+    public boolean getIsModerator() {
         return isModerator;
     }
 
-    public void setIsModerator(Boolean isModerator) {
+    public void setIsModerator(boolean isModerator) {
         this.isModerator = isModerator;
     }
 

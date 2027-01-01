@@ -255,7 +255,8 @@ public class LocalVCRepositoryUri extends VcsRepositoryUri {
                 slug = slug.substring(afterProjectKey + 1);
             }
         }
-        return slug.replace("practice-", "");
+        // Only an unnumbered course-practice slug has a marker. A login itself can also contain "practice-".
+        return isPracticeRepository(repositorySlug, projectKey) ? slug.substring("practice-".length()) : slug;
     }
 
     /**

@@ -103,7 +103,7 @@ class LocalVCSshSettingsIntegrationTest extends AbstractSpringIntegrationLocalCI
 
         request.postWithoutResponseBody("/api/programming/ssh-settings/public-keys", SshSettingsTestService.createKeyRequest(key), HttpStatus.OK, null);
 
-        assertThat(userSshPublicKeyRepository.findAllByUserId(student.getId())).singleElement().satisfies(stored -> assertThat(stored.getPublicKey()).isEqualTo(key));
+        assertThat(userSshPublicKeyRepository.findAllByUserId(student.getId())).singleElement().satisfies(stored -> assertThat(stored.publicKey()).isEqualTo(key));
     }
 
     /**
@@ -208,7 +208,7 @@ class LocalVCSshSettingsIntegrationTest extends AbstractSpringIntegrationLocalCI
         request.postWithoutResponseBody("/api/programming/ssh-settings/public-keys", SshSettingsTestService.createKeyRequest(key), HttpStatus.OK, null);
 
         assertThat(key).hasSize(1000);
-        assertThat(userSshPublicKeyRepository.findAllByUserId(student.getId())).singleElement().satisfies(stored -> assertThat(stored.getPublicKey()).isEqualTo(key));
+        assertThat(userSshPublicKeyRepository.findAllByUserId(student.getId())).singleElement().satisfies(stored -> assertThat(stored.publicKey()).isEqualTo(key));
     }
 
     private static String keyLineWithLength(int length) throws Exception {
@@ -228,7 +228,7 @@ class LocalVCSshSettingsIntegrationTest extends AbstractSpringIntegrationLocalCI
         request.postWithoutResponseBody("/api/programming/ssh-settings/public-keys", SshSettingsTestService.createKeyRequest(keyLine), HttpStatus.OK, null);
 
         assertThat(userSshPublicKeyRepository.findAllByUserId(student.getId())).singleElement()
-                .satisfies(stored -> assertThat(stored.getPublicKey()).isEqualTo(keyLine.strip()).doesNotContain("\n", "\r"));
+                .satisfies(stored -> assertThat(stored.publicKey()).isEqualTo(keyLine.strip()).doesNotContain("\n", "\r"));
     }
 
     private static Stream<Arguments> singleLinesWithBlankSpace() throws Exception {
@@ -250,8 +250,7 @@ class LocalVCSshSettingsIntegrationTest extends AbstractSpringIntegrationLocalCI
 
         request.postWithoutResponseBody("/api/programming/ssh-settings/public-keys", keyWithoutLabel, HttpStatus.OK, null);
 
-        assertThat(userSshPublicKeyRepository.findAllByUserId(student.getId())).singleElement()
-                .satisfies(stored -> assertThat(stored.getLabel()).isEqualTo("laptop of the student"));
+        assertThat(userSshPublicKeyRepository.findAllByUserId(student.getId())).singleElement().satisfies(stored -> assertThat(stored.label()).isEqualTo("laptop of the student"));
     }
 
     @Test
@@ -264,8 +263,8 @@ class LocalVCSshSettingsIntegrationTest extends AbstractSpringIntegrationLocalCI
         request.postWithoutResponseBody("/api/programming/ssh-settings/public-keys", key, HttpStatus.OK, null);
 
         assertThat(userSshPublicKeyRepository.findAllByUserId(student.getId())).singleElement().satisfies(stored -> {
-            assertThat(stored.getPublicKey()).isEqualTo(keyLine);
-            assertThat(stored.getLabel()).isEqualTo("Key 1");
+            assertThat(stored.publicKey()).isEqualTo(keyLine);
+            assertThat(stored.label()).isEqualTo("Key 1");
         });
     }
 

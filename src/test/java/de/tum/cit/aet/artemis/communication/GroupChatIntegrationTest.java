@@ -3,9 +3,15 @@ package de.tum.cit.aet.artemis.communication;
 import static de.tum.cit.aet.artemis.core.util.WebsocketDestinationMatchers.topicMatching;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
+import static org.mockito.AdditionalAnswers.delegatesTo;
 import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.verify;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -20,7 +26,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.security.test.context.support.WithMockUser;
 
 import de.tum.cit.aet.artemis.account.util.UserFactory;
@@ -29,6 +37,8 @@ import de.tum.cit.aet.artemis.communication.dto.GroupChatCreationDTO;
 import de.tum.cit.aet.artemis.communication.dto.GroupChatDTO;
 import de.tum.cit.aet.artemis.communication.dto.PostBroadcastDTO;
 import de.tum.cit.aet.artemis.communication.repository.conversation.GroupChatRepository;
+import de.tum.cit.aet.artemis.communication.service.conversation.ConversationService;
+import de.tum.cit.aet.artemis.communication.service.conversation.GroupChatService;
 import de.tum.cit.aet.artemis.core.security.websocket.WebsocketDestination;
 import de.tum.cit.aet.artemis.course.domain.CourseInformationSharingConfiguration;
 import de.tum.cit.aet.artemis.notification.domain.CourseNotification;
@@ -45,6 +55,9 @@ class GroupChatIntegrationTest extends AbstractConversationTest {
 
     @Autowired
     private GroupChatRepository groupChatRepository;
+
+    @Autowired
+    private ConversationService conversationService;
 
     @Autowired
     private CourseNotificationTestRepository courseNotificationRepository;
@@ -147,10 +160,15 @@ class GroupChatIntegrationTest extends AbstractConversationTest {
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void startGroupChat_legacyLoginArray_shouldCreateGroupChat() throws Exception {
-        var chat = request.postWithResponseBody("/api/communication/courses/" + exampleCourseId + "/group-chats", List.of(testPrefix + "student2", testPrefix + "student3"),
-                GroupChatDTO.class, HttpStatus.CREATED);
+        var response = request
+                .performMvcRequest(post("/api/communication/courses/{courseId}/group-chats", exampleCourseId).contentType(MediaType.APPLICATION_JSON)
+                        .content(request.getObjectMapper().writeValueAsString(List.of(testPrefix + "student2", testPrefix + "student3"))))
+                .andExpect(status().isCreated()).andReturn().getResponse();
+        request.restoreSecurityContext();
+        var chat = request.getObjectMapper().readValue(response.getContentAsString(), GroupChatDTO.class);
 
         assertThat(chat).isNotNull();
+        assertThat(response.getHeader(HttpHeaders.LOCATION)).isEqualTo("/api/group-chats/" + chat.getId());
         assertParticipants(chat.getId(), 3, "student1", "student2", "student3");
         verifyMultipleParticipantTopicWebsocketSent(CommunicationCrudAction.CREATE, chat.getId(), "student2", "student3");
         verifyNoParticipantTopicWebsocketSentExceptAction(CommunicationCrudAction.CREATE);
@@ -229,6 +247,41 @@ class GroupChatIntegrationTest extends AbstractConversationTest {
         // cleanup
         var conversation = groupChatRepository.findById(chat.getId()).orElseThrow();
         conversationRepository.delete(conversation);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void updateGroupChat_keepsTheCreatorThatChangedMeanwhile() throws Exception {
+        GroupChatDTO chat = createGroupChatWithStudent1To3();
+        var newCreator = userUtilService.getUserByLogin(TEST_PREFIX + "student2");
+        GroupChatRepository repository = mock(GroupChatRepository.class, delegatesTo(groupChatRepository));
+        doAnswer(invocation -> {
+            var readBefore = groupChatRepository.findByIdElseThrow(chat.getId());
+            var changedMeanwhile = groupChatRepository.findByIdElseThrow(chat.getId());
+            changedMeanwhile.setCreator(newCreator);
+            groupChatRepository.save(changedMeanwhile);
+            return readBefore;
+        }).when(repository).findByIdElseThrow(chat.getId());
+        chat.setName("updated");
+
+        new GroupChatService(conversationParticipantRepository, conversationService, repository).updateGroupChat(chat.getId(), chat);
+
+        var updatedGroupChat = groupChatRepository.findByIdElseThrow(chat.getId());
+        assertThat(updatedGroupChat.getName()).isEqualTo("updated");
+        assertThat(updatedGroupChat.getCreator()).isEqualTo(newCreator);
+
+        // cleanup
+        conversationRepository.deleteById(chat.getId());
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void updateGroupChat_withoutTypeReturnsBadRequest() throws Exception {
+        var chat = createGroupChatWithStudent1To3();
+        request.performMvcRequest(put("/api/communication/courses/{courseId}/group-chats/{groupChatId}", exampleCourseId, chat.getId()).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"name\":\"missing-type\"}")).andExpect(status().isBadRequest());
+        request.restoreSecurityContext();
+        conversationRepository.deleteById(chat.getId());
     }
 
     @ParameterizedTest

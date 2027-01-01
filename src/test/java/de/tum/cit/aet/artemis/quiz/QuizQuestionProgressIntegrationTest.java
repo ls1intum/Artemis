@@ -516,12 +516,17 @@ class QuizQuestionProgressIntegrationTest extends AbstractSpringIntegrationIndep
         quizExerciseService.save(quizExercise);
 
         List<QuizQuestionTrainingDTO> quizQuestions = Arrays.asList(
-                request.postWithResponseBody("/api/quiz/courses/" + course.getId() + "/training-questions?isNewSession=true", Set.of(), QuizQuestionTrainingDTO[].class, OK));
+                request.queryWithResponseBody("/api/quiz/courses/" + course.getId() + "/training-questions?isNewSession=true", Set.of(), QuizQuestionTrainingDTO[].class, OK));
 
         Assertions.assertThat(quizQuestions).isNotNull();
         Assertions.assertThat(quizQuestions).hasSameSizeAs(quizExercise.getQuizQuestions());
         Assertions.assertThat(quizQuestions.stream().map(QuizQuestionTrainingDTO::getId).toList())
                 .containsAll(quizExercise.getQuizQuestions().stream().map(QuizQuestion::getId).toList());
+
+        // released versions of the apps send POST
+        QuizQuestionTrainingDTO[] posted = request.postWithResponseBody("/api/quiz/courses/" + course.getId() + "/training-questions?isNewSession=true", Set.of(),
+                QuizQuestionTrainingDTO[].class, OK);
+        Assertions.assertThat(posted).hasSameSizeAs(quizQuestions);
     }
 
     @Test

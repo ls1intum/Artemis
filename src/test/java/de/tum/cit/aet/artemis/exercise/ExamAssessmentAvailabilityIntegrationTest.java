@@ -2,7 +2,7 @@ package de.tum.cit.aet.artemis.exercise;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.within;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -117,20 +117,20 @@ class ExamAssessmentAvailabilityIntegrationTest extends AbstractSpringIntegratio
     }
 
     /**
-     * @return the URL a tutor opens to assess the given submission, which is where the gate has to apply
+     * @return the URL that starts the assessment of the given submission, which is where the gate has to apply
      */
     private String assessmentUrl(Exercise exercise, Submission submission) {
         return switch (exercise) {
-            case TextExercise ignored -> "/api/text/text-submissions/" + submission.getId() + "/for-assessment";
-            case ModelingExercise ignored -> "/api/modeling/modeling-submissions/" + submission.getId() + "/for-assessment";
-            case FileUploadExercise ignored -> "/api/fileupload/file-upload-submissions/" + submission.getId();
+            case TextExercise ignored -> "/api/text/text-submissions/" + submission.getId() + "/lock";
+            case ModelingExercise ignored -> "/api/modeling/modeling-submissions/" + submission.getId() + "/lock";
+            case FileUploadExercise ignored -> "/api/fileupload/file-upload-submissions/" + submission.getId() + "/lock";
             case ProgrammingExercise ignored -> "/api/programming/programming-submissions/" + submission.getId() + "/lock";
             default -> throw new IllegalArgumentException("Unsupported exercise type " + exercise.getClass());
         };
     }
 
     private String getForbiddenResponseBody(String url) throws Exception {
-        return request.performMvcRequest(get(url)).andExpect(status().isForbidden()).andReturn().getResponse().getContentAsString();
+        return request.performMvcRequest(post(url)).andExpect(status().isForbidden()).andReturn().getResponse().getContentAsString();
     }
 
     @Test
@@ -171,7 +171,7 @@ class ExamAssessmentAvailabilityIntegrationTest extends AbstractSpringIntegratio
             Exercise exercise = exerciseOfType(exerciseType);
             Submission submission = saveSubmission(exercise);
 
-            request.performMvcRequest(get(assessmentUrl(exercise, submission))).andExpect(status().isOk());
+            request.performMvcRequest(post(assessmentUrl(exercise, submission))).andExpect(status().isOk());
         }
     }
 
@@ -216,7 +216,7 @@ class ExamAssessmentAvailabilityIntegrationTest extends AbstractSpringIntegratio
             participation.setTestRun(true);
             studentParticipationRepository.save(participation);
 
-            JsonNode response = request.get(assessmentUrl(exercise, submission), HttpStatus.OK, JsonNode.class);
+            JsonNode response = request.postWithoutBody(assessmentUrl(exercise, submission), HttpStatus.OK, JsonNode.class);
             if (exercise instanceof ModelingExercise) {
                 assertThat(response.path("id").asLong()).isEqualTo(submission.getId());
                 assertThat(response.path("participation").path("id").asLong()).isEqualTo(participation.getId());
