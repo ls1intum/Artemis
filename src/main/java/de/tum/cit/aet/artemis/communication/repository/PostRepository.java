@@ -29,7 +29,7 @@ import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 @Profile(PROFILE_CORE)
 @Lazy
 @Repository
-public interface PostRepository extends ArtemisJpaRepository<Post, Long>, JpaSpecificationExecutor<Post> {
+public interface PostRepository extends ArtemisJpaRepository<Post, Long>, JpaSpecificationExecutor<Post>, PostTutorSuggestionRepository {
 
     /**
      * Finds the messages of a conversation of the course whose text contains the given reference, for example the path of an uploaded file.
@@ -49,17 +49,24 @@ public interface PostRepository extends ArtemisJpaRepository<Post, Long>, JpaSpe
     Set<Long> findIdsOfPostsReferencing(@Param("conversationId") long conversationId, @Param("courseId") long courseId, @Param("needle") String needle);
 
     /**
-     * Deletes a post. The database also deletes its answers and reactions.
+     * Deletes a post and its tutor suggestions. MySQL can leave messages or their content behind when a post has
+     * multiple sessions or a session has multiple messages. Delete the messages directly so the database only
+     * needs to cascade from each message to its content and from the post to the empty sessions.
      *
      * @param postId the id of the post
      */
-    @Transactional // ok because of delete
+    @Transactional // ok because the messages and their post must be deleted together
+    default void deletePost(long postId) {
+        deleteTutorSuggestionMessages(findTutorSessionIdsByPostId(postId));
+        deletePostById(postId);
+    }
+
     @Modifying
     @Query("""
             DELETE FROM Post p
             WHERE p.id = :postId
             """)
-    void deletePost(@Param("postId") long postId);
+    void deletePostById(@Param("postId") long postId);
 
     /**
      * Finds the posts of a plagiarism case.
