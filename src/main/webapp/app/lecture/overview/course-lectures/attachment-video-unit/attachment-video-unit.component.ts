@@ -25,6 +25,7 @@ import { LectureUnitDirective } from 'app/lecture/overview/course-lectures/lectu
 import { AttachmentVideoUnit } from 'app/lecture/shared/entities/lecture-unit/attachmentVideoUnit.model';
 import { LectureUnitComponent } from 'app/lecture/overview/course-lectures/lecture-unit/lecture-unit.component';
 import { IconDefinition } from '@fortawesome/fontawesome-svg-core';
+import type { PlaybackSample } from 'app/lecture/shared/playback/watch-history';
 import { VideoPlayerComponent } from 'app/lecture/shared/video-player/video-player.component';
 import { YouTubePlayerComponent } from 'app/lecture/shared/youtube-player/youtube-player.component';
 import { PdfViewerComponent } from 'app/lecture/shared/pdf-viewer/pdf-viewer.component';
@@ -79,6 +80,7 @@ const UNDETECTED_DISPLAY_PAGE_NUMBER = -1;
 
 @Component({
     selector: 'jhi-attachment-video-unit',
+    host: { '[class.lecture-player-active]': 'inPlayback()' },
     imports: [
         TumAetUiButtonDirective,
         TumAetUiMessageComponent,
@@ -196,7 +198,17 @@ export class AttachmentVideoUnitComponent extends LectureUnitDirective<Attachmen
     // The positions the student had reached when the combined view and the split layout swapped, which recreated the video player and the PDF viewer.
     private readonly resumeVideoTimestamp = signal<number | undefined>(undefined);
     private readonly resumePdfPage = signal<number | undefined>(undefined);
-    readonly videoInitialTimestamp = computed(() => this.resumeVideoTimestamp() ?? this.targetTimestamp());
+    private readonly history = computed(() => this.playback()?.entry(this.lectureUnit().id)?.history);
+    readonly videoInitialTimestamp = computed(() => {
+        if (this.inPlayback() && this.playback()?.startFromBeginning()) {
+            return 0;
+        }
+        const history = this.history();
+        // A checkpoint response must not seek the live player back to the last saved cursor.
+        return this.resumeVideoTimestamp() ?? this.targetTimestamp() ?? (this.matchedDeepLink() ? undefined : untracked(() => history?.resumeAt()));
+    });
+    readonly slidesVisible = computed(() => !this.inPlayback() || !this.hasRenderableVideo() || !!this.playback()?.slides());
+    readonly playOnLoad = computed(() => this.inPlayback() && !!this.playback()?.playOnLoad());
     readonly pdfInitialPage = computed(() => this.resumePdfPage() ?? this.targetPdfPage());
 
     readonly showPdfSpinner = computed(() => this.isPdfLoading() && !!this.pdfUrl() && !this.pdfLoadError());
@@ -213,7 +225,9 @@ export class AttachmentVideoUnitComponent extends LectureUnitDirective<Attachmen
 
     readonly hasRenderableVideo = computed(() => !!this.rawVideoSource() || !!this.youtubeVideoId());
 
-    readonly hasFullscreenContent = computed(() => (this.hasRenderableVideo() || this.hasPdf()) && this.shouldShowIrisSidebarInFullscreen());
+    readonly hasFullscreenContent = computed(
+        () => (this.hasRenderableVideo() || this.hasPdf()) && (this.shouldShowIrisSidebarInFullscreen() || !!this.playback()?.entry(this.lectureUnit().id)),
+    );
 
     readonly lectureId = computed(() => this.lectureUnit().lecture?.id);
 
@@ -364,7 +378,7 @@ export class AttachmentVideoUnitComponent extends LectureUnitDirective<Attachmen
             const pointOut = this.pendingPointOut();
             // A marker click opens the combined view first, so isFullscreen() is still false on the initial
             // run here and the target simply stays pending until the view (and its viewer) is up.
-            if (!pointOut || !this.isFullscreen()) {
+            if (!pointOut || (!this.isFullscreen() && !this.inPlayback())) {
                 return;
             }
             // Give up as soon as the viewer this target needs is known not to be coming. Without this the wait below
@@ -460,7 +474,14 @@ export class AttachmentVideoUnitComponent extends LectureUnitDirective<Attachmen
         if (pointOut.lectureUnitId !== this.lectureUnit()?.id) {
             return;
         }
-        if (!this.isFullscreen()) {
+        if (this.inPlayback() && pointOut.page !== undefined && !this.slidesVisible()) {
+            if (!pointOut.forceOpen) {
+                this.acknowledgeAsDropped(pointOut);
+                return;
+            }
+            this.playback()?.slides.set(true);
+        }
+        if (!this.isFullscreen() && !this.inPlayback()) {
             // A marker click opens the view first, but only where there is one to open: openFullscreen is a no-op
             // without fullscreen content, and a target stored regardless would wait for a view that never comes.
             // Nothing would clear it either — the drop on close runs on the close transition, which a view that
@@ -647,6 +668,35 @@ export class AttachmentVideoUnitComponent extends LectureUnitDirective<Attachmen
         }
 
         this.isPdfLoading.set(false);
+    }
+
+    protected handleFullscreen(): void {
+        const id = this.lectureUnit().id;
+        if (id && this.playback()?.entry(id)) {
+            this.playback()?.start(id, false, false);
+        } else {
+            this.openFullscreen();
+        }
+    }
+
+    protected onPlaybackSample(event: PlaybackSample): void {
+        const playback = this.playback();
+        const id = this.lectureUnit().id;
+        if (!playback || !id || this.isFullscreen()) {
+            return;
+        }
+        if (event.state === 'play' && !this.inPlayback()) {
+            playback.start(id, false, false);
+        }
+        if (!this.inPlayback()) {
+            return;
+        }
+        if (event.state === 'play' || event.state === 'seek') {
+            playback.replaying();
+        }
+        if (this.history()?.sample(event)) {
+            playback.finish(id);
+        }
     }
 
     override toggleCollapse(isCollapsed: boolean): void {

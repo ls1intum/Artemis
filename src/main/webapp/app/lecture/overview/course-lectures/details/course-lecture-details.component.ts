@@ -1,7 +1,8 @@
+import { LecturePlaybackService } from 'app/lecture/shared/playback/lecture-playback.service';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
 import { TumAetUiProgressSpinnerComponent } from '@tumaet/ui-angular/progress-spinner';
-import { Component, DestroyRef, OnDestroy, OnInit, computed, effect, inject, signal, untracked, viewChildren } from '@angular/core';
+import { Component, DestroyRef, OnDestroy, OnInit, computed, effect, inject, signal, untracked, viewChild, viewChildren } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, NavigationEnd, Router } from '@angular/router';
 import { HttpErrorResponse } from '@angular/common/http';
@@ -87,6 +88,7 @@ export interface LectureUnitCompletionEvent {
     ],
 })
 export class CourseLectureDetailsComponent implements OnInit, OnDestroy {
+    protected readonly playback = inject(LecturePlaybackService, { optional: true });
     private readonly alertService = inject(AlertService);
     private readonly lectureService = inject(LectureService);
     private readonly lectureUnitService = inject(LectureUnitService);
@@ -150,6 +152,9 @@ export class CourseLectureDetailsComponent implements OnInit, OnDestroy {
     readonly lecture = signal<Lecture | undefined>(undefined);
     readonly isDownloadingLink = signal<string | undefined>(undefined);
     readonly lectureUnits = signal<LectureUnit[]>([]);
+    private readonly panels = viewChild(ResizablePanelsComponent);
+    protected readonly focused = computed(() => this.playback?.current()?.id);
+    protected readonly displayedUnits = computed(() => (this.focused() ? this.lectureUnits().filter((unit) => unit.id === this.focused()) : this.lectureUnits()));
     readonly hasPdfLectureUnit = signal(false);
     readonly irisSettings = signal<IrisCourseSettingsWithRateLimitDTO | undefined>(undefined);
     paramsSubscription?: Subscription;
@@ -180,6 +185,17 @@ export class CourseLectureDetailsComponent implements OnInit, OnDestroy {
     readonly contextProvider = computed<(() => IrisMessageContextDTO[]) | undefined>(() => () => this.collectVisibleContexts());
 
     constructor() {
+        const reload = this.playback?.reloadLecture();
+        effect(() => {
+            if (this.playback?.reloadLecture() !== reload) {
+                untracked(() => this.loadData());
+            }
+        });
+        effect(() => {
+            if (this.focused() && this.showIris()) {
+                this.panels()?.setActiveRight(0);
+            }
+        });
         /*
          * The Iris panel renders whichever session the chat service currently holds, so the lecture's own session has
          * to be opened for it — the floating button this replaced did the same from the route parameters. It reuses an
@@ -310,6 +326,9 @@ export class CourseLectureDetailsComponent implements OnInit, OnDestroy {
 
     private handleLectureDetails(lecture: Lecture): void {
         this.lecture.set(lecture);
+        if (this.courseId() !== undefined) {
+            void this.playback?.load(lecture, this.courseId()!);
+        }
         this.lectureUnits.set(lecture.lectureUnits ?? []);
         this.publishDeepLink();
         this.hasPdfLectureUnit.set(
@@ -374,8 +393,11 @@ export class CourseLectureDetailsComponent implements OnInit, OnDestroy {
         }
     }
 
-    completeLectureUnit(event: LectureUnitCompletionEvent): void {
+    completeLectureUnit(event: LectureUnitCompletionEvent, advance = false): void {
         this.lectureUnitService.completeLectureUnit(this.lecture()!, event, () => {
+            if (advance && event.lectureUnit.id === this.focused()) {
+                this.playback?.finish(event.lectureUnit.id!);
+            }
             // Replace the unit with a new reference so the card's signal input reacts and the checkmark updates immediately.
             this.lectureUnits.update((units) => units.map((unit) => (unit.id === event.lectureUnit.id ? cloneWith(unit, { completed: event.completed }) : unit)));
         });

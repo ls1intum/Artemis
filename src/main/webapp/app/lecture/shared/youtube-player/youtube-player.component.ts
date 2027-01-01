@@ -1,3 +1,4 @@
+import type { PlaybackSample } from '../playback/watch-history';
 import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
 import { resizeVideoColumn, syncVideoTranscriptHeight } from '../video-transcript-layout.util';
 import { AfterViewInit, ChangeDetectionStrategy, Component, ElementRef, OnDestroy, ViewEncapsulation, computed, effect, input, output, signal, viewChild } from '@angular/core';
@@ -45,6 +46,8 @@ export class YouTubePlayerComponent implements AfterViewInit, OnDestroy {
     initialTimestamp = input<number | undefined>(undefined);
 
     playerFailed = output<void>();
+    readonly playbackSample = output<PlaybackSample>();
+    readonly autoPlay = input(false);
     currentSlideNumberChange = output<number | undefined>();
 
     protected readonly playerVars = { origin: typeof window !== 'undefined' ? window.location.origin : undefined };
@@ -207,6 +210,9 @@ export class YouTubePlayerComponent implements AfterViewInit, OnDestroy {
         // Use the Angular wrapper when available so seek calls can be queued reliably.
         this.youtubePlayer = this.playerComponent() ?? this.youtubePlayer ?? event?.target ?? null;
         this.refreshSeekability();
+        if (this.autoPlay()) {
+            this.playerComponent()?.playVideo();
+        }
         const initial = this.startSeconds();
         if (initial !== undefined && this.youtubePlayer) {
             if (!this.playerComponent() && this.lastInitialTimestamp !== initial) {
@@ -219,6 +225,17 @@ export class YouTubePlayerComponent implements AfterViewInit, OnDestroy {
         }
     }
 
+    private reportPlayback(state: PlaybackSample['state']): void {
+        if (this.youtubePlayer) {
+            this.playbackSample.emit({
+                state,
+                position: this.youtubePlayer.getCurrentTime(),
+                duration: this.youtubePlayer.getDuration(),
+                rate: this.playerComponent()?.getPlaybackRate?.() ?? 1,
+            });
+        }
+    }
+
     onStateChange(event: { data: number }): void {
         this.playerState = event.data;
         if (!this.youtubePlayer) return;
@@ -227,9 +244,11 @@ export class YouTubePlayerComponent implements AfterViewInit, OnDestroy {
         this.refreshSeekability();
         if (event.data === YT_STATE_PLAYING) {
             this.hasEverPlayed.set(true);
+            this.reportPlayback('play');
             this.startPolling();
         } else if (event.data === YT_STATE_PAUSED || event.data === YT_STATE_ENDED || event.data === YT_STATE_BUFFERING) {
             this.clearPolling();
+            this.reportPlayback(event.data === YT_STATE_ENDED ? 'end' : event.data === YT_STATE_PAUSED ? 'pause' : 'seek');
             this.updateCurrentSegment(this.youtubePlayer.getCurrentTime());
         }
     }
@@ -291,6 +310,7 @@ export class YouTubePlayerComponent implements AfterViewInit, OnDestroy {
         this.clearPolling();
         this.pollHandle = setInterval(() => {
             if (this.youtubePlayer) {
+                this.reportPlayback('time');
                 this.updateCurrentSegment(this.youtubePlayer.getCurrentTime());
             }
         }, POLL_INTERVAL_MS);

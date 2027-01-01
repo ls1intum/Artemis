@@ -1,0 +1,158 @@
+import { TestBed } from '@angular/core/testing';
+import { NavigationEnd, NavigationStart, Router } from '@angular/router';
+import { Subject, of, throwError } from 'rxjs';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { LecturePlaybackApi } from 'app/openapi/api/lecture-playback-api';
+import { LecturePlayback } from 'app/openapi/model/lecture-playback';
+import { Lecture } from 'app/lecture/shared/entities/lecture.model';
+import { LectureUnitType } from 'app/lecture/shared/entities/lecture-unit/lectureUnit.model';
+import { ExerciseUnit } from 'app/lecture/shared/entities/lecture-unit/exerciseUnit.model';
+import { LtiService } from 'app/foundation/service/lti.service';
+import { LecturePlaybackService } from './lecture-playback.service';
+
+describe('LecturePlaybackService', () => {
+    const events = new Subject<NavigationEnd | NavigationStart>();
+    const get = vi.fn<LecturePlaybackApi['getLecturePlayback']>();
+    const navigate = vi.fn().mockResolvedValue(true);
+    let playback: LecturePlaybackService;
+    const exercise: ExerciseUnit = { id: 20, type: LectureUnitType.EXERCISE, exercise: { id: 9, title: 'Search' } };
+    const lecture: Lecture = { id: 6, lectureUnits: [{ id: 30, type: LectureUnitType.TEXT }, exercise, { id: 10, type: LectureUnitType.ATTACHMENT_VIDEO }, { id: 40 }] };
+    const data: LecturePlayback = { courseId: 1, units: [{ unitId: 10, mediaRevision: 'a' }, { unitId: 30 }, { unitId: 20 }] };
+    function route(url: string) {
+        events.next(new NavigationStart(1, url));
+        events.next(new NavigationEnd(1, url, url));
+    }
+    beforeEach(async () => {
+        vi.useFakeTimers();
+        get.mockReturnValue(of(data));
+        TestBed.configureTestingModule({
+            providers: [LecturePlaybackService, { provide: LecturePlaybackApi, useValue: { getLecturePlayback: get } }, { provide: Router, useValue: { events, navigate } }],
+        });
+        playback = TestBed.inject(LecturePlaybackService);
+        await playback.load(lecture, 1);
+    });
+    afterEach(() => {
+        vi.useRealTimers();
+        vi.clearAllMocks();
+    });
+
+    it('follows authorized order and advances exactly once after eight seconds', async () => {
+        playback.start(40);
+        expect(playback.active()).toBe(false);
+        playback.start(10);
+        expect(playback.slides()).toBe(false);
+        playback.finish(30);
+        expect(playback.seconds()).toBeUndefined();
+        playback.finish(10);
+        await vi.advanceTimersByTimeAsync(7000);
+        expect(playback.seconds()).toBe(1);
+        playback.finish(10);
+        await vi.advanceTimersByTimeAsync(1000);
+        expect(playback.current()?.id).toBe(30);
+        expect(playback.seconds()).toBeUndefined();
+        expect(navigate).not.toHaveBeenCalled();
+    });
+
+    it('respects cancellation, disabled autoplay, replay and edits', async () => {
+        playback.start(10);
+        playback.finish(10);
+        playback.stay();
+        playback.finish(10);
+        expect(playback.seconds()).toBeUndefined();
+        playback.replaying();
+        playback.autoplay.set(false);
+        playback.finish(10);
+        expect(playback.seconds()).toBeUndefined();
+        playback.replaying();
+        playback.autoplay.set(true);
+        let clean = true;
+        playback.finish(10, () => clean);
+        clean = false;
+        await vi.advanceTimersByTimeAsync(9000);
+        expect(playback.current()?.id).toBe(10);
+        expect(playback.seconds()).toBeUndefined();
+    });
+
+    it('waits for explicit action across lecture boundaries and blocks scheduled content', async () => {
+        const scheduled = '2030-01-01T09:00:00Z';
+        get.mockReturnValue(
+            of({ courseId: 1, units: [{ unitId: 10, nextReleaseDate: scheduled }, { unitId: 30 }], nextLecture: { lectureId: 8, unitId: 15, title: 'Recursion' } }),
+        );
+        await playback.load(lecture, 1);
+        playback.start(10);
+        playback.finish(10);
+        expect(playback.releaseDate()).toBe(scheduled);
+        expect(playback.next()).toBeUndefined();
+        expect(playback.nextLecture()).toBeUndefined();
+        playback.start(30);
+        playback.finish(30);
+        await vi.advanceTimersByTimeAsync(10000);
+        expect(navigate).not.toHaveBeenCalled();
+        await playback.advance();
+        expect(navigate).toHaveBeenCalledWith(['/courses', 1, 'lectures', 8]);
+        route('/courses/1/lectures/8');
+        get.mockReturnValue(of({ courseId: 1, units: [{ unitId: 15 }] }));
+        await playback.load({ id: 8, lectureUnits: [{ id: 15 }] }, 1);
+        expect(playback.current()?.id).toBe(15);
+    });
+
+    it('uses the bare details route, keeps quiz redirects, and restores the previous reading', async () => {
+        playback.start(30);
+        await playback.advance();
+        expect(navigate).toHaveBeenCalledWith(['/courses', 1, 'exercises', 9]);
+        route('/courses/1/exercises/9');
+        route('/courses/1/exercises/quiz-exercises/9/practice');
+        expect(playback.current()?.exerciseId).toBe(9);
+        await playback.advance(-1);
+        expect(navigate).toHaveBeenLastCalledWith(['/courses', 1, 'lectures', 6]);
+        route('/courses/1/lectures/6');
+        await playback.load(lecture, 1);
+        expect(playback.current()?.id).toBe(30);
+        expect(navigate).toHaveBeenCalledTimes(2);
+    });
+
+    it('drops the session on unrelated navigation and ignores late completion', async () => {
+        playback.start(10);
+        playback.finish(10);
+        route('/courses/1/exams/1');
+        playback.finish(10);
+        await vi.advanceTimersByTimeAsync(9000);
+        expect(playback.active()).toBe(false);
+        expect(navigate).not.toHaveBeenCalled();
+    });
+
+    it('does not skip to a different target after order or access changes', async () => {
+        playback.start(10);
+        playback.finish(10);
+        get.mockReturnValueOnce(of({ courseId: 1, units: [{ unitId: 10 }, { unitId: 20 }] }));
+        await vi.advanceTimersByTimeAsync(8000);
+        expect(playback.current()?.id).toBe(10);
+        expect(playback.changed()).toBe(true);
+        expect(navigate).not.toHaveBeenCalled();
+        get.mockReturnValueOnce(throwError(() => new Error('offline')));
+        await playback.advance();
+        expect(navigate).not.toHaveBeenCalled();
+    });
+
+    it('cancels a transition if a build starts during the access check', async () => {
+        const response = new Subject<LecturePlayback>();
+        get.mockReturnValueOnce(response);
+        let safe = true;
+        playback.start(10);
+        playback.finish(10, () => safe);
+        await vi.advanceTimersByTimeAsync(8000);
+        safe = false;
+        response.next(data);
+        await vi.advanceTimersByTimeAsync(1);
+        expect(playback.current()?.id).toBe(10);
+    });
+
+    it('excludes tutorials and LTI launches', async () => {
+        get.mockClear();
+        await playback.load({ id: 7, isTutorialLecture: true, lectureUnits: [{ id: 7 }] }, 1);
+        TestBed.inject(LtiService).setShownViaLti(true);
+        await playback.load(lecture, 1);
+        expect(get).not.toHaveBeenCalled();
+        expect(playback.entries()).toHaveLength(0);
+    });
+});

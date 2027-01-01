@@ -1,4 +1,5 @@
 <jhi-lecture-unit-card
+    [playback]="playback()"
     [courseId]="courseId()"
     [lectureUnit]="lectureUnit()"
     [icon]="getAttachmentIcon()"
@@ -14,15 +15,15 @@
     (onCollapse)="toggleCollapse($event)"
     (onShowIsolated)="handleDownload()"
     (onShowOriginalVersion)="handleOriginalVersion()"
-    (onFullscreen)="openFullscreen()"
+    (onFullscreen)="handleFullscreen()"
 >
-    @if (lectureUnit()?.description) {
+    @if (lectureUnit()?.description && (!inPlayback() || !hasFullscreenContent())) {
         <div>
             {{ lectureUnit().description }}
         </div>
     }
 
-    @if (!hasPdf() && (lectureUnit().attachment?.uploadDate || lectureUnit().attachment?.version || lectureUnit().attachment?.link)) {
+    @if ((!inPlayback() || !hasRenderableVideo()) && !hasPdf() && (lectureUnit().attachment?.uploadDate || lectureUnit().attachment?.version || lectureUnit().attachment?.link)) {
         @if (lectureUnit()?.description && !isFullscreen()) {
             <hr />
         }
@@ -51,7 +52,8 @@
         @if (!!rawVideoSource() || !!youtubeVideoId()) {
             @if (
                 (lectureUnit()?.description || (!hasPdf() && (lectureUnit().attachment?.uploadDate || lectureUnit().attachment?.version || lectureUnit().attachment?.link))) &&
-                !isFullscreen()
+                !isFullscreen() &&
+                !inPlayback()
             ) {
                 <hr />
             }
@@ -65,6 +67,8 @@
                         [videoUrl]="playlistUrl()!"
                         [transcriptSegments]="transcriptSegments()"
                         [initialTimestamp]="videoInitialTimestamp()"
+                        [autoPlay]="playOnLoad()"
+                        (playbackSample)="onPlaybackSample($event)"
                         (currentSlideNumberChange)="onVideoSlideNumberChange($event)"
                         (playerFailed)="onPlayerFailed()"
                     />
@@ -75,6 +79,8 @@
                         [videoId]="youtubeVideoId()!"
                         [transcriptSegments]="transcriptSegments()"
                         [initialTimestamp]="videoInitialTimestamp()"
+                        [autoPlay]="playOnLoad()"
+                        (playbackSample)="onPlaybackSample($event)"
                         (currentSlideNumberChange)="onVideoSlideNumberChange($event)"
                         (playerFailed)="onPlayerFailed()"
                     />
@@ -96,8 +102,8 @@
 
     <!-- PDF block: rendered as the bottom panel (split) or inline within the main content (no split). -->
     <ng-template #pdfBlock>
-        @if (hasPdf()) {
-            @if ((lectureUnit()?.description || !!rawVideoSource() || !!youtubeVideoId()) && !isFullscreen()) {
+        @if (hasPdf() && slidesVisible()) {
+            @if ((lectureUnit()?.description || !!rawVideoSource() || !!youtubeVideoId()) && !isFullscreen() && !inPlayback()) {
                 <hr />
             }
             @if (pdfLoadError()) {
@@ -156,9 +162,15 @@
                 <ng-container [ngTemplateOutlet]="pdfBlock" />
             }
         </div>
-        <div content-main class="main-content">
+        <div content-main class="main-content" [class.has-transcript]="hasTranscript()" [class.with-slides]="inPlayback() && hasRenderableVideo() && slidesVisible()">
             @if (!horizontalSplitConfig().enabled) {
                 <ng-container [ngTemplateOutlet]="videoBlock" />
+                @if (inPlayback() && slidesVisible() && synchronizationAvailable()) {
+                    <label class="flex items-center gap-2" for="playback-sync">
+                        <span jhiTranslate="artemisApp.attachmentVideoUnit.videoSlideSync.toggle"></span>
+                        <tumaet-ui-toggle-switch inputId="playback-sync" [ngModel]="synchronizeVideoAndSlides()" (ngModelChange)="onSynchronizationToggleChange($event)" />
+                    </label>
+                }
                 <ng-container [ngTemplateOutlet]="pdfBlock" />
             }
         </div>

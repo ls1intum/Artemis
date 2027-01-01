@@ -1,3 +1,6 @@
+import { LecturePlaybackService } from 'app/lecture/shared/playback/lecture-playback.service';
+import { formatTimestamp } from 'app/iris/shared/entities/iris-point-out.model';
+import { faPlay } from '@fortawesome/free-solid-svg-icons/faPlay';
 import { TumAetUiButtonDirective, TumAetUiButtonSeverity } from '@tumaet/ui-angular/button';
 import { TumAetUiTagComponent } from '@tumaet/ui-angular/tag';
 import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
@@ -44,6 +47,15 @@ export class LectureUnitComponent implements OnDestroy {
     private scrollTimeoutId: ReturnType<typeof setTimeout> | undefined;
     private scrollGeneration = 0;
 
+    protected readonly faPlay = faPlay;
+    protected readonly formatTimestamp = formatTimestamp;
+    protected readonly percent = computed(() => {
+        const progress = this.entry()?.history?.progress();
+        return progress?.duration ? Math.min(100, Math.floor((100 * (progress.watchedSeconds ?? 0)) / progress.duration)) : 0;
+    });
+    readonly playback = input<LecturePlaybackService | null>(null);
+    protected readonly entry = computed(() => this.playback()?.entry(this.lectureUnit().id));
+    protected readonly focused = computed(() => !!this.entry() && this.entry() === this.playback()?.current());
     protected faDownload = faDownload;
     protected faCheckCircle = faCheckCircle;
     protected faCircle = faCircle;
@@ -79,6 +91,22 @@ export class LectureUnitComponent implements OnDestroy {
     readonly isStudentPath = computed(() => this.router.url.startsWith('/courses'));
 
     constructor() {
+        let wasFocused = false;
+        effect(() => {
+            const focused = this.focused();
+            if (focused !== wasFocused) {
+                wasFocused = focused;
+                untracked(() => {
+                    if (this.isCollapsed() === focused) {
+                        this.isCollapsed.set(!focused);
+                        this.onCollapse.emit(!focused);
+                    }
+                    if (!focused) {
+                        this.scheduleScroll('nearest');
+                    }
+                });
+            }
+        });
         effect(
             (onCleanup) => {
                 const deepLink = this.deepLink();
@@ -117,6 +145,9 @@ export class LectureUnitComponent implements OnDestroy {
     }
 
     toggleCollapse() {
+        if (this.focused()) {
+            return;
+        }
         this.isCollapsed.update((isCollapsed) => !isCollapsed);
         this.onCollapse.emit(this.isCollapsed());
 

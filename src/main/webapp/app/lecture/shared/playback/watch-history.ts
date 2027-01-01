@@ -1,0 +1,150 @@
+import { HttpContext } from '@angular/common/http';
+import { signal } from '@angular/core';
+import { firstValueFrom } from 'rxjs';
+import { SKIP_HTTP_ERROR_ALERT } from 'app/core/interceptor/errorhandler.interceptor';
+import { LecturePlaybackApi } from 'app/openapi/api/lecture-playback-api';
+import { LecturePlaybackRange } from 'app/openapi/model/lecture-playback-range';
+import { LectureUnitProgress } from 'app/openapi/model/lecture-unit-progress';
+
+export type PlaybackSample = {
+    state: 'play' | 'time' | 'seek' | 'pause' | 'end';
+    position: number;
+    duration: number;
+    rate: number;
+};
+
+const CHECKPOINT_MS = 20_000;
+const MAX_RANGES = 256;
+
+/** One recording, one student. Never count the gap between a seek and the preceding frame as watched. */
+export class WatchHistory {
+    readonly progress = signal<LectureUnitProgress | undefined>(undefined);
+    readonly failed = signal(false);
+    readonly clearing = signal(false);
+    private previous?: { position: number; time: number };
+    private pending: LecturePlaybackRange[] = [];
+    private cursor?: { position: number; duration: number };
+    private writing?: Promise<void>;
+    private lastCheckpoint = 0;
+    private played = false;
+
+    constructor(
+        private readonly api: LecturePlaybackApi,
+        private readonly lectureId: number,
+        private readonly unitId: number,
+        readonly mediaRevision: string,
+        initial?: LectureUnitProgress,
+    ) {
+        this.progress.set(initial);
+    }
+
+    /** The cursor may move backwards on replay. A finished recording starts again at the beginning. */
+    resumeAt(): number | undefined {
+        const value = this.cursor ?? this.progress();
+        return value?.position && value.duration && value.position < value.duration - 1 ? value.position : undefined;
+    }
+
+    /** Returns true only for the end of a finite recording that actually played. */
+    sample(event: PlaybackSample, time = performance.now()): boolean {
+        const { position, duration, state, rate } = event;
+        if (!Number.isFinite(duration) || duration <= 0 || !Number.isFinite(position) || position < 0 || position > duration + 1) {
+            this.previous = undefined;
+            return false;
+        }
+        if (state === 'seek') {
+            this.previous = undefined;
+            this.played = false;
+            return false;
+        }
+        if (state === 'play') {
+            this.lastCheckpoint = time;
+        }
+        if (this.previous && state !== 'play') {
+            const delta = position - this.previous.position;
+            // YouTube does not report every seek. Reject jumps faster than the actual playback speed.
+            if (delta > 0 && delta <= ((time - this.previous.time) / 1000) * rate + 0.5) {
+                this.played = true;
+                const last = this.pending.at(-1);
+                if (last && last.end === this.previous.position) {
+                    last.end = Math.min(position, duration);
+                } else if (this.pending.length < MAX_RANGES) {
+                    this.pending.push({ start: this.previous.position, end: Math.min(position, duration) });
+                }
+                this.cursor = { position: Math.min(position, duration), duration };
+            } else if (delta !== 0) {
+                this.played = false;
+            }
+        }
+        const stopped = state === 'pause' || state === 'end';
+        this.previous = stopped ? undefined : { position, time };
+        if (stopped || time - this.lastCheckpoint >= CHECKPOINT_MS) {
+            this.lastCheckpoint = time;
+            this.flush();
+        }
+        const ended = state === 'end' && this.played && position >= duration - 1;
+        if (state === 'end') {
+            this.played = false;
+        }
+        return ended;
+    }
+
+    /** Serialize saves so each checkpoint carries the server version returned for the preceding one. */
+    flush(): void {
+        if (!this.cursor || this.clearing() || this.writing) {
+            return;
+        }
+        const ranges = this.pending;
+        const cursor = this.cursor;
+        this.pending = [];
+        this.cursor = undefined;
+        this.writing = firstValueFrom(
+            this.api.saveLectureUnitProgress(
+                this.lectureId,
+                this.unitId,
+                {
+                    position: cursor.position,
+                    duration: cursor.duration,
+                    ranges,
+                    mediaRevision: this.mediaRevision,
+                    version: this.progress()?.version ?? 0,
+                },
+                { context: new HttpContext().set(SKIP_HTTP_ERROR_ALERT, true) },
+            ),
+        )
+            .then((result) => {
+                this.progress.set(result);
+                this.failed.set(false);
+            })
+            .catch(() => {
+                this.pending = ranges.concat(this.pending).slice(-MAX_RANGES);
+                this.cursor ??= cursor;
+                this.failed.set(true);
+            })
+            .finally(() => {
+                this.writing = undefined;
+                if (!this.failed() && !this.previous) {
+                    this.flush();
+                }
+            });
+    }
+
+    async clear(): Promise<void> {
+        if (this.clearing()) {
+            return;
+        }
+        this.clearing.set(true);
+        try {
+            await this.writing;
+            await firstValueFrom(this.api.clearLectureUnitProgress(this.lectureId, this.unitId));
+            this.previous = undefined;
+            this.pending = [];
+            this.cursor = undefined;
+            this.progress.set(undefined);
+            this.failed.set(false);
+        } catch {
+            this.failed.set(true);
+        } finally {
+            this.clearing.set(false);
+        }
+    }
+}

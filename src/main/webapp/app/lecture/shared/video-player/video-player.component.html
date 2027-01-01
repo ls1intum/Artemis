@@ -22,9 +22,11 @@
             (pointermove)="onVideoInteraction()"
             (focus)="onVideoInteraction()"
             (keydown)="onVideoInteraction()"
-            (play)="onVideoPlaybackChange()"
-            (pause)="onVideoPlaybackChange()"
-            (seeking)="onVideoPlaybackChange()"
+            [autoplay]="autoPlay()"
+            (play)="onVideoPlaybackChange(); reportPlayback('play')"
+            (ended)="reportPlayback('end')"
+            (pause)="onVideoPlaybackChange(); reportPlayback('pause')"
+            (seeking)="onVideoPlaybackChange(); reportPlayback('seek')"
             (ratechange)="onVideoPlaybackChange()"
         ></video>
     </div>

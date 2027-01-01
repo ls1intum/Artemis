@@ -1,3 +1,4 @@
+import { LecturePlaybackApi } from 'app/openapi/api/lecture-playback-api';
 import { Component, ElementRef, OnDestroy, OnInit, TemplateRef, inject, input, output, signal, viewChildren } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { outputFromObservable, toObservable } from '@angular/core/rxjs-interop';
@@ -89,10 +90,14 @@ export class LectureUnitManagementComponent implements OnInit, OnDestroy {
     private readonly lectureService = inject(LectureService);
     private readonly alertService = inject(AlertService);
     protected readonly lectureUnitService = inject(LectureUnitService);
+    private readonly playbackApi = inject(LecturePlaybackApi);
     private readonly lectureUnitApi = inject(LectureUnitApi);
     private readonly attachmentVideoUnitService = inject(AttachmentVideoUnitService);
     private readonly tumLiveUploadService = inject(TumLiveUploadService);
     private readonly websocketService = inject(WebsocketService);
+
+    protected readonly announced = signal<number[] | undefined>(undefined);
+    protected readonly savingAnnouncement = signal<number | undefined>(undefined);
 
     protected readonly faTrash = faTrash;
     protected readonly faPencilAlt = faPencilAlt;
@@ -161,6 +166,17 @@ export class LectureUnitManagementComponent implements OnInit, OnDestroy {
         }
     }
 
+    protected toggleAnnouncement(id: number): void {
+        const announce = !this.announced()?.includes(id);
+        this.savingAnnouncement.set(id);
+        this.playbackApi
+            .setLectureUnitReleaseAnnouncement(this.resolvedLectureId!, id, announce)
+            .pipe(finalize(() => this.savingAnnouncement.set(undefined)))
+            .subscribe(() => {
+                this.announced.update((ids) => (announce ? [...(ids ?? []), id] : ids?.filter((unitId) => unitId !== id)));
+            });
+    }
+
     ngOnDestroy(): void {
         for (const timeoutId of this.retryProcessingTimeouts.values()) {
             clearTimeout(timeoutId);
@@ -192,6 +208,14 @@ export class LectureUnitManagementComponent implements OnInit, OnDestroy {
                         return; // superseded by a newer load
                     }
                     this.lecture.set(lecture);
+                    this.announced.set(undefined);
+                    if (lecture?.isAtLeastEditor && !lecture.isTutorialLecture && lecture.lectureUnits?.some((unit) => this.isReleasedLater(unit))) {
+                        this.playbackApi.getLecturePlayback(this.resolvedLectureId!).subscribe((data) => {
+                            if (sequence === this.loadSequence) {
+                                this.announced.set(data.announcedUnitIds ?? []);
+                            }
+                        });
+                    }
                     this.loadTumLiveUploads(lecture?.course?.id);
                     if (lecture?.lectureUnits) {
                         this.lectureUnits.set(lecture.lectureUnits);

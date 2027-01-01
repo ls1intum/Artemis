@@ -1984,6 +1984,63 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/OnlineUnit'}
+  /api/lecture/lectures/{lectureId}/lecture-units/{lectureUnitId}/progress:
+    put:
+      tags: [lecture-playback]
+      operationId: LecturePlayback_saveLectureUnitProgress
+      parameters:
+      - name: lectureId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: lectureUnitId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/LectureUnitProgressUpdate'}
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/LectureUnitProgress'}
+    delete:
+      tags: [lecture-playback]
+      operationId: LecturePlayback_clearLectureUnitProgress
+      parameters:
+      - name: lectureId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: lectureUnitId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '204': {description: Watch history cleared}
+  /api/lecture/lectures/{lectureId}/lecture-units/{lectureUnitId}/announce-release:
+    put:
+      tags: [lecture-playback]
+      operationId: LecturePlayback_setLectureUnitReleaseAnnouncement
+      parameters:
+      - name: lectureId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: lectureUnitId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: announce
+        in: query
+        required: true
+        schema: {type: boolean}
+      responses:
+        '204': {description: Release announcement preference saved}
   /api/lecture/lectures/{lectureId}/lecture-units-order:
     put:
       tags: [lecture-unit]
@@ -11481,6 +11538,21 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/TextUnit'}
+  /api/lecture/lectures/{lectureId}/playback:
+    get:
+      tags: [lecture-playback]
+      operationId: LecturePlayback_getLecturePlayback
+      parameters:
+      - name: lectureId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/LecturePlayback'}
   /api/lecture/lectures/{lectureId}/online-units/{onlineUnitId}:
     get:
       tags: [online-unit]
@@ -20417,6 +20489,34 @@ components:
         type:
           type: string
           enum: [online]
+    LecturePlaybackRange:
+      type: object
+      properties:
+        start: {type: number, format: double, minimum: 0}
+        end: {type: number, format: double, exclusiveMinimum: 0}
+      required: [end, start]
+    LectureUnitProgressUpdate:
+      type: object
+      properties:
+        mediaRevision: {type: string, maxLength: 64, minLength: 0}
+        position: {type: number, format: double, minimum: 0}
+        duration: {type: number, format: double, exclusiveMinimum: 0, maximum: 86400}
+        version: {type: integer, format: int64, minimum: 0}
+        ranges:
+          type: array
+          items: {$ref: '#/components/schemas/LecturePlaybackRange'}
+          maxItems: 256
+          minItems: 0
+      required: [duration, mediaRevision, position, ranges, version]
+    LectureUnitProgress:
+      type: object
+      properties:
+        position: {type: number, format: double}
+        duration: {type: number, format: double}
+        version: {type: integer, format: int64}
+        watchedSeconds: {type: number, format: double}
+        updatedAt: {type: string, format: date-time}
+      required: [duration, position, updatedAt, version, watchedSeconds]
     Attachment:
       type: object
       properties:
@@ -26123,6 +26223,33 @@ components:
           items: {$ref: '#/components/schemas/SimpleLecture'}
         numberOfPages: {type: integer, format: int32}
       required: [numberOfPages]
+    LecturePlayback:
+      type: object
+      properties:
+        courseId: {type: integer, format: int64}
+        units:
+          type: array
+          items: {$ref: '#/components/schemas/LecturePlaybackUnit'}
+        nextLecture: {$ref: '#/components/schemas/NextLecture'}
+        announcedUnitIds:
+          type: array
+          items: {type: integer, format: int64}
+      required: [courseId, units]
+    LecturePlaybackUnit:
+      type: object
+      properties:
+        unitId: {type: integer, format: int64}
+        mediaRevision: {type: string}
+        progress: {$ref: '#/components/schemas/LectureUnitProgress'}
+        nextReleaseDate: {type: string, format: date-time}
+      required: [unitId]
+    NextLecture:
+      type: object
+      properties:
+        lectureId: {type: integer, format: int64}
+        title: {type: string}
+        unitId: {type: integer, format: int64}
+        releaseDate: {type: string, format: date-time}
     ExerciseOverview:
       type: object
       properties:

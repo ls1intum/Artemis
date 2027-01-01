@@ -9,7 +9,7 @@
                 'container-closed': isNavbarCollapsed(),
             }"
         >
-            <div class="sidebar bg-(--module-bg) rounded" [hidden]="isExamStarted() || isolatedView()">
+            <div class="sidebar bg-(--module-bg) rounded" [hidden]="isExamStarted() || isolatedView() || playback.active()">
                 <jhi-course-sidebar
                     [course]="course()"
                     [sidebarItems]="sidebarItems()"
@@ -31,7 +31,9 @@
                 }"
             >
                 @if (course()) {
-                    @if (showCourseTitleBar()) {
+                    @if (playback.active() && !isExamStarted()) {
+                        <jhi-lecture-playback-bar />
+                    } @else if (showCourseTitleBar()) {
                         <jhi-course-title-bar [pageTitle]="pageTitle()" [isExamStarted]="isExamStarted()">
                             <!-- Pages that expose a `controlConfiguration` render their controls here, so the legacy
                                  mechanism lands in the title bar like `titleBarActions` does, instead of above the page. -->

@@ -147,3 +147,65 @@ jhi-attachment-video-unit jhi-pdf-viewer.pdf-viewer-loading {
     border: 1px solid var(--lecture-combined-view-border);
     border-radius: var(--radius);
 }
+
+/* The course shell owns fullscreen during playback. Resizing or showing slides leaves the player mounted. */
+jhi-attachment-video-unit.lecture-player-active,
+.lecture-player-active :is(jhi-lecture-unit-card, jhi-lecture-unit-fullscreen-layout, .content-container, .main-content, jhi-video-player, jhi-youtube-player, jhi-pdf-viewer) {
+    display: block;
+    height: 100%;
+    min-height: 0;
+}
+
+.lecture-player-active :is(.video-container-wrapper, .video-player-container, .pdf-viewer-spacing) {
+    height: 100%;
+    min-width: 0;
+    padding-block: 0;
+}
+
+.lecture-player-active .main-content.with-slides {
+    display: grid;
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+    grid-template-rows: minmax(0, 1fr) auto;
+    gap: var(--spacing-divider);
+}
+
+.lecture-player-active .with-slides .pdf-viewer-spacing {
+    grid-area: 1 / 2 / 3 / 3;
+}
+
+.lecture-player-active .main-content .video-wrapper {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    gap: var(--spacing-divider);
+    padding: 0;
+}
+
+.lecture-player-active .main-content .video-column {
+    flex: 1 1 0 !important;
+    min-height: 0;
+    width: 100%;
+    min-width: 0;
+    aspect-ratio: auto;
+}
+
+.lecture-player-active .main-content .resizer-handle,
+.lecture-player-active .main-content:not(.has-transcript) jhi-transcript-viewer {
+    display: none;
+}
+
+.lecture-player-active .main-content.has-transcript jhi-transcript-viewer {
+    width: 100%;
+    flex: 0 0 clamp(7rem, 19%, 13rem);
+}
+
+@media (max-width: 767px) {
+    .lecture-player-active .main-content.with-slides {
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-rows: minmax(0, 1fr) auto minmax(0, 1fr);
+    }
+
+    .lecture-player-active .with-slides .pdf-viewer-spacing {
+        grid-area: 3 / 1;
+    }
+}

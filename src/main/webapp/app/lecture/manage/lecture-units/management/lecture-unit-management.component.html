@@ -56,6 +56,26 @@
                                                 'artemisApp.lectureUnit.management.visibleFrom' | artemisTranslate: { date: (releaseDate | artemisDate) }
                                             }}
                                         </tumaet-ui-tag>
+                                        @if (currentLecture.isAtLeastEditor && announced(); as ids) {
+                                            <button
+                                                tumAetUiButton
+                                                type="button"
+                                                size="small"
+                                                variant="outlined"
+                                                severity="secondary"
+                                                data-testid="playback-announce"
+                                                [attr.aria-pressed]="ids.includes(lectureUnit.id!)"
+                                                [disabled]="savingAnnouncement() !== undefined"
+                                                [tumAetUiTooltip]="'artemisApp.lecture.playback.announcementHint' | artemisTranslate"
+                                                (click)="toggleAnnouncement(lectureUnit.id!)"
+                                            >
+                                                <fa-icon [icon]="ids.includes(lectureUnit.id!) ? faEye : faEyeSlash" />
+                                                {{
+                                                    (ids.includes(lectureUnit.id!) ? 'artemisApp.lecture.playback.hideRelease' : 'artemisApp.lecture.playback.announce')
+                                                        | artemisTranslate
+                                                }}
+                                            </button>
+                                        }
                                     } @else if (releaseDate) {
                                         <tumaet-ui-tag severity="secondary">
                                             <fa-icon [icon]="faEye" class="me-1" />{{

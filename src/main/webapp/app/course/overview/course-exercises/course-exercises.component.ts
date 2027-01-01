@@ -1,4 +1,5 @@
-import { ChangeDetectorRef, Component, DestroyRef, ElementRef, Injector, Signal, afterNextRender, effect, inject, signal, untracked, viewChild } from '@angular/core';
+import { LecturePlaybackService } from 'app/lecture/shared/playback/lecture-playback.service';
+import { ChangeDetectorRef, Component, DestroyRef, ElementRef, Injector, Signal, afterNextRender, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
 import { DOCUMENT } from '@angular/common';
 import { BreakpointObserver } from '@angular/cdk/layout';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
@@ -87,6 +88,7 @@ export class CourseExercisesComponent implements SidebarView {
     private programmingSubmissionService = inject(ProgrammingSubmissionService);
     private router = inject(Router);
     private courseOverviewService = inject(CourseOverviewService);
+    private readonly playback = inject(LecturePlaybackService, { optional: true });
     private ltiService = inject(LtiService);
     private exerciseService = inject(ExerciseService);
     private sessionStorageService = inject(SessionStorageService);
@@ -128,7 +130,7 @@ export class CourseExercisesComponent implements SidebarView {
     readonly sidebarData = this._sidebarData.asReadonly();
     readonly sidebarExercises = this._sidebarExercises.asReadonly();
 
-    readonly isCollapsed = this._isCollapsed.asReadonly();
+    readonly isCollapsed = computed(() => this.playback?.active() || this._isCollapsed());
     readonly isShownViaLti = this._isShownViaLti.asReadonly();
     readonly isMultiLaunch = this._isMultiLaunch.asReadonly();
     readonly multiLaunchExerciseIDs = this._multiLaunchExerciseIDs.asReadonly();

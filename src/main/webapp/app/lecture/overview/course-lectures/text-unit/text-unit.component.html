@@ -1,8 +1,9 @@
 <jhi-lecture-unit-card
+    [playback]="playback()"
     [courseId]="courseId()"
     [lectureUnit]="lectureUnit()"
     [icon]="faScroll"
-    [showViewIsolatedButton]="lectureId() !== undefined"
+    [showViewIsolatedButton]="!inPlayback() && lectureId() !== undefined"
     [viewIsolatedButtonIcon]="faExpand"
     [isPresentationMode]="isPresentationMode()"
     [deepLink]="matchedDeepLink()"
