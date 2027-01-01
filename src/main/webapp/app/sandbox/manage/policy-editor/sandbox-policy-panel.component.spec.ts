@@ -67,6 +67,21 @@ describe('SandboxPolicyPanelComponent', () => {
         expect(comp.policy().working?.packages).toBeUndefined();
     });
 
+    it('counts and emits changes of the test behavior', async () => {
+        const policy = editorPolicyOf(FILE);
+        policy.working!.testBehavior = { timeout: { limit: '2 SECONDS' } };
+        create(policy);
+        click('sandbox-policy-tab-behavior');
+        expect(fixture.nativeElement.querySelector('jhi-sandbox-test-behavior')).not.toBeNull();
+        expect(comp.tabs().find((tab) => tab.value === 'behavior')?.changes).toBe(1);
+
+        await fixture.whenStable();
+        element('sandbox-behavior-timeout')!.querySelector<HTMLElement>('[role="switch"]')!.click();
+
+        expect(changes[0].working?.testBehavior).toBeUndefined();
+        expect(summarizeChanges(changes[0]).total).toBe(0);
+    });
+
     it('shows the content of the chosen tab only', () => {
         create(editorPolicyOf(FILE));
         const shown = () => ['jhi-sandbox-resource-access', 'jhi-sandbox-test-cases', 'jhi-sandbox-policy-yaml'].map((tag) => !!fixture.nativeElement.querySelector(tag));
@@ -120,7 +135,7 @@ describe('SandboxPolicyPanelComponent', () => {
         create(renamed, 'test/Stress.yaml');
 
         expect(comp.fileName()).toBe('Stress.yaml');
-        expect(comp.tabs().map((tab) => tab.changes)).toEqual([1, 0, 0]);
+        expect(comp.tabs().map((tab) => tab.changes)).toEqual([1, 0, 0, 0]);
         expect(element('sandbox-policy-tab-access')?.querySelector('[data-testid="sandbox-policy-tab-changes"]')).not.toBeNull();
         expect(element('sandbox-policy-tab-tests')?.querySelector('[data-testid="sandbox-policy-tab-changes"]')).toBeNull();
     });

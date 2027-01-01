@@ -14,8 +14,7 @@ public enum PolicyReadOnlyReason {
     /** The file is no valid YAML. */
     YAML_ERROR,
     /**
-     * The file uses a field or a value the editor cannot represent, e.g. a preset or test behavior settings, which Ares 2.2.1 does not offer yet, so rewriting
-     * it would change the policy.
+     * The file uses a field or a value the editor cannot represent, e.g. a preset, so rewriting it would change the policy.
      */
     UNSUPPORTED_CONTENT,
     /**

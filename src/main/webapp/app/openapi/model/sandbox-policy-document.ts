@@ -13,6 +13,7 @@ import type { SandboxCommandPermission } from './sandbox-command-permission';
 import type { SandboxNetworkPermission } from './sandbox-network-permission';
 import type { SandboxThreadPermission } from './sandbox-thread-permission';
 import type { SandboxPackagePermission } from './sandbox-package-permission';
+import type { SandboxTestBehavior } from './sandbox-test-behavior';
 
 export interface SandboxPolicyDocument {
     policyPath?: string;
@@ -26,4 +27,5 @@ export interface SandboxPolicyDocument {
     threads?: Array<SandboxThreadPermission>;
     packages?: Array<SandboxPackagePermission>;
     timeouts?: Array<string>;
+    testBehavior?: SandboxTestBehavior;
 }

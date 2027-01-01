@@ -265,6 +265,8 @@
                         [structureFailed]="structureFailed()"
                         [otherTests]="otherTestsByPolicy().get(policy.id) ?? noOtherTests"
                         [disabled]="editingDisabled()"
+                        [behaviorAvailable]="!!loaded()?.testBehaviorAvailable"
+                        [frameworkVersion]="loaded()?.frameworkVersion"
                         [commitHash]="shortBaseCommit()"
                         [unsavedYaml]="yamlUnsaved()"
                         [unsavedYamlFailed]="yamlUnsavedFailed()"

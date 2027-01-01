@@ -56,7 +56,7 @@ class PolicyDocumentsTest {
                 List.of("de.example.SortingTest", "de.example.NewBehaviorTest"),
                 List.of(new FilePermissionDTO("data/input.txt", true, false, false, false, false), new FilePermissionDTO("logs/", false, true, true, false, false)),
                 List.of(new NetworkPermissionDTO("localhost", 8080, true, true, true)), List.of(new CommandPermissionDTO("python3", List.of("scripts/check.py"))),
-                List.of(new ThreadPermissionDTO("java.lang.Thread", 2)), List.of(new PackagePermissionDTO("org.apache.commons.lang3")), List.of("3000"));
+                List.of(new ThreadPermissionDTO("java.lang.Thread", 2)), List.of(new PackagePermissionDTO("org.apache.commons.lang3")), List.of("3000"), null);
     }
 
     @Test
@@ -105,7 +105,7 @@ class PolicyDocumentsTest {
         SandboxPolicyDocumentDTO document = PolicyDocuments.parse("SecurityPolicy.yaml", TEMPLATE_POLICY, null).document();
         SandboxPolicyDocumentDTO changed = new SandboxPolicyDocumentDTO(document.policyPath(), document.languageConfiguration(), document.supervisedPackage(), document.mainClass(),
                 document.testClasses(), List.of(new FilePermissionDTO("logs/", false, true, true, false, false)), document.network(), document.commands(), List.of(),
-                document.packages(), document.timeouts());
+                document.packages(), document.timeouts(), null);
 
         String rendered = PolicyDocuments.render(changed, TEMPLATE_POLICY);
 
@@ -169,7 +169,8 @@ class PolicyDocumentsTest {
         assertThat(PolicyDocuments.quote("a\"b\\c\nd\te\u0007")).isEqualTo("\"a\\\"b\\\\c\\nd\\te\\u0007\"");
         SandboxPolicyDocumentDTO base = fullDocument();
         SandboxPolicyDocumentDTO document = new SandboxPolicyDocumentDTO(base.policyPath(), base.languageConfiguration(), base.supervisedPackage(), null, base.testClasses(),
-                List.of(new FilePermissionDTO("data/\"quoted\" #not a comment: yes", true, false, false, false, false)), List.of(), List.of(), List.of(), List.of(), List.of());
+                List.of(new FilePermissionDTO("data/\"quoted\" #not a comment: yes", true, false, false, false, false)), List.of(), List.of(), List.of(), List.of(), List.of(),
+                null);
 
         assertThat(PolicyDocuments.parse("SecurityPolicy.yaml", PolicyDocuments.render(document, null), null).document()).isEqualTo(document);
     }
@@ -266,7 +267,7 @@ class PolicyDocumentsTest {
         assertThat(PolicyDocuments.render(parsed.document(), policy)).isEqualTo(policy);
         SandboxPolicyDocumentDTO edited = new SandboxPolicyDocumentDTO(parsed.document().policyPath(), parsed.document().languageConfiguration(),
                 parsed.document().supervisedPackage(), parsed.document().mainClass(), parsed.document().testClasses(), parsed.document().files(), parsed.document().network(),
-                parsed.document().commands(), parsed.document().threads(), List.of(new PackagePermissionDTO("org.example")), parsed.document().timeouts());
+                parsed.document().commands(), parsed.document().threads(), List.of(new PackagePermissionDTO("org.example")), parsed.document().timeouts(), null);
         assertThat(PolicyDocuments.render(edited, policy)).doesNotContain("theFollowingTestBehaviorIsConfigured");
     }
 
@@ -304,19 +305,19 @@ class PolicyDocumentsTest {
     void refusesALanguageConfigurationThatYamlDoesNotReadAsAName(String language) {
         SandboxPolicyDocumentDTO base = fullDocument();
         SandboxPolicyDocumentDTO document = new SandboxPolicyDocumentDTO(base.policyPath(), language, base.supervisedPackage(), base.mainClass(), base.testClasses(), base.files(),
-                base.network(), base.commands(), base.threads(), base.packages(), base.timeouts());
+                base.network(), base.commands(), base.threads(), base.packages(), base.timeouts(), null);
 
         // Written without quotes, the value would be read back as a boolean, a number or nothing, and the saved policy would be read-only.
         assertThat(PolicyDocuments.validate(document)).anySatisfy(problem -> assertThat(problem).contains("programming language configuration " + language));
         assertThat(PolicyDocuments.validate(new SandboxPolicyDocumentDTO(base.policyPath(), "FUTURE_LANGUAGE_2", base.supervisedPackage(), base.mainClass(), base.testClasses(),
-                base.files(), base.network(), base.commands(), base.threads(), base.packages(), base.timeouts()))).isEmpty();
+                base.files(), base.network(), base.commands(), base.threads(), base.packages(), base.timeouts(), null))).isEmpty();
     }
 
     @Test
     void acceptsAThreadCountOfZeroLikeTheSchemaOfAres() {
         SandboxPolicyDocumentDTO base = fullDocument();
         SandboxPolicyDocumentDTO document = new SandboxPolicyDocumentDTO(base.policyPath(), base.languageConfiguration(), base.supervisedPackage(), base.mainClass(),
-                base.testClasses(), base.files(), base.network(), base.commands(), List.of(new ThreadPermissionDTO("java.lang.Thread", 0)), base.packages(), base.timeouts());
+                base.testClasses(), base.files(), base.network(), base.commands(), List.of(new ThreadPermissionDTO("java.lang.Thread", 0)), base.packages(), base.timeouts(), null);
 
         assertThat(PolicyDocuments.validate(document)).isEmpty();
     }
@@ -326,7 +327,7 @@ class PolicyDocumentsTest {
         SandboxPolicyDocumentDTO document = new SandboxPolicyDocumentDTO("SecurityPolicy.yaml", " ", null, null, List.of("de.example.A", "de.example.A"),
                 List.of(new FilePermissionDTO("logs/", false, false, false, false, false)), List.of(new NetworkPermissionDTO("local host", 70000, false, false, false)),
                 List.of(new CommandPermissionDTO("", List.of())), List.of(new ThreadPermissionDTO("java.lang.Thread", -1)),
-                List.of(new PackagePermissionDTO("org mockito"), new PackagePermissionDTO("org mockito")), List.of("0"));
+                List.of(new PackagePermissionDTO("org mockito"), new PackagePermissionDTO("org mockito")), List.of("0"), null);
 
         List<String> problems = PolicyDocuments.validate(document);
 
@@ -344,7 +345,7 @@ class PolicyDocumentsTest {
         NetworkPermissionDTO noEndpointAccess = new NetworkPermissionDTO("localhost", 8080, false, false, false);
         SandboxPolicyDocumentDTO base = fullDocument();
         SandboxPolicyDocumentDTO withEmptyEntries = new SandboxPolicyDocumentDTO(base.policyPath(), base.languageConfiguration(), base.supervisedPackage(), base.mainClass(),
-                base.testClasses(), List.of(noFileAccess), List.of(noEndpointAccess), base.commands(), base.threads(), base.packages(), base.timeouts());
+                base.testClasses(), List.of(noFileAccess), List.of(noEndpointAccess), base.commands(), base.threads(), base.packages(), base.timeouts(), null);
 
         assertThat(PolicyDocuments.newEntriesWithoutPermission(withEmptyEntries, null)).containsExactly("The path logs/ grants no permission.",
                 "The endpoint localhost:8080 grants no permission.");
@@ -358,7 +359,7 @@ class PolicyDocumentsTest {
     void rejectsATimeoutThatIsNoPositiveLongInDecimalDigits(String timeout) {
         SandboxPolicyDocumentDTO base = fullDocument();
         SandboxPolicyDocumentDTO document = new SandboxPolicyDocumentDTO(base.policyPath(), base.languageConfiguration(), base.supervisedPackage(), base.mainClass(),
-                base.testClasses(), base.files(), base.network(), base.commands(), base.threads(), base.packages(), List.of(timeout));
+                base.testClasses(), base.files(), base.network(), base.commands(), base.threads(), base.packages(), List.of(timeout), null);
 
         assertThat(PolicyDocuments.validate(document)).containsExactly("A timeout must be a positive whole number of at most 9223372036854775807.");
     }
@@ -367,7 +368,7 @@ class PolicyDocumentsTest {
     void acceptsTheLargestTimeoutOfTheSchemaOfAres() {
         SandboxPolicyDocumentDTO base = fullDocument();
         SandboxPolicyDocumentDTO document = new SandboxPolicyDocumentDTO(base.policyPath(), base.languageConfiguration(), base.supervisedPackage(), base.mainClass(),
-                base.testClasses(), base.files(), base.network(), base.commands(), base.threads(), base.packages(), List.of("9223372036854775807"));
+                base.testClasses(), base.files(), base.network(), base.commands(), base.threads(), base.packages(), List.of("9223372036854775807"), null);
 
         assertThat(PolicyDocuments.validate(document)).isEmpty();
     }
@@ -375,8 +376,8 @@ class PolicyDocumentsTest {
     @Test
     void reportsAMissingHostInsteadOfFailing() {
         SandboxPolicyDocumentDTO document = new SandboxPolicyDocumentDTO("SecurityPolicy.yaml", "JAVA_USING_GRADLE_ARCHUNIT_AND_ASPECTJ", null, null, List.of(), List.of(),
-                List.of(new NetworkPermissionDTO(null, 80, true, false, false), new NetworkPermissionDTO(null, 80, true, false, false)), List.of(), List.of(), List.of(),
-                List.of());
+                List.of(new NetworkPermissionDTO(null, 80, true, false, false), new NetworkPermissionDTO(null, 80, true, false, false)), List.of(), List.of(), List.of(), List.of(),
+                null);
 
         assertThat(PolicyDocuments.validate(document)).anySatisfy(problem -> assertThat(problem).contains("host"))
                 .anySatisfy(problem -> assertThat(problem).contains("listed more than once"));
@@ -386,10 +387,10 @@ class PolicyDocumentsTest {
     void reportsEmptyEntriesInsteadOfFailing() {
         SandboxPolicyDocumentDTO base = fullDocument();
         SandboxPolicyDocumentDTO emptyFile = new SandboxPolicyDocumentDTO(base.policyPath(), base.languageConfiguration(), base.supervisedPackage(), base.mainClass(),
-                base.testClasses(), Arrays.asList(base.files().getFirst(), null), base.network(), base.commands(), base.threads(), base.packages(), base.timeouts());
+                base.testClasses(), Arrays.asList(base.files().getFirst(), null), base.network(), base.commands(), base.threads(), base.packages(), base.timeouts(), null);
         SandboxPolicyDocumentDTO emptyArgument = new SandboxPolicyDocumentDTO(base.policyPath(), base.languageConfiguration(), base.supervisedPackage(), base.mainClass(),
                 base.testClasses(), base.files(), base.network(), List.of(new CommandPermissionDTO("python3", Arrays.asList("check.py", null))), base.threads(), base.packages(),
-                base.timeouts());
+                base.timeouts(), null);
 
         assertThat(PolicyDocuments.validate(emptyFile)).containsExactly("A permission entry is empty.");
         assertThat(PolicyDocuments.validate(emptyArgument)).containsExactly("A command of the command permissions is not valid.");

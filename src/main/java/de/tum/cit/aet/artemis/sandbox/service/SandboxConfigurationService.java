@@ -41,6 +41,7 @@ import de.tum.cit.aet.artemis.programming.domain.Repository;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseBuildConfigRepository;
 import de.tum.cit.aet.artemis.sandbox.config.SandboxEnabled;
 import de.tum.cit.aet.artemis.sandbox.domain.AresCompatibilityManifest;
+import de.tum.cit.aet.artemis.sandbox.domain.AresRelease;
 import de.tum.cit.aet.artemis.sandbox.domain.BuildFiles;
 import de.tum.cit.aet.artemis.sandbox.domain.CompatibilityCheck;
 import de.tum.cit.aet.artemis.sandbox.domain.CompatibilityVerdict;
@@ -285,6 +286,14 @@ public class SandboxConfigurationService {
             }
         }
         return notes;
+    }
+
+    /**
+     * @param frameworkVersion an Ares version
+     * @return whether the compatibility manifest lists test behavior settings for the version; false for a version it does not list
+     */
+    public boolean acceptsTestBehavior(String frameworkVersion) {
+        return compatibilityManifest.release(frameworkVersion).map(AresRelease::acceptsTestBehavior).orElse(false);
     }
 
     /**

@@ -8,6 +8,7 @@ import {
     PolicyFile,
     ThreadPermission,
 } from 'app/sandbox/manage/policy-editor/sandbox-policy-editor.model';
+import { countBehaviorChanges } from 'app/sandbox/manage/policy-editor/sandbox-test-behavior.util';
 
 /**
  * Pure helpers of the policy editor: identifying permission rows, telling committed rows from unsaved ones, and counting and summarizing the unsaved
@@ -85,6 +86,8 @@ export interface PolicyChangeSummary {
     testCases: number;
     /** Extra test classes declared or removed. */
     testClasses: number;
+    /** Test behavior settings added, changed or removed. */
+    behavior: number;
     /** 1 if the name changed, which renames the file of a committed policy; 0 otherwise. */
     renamed: number;
     /** Whether the policy is not committed yet; it counts once for itself. */
@@ -321,14 +324,15 @@ export function withAssignment(policy: EditorPolicy, tests: readonly string[], e
 }
 
 /**
- * @returns the policy with the allowed resource accesses and the helper classes of an imported document. Its name, its assigned tests and the settings of the
- *          supervised code belong to the exercise, so they stay.
+ * @returns the policy with the allowed resource accesses, the test behavior and the helper classes of an imported document. Its name, its assigned tests
+ *          and the settings of the supervised code belong to the exercise, so they stay.
  */
 export function withImported(policy: EditorPolicy, imported: PolicyDocument): EditorPolicy {
     if (!policy.working) {
         return policy;
     }
-    const working = RESOURCE_KINDS.reduce((document, kind) => withRows(document, kind, rowsOf(imported, kind)), policy.working);
+    const allowed = RESOURCE_KINDS.reduce((document, kind) => withRows(document, kind, rowsOf(imported, kind)), policy.working);
+    const working = cloneWith(allowed, { testBehavior: imported.testBehavior });
     const classes = classesOfTests(policy.tests);
     const helpers = (imported.testClasses ?? []).filter((testClass) => !testClass.includes(TEST_CASE_SEPARATOR) && !classes.includes(testClass));
     return withAssignment(cloneWith(policy, { working }), policy.tests, helpers);
@@ -344,7 +348,7 @@ export function summarizeChanges(policy: EditorPolicy): PolicyChangeSummary {
     const restrictionsByKind = { files: 0, network: 0, commands: 0, threads: 0, packages: 0 };
     const isNew = isNewPolicy(policy);
     if (!policy.working) {
-        return { restrictions: 0, restrictionsByKind, testCases: 0, testClasses: 0, renamed: 0, isNew, total: 0 };
+        return { restrictions: 0, restrictionsByKind, testCases: 0, testClasses: 0, behavior: 0, renamed: 0, isNew, total: 0 };
     }
     const working = policy.working;
     for (const kind of RESOURCE_KINDS) {
@@ -356,7 +360,9 @@ export function summarizeChanges(policy: EditorPolicy): PolicyChangeSummary {
     const renamed = isNew || policy.name === committedName(policy) ? 0 : 1;
     const testCases = tests.added.length + tests.removed.length;
     const classChanges = testClasses.added.length + testClasses.removed.length;
-    return { restrictions, restrictionsByKind, testCases, testClasses: classChanges, renamed, isNew, total: restrictions + testCases + classChanges + renamed + (isNew ? 1 : 0) };
+    const behavior = countBehaviorChanges(policy.base?.testBehavior, working.testBehavior);
+    const total = restrictions + testCases + classChanges + behavior + renamed + (isNew ? 1 : 0);
+    return { restrictions, restrictionsByKind, testCases, testClasses: classChanges, behavior, renamed, isNew, total };
 }
 
 /** @returns whether the policy is not committed yet */

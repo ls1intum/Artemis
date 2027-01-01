@@ -140,6 +140,10 @@
                         "one": "1 declared test class",
                         "other": "{{ count }} declared test classes"
                     },
+                    "behavior": {
+                        "one": "1 test behavior setting",
+                        "other": "{{ count }} test behavior settings"
+                    },
                     "added": {
                         "one": "1 new security policy",
                         "other": "{{ count }} new security policies"
@@ -179,6 +183,7 @@
                     "tab": {
                         "access": "Allowed Access",
                         "tests": "Assigned Tests",
+                        "behavior": "Test Behavior",
                         "yaml": "YAML"
                     },
                     "rename": "Rename"
@@ -429,6 +434,71 @@
                     },
                     "declareClasses": "Declare Test Classes"
                 },
+                "behavior": {
+                    "unavailable": "Ares2 {{ version }} does not read these settings yet, so they are locked. They unlock once the exercise uses an Ares2 version that supports them.",
+                    "default": "Default",
+                    "timeout": {
+                        "title": "Limit the run time of each test case",
+                        "help": "Ares2 stops a test case that runs longer than the time limit and marks it as failed.",
+                        "limit": "Time limit",
+                        "limitUnit": "Unit of the time limit",
+                        "gracePeriod": "Grace period",
+                        "gracePeriodUnit": "Unit of the grace period"
+                    },
+                    "output": {
+                        "title": "Show the console output in the test results",
+                        "help": "Text that the code prints to the console also appears in the build output. A test case that prints more than the limit fails.",
+                        "maximumCharacters": "Maximum output characters",
+                        "managedBy": "Console input and output managed by",
+                        "customManager": "Class of the custom manager",
+                        "customManagerPlaceholder": "e.g. de.example.ConsoleManager"
+                    },
+                    "manager": {
+                        "IO_TESTER": "Ares2 (default)",
+                        "NONE": "No manager",
+                        "CUSTOM": "Custom class"
+                    },
+                    "feedback": {
+                        "title": "Replace unexpected exceptions with a fixed message",
+                        "help": "Students see the message instead of the exception of a failed test case, unless the test reports the exception as privileged.",
+                        "message": "Message",
+                        "messagePlaceholder": "Test failed.",
+                        "violationLevel": "Detail of security violation feedback"
+                    },
+                    "level": {
+                        "DEBUG": "Debug",
+                        "HIGH": "High (default)",
+                        "MEDIUM": "Medium",
+                        "LOW": "Low"
+                    },
+                    "visibility": {
+                        "title": "Hide test cases until a deadline",
+                        "help": "Hidden test cases do not run before the deadline; students only see that they are hidden.",
+                        "deadline": "Deadline",
+                        "extension": "Extension of the deadline",
+                        "extensionUnit": "Unit of the extension",
+                        "runBefore": "Hidden test cases also run before",
+                        "zone": "Time zone: {{ zone }}",
+                        "hideOtherTests": "Hide every test case that is not listed below",
+                        "hiddenTests": "Hidden tests",
+                        "publicTests": "Public tests",
+                        "testsHint": "One test class or test case per line, e.g. de.example.SortingTest#testLargeInput."
+                    },
+                    "problem": {
+                        "customManager": "{{ policy }} uses a custom console manager without naming its class.",
+                        "runBefore": "{{ policy }} runs hidden test cases before a date that is not before the deadline.",
+                        "network": "{{ policy }} has test behavior settings, which need every network endpoint to permit opening connections, sending and receiving."
+                    },
+                    "unit": {
+                        "NANOSECONDS": "Nanoseconds",
+                        "MICROSECONDS": "Microseconds",
+                        "MILLISECONDS": "Milliseconds",
+                        "SECONDS": "Seconds",
+                        "MINUTES": "Minutes",
+                        "HOURS": "Hours",
+                        "DAYS": "Days"
+                    }
+                },
                 "assign": {
                     "title": "Assign Test Cases",
                     "description": "Checked test cases are captured by {{ file }}. Uncheck one to release it for another policy; test cases captured by another policy are locked.",
@@ -534,6 +604,10 @@
                             "one": "1 declared test class changed",
                             "other": "{{ count }} declared test classes changed"
                         },
+                        "behavior": {
+                            "one": "1 test behavior setting changed",
+                            "other": "{{ count }} test behavior settings changed"
+                        },
                         "added": {
                             "one": "1 security policy added",
                             "other": "{{ count }} security policies added"
@@ -591,7 +665,7 @@
                     "rendering": "Rendering the policy…",
                     "source": "YAML source",
                     "import": "Import YAML",
-                    "importHelp": "Takes over the allowed accesses and the declared helper classes of a policy file as unsaved changes. The name, the assigned tests and the supervised code stay.",
+                    "importHelp": "Takes over the allowed accesses, the test behavior and the declared helper classes of a policy file as unsaved changes. The name, the assigned tests and the supervised code stay.",
                     "export": "Export YAML",
                     "imported": "Imported {{ file }}. Check the allowed accesses and the declared test classes, then save the changes.",
                     "importFailed": "{{ file }} could not be imported. Try again.",

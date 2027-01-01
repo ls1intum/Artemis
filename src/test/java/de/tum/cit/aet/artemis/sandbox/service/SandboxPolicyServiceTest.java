@@ -79,6 +79,7 @@ import de.tum.cit.aet.artemis.sandbox.dto.SandboxPolicyChangeDTO;
 import de.tum.cit.aet.artemis.sandbox.dto.SandboxPolicyDocumentDTO;
 import de.tum.cit.aet.artemis.sandbox.dto.SandboxPolicyPreviewDTO;
 import de.tum.cit.aet.artemis.sandbox.dto.SandboxPolicySaveResultDTO;
+import de.tum.cit.aet.artemis.sandbox.dto.SandboxTestBehaviorDTO;
 import de.tum.cit.aet.artemis.sandbox.dto.SandboxTestStructureDTO;
 import de.tum.cit.aet.artemis.sandbox.util.PolicyDocuments;
 import de.tum.cit.aet.artemis.sandbox.util.TestRepositoryFiles;
@@ -370,17 +371,17 @@ class SandboxPolicyServiceTest {
 
     private static SandboxPolicyDocumentDTO withFiles(SandboxPolicyDocumentDTO document, List<SandboxPolicyDocumentDTO.FilePermissionDTO> files) {
         return new SandboxPolicyDocumentDTO(document.policyPath(), document.languageConfiguration(), document.supervisedPackage(), document.mainClass(), document.testClasses(),
-                files, document.network(), document.commands(), document.threads(), document.packages(), document.timeouts());
+                files, document.network(), document.commands(), document.threads(), document.packages(), document.timeouts(), document.testBehavior());
     }
 
     private static SandboxPolicyDocumentDTO withLanguageConfiguration(SandboxPolicyDocumentDTO document, String languageConfiguration) {
         return new SandboxPolicyDocumentDTO(document.policyPath(), languageConfiguration, document.supervisedPackage(), document.mainClass(), document.testClasses(),
-                document.files(), document.network(), document.commands(), document.threads(), document.packages(), document.timeouts());
+                document.files(), document.network(), document.commands(), document.threads(), document.packages(), document.timeouts(), document.testBehavior());
     }
 
     private static SandboxPolicyDocumentDTO withTestClasses(SandboxPolicyDocumentDTO document, String policyPath, List<String> testClasses) {
         return new SandboxPolicyDocumentDTO(policyPath, document.languageConfiguration(), document.supervisedPackage(), document.mainClass(), testClasses, document.files(),
-                document.network(), document.commands(), document.threads(), document.packages(), document.timeouts());
+                document.network(), document.commands(), document.threads(), document.packages(), document.timeouts(), document.testBehavior());
     }
 
     private static SandboxPolicyChangeDTO.PolicyChangeDTO edited(SandboxPolicyDocumentDTO document, List<String> assignedTests) {
@@ -847,6 +848,22 @@ class SandboxPolicyServiceTest {
 
         assertThat(testCasePreview.verdict()).isEqualTo(CompatibilityVerdict.INCOMPATIBLE);
         assertThat(testCasePreview.problems()).singleElement().asString().contains("single test cases (de.example.SortingTest#testBubbleSort)");
+    }
+
+    @Test
+    void refusesTestBehaviorThatThePinnedVersionDoesNotRead() throws Exception {
+        SandboxPoliciesDTO loaded = policyService.getPolicies(exercise());
+        SandboxPolicyDocumentDTO document = loadedPolicy(loaded);
+        SandboxPolicyDocumentDTO withTimeout = new SandboxPolicyDocumentDTO(document.policyPath(), document.languageConfiguration(), document.supervisedPackage(),
+                document.mainClass(), document.testClasses(), document.files(), document.network(), document.commands(), document.threads(), document.packages(),
+                document.timeouts(), new SandboxTestBehaviorDTO(new SandboxTestBehaviorDTO.TimeoutDTO("10 SECONDS", null), null, null, null));
+        SandboxPolicyChangeDTO change = change(loaded, edited(withTimeout, BOTH_CLASSES));
+
+        assertThat(loaded.testBehaviorAvailable()).isFalse();
+        assertThat(policyService.preview(exercise(), change).verdict()).isEqualTo(CompatibilityVerdict.INCOMPATIBLE);
+        assertThatExceptionOfType(BadRequestAlertException.class).isThrownBy(() -> policyService.save(exercise(), change, user))
+                .satisfies(exception -> assertThat(exception.getErrorKey()).isEqualTo("sandboxPolicyVersionIncompatible"));
+        assertThat(pushedHead()).isEqualTo(loaded.baseCommitHash());
     }
 
     @Test

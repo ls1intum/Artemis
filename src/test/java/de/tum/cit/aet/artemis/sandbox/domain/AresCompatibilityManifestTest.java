@@ -9,6 +9,9 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -81,6 +84,19 @@ class AresCompatibilityManifestTest {
             assertThat(release.minimumFormatVersion()).isEqualTo(1);
             assertThat(release.maximumFormatVersion()).isEqualTo(1);
         });
+    }
+
+    @Test
+    void onlyAReleaseWithEveryCategoryInPolicyFormatTwoAcceptsTestBehavior() {
+        Set<String> categories = Stream
+                .of("regardingTheStrictTimeoutForTheTestCases", "regardingTheOutputOfTheTestCases", "regardingTheFailureFeedbackForTheTestCases",
+                        "regardingTheVisibilityAndScheduleOfTheTestCases")
+                .map(category -> "regardingTheSupervisedCode.theFollowingTestBehaviorIsConfigured." + category).collect(Collectors.toSet());
+
+        assertThat(manifest.release(SecurityPolicySchema.VERIFIED_ARES_VERSION)).hasValueSatisfying(release -> assertThat(release.acceptsTestBehavior()).isFalse());
+        assertThat(new AresRelease("9.0.0", 1, 2, categories, List.of()).acceptsTestBehavior()).isTrue();
+        assertThat(new AresRelease("9.0.0", 1, 1, categories, List.of()).acceptsTestBehavior()).isFalse();
+        assertThat(new AresRelease("9.0.0", 1, 2, Set.of(categories.iterator().next()), List.of()).acceptsTestBehavior()).isFalse();
     }
 
     @Test

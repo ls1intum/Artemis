@@ -124,7 +124,8 @@ class SandboxPolicyResourceIntegrationTest extends AbstractSandboxIntegrationTes
         SandboxPoliciesDTO.PolicyDTO policy = policies.policies().getFirst();
         SandboxPolicyDocumentDTO document = policy.document();
         SandboxPolicyDocumentDTO changed = new SandboxPolicyDocumentDTO(document.policyPath(), document.languageConfiguration(), document.supervisedPackage(), document.mainClass(),
-                document.testClasses(), List.of(LOGS), document.network(), document.commands(), document.threads(), document.packages(), document.timeouts());
+                document.testClasses(), List.of(LOGS), document.network(), document.commands(), document.threads(), document.packages(), document.timeouts(),
+                document.testBehavior());
         return new SandboxPolicyChangeDTO(policies.baseCommitHash(), "Allow writing logs",
                 List.of(new SandboxPolicyChangeDTO.PolicyChangeDTO(document.policyPath(), changed, policy.assignedTests())), List.of());
     }

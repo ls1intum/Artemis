@@ -17709,6 +17709,51 @@ components:
         timeouts:
           type: array
           items: {type: string}
+        testBehavior: {$ref: '#/components/schemas/SandboxTestBehavior'}
+    SandboxTestBehavior:
+      type: object
+      properties:
+        timeout: {$ref: '#/components/schemas/SandboxTestTimeout'}
+        output: {$ref: '#/components/schemas/SandboxTestOutput'}
+        feedback: {$ref: '#/components/schemas/SandboxTestFeedback'}
+        visibility: {$ref: '#/components/schemas/SandboxTestVisibility'}
+    SandboxTestFeedback:
+      type: object
+      properties:
+        privilegedOnly: {type: boolean}
+        message: {type: string}
+        violationLevel: {$ref: '#/components/schemas/SecurityViolationFeedbackLevel'}
+    SandboxTestOutput:
+      type: object
+      properties:
+        mirrored: {type: boolean}
+        maximumCharacters: {type: integer, format: int64}
+        managedBy: {$ref: '#/components/schemas/TestInputOutputManager'}
+        customManager: {type: string}
+    SandboxTestTimeout:
+      type: object
+      properties:
+        limit: {type: string}
+        gracePeriod: {type: string}
+    SandboxTestVisibility:
+      type: object
+      properties:
+        deadline: {type: string}
+        extension: {type: string}
+        runBefore: {type: string}
+        hideOtherTests: {type: boolean}
+        hiddenTests:
+          type: array
+          items: {type: string}
+        publicTests:
+          type: array
+          items: {type: string}
+    SecurityViolationFeedbackLevel:
+      type: string
+      enum: [DEBUG, HIGH, MEDIUM, LOW]
+    TestInputOutputManager:
+      type: string
+      enum: [IO_TESTER, NONE, CUSTOM]
     SandboxThreadPermission:
       type: object
       properties:
@@ -18856,6 +18901,7 @@ components:
         lastCommit: {$ref: '#/components/schemas/SandboxPolicyCommit'}
         frameworkVersion: {type: string}
         scanAvailable: {type: boolean}
+        testBehaviorAvailable: {type: boolean}
         policies:
           type: array
           items: {$ref: '#/components/schemas/SandboxPolicy'}

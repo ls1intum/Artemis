@@ -453,8 +453,9 @@ public class SandboxPolicyService {
         SandboxPoliciesDTO.CommitDTO lastCommit = new SandboxPoliciesDTO.CommitDTO(commit.name(), author.getName(),
                 ZonedDateTime.ofInstant(author.getWhenAsInstant(), author.getZoneId()));
         BuildFiles buildFiles = TestRepositoryCommitFiles.buildFiles(repository, tree);
-        return new SandboxPoliciesDTO(commit.name(), lastCommit, TestRepositoryFiles.parseAresVersion(buildFiles.gradleBuild(), buildFiles.mavenPom()).orElse(null),
-                AresAgentDetection.attachesAresAgent(buildFiles.ranBy(projectType)), policies,
+        String frameworkVersion = TestRepositoryFiles.parseAresVersion(buildFiles.gradleBuild(), buildFiles.mavenPom()).orElse(null);
+        return new SandboxPoliciesDTO(commit.name(), lastCommit, frameworkVersion, AresAgentDetection.attachesAresAgent(buildFiles.ranBy(projectType)),
+                frameworkVersion != null && configurationService.acceptsTestBehavior(frameworkVersion), policies,
                 PolicyDocuments.newPolicyTemplate(buildFiles.ranBy(projectType), packageName).orElse(null));
     }
 

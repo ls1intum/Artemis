@@ -14,17 +14,18 @@ import io.swagger.v3.oas.annotations.media.Schema;
 /**
  * The security policies of a programming exercise as the policy editor shows them, read from one commit of its tests repository.
  *
- * @param baseCommitHash    the commit the policies were read from; a change of them names it, so that it can be refused if the policies changed since
- * @param lastCommit        that commit, with its author and date
- * @param frameworkVersion  the Ares version the build file of that commit pins; absent if it pins none
- * @param scanAvailable     whether the build of that commit attaches the Ares agent, which scanning the libraries students use needs
- * @param policies          the policy files that active {@code @Policy} annotations point to, sorted by path
- * @param newPolicyTemplate the document a new policy starts with: the language configuration of the build tool and the package of the exercise; absent if
- *                              the build tool cannot be detected
+ * @param baseCommitHash        the commit the policies were read from; a change of them names it, so that it can be refused if the policies changed since
+ * @param lastCommit            that commit, with its author and date
+ * @param frameworkVersion      the Ares version the build file of that commit pins; absent if it pins none
+ * @param scanAvailable         whether the build of that commit attaches the Ares agent, which scanning the libraries students use needs
+ * @param testBehaviorAvailable whether the pinned Ares version reads test behavior settings
+ * @param policies              the policy files that active {@code @Policy} annotations point to, sorted by path
+ * @param newPolicyTemplate     the document a new policy starts with: the language configuration of the build tool and the package of the exercise; absent if
+ *                                  the build tool cannot be detected
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
-public record SandboxPoliciesDTO(String baseCommitHash, CommitDTO lastCommit, @Nullable String frameworkVersion, boolean scanAvailable, List<PolicyDTO> policies,
-        @Nullable SandboxPolicyDocumentDTO newPolicyTemplate) {
+public record SandboxPoliciesDTO(String baseCommitHash, CommitDTO lastCommit, @Nullable String frameworkVersion, boolean scanAvailable, boolean testBehaviorAvailable,
+        List<PolicyDTO> policies, @Nullable SandboxPolicyDocumentDTO newPolicyTemplate) {
 
     /**
      * Replaces an omitted list, because it is empty, by an empty list.
