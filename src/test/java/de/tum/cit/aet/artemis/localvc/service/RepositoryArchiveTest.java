@@ -60,6 +60,10 @@ class RepositoryArchiveTest {
     private ObjectId createBareRepository(Path live) throws Exception {
         var work = temp.resolve("work-" + live.getFileName());
         try (var source = Git.init().setDirectory(work.toFile()).setInitialBranch("main").call(); var bare = Git.init().setBare(true).setDirectory(live.toFile()).call()) {
+            // A push starts JGit's garbage collection in the background, whose lock file can appear and vanish while a test copies or archives the repository.
+            var config = bare.getRepository().getConfig();
+            config.setBoolean("gc", null, "autoDetach", false);
+            config.save();
             FileUtils.writeStringToFile(work.resolve("code.txt").toFile(), "the code", StandardCharsets.UTF_8);
             source.add().addFilepattern("code.txt").call();
             var tip = GitService.commit(source).setMessage("initial").setAuthor("Author", "a@example.org").setCommitter("Author", "a@example.org").call().copy();
