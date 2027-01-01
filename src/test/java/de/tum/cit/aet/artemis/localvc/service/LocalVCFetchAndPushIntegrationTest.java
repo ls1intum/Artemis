@@ -37,6 +37,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpMethod;
@@ -65,7 +67,10 @@ import de.tum.cit.aet.artemis.exam.service.StudentExamService;
 import de.tum.cit.aet.artemis.exam.util.ExamPrepareExercisesTestUtil;
 import de.tum.cit.aet.artemis.exercise.domain.ExerciseMode;
 import de.tum.cit.aet.artemis.exercise.domain.Team;
+import de.tum.cit.aet.artemis.exercise.dto.CreateExerciseVariantGroupDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ExerciseSettingsDTO;
+import de.tum.cit.aet.artemis.exercise.dto.ExerciseVariantGroupAssignmentDTO;
+import de.tum.cit.aet.artemis.exercise.dto.ExerciseVariantGroupDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ParticipationDueDateUpdateDTO;
 import de.tum.cit.aet.artemis.exercise.dto.StudentParticipationDTO;
 import de.tum.cit.aet.artemis.localci.service.DockerClientTestService;
@@ -1708,9 +1713,10 @@ class LocalVCFetchAndPushIntegrationTest extends AbstractProgrammingIntegrationL
             assertThat(RepositoryArchive.isArchived(pathOf(projectKey, prefix + "-tests"))).isTrue();
         }
 
-        @Test
+        @ParameterizedTest
+        @ValueSource(booleans = { false, true })
         @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
-        void testSavingTheTimeline_reopensTheGradedRepositoriesWithoutAReopenRequest() throws Exception {
+        void testSavingTheTimeline_reopensTheGradedRepositoriesWithoutAReopenRequest(boolean joinVariantGroup) throws Exception {
             ProgrammingExercise exercise = createProgrammingExerciseViaApi("test-reopen-timeline");
             String projectKey = exercise.getProjectKey();
             String prefix = projectKey.toLowerCase(Locale.ROOT);
@@ -1730,10 +1736,18 @@ class LocalVCFetchAndPushIntegrationTest extends AbstractProgrammingIntegrationL
             archiveAll(projectKey, List.of(gradedSlug, prefix + "-tests"));
             userUtilService.changeUser(TEST_PREFIX + "instructor1");
 
-            // This is what saving the dates of several exercises at once sends, and what a variant group runs for each of its programming exercises
-            var timeline = new ProgrammingExerciseTimelineUpdateDTO(exercise.getId(), reloaded.getReleaseDate(), reloaded.getStartDate(), ZonedDateTime.now().plusDays(2),
-                    reloaded.getAssessmentType(), null, null, null);
-            request.put("/api/programming/programming-exercises/timeline", timeline, HttpStatus.OK);
+            var dueDate = ZonedDateTime.now().plusDays(2);
+            if (joinVariantGroup) {
+                String courseUrl = "/api/exercise/courses/" + course.getId();
+                var group = new CreateExerciseVariantGroupDTO("Programming variants", null, reloaded.getReleaseDate(), reloaded.getStartDate(), dueDate, null, null);
+                var created = request.postWithResponseBody(courseUrl + "/exercise-variant-groups", group, ExerciseVariantGroupDTO.class, HttpStatus.CREATED);
+                request.put(courseUrl + "/exercises/" + exercise.getId() + "/variant-group", new ExerciseVariantGroupAssignmentDTO(created.id()), HttpStatus.OK);
+            }
+            else {
+                var timeline = new ProgrammingExerciseTimelineUpdateDTO(exercise.getId(), reloaded.getReleaseDate(), reloaded.getStartDate(), dueDate, reloaded.getAssessmentType(),
+                        null, null, null);
+                request.put("/api/programming/programming-exercises/timeline", timeline, HttpStatus.OK);
+            }
 
             assertThat(programmingExerciseStudentParticipationRepository.findById(participation.id()).orElseThrow().getIndividualDueDate()).isNull();
             assertThat(pathOf(projectKey, gradedSlug)).isDirectory();
