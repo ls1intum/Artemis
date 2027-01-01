@@ -10,9 +10,14 @@ import jakarta.validation.constraints.Size;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 
+import io.swagger.v3.oas.annotations.media.Schema;
+
 /**
  * View Model object for storing a user's credentials.
+ * <p>
+ * The schema name ends with DTO because only DTO schemas are part of the OpenAPI specification.
  */
+@Schema(name = "LoginDTO")
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
 public class LoginVM {
 

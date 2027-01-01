@@ -19,6 +19,7 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.data.util.Pair;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseCookie;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.authentication.AccountStatusException;
@@ -58,6 +59,11 @@ import de.tum.cit.aet.artemis.core.security.jwt.TokenProvider;
 import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;
 import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
 import de.tum.cit.aet.artemis.core.util.HttpRequestUtils;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 
 /**
  * REST controller to authenticate users.
@@ -120,9 +126,16 @@ public class PublicUserJwtResource {
     @PostMapping("authenticate")
     @EnforceNothing
     @LimitRequestsPerMinute(type = RateLimitType.AUTHENTICATION)
-    public ResponseEntity<Map<String, String>> authenticate(@Valid @RequestBody LoginVM loginVM, @RequestHeader(HttpHeaders.USER_AGENT) String userAgent,
-            @RequestParam(name = "tool", required = false) @Nullable ToolTokenType tool, @RequestParam(name = "returnToken", defaultValue = "false") boolean returnToken,
-            HttpServletRequest request, HttpServletResponse response) {
+    @Operation(summary = "Sign in with a password", description = "Sets the cookie of the session.")
+    @ApiResponse(responseCode = "200", description = "The user is signed in.")
+    @ApiResponse(responseCode = "400", description = "The request is not valid.", content = @Content)
+    @ApiResponse(responseCode = "401", description = "The sign-in was refused.", content = @Content)
+    @ApiResponse(responseCode = "429", description = "There were too many requests.", content = @Content)
+    public ResponseEntity<Map<String, String>> authenticate(@Valid @RequestBody LoginVM loginVM,
+            // The browser sends the header itself, and only tools without cookies ask for the token, so a client from the specification sets none of the three.
+            @Parameter(hidden = true) @RequestHeader(HttpHeaders.USER_AGENT) String userAgent,
+            @Parameter(hidden = true) @RequestParam(name = "tool", required = false) @Nullable ToolTokenType tool,
+            @Parameter(hidden = true) @RequestParam(name = "returnToken", defaultValue = "false") boolean returnToken, HttpServletRequest request, HttpServletResponse response) {
 
         var username = loginVM.getUsername();
         var password = loginVM.getPassword();
@@ -190,6 +203,13 @@ public class PublicUserJwtResource {
      */
     @PostMapping("saml2")
     @EnforceNothing
+    // A JSON body would put quotes around the word, and the handler reads the body as it is.
+    @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true, content = @Content(mediaType = MediaType.TEXT_PLAIN_VALUE, schema = @Schema(type = "string")))
+    @Operation(summary = "Sign in after the login at the SAML2 identity provider", description = "Sets the cookie of the session. The body is the word true to remember the user.")
+    @ApiResponse(responseCode = "200", description = "The user is signed in.", content = @Content)
+    @ApiResponse(responseCode = "400", description = "The body is missing, or the sign-in was refused.", content = @Content)
+    @ApiResponse(responseCode = "401", description = "The sign-in was refused.", content = @Content)
+    @ApiResponse(responseCode = "403", description = "The sign-in was refused.", content = @Content)
     public ResponseEntity<Void> authorizeSAML2(@RequestBody final String body, HttpServletResponse response, HttpServletRequest request) {
         if (saml2Service.isEmpty()) {
             throw new AccessForbiddenException("SAML2 is disabled");
@@ -252,6 +272,8 @@ public class PublicUserJwtResource {
      */
     @PostMapping("logout")
     @EnforceNothing
+    @Operation(summary = "Sign out", description = "Ends the session of the request and removes its cookie. Does nothing else if nobody is signed in.")
+    @ApiResponse(responseCode = "200", description = "The response has no body.", content = @Content)
     public ResponseEntity<Void> logout(HttpServletRequest request, HttpServletResponse response) throws ServletException {
         request.logout();
         JwtWithSource jwtWithSource = JWTFilter.extractValidJwt(request, tokenProvider);

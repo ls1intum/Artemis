@@ -20,6 +20,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -65,6 +66,10 @@ import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
 import de.tum.cit.aet.artemis.core.web.annotation.QueryMapping;
 import de.tum.cit.aet.artemis.notification.dto.MailRecipientDTO;
 import de.tum.cit.aet.artemis.notification.service.notifications.MailService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 
 /**
  * REST controller for public endpoints regarding the current user's account.
@@ -146,6 +151,10 @@ public class PublicAccountResource {
     @QueryMapping("email-allowed")
     @EnforceNothing
     @LimitRequestsPerMinute(type = RateLimitType.EMAIL_ADDRESS_CHECK)
+    @Operation(summary = "Check whether an email address is allowed for an account")
+    @ApiResponse(responseCode = "200", description = "Whether the address is valid and allowed.")
+    @ApiResponse(responseCode = "400", description = "The address is missing or longer than 100 characters.", content = @Content)
+    @ApiResponse(responseCode = "429", description = "There were too many requests.", content = @Content)
     public ResponseEntity<EmailAllowedDTO> checkEmailAllowed(@Valid @RequestBody EmailAllowedRequestDTO request) {
         // Use the same syntax constraints as the account-save DTO. A 200 response with allowed=false keeps malformed addresses on the field-validation path.
         boolean validEmail = validator.validateValue(UserDTO.class, "email", request.email()).isEmpty();
@@ -165,6 +174,11 @@ public class PublicAccountResource {
     @PostMapping("register")
     @EnforceNothing
     @LimitRequestsPerMinute(type = RateLimitType.ACCOUNT_MANAGEMENT)
+    @Operation(summary = "Register an account", description = "Sends the activation link to the email address of the account.")
+    @ApiResponse(responseCode = "201", description = "The account is registered.", content = @Content)
+    @ApiResponse(responseCode = "400", description = "The account cannot be registered with these values.", content = @Content)
+    @ApiResponse(responseCode = "403", description = "Registration is switched off.", content = @Content)
+    @ApiResponse(responseCode = "429", description = "There were too many requests.", content = @Content)
     public ResponseEntity<Void> registerAccount(@Valid @RequestBody ManagedUserVM managedUserVM) throws URISyntaxException {
 
         if (accountService.isRegistrationDisabled()) {
@@ -203,6 +217,11 @@ public class PublicAccountResource {
     @PostMapping("activate")
     @EnforceNothing
     @LimitRequestsPerMinute(type = RateLimitType.ACCOUNT_MANAGEMENT)
+    @Operation(summary = "Activate a registered account")
+    @ApiResponse(responseCode = "200", description = "The account is active.", content = @Content)
+    @ApiResponse(responseCode = "400", description = "The key is missing or not valid.", content = @Content)
+    @ApiResponse(responseCode = "403", description = "Registration is switched off.", content = @Content)
+    @ApiResponse(responseCode = "429", description = "There were too many requests.", content = @Content)
     public ResponseEntity<Void> activateAccount(@RequestParam("key") String key) {
         if (accountService.isRegistrationDisabled()) {
             throw new AccessForbiddenException("User Registration is disabled");
@@ -222,6 +241,8 @@ public class PublicAccountResource {
      */
     @GetMapping("authenticate")
     @EnforceNothing
+    // No client of this specification calls it. It shares its path with the sign-in, so the list of paths cannot leave it out.
+    @Operation(hidden = true)
     public ResponseEntity<String> authenticatedLogin(HttpServletRequest request) {
         log.debug("REST request to check if the current user is authenticated");
         return ResponseEntity.ok(request.getRemoteUser());
@@ -238,6 +259,9 @@ public class PublicAccountResource {
     @UsageInteraction(FeatureInteraction.AUTOMATIC)
     @GetMapping("account")
     @EnforceNothing
+    @Operation(summary = "Get the own account")
+    @ApiResponse(responseCode = "200", description = "The signed-in user.")
+    @ApiResponse(responseCode = "204", description = "Nobody is signed in.", content = @Content)
     public ResponseEntity<UserDTO> getAccount(HttpServletRequest request) {
         long start = System.currentTimeMillis();
 
@@ -304,6 +328,10 @@ public class PublicAccountResource {
     @GetMapping("login-options")
     @EnforceNothing
     @LimitRequestsPerMinute(type = RateLimitType.LOGIN_OPTIONS)
+    @Operation(summary = "Get the way to sign in with a login or an email address")
+    @ApiResponse(responseCode = "200", description = "The way to sign in. Also answered for an unknown login or email address.")
+    @ApiResponse(responseCode = "400", description = "The login or email address is missing or longer than 255 characters.", content = @Content)
+    @ApiResponse(responseCode = "429", description = "There were too many requests.", content = @Content)
     public ResponseEntity<LoginOptionsDTO> getLoginOptions(@RequestParam("usernameOrEmail") String usernameOrEmail) {
         // checked here rather than with @Size, because this class is not annotated with @Validated and constraints on method parameters are only enforced when it is
         if (usernameOrEmail != null && usernameOrEmail.length() > MAX_LOGIN_IDENTIFIER_LENGTH) {
@@ -323,6 +351,12 @@ public class PublicAccountResource {
     @FeatureUsage(UserFeature.ACCOUNT_SETTINGS)
     @PostMapping("account/change-language")
     @EnforceNothing
+    // The web client sends the bare language key, without the quotes of a JSON string.
+    @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true, content = @Content(mediaType = MediaType.TEXT_PLAIN_VALUE, schema = @Schema(type = "string")))
+    @Operation(summary = "Change the language of the own account")
+    @ApiResponse(responseCode = "200", description = "The language is saved.", content = @Content)
+    @ApiResponse(responseCode = "400", description = "The language is missing or not supported.", content = @Content)
+    @ApiResponse(responseCode = "404", description = "Nobody is signed in.", content = @Content)
     public ResponseEntity<Void> changeLanguageKey(@RequestBody String languageKey) {
         User user = userRepository.getUser();
         String langKey = languageKey.replace("\"", "").toLowerCase(Locale.ROOT).trim();
@@ -343,6 +377,12 @@ public class PublicAccountResource {
     @PostMapping("account/reset-password/init")
     @EnforceNothing
     @LimitRequestsPerMinute(type = RateLimitType.ACCOUNT_MANAGEMENT)
+    // A JSON body would put quotes around the value, and the handler looks up the body as it is.
+    @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true, content = @Content(mediaType = MediaType.TEXT_PLAIN_VALUE, schema = @Schema(type = "string")))
+    @Operation(summary = "Request a link to reset a password", description = "The body is the login or the email address of the account.")
+    @ApiResponse(responseCode = "200", description = "The request is accepted.", content = @Content)
+    @ApiResponse(responseCode = "400", description = "The request was refused.", content = @Content)
+    @ApiResponse(responseCode = "429", description = "There were too many requests.", content = @Content)
     public ResponseEntity<Void> requestPasswordReset(@RequestBody String mailUsername) {
         // For failure paths: Pretend the request has been successful to prevent checking which emails or usernames
         // really exist but log that an invalid attempt has been made
@@ -390,6 +430,11 @@ public class PublicAccountResource {
     @PostMapping("account/reset-password/finish")
     @EnforceNothing
     @LimitRequestsPerMinute(type = RateLimitType.ACCOUNT_MANAGEMENT)
+    @Operation(summary = "Set a new password with the key from the link", description = "Revokes every other credential of the account if the request does not choose which ones.")
+    @ApiResponse(responseCode = "200", description = "The new password is set.", content = @Content)
+    @ApiResponse(responseCode = "400", description = "The new password is too short or too long.", content = @Content)
+    @ApiResponse(responseCode = "403", description = "The key is not valid.", content = @Content)
+    @ApiResponse(responseCode = "429", description = "There were too many requests.", content = @Content)
     public ResponseEntity<Void> finishPasswordReset(@RequestBody KeyAndPasswordVM keyAndPassword) {
         if (accountService.isPasswordLengthInvalid(keyAndPassword.newPassword())) {
             throw new PasswordViolatesRequirementsException();
