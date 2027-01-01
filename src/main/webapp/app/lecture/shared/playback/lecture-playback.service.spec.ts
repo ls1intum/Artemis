@@ -175,6 +175,7 @@ describe('LecturePlaybackService', () => {
         get.mockReturnValue(of({ courseId: 1, units: [{ unitId: 30 }], nextLecture: { lectureId: 8, unitId: 50 } }));
         await playback.advance();
         expect(playback.nextLecture()?.lectureId).toBe(8);
+        expect(playback.changed()).toBe(false);
         expect(navigate).not.toHaveBeenCalled();
     });
 
@@ -312,6 +313,9 @@ describe('LecturePlaybackService', () => {
         await playback.advance();
         expect(findWithDetails).toHaveBeenCalledWith(6);
         expect(playback.next()?.id).toBe(50);
+        expect(playback.changed()).toBe(true);
+        playback.finish(20);
+        expect(playback.changed()).toBe(false);
         expect(playback.current()?.id).toBe(20);
         expect(navigate).not.toHaveBeenCalled();
         await playback.advance();

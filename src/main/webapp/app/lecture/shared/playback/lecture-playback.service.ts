@@ -266,6 +266,7 @@ export class LecturePlaybackService {
         if (!this.destination(1) || !this.autoplay() || this.interrupted()) {
             return;
         }
+        this.changed.set(false);
         this.seconds.set(8);
         this.timer = setInterval(() => {
             if (this.interrupted() || !safeToLeave()) {
@@ -301,6 +302,10 @@ export class LecturePlaybackService {
         return undefined;
     }
 
+    private matches(expected: Destination | undefined, target: Destination): boolean {
+        return expected?.lectureId === target.lectureId && expected.unitId === target.unitId && expected.exerciseId === target.exerciseId;
+    }
+
     /** Re-check visibility and order immediately before leaving a unit, including during countdown expiry. */
     async advance(direction: -1 | 1 = 1, safeToLeave?: () => boolean): Promise<void> {
         const before = this.current();
@@ -328,20 +333,24 @@ export class LecturePlaybackService {
             }
             const target = this.destination(direction);
             // Refreshing a release date must never send a student to a newly visible destination.
-            if (!expected || !target || expected.lectureId !== target.lectureId || expected.unitId !== target.unitId || expected.exerciseId !== target.exerciseId) {
-                this.changed.set(true);
+            if (!target || !this.matches(expected, target)) {
+                this.changed.set(!!expected);
                 return;
             }
             if (!safeToLeave && !this.mayLeaveExercise()) {
                 return;
             }
-            if (target.lectureId === this.lecture?.id) {
-                await this.open(this.entry(target.unitId)!);
-            } else {
-                await this.navigate(target);
-            }
+            await this.goTo(target);
         } finally {
             this.transitioning.set(false);
+        }
+    }
+
+    private async goTo(target: Destination): Promise<void> {
+        if (target.lectureId === this.lecture?.id) {
+            await this.open(this.entry(target.unitId)!);
+        } else {
+            await this.navigate(target);
         }
     }
 

@@ -101,7 +101,7 @@
                             (click)="handleIsolatedView($event)"
                         >
                             <fa-icon [icon]="viewIsolatedButtonIcon()" />
-                            <span class="hidden @lg:inline" [jhiTranslate]="viewIsolatedButtonLabel()"></span>
+                            <span class="hidden" [class]="entry()?.history?.progress() ? '@2xl:inline' : '@lg:inline'" [jhiTranslate]="viewIsolatedButtonLabel()"></span>
                         </button>
                     }
                     @if (showFullscreenButton()) {
