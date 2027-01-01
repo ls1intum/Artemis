@@ -62,6 +62,9 @@ class RepositoryCallGraph {
     /** The code units that call each query returning entities, by {@code module Repository.method}. */
     private final Map<String, Set<JavaCodeUnit>> entityReads = new HashMap<>();
 
+    /** The queries returning entities that each code unit calls directly or through a default method of the repository. */
+    private final Map<JavaCodeUnit, Set<String>> entityReadsByCaller = new HashMap<>();
+
     private final Set<JavaCodeUnit> directWriters = new HashSet<>();
 
     RepositoryCallGraph(JavaClasses classes) {
@@ -70,6 +73,24 @@ class RepositoryCallGraph {
                 caller.getCallsFromSelf().forEach(call -> addAccess(caller, call));
                 caller.getMethodReferencesFromSelf().forEach(reference -> addAccess(caller, reference));
                 caller.getConstructorReferencesFromSelf().forEach(reference -> addAccess(caller, reference));
+            }
+        }
+        propagateRepositoryReads();
+    }
+
+    // Work backwards from queries. A default method that only filters supplied entities never enters the queue.
+    private void propagateRepositoryReads() {
+        Deque<JavaCodeUnit> pending = new ArrayDeque<>(entityReadsByCaller.keySet());
+        while (!pending.isEmpty()) {
+            JavaCodeUnit method = pending.remove();
+            if (!isRepository(method.getOwner()) || !returnsEntity(method.getReturnType())) {
+                continue;
+            }
+            for (JavaCodeUnit caller : callers.getOrDefault(method, Set.of())) {
+                if (!entityReadsByCaller.containsKey(caller)) {
+                    pending.add(caller);
+                }
+                addEntityRead(caller, method.getOwner(), method.getName());
             }
         }
     }
@@ -83,6 +104,24 @@ class RepositoryCallGraph {
         entityReads.forEach((query, readers) -> {
             if (withAllCallers(readers).stream().noneMatch(writers::contains)) {
                 violations.add(query);
+            }
+        });
+        return violations;
+    }
+
+    /**
+     * Another caller of the same query may need the entity for a write. This method therefore looks at each caller alone.
+     *
+     * @return the methods that load entities although neither they nor their callers can write, as {@code module Class.method < Repository.method}
+     */
+    SortedSet<String> findCallersThatReadEntitiesWithoutWrite() {
+        Set<JavaCodeUnit> writers = withAllCallers(directWriters);
+        SortedSet<String> violations = new TreeSet<>();
+        entityReadsByCaller.forEach((caller, queries) -> {
+            // The callers of a default method that returns the entity are examined instead.
+            boolean passesEntityOn = isRepository(caller.getOwner()) && returnsEntity(caller.getReturnType());
+            if (!passesEntityOn && withAllCallers(Set.of(caller)).stream().noneMatch(writers::contains)) {
+                queries.forEach(query -> violations.add(moduleOf(caller.getOwner()) + " " + simpleName(caller) + " < " + query));
             }
         });
         return violations;
@@ -176,7 +215,12 @@ class RepositoryCallGraph {
         boolean isDeclaredQuery = target.filter(query -> isRepository(query.getOwner()) && query.getOwner().getName().startsWith(ARTEMIS_PACKAGE)).isPresent();
         if (isDeclaredQuery ? returnsEntity(target.get().getReturnType()) : name.startsWith("find") && !selectsProjection(caller)) {
             entityReads.computeIfAbsent(moduleOf(repository) + " " + repository.getSimpleName() + "." + name, ignored -> new HashSet<>()).add(caller);
+            addEntityRead(caller, repository, name);
         }
+    }
+
+    private void addEntityRead(JavaCodeUnit caller, JavaClass repository, String name) {
+        entityReadsByCaller.computeIfAbsent(caller, ignored -> new HashSet<>()).add(repository.getSimpleName() + "." + name);
     }
 
     private static boolean isWrite(String name) {
