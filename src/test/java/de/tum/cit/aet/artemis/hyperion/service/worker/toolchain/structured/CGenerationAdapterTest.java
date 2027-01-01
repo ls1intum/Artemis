@@ -102,6 +102,17 @@ class CGenerationAdapterTest {
     }
 
     @Test
+    void rejectsAnUnsuccessfulCBuildEvenIfTheReportClaimsAllTestsPassed() throws IOException {
+        InteractiveSandbox sandbox = mock();
+        when(sandbox.exec(eq("session"), any(), any(String[].class))).thenReturn(new SandboxExecResultDTO(1, "", "", false));
+        when(sandbox.copyOut("session", "/workspace/test-reports/results.xml")).thenReturn(report(""));
+        var verifier = new DraftVerifier(sandbox, "session", () -> false, GenerationBuildTool.GCC);
+        var result = verifier.verify(draft(SOLUTION, STARTER, EXAMPLES));
+        assertThat(result.mechanicallyVerified()).isFalse();
+        assertThat(result.report()).contains("exit code");
+    }
+
+    @Test
     void replacesTheSampleAndBindsEachExampleOnce() throws IOException {
         var draft = draft(SOLUTION, STARTER, EXAMPLES);
         assertThat(draft.tests()).containsExactlyInAnyOrder("test_next", "test_zero");
@@ -169,6 +180,9 @@ class CGenerationAdapterTest {
             String session = environment.createSession();
             try {
                 var verifier = new DraftVerifier(environment, session, () -> false, GenerationBuildTool.GCC);
+                var mismatch = verifier.verify(draft(SOLUTION.replace("n + 1", "n + 2"), STARTER, EXAMPLES));
+                assertThat(mismatch.mechanicallyVerified()).isFalse();
+                assertThat(mismatch.report()).contains("test_next", "Output mismatch for '4'", "Expected '5', got '6'");
                 assertThat(verifier.verify(draft("invalid", STARTER, EXAMPLES)).mechanicallyVerified()).isFalse();
                 assertThat(verifier.verify(draft(SOLUTION, "invalid", EXAMPLES)).mechanicallyVerified()).isFalse();
                 assertThat(verifier.verify(draft(SOLUTION, "int main(void) { return 1; }", EXAMPLES)).mechanicallyVerified()).isFalse();

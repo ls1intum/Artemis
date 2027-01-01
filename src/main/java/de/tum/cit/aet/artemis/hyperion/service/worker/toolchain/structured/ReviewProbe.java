@@ -156,7 +156,7 @@ record ReviewProbe(List<Example> examples, String path, int line, String replace
             throw new InvalidProbe("Missing review target.");
         }
         files.add(replacement);
-        return new GradedDraft(new WorkspaceSnapshot(files), tests);
+        return new GradedDraft(new WorkspaceSnapshot(files), tests, Set.of());
     }
 
     /**

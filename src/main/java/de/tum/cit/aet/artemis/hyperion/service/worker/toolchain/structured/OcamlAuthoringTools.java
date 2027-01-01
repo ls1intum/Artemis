@@ -75,7 +75,7 @@ final class OcamlAuthoringTools extends DraftAuthoringTools {
         files.add(GradedDraft.source("solution/src/assignment.ml", solution));
         files.add(GradedDraft.source("template/src/assignment.ml", starter));
         files.add(testFile(tests));
-        return new GradedDraft(new WorkspaceSnapshot(files), Set.copyOf(names));
+        return new GradedDraft(new WorkspaceSnapshot(files), Set.copyOf(names), Set.copyOf(expressions));
     }
 
     private static void appendCase(StringBuilder tests, Example example) {

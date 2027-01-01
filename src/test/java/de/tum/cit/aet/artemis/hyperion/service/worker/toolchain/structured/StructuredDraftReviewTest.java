@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -33,7 +34,7 @@ import de.tum.cit.aet.artemis.hyperion.service.worker.toolchain.WorkerUsageRecor
 class StructuredDraftReviewTest {
 
     private static final String PROBE = """
-            {"issues":[],"examples":[{"name":"test_interior","input":"assignment.tickets.fare(2)","expected":"4"}],
+            {"issues":[],"coverage":[],"examples":[{"name":"test_interior","input":"assignment.tickets.fare(2)","expected":"4"}],
             "path":"solution/tickets.py","line":4,"replacement":"return min(12, 3 * stops)"}
             """;
 
@@ -88,7 +89,7 @@ class StructuredDraftReviewTest {
     void preservesQuotedFindingsWhenTheExecutableCheckIsMalformed(String examples) throws IOException {
         when(model.call(any(Prompt.class))).thenReturn(PythonFixture.text("independent", """
                 {"issues":[{"problem":"OMISSION","quote":"tram fare","correction":"No fare calculation."}],
-                "examples":%s,"path":"solution/tickets.py","line":4,"replacement":"return 0"}
+                "coverage":[],"examples":%s,"path":"solution/tickets.py","line":4,"replacement":"return 0"}
                 """.formatted(examples)));
         var result = review();
         assertThat(result.review().findings()).extracting(SpecFidelityReport.Finding::kind).containsExactly(Kind.UNCOVERED_REQUIREMENT, Kind.EXECUTABLE_EVIDENCE_UNAVAILABLE);
@@ -115,10 +116,12 @@ class StructuredDraftReviewTest {
     void constrainsTheReviewAndFlagsAnUnrequestedGradedRequirement() throws IOException {
         when(model.call(any(Prompt.class))).thenAnswer(call -> {
             Prompt prompt = call.getArgument(0);
+            assertThat(prompt.getUserMessage().getText()).contains("1 | \"def test_cap():\\n    assert fare(10) == 12",
+                    "2 | \"def test_negative():\\n    with pytest.raises(ValueError):\\n        fare(-1)", "3 | \"def test_short_trip():\\n    assert fare(3) == 6");
             assertThat(((LlmChatOptions) prompt.getOptions()).getOutputSchema())
-                    .containsSubsequence("\"issues\"", "\"INVENTED\"", "\"path\"", "\"line\"", "\"replacement\"", "\"examples\"", "\"input\"", "\"expected\"")
+                    .containsSubsequence("\"issues\"", "\"INVENTED\"", "\"coverage\"", "\"path\"", "\"line\"", "\"replacement\"", "\"examples\"", "\"input\"", "\"expected\"")
                     .doesNotContain("int32");
-            return PythonFixture.text("independent", PROBE.replace("[]", """
+            return PythonFixture.text("independent", PROBE.replaceFirst("\\[\\]", """
                     [{"problem":"INVENTED","quote":"Raise ValueError","correction":"No exception was requested."}]"""));
         });
         when(verifier.review(any())).thenReturn(List.of()).thenReturn(DIFFERENT).thenReturn(List.of(new TestFailureEvidence("test_short_trip", "assert 9 == 6")));
@@ -133,11 +136,67 @@ class StructuredDraftReviewTest {
     @ParameterizedTest
     @ValueSource(strings = { "tram fare", "Require a bicycle" })
     void refusesToCallAnInstructorRequirementOrAnUnverifiableQuoteInvented(String quote) throws IOException {
-        when(model.call(any(Prompt.class))).thenReturn(PythonFixture.text("independent", PROBE.replace("[]", """
+        when(model.call(any(Prompt.class))).thenReturn(PythonFixture.text("independent", PROBE.replaceFirst("\\[\\]", """
                 [{"problem":"INVENTED","quote":"%s","correction":"Remove the extra task."}]""".formatted(quote))));
         when(verifier.review(any())).thenReturn(List.of()).thenReturn(DIFFERENT).thenReturn(List.of(new TestFailureEvidence("test_short_trip", "assert 9 == 6")));
         var result = review();
         assertThat(result.review().findings()).extracting(SpecFidelityReport.Finding::kind).containsExactly(Kind.EXECUTABLE_EVIDENCE_UNAVAILABLE);
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = { -1, 0, 4 })
+    void missingOrInventedTestEvidenceStillWarnsWhenTheGradingSuiteDetectsTheFault(int witness) throws IOException {
+        var result = reviewCoverage("three stops", witness);
+        assertThat(result.review().findings()).singleElement().satisfies(finding -> {
+            assertThat(finding.kind()).isEqualTo(Kind.UNCOVERED_REQUIREMENT);
+            assertThat(finding.requirement()).contains("three stops");
+            assertThat(finding.detail()).doesNotContain("assert", "fare(");
+        });
+    }
+
+    @Test
+    void validCoverageGapSurvivesMalformedExampleInput() throws IOException {
+        var malformed = PROBE.replace("\"coverage\":[]", "\"coverage\":[{\"quote\":\"three stops\",\"witness\":0}]").replace("\"assignment.tickets.fare(2)\"", "[2]");
+        when(model.call(any(Prompt.class))).thenReturn(PythonFixture.text("independent", malformed));
+        assertThat(review().review().findings()).extracting(SpecFidelityReport.Finding::kind).containsExactly(Kind.UNCOVERED_REQUIREMENT, Kind.EXECUTABLE_EVIDENCE_UNAVAILABLE);
+        verify(verifier, never()).review(any());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "", "\"coverage\":[{\"quote\":\"three stops\",\"witness\":[1]}],", "\"coverage\":[null,{}]," })
+    void missingOrMalformedCoverageRequiresManualReviewButDoesNotSuppressTheProbe(String coverage) throws IOException {
+        when(model.call(any(Prompt.class))).thenReturn(PythonFixture.text("independent", PROBE.replace("\"coverage\":[],", coverage)));
+        when(verifier.review(any())).thenReturn(List.of()).thenReturn(DIFFERENT).thenReturn(List.of(new TestFailureEvidence("test_short_trip", "assert 9 == 6")));
+        assertThat(review().review().findings()).singleElement().satisfies(finding -> {
+            assertThat(finding.kind()).isEqualTo(Kind.EXECUTABLE_EVIDENCE_UNAVAILABLE);
+            assertThat(finding.detail()).contains("test arguments");
+        });
+        verify(verifier, times(3)).review(any());
+    }
+
+    @Test
+    void acceptsAnActualGradingAssertionForARequestedInput() throws IOException {
+        assertThat(reviewCoverage("three stops", 3).review().findings()).isEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "a free transfer", " " })
+    void unsupportedQuoteStillRunsTheIndependentCheck(String quote) throws IOException {
+        assertThat(reviewCoverage(quote, 0).review().findings()).singleElement().satisfies(finding -> {
+            assertThat(finding.kind()).isEqualTo(Kind.EXECUTABLE_EVIDENCE_UNAVAILABLE);
+            assertThat(finding.detail()).contains("test arguments");
+        });
+        verify(verifier, times(3)).review(any());
+    }
+
+    private GenerationOutput reviewCoverage(String quote, int witness) throws IOException {
+        String reply = PROBE.replace("\"coverage\":[]", """
+                "coverage":[{"quote":"%s","witness":%d}]""".formatted(quote, witness));
+        when(model.call(any(Prompt.class))).thenReturn(PythonFixture.text("independent", reply));
+        when(verifier.review(any())).thenReturn(List.of()).thenReturn(DIFFERENT).thenReturn(List.of(new TestFailureEvidence("test_short_trip", "assert 9 == 6")));
+        var result = review();
+        assertThat(result.usage().modelCalls()).isOne();
+        return result;
     }
 
     @Test
@@ -151,7 +210,7 @@ class StructuredDraftReviewTest {
 
     @Test
     void preservesContractFindingsWhenExecutableExamplesAreInconclusive() throws IOException {
-        when(model.call(any(Prompt.class))).thenReturn(PythonFixture.text("independent", PROBE.replace("[]", """
+        when(model.call(any(Prompt.class))).thenReturn(PythonFixture.text("independent", PROBE.replaceFirst("\\[\\]", """
                 [{"problem":"OMISSION","quote":"tram fare","correction":"No fare calculation."},
                  {"problem":"STARTER","quote":"invented sentence","correction":"Unsupported claim."}]""")));
         when(verifier.review(any())).thenReturn(List.of());

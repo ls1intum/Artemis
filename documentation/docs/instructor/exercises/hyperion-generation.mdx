@@ -48,6 +48,11 @@ flags an extra requirement, check the quoted instruction. For example, an exerci
 a single function could ask students to implement a second function you never requested.
 Decide whether to keep that requirement and check the corresponding tests before release.
 
+When you ask for specific test cases, Hyperion checks the reviewer’s citations against your brief and the generated
+grading inputs. A coverage warning means you should inspect the actual arguments and expected answers.
+For example, a test named for a price cap can still use a fare below the cap. The reviewer can miss cases or
+misinterpret an input.
+
 Hyperion also tries independent examples on both the solution and a deliberately faulty copy. If the grading tests
 miss a fault, Hyperion can add one example to an existing task after checking its expected
 answer independently and verifying the revised tests. A disagreement, an inconclusive check

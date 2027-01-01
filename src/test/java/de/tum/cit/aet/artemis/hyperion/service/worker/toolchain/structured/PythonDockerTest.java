@@ -99,7 +99,7 @@ class PythonDockerTest {
         var model = mock(ChatModel.class);
         when(clients.chatModel("testpreset")).thenReturn(model);
         when(model.call(any(Prompt.class))).thenReturn(PythonFixture.submission(PythonFixture.SOLUTION, "first"), PythonFixture.text("independent", """
-                {"issues":[],"examples":[{"name":"test_interior","input":"assignment.tickets.fare(2)","expected":"4"},
+                {"issues":[],"coverage":[],"examples":[{"name":"test_interior","input":"assignment.tickets.fare(2)","expected":"4"},
                 {"name":"test_zero","input":"assignment.tickets.fare(0)","expected":"0"}],"path":"solution/tickets.py",
                 "line":4,"replacement":"return min(12, 2 * stops if stops >= 3 else 0)"}
                 """), PythonFixture.text("confirm", """

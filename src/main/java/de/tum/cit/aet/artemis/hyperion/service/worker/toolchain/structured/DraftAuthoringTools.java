@@ -32,13 +32,11 @@ abstract class DraftAuthoringTools implements SubmitVetoAware, TurnAware {
 
     private int turn;
 
-    private Set<String> testNames = Set.of();
+    private GradedDraft draft = new GradedDraft(new WorkspaceSnapshot(List.of()), Set.of(), Set.of());
 
     private boolean terminated;
 
     private boolean vetoed;
-
-    private WorkspaceSnapshot candidate = new WorkspaceSnapshot(List.of());
 
     private VerificationResult verification = new VerificationResult(false, false, false, 0, List.of("No exercise was submitted."));
 
@@ -72,9 +70,8 @@ abstract class DraftAuthoringTools implements SubmitVetoAware, TurnAware {
             verification = new VerificationResult(false, false, false, 0, List.of(rejection.getMessage()));
             return verification.report();
         }
-        candidate = draft.snapshot();
-        testNames = draft.tests();
-        for (var file : candidate.files()) {
+        this.draft = draft;
+        for (var file : draft.snapshot().files()) {
             if (!scaffolding.contains(file)) {
                 String text = new String(file.content(), StandardCharsets.UTF_8);
                 var change = new GenerationProgress.FileChange(file.path(), "write", turn, Instant.now(), text);
@@ -116,11 +113,11 @@ abstract class DraftAuthoringTools implements SubmitVetoAware, TurnAware {
     }
 
     GradedDraft draft() {
-        return new GradedDraft(candidate, testNames);
+        return draft;
     }
 
     WorkspaceSnapshot candidate() {
-        return candidate;
+        return draft.snapshot();
     }
 
     VerificationResult verification() {

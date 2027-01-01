@@ -63,7 +63,7 @@ final class CAuthoringTools extends DraftAuthoringTools {
         files.add(GradedDraft.source("template/main.c", starter));
         files.add(GradedDraft.source("tests/cases.json", mapper.writeValueAsString(cases)));
         files.add(GradedDraft.source("problem-statement.md", GradedDraft.statement(introduction, tasks, names)));
-        return new GradedDraft(new WorkspaceSnapshot(files), Set.copyOf(names));
+        return new GradedDraft(new WorkspaceSnapshot(files), Set.copyOf(names), Set.copyOf(inputs));
     }
 
     static List<WorkspaceFile> projectFiles(WorkspaceSnapshot seed) {

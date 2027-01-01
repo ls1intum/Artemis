@@ -55,7 +55,11 @@ abstract class StructuredGenerationAdapter implements ToolchainGenerationAdapter
                 Keep the graded work within the instructor's brief. When a single behavior is requested, group its cases in one task.
                 Preserve every requested learner action, function signature and input domain. Do not invent extra graded functions,
                 output formats, or validation rules for unspecified inputs. A request to explain or justify a result belongs in the
-                learner instructions. Do not replace it with a new programming task.
+                relevant task instruction. Ask the learner a specific question using the goal's verb and subject. Leave the answer to
+                the learner and separate it from the automatically graded work. Keep the requested terminology in the task.
+                Before submitting, list the requested test categories privately. Choose and trace a concrete input for each one.
+                Check both sides of each requested boundary. A case named for a boundary must actually reach it.
+                Preserve these examples when repairing a draft. Do not shrink the test suite or simplify the solution to pass a build.
                 """;
         this.image = image;
         this.sandbox = sandbox;

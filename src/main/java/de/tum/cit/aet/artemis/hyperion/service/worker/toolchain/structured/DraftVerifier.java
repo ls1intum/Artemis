@@ -108,14 +108,20 @@ final class DraftVerifier {
         if (target == Target.REVIEW && exit != 0 && exit != failureExit) {
             throw new IllegalArgumentException("The independent build failed.");
         }
-        if (target != Target.REVIEW && exit != (target == Target.SOLUTION ? 0 : failureExit)) {
+        // The C harness writes mismatches only to JUnit XML and exits with 1. Compiler errors use a different exit code.
+        boolean failedCExample = target == Target.SOLUTION && buildTool == GenerationBuildTool.GCC && exit == failureExit;
+        if (target != Target.REVIEW && !failedCExample && exit != (target == Target.SOLUTION ? 0 : failureExit)) {
             String expected = target == Target.SOLUTION ? "The solution must compile and pass all tests." : "The starter must compile, collect the same tests and fail every test.";
             throw new IllegalArgumentException(expected + " Build output: " + diagnostic(output));
         }
         try (var tar = sandbox.copyOut(session, "/workspace/test-reports/results.xml")) {
             String report = WorkspaceArchive.readTar(tar, "").get("results.xml");
             if (target != Target.REVIEW) {
-                return checkReport(report, draft.tests(), target == Target.SOLUTION, buildTool);
+                var failures = checkReport(report, draft.tests(), target == Target.SOLUTION, buildTool);
+                if (failedCExample) {
+                    throw new IllegalArgumentException("Solution exit code disagrees with the passing test report.");
+                }
+                return failures;
             }
             var failures = readReport(report, draft.tests(), buildTool, false);
             if (exit != (failures.isEmpty() ? 0 : failureExit)) {
@@ -144,7 +150,8 @@ final class DraftVerifier {
     static List<TestFailureEvidence> checkReport(String report, Set<String> expected, boolean solution, GenerationBuildTool buildTool) throws IOException {
         var failed = readReport(report, expected, buildTool, !solution);
         if (solution && !failed.isEmpty()) {
-            throw new IllegalArgumentException("Solution failed " + failed.getFirst().testName());
+            var first = failed.getFirst();
+            throw new IllegalArgumentException("Solution failed " + first.testName() + ": " + first.message());
         }
         if (!solution && failed.size() != expected.size()) {
             throw new IllegalArgumentException("Starter already passes at least one test.");
@@ -175,7 +182,7 @@ final class DraftVerifier {
         for (var test : failed) {
             String message = test.testMessages().isEmpty() ? "" : test.testMessages().getFirst();
             if (!expectedFailure(buildTool, message, starter)) {
-                throw new IllegalArgumentException("Unexpected starter failure in " + test.name() + ". Got: " + diagnostic(message));
+                throw new IllegalArgumentException("Unexpected test failure in " + test.name() + ". Got: " + diagnostic(message));
             }
         }
         return failed.stream().map(test -> new TestFailureEvidence(test.name(), diagnostic(String.join("\n", test.testMessages())))).toList();
