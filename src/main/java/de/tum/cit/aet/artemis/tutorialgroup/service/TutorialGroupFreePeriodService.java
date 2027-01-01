@@ -10,6 +10,7 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.stream.Collectors;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
@@ -121,92 +122,27 @@ public class TutorialGroupFreePeriodService {
     }
 
     /**
-     * Update all tutorial group sessions that were cancelled because of the given free period. Sessions that overlap with another free period are not activated.
+     * Releases the sessions that were cancelled because of the given free period, before it is changed or deleted. Sessions that still overlap with its new time span stay
+     * cancelled. Sessions that overlap with another free period are cancelled because of that one. All others are active again.
      *
-     * @param course                  the course in which the free period is defined
-     * @param tutorialGroupFreePeriod the free period
-     * @param updatedFreePeriod       the new value of the updated free period
-     * @param onDeletion              true if the free period is deleted, false otherwise
+     * @param course            the course in which the free period is defined
+     * @param freePeriod        the free period that is changed or deleted
+     * @param updatedFreePeriod the new value of the free period, or null if it is deleted
      */
-    public void updateOverlappingSessions(Course course, TutorialGroupFreePeriod tutorialGroupFreePeriod, TutorialGroupFreePeriod updatedFreePeriod, boolean onDeletion) {
-        Set<TutorialGroupSession> overlappingSessions = tutorialGroupSessionRepository.findAllBetween(course, tutorialGroupFreePeriod.getStart(), tutorialGroupFreePeriod.getEnd());
+    public void releaseCancelledSessions(Course course, TutorialGroupFreePeriod freePeriod, @Nullable TutorialGroupFreePeriod updatedFreePeriod) {
+        // The reference decides, not the time span: no session may reference the free period when it is deleted, and sessions that a tutor cancelled stay cancelled.
+        Set<TutorialGroupSession> sessionsToUpdate = tutorialGroupSessionRepository.findAllByTutorialGroupFreePeriodId(freePeriod.getId()).stream()
+                .filter(session -> updatedFreePeriod == null || !session.getStart().isBefore(updatedFreePeriod.getEnd()) || !session.getEnd().isAfter(updatedFreePeriod.getStart()))
+                .collect(Collectors.toSet());
 
-        findAndUpdateStillCanceledSessions(course, tutorialGroupFreePeriod, overlappingSessions, updatedFreePeriod, onDeletion);
-        findAndUpdateSessionsToReactivate(course, tutorialGroupFreePeriod, overlappingSessions);
-    }
-
-    /**
-     * Find and update tutorial group sessions that are still cancelled due to overlapping with another free period.
-     * If the Period that provided the reason initially is still present, the reason remains the same.
-     * If it is not, it finds the first overlapping free period and updates the session status, status explanation, and the tutorial group free period.
-     *
-     * @param course                  the course in which the free period is defined.
-     * @param tutorialGroupFreePeriod the free period.
-     * @param overlappingSessions     the set of sessions that overlap with the given free period.
-     * @param updatedFreePeriod       the new value of the updated free period
-     * @param onDeletion              true if the free period is deleted, false otherwise.
-     */
-    private void findAndUpdateStillCanceledSessions(Course course, TutorialGroupFreePeriod tutorialGroupFreePeriod, Set<TutorialGroupSession> overlappingSessions,
-            TutorialGroupFreePeriod updatedFreePeriod, boolean onDeletion) {
-        overlappingSessions.forEach(session -> {
-            Set<TutorialGroupFreePeriod> overlappingFreePeriods = tutorialGroupFreePeriodRepository.findOverlappingInSameCourseExclusive(course, session.getStart(),
-                    session.getEnd());
-            // if there is only one overlapping FreePeriod, the session is not still canceled
-            // if the tutorialFreePeriod is not the same as the TutorialFreePeriod that caused the session to be canceled initially, we don't update the status and the explanation
-            if (overlappingFreePeriods.size() <= 1 || !session.getTutorialGroupFreePeriod().equals(tutorialGroupFreePeriod)) {
-                return;
-            }
-
-            if (onDeletion && session.getTutorialGroupFreePeriod().equals(tutorialGroupFreePeriod)) {
-                TutorialGroupFreePeriod replacementFreePeriod = tutorialGroupFreePeriodRepository.findOverlappingInSameCourse(course, session.getStart(), session.getEnd()).stream()
-                        .filter(period -> !period.equals(tutorialGroupFreePeriod)).findFirst()
-                        // this should never happen, because we already checked that there is at least one other FreePeriod
-                        .orElseThrow(() -> new IllegalStateException("No replacement FreePeriod found"));
-                session.setStatus(TutorialGroupSessionStatus.CANCELLED);
-                session.setStatusExplanation(null);
-                session.setTutorialGroupFreePeriod(replacementFreePeriod);
-            }
-
-            // if the updated tutorialFreePeriod still overlaps with the session, we don't update the status and the explanation
-            else if (updatedFreePeriod != null && session.getStart().isBefore(updatedFreePeriod.getEnd()) && session.getEnd().isAfter(updatedFreePeriod.getStart())) {
-                return;
-            }
-
-            // the replacementFreePeriod is the first FreePeriod that overlaps with the session, but is not the FreePeriod that caused the session to be canceled initially
-            Optional<TutorialGroupFreePeriod> freePeriod = overlappingFreePeriods.stream().filter(replacementFreePeriod -> !replacementFreePeriod.equals(tutorialGroupFreePeriod))
-                    .findFirst();
-            if (!onDeletion && freePeriod.isPresent() && session.getTutorialGroupFreePeriod().equals(tutorialGroupFreePeriod)) {
-                session.setStatus(TutorialGroupSessionStatus.CANCELLED);
-                session.setStatusExplanation(null);
-                session.setTutorialGroupFreePeriod(freePeriod.get());
-            }
-
-            // Update the session
-            tutorialGroupSessionRepository.save(session);
-        });
-    }
-
-    /**
-     * Find and reactivate tutorial group sessions that were cancelled due to overlapping with a free period that is mow removed.
-     *
-     * @param course                  The course in which the free period is defined.
-     * @param tutorialGroupFreePeriod The free period.
-     * @param overlappingSessions     The set of sessions that overlap with the given free period.
-     */
-    private void findAndUpdateSessionsToReactivate(Course course, TutorialGroupFreePeriod tutorialGroupFreePeriod, Set<TutorialGroupSession> overlappingSessions) {
-        // filter out those sessions that are still overlapping with another free period
-        Set<TutorialGroupSession> sessionsToReactivate = overlappingSessions.stream().filter(session -> {
-            Set<TutorialGroupFreePeriod> overlappingPeriods = tutorialGroupFreePeriodRepository
-                    .findOverlappingInSameCourse(tutorialGroupFreePeriod.getTutorialGroupsConfiguration().getCourse(), session.getStart(), session.getEnd());
-            return overlappingPeriods.size() <= 1;
-        }).collect(Collectors.toSet());
-
-        sessionsToReactivate.forEach(session -> {
-            session.setStatus(TutorialGroupSessionStatus.ACTIVE);
+        sessionsToUpdate.forEach(session -> {
+            Optional<TutorialGroupFreePeriod> otherFreePeriod = tutorialGroupFreePeriodRepository.findOverlappingInSameCourse(course, session.getStart(), session.getEnd()).stream()
+                    .filter(period -> !period.equals(freePeriod)).findFirst();
+            session.setStatus(otherFreePeriod.isPresent() ? TutorialGroupSessionStatus.CANCELLED : TutorialGroupSessionStatus.ACTIVE);
             session.setStatusExplanation(null);
-            session.setTutorialGroupFreePeriod(null);
+            session.setTutorialGroupFreePeriod(otherFreePeriod.orElse(null));
         });
-        tutorialGroupSessionRepository.saveAll(sessionsToReactivate);
+        tutorialGroupSessionRepository.saveAll(sessionsToUpdate);
     }
 
     public Set<TutorialGroupSession> getActiveSessionsFromSet(Set<TutorialGroupSession> sessions) {
