@@ -58,6 +58,13 @@ class PythonGenerationAdapterTest {
     private final PythonGenerationAdapterService adapter = new PythonGenerationAdapterService(sandbox, clients, "python:1");
 
     @Test
+    void confirmationIncludesTheOriginalStatementWithoutGivingAwaySolutionCode() {
+        var brief = new ExerciseBrief("Tickets", "tickets", "assignment", "Only positive integers are in scope.", "Keep the original restrictions.", ExerciseBrief.Mode.ADAPT, null,
+                GenerationToolchain.PYTHON_PYTEST, GenerationBuildTool.PYTEST);
+        assertThat(StructuredGenerationAdapter.requirements(brief)).contains(brief.prompt(), brief.problemStatement()).doesNotContain("solution/", "tests/");
+    }
+
+    @Test
     void oneSubmissionVerifiesBothTreesAndRequiresInstructorReview() throws IOException {
         var assignment = PythonFixture.assignment(IMAGE);
         ChatModel model = authoringSession(assignment);
@@ -71,11 +78,11 @@ class PythonGenerationAdapterTest {
         assertThat(output.terminationReason()).isEqualTo("REVIEW_UNAVAILABLE");
         assertThat(output.review().hasBlockingFindings()).isTrue();
         assertThat(output.review().findings()).containsExactly(SpecFidelityReport.MANUAL_REVIEW);
-        assertThat(output.usage().modelCalls()).isOne();
+        assertThat(output.usage().modelCalls()).isEqualTo(2);
         assertThat(checkpoints).singleElement().extracting(GenerationOutput::accountingState).isEqualTo(GenerationOutput.AccountingState.PENDING);
         verify(environment, times(2)).resetSession("session");
         verify(environment).destroySession("session");
-        verify(model).call(any(Prompt.class));
+        verify(model, times(2)).call(any(Prompt.class));
     }
 
     @Test

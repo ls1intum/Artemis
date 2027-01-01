@@ -158,6 +158,14 @@ class CGenerationAdapterTest {
                 assertThat(verifier.verify(draft(SOLUTION, SOLUTION, EXAMPLES)).mechanicallyVerified()).isFalse();
                 var result = verifier.verify(draft(SOLUTION, STARTER, EXAMPLES));
                 assertThat(result.mechanicallyVerified()).as(result.report()).isTrue();
+                var tools = new CAuthoringTools(CAuthoringTools.projectFiles(PythonFixture.template("c/gcc")), verifier, mock(), new JsonMapper());
+                tools.submit("Add one.", List.of(new GradedDraft.Task("Increment", "Print the successor.", List.of("test_next", "test_zero"))), SOLUTION, STARTER, EXAMPLES);
+                var sample = new ReviewProbe.Example("test_negative", "-2", "-1");
+                var probe = new ReviewProbe(List.of(sample), "solution/main.c", 4, SOLUTION.lines().toList().get(3).replace("n + 1", "n < 0 ? 0 : n + 1"));
+                assertThat(probe.evaluate(tools, verifier).result()).isEqualTo(ReviewProbe.Result.SURVIVED);
+                var repaired = tools.extend(new ReviewProbe.Addition(sample, "test_next"));
+                assertThat(verifier.verify(repaired).mechanicallyVerified()).isTrue();
+                assertThat(verifier.review(probe.changeSolution(repaired))).singleElement().satisfies(failure -> assertThat(failure.testName()).isEqualTo(sample.name()));
             }
             finally {
                 environment.destroySession(session);

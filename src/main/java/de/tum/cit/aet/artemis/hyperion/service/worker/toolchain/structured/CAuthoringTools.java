@@ -30,12 +30,19 @@ final class CAuthoringTools extends DraftAuthoringTools {
     record Example(String name, @com.fasterxml.jackson.annotation.JsonInclude String input, String expected) {
     }
 
+    @Override
+    WorkspaceFile reviewTests(List<ReviewProbe.Example> cases) {
+        var examples = cases.stream().map(example -> new Example(example.name(), example.input(), example.expected())).toList();
+        return GradedDraft.source("tests/cases.json", mapper.writeValueAsString(examples));
+    }
+
     @Tool(description = "Submit a complete C exercise for independent solution and starter grading.")
     public String submit(@ToolParam(description = "Student-facing Markdown introduction with a worked example") String introduction,
             @ToolParam(description = "Learning tasks with title, instruction and tests (case names)") List<GradedDraft.Task> tasks,
             @ToolParam(description = "Complete solution main.c") String solution, @ToolParam(description = "Complete starter main.c") String starter,
             @ToolParam(description = "Examples with a test_ name, stdin input and expected stdout") List<Example> cases) {
-        return verify(() -> create(scaffolding, introduction, tasks, solution, starter, cases, mapper));
+        return verify(() -> create(scaffolding, introduction, tasks, solution, starter, cases, mapper), extra -> create(scaffolding, introduction, extra.bind(tasks), solution,
+                starter, extra.append(cases, new Example(extra.example().name(), extra.example().input(), extra.example().expected())), mapper));
     }
 
     static GradedDraft create(List<WorkspaceFile> scaffolding, String introduction, List<GradedDraft.Task> tasks, String solution, String starter, List<Example> cases,

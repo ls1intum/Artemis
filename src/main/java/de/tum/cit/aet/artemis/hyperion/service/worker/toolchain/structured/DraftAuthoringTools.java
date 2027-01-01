@@ -5,6 +5,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.function.Supplier;
 
 import de.tum.cit.aet.artemis.aiworker.api.SandboxUnavailableException;
@@ -27,7 +28,11 @@ abstract class DraftAuthoringTools implements SubmitVetoAware, TurnAware {
 
     private Set<String> requiredTests = Set.of();
 
+    private Function<ReviewProbe.Addition, GradedDraft> extend;
+
     private int turn;
+
+    private Set<String> testNames = Set.of();
 
     private boolean terminated;
 
@@ -43,11 +48,18 @@ abstract class DraftAuthoringTools implements SubmitVetoAware, TurnAware {
         this.observer = observer;
     }
 
+    abstract WorkspaceFile reviewTests(List<ReviewProbe.Example> cases);
+
     final void preserveTests(Set<String> names) {
         requiredTests = names;
     }
 
-    final String verify(Supplier<GradedDraft> submission) {
+    final GradedDraft extend(ReviewProbe.Addition addition) {
+        return extend.apply(addition);
+    }
+
+    final String verify(Supplier<GradedDraft> submission, Function<ReviewProbe.Addition, GradedDraft> extendSubmission) {
+        extend = extendSubmission;
         vetoed = true;
         GradedDraft draft;
         try {
@@ -61,6 +73,7 @@ abstract class DraftAuthoringTools implements SubmitVetoAware, TurnAware {
             return verification.report();
         }
         candidate = draft.snapshot();
+        testNames = draft.tests();
         for (var file : candidate.files()) {
             if (!scaffolding.contains(file)) {
                 String text = new String(file.content(), StandardCharsets.UTF_8);
@@ -100,6 +113,10 @@ abstract class DraftAuthoringTools implements SubmitVetoAware, TurnAware {
     @Override
     public boolean isSandboxSessionTerminated() {
         return terminated;
+    }
+
+    GradedDraft draft() {
+        return new GradedDraft(candidate, testNames);
     }
 
     WorkspaceSnapshot candidate() {

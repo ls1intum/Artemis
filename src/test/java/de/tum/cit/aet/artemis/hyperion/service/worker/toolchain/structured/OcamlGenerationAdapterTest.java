@@ -112,6 +112,14 @@ class OcamlGenerationAdapterTest {
                 var result = verifier.verify(draft(SOLUTION, STARTER));
                 assertThat(result.mechanicallyVerified()).as(result.report()).isTrue();
                 assertThat(result.testCount()).isEqualTo(2);
+                var tools = new OcamlAuthoringTools(OcamlAuthoringTools.projectFiles(PythonFixture.template("ocaml")), verifier, mock());
+                tools.submit("Twice the input.", TASKS, SIGNATURE, SOLUTION, STARTER, EXAMPLES);
+                var sample = new ReviewProbe.Example("test_negative", "Assignment.double (-2)", "-4");
+                var probe = new ReviewProbe(List.of(sample), "solution/src/assignment.ml", 1, "let double n = abs (2 * n)");
+                assertThat(probe.evaluate(tools, verifier).result()).isEqualTo(ReviewProbe.Result.SURVIVED);
+                var repaired = tools.extend(new ReviewProbe.Addition(sample, "test_positive"));
+                assertThat(verifier.verify(repaired).mechanicallyVerified()).isTrue();
+                assertThat(verifier.review(probe.changeSolution(repaired))).singleElement().satisfies(failure -> assertThat(failure.testName()).isEqualTo(sample.name()));
             }
             finally {
                 environment.destroySession(session);

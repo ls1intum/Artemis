@@ -30,13 +30,26 @@ final class OcamlAuthoringTools extends DraftAuthoringTools {
     record Example(String name, String expression, String expected) {
     }
 
+    @Override
+    WorkspaceFile reviewTests(List<ReviewProbe.Example> cases) {
+        var tests = new StringBuilder();
+        for (var example : cases) {
+            if (!example.input().startsWith("Assignment.")) {
+                throw new IllegalArgumentException("Use an Assignment.function expression.");
+            }
+            appendCase(tests, new Example(example.name(), example.input(), example.expected()));
+        }
+        return testFile(tests);
+    }
+
     @Tool(description = "Submit a complete OCaml exercise for independent solution and starter grading.")
     public String submit(@ToolParam(description = "Markdown introduction and worked example") String introduction,
             @ToolParam(description = "Learning tasks with title, instruction and tests (case names)") List<GradedDraft.Task> tasks,
             @ToolParam(description = "Shared assignment.mli signature") String signature, @ToolParam(description = "Complete solution assignment.ml") String solution,
             @ToolParam(description = "Complete starter assignment.ml") String starter,
             @ToolParam(description = "Examples with a test_ name, an Assignment.function application and its expected OCaml value") List<Example> cases) {
-        return verify(() -> create(scaffolding, introduction, tasks, signature, solution, starter, cases));
+        return verify(() -> create(scaffolding, introduction, tasks, signature, solution, starter, cases), extra -> create(scaffolding, introduction, extra.bind(tasks), signature,
+                solution, starter, extra.append(cases, new Example(extra.example().name(), extra.example().input(), extra.example().expected()))));
     }
 
     static GradedDraft create(List<WorkspaceFile> project, String introduction, List<GradedDraft.Task> tasks, String signature, String solution, String starter,
@@ -52,7 +65,7 @@ final class OcamlAuthoringTools extends DraftAuthoringTools {
                     || !expressions.add(example.expression().strip()) || example.expected() == null || example.expected().isBlank()) {
                 throw new IllegalArgumentException("Use unique test_ names and Assignment.function calls and give each an expected value.");
             }
-            tests.append("  check \"").append(example.name()).append("\" (fun () -> ").append(example.expression()).append(") (").append(example.expected()).append(");\n");
+            appendCase(tests, example);
         }
         var files = new ArrayList<>(project);
         files.add(GradedDraft.source("problem-statement.md", GradedDraft.statement(introduction, tasks, names)));
@@ -61,8 +74,16 @@ final class OcamlAuthoringTools extends DraftAuthoringTools {
         }
         files.add(GradedDraft.source("solution/src/assignment.ml", solution));
         files.add(GradedDraft.source("template/src/assignment.ml", starter));
-        files.add(GradedDraft.source("tests/test/test.ml", GradedDraft.resource("templates/hyperion/ocaml/test.ml").replace("(* cases *)", tests)));
+        files.add(testFile(tests));
         return new GradedDraft(new WorkspaceSnapshot(files), Set.copyOf(names));
+    }
+
+    private static void appendCase(StringBuilder tests, Example example) {
+        tests.append("  check \"").append(example.name()).append("\" (fun () -> ").append(example.expression()).append(") (").append(example.expected()).append(");\n");
+    }
+
+    private static WorkspaceFile testFile(StringBuilder tests) {
+        return GradedDraft.source("tests/test/test.ml", GradedDraft.resource("templates/hyperion/ocaml/test.ml").replace("(* cases *)", tests));
     }
 
     static List<WorkspaceFile> projectFiles(WorkspaceSnapshot seed) {

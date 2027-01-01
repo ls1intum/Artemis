@@ -29,9 +29,7 @@ release it.
 **Python** is available in the brief dialog when a Python worker has capacity.
 Select it before submitting your brief. The draft uses Python modules in the
 assignment root and pytest tests in `behavior/test_exercise.py`. The worker checks
-that all tests pass on the solution and fail on the starter. Python drafts always
-need instructor review because there is no automated semantic review. Check the
-requirements, worked examples and test coverage before releasing.
+that all tests pass on the solution and fail on the starter.
 
 **C** creates a single-file C11 console program using the GCC template. Describe what
 the program reads and prints, including edge cases. Review `main.c` in the starter and
@@ -44,6 +42,14 @@ interface. Describe the functions, input types and expected results. Review the
 starter and solution in the `assignment.ml` file under `src` and the OUnit examples in `test/test.ml`.
 The worker builds both implementations with Dune and compares returned values
 using structural equality. Check the examples and coverage before release.
+
+For **Python, C and OCaml**, Hyperion also checks the brief against the draft and tries
+independent examples on both the solution and a deliberately faulty copy. If the grading tests
+miss a fault, Hyperion can add one example to an existing task after checking its expected
+answer independently and verifying the revised tests. A disagreement, an inconclusive check
+or an exhausted review budget leaves the verified draft available for instructor review.
+Check the requirements and coverage before release. A single detected fault cannot establish
+that all valid solutions pass or that all faulty solutions fail.
 
 **Create variant** saves a separate exercise in the source language. For Python,
 C and OCaml, use a standard project with visible tests named `test_…`. The worker
@@ -155,12 +161,11 @@ stays on the page. **Files** lists the statement and repository files without
 opening their contents. File activity describes working material, not necessarily
 files saved to the exercise.
 
-For Java, once the solution and starter pass the build checks, open **Draft preview** to
+Once the solution and starter pass the build checks, open **Draft preview** to
 read the problem statement and expand individual files while quality review
 continues. Only the person who started the run can open the preview. It shows a
 read-only snapshot. Reopen the tab to see the latest verified draft. A notice
-indicates when the preview omits or shortens files. For Python, C and OCaml, inspect the saved
-files in the code editor after verification.
+indicates when the preview omits or shortens files.
 
 **Open code editor** appears when the run ends. Use it to review the saved
 statement, template, solution, and tests; generation does not stream source

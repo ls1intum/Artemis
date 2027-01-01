@@ -171,7 +171,8 @@ static analysis or auxiliary repositories. The worker resets the isolated sandbo
 between solution and starter builds. Python uses the LocalCI `compileall` and `pytest` phases.
 C uses the GCC template and a fixed runner that compiles a C11 console program and compares
 its output with the expected output for each input. OCaml uses the standard Dune
-project with solution checkout and OUnit tests. All three require instructor review.
+project with solution checkout and OUnit tests. Independent examples and fault checks reuse
+the same sandbox and generation budget. Check the saved draft and findings before release.
 
 ### Deployment placement
 
