@@ -237,12 +237,14 @@ export class ExerciseSplitPanelComponent {
     protected readonly openedQuiz = signal<number | undefined>(undefined);
     protected readonly awaitingQuizStart = computed(() => {
         const exercise = this.exercise();
+        // Bare and child quiz URLs reuse this component. Re-evaluate the child after every successful navigation.
+        const hasChild = this.router.lastSuccessfulNavigation() && !!this.route.firstChild;
         return (
             exercise.type === ExerciseType.QUIZ &&
             !!exercise.id &&
-            this.playback?.current()?.exerciseId === exercise.id &&
+            (this.playback?.current()?.exerciseId === exercise.id || this.route.snapshot?.queryParamMap.get('lecturePlayback') === 'true') &&
             this.openedQuiz() !== exercise.id &&
-            !this.route.firstChild
+            !hasChild
         );
     });
 
@@ -397,7 +399,7 @@ export class ExerciseSplitPanelComponent {
         // Practice mode on an ended quiz: submittable even before a participation exists.
         // Checked before the guard below, which would short-circuit to false without one.
         if (this.participationMode() === 'practice' && this._quizEnded()) {
-            return true;
+            return !this.awaitingQuizStart();
         }
 
         // Guard: prevents accessing exercise() before inputs are bound (NG0950).
@@ -410,7 +412,7 @@ export class ExerciseSplitPanelComponent {
         const type = this.exercise().type;
         if (type === ExerciseType.QUIZ) {
             // Quiz manages participation internally; check if a batch is started or the student triggered start
-            return quizBatchStarted || quizHasStarted;
+            return !this.awaitingQuizStart() && (quizBatchStarted || quizHasStarted);
         }
         if (!studentParticipation) return false;
         const canSubmitExercise = this._submissionComponent()?.canSubmitExercise;

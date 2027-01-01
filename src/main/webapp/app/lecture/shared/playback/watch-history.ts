@@ -38,6 +38,13 @@ export class WatchHistory {
         this.progress.set(initial);
     }
 
+    /** Accept newer history (including deletion on another device) only when no local checkpoint is pending. */
+    refresh(progress?: LectureUnitProgress): void {
+        if (!this.writing && !this.cursor && !this.clearing()) {
+            this.progress.set(progress);
+        }
+    }
+
     /** The cursor may move backwards on replay. A finished recording starts again at the beginning. */
     resumeAt(): number | undefined {
         const value = this.cursor ?? this.progress();
@@ -47,7 +54,7 @@ export class WatchHistory {
     /** Returns true only for the end of a finite recording that actually played. */
     sample(event: PlaybackSample, time = performance.now()): boolean {
         const { position, duration, state, rate } = event;
-        if (!Number.isFinite(duration) || duration <= 0 || !Number.isFinite(position) || position < 0 || position > duration + 1) {
+        if (!Number.isFinite(duration) || duration <= 0 || duration > 86400 || !Number.isFinite(position) || position < 0 || position > duration + 1) {
             this.previous = undefined;
             return false;
         }

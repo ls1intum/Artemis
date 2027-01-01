@@ -39,7 +39,7 @@ describe('CodeEditorStudentContainerComponent', () => {
         routeData = {};
         TestBed.configureTestingModule({
             providers: [
-                { provide: LecturePlaybackService, useValue: { current: () => ({ id: 8, exerciseId: 42 }), finish, replaying: vi.fn() } },
+                { provide: LecturePlaybackService, useValue: { current: () => ({ id: 8, exerciseId: 42 }), finish, replaying: vi.fn(), guardExercise: vi.fn() } },
                 { provide: ResultService, useClass: MockResultService },
                 { provide: ProgrammingExerciseParticipationService, useClass: MockProgrammingExerciseParticipationService },
                 {

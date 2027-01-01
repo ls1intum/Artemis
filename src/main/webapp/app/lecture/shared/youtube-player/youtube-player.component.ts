@@ -98,6 +98,12 @@ export class YouTubePlayerComponent implements AfterViewInit, OnDestroy {
     }
 
     constructor() {
+        // A student can press Resume on an already expanded, ready player.
+        effect(() => {
+            if (this.autoPlay() && this.youtubePlayer) {
+                this.playerComponent()?.playVideo();
+            }
+        });
         // Resync the active segment when transcript segments arrive asynchronously
         // (e.g. after onPlayerReady already ran against an empty array).
         effect(() => {

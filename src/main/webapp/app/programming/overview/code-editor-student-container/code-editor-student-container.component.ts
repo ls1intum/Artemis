@@ -103,6 +103,10 @@ export class CodeEditorStudentContainerComponent implements OnInit, OnDestroy, E
      * Will load the participation according to participation Id with the latest result and result details.
      */
     ngOnInit(): void {
+        this.playback?.guardExercise(this.destroyRef, () => {
+            const editor = this.codeEditorContainer();
+            return !editor || (editor.canDeactivate() && editor.hasCleanRepositoryState());
+        });
         this.fullPage.set(!!this.route.snapshot.data['fullPageEditor']);
         this.paramSub = this.route.params.subscribe((params) => {
             this.loadingParticipation.set(true);
@@ -113,7 +117,12 @@ export class CodeEditorStudentContainerComponent implements OnInit, OnDestroy, E
                     tap((participationWithResults) => {
                         this.domainService.setDomain([DomainType.PARTICIPATION, participationWithResults]);
                         this.participation.set(participationWithResults);
-                        this.lastSubmissionId = Math.max(0, ...(participationWithResults.submissions ?? []).map((submission) => submission.id ?? 0));
+                        this.lastSubmissionId = Math.max(
+                            0,
+                            ...(participationWithResults.submissions ?? [])
+                                .filter((submission) => submission.results?.some((result) => result.assessmentType === AssessmentType.AUTOMATIC && !!result.completionDate))
+                                .map((submission) => submission.id ?? 0),
+                        );
                         const exercise = participationWithResults.exercise as ProgrammingExercise;
                         this.exercise.set(exercise);
                         // The exercise page shows the instructions next to this editor, so there it leaves out its own. As a page of its own it brings them.

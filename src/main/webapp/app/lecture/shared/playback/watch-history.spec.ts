@@ -78,6 +78,18 @@ describe('WatchHistory', () => {
         expect(sample('end', 100, 5002)).toBe(false);
     });
 
+    it('accepts a remote resume position or deletion unless there is unsaved playback', () => {
+        const { sample, history } = setup();
+        history.refresh(saved);
+        expect(history.resumeAt()).toBe(14);
+        history.refresh(undefined);
+        expect(history.resumeAt()).toBeUndefined();
+        sample('play', 0, 0);
+        sample('time', 3, 3000);
+        history.refresh(saved);
+        expect(history.resumeAt()).toBe(3);
+    });
+
     it('preserves unsaved progress after failure and clears only this recording', async () => {
         const { sample, save, clear, history } = setup(saved);
         expect(history.resumeAt()).toBe(14);

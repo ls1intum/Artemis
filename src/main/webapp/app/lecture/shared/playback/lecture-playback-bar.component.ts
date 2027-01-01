@@ -64,7 +64,7 @@ export class LecturePlaybackBarComponent {
     }
 
     protected escape(event: Event): void {
-        if (!event.defaultPrevented && !document.fullscreenElement && !document.querySelector('[aria-modal="true"]')) {
+        if (!this.playback.current()?.exerciseId && !event.defaultPrevented && !document.fullscreenElement && !document.querySelector('[aria-modal="true"]')) {
             void this.playback.exit();
         }
     }

@@ -169,7 +169,7 @@ describe('QuizParticipationComponent - live mode', () => {
                 MockComponent(ButtonComponent),
             ],
             providers: [
-                { provide: LecturePlaybackService, useValue: { current: () => ({ id: 8, exerciseId: 1 }), finish, replaying: vi.fn() } },
+                { provide: LecturePlaybackService, useValue: { current: () => ({ id: 8, exerciseId: 1 }), finish, replaying: vi.fn(), guardExercise: vi.fn() } },
                 provideHttpClient(),
                 provideHttpClientTesting(),
                 QuizParticipationApi,

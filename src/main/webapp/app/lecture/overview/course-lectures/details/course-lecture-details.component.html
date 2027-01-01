@@ -173,7 +173,7 @@
             }
 
             @if (showDiscussion()) {
-                <ng-template jhiPanel [label]="'artemisApp.communication.label'" [icon]="faComment">
+                <ng-template jhiPanel [startsCollapsed]="!!focused() && !showIris()" [label]="'artemisApp.communication.label'" [icon]="faComment">
                     <jhi-discussion-section [lecture]="lecture" [embedded]="true" />
                 </ng-template>
             }

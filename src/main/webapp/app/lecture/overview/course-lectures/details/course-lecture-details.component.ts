@@ -433,6 +433,7 @@ export class CourseLectureDetailsComponent implements OnInit, OnDestroy {
         }
 
         this.pendingDeepLink = undefined;
+        this.playback?.followCitation(pending.deepLink.unitId, page);
         this.deepLink.set(cloneWith(pending.deepLink, { timestamp, page }));
     }
 

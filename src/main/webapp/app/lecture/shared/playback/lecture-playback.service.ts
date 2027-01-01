@@ -1,7 +1,9 @@
 import { HttpContext } from '@angular/common/http';
-import { DestroyRef, Injectable, computed, inject, signal } from '@angular/core';
+import { DestroyRef, Injectable, Injector, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { NavigationEnd, NavigationStart, Router } from '@angular/router';
+import { TranslateService } from '@ngx-translate/core';
+import { LectureService } from 'app/lecture/manage/services/lecture.service';
 import { firstValueFrom } from 'rxjs';
 import { SKIP_HTTP_ERROR_ALERT } from 'app/core/interceptor/errorhandler.interceptor';
 import { LtiService } from 'app/foundation/service/lti.service';
@@ -28,11 +30,13 @@ type Destination = { lectureId: number; unitId: number; exerciseId?: number };
 /** Provided by the course shell. Only a deliberate start in a regular lecture creates a session. */
 @Injectable()
 export class LecturePlaybackService {
+    private readonly injector = inject(Injector);
     private readonly api = inject(LecturePlaybackApi);
     private readonly router = inject(Router);
     private readonly viaLti = toSignal(inject(LtiService).isShownViaLti$);
     private readonly destroyRef = inject(DestroyRef);
 
+    private leaveCheck?: () => boolean;
     private lecture?: Lecture;
     private generation = 0;
     private ownsFullscreen = false;
@@ -137,6 +141,8 @@ export class LecturePlaybackService {
             let history = item.mediaRevision ? histories.get(unit.id) : undefined;
             if (item.mediaRevision && item.mediaRevision !== history?.mediaRevision) {
                 history = new WatchHistory(this.api, lecture.id!, unit.id, item.mediaRevision, item.progress);
+            } else if (unit.id !== this.currentId()) {
+                history?.refresh(item.progress);
             }
             entries.push({ id: unit.id, title: exercise?.title ?? unit.name, unit, exerciseId: exercise?.id, history, nextReleaseDate: item.nextReleaseDate });
         }
@@ -185,7 +191,9 @@ export class LecturePlaybackService {
     private async navigate(target: Destination): Promise<void> {
         this.pending = target;
         const path = target.exerciseId ? ['exercises', target.exerciseId] : ['lectures', target.lectureId];
-        const navigated = await this.router.navigate(['/courses', this.data()!.courseId, ...path]);
+        // A refresh or Back loses the in-memory session. Keep the explicit quiz-entry gate on that history entry.
+        const commands = ['/courses', this.data()!.courseId, ...path];
+        const navigated = target.exerciseId ? await this.router.navigate(commands, { queryParams: { lecturePlayback: true } }) : await this.router.navigate(commands);
         if (!navigated && this.pending === target) {
             this.pending = undefined;
         }
@@ -215,18 +223,53 @@ export class LecturePlaybackService {
         }
     }
 
+    /** Protect explicit navigation from the lecture bar as well as countdown expiry. */
+    guardExercise(destroyRef: DestroyRef, safe: () => boolean): void {
+        this.leaveCheck = safe;
+        destroyRef.onDestroy(() => {
+            if (this.leaveCheck === safe) {
+                this.leaveCheck = undefined;
+            }
+        });
+    }
+
+    private mayLeaveExercise(): boolean {
+        return !this.current()?.exerciseId || !this.leaveCheck || this.leaveCheck() || window.confirm(this.injector.get(TranslateService).instant('pendingChanges'));
+    }
+
+    followCitation(id: number, page?: number): void {
+        if (!this.active()) {
+            return;
+        }
+        const target = this.entry(id);
+        if (!target || target.exerciseId) {
+            this.stop();
+            return;
+        }
+        if (this.currentId() !== id) {
+            void this.open(target, false, false);
+        }
+        if (page !== undefined) {
+            this.slides.set(true);
+        }
+    }
+
+    private interrupted(): boolean {
+        return document.hidden || !!document.activeElement?.closest('input, textarea, [contenteditable="true"], [aria-modal="true"]');
+    }
+
     /** A fresh end event is required. Never infer completion from an old checkmark or the initial result. */
     finish(id: number, safeToLeave: () => boolean = () => true): void {
         if (id !== this.current()?.id || this.finished() || !safeToLeave()) {
             return;
         }
         this.finished.set(true);
-        if (!this.next() || !this.autoplay() || document.hidden) {
+        if (!this.next() || !this.autoplay() || this.interrupted()) {
             return;
         }
         this.seconds.set(8);
         this.timer = setInterval(() => {
-            if (document.hidden || !safeToLeave()) {
+            if (this.interrupted() || !safeToLeave()) {
                 this.stay();
             } else if (this.seconds() === 1) {
                 void this.advance(1, safeToLeave);
@@ -260,7 +303,7 @@ export class LecturePlaybackService {
         this.transitioning.set(true);
         try {
             const data = await this.fetch(this.lecture!.id!);
-            if (generation !== this.countdownGeneration || (safeToLeave && (document.hidden || !safeToLeave()))) {
+            if (generation !== this.countdownGeneration || (safeToLeave && (this.interrupted() || !safeToLeave()))) {
                 return;
             }
             if (!data || data.courseId !== this.data()?.courseId) {
@@ -273,14 +316,28 @@ export class LecturePlaybackService {
                 this.reloadLecture.update((value) => value + 1);
                 return;
             }
-            if (this.entries().length !== data.units?.length) {
-                this.reloadLecture.update((value) => value + 1);
+            if (this.entries().length !== data.units.length) {
+                if (before.exerciseId) {
+                    // The lecture component is not mounted while an exercise is open. Refresh without leaving the editor.
+                    const refreshed = await firstValueFrom(this.injector.get(LectureService).findWithDetails(this.lecture!.id!)).catch(() => undefined);
+                    if (generation !== this.countdownGeneration) {
+                        return;
+                    }
+                    if (refreshed && refreshed.id === this.lecture?.id) {
+                        this.lecture = refreshed;
+                        this.update(data);
+                    }
+                } else {
+                    this.reloadLecture.update((value) => value + 1);
+                }
                 this.changed.set(true);
                 return;
             }
             const target = direction === -1 ? this.entries()[this.index() - 1] : this.next();
             if (target && nextId === target.id && before.id !== target.id) {
-                await this.open(target);
+                if (safeToLeave || this.mayLeaveExercise()) {
+                    await this.open(target);
+                }
             } else if (
                 direction === 1 &&
                 !safeToLeave &&
@@ -289,7 +346,9 @@ export class LecturePlaybackService {
                 lecture.lectureId === this.nextLecture()?.lectureId &&
                 lecture.unitId === this.nextLecture()?.unitId
             ) {
-                await this.navigate({ lectureId: lecture.lectureId, unitId: lecture.unitId });
+                if (this.mayLeaveExercise()) {
+                    await this.navigate({ lectureId: lecture.lectureId, unitId: lecture.unitId });
+                }
             } else {
                 this.changed.set(true);
             }
@@ -301,6 +360,9 @@ export class LecturePlaybackService {
     async exit(): Promise<void> {
         const current = this.current();
         this.stay();
+        if (!this.mayLeaveExercise()) {
+            return;
+        }
         if (current?.exerciseId && !(await this.router.navigate(['/courses', this.data()!.courseId, 'lectures', this.lecture!.id], { queryParams: { unit: current.id } }))) {
             return;
         }

@@ -255,6 +255,10 @@ export class QuizParticipationComponent extends QuizParticipationBase implements
     }
 
     ngOnInit() {
+        this.playback?.guardExercise(
+            this.destroyRef,
+            () => !this.isSubmitting() && (this.showingResult() || !!this.submission()?.submitted || (!this.unsavedChanges() && !this.hasAnyAnswer())),
+        );
         // set correct mode
         this.routeAndDataSubscription = combineLatest([
             this.route.data,

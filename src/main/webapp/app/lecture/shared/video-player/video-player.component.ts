@@ -135,6 +135,12 @@ export class VideoPlayerComponent implements AfterViewInit, OnDestroy {
 
     constructor() {
         effect(() => {
+            const video = this.videoRef()?.nativeElement;
+            if (this.autoPlay() && video?.readyState && video.paused) {
+                void video.play().catch(() => undefined);
+            }
+        });
+        effect(() => {
             if (!this.viewReady()) {
                 return;
             }

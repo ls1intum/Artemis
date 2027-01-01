@@ -11,7 +11,7 @@
     >
         <fa-icon [icon]="back" /><span class="hidden lg:inline">{{ 'artemisApp.lecture.playback.back' | artemisTranslate }}</span>
     </button>
-    <div class="min-w-24 flex-1 truncate" aria-live="polite">
+    <div class="min-w-24 flex-1 truncate max-sm:basis-[75%]" aria-live="polite">
         <span class="text-xs text-muted-color me-2">{{
             'artemisApp.lecture.playback.position' | artemisTranslate: { index: playback.index() + 1, total: playback.entries().length }
         }}</span>
@@ -53,7 +53,7 @@
         }}</span>
     } @else if (playback.next(); as following) {
         @if (playback.finished()) {
-            <span class="max-w-56 truncate" role="status">{{ 'artemisApp.lecture.playback.upNext' | artemisTranslate: { title: following.title } }}</span>
+            <span class="max-w-56 truncate xl:max-w-96" role="status">{{ 'artemisApp.lecture.playback.upNext' | artemisTranslate: { title: following.title } }}</span>
         }
         @if (playback.seconds()) {
             <button type="button" tumAetUiButton size="small" severity="secondary" variant="outlined" data-testid="playback-stay" (click)="playback.stay()">
@@ -74,7 +74,7 @@
         </button>
     } @else if (playback.nextLecture(); as lecture) {
         <button type="button" tumAetUiButton size="small" data-testid="playback-next-lecture" [disabled]="playback.transitioning()" (click)="playback.advance()">
-            <span class="max-w-64 truncate">{{ 'artemisApp.lecture.playback.nextLecture' | artemisTranslate: { title: lecture.title } }}</span><fa-icon [icon]="next" />
+            <span class="max-w-64 truncate xl:max-w-96">{{ 'artemisApp.lecture.playback.nextLecture' | artemisTranslate: { title: lecture.title } }}</span><fa-icon [icon]="next" />
         </button>
     } @else {
         <span class="text-muted-color">{{ 'artemisApp.lecture.playback.last' | artemisTranslate }}</span>

@@ -1,3 +1,6 @@
+import { DestroyRef } from '@angular/core';
+import { TranslateService } from '@ngx-translate/core';
+import { LectureService } from 'app/lecture/manage/services/lecture.service';
 import { TestBed } from '@angular/core/testing';
 import { NavigationEnd, NavigationStart, Router } from '@angular/router';
 import { Subject, of, throwError } from 'rxjs';
@@ -13,9 +16,14 @@ import { LecturePlaybackService } from './lecture-playback.service';
 describe('LecturePlaybackService', () => {
     const events = new Subject<NavigationEnd | NavigationStart>();
     const get = vi.fn<LecturePlaybackApi['getLecturePlayback']>();
+    const findWithDetails = vi.fn();
     const navigate = vi.fn().mockResolvedValue(true);
     let playback: LecturePlaybackService;
-    const exercise: ExerciseUnit = { id: 20, type: LectureUnitType.EXERCISE, exercise: { id: 9, title: 'Search' } };
+    const exercise: ExerciseUnit = {
+        id: 20,
+        type: LectureUnitType.EXERCISE,
+        exercise: { id: 9, title: 'Search', numberOfAssessmentsOfCorrectionRounds: [], secondCorrectionEnabled: false, studentAssignedTeamIdComputed: false },
+    };
     const lecture: Lecture = { id: 6, lectureUnits: [{ id: 30, type: LectureUnitType.TEXT }, exercise, { id: 10, type: LectureUnitType.ATTACHMENT_VIDEO }, { id: 40 }] };
     const data: LecturePlayback = { courseId: 1, units: [{ unitId: 10, mediaRevision: 'a' }, { unitId: 30 }, { unitId: 20 }] };
     function route(url: string) {
@@ -26,7 +34,13 @@ describe('LecturePlaybackService', () => {
         vi.useFakeTimers();
         get.mockReturnValue(of(data));
         TestBed.configureTestingModule({
-            providers: [LecturePlaybackService, { provide: LecturePlaybackApi, useValue: { getLecturePlayback: get } }, { provide: Router, useValue: { events, navigate } }],
+            providers: [
+                LecturePlaybackService,
+                { provide: LectureService, useValue: { findWithDetails } },
+                { provide: TranslateService, useValue: { instant: () => 'Discard changes?' } },
+                { provide: LecturePlaybackApi, useValue: { getLecturePlayback: get } },
+                { provide: Router, useValue: { events, navigate } },
+            ],
         });
         playback = TestBed.inject(LecturePlaybackService);
         await playback.load(lecture, 1);
@@ -99,7 +113,7 @@ describe('LecturePlaybackService', () => {
     it('uses the bare details route, keeps quiz redirects, and restores the previous reading', async () => {
         playback.start(30);
         await playback.advance();
-        expect(navigate).toHaveBeenCalledWith(['/courses', 1, 'exercises', 9]);
+        expect(navigate).toHaveBeenCalledWith(['/courses', 1, 'exercises', 9], { queryParams: { lecturePlayback: true } });
         route('/courses/1/exercises/9');
         route('/courses/1/exercises/quiz-exercises/9/practice');
         expect(playback.current()?.exerciseId).toBe(9);
@@ -145,6 +159,64 @@ describe('LecturePlaybackService', () => {
         response.next(data);
         await vi.advanceTimersByTimeAsync(1);
         expect(playback.current()?.id).toBe(10);
+    });
+
+    it('does not start a timer while a student is already typing', () => {
+        const input = document.createElement('textarea');
+        document.body.append(input);
+        try {
+            playback.start(10);
+            input.focus();
+            playback.finish(10);
+            expect(playback.seconds()).toBeUndefined();
+        } finally {
+            input.remove();
+        }
+    });
+
+    it('confirms discarding exercise changes before manual navigation', async () => {
+        playback.start(20);
+        route('/courses/1/exercises/9');
+        playback.guardExercise(TestBed.inject(DestroyRef), () => false);
+        navigate.mockClear();
+        const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+        try {
+            await playback.exit();
+            await playback.advance(-1);
+            expect(navigate).not.toHaveBeenCalled();
+            expect(playback.current()?.exerciseId).toBe(9);
+            confirm.mockReturnValue(true);
+            await playback.advance(-1);
+            expect(navigate).toHaveBeenCalledExactlyOnceWith(['/courses', 1, 'lectures', 6]);
+        } finally {
+            confirm.mockRestore();
+        }
+    });
+
+    it('refreshes a newly released reading without unmounting a routed exercise', async () => {
+        playback.start(20);
+        route('/courses/1/exercises/9');
+        get.mockReturnValue(of({ courseId: 1, units: [...data.units, { unitId: 50 }] }));
+        findWithDetails.mockReturnValue(of({ id: 6, lectureUnits: [...lecture.lectureUnits!, { id: 50, type: LectureUnitType.TEXT }] }));
+        navigate.mockClear();
+        await playback.advance();
+        expect(findWithDetails).toHaveBeenCalledWith(6);
+        expect(playback.next()?.id).toBe(50);
+        expect(playback.current()?.id).toBe(20);
+        expect(navigate).not.toHaveBeenCalled();
+        await playback.advance();
+        expect(navigate).toHaveBeenCalledExactlyOnceWith(['/courses', 1, 'lectures', 6]);
+    });
+
+    it('opens cited slides in the right unit and falls back to the list for an exercise', () => {
+        playback.start(30);
+        playback.followCitation(10, 4);
+        expect(playback.current()?.id).toBe(10);
+        expect(playback.slides()).toBe(true);
+        expect(playback.playOnLoad()).toBe(false);
+        playback.followCitation(20);
+        expect(playback.active()).toBe(false);
+        expect(navigate).not.toHaveBeenCalled();
     });
 
     it('excludes tutorials and LTI launches', async () => {

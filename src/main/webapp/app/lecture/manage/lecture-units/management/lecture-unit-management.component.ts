@@ -209,7 +209,7 @@ export class LectureUnitManagementComponent implements OnInit, OnDestroy {
                     }
                     this.lecture.set(lecture);
                     this.announced.set(undefined);
-                    if (lecture?.isAtLeastEditor && !lecture.isTutorialLecture && lecture.lectureUnits?.some((unit) => this.isReleasedLater(unit))) {
+                    if (lecture?.isAtLeastEditor && !lecture.isTutorialLecture) {
                         this.playbackApi.getLecturePlayback(this.resolvedLectureId!).subscribe((data) => {
                             if (sequence === this.loadSequence) {
                                 this.announced.set(data.announcedUnitIds ?? []);
