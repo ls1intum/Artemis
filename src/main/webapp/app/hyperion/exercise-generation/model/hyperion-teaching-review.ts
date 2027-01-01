@@ -178,18 +178,19 @@ function statementProse(statement: string): string {
     return lines.join('\n').replace(/@startuml\b[^@]*@enduml\b/gi, '');
 }
 
-/** Include task subsections while keeping the next numbered task and sibling sections separate. */
-function taskInstructions(before: string, after: string, onlyTask: boolean): string {
-    const boundary = /^[ \t]*(?:(\d+[.)][ \t]+)|(#{1,6})[ \t]+)/gm;
+/** Keep sub-steps with this task. Only a sibling list item or section can introduce the next task. */
+function taskInstructions(before: string, after: string, onlyTask: boolean) {
+    const boundary = /^([ \t]*)(?:(\d+[.)][ \t]+)|(#{1,6})[ \t]+)/gm;
     const preceding = [...before.matchAll(boundary)];
     const previous = preceding.at(-1);
-    const numbered = previous?.[1] ? before.slice(previous.index) : '';
-    const sectionDepth = Math.max(2, preceding.findLast((match) => match[2])?.[2].length ?? 0);
-    for (const match of after.matchAll(boundary)) {
-        if ((onlyTask && match[1]) || (match[2] && match[2].length > sectionDepth)) continue;
-        return numbered + ' ' + after.slice(0, match.index);
-    }
-    return numbered + ' ' + after;
+    const item = previous?.[2] ? previous : undefined;
+    const sectionDepth = Math.max(2, preceding.findLast((match) => match[3])?.[3].length ?? 0);
+    const sibling = [...after.matchAll(boundary)].find((match) => {
+        if (match[3]) return match[3].length <= sectionDepth;
+        return !onlyTask && !!item && match[1].length <= item[1].length;
+    });
+    const prefix = item ? before.slice(item.index) : '';
+    return { instruction: prefix + ' ' + after.slice(0, sibling?.index), remaining: sibling ? after.slice(sibling.index) : '' };
 }
 
 // Structured exercises have no Java design table. Attribute work only when there is one task
@@ -208,6 +209,8 @@ function verifiedTasks(snapshot: ExerciseGenerationRetainedArtifacts, statement:
     const strategy = table(snapshot.specDocument ?? '', '## Testing Strategy');
     const testsByName = new Map(Object.entries(snapshot.assessedTests ?? {}));
     const bindings = [...statement.matchAll(taskRegex)];
+    // Only the unconsumed text can introduce the next task.
+    let before = statement.slice(0, bindings[0]?.index);
     return bindings.map((binding, index) => {
         const title = binding[1];
         const tests = binding[2]
@@ -220,10 +223,9 @@ function verifiedTasks(snapshot: ExerciseGenerationRetainedArtifacts, statement:
         const type = row?.[1] ?? '';
         const status = design.find(([name]) => name === type)?.at(-1);
         const work = studentWork(snapshot, type, status) ?? (bindings.length === 1 && !type ? singleStarter(snapshot) : undefined);
-        const previous = bindings[index - 1];
-        const before = statement.slice(previous ? previous.index + previous[0].length : 0, binding.index);
         const after = statement.slice(binding.index + binding[0].length, bindings[index + 1]?.index);
-        const instruction = taskInstructions(before, after, bindings.length === 1);
+        const { instruction, remaining } = taskInstructions(before, after, bindings.length === 1);
+        before = remaining;
         const responsibility = row?.[2];
         return { task: { title, responsibility, tests, work }, instruction, vocabulary: terms([title, instruction, type, responsibility].join(' ')) };
     });

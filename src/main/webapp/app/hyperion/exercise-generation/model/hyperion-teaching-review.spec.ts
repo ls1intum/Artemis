@@ -357,6 +357,28 @@ describe('instructor checks on the saved exercise', () => {
         expect(teachingReview({ ...context, brief: 'Learning goals: Justify the bounded stack' }, { ...snapshot, problemStatement }).evidence?.findings).toEqual([]);
     });
 
+    it.each([
+        ['1. ', '   ', '2. '],
+        ['1) ', '   ', '2) '],
+        ['', '   ', ''],
+        ['', '', ''],
+    ])('keeps numbered steps with their own task in a multi-task statement (layout %#)', (first, indent, second) => {
+        const problemStatement = [
+            first + '[task][Stack overflow](pushFull,reuse)',
+            indent + '1. Implement push.',
+            indent + '2. Explain why the buffer overflows.',
+            second + '[task][Element removal](other)',
+            'Implement pop.',
+        ].join('\n');
+        const brief = 'Learning goals: Explain stack overflow; Explain buffer overflows; Explain element removal';
+        const { goals, evidence } = teachingReview({ ...context, brief }, { ...snapshot, problemStatement });
+        expect(goals.map((goal) => goal.tasks.map((task) => task.title))).toEqual([['Stack overflow'], ['Stack overflow'], ['Element removal']]);
+        expect(evidence?.findings).toEqual([
+            { check: 'reasoning', evidence: 'Explain element removal → Element removal' },
+            { check: 'oneTest', evidence: 'Element removal → other' },
+        ]);
+    });
+
     it('includes explanation subsections and stops at an independent section', () => {
         const brief = 'Learning goals: Explain stack overflow';
         const question = 'Explain stack overflow with an example.';
