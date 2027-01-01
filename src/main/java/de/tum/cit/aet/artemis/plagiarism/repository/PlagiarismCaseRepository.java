@@ -490,7 +490,7 @@ public interface PlagiarismCaseRepository extends ArtemisJpaRepository<Plagiaris
     @Transactional // ok because entity removal must cascade to the notification and its replies
     default boolean deleteIfWithoutSubmissionsAndVerdict(long plagiarismCaseId) {
         var candidate = findByIdAndVerdictIsNullAndPlagiarismSubmissionsIsEmpty(plagiarismCaseId);
-        candidate.ifPresent(plagiarismCase -> delete(plagiarismCase));
+        candidate.ifPresent(this::delete);
         return candidate.isPresent();
     }
 
