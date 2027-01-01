@@ -6,6 +6,7 @@ import { HomeComponent } from './home.component';
 import { AccountService } from 'app/core/auth/account.service';
 import { User } from 'app/account/user/user.model';
 import { LoginService } from 'app/core/login/login.service';
+import { SignInService } from 'app/core/login/sign-in.service';
 import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
 import { EventManager } from 'app/foundation/service/event-manager.service';
 import { AlertService } from 'app/foundation/service/alert.service';
@@ -33,7 +34,7 @@ describe('HomeComponent', () => {
     const originalPublicKeyCredential = Object.getOwnPropertyDescriptor(window, 'PublicKeyCredential');
     let component: HomeComponent;
     let fixture: ComponentFixture<HomeComponent>;
-    let loginService: LoginService;
+    let signInService: SignInService;
     let webauthnService: WebauthnService;
     let httpMock: HttpTestingController;
     let translateService: TranslateService;
@@ -67,6 +68,7 @@ describe('HomeComponent', () => {
                 { provide: ProfileService, useClass: MockProfileService },
                 { provide: TranslateService, useClass: MockTranslateService },
                 MockProvider(LoginService),
+                MockProvider(SignInService),
                 MockProvider(EventManager),
                 MockProvider(AlertService),
                 MockProvider(WebauthnService),
@@ -94,7 +96,7 @@ describe('HomeComponent', () => {
 
         fixture = TestBed.createComponent(HomeComponent);
         component = fixture.componentInstance;
-        loginService = TestBed.inject(LoginService);
+        signInService = TestBed.inject(SignInService);
         webauthnService = TestBed.inject(WebauthnService);
         httpMock = TestBed.inject(HttpTestingController);
         translateService = TestBed.inject(TranslateService);
@@ -370,7 +372,7 @@ describe('HomeComponent', () => {
 
     describe('Traditional Password Login', () => {
         it('should handle successful login', async () => {
-            const loginSpy = vi.spyOn(loginService, 'login').mockResolvedValue(undefined);
+            const loginSpy = vi.spyOn(signInService, 'login').mockResolvedValue(undefined);
             const handleLoginSuccessSpy = vi.spyOn(component as any, 'handleLoginSuccess').mockImplementation(() => {});
 
             component.username = 'testUser';
@@ -391,7 +393,7 @@ describe('HomeComponent', () => {
         });
 
         it('should handle failed login', async () => {
-            vi.spyOn(loginService, 'login').mockRejectedValue(new Error('Login failed'));
+            vi.spyOn(signInService, 'login').mockRejectedValue(new Error('Login failed'));
 
             component.username = 'testUser';
             component.password = 'wrongPassword';
@@ -404,7 +406,7 @@ describe('HomeComponent', () => {
         });
 
         it('should not blame the password when the server could not check it', async () => {
-            vi.spyOn(loginService, 'login').mockRejectedValue(new HttpErrorResponse({ status: 503, statusText: 'Service Unavailable' }));
+            vi.spyOn(signInService, 'login').mockRejectedValue(new HttpErrorResponse({ status: 503, statusText: 'Service Unavailable' }));
 
             component.username = 'testUser';
             component.password = 'correctPassword';
@@ -417,7 +419,7 @@ describe('HomeComponent', () => {
         });
 
         it('should blame the credentials when the server refused them', async () => {
-            vi.spyOn(loginService, 'login').mockRejectedValue(new HttpErrorResponse({ status: 401, statusText: 'Unauthorized' }));
+            vi.spyOn(signInService, 'login').mockRejectedValue(new HttpErrorResponse({ status: 401, statusText: 'Unauthorized' }));
 
             await component.login();
             await fixture.whenStable();
@@ -427,7 +429,7 @@ describe('HomeComponent', () => {
         });
 
         it('should set and reset isSubmittingLogin flag', async () => {
-            const loginSpy = vi.spyOn(loginService, 'login').mockResolvedValue(undefined);
+            const loginSpy = vi.spyOn(signInService, 'login').mockResolvedValue(undefined);
             vi.spyOn(component as any, 'handleLoginSuccess').mockImplementation(() => {});
 
             component.username = 'testUser';
@@ -481,7 +483,7 @@ describe('HomeComponent', () => {
 
     describe('loginWithOidc', () => {
         it('should handle initiation of OIDC login with rememberMe true without triggering handleLoginSuccess', async () => {
-            const loginOidcSpy = vi.spyOn(loginService, 'loginOIDC').mockResolvedValue(undefined);
+            const loginOidcSpy = vi.spyOn(signInService, 'loginOIDC').mockResolvedValue(undefined);
             const handleLoginSuccessSpy = vi.spyOn(component as any, 'handleLoginSuccess').mockImplementation(() => {});
 
             component.rememberMe = true;
@@ -496,7 +498,7 @@ describe('HomeComponent', () => {
         });
 
         it('should handle initiation of OIDC login with rememberMe false', async () => {
-            const loginOidcSpy = vi.spyOn(loginService, 'loginOIDC').mockResolvedValue(undefined);
+            const loginOidcSpy = vi.spyOn(signInService, 'loginOIDC').mockResolvedValue(undefined);
             const handleLoginSuccessSpy = vi.spyOn(component as any, 'handleLoginSuccess').mockImplementation(() => {});
 
             component.rememberMe = false;
@@ -510,7 +512,7 @@ describe('HomeComponent', () => {
         });
 
         it('should handle failed OIDC login', async () => {
-            vi.spyOn(loginService, 'loginOIDC').mockRejectedValue(new Error('OIDC failed'));
+            vi.spyOn(signInService, 'loginOIDC').mockRejectedValue(new Error('OIDC failed'));
 
             component.loginWithOidc();
             await fixture.whenStable();
@@ -529,7 +531,7 @@ describe('HomeComponent', () => {
             const pendingPromise = new Promise<void>((resolve) => {
                 resolveLogin = resolve;
             });
-            vi.spyOn(loginService, 'loginOIDC').mockReturnValue(pendingPromise);
+            vi.spyOn(signInService, 'loginOIDC').mockReturnValue(pendingPromise);
             vi.spyOn(component as any, 'handleLoginSuccess').mockImplementation(() => {});
 
             component.loginWithOidc();

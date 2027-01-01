@@ -1,6 +1,6 @@
 import { Component, OnInit, inject, input } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
-import { LoginService } from 'app/core/login/login.service';
+import { SignInService } from 'app/core/login/sign-in.service';
 import { Saml2Config } from 'app/core/home/saml2-login/saml2.config';
 import { EventManager } from 'app/foundation/service/event-manager.service';
 import { AlertService } from 'app/foundation/service/alert.service';
@@ -12,7 +12,7 @@ import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
     imports: [TumAetUiButtonDirective],
 })
 export class Saml2LoginComponent implements OnInit {
-    private readonly loginService = inject(LoginService);
+    private readonly signInService = inject(SignInService);
     private readonly eventManager = inject(EventManager);
     private readonly alertService = inject(AlertService);
 
@@ -30,7 +30,7 @@ export class Saml2LoginComponent implements OnInit {
     }
 
     loginSAML2() {
-        this.loginService
+        this.signInService
             .loginSAML2(this.rememberMe())
             .then(() => {
                 this.eventManager.broadcast({

@@ -1,9 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { Location } from '@angular/common';
 import { TestBed } from '@angular/core/testing';
 import { AuthServerProvider } from 'app/core/auth/auth-jwt.service';
-import { Login } from 'app/openapi/model/login';
 import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
 import { LocalStorageService } from 'app/foundation/service/local-storage.service';
 import { SessionStorageService } from 'app/foundation/service/session-storage.service';
@@ -21,7 +19,6 @@ describe('AuthServerProvider', () => {
     const storedToken = 'test token with some length';
     const respPayload = { id_token: storedToken };
 
-    const loginUrl = '/api/core/public/authenticate';
     const saml2Url = '/api/core/public/saml2';
     const logoutUrl = '/api/core/public/logout';
 
@@ -42,45 +39,6 @@ describe('AuthServerProvider', () => {
     afterEach(() => {
         httpMock.verify();
         vi.restoreAllMocks();
-    });
-
-    describe('test login', () => {
-        let credentials: Login;
-
-        it('should login with credentials if they should be remembered', async () => {
-            credentials = { username: 'Test user', password: 'password1234', rememberMe: true };
-
-            const loginPromise = firstValueFrom(service.login(credentials));
-
-            const req = httpMock.expectOne({ method: 'POST', url: loginUrl });
-            expect(req.request.serializeBody()).toBe('{"username":"Test user","password":"password1234","rememberMe":true}');
-            req.flush(respPayload);
-
-            await loginPromise;
-        });
-
-        it('should login with credentials if they should not be remembered', async () => {
-            credentials = { username: 'Test user', password: 'password1234', rememberMe: false };
-
-            const loginPromise = firstValueFrom(service.login(credentials));
-
-            const req = httpMock.expectOne({ method: 'POST', url: loginUrl });
-            expect(req.request.serializeBody()).toBe('{"username":"Test user","password":"password1234","rememberMe":false}');
-            req.flush(respPayload);
-
-            await loginPromise;
-        });
-
-        it('should pass on the whole answer of a refused login', async () => {
-            const loginPromise = firstValueFrom(service.login({ username: 'Test user', password: 'wrong-password', rememberMe: false }));
-
-            httpMock.expectOne(loginUrl).flush(null, { status: 429, statusText: 'Too Many Requests', headers: { 'Retry-After': '30' } });
-
-            const error = await loginPromise.catch((refusal: HttpErrorResponse) => refusal);
-            expect(error).toBeInstanceOf(HttpErrorResponse);
-            expect(error).toMatchObject({ status: 429, error: null });
-            expect((error as HttpErrorResponse).headers.get('Retry-After')).toBe('30');
-        });
     });
 
     it('should logout', async () => {
@@ -115,24 +73,6 @@ describe('AuthServerProvider', () => {
             expect(error).toBeInstanceOf(HttpErrorResponse);
             expect((error as HttpErrorResponse).status).toBe(403);
             expect((error as HttpErrorResponse).headers.get('X-artemisApp-error')).toBe('home.errors.internalAccount');
-        });
-    });
-
-    describe('test login with OIDC', () => {
-        afterEach(() => {
-            window.location.hash = '';
-        });
-
-        it('should redirect browser to OIDC authorization endpoint', async () => {
-            // jsdom cannot open another page, but it follows a link within the page
-            vi.spyOn(TestBed.inject(Location), 'prepareExternalUrl').mockImplementation((url) => `/#${url}`);
-
-            const loginPromise = firstValueFrom(service.loginOIDC(true));
-
-            expect(window.location.href).toBe(`${window.location.origin}/#/oauth2/authorization/oidc?rememberMe=true`);
-
-            const resp = await loginPromise;
-            expect(resp).toEqual({});
         });
     });
 

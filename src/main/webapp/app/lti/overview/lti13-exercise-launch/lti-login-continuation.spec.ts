@@ -13,6 +13,7 @@ import { Lti13ExerciseLaunchComponent } from './lti13-exercise-launch.component'
 import { AccountService } from 'app/core/auth/account.service';
 import { User } from 'app/account/user/user.model';
 import { LoginService } from 'app/core/login/login.service';
+import { SignInService } from 'app/core/login/sign-in.service';
 import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { EventManager } from 'app/foundation/service/event-manager.service';
@@ -100,7 +101,7 @@ describe('LTI login continuation', () => {
         startLaunch();
         await vi.waitFor(() => expect(router.url).toBe('/sign-in'));
         storage.store('authenticationToken', 'stale-authentication');
-        const login = TestBed.inject(LoginService);
+        const login = TestBed.inject(SignInService);
         const failedLogin = login.login({ username: 'student', password: 'wrong-password', rememberMe: false });
         http.expectOne('/api/core/public/authenticate').flush({}, { status: 401, statusText: 'Unauthorized' });
         await expect(failedLogin).rejects.toMatchObject({ status: 401 });
