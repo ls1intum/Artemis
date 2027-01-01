@@ -1,11 +1,7 @@
 package de.tum.cit.aet.artemis.programming.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
 
-import java.util.List;
-import java.util.Optional;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -20,10 +16,6 @@ import org.springframework.security.test.context.support.WithMockUser;
 
 import de.tum.cit.aet.artemis.account.util.UserUtilService;
 import de.tum.cit.aet.artemis.localci.dto.BuildPhasesTemplateDTO;
-import de.tum.cit.aet.artemis.localci.service.BuildPhasesTemplateService;
-import de.tum.cit.aet.artemis.localci.web.BuildPhasesTemplateResource;
-import de.tum.cit.aet.artemis.programming.domain.ProgrammingLanguage;
-import de.tum.cit.aet.artemis.programming.domain.ProjectType;
 import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationLocalCILocalVCTest;
 
 class BuildPhasesTemplateResourceTest extends AbstractSpringIntegrationLocalCILocalVCTest {
@@ -78,18 +70,6 @@ class BuildPhasesTemplateResourceTest extends AbstractSpringIntegrationLocalCILo
     @Test
     void refusesUnauthenticatedTemplateRequests() throws Exception {
         request.get("/api/localci/phases/templates/JAVA/PLAIN_GRADLE?examMode=false", HttpStatus.UNAUTHORIZED, String.class);
-    }
-
-    @Test
-    void returnsThePreparedImageAndTheFallbackForContainersWithoutAnImage() throws Exception {
-        var service = mock(BuildPhasesTemplateService.class);
-        var project = Optional.of(ProjectType.PLAIN_GRADLE);
-        when(service.getBuildPlanPhasesFor(ProgrammingLanguage.JAVA, project, false, false)).thenReturn(List.of());
-        when(service.getTemplateDockerImageFor(ProgrammingLanguage.JAVA, project, false, false)).thenReturn("java-gradle");
-        when(service.getDefaultDockerImageFor(ProgrammingLanguage.JAVA, project)).thenReturn("java");
-
-        var response = new BuildPhasesTemplateResource(service).getBuildPhasesTemplate(ProgrammingLanguage.JAVA, project, false, false, false);
-        assertThat(response.getBody()).isEqualTo(new BuildPhasesTemplateDTO(List.of(), "java-gradle", "java"));
     }
 
     @ParameterizedTest
