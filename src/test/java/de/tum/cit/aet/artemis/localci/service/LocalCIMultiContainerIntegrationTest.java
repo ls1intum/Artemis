@@ -322,6 +322,7 @@ class LocalCIMultiContainerIntegrationTest extends AbstractProgrammingIntegratio
             assertThat(push.newSha()).isEqualTo(sandboxCommit);
             assertThat(push.builds()).extracting(build -> build.target()).containsExactlyInAnyOrder(RepositoryType.SOLUTION, RepositoryType.SOLUTION, RepositoryType.TEMPLATE,
                     RepositoryType.TEMPLATE);
+            assertThat(push.builds()).extracting(build -> build.buildJobId()).doesNotContainNull().doesNotHaveDuplicates();
             assertThat(push.builds()).allSatisfy(build -> {
                 assertThat(build.dispatch()).isEqualTo(Dispatch.SUBMITTED);
                 assertThat(build.attributionConflict()).isFalse();
@@ -369,6 +370,26 @@ class LocalCIMultiContainerIntegrationTest extends AbstractProgrammingIntegratio
         assertThat(testPushService.context(exerciseId, sibling.getBuildJobId())).isEqualTo(expected);
         assertThat(testPushService.context(exerciseId, testsJob("independent", "other-group").getBuildJobId())).isNull();
         assertThat(testPushService.context(exerciseId + 1, sibling.getBuildJobId())).isNull();
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "INSTRUCTOR")
+    void historicalJobCannotConfirmItsOwnResultSubmission() {
+        var submission = programmingSubmissionRepository.save(ProgrammingSubmission.createFallbackSubmission(solutionParticipation, ZonedDateTime.now(), testsCommitHash));
+        var result = new Result().submission(submission).successful(false);
+        result.setExerciseId(programmingExercise.getId());
+        var job = testsJob("historical-job", "historical-group");
+        job.setResult(resultRepository.save(result));
+        buildJobRepository.save(job);
+
+        // Historical rows have the ID copied from the result, even if the build was attributed to a fallback submission.
+        var pushId = testPushService.recordPush(new TestRepositoryPush(programmingExercise, null, TestRepositoryPush.Origin.HISTORICAL, null, null, job.getCommitHash()));
+        testPushService.request(new TestPushBuildContext(pushId, submission.getId()), RepositoryType.SOLUTION, 0, job.getCommitHash(), job);
+        var build = testPushService.history(programmingExercise.getId(), null, 20).entries().getFirst().builds().getFirst();
+        assertThat(build.buildJobId()).isEqualTo(job.getBuildJobId());
+        assertThat(build.status()).isEqualTo(job.getBuildStatus());
+        assertThat(build.resultSuccessful()).isNull();
+        assertThat(build.attributionConflict()).isFalse();
     }
 
     @Test

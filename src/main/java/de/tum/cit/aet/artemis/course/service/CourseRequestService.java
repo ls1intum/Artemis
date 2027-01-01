@@ -678,17 +678,17 @@ public class CourseRequestService {
      */
     public CourseRequestsAdminOverviewDTO getAdminOverview(int decidedPage, int decidedPageSize) {
         // Get pending requests with the courses their requester instructs, for all requesters in one query
-        List<CourseRequest> pendingRequests = courseRequestRepository.findAllByStatusOrderByCreatedDateDesc(CourseRequestStatus.PENDING);
-        Set<Long> requesterIds = pendingRequests.stream().map(CourseRequest::getRequester).filter(Objects::nonNull).map(User::getId).collect(Collectors.toSet());
+        List<CourseRequestDTO> pendingRequests = courseRequestRepository.findAllByStatusOrderByCreatedDateDesc(CourseRequestStatus.PENDING);
+        Set<Long> requesterIds = pendingRequests.stream().map(request -> request.requester().id()).collect(Collectors.toSet());
         Map<Long, List<CourseRequestInstructorCourseDTO>> instructorCourses = findInstructorCoursesByUserId(requesterIds);
-        List<CourseRequestDTO> pendingDtos = pendingRequests.stream().map(request -> toDto(request, instructorCoursesOf(request.getRequester(), instructorCourses))).toList();
+        List<CourseRequestDTO> pendingDtos = pendingRequests.stream()
+                .map(request -> request.withInstructorCourses(instructorCourses.getOrDefault(request.requester().id(), List.of()))).toList();
 
         // Get decided requests with pagination (without instructor courses)
         var pageable = PageRequest.of(decidedPage, decidedPageSize);
         var decidedPageResult = courseRequestRepository.findAllByStatusNotOrderByProcessedDateDesc(CourseRequestStatus.PENDING, pageable);
-        List<CourseRequestDTO> decidedDtos = decidedPageResult.getContent().stream().map(this::toDto).toList();
 
-        return new CourseRequestsAdminOverviewDTO(pendingDtos, decidedDtos, decidedPageResult.getTotalElements());
+        return new CourseRequestsAdminOverviewDTO(pendingDtos, decidedPageResult.getContent(), decidedPageResult.getTotalElements());
     }
 
     /**
@@ -707,17 +707,9 @@ public class CourseRequestService {
     }
 
     private List<CourseRequestInstructorCourseDTO> findInstructorCoursesOf(User requester) {
-        Map<Long, List<CourseRequestInstructorCourseDTO>> coursesByUserId = requester != null ? findInstructorCoursesByUserId(Set.of(requester.getId())) : Map.of();
-        return instructorCoursesOf(requester, coursesByUserId);
-    }
-
-    /**
-     * The count shown next to the list is the size of this list, so the two cannot disagree.
-     */
-    private List<CourseRequestInstructorCourseDTO> instructorCoursesOf(User requester, Map<Long, List<CourseRequestInstructorCourseDTO>> coursesByUserId) {
         if (requester == null) {
             return null;
         }
-        return coursesByUserId.getOrDefault(requester.getId(), List.of());
+        return findInstructorCoursesByUserId(Set.of(requester.getId())).getOrDefault(requester.getId(), List.of());
     }
 }

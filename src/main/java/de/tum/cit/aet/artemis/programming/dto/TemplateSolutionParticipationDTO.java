@@ -2,14 +2,11 @@ package de.tum.cit.aet.artemis.programming.dto;
 
 import java.io.Serializable;
 import java.util.List;
-import java.util.Map;
 
 import org.hibernate.Hibernate;
-import org.jspecify.annotations.Nullable;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 
-import de.tum.cit.aet.artemis.assessment.dto.FeedbackItemDTO;
 import de.tum.cit.aet.artemis.exercise.domain.InitializationState;
 import de.tum.cit.aet.artemis.exercise.domain.participation.Participation;
 import de.tum.cit.aet.artemis.programming.domain.AbstractBaseProgrammingExerciseParticipation;
@@ -55,18 +52,7 @@ public record TemplateSolutionParticipationDTO(Long id, String type, String repo
      * @return the converted DTO, or {@code null} if the input was {@code null}
      */
     public static TemplateSolutionParticipationDTO ofTemplate(TemplateProgrammingExerciseParticipation participation) {
-        return ofTemplate(participation, null);
-    }
-
-    /**
-     * Converts a template participation like {@link #ofTemplate(TemplateProgrammingExerciseParticipation)}, with an explicit feedback list for each result.
-     *
-     * @param participation      the template participation (may be {@code null})
-     * @param feedbackByResultId the feedback items by result id, or {@code null} to map the stored feedback that is loaded
-     * @return the converted DTO, or {@code null} if the participation was {@code null}
-     */
-    static TemplateSolutionParticipationDTO ofTemplate(TemplateProgrammingExerciseParticipation participation, @Nullable Map<Long, List<FeedbackItemDTO>> feedbackByResultId) {
-        return of(participation, TYPE_TEMPLATE, feedbackByResultId);
+        return of(participation, TYPE_TEMPLATE);
     }
 
     /**
@@ -76,18 +62,7 @@ public record TemplateSolutionParticipationDTO(Long id, String type, String repo
      * @return the converted DTO, or {@code null} if the input was {@code null}
      */
     public static TemplateSolutionParticipationDTO ofSolution(SolutionProgrammingExerciseParticipation participation) {
-        return ofSolution(participation, null);
-    }
-
-    /**
-     * Converts a solution participation like {@link #ofSolution(SolutionProgrammingExerciseParticipation)}, with an explicit feedback list for each result.
-     *
-     * @param participation      the solution participation (may be {@code null})
-     * @param feedbackByResultId the feedback items by result id, or {@code null} to map the stored feedback that is loaded
-     * @return the converted DTO, or {@code null} if the participation was {@code null}
-     */
-    static TemplateSolutionParticipationDTO ofSolution(SolutionProgrammingExerciseParticipation participation, @Nullable Map<Long, List<FeedbackItemDTO>> feedbackByResultId) {
-        return of(participation, TYPE_SOLUTION, feedbackByResultId);
+        return of(participation, TYPE_SOLUTION);
     }
 
     /**
@@ -111,26 +86,23 @@ public record TemplateSolutionParticipationDTO(Long id, String type, String repo
         return new TemplateSolutionParticipationDTO(id, type, null, null, initializationState, null);
     }
 
-    private static TemplateSolutionParticipationDTO of(AbstractBaseProgrammingExerciseParticipation participation, String type,
-            @Nullable Map<Long, List<FeedbackItemDTO>> feedbackByResultId) {
+    private static TemplateSolutionParticipationDTO of(AbstractBaseProgrammingExerciseParticipation participation, String type) {
         if (participation == null || !Hibernate.isInitialized(participation)) {
             return null;
         }
         return new TemplateSolutionParticipationDTO(participation.getId(), type, participation.getRepositoryUri(), participation.getBuildPlanId(),
-                participation.getInitializationState(), mapSubmissions(participation, feedbackByResultId));
+                participation.getInitializationState(), mapSubmissions(participation));
     }
 
     /**
      * Maps the participation's submissions when they are loaded. Never triggers a lazy load and never mutates the
      * loaded collection.
      */
-    private static List<ProgrammingSubmissionWithResultsDTO> mapSubmissions(Participation participation, @Nullable Map<Long, List<FeedbackItemDTO>> feedbackByResultId) {
+    private static List<ProgrammingSubmissionWithResultsDTO> mapSubmissions(Participation participation) {
         if (participation.getSubmissions() == null || !Hibernate.isInitialized(participation.getSubmissions())) {
             return null;
         }
         return participation.getSubmissions().stream().filter(ProgrammingSubmission.class::isInstance).map(ProgrammingSubmission.class::cast)
-                .map(submission -> feedbackByResultId == null ? ProgrammingSubmissionWithResultsDTO.of(submission)
-                        : ProgrammingSubmissionWithResultsDTO.ofWithFeedback(submission, feedbackByResultId))
-                .toList();
+                .map(ProgrammingSubmissionWithResultsDTO::of).toList();
     }
 }

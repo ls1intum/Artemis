@@ -44,6 +44,7 @@ class UnusedMethodArchitectureTest extends AbstractArchitectureTest {
     private static final Set<String> ENTRY_POINT_ANNOTATIONS = Set.of("org.springframework.web.bind.annotation.RequestMapping",
             "org.springframework.web.bind.annotation.GetMapping", "org.springframework.web.bind.annotation.PostMapping", "org.springframework.web.bind.annotation.PutMapping",
             "org.springframework.web.bind.annotation.DeleteMapping", "org.springframework.web.bind.annotation.PatchMapping",
+            "de.tum.cit.aet.artemis.core.web.annotation.QueryMapping", "de.tum.cit.aet.artemis.core.web.annotation.QueryOrPostMapping",
             "org.springframework.web.bind.annotation.ExceptionHandler", "org.springframework.web.bind.annotation.ModelAttribute",
             "org.springframework.web.bind.annotation.InitBinder", "org.springframework.scheduling.annotation.Scheduled", "org.springframework.scheduling.annotation.Async",
             "org.springframework.context.event.EventListener", "org.springframework.transaction.event.TransactionalEventListener", "org.springframework.context.annotation.Bean",

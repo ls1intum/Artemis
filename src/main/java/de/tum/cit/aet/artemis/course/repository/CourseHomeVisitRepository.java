@@ -24,7 +24,17 @@ public interface CourseHomeVisitRepository extends ArtemisJpaRepository<CourseHo
 
     java.util.List<CourseHomeVisit> findAllByUserIdOrderByCourseId(long userId);
 
-    Optional<CourseHomeVisit> findByCourseIdAndUserId(long courseId, long userId);
+    /**
+     * When a user visited the home page of a course and which welcome variant comes next.
+     *
+     * @param firstSeenAt   the first acknowledged visit
+     * @param lastSeenAt    the last acknowledged visit
+     * @param variantCursor the cursor of the welcome variant
+     */
+    record HomeVisitRow(Instant firstSeenAt, Instant lastSeenAt, long variantCursor) {
+    }
+
+    Optional<HomeVisitRow> findByCourseIdAndUserId(long courseId, long userId);
 
     @Transactional
     @Modifying(clearAutomatically = true, flushAutomatically = true)

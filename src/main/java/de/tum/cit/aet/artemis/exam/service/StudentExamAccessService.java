@@ -11,12 +11,14 @@ import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
 import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.artemis.core.exception.ConflictException;
+import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.core.service.AuthorizationCheckService;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.course.repository.CourseRepository;
 import de.tum.cit.aet.artemis.exam.config.ExamEnabled;
 import de.tum.cit.aet.artemis.exam.domain.Exam;
 import de.tum.cit.aet.artemis.exam.domain.StudentExam;
+import de.tum.cit.aet.artemis.exam.dto.StudentExamAccessDTO;
 import de.tum.cit.aet.artemis.exam.repository.ExamRepository;
 import de.tum.cit.aet.artemis.exam.repository.StudentExamRepository;
 
@@ -81,7 +83,7 @@ public class StudentExamAccessService {
         checkCourseAndExamAccessElseThrow(courseId, examId, user, studentExam.isTestRun(), false);
         validateExamRequestParametersElseThrow(studentExam, examId, courseId);
 
-        if (!Boolean.TRUE.equals(studentExam.isSubmitted())) {
+        if (!studentExam.isSubmitted()) {
             throw new AccessForbiddenException("You are not allowed to access the summary of a student exam which was NOT submitted!");
         }
 
@@ -100,7 +102,8 @@ public class StudentExamAccessService {
      * @param studentExamId the id of the student exam
      */
     public void checkStudentExamAccessElseThrow(Long courseId, Long examId, Long studentExamId) {
-        StudentExam studentExam = studentExamRepository.findByIdElseThrow(studentExamId);
+        StudentExamAccessDTO studentExam = studentExamRepository.findAccessById(studentExamId)
+                .orElseThrow(() -> new EntityNotFoundException("StudentExam", String.valueOf(studentExamId)));
         checkStudentExamAccessElseThrow(courseId, examId, studentExam, userRepository.getUserWithAuthorities());
     }
 
@@ -109,20 +112,20 @@ public class StudentExamAccessService {
      *
      * @param courseId    the if of the course
      * @param examId      the id of the exam
-     * @param studentExam the student exam. NOTE: This must be fetched from the database and
+     * @param studentExam the values of the student exam. NOTE: They must be fetched from the database and
      *                        MUST NOT be taken from a client request as this could be a security issue
      * @param currentUser the current user
      */
-    public void checkStudentExamAccessElseThrow(Long courseId, Long examId, StudentExam studentExam, User currentUser) {
+    public void checkStudentExamAccessElseThrow(Long courseId, Long examId, StudentExamAccessDTO studentExam, User currentUser) {
         checkCourseAndExamAccessElseThrow(courseId, examId, currentUser, studentExam.isTestRun(), false);
 
         // Check that the examId equals the id of the exam of the student exam
-        if (!studentExam.getExam().getId().equals(examId)) {
+        if (!Objects.equals(studentExam.exam().examId(), examId)) {
             throw new ConflictException("The student exam does not belong to the exam", "StudentExam", "studentExamExamConflict");
         }
 
         // Check that the student of the required student exam (from the database) is the current user
-        if (!studentExam.getUser().equals(currentUser)) {
+        if (!currentUser.getId().equals(studentExam.userId())) {
             throw new AccessForbiddenException("Current user is not the user of the requested student exam");
         }
     }

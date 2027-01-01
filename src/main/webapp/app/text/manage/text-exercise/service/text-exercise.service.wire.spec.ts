@@ -447,7 +447,7 @@ describe('TextExerciseService wire contract', () => {
 
         const req = httpMock.expectOne(() => true);
         expect(parse(req)).toEqual({
-            method: 'GET',
+            method: 'POST',
             path: '/api/text/text-exercises/5/check-plagiarism',
             query: { similarityThreshold: '90', minimumScore: '10', minimumSize: '50' },
         });

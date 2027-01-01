@@ -16,22 +16,20 @@ import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
 import de.tum.cit.aet.artemis.communication.service.WebsocketMessagingService;
-import de.tum.cit.aet.artemis.core.domain.FeatureInteraction;
 import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.artemis.core.exception.ConflictException;
 import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.core.security.annotations.EnforceAtLeastStudent;
 import de.tum.cit.aet.artemis.core.security.annotations.enforceRoleInCourse.EnforceAtLeastInstructorInCourse;
 import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;
-import de.tum.cit.aet.artemis.core.service.featureusage.UsageInteraction;
 import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
 import de.tum.cit.aet.artemis.core.util.HttpRequestUtils;
 import de.tum.cit.aet.artemis.course.repository.CourseAthenaConfigRepository;
@@ -96,7 +94,7 @@ public class StudentExamConductionResource {
     }
 
     /**
-     * GET /courses/{courseId}/exams/{examId}/student-exams/{studentExamId}/conduction : Find the specified student exam for the user.
+     * POST /courses/{courseId}/exams/{examId}/student-exams/{studentExamId}/conduction : Start the specified student exam of the user.
      * This will be used for the actual conduction of the exam. The student exam will be returned with the exercises
      * and with the student participation and with the submissions.
      * NOTE: when this is called it will also mark the student exam as started
@@ -108,12 +106,11 @@ public class StudentExamConductionResource {
      * @return the ResponseEntity with status 200 (OK) and with the found student exam as body
      */
     @FeatureUsage(UserFeature.EXAM_TAKE)
-    @UsageInteraction(FeatureInteraction.ACTION)
-    @GetMapping("courses/{courseId}/exams/{examId}/student-exams/{studentExamId}/conduction")
+    @PostMapping("courses/{courseId}/exams/{examId}/student-exams/{studentExamId}/conduction")
     @EnforceAtLeastStudent
-    public ResponseEntity<StudentExamForConductionDTO> getStudentExamForConduction(@PathVariable Long courseId, @PathVariable Long examId, @PathVariable Long studentExamId,
+    public ResponseEntity<StudentExamForConductionDTO> startStudentExamConduction(@PathVariable Long courseId, @PathVariable Long examId, @PathVariable Long studentExamId,
             HttpServletRequest request) {
-        return getStudentExamForConduction(courseId, examId, studentExamId, request, ExamReadAudience.STUDENT);
+        return startStudentExamConduction(courseId, examId, studentExamId, request, ExamReadAudience.STUDENT);
     }
 
     /**
@@ -126,15 +123,14 @@ public class StudentExamConductionResource {
      * @return the instructor-owner conduction projection
      */
     @FeatureUsage(UserFeature.EXAM_TAKE)
-    @UsageInteraction(FeatureInteraction.ACTION)
-    @GetMapping("courses/{courseId}/exams/{examId}/student-exams/{studentExamId}/conduction/for-instructor")
+    @PostMapping("courses/{courseId}/exams/{examId}/student-exams/{studentExamId}/conduction/for-instructor")
     @EnforceAtLeastInstructorInCourse
-    public ResponseEntity<StudentExamForConductionDTO> getStudentExamForInstructorConduction(@PathVariable Long courseId, @PathVariable Long examId,
+    public ResponseEntity<StudentExamForConductionDTO> startStudentExamConductionForInstructor(@PathVariable Long courseId, @PathVariable Long examId,
             @PathVariable Long studentExamId, HttpServletRequest request) {
-        return getStudentExamForConduction(courseId, examId, studentExamId, request, ExamReadAudience.INSTRUCTOR);
+        return startStudentExamConduction(courseId, examId, studentExamId, request, ExamReadAudience.INSTRUCTOR);
     }
 
-    private ResponseEntity<StudentExamForConductionDTO> getStudentExamForConduction(Long courseId, Long examId, Long studentExamId, HttpServletRequest request,
+    private ResponseEntity<StudentExamForConductionDTO> startStudentExamConduction(Long courseId, Long examId, Long studentExamId, HttpServletRequest request,
             ExamReadAudience audience) {
         long start = System.currentTimeMillis();
         // the course roles are loaded together with the user, so the course membership check below needs no further query
@@ -169,7 +165,7 @@ public class StudentExamConductionResource {
             throw new AccessForbiddenException("The exam content is not available after submission or after the end of the exam until the summary is published");
         }
 
-        boolean newlyStarted = !Boolean.TRUE.equals(studentExam.isStarted());
+        boolean newlyStarted = !studentExam.isStarted();
         var response = prepareStudentExamForConduction(request, studentExam, audience, null);
 
         // Preparation commits the started state through the repository before observers refresh their counts.
@@ -177,13 +173,13 @@ public class StudentExamConductionResource {
             websocketMessagingService.sendMessage(ExamWebsocketTopics.EXAM_STARTED.at(examId), "");
         }
 
-        log.info("getStudentExamForConduction done in {}ms for {} exercises for user {}", System.currentTimeMillis() - start, studentExam.getExercises().size(),
+        log.info("startStudentExamConduction done in {}ms for {} exercises for user {}", System.currentTimeMillis() - start, studentExam.getExercises().size(),
                 currentUser.getLogin());
         return ResponseEntity.ok(response);
     }
 
     /**
-     * GET /courses/{courseId}/exams/{examId}/test-runs/{testRunId}/conduction : Find a specific test run for conduction.
+     * POST /courses/{courseId}/exams/{examId}/test-runs/{testRunId}/conduction : Start the specified test run.
      * This will be used for the actual conduction of the test run. The test run will be returned with the exercises
      * and with the student participation and with the submissions.
      * NOTE: when this is called it will also mark the test run as started
@@ -194,10 +190,9 @@ public class StudentExamConductionResource {
      * @param testRunId the id of the student exam of the test run
      * @return the ResponseEntity with status 200 (OK) and with the found test run as body
      */
-    @UsageInteraction(FeatureInteraction.ACTION)
-    @GetMapping("courses/{courseId}/exams/{examId}/test-runs/{testRunId}/conduction")
+    @PostMapping("courses/{courseId}/exams/{examId}/test-runs/{testRunId}/conduction")
     @EnforceAtLeastInstructorInCourse
-    public ResponseEntity<StudentExamForConductionDTO> getTestRunForConduction(@PathVariable Long courseId, @PathVariable Long examId, @PathVariable Long testRunId,
+    public ResponseEntity<StudentExamForConductionDTO> startTestRunConduction(@PathVariable Long courseId, @PathVariable Long examId, @PathVariable Long testRunId,
             HttpServletRequest request) {
         long start = System.currentTimeMillis();
         User currentUser = userRepository.getUserWithAuthorities();
@@ -220,7 +215,7 @@ public class StudentExamConductionResource {
         boolean athenaFormativeFeedbackEnabled = courseAthenaConfigRepository.findConfigOrDisabled(testRun.getExam().getCourse().getId()).formativeFeedbackEnabled();
         var response = prepareStudentExamForConduction(request, testRun, ExamReadAudience.INSTRUCTOR, athenaFormativeFeedbackEnabled);
 
-        log.info("getTestRunForConduction done in {}ms for {} exercises for user {}", System.currentTimeMillis() - start, testRun.getExercises().size(), currentUser.getLogin());
+        log.info("startTestRunConduction done in {}ms for {} exercises for user {}", System.currentTimeMillis() - start, testRun.getExercises().size(), currentUser.getLogin());
         return ResponseEntity.ok(response);
     }
 
@@ -239,17 +234,17 @@ public class StudentExamConductionResource {
     private StudentExamForConductionDTO prepareStudentExamForConduction(HttpServletRequest request, StudentExam studentExam, ExamReadAudience audience,
             @Nullable Boolean athenaFormativeFeedbackEnabled) {
 
-        // In case the studentExam is not yet started, a new participation with a specific initialization date should be created - isStarted uses Boolean
+        // In case the studentExam is not yet started, a new participation with a specific initialization date should be created
         // Test runs are already prepared when they are created.
         // The supervised session of a practice exam is conducted like a real exam, but its participations are linked to the student exam like those of
         // a practice attempt. Participations that the bulk preparation did not create therefore have to be set up and linked here as well, otherwise
         // the conduction, the programming authorization and the summary would not find them.
         boolean isSupervisedSession = studentExam.getExam().getExamMode() == ExamMode.PRACTICE_WITH_SUPERVISED_SESSION && !studentExam.getExam().isTestOrPractice(now());
-        if ((studentExam.getExam().isTestOrPractice(now()) || isSupervisedSession) && !studentExam.isTestRun() && !Boolean.TRUE.equals(studentExam.isStarted())) {
+        if ((studentExam.getExam().isTestOrPractice(now()) || isSupervisedSession) && !studentExam.isTestRun() && !studentExam.isStarted()) {
             studentExamService.setUpPracticeExamExerciseParticipationsAndSubmissions(studentExam);
         }
 
-        if (!Boolean.TRUE.equals(studentExam.isStarted()) || studentExam.getStartedDate() == null) {
+        if (!studentExam.isStarted() || studentExam.getStartedDate() == null) {
             // Return the same millisecond-precision start that subsequent deadline reads get from the database.
             var startDate = studentExam.getStartedDate() != null ? studentExam.getStartedDate() : now().truncatedTo(ChronoUnit.MILLIS);
             studentExam.setStartedAndStartDate(startDate);

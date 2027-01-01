@@ -17,6 +17,7 @@ import de.tum.cit.aet.artemis.account.domain.PasskeyCredential;
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.dto.PasskeyAdminDTO;
 import de.tum.cit.aet.artemis.account.repository.passkey.ArtemisUserCredentialRepository;
+import de.tum.cit.aet.artemis.account.test_repository.PasskeyCredentialsTestRepository;
 import de.tum.cit.aet.artemis.account.test_repository.UserTestRepository;
 import de.tum.cit.aet.artemis.account.util.UserUtilService;
 import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentTest;
@@ -29,7 +30,7 @@ class PasskeyCredentialsRepositoryTest extends AbstractSpringIntegrationIndepend
     private static final String TEST_PREFIX = "passkeyrepotest";
 
     @Autowired
-    private PasskeyCredentialsRepository passkeyCredentialsRepository;
+    private PasskeyCredentialsTestRepository passkeyCredentialsRepository;
 
     @Autowired
     private ArtemisUserCredentialRepository artemisUserCredentialRepository;
@@ -117,5 +118,20 @@ class PasskeyCredentialsRepositoryTest extends AbstractSpringIntegrationIndepend
         assertThat(dto.userId()).isEqualTo(adminUser.getId());
         assertThat(dto.userLogin()).isEqualTo(adminUser.getLogin());
         assertThat(dto.userName()).contains(adminUser.getFirstName()).contains(adminUser.getLastName());
+    }
+
+    @Test
+    void testLabelApprovalAndLoginDoNotOverwriteEachOther() {
+        PasskeyCredential passkey = createAndSavePasskey(regularUser, "old label", false, artemisUserCredentialRepository, passkeyCredentialsRepository);
+
+        assertThat(passkeyCredentialsRepository.updateLabel(passkey.getId(), "new label", "owner", Instant.now())).isOne();
+        assertThat(passkeyCredentialsRepository.updateSuperAdminApproval(passkey.getId(), true, "approver", Instant.now())).isOne();
+        assertThat(passkeyCredentialsRepository.updateAfterLogin(passkey.getId(), 7, Instant.now())).isOne();
+
+        PasskeyCredential updated = passkeyCredentialsRepository.findByCredentialId(passkey.getCredentialId()).orElseThrow();
+        assertThat(updated.getLabel()).isEqualTo("new label");
+        assertThat(updated.isSuperAdminApproved()).isTrue();
+        assertThat(updated.getSignatureCount()).isEqualTo(7);
+        assertThat(updated.getLastModifiedBy()).isEqualTo("approver");
     }
 }

@@ -1,6 +1,7 @@
 package de.tum.cit.aet.artemis.quiz;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.http.HttpStatus.NOT_FOUND;
 import static org.springframework.http.HttpStatus.OK;
 
 import java.time.ZoneOffset;
@@ -8,10 +9,13 @@ import java.time.ZonedDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.stream.Stream;
 
 import org.assertj.core.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.test.context.support.WithMockUser;
 
@@ -28,9 +32,9 @@ import de.tum.cit.aet.artemis.quiz.dto.LeaderboardEntryDTO;
 import de.tum.cit.aet.artemis.quiz.dto.LeaderboardSettingDTO;
 import de.tum.cit.aet.artemis.quiz.dto.LeaderboardWithCurrentUserEntryDTO;
 import de.tum.cit.aet.artemis.quiz.repository.QuizQuestionRepository;
-import de.tum.cit.aet.artemis.quiz.repository.QuizTrainingLeaderboardRepository;
 import de.tum.cit.aet.artemis.quiz.service.QuizTrainingLeaderboardService;
 import de.tum.cit.aet.artemis.quiz.test_repository.QuizExerciseTestRepository;
+import de.tum.cit.aet.artemis.quiz.test_repository.QuizTrainingLeaderboardTestRepository;
 import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentTest;
 
 class QuizTrainingLeaderboardTest extends AbstractSpringIntegrationIndependentTest {
@@ -38,7 +42,7 @@ class QuizTrainingLeaderboardTest extends AbstractSpringIntegrationIndependentTe
     private static final String TEST_PREFIX = "quizleaderboard";
 
     @Autowired
-    private QuizTrainingLeaderboardRepository quizTrainingLeaderboardRepository;
+    private QuizTrainingLeaderboardTestRepository quizTrainingLeaderboardRepository;
 
     @Autowired
     private QuizTrainingLeaderboardService quizTrainingLeaderboardService;
@@ -57,7 +61,7 @@ class QuizTrainingLeaderboardTest extends AbstractSpringIntegrationIndependentTe
 
     @BeforeEach
     void setUp() {
-        userUtilService.addUsers(TEST_PREFIX, 3, 0, 0, 0);
+        userUtilService.addUsers(TEST_PREFIX, 9, 0, 0, 0);
     }
 
     private QuizTrainingLeaderboard getQuizTrainingLeaderboard(Course course, User user) {
@@ -113,8 +117,8 @@ class QuizTrainingLeaderboardTest extends AbstractSpringIntegrationIndependentTe
         quizTrainingLeaderboardRepository.save(quizTrainingLeaderboard);
         quizTrainingLeaderboardRepository.save(quizTrainingLeaderboard2);
         quizTrainingLeaderboardRepository.save(quizTrainingLeaderboard3);
-        LeaderboardEntryDTO testEntry1 = LeaderboardEntryDTO.of(quizTrainingLeaderboard, 2, 5, 0);
-        LeaderboardEntryDTO testEntry2 = LeaderboardEntryDTO.of(quizTrainingLeaderboard2, 1, 5, 0);
+        LeaderboardEntryDTO testEntry1 = expectedEntry(quizTrainingLeaderboard, 2);
+        LeaderboardEntryDTO testEntry2 = expectedEntry(quizTrainingLeaderboard2, 1);
         List<LeaderboardEntryDTO> testList = List.of(testEntry2, testEntry1);
         LeaderboardWithCurrentUserEntryDTO leaderboardDTO = request.get("/api/quiz/courses/" + course.getId() + "/training/leaderboard", OK,
                 LeaderboardWithCurrentUserEntryDTO.class);
@@ -128,23 +132,157 @@ class QuizTrainingLeaderboardTest extends AbstractSpringIntegrationIndependentTe
     }
 
     @Test
-    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
-    void initializeLeaderboardEntry() throws Exception {
-        User user = userTestRepository.getUserByLoginElseThrow(TEST_PREFIX + "student1");
+    @WithMockUser(username = "admin", roles = "ADMIN")
+    void shouldReturnNotFoundForLeaderboardOfMissingCourseAsAdmin() throws Exception {
+        request.get("/api/quiz/courses/-1/training/leaderboard", NOT_FOUND, LeaderboardWithCurrentUserEntryDTO.class);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student4", roles = "USER")
+    void shouldReturnDefaultsWithoutStoringAnEntryBeforeTheFirstAnswer() throws Exception {
+        User user = userTestRepository.getUserByLoginElseThrow(TEST_PREFIX + "student4");
         Course course = courseUtilService.createEnrolledCourse(TEST_PREFIX);
-        userTestRepository.save(user);
-        courseTestRepository.save(course);
-        request.get("/api/quiz/courses/" + course.getId() + "/training/leaderboard", OK, LeaderboardWithCurrentUserEntryDTO.class);
-        QuizTrainingLeaderboard leaderboardEntry = quizTrainingLeaderboardRepository.findByUserIdAndCourseId(user.getId(), course.getId()).orElseThrow();
-        assertThat(leaderboardEntry.getScore()).isEqualTo(0);
-        assertThat(leaderboardEntry.getLeague()).isEqualTo(5);
-        assertThat(leaderboardEntry.getAnsweredCorrectly()).isEqualTo(0);
-        assertThat(leaderboardEntry.getAnsweredWrong()).isEqualTo(0);
-        assertThat(leaderboardEntry.getCourse().getId()).isEqualTo(course.getId());
-        assertThat(leaderboardEntry.getUser().getId()).isEqualTo(user.getId());
-        assertThat(leaderboardEntry.getStreak()).isEqualTo(0);
-        assertThat(leaderboardEntry.isShowInLeaderboard()).isFalse();
-        assertThat(leaderboardEntry.getDueDate()).isCloseTo(ZonedDateTime.now(), Assertions.within(5, ChronoUnit.MINUTES));
+
+        LeaderboardWithCurrentUserEntryDTO leaderboard = request.get("/api/quiz/courses/" + course.getId() + "/training/leaderboard", OK, LeaderboardWithCurrentUserEntryDTO.class);
+
+        assertThat(leaderboard.hasUserSetSettings()).isFalse();
+        assertThat(leaderboard.leaderboardEntries()).isEmpty();
+        LeaderboardEntryDTO entry = leaderboard.currentUserEntry();
+        assertThat(entry.userId()).isEqualTo(user.getId());
+        assertThat(entry.userName()).isEqualTo(user.getName());
+        assertThat(entry.selectedLeague()).isEqualTo(5);
+        assertThat(entry.score()).isZero();
+        assertThat(entry.answeredCorrectly()).isZero();
+        assertThat(entry.answeredWrong()).isZero();
+        assertThat(entry.streak()).isZero();
+        assertThat(entry.dueDate()).as("the iOS app allows a start only after the due date").isBefore(leaderboard.currentTime());
+        assertThat(quizTrainingLeaderboardRepository.findFirstByUser_Id(user.getId())).as("reading stores nothing").isEmpty();
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student5", roles = "USER")
+    void shouldUseTheVisibilityOfAnotherCourseUntilTheFirstAnswerStoresTheEntry() throws Exception {
+        User user = userTestRepository.getUserByLoginElseThrow(TEST_PREFIX + "student5");
+        User other = userTestRepository.getUserByLoginElseThrow(TEST_PREFIX + "student2");
+        quizTrainingLeaderboardRepository.save(getQuizTrainingLeaderboard(courseUtilService.createEnrolledCourse(TEST_PREFIX), user));
+        Course course = courseUtilService.createEnrolledCourse(TEST_PREFIX);
+        quizTrainingLeaderboardRepository.save(getQuizTrainingLeaderboard(course, other));
+
+        LeaderboardWithCurrentUserEntryDTO leaderboard = request.get("/api/quiz/courses/" + course.getId() + "/training/leaderboard", OK, LeaderboardWithCurrentUserEntryDTO.class);
+
+        assertThat(leaderboard.hasUserSetSettings()).isTrue();
+        assertThat(leaderboard.leaderboardEntries()).extracting(LeaderboardEntryDTO::userId).as("the ranking contains only stored entries, so that it is the same for everyone")
+                .containsExactly(other.getId());
+        assertThat(leaderboard.currentUserEntry().userId()).isEqualTo(user.getId());
+        assertThat(quizTrainingLeaderboardRepository.findByUserIdAndCourseId(user.getId(), course.getId())).isEmpty();
+
+        QuizQuestionProgressData data = new QuizQuestionProgressData();
+        data.setLastScore(1.0);
+        data.setBox(2);
+        quizTrainingLeaderboardService.updateLeaderboardScore(user.getId(), course.getId(), data);
+
+        QuizTrainingLeaderboard storedEntry = quizTrainingLeaderboardRepository.findByUserIdAndCourseId(user.getId(), course.getId()).orElseThrow();
+        assertThat(storedEntry.getScore()).isEqualTo(2);
+        assertThat(storedEntry.getAnsweredCorrectly()).isEqualTo(1);
+        assertThat(storedEntry.getLeague()).isEqualTo(5);
+        assertThat(storedEntry.isShowInLeaderboard()).isTrue();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = { false, true })
+    @WithMockUser(username = TEST_PREFIX + "student6", roles = "USER")
+    void shouldStoreTheFirstVisibilityChoiceInTheOwnCoursesWithQuizTraining(boolean chooseInTheSettings) throws Exception {
+        User user = userTestRepository.getUserByLoginElseThrow(TEST_PREFIX + "student6");
+        Course courseWithTraining = courseUtilService.createEnrolledCourse(TEST_PREFIX);
+        saveEndedQuiz(courseWithTraining);
+        Course courseWithoutTraining = courseUtilService.createEnrolledCourse(TEST_PREFIX);
+        Course foreignCourse = courseUtilService.createCourse();
+        saveEndedQuiz(foreignCourse);
+
+        if (chooseInTheSettings) {
+            request.put("/api/quiz/leaderboard-settings", new LeaderboardSettingDTO(true), OK);
+        }
+        else {
+            Course courseOfTheDialog = courseUtilService.createEnrolledCourse(TEST_PREFIX);
+            request.postWithoutResponseBody("/api/quiz/courses/" + courseOfTheDialog.getId() + "/leaderboard-entry", new LeaderboardSettingDTO(true), OK);
+        }
+
+        assertThat(quizTrainingLeaderboardRepository.findByUserIdAndCourseId(user.getId(), courseWithTraining.getId())).get()
+                .satisfies(entry -> assertThat(entry.isShowInLeaderboard()).isTrue());
+        assertThat(quizTrainingLeaderboardRepository.findByUserIdAndCourseId(user.getId(), courseWithoutTraining.getId())).isEmpty();
+        assertThat(quizTrainingLeaderboardRepository.findByUserIdAndCourseId(user.getId(), foreignCourse.getId())).isEmpty();
+        assertThat(request.get("/api/quiz/leaderboard-settings", OK, LeaderboardSettingDTO.class).showInLeaderboard()).isTrue();
+        assertThat(request.get("/api/quiz/courses/" + courseWithTraining.getId() + "/training/leaderboard", OK, LeaderboardWithCurrentUserEntryDTO.class).hasUserSetSettings())
+                .isTrue();
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student7", roles = "USER")
+    void shouldUpdateTheVisibilityWhenTheEntryExistsAlready() throws Exception {
+        User user = userTestRepository.getUserByLoginElseThrow(TEST_PREFIX + "student7");
+        Course course = courseUtilService.createEnrolledCourse(TEST_PREFIX);
+        String url = "/api/quiz/courses/" + course.getId() + "/leaderboard-entry";
+
+        request.postWithoutResponseBody(url, new LeaderboardSettingDTO(false), OK);
+        assertThat(quizTrainingLeaderboardRepository.findByUserIdAndCourseId(user.getId(), course.getId())).get()
+                .satisfies(entry -> assertThat(entry.isShowInLeaderboard()).isFalse());
+
+        request.postWithoutResponseBody(url, new LeaderboardSettingDTO(true), OK);
+        assertThat(quizTrainingLeaderboardRepository.findByUserIdAndCourseId(user.getId(), course.getId())).get()
+                .satisfies(entry -> assertThat(entry.isShowInLeaderboard()).isTrue());
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = { false, true })
+    @WithMockUser(username = TEST_PREFIX + "student8", roles = "USER")
+    void shouldShowTheSameRankingToAllStudentsBeforeTheFirstAnswer(boolean chooseInTheSettings) throws Exception {
+        User first = userTestRepository.getUserByLoginElseThrow(TEST_PREFIX + "student8");
+        User second = userTestRepository.getUserByLoginElseThrow(TEST_PREFIX + "student9");
+        Course otherCourse = courseUtilService.createEnrolledCourse(TEST_PREFIX);
+        quizTrainingLeaderboardRepository.save(getQuizTrainingLeaderboard(otherCourse, first));
+        quizTrainingLeaderboardRepository.save(getQuizTrainingLeaderboard(otherCourse, second));
+        Course course = courseUtilService.createEnrolledCourse(TEST_PREFIX);
+        saveEndedQuiz(course);
+        assertRankingForBothStudents(course, first, second);
+
+        for (User user : List.of(second, first)) {
+            userUtilService.changeUser(user.getLogin());
+            if (chooseInTheSettings) {
+                request.put("/api/quiz/leaderboard-settings", new LeaderboardSettingDTO(true), OK);
+            }
+            else {
+                request.postWithoutResponseBody("/api/quiz/courses/" + course.getId() + "/leaderboard-entry", new LeaderboardSettingDTO(true), OK);
+            }
+            if (user.equals(second)) {
+                assertRankingForBothStudents(course, first, second, second);
+            }
+        }
+        assertRankingForBothStudents(course, first, second, first, second);
+    }
+
+    private void assertRankingForBothStudents(Course course, User first, User second, User... expectedRanking) throws Exception {
+        for (User viewer : List.of(first, second)) {
+            userUtilService.changeUser(viewer.getLogin());
+            var leaderboard = request.get("/api/quiz/courses/" + course.getId() + "/training/leaderboard", OK, LeaderboardWithCurrentUserEntryDTO.class);
+            assertThat(leaderboard.leaderboardEntries()).extracting(LeaderboardEntryDTO::userId).containsExactly(Stream.of(expectedRanking).map(User::getId).toArray(Long[]::new));
+            assertThat(leaderboard.currentUserEntry().userId()).isEqualTo(viewer.getId());
+        }
+    }
+
+    private static LeaderboardEntryDTO expectedEntry(QuizTrainingLeaderboard entry, int rank) {
+        User user = entry.getUser();
+        return new LeaderboardEntryDTO(rank, entry.getLeague(), user.getId(), user.getName(), user.getImageUrl(), entry.getScore(), entry.getAnsweredCorrectly(),
+                entry.getAnsweredWrong(), 0, entry.getDueDate(), entry.getStreak());
+    }
+
+    private void saveEndedQuiz(Course course) {
+        QuizExercise quizExercise = new QuizExercise();
+        quizExercise.setCourse(course);
+        quizExercise.setDueDate(ZonedDateTime.now().minusDays(1));
+        quizExerciseRepository.save(quizExercise);
+        QuizQuestion question = new MultipleChoiceQuestion();
+        question.setExercise(quizExercise);
+        quizQuestionRepository.save(question);
     }
 
     @Test

@@ -2,7 +2,6 @@ package de.tum.cit.aet.artemis.exam.dto.conduction;
 
 import java.util.List;
 
-import org.hibernate.Hibernate;
 import org.jspecify.annotations.Nullable;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
@@ -28,19 +27,18 @@ public record ExamExerciseBaseForConductionDTO(String type, long id, String titl
         ExerciseGroupForConductionDTO exerciseGroup, List<StudentParticipationForConductionDTO> studentParticipations) {
 
     /**
-     * Extracts the common exercise fields from a (masked) exam exercise.
+     * Extracts the common exercise fields of an exam exercise.
      *
-     * @param exercise              the exercise to convert
+     * @param exercise              the values of the exercise
+     * @param studentParticipations the participations of the student, or null if they are not loaded
      * @param allowFeedbackRequests whether the course allows automatic feedback requests, or null if the response does not report it
      * @return the common exercise fields
      */
-    public static ExamExerciseBaseForConductionDTO of(Exercise exercise, @Nullable Boolean allowFeedbackRequests) {
-        var entityParticipations = exercise.getStudentParticipations();
-        List<StudentParticipationForConductionDTO> studentParticipations = (entityParticipations == null || !Hibernate.isInitialized(entityParticipations)) ? null
-                : entityParticipations.stream().map(StudentParticipationForConductionDTO::of).toList();
-        return new ExamExerciseBaseForConductionDTO(exercise.getType(), exercise.getId(), exercise.getTitle(), exercise.getShortName(), exercise.getMaxPoints(),
-                exercise.getBonusPoints(), exercise.getDifficulty(), exercise.getMode(), exercise.isTeamMode(), exercise.getExerciseType(), exercise.getIncludedInOverallScore(),
-                exercise.getProblemStatement(), exercise.getPresentationScoreEnabled(), exercise.getSecondCorrectionEnabled(), exercise.getAllowComplaintsForAutomaticAssessments(),
-                allowFeedbackRequests, exercise.isVisibleToStudents(), ExerciseGroupForConductionDTO.of(exercise.getExerciseGroup()), studentParticipations);
+    public static ExamExerciseBaseForConductionDTO of(ExamExerciseRowDTO exercise, @Nullable List<StudentParticipationForConductionDTO> studentParticipations,
+            @Nullable Boolean allowFeedbackRequests) {
+        return new ExamExerciseBaseForConductionDTO(exercise.type().getValue(), exercise.id(), exercise.title(), exercise.shortName(), exercise.maxPoints(), exercise.bonusPoints(),
+                exercise.difficulty(), exercise.mode(), exercise.mode() == ExerciseMode.TEAM, exercise.type(), exercise.includedInOverallScore(), exercise.problemStatement(),
+                exercise.presentationScoreEnabled(), exercise.secondCorrectionEnabled(), exercise.allowComplaintsForAutomaticAssessments(), allowFeedbackRequests,
+                exercise.visibleToStudents(), exercise.exerciseGroup(), studentParticipations);
     }
 }

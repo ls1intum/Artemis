@@ -24,6 +24,7 @@
                     "HISTORICAL": "Historischer Push",
                     "INFERRED": "Aus einem Build abgeleitete Version"
                 },
+                "job": "Build-Auftrag",
                 "historicalHint": "Historische Builds sind anhand der Version zugeordnet. Der genaue Auslöser und der ausgecheckte Commit sind unbekannt.",
                 "SOLUTION": "Lösung",
                 "TEMPLATE": "Vorlage",

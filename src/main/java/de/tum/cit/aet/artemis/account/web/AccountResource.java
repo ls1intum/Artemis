@@ -242,7 +242,7 @@ public class AccountResource {
         User user = userRepository.getUser();
 
         log.debug("REST request to get student git token of user {} for participation {}", user.getLogin(), participationId);
-        return ResponseEntity.ok(studentGitTokenService.findByUserAndParticipationIdOrElseThrow(user, participationId).getToken());
+        return ResponseEntity.ok(studentGitTokenService.findTokenByUserAndParticipationIdOrElseThrow(user, participationId));
     }
 
     /**

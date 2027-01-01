@@ -83,7 +83,9 @@ Compilation can fail before any test runs, so check the result feedback to see w
 
 An unknown checkout means Artemis could not verify the revision. Older entries distinguish
 logged pushes from revisions inferred from build jobs. Their links are based on matching
-revisions and cannot establish which push triggered a build.
+revisions and cannot establish which push triggered a build. Use the build job ID
+to distinguish containers that started together. For historical links, Artemis shows
+the job status but omits the submission outcome because its attribution is unknown.
 
 ## Configure Grading
 

@@ -6,6 +6,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
 import org.springframework.data.jpa.repository.Modifying;
@@ -24,7 +25,18 @@ public interface AgentTokenRepository extends ArtemisJpaRepository<AgentToken, L
 
     Optional<AgentToken> findByTokenHash(String tokenHash);
 
-    List<AgentToken> findAllByUserIdAndRevokedDateIsNullOrderByCreatedDateDesc(long userId);
+    /** The columns of a token that its owner sees. Never contains the hash of the secret. */
+    record AgentTokenRow(long id, String name, String tokenPrefix, String scopes, Instant createdDate, Instant expiryDate, @Nullable Instant lastUsedDate) {
+    }
+
+    @Query("""
+            SELECT token.id, token.name, token.tokenPrefix, token.scopes, token.createdDate, token.expiryDate, token.lastUsedDate
+            FROM AgentToken token
+            WHERE token.userId = :userId
+                AND token.revokedDate IS NULL
+            ORDER BY token.createdDate DESC
+            """)
+    List<AgentTokenRow> findActiveByUserId(@Param("userId") long userId);
 
     @Query("""
             SELECT COUNT(token)

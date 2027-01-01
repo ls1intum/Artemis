@@ -31,7 +31,7 @@ Variant generation is part of [Hyperion](/admin/hyperion) and is available only 
 
 | Exercise type               | Supported                                                                                                                                                                              |
 | --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Programming                 | Java with Gradle or Maven student and test projects on LocalVC + LocalCI, with whole-exercise generation enabled; no auxiliary repositories, sequential tests, or static code analysis |
+| Programming                 | Java (Gradle or Maven), Python, C (GCC) and OCaml (Dune with solution checkout) on LocalVC + LocalCI. See the [generation prerequisites](/instructor/exercises/hyperion-generation). |
 | Quiz                        | Yes, unless the quiz contains drag-and-drop questions                                                                                                                                  |
 | Modeling, Text, File Upload | No                                                                                                                                                                                     |
 
@@ -207,7 +207,6 @@ The summary above it is written by the model, so read it as a description of wha
 
 ### Generation Is Slow
 
-Programming variants run template and solution builds in the isolated generation
-worker, not the ordinary LocalCI build queue. They require an available worker
-slot. An admitted run can take many minutes; the shared header shows actual
-stages rather than a percentage estimate.
+An isolated generation worker checks the solution and starter before saving the
+new programming exercise. The saved repositories then go through LocalCI.
+A run needs a free worker slot. The shared header shows the current stage.

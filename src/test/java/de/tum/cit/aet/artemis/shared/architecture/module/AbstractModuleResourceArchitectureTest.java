@@ -10,6 +10,7 @@ import java.util.Locale;
 import java.util.Set;
 import java.util.function.Consumer;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.http.ResponseEntity;
@@ -38,6 +39,8 @@ import de.tum.cit.aet.artemis.athena.web.AthenaResource;
 import de.tum.cit.aet.artemis.communication.web.LinkPreviewResource;
 import de.tum.cit.aet.artemis.core.security.annotations.EnforceAdmin;
 import de.tum.cit.aet.artemis.core.security.annotations.ManualConfig;
+import de.tum.cit.aet.artemis.core.web.annotation.QueryMapping;
+import de.tum.cit.aet.artemis.core.web.annotation.QueryOrPostMapping;
 import de.tum.cit.aet.artemis.shared.architecture.AbstractArchitectureTest;
 
 public abstract class AbstractModuleResourceArchitectureTest extends AbstractArchitectureTest implements ModuleArchitectureTest {
@@ -115,12 +118,14 @@ public abstract class AbstractModuleResourceArchitectureTest extends AbstractArc
     }
 
     private static final Set<Class<? extends Annotation>> annotationClasses = Set.of(GetMapping.class, PatchMapping.class, PostMapping.class, PutMapping.class, DeleteMapping.class,
-            RequestMapping.class);
+            QueryMapping.class, QueryOrPostMapping.class, RequestMapping.class);
 
     @Test
     void shouldCorrectlyUseRequestMappingAnnotations() {
+        // QueryMapping and similar annotations are composed of RequestMapping and are no controllers
         // allow empty should since some modules do not have any REST controllers
-        classesOfThisModuleThat().areAnnotatedWith(RequestMapping.class).should(haveCorrectRequestMappingPathForClasses()).allowEmptyShould(true).check(productionClasses);
+        classesOfThisModuleThat().areAnnotatedWith(RequestMapping.class).and().areNotAnnotations().should(haveCorrectRequestMappingPathForClasses()).allowEmptyShould(true)
+                .check(productionClasses);
         for (var annotation : annotationClasses) {
             methods().that().areAnnotatedWith(annotation).should(haveCorrectRequestMappingPathForMethods(annotation)).allowEmptyShould(true).check(productionClasses);
         }
@@ -321,7 +326,7 @@ public abstract class AbstractModuleResourceArchitectureTest extends AbstractArc
 
     /**
      * REST endpoints must express the HTTP verb with the dedicated shortcut annotations
-     * ({@code @GetMapping}/{@code @PostMapping}/{@code @PutMapping}/{@code @PatchMapping}/{@code @DeleteMapping}).
+     * ({@code @GetMapping}/{@code @PostMapping}/{@code @PutMapping}/{@code @PatchMapping}/{@code @DeleteMapping}/{@code @QueryMapping}).
      * {@code @RequestMapping} is reserved for the class-level path prefix and must not annotate an endpoint method: a
      * method-level {@code @RequestMapping} hides the HTTP verb from a quick read of the handler and may bind several
      * verbs to one method, which the verb-specific rules ({@link #endpointMethodNamesShouldMatchTheirHttpVerb()} and
@@ -329,8 +334,8 @@ public abstract class AbstractModuleResourceArchitectureTest extends AbstractArc
      */
     @Test
     void endpointsShouldUseHttpMethodShortcutAnnotations() {
-        methodsOfThisModuleThat().areDeclaredInClassesThat().areAnnotatedWith(RestController.class).should().notBeAnnotatedWith(RequestMapping.class)
-                .because("endpoints must use @GetMapping/@PostMapping/@PutMapping/@PatchMapping/@DeleteMapping; @RequestMapping is only allowed as the class-level path prefix")
+        methodsOfThisModuleThat().areDeclaredInClassesThat().areAnnotatedWith(RestController.class).should().notBeAnnotatedWith(RequestMapping.class).because(
+                "endpoints must use @GetMapping/@PostMapping/@PutMapping/@PatchMapping/@DeleteMapping/@QueryMapping; @RequestMapping is only allowed as the class-level path prefix")
                 .allowEmptyShould(true).check(productionClasses);
     }
 
@@ -431,9 +436,10 @@ public abstract class AbstractModuleResourceArchitectureTest extends AbstractArc
             @Override
             public void check(JavaMethod method, ConditionEvents events) {
                 String name = method.getName();
-                if (method.isAnnotatedWith(GetMapping.class) && startsWithVerbPrefix(name, GET_FORBIDDEN_NAME_PREFIXES)) {
-                    events.add(violated(method, method.getFullName() + " is a @GetMapping but its name '" + name
-                            + "' suggests a mutation. A GET handler must read data — rename it (get/list/find/...) or use the correct HTTP verb."));
+                boolean onlyReads = Stream.of(GetMapping.class, QueryMapping.class, QueryOrPostMapping.class).anyMatch(method::isAnnotatedWith);
+                if (onlyReads && startsWithVerbPrefix(name, GET_FORBIDDEN_NAME_PREFIXES)) {
+                    events.add(violated(method, method.getFullName() + " handles GET or QUERY but its name '" + name
+                            + "' suggests a mutation. Such a handler must read data — rename it (get/list/find/...) or use the correct HTTP verb."));
                 }
                 if (method.isAnnotatedWith(DeleteMapping.class) && startsWithVerbPrefix(name, DELETE_FORBIDDEN_NAME_PREFIXES)) {
                     events.add(violated(method, method.getFullName() + " is a @DeleteMapping but its name '" + name

@@ -46,7 +46,7 @@ public class Exam extends DomainObject {
     private ExamMode examMode = ExamMode.REAL;
 
     @Deprecated(forRemoval = true)
-    @Column(name = "test_exam")
+    @Column(name = "test_exam", nullable = false)
     private boolean practiceExam;
 
     /**
@@ -117,8 +117,8 @@ public class Exam extends DomainObject {
     @Column(name = "max_points")
     private Integer examMaxPoints;
 
-    @Column(name = "randomize_exercise_order")
-    private Boolean randomizeExerciseOrder;
+    @Column(name = "randomize_exercise_order", nullable = false)
+    private boolean randomizeExerciseOrder = false;
 
     /**
      * From all exercise groups connected to the exam, this number of exercises is randomly
@@ -155,7 +155,8 @@ public class Exam extends DomainObject {
     @OneToMany(mappedBy = "exam", cascade = CascadeType.REMOVE, orphanRemoval = true, fetch = FetchType.LAZY)
     private Set<StudentExam> studentExams = new HashSet<>();
 
-    @Column(name = "exam_archive_path")
+    // Written only by ExamRepository.updateExamArchivePath. Saving an exam that was loaded earlier must not reset it.
+    @Column(name = "exam_archive_path", updatable = false)
     private String examArchivePath;
 
     @OneToMany(mappedBy = "exam", cascade = CascadeType.REMOVE, orphanRemoval = true, fetch = FetchType.LAZY)
@@ -327,11 +328,11 @@ public class Exam extends DomainObject {
         this.numberOfCorrectionRoundsInExam = numberOfCorrectionRoundsInExam;
     }
 
-    public Boolean getRandomizeExerciseOrder() {
+    public boolean getRandomizeExerciseOrder() {
         return randomizeExerciseOrder;
     }
 
-    public void setRandomizeExerciseOrder(Boolean randomizeExerciseOrder) {
+    public void setRandomizeExerciseOrder(boolean randomizeExerciseOrder) {
         this.randomizeExerciseOrder = randomizeExerciseOrder;
     }
 
@@ -467,10 +468,6 @@ public class Exam extends DomainObject {
         return examArchivePath;
     }
 
-    public void setExamArchivePath(String examArchivePath) {
-        this.examArchivePath = examArchivePath;
-    }
-
     /**
      * check if students are allowed to see this exam
      *
@@ -486,6 +483,10 @@ public class Exam extends DomainObject {
      * @return true, if the exam has started, otherwise false; an exam without a start date has not started
      */
     public boolean isStarted() {
+        return isStarted(startDate);
+    }
+
+    public static boolean isStarted(@Nullable ZonedDateTime startDate) {
         return startDate != null && startDate.isBefore(ZonedDateTime.now());
     }
 
@@ -495,10 +496,17 @@ public class Exam extends DomainObject {
      * @return true, if the results are published, false if not published or not set!
      */
     public boolean resultsPublished() {
-        if (publishResultsDate == null) {
-            return false;
-        }
-        return publishResultsDate.isBefore(ZonedDateTime.now());
+        return resultsPublished(publishResultsDate);
+    }
+
+    /**
+     * Scalar form of {@link #resultsPublished()} for callers that read the exam as a projection.
+     *
+     * @param publishResultsDate the publication date of the results, may be null
+     * @return true, if the results are published, false if not published or not set!
+     */
+    public static boolean resultsPublished(@Nullable ZonedDateTime publishResultsDate) {
+        return publishResultsDate != null && publishResultsDate.isBefore(ZonedDateTime.now());
     }
 
     /**
@@ -510,11 +518,24 @@ public class Exam extends DomainObject {
      * @return true if the exam summary may be shown to students, false otherwise
      */
     public boolean isExamSummaryPublished() {
+        return isExamSummaryPublished(examMode, examSummaryPublicationDate, publishResultsDate);
+    }
+
+    /**
+     * Scalar form of {@link #isExamSummaryPublished()} for callers that read the exam as a projection.
+     *
+     * @param examMode                   the exam mode
+     * @param examSummaryPublicationDate the configured publication date of the summary, may be null
+     * @param publishResultsDate         the publication date of the results, may be null
+     * @return true if the exam summary may be shown to students, false otherwise
+     */
+    public static boolean isExamSummaryPublished(ExamMode examMode, @Nullable ZonedDateTime examSummaryPublicationDate, @Nullable ZonedDateTime publishResultsDate) {
         // practice exams are self-service practice with no shift concern; their summary is always available
         if (!examMode.isReal() || examSummaryPublicationDate == null) {
             return true;
         }
-        return examSummaryPublicationDate.isBefore(ZonedDateTime.now()) || resultsPublished();
+        ZonedDateTime now = ZonedDateTime.now();
+        return examSummaryPublicationDate.isBefore(now) || publishResultsDate != null && publishResultsDate.isBefore(now);
     }
 
     /**

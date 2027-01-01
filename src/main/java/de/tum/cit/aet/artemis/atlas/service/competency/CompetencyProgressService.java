@@ -39,6 +39,7 @@ import de.tum.cit.aet.artemis.atlas.domain.LearningObject;
 import de.tum.cit.aet.artemis.atlas.domain.competency.CompetencyLearningObjectLink;
 import de.tum.cit.aet.artemis.atlas.domain.competency.CompetencyProgress;
 import de.tum.cit.aet.artemis.atlas.domain.competency.CourseCompetency;
+import de.tum.cit.aet.artemis.atlas.dto.CompetencyLearningObjectsDTO;
 import de.tum.cit.aet.artemis.atlas.dto.CourseCompetencyProgressDTO;
 import de.tum.cit.aet.artemis.atlas.dto.metrics.CompetencyExerciseMasteryCalculationDTO;
 import de.tum.cit.aet.artemis.atlas.dto.metrics.CompetencyLectureUnitMasteryCalculationDTO;
@@ -909,16 +910,6 @@ public class CompetencyProgressService {
     }
 
     /**
-     * Calculates a user's mastery progress scaled to the mastery threshold of the corresponding competency.
-     *
-     * @param competencyProgress The user's progress
-     * @return The progress to the mastery between 0 and 1
-     */
-    public static double getMasteryProgress(@NonNull CompetencyProgress competencyProgress) {
-        return calculateMasteryProgress(competencyProgress.getProgress(), competencyProgress.getConfidence(), competencyProgress.getCompetency().getMasteryThreshold());
-    }
-
-    /**
      * Scales capped mastery to the competency threshold for both graph nodes and recommendations.
      *
      * @param progress         progress percentage, absent when there is no progress row
@@ -951,16 +942,16 @@ public class CompetencyProgressService {
      * @param competency the competency to check
      * @return true if the competency can be mastered without completing any exercises, false otherwise
      */
-    public static boolean canBeMasteredWithoutExercises(@NonNull CourseCompetency competency) {
-        double numberOfLectureUnits = competency.getLectureUnitLinks().size();
-        double numberOfLearningObjects = numberOfLectureUnits + competency.getExerciseLinks().size();
+    public static boolean canBeMasteredWithoutExercises(@NonNull CompetencyLearningObjectsDTO competency) {
+        double numberOfLectureUnits = competency.lectureUnits().size();
+        double numberOfLearningObjects = numberOfLectureUnits + competency.exercises().size();
         if (numberOfLearningObjects == 0) {
             return true;
         }
 
         double achievableProgressScore = numberOfLectureUnits / numberOfLearningObjects * 100;
         // Without exercises, the confidence score is 1 and the mastery is equal to the progress
-        return achievableProgressScore >= competency.getMasteryThreshold();
+        return achievableProgressScore >= competency.competency().masteryThreshold();
     }
 
     /**
@@ -975,17 +966,18 @@ public class CompetencyProgressService {
     /**
      * Gets the progress for the whole course.
      *
-     * @param competency The competency for which to get the progress
-     * @param course     The course for which to get the progress
+     * @param competencyId     The id of the competency for which to get the progress
+     * @param masteryThreshold The progress from which on a student has mastered the competency
+     * @param course           The course for which to get the progress
      * @return The progress for the course
      */
-    public CourseCompetencyProgressDTO getCompetencyCourseProgress(@NonNull CourseCompetency competency, @NonNull Course course) {
-        var numberOfStudents = competencyProgressRepository.countByCompetency(competency.getId());
-        var numberOfMasteredStudents = competencyProgressRepository.countByCompetencyAndMastered(competency.getId(), competency.getMasteryThreshold());
-        var exercises = competency.getExerciseLinks().stream().map(link -> link.getExercise().getId()).collect(Collectors.toSet());
+    public CourseCompetencyProgressDTO getCompetencyCourseProgress(long competencyId, int masteryThreshold, @NonNull Course course) {
+        var numberOfStudents = competencyProgressRepository.countByCompetency(competencyId);
+        var numberOfMasteredStudents = competencyProgressRepository.countByCompetencyAndMastered(competencyId, masteryThreshold);
+        var exercises = courseCompetencyRepository.findExerciseIdsByCompetencyId(competencyId);
         var averageStudentScore = RoundingUtil
                 .roundScoreSpecifiedByCourseSettings(exerciseAverages(exercises).values().stream().mapToDouble(Double::doubleValue).average().orElse(0.0), course);
-        return new CourseCompetencyProgressDTO(competency.getId(), numberOfStudents, numberOfMasteredStudents, averageStudentScore);
+        return new CourseCompetencyProgressDTO(competencyId, numberOfStudents, numberOfMasteredStudents, averageStudentScore);
     }
 
     /** Each exercise contributes equally, regardless of the number of attempts. */

@@ -14,6 +14,7 @@ import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.domain.ExerciseMode;
 import de.tum.cit.aet.artemis.exercise.domain.ExerciseType;
 import de.tum.cit.aet.artemis.exercise.domain.IncludedInOverallScore;
+import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 
 /**
  * Database projection containing the union of exercise fields needed by the course overview response and its score
@@ -40,10 +41,24 @@ public record ExerciseForCourseOverviewDTO(ExerciseType type, Long id, String ti
             @Nullable Double variantGroupMaxPoints, @Nullable ZonedDateTime variantGroupReleaseDate, @Nullable ZonedDateTime variantGroupStartDate,
             @Nullable ZonedDateTime variantGroupDueDate, @Nullable ZonedDateTime variantGroupAssessmentDueDate,
             @Nullable ZonedDateTime variantGroupExampleSolutionPublicationDate) {
-        this(ExerciseType.getExerciseTypeFromClass(type), id, title, maxPoints, bonusPoints, releaseDate, startDate, dueDate, assessmentDueDate, assessmentType, difficulty, mode,
-                includedInOverallScore, presentationScoreEnabled, allowFeedbackRequests, allowOnlineEditor, allowOfflineIde, staticCodeAnalysisEnabled,
-                buildAndTestStudentSubmissionsAfterDueDate, variantGroupId, variantGroupTitle, variantGroupMaxPoints, variantGroupReleaseDate, variantGroupStartDate,
-                variantGroupDueDate, variantGroupAssessmentDueDate, variantGroupExampleSolutionPublicationDate);
+        this(ExerciseType.getExerciseTypeFromClass(type), id, title, maxPoints, bonusPoints, releaseDate, startDate, dueDate, assessmentDueDate,
+                type == ProgrammingExercise.class ? ProgrammingExercise.assessmentTypeOrDefault(assessmentType) : assessmentType, difficulty, mode, includedInOverallScore,
+                presentationScoreEnabled, allowFeedbackRequests, allowOnlineEditor, allowOfflineIde, staticCodeAnalysisEnabled, buildAndTestStudentSubmissionsAfterDueDate,
+                variantGroupId, variantGroupTitle, variantGroupMaxPoints, variantGroupReleaseDate, variantGroupStartDate, variantGroupDueDate, variantGroupAssessmentDueDate,
+                variantGroupExampleSolutionPublicationDate);
+    }
+
+    /**
+     * JPQL constructor for a page that does not show the variant group of the exercise.
+     */
+    public ExerciseForCourseOverviewDTO(Class<? extends Exercise> type, Long id, String title, Double maxPoints, @Nullable Double bonusPoints, @Nullable ZonedDateTime releaseDate,
+            @Nullable ZonedDateTime startDate, @Nullable ZonedDateTime dueDate, @Nullable ZonedDateTime assessmentDueDate, AssessmentType assessmentType,
+            @Nullable DifficultyLevel difficulty, ExerciseMode mode, IncludedInOverallScore includedInOverallScore, @Nullable Boolean presentationScoreEnabled,
+            boolean allowFeedbackRequests, @Nullable Boolean allowOnlineEditor, @Nullable Boolean allowOfflineIde, @Nullable Boolean staticCodeAnalysisEnabled,
+            @Nullable ZonedDateTime buildAndTestStudentSubmissionsAfterDueDate) {
+        this(type, id, title, maxPoints, bonusPoints, releaseDate, startDate, dueDate, assessmentDueDate, assessmentType, difficulty, mode, includedInOverallScore,
+                presentationScoreEnabled, allowFeedbackRequests, allowOnlineEditor, allowOfflineIde, staticCodeAnalysisEnabled, buildAndTestStudentSubmissionsAfterDueDate, null,
+                null, null, null, null, null, null, null);
     }
 
     /**

@@ -80,7 +80,7 @@ public class ExamLiveEventsService {
      * @return the exam-wide announcements in reverse chronological order
      */
     public List<ExamWideAnnouncementEventDTO> getAnnouncements(long examId) {
-        return examLiveEventRepository.findAnnouncementsByExamId(examId).stream().map(ExamWideAnnouncementEvent::asDTO).toList();
+        return examLiveEventRepository.findAnnouncementsByExamId(examId);
     }
 
     /**

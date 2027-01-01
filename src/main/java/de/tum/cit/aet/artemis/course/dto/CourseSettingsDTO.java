@@ -102,7 +102,7 @@ public interface CourseSettingsDTO {
      * @param course course to update
      */
     default void applyEnrollmentSettingsTo(Course course) {
-        course.setEnrollmentEnabled(enrollmentEnabled());
+        course.setEnrollmentEnabled(Boolean.TRUE.equals(enrollmentEnabled()));
         course.setEnrollmentConfirmationMessage(enrollmentConfirmationMessage());
         course.setUnenrollmentEnabled(unenrollmentEnabled());
     }

@@ -4,7 +4,6 @@ import org.jspecify.annotations.Nullable;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 
-import de.tum.cit.aet.artemis.atlas.domain.competency.Source;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
@@ -18,14 +17,4 @@ import io.swagger.v3.oas.annotations.media.Schema;
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
 public record SourceDTO(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) long id, @Schema(requiredMode = Schema.RequiredMode.NOT_REQUIRED) @Nullable String title,
         @Schema(requiredMode = Schema.RequiredMode.NOT_REQUIRED) @Nullable String author, @Schema(requiredMode = Schema.RequiredMode.NOT_REQUIRED) @Nullable String uri) {
-
-    /**
-     * Creates a SourceDTO from the given Source
-     *
-     * @param source the Source
-     * @return the created SourceDTO
-     */
-    public static SourceDTO of(Source source) {
-        return new SourceDTO(source.getId(), source.getTitle(), source.getAuthor(), source.getUri());
-    }
 }

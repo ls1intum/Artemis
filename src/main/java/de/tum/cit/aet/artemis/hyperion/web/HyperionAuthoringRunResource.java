@@ -12,7 +12,6 @@ import org.springframework.context.annotation.Lazy;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -24,6 +23,7 @@ import de.tum.cit.aet.artemis.core.security.annotations.ManualConfig;
 import de.tum.cit.aet.artemis.core.security.annotations.enforceRoleInExercise.EnforceAtLeastEditorInExercise;
 import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;
 import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
+import de.tum.cit.aet.artemis.core.web.annotation.QueryMapping;
 import de.tum.cit.aet.artemis.hyperion.config.HyperionExerciseGenerationEnabled;
 import de.tum.cit.aet.artemis.hyperion.dto.AuthoringRunPageDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.ExerciseGenerationStatusDTO;
@@ -70,7 +70,7 @@ public class HyperionAuthoringRunResource {
      * @param jobIds between one and 500 canonical run identities
      * @return the subset currently accessible to their owner
      */
-    @PostMapping("authoring-runs/access")
+    @QueryMapping("authoring-runs/access")
     @EnforceAtLeastStudent
     @ManualConfig
     @ApiResponse(responseCode = "200", description = "Currently authorized run identities", content = @Content(array = @ArraySchema(maxItems = 500, schema = @Schema(type = "string", maxLength = 128))))

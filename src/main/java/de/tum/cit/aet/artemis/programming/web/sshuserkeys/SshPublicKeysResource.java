@@ -26,7 +26,6 @@ import de.tum.cit.aet.artemis.core.service.SessionFreshnessService;
 import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;
 import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
 import de.tum.cit.aet.artemis.localvc.service.sshuserkeys.UserSshPublicKeyService;
-import de.tum.cit.aet.artemis.programming.domain.UserSshPublicKey;
 import de.tum.cit.aet.artemis.programming.dto.CreateUserSshPublicKeyDTO;
 import de.tum.cit.aet.artemis.programming.dto.GetUserSshPublicKeyDTO;
 
@@ -76,8 +75,7 @@ public class SshPublicKeysResource {
     @EnforceAtLeastStudent
     public ResponseEntity<GetUserSshPublicKeyDTO> getSshPublicKey(@PathVariable Long keyId) {
         User user = userRepository.getUser();
-        UserSshPublicKey key = userSshPublicKeyService.getSshKeyForUser(user, keyId);
-        return ResponseEntity.ok(GetUserSshPublicKeyDTO.of(key));
+        return ResponseEntity.ok(userSshPublicKeyService.getSshKeyForUser(user, keyId));
     }
 
     /**

@@ -74,9 +74,7 @@ export class SubmissionExportDialogComponent implements OnInit {
         this.exportInProgress.set(false);
         (this.examExercise() ? this.exerciseService.findForExamManagement(this.exerciseId()) : this.exerciseService.findForStaff(this.exerciseId()))
             .pipe(
-                tap(({ body: exercise }) => {
-                    this.exercise.set(exercise!);
-                }),
+                tap((exercise) => this.exercise.set(exercise)),
                 catchError((err) => {
                     this.alertService.error(err);
                     this.clear();

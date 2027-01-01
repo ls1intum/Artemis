@@ -76,9 +76,9 @@ export class TextAssessmentApi {
      * @param submissionId
      * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
      */
-    getExampleResultForEditor(exerciseId: number, submissionId: number, options?: import('./request-options').RequestOptions): Observable<TextExampleResult> {
+    getExampleResultForEditor(exerciseId: number, submissionId: number, options?: import('./request-options').RequestOptions): Observable<(TextExampleResult) | null> {
         const url = `${this.basePath}/api/text/exercises/${exerciseId}/submissions/${submissionId}/example-result/for-editor`;
-        return this.http.get<TextExampleResult>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
+        return this.http.get<(TextExampleResult) | null>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 
     /**
@@ -88,9 +88,9 @@ export class TextAssessmentApi {
      * @param submissionId
      * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
      */
-    getExampleResultForTutor(exerciseId: number, submissionId: number, options?: import('./request-options').RequestOptions): Observable<TextExampleResult> {
+    getExampleResultForTutor(exerciseId: number, submissionId: number, options?: import('./request-options').RequestOptions): Observable<(TextExampleResult) | null> {
         const url = `${this.basePath}/api/text/exercises/${exerciseId}/submissions/${submissionId}/example-result`;
-        return this.http.get<TextExampleResult>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
+        return this.http.get<(TextExampleResult) | null>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 
     /**
@@ -98,12 +98,26 @@ export class TextAssessmentApi {
      *
      * @param submissionId
      * @param correctionRound
+     * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
+     */
+    lockTextSubmission(submissionId: number, correctionRound?: number, options?: import('./request-options').RequestOptions): Observable<TextParticipation> {
+        const queryParams = new URLSearchParams();
+        appendQueryParam(queryParams, 'correction-round', correctionRound);
+        const queryString = queryParams.toString();
+        const query = queryString ? '?' + queryString : '';
+        const url = `${this.basePath}/api/text/text-submissions/${submissionId}/lock${query}`;
+        return this.http.post<TextParticipation>(url, null, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
+    }
+
+    /**
+     *
+     *
+     * @param submissionId
      * @param resultId
      * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
      */
-    retrieveParticipationForSubmission(submissionId: number, correctionRound?: number, resultId?: number, options?: import('./request-options').RequestOptions): Observable<TextParticipation> {
+    retrieveParticipationForSubmission(submissionId: number, resultId: number, options?: import('./request-options').RequestOptions): Observable<TextParticipation> {
         const queryParams = new URLSearchParams();
-        appendQueryParam(queryParams, 'correction-round', correctionRound);
         appendQueryParam(queryParams, 'resultId', resultId);
         const queryString = queryParams.toString();
         const query = queryString ? '?' + queryString : '';

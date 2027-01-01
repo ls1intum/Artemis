@@ -1,0 +1,50 @@
+<div class="flex flex-wrap items-center gap-2">
+    <tumaet-ui-select
+        class="min-w-0 flex-[1_1_15rem]"
+        data-testid="hyperion-brief-source"
+        [ariaLabel]="'artemisApp.hyperion.generation.briefSources.source' | artemisTranslate"
+        [placeholder]="'artemisApp.hyperion.generation.briefSources.source' | artemisTranslate"
+        [options]="choices()"
+        optionLabel="label"
+        optionValue="value"
+        [ngModel]="source()"
+        (ngModelChange)="source.set($event)"
+    />
+    @if (source() === 'goals') {
+        @if (competencies.isLoading()) {
+            <output class="m-0 text-sm" jhiTranslate="artemisApp.hyperion.generation.briefSources.loading"></output>
+        } @else if (competencies.error()) {
+            <p class="m-0 text-sm" role="alert" jhiTranslate="artemisApp.hyperion.generation.briefSources.failed"></p>
+        } @else if (options().length) {
+            <tumaet-ui-multi-select
+                class="min-w-0 flex-[1_1_15rem]"
+                data-testid="hyperion-brief-goals"
+                [ariaLabel]="'artemisApp.hyperion.generation.briefSources.select' | artemisTranslate"
+                [placeholder]="'artemisApp.hyperion.generation.briefSources.select' | artemisTranslate"
+                [options]="options()"
+                optionLabel="title"
+                optionValue="id"
+                [ngModel]="selected()"
+                (ngModelChange)="selected.set($event)"
+            />
+        } @else {
+            <output class="m-0 text-sm" jhiTranslate="artemisApp.hyperion.generation.briefSources.empty"></output>
+        }
+    }
+    @if (source() && (source() !== 'goals' || options().length)) {
+        <tumaet-ui-button
+            data-testid="hyperion-brief-insert"
+            severity="secondary"
+            variant="outlined"
+            [disabled]="tooLong() || (source() === 'goals' && !selected().length)"
+            (clicked)="insert()"
+        >
+            <span>{{ (brief().trim() ? 'artemisApp.hyperion.generation.briefSources.append' : 'artemisApp.hyperion.generation.briefSources.use') | artemisTranslate }}</span>
+        </tumaet-ui-button>
+    }
+</div>
+@if (tooLong()) {
+    <p class="mt-2 mb-0 text-sm text-state-danger" role="alert" jhiTranslate="artemisApp.hyperion.generation.briefSources.tooLong"></p>
+} @else if (source() === 'goals' && options().length) {
+    <p class="text-muted-color mt-2 mb-0 text-sm" jhiTranslate="artemisApp.hyperion.generation.briefSources.help"></p>
+}

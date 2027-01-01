@@ -891,11 +891,10 @@ class HyperionQuizQuestionPoolResourceTest extends AbstractSpringIntegrationLoca
         assertThat(lectureUnitRepository.findByCourseIdAndLectureUnitId(courseId, firstTextUnit.getId())).get().extracting(QuizQuestionPoolLectureUnit::getSlideCount).isEqualTo(1);
         assertThat(deck.getSlideCount()).isBetween(101, SLIDE_DECK_PAGES);
 
-        // the plan counts the slides of a recorded unit that has none and stores them
+        // the plan counts the slides of a recorded unit that has none, without storing them
         lectureUnitRepository.updateBuildState(courseId, slideDeckUnit.getId(), deck.getFingerprint(), null, ZonedDateTime.now());
         assertThat(request.get(pool + "/plan", HttpStatus.OK, QuizQuestionPoolPlanDTO.class)).isEqualTo(new QuizQuestionPoolPlanDTO(EXPECTED_ITEMS, 0));
-        assertThat(lectureUnitRepository.findByCourseIdAndLectureUnitId(courseId, slideDeckUnit.getId())).get().extracting(QuizQuestionPoolLectureUnit::getSlideCount)
-                .isEqualTo(deck.getSlideCount());
+        assertThat(lectureUnitRepository.findByCourseIdAndLectureUnitId(courseId, slideDeckUnit.getId())).get().extracting(QuizQuestionPoolLectureUnit::getSlideCount).isNull();
 
         // at 3 questions per 10 slides the deck gets its slides times 3 divided by 10, rounded up to whole calls of ten; a text unit's one slide
         // still fills one call

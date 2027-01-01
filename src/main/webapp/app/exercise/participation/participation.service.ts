@@ -1,164 +1,61 @@
 import { Service, inject } from '@angular/core';
-import { HttpClient, HttpResponse } from '@angular/common/http';
 import { Observable } from 'rxjs';
-import { map, tap } from 'rxjs/operators';
-import { createRequestOption } from 'app/foundation/util/request.util';
+import { map } from 'rxjs/operators';
 import { PageableResult, ParticipationSearch, toPageableResult } from 'app/foundation/pagination/pageable-table';
-import { ParticipationNameExportDTO } from 'app/exercise/exercise-scores/participation-name-export-dto.model';
-import { ParticipationManagementDTO } from 'app/exercise/participation/participation-management-dto.model';
+import { ParticipationManagementDTO, participationRowFromResponse } from 'app/exercise/participation/participation-management-dto.model';
 import { Exercise } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { StudentParticipation } from 'app/exercise/shared/entities/participation/student-participation.model';
 import { ProgrammingExerciseStudentParticipation } from 'app/exercise/shared/entities/participation/programming-exercise-student-participation.model';
 import { Participation, ParticipationType } from 'app/exercise/shared/entities/participation/participation.model';
-import { SubmissionService } from 'app/exercise/submission/submission.service';
 import { ExerciseService } from 'app/exercise/services/exercise.service';
-import { AccountService } from 'app/core/auth/account.service';
-import { convertDateFromClient, convertDateFromServer } from 'app/foundation/util/date.utils';
+import { convertDateFromServer } from 'app/foundation/util/date.utils';
 import dayjs from 'dayjs/esm';
-import { StudentParticipationDTO, fromStudentParticipationDTO } from 'app/exercise/shared/entities/participation/student-participation.dto';
-
-export type EntityResponseType = HttpResponse<StudentParticipation>;
-export type EntityArrayResponseType = HttpResponse<StudentParticipation[]>;
-
-/**
- * DTO for updating a participation's presentation score.
- */
-export interface ParticipationUpdateDTO {
-    id: number;
-    exerciseId: number;
-    presentationScore?: number;
-}
-
-/**
- * DTO for updating a participation's individual due date.
- */
-export interface ParticipationDueDateUpdateDTO {
-    id: number;
-    exerciseId: number;
-    individualDueDate?: string;
-}
-
-/**
- * Request options that are appended as query parameters when deleting a participation.
- */
-export interface ParticipationDeleteOptions {
-    deleteBuildPlan?: boolean;
-    deleteRepository?: boolean;
-}
+import { fromStudentParticipationDTO } from 'app/exercise/shared/entities/participation/student-participation.dto';
+import { ParticipationRetrievalApi } from 'app/openapi/api/participation-retrieval-api';
 
 @Service()
 export class ParticipationService {
-    private http = inject(HttpClient);
-    private submissionService = inject(SubmissionService);
-    private accountService = inject(AccountService);
+    private readonly participationRetrievalApi = inject(ParticipationRetrievalApi);
 
-    public resourceUrl = 'api/exercise/participations';
-
-    update(exercise: Exercise, participation: StudentParticipation): Observable<EntityResponseType> {
-        // Create DTO with only the fields needed for updating presentation score
-        const dto: ParticipationUpdateDTO = {
-            id: participation.id!,
-            exerciseId: exercise.id!,
-            presentationScore: participation.presentationScore,
-        };
-        return this.http
-            .put<StudentParticipationDTO>(`api/exercise/exercises/${exercise.id}/participations`, dto, { observe: 'response' })
-            .pipe(map((res) => this.processParticipationDTOResponseType(res)));
-    }
-
-    updateIndividualDueDates(exercise: Exercise, participations: StudentParticipation[]): Observable<EntityArrayResponseType> {
-        const dtos = participations.map((participation) => this.toDueDateUpdateDTO(participation, exercise.id!));
-        return this.http
-            .put<StudentParticipationDTO[]>(`api/exercise/exercises/${exercise.id}/participations/update-individual-due-date`, dtos, { observe: 'response' })
-            .pipe(map((res) => this.processParticipationDTOArrayResponseType(res)));
-    }
-
-    private toDueDateUpdateDTO(participation: StudentParticipation, exerciseId: number): ParticipationDueDateUpdateDTO {
-        return {
-            id: participation.id!,
-            exerciseId: exerciseId,
-            individualDueDate: convertDateFromClient(participation.individualDueDate),
-        };
-    }
-
-    find(participationId: number): Observable<EntityResponseType> {
-        return this.http
-            .get<StudentParticipationDTO>(`${this.resourceUrl}/${participationId}`, { observe: 'response' })
-            .pipe(map((res) => this.processParticipationDTOResponseType(res)));
+    find(participationId: number): Observable<StudentParticipation> {
+        return this.participationRetrievalApi.getParticipationForCurrentUser(participationId).pipe(map(fromStudentParticipationDTO));
     }
 
     searchParticipations(exerciseId: number, search: ParticipationSearch, kind: 'course' | 'exam' = 'course'): Observable<PageableResult<ParticipationManagementDTO>> {
-        const params: Record<string, string | number> = {
-            page: search.page,
-            pageSize: search.pageSize,
-            sortingOrder: search.sortingOrder,
-            sortedColumn: search.sortedColumn,
-            searchTerm: search.searchTerm,
-        };
-        if (search.filterProp) {
-            params['filterProp'] = search.filterProp;
-        }
-        if (search.scoreRangeLower !== undefined) {
-            params['scoreRangeLower'] = search.scoreRangeLower;
-        }
-        if (search.scoreRangeUpper !== undefined) {
-            params['scoreRangeUpper'] = search.scoreRangeUpper;
-        }
-        return this.http
-            .get<ParticipationManagementDTO[]>(`api/exercise/exercises/${exerciseId}/participations/page${kind === 'exam' ? '/for-exam' : ''}`, {
-                params,
-                observe: 'response',
-            })
-            .pipe(
-                map(toPageableResult),
-                tap(({ content }) =>
-                    content.forEach((dto) => {
-                        dto.initializationDate = convertDateFromServer(dto.initializationDate);
-                        dto.individualDueDate = convertDateFromServer(dto.individualDueDate);
-                        dto.completionDate = convertDateFromServer(dto.completionDate);
-                        dto.correctionRoundResults?.forEach((result) => {
-                            result.completionDate = convertDateFromServer(result.completionDate);
-                        });
-                    }),
-                ),
-            );
-    }
-
-    getParticipationNamesForExport(exerciseId: number): Observable<ParticipationNameExportDTO[]> {
-        return this.http.get<ParticipationNameExportDTO[]>(`api/exercise/exercises/${exerciseId}/participations/names`);
-    }
-
-    delete(participationId: number, req?: ParticipationDeleteOptions): Observable<HttpResponse<void>> {
-        const options = createRequestOption(req);
-        return this.http.delete<void>(`${this.resourceUrl}/${participationId}`, { params: options, observe: 'response' });
-    }
-
-    cleanupBuildPlan(participation: StudentParticipation): Observable<EntityResponseType> {
-        return this.http
-            .put<StudentParticipationDTO>(`${this.resourceUrl}/${participation.id}/cleanup-build-plan`, null, { observe: 'response' })
-            .pipe(map((res) => this.processParticipationDTOResponseType(res)));
+        const { page, pageSize, sortingOrder, sortedColumn, searchTerm, scoreRangeLower, scoreRangeUpper } = search;
+        const filterProp = search.filterProp || undefined;
+        const response =
+            kind === 'exam'
+                ? this.participationRetrievalApi.getExamParticipationsPage(
+                      exerciseId,
+                      page,
+                      pageSize,
+                      sortingOrder,
+                      sortedColumn,
+                      searchTerm,
+                      filterProp,
+                      scoreRangeLower,
+                      scoreRangeUpper,
+                  )
+                : this.participationRetrievalApi.getParticipationsPage(
+                      exerciseId,
+                      page,
+                      pageSize,
+                      sortingOrder,
+                      sortedColumn,
+                      searchTerm,
+                      filterProp,
+                      scoreRangeLower,
+                      scoreRangeUpper,
+                  );
+        return response.pipe(
+            map(toPageableResult),
+            map(({ content, totalElements }) => ({ content: content.map(participationRowFromResponse), totalElements })),
+        );
     }
 
     shouldPreferPractice(exercise?: Exercise): boolean {
         return !!exercise?.dueDate && dayjs().isAfter(exercise.dueDate);
-    }
-
-    protected convertParticipationResponseDatesFromServer(res: EntityResponseType): EntityResponseType {
-        if (res.body) {
-            ParticipationService.convertParticipationDatesFromServer(res.body);
-            res.body.submissions = this.submissionService.convertSubmissionArrayDatesFromServer(res.body.submissions);
-            res.body.exercise = ExerciseService.convertExerciseDatesFromServer(res.body.exercise);
-        }
-        return res;
-    }
-
-    protected convertParticipationResponseArrayDatesFromServer(res: EntityArrayResponseType): EntityArrayResponseType {
-        if (res.body) {
-            res.body.forEach((participation: StudentParticipation) => {
-                ParticipationService.convertParticipationDatesFromServer(participation);
-            });
-        }
-        return res;
     }
 
     /**
@@ -272,39 +169,5 @@ export class ParticipationService {
 
     public getSpecificStudentParticipation(studentParticipations: StudentParticipation[], testRun: boolean): StudentParticipation | undefined {
         return studentParticipations.filter((participation) => !!participation.testRun === testRun).first();
-    }
-
-    /**
-     * This method bundles recurring conversion steps for Participation EntityArrayResponses.
-     * @param participationRes
-     */
-    private processParticipationDTOArrayResponseType(participationRes: HttpResponse<StudentParticipationDTO[]>): EntityArrayResponseType {
-        const convertedResponse = participationRes.clone({ body: participationRes.body?.map(fromStudentParticipationDTO) ?? null });
-        this.setAccessRightsParticipationEntityArrayResponseType(convertedResponse);
-        return convertedResponse;
-    }
-
-    private processParticipationDTOResponseType(participationRes: HttpResponse<StudentParticipationDTO>): EntityResponseType {
-        const convertedResponse = participationRes.clone({ body: participationRes.body ? fromStudentParticipationDTO(participationRes.body) : null });
-        this.setAccessRightsParticipationEntityResponseType(convertedResponse);
-        return convertedResponse;
-    }
-
-    private setAccessRightsParticipationEntityResponseType(res: EntityResponseType): EntityResponseType {
-        if (res.body?.exercise) {
-            this.accountService.setAccessRightsForExercise(res.body.exercise);
-        }
-        return res;
-    }
-
-    private setAccessRightsParticipationEntityArrayResponseType(res: EntityArrayResponseType): EntityArrayResponseType {
-        if (res.body) {
-            res.body.forEach((participation) => {
-                if (participation.exercise) {
-                    this.accountService.setAccessRightsForExercise(participation.exercise);
-                }
-            });
-        }
-        return res;
     }
 }

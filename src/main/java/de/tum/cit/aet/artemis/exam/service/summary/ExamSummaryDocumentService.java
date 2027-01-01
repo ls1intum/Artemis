@@ -193,7 +193,7 @@ public class ExamSummaryDocumentService {
         if (studentExam.isTestRun()) {
             notices.add(ExamSummaryNotice.TEST_RUN);
         }
-        if (!Boolean.TRUE.equals(studentExam.isSubmitted())) {
+        if (!studentExam.isSubmitted()) {
             notices.add(ExamSummaryNotice.UNSUBMITTED);
         }
         if (profile == ExamSummaryViewProfile.INSTRUCTOR && !studentExam.isTestRun() && !studentExam.areResultsPublishedYet()) {
@@ -234,8 +234,8 @@ public class ExamSummaryDocumentService {
 
     private static StudentInfoDTO buildStudentInfo(StudentExam studentExam) {
         User user = studentExam.getUser();
-        return new StudentInfoDTO(studentExam.getId(), user.getName(), user.getLogin(), user.getRegistrationNumber(), studentExam.isTestRun(),
-                Boolean.TRUE.equals(studentExam.isSubmitted()), studentExam.getWorkingTime(), toInstant(studentExam.getStartedDate()), toInstant(studentExam.getSubmissionDate()));
+        return new StudentInfoDTO(studentExam.getId(), user.getName(), user.getLogin(), user.getRegistrationNumber(), studentExam.isTestRun(), studentExam.isSubmitted(),
+                studentExam.getWorkingTime(), toInstant(studentExam.getStartedDate()), toInstant(studentExam.getSubmissionDate()));
     }
 
     private ResultOverviewDTO buildResultOverview(Exam exam, Course course, List<Exercise> exercises, StudentExamWithGradeDTO grades) {
@@ -288,7 +288,7 @@ public class ExamSummaryDocumentService {
             boolean requireQuizAssessment, Course course) {
         StudentParticipation participation = exercise.getStudentParticipations().stream().findFirst().orElse(null);
         Submission submission = participation == null ? null : participation.findLatestSubmission().orElse(null);
-        boolean notSubmitted = submission == null || !Boolean.TRUE.equals(submission.isSubmitted());
+        boolean notSubmitted = submission == null || !submission.isSubmitted();
 
         Double achievedPoints = null;
         Double percentage = null;
@@ -358,8 +358,7 @@ public class ExamSummaryDocumentService {
                 ? ExamSummaryTextLimiter.limit(textSubmission.getText(), ExamSummaryTextLimiter.MAX_ANSWER_LENGTH).text()
                 : null;
         // the client hides the names of the tests and the rules of the code analysis in the same way
-        boolean showTestDetails = instructorCopy
-                || (exercise instanceof ProgrammingExercise programmingExercise && Boolean.TRUE.equals(programmingExercise.getShowTestNamesToStudents()));
+        boolean showTestDetails = instructorCopy || (exercise instanceof ProgrammingExercise programmingExercise && programmingExercise.getShowTestNamesToStudents());
         return ExamSummaryFeedbackBuilder.build(feedbacks, new References(loadLongTexts(result, feedbacks), textBlocks, elementNames, showTestDetails), answerText);
     }
 

@@ -155,7 +155,7 @@ export class AlertService {
                         // A refused background request does not mean the current page itself is forbidden.
                         const fallbackKey = !event.requestMethod
                             ? 'error.http.403'
-                            : ['GET', 'HEAD', 'OPTIONS'].includes(event.requestMethod)
+                            : ['GET', 'HEAD', 'OPTIONS', 'QUERY'].includes(event.requestMethod)
                               ? 'error.http.403Read'
                               : 'error.http.403Action';
                         this.addErrorAlert('You do not have permission to access this content or perform this action.', fallbackKey);

@@ -27,7 +27,8 @@ public record TestRepositoryPushPageDTO(List<EntryDTO> entries, @Nullable Long n
     }
 
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
-    public record BuildDTO(long id, long pushId, RepositoryType target, ZonedDateTime requestedAt, @Nullable Dispatch dispatch, @Nullable BuildStatus status, Integer retryCount,
-            String requestedTestsCommitHash, String checkedOutTestsCommitHash, Boolean resultSuccessful, boolean attributionConflict) {
+    public record BuildDTO(long id, long pushId, @Nullable String buildJobId, RepositoryType target, ZonedDateTime requestedAt, @Nullable Dispatch dispatch,
+            @Nullable BuildStatus status, Integer retryCount, String requestedTestsCommitHash, String checkedOutTestsCommitHash, Boolean resultSuccessful,
+            boolean attributionConflict) {
     }
 }

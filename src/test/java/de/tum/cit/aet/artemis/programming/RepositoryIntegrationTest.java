@@ -61,6 +61,7 @@ import de.tum.cit.aet.artemis.exercise.domain.SubmissionType;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
 import de.tum.cit.aet.artemis.exercise.util.ExerciseUtilService;
 import de.tum.cit.aet.artemis.localvc.service.GitService;
+import de.tum.cit.aet.artemis.localvc.service.RepositoryArchive;
 import de.tum.cit.aet.artemis.localvc.util.LocalVCTestRepository;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismCase;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismComparison;
@@ -745,7 +746,7 @@ class RepositoryIntegrationTest extends AbstractProgrammingIntegrationLocalCILoc
         request.getMap(commitUrl(commit, "/files-change"), HttpStatus.FORBIDDEN, String.class, Boolean.class);
         String selectedFilesUrl = "/api/programming/programming-exercises/" + programmingExercise.getId() + "/files-content-commit-details/selected?commitId=" + commit
                 + "&participationId=" + participation.getId();
-        request.postWithResponseBody(selectedFilesUrl, Set.of(currentLocalFileName), Map.class, HttpStatus.FORBIDDEN);
+        request.queryWithResponseBody(selectedFilesUrl, Set.of(currentLocalFileName), Map.class, HttpStatus.FORBIDDEN);
     }
 
     @ParameterizedTest
@@ -1276,6 +1277,23 @@ class RepositoryIntegrationTest extends AbstractProgrammingIntegrationLocalCILoc
         params.add("file", currentLocalFileName);
         var file = request.get(participationsBaseUrl + participation.getId() + "/repository/file", HttpStatus.OK, byte[].class, params);
         assertThat(new String(file, StandardCharsets.UTF_8)).isEqualTo(expectedContent);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = { false, true })
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testSaveFilesRejectsArchivedParticipation(boolean commit) throws Exception {
+        try (var checkout = gitService.getOrCheckoutRepository(participation.getVcsRepositoryUri(), true, false)) {
+            var file = checkout.getWorkTree().toPath().resolve(currentLocalFileName);
+            var originalContent = Files.readString(file);
+            var originalHead = checkout.resolve("HEAD");
+            assertThat(RepositoryArchive.archive(studentRepository.bareRepositoryPath())).isTrue();
+
+            request.put(participationsBaseUrl + participation.getId() + "/repository/files?commit=" + commit, getFileSubmissions("updatedFileContent"), HttpStatus.FORBIDDEN);
+
+            assertThat(Files.readString(file)).isEqualTo(originalContent);
+            assertThat(checkout.resolve("HEAD")).isEqualTo(originalHead);
+        }
     }
 
     @Test

@@ -1,14 +1,10 @@
 package de.tum.cit.aet.artemis.course.dto;
 
 import java.util.Set;
-import java.util.stream.Collectors;
 
-import org.hibernate.Hibernate;
 import org.jspecify.annotations.Nullable;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
-
-import de.tum.cit.aet.artemis.course.domain.Course;
 
 /**
  * The limited course information shown before a user enrolls.
@@ -18,23 +14,20 @@ import de.tum.cit.aet.artemis.course.domain.Course;
  * @param description                   the optional course description
  * @param semester                      the optional semester label
  * @param enrollmentConfirmationMessage the optional confirmation message
- * @param prerequisites                 the prerequisites that are initialized for the enrollment response
+ * @param prerequisites                 the prerequisites of the course
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
 public record CourseForEnrollmentDTO(long id, String title, @Nullable String description, @Nullable String semester, @Nullable String enrollmentConfirmationMessage,
         Set<CoursePrerequisiteDTO> prerequisites) {
 
     /**
-     * Maps a course and its already initialized prerequisites for enrollment.
+     * Maps a course and its prerequisites for enrollment.
      *
-     * @param course the course to map
+     * @param course        the course to map
+     * @param prerequisites the prerequisites of the course
      * @return the enrollment response
      */
-    public static CourseForEnrollmentDTO of(Course course) {
-        Set<CoursePrerequisiteDTO> prerequisites = Hibernate.isInitialized(course.getPrerequisites())
-                ? course.getPrerequisites().stream().map(CoursePrerequisiteDTO::of).collect(Collectors.toUnmodifiableSet())
-                : Set.of();
-        return new CourseForEnrollmentDTO(course.getId(), course.getTitle(), course.getDescription(), course.getSemester(), course.getEnrollmentConfirmationMessage(),
-                prerequisites);
+    public static CourseForEnrollmentDTO of(EnrollableCourseDTO course, Set<CoursePrerequisiteDTO> prerequisites) {
+        return new CourseForEnrollmentDTO(course.id(), course.title(), course.description(), course.semester(), course.enrollmentConfirmationMessage(), prerequisites);
     }
 }

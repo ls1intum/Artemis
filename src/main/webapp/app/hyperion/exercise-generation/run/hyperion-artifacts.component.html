@@ -21,6 +21,11 @@
                     <span jhiTranslate="artemisApp.hyperion.generation.artifacts.draftTitle"></span>
                 </tumaet-ui-tab>
             }
+            @if (teachingContext()) {
+                <tumaet-ui-tab value="teaching" data-testid="hyperion-artifacts-tab-teaching">
+                    <span jhiTranslate="artemisApp.hyperion.generation.teaching.title"></span>
+                </tumaet-ui-tab>
+            }
         </tumaet-ui-tab-list>
         <tumaet-ui-tab-panels class="p-0">
             @if (showDesign()) {
@@ -36,6 +41,15 @@
             <tumaet-ui-tab-panel value="files" class="block pt-4" preserveContent>
                 <jhi-hyperion-file-change-list [files]="artifacts()" [running]="running()" [emptyTitleKey]="filesEmptyTitleKey()" [emptyDescriptionKey]="filesEmptyHintKey()" />
             </tumaet-ui-tab-panel>
+            @if (teachingContext(); as context) {
+                <tumaet-ui-tab-panel value="teaching" class="block pt-4">
+                    @if (loadingDraft()) {
+                        <output class="block" jhiTranslate="artemisApp.hyperion.generation.artifacts.loading"></output>
+                    } @else {
+                        <jhi-hyperion-teaching-review [context]="context" [snapshot]="draft()" />
+                    }
+                </tumaet-ui-tab-panel>
+            }
             @if (showDraft()) {
                 <tumaet-ui-tab-panel value="draft" class="block pt-4">
                     @if (loadingDraft()) {

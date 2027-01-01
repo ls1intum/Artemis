@@ -12,10 +12,10 @@ import type { ParticipationSubmissionResult } from './participation-submission-r
 import type { Language } from './language';
 
 export interface ParticipationSubmission {
-    id?: number;
+    id: number;
     submitted?: boolean;
     submissionDate?: string;
-    submissionExerciseType?: string;
+    submissionExerciseType: ParticipationSubmissionSubmissionExerciseTypeEnum;
     commitHash?: string;
     text?: string;
     language?: Language;
@@ -24,3 +24,15 @@ export interface ParticipationSubmission {
     filePath?: string;
     results?: Array<ParticipationSubmissionResult>;
 }
+
+export type ParticipationSubmissionSubmissionExerciseTypeEnum = 'programming' | 'modeling' | 'quiz' | 'text' | 'file-upload';
+
+export const ParticipationSubmissionSubmissionExerciseTypeEnum = {
+    Programming: 'programming' as const,
+    Modeling: 'modeling' as const,
+    Quiz: 'quiz' as const,
+    Text: 'text' as const,
+    FileUpload: 'file-upload' as const,
+} as const;
+
+export const ParticipationSubmissionSubmissionExerciseTypeEnumValues = ['programming', 'modeling', 'quiz', 'text', 'file-upload'] as const;

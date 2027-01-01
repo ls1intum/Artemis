@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 import org.eclipse.jgit.lib.Repository;
 import org.jspecify.annotations.Nullable;
@@ -31,6 +32,8 @@ import de.tum.cit.aet.artemis.exercise.domain.review.CommentThread;
 import de.tum.cit.aet.artemis.exercise.domain.review.CommentThreadGroup;
 import de.tum.cit.aet.artemis.exercise.domain.review.CommentThreadLocationType;
 import de.tum.cit.aet.artemis.exercise.domain.review.CommentType;
+import de.tum.cit.aet.artemis.exercise.dto.review.CommentDTO;
+import de.tum.cit.aet.artemis.exercise.dto.review.CommentThreadDTO;
 import de.tum.cit.aet.artemis.exercise.dto.review.ConsistencyIssueCommentContentDTO;
 import de.tum.cit.aet.artemis.exercise.dto.review.CreateCommentThreadDTO;
 import de.tum.cit.aet.artemis.exercise.dto.review.CreateCommentThreadGroupDTO;
@@ -101,10 +104,11 @@ public class ExerciseReviewService {
      * Retrieve all comment threads for an exercise with their comments loaded.
      *
      * @param exerciseId the exercise id
-     * @return list of comment threads with comments
+     * @return the comment threads ordered by id, with their comments ordered by creation date and id
      */
-    public Set<CommentThread> findThreadsWithCommentsByExerciseId(long exerciseId) {
-        return commentThreadRepository.findWithCommentsByExerciseId(exerciseId);
+    public List<CommentThreadDTO> findThreadsWithCommentsByExerciseId(long exerciseId) {
+        Map<Long, List<CommentDTO>> commentsByThread = commentRepository.findDTOsByExerciseId(exerciseId).stream().collect(Collectors.groupingBy(CommentDTO::threadId));
+        return commentThreadRepository.findDTOsByExerciseId(exerciseId).stream().map(thread -> thread.withComments(commentsByThread.getOrDefault(thread.id(), List.of()))).toList();
     }
 
     /**

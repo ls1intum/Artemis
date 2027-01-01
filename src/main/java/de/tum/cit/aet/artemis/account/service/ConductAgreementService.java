@@ -37,7 +37,7 @@ public class ConductAgreementService {
         if (codeOfConduct == null || codeOfConduct.isEmpty()) {
             return true;
         }
-        return conductAgreementRepository.findByCourseIdAndUserId(course.getId(), user.getId()).isPresent();
+        return conductAgreementRepository.existsByCourseIdAndUserId(course.getId(), user.getId());
     }
 
     /**

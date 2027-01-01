@@ -2,9 +2,11 @@ package de.tum.cit.aet.artemis.core.service;
 
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 
+import java.util.Collection;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
@@ -23,7 +25,7 @@ import org.springframework.web.server.ResponseStatusException;
 import de.tum.cit.aet.artemis.account.domain.Authority;
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
-import de.tum.cit.aet.artemis.assessment.domain.Result;
+import de.tum.cit.aet.artemis.account.repository.UserRepository.CalendarSubscriber;
 import de.tum.cit.aet.artemis.core.config.Constants;
 import de.tum.cit.aet.artemis.core.domain.CourseRole;
 import de.tum.cit.aet.artemis.core.dto.CourseViewerDTO;
@@ -39,6 +41,7 @@ import de.tum.cit.aet.artemis.exam.domain.Exam;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.domain.Team;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
+import de.tum.cit.aet.artemis.exercise.dto.ParticipationContextDTO;
 import de.tum.cit.aet.artemis.exercise.repository.TeamRepository;
 import de.tum.cit.aet.artemis.exercise.service.ExerciseDateService;
 import de.tum.cit.aet.artemis.lecture.domain.Lecture;
@@ -78,7 +81,8 @@ public class AuthorizationCheckService {
     // Otherwise we fall back to a single indexed EXISTS query
     // so that endpoints that only load authorities do not pay the cost of fetching all
     // course memberships (which would be a heavy JOIN for users in many courses).
-    private boolean hasCourseRole(User user, Course course, CourseRole role) {
+    // Without a user, the login of the current caller answers the same question, so no check has to load the account.
+    private boolean hasCourseRole(@Nullable User user, Course course, CourseRole role) {
         return hasCourseRole(user, course.getId(), role);
     }
 
@@ -87,19 +91,26 @@ public class AuthorizationCheckService {
      * from the course but its id. It must keep the fallback: a user whose course roles were not loaded has to be
      * answered from the database, not treated as holding no role.
      *
-     * @param user     the user whose role is being checked
+     * @param user     the user whose role is being checked, or null for the current user
      * @param courseId the course to check the role in
      * @param role     the exact role to look for
      * @return true if the user holds that role in the course
      */
-    private boolean hasCourseRole(User user, long courseId, CourseRole role) {
+    private boolean hasCourseRole(@Nullable User user, long courseId, CourseRole role) {
+        if (user == null) {
+            return currentUserHasCourseRole(courseId, Set.of(role));
+        }
         if (user.isCourseRolesLoaded()) {
             return user.getRolesInCourse(courseId).contains(role);
         }
         return userCourseRoleRepository.existsByUser_IdAndCourse_IdAndRole(user.getId(), courseId, role);
     }
 
-    private boolean hasCourseRoleAtLeast(User user, Course course, CourseRole minimum) {
+    private boolean currentUserHasCourseRole(long courseId, Collection<CourseRole> roles) {
+        return SecurityUtils.getCurrentUserLogin().filter(login -> userRepository.existsByLoginInCourseWithMinRole(login, courseId, roles)).isPresent();
+    }
+
+    private boolean hasCourseRoleAtLeast(@Nullable User user, Course course, CourseRole minimum) {
         return hasCourseRoleAtLeast(user, course.getId(), minimum);
     }
 
@@ -115,7 +126,6 @@ public class AuthorizationCheckService {
      */
     @CheckReturnValue
     public boolean isAtLeastEditorInCourse(long courseId, @Nullable User user) {
-        user = loadUserIfNeeded(user);
         return hasCourseRoleAtLeast(user, courseId, CourseRole.EDITOR) || hasAdminAccess(user);
     }
 
@@ -128,7 +138,6 @@ public class AuthorizationCheckService {
      */
     @CheckReturnValue
     public boolean isAtLeastTeachingAssistantInCourse(long courseId, @Nullable User user) {
-        user = loadUserIfNeeded(user);
         return hasCourseRoleAtLeast(user, courseId, CourseRole.TEACHING_ASSISTANT) || hasAdminAccess(user);
     }
 
@@ -141,7 +150,6 @@ public class AuthorizationCheckService {
      */
     @CheckReturnValue
     public boolean isAtLeastStudentInCourse(long courseId, @Nullable User user) {
-        user = loadUserIfNeeded(user);
         return hasCourseRoleAtLeast(user, courseId, CourseRole.STUDENT) || hasAdminAccess(user);
     }
 
@@ -157,13 +165,11 @@ public class AuthorizationCheckService {
      */
     @CheckReturnValue
     public boolean isTeachingAssistantInCourse(long courseId, @Nullable User user) {
-        user = loadUserIfNeeded(user);
         return hasCourseRole(user, courseId, CourseRole.TEACHING_ASSISTANT);
     }
 
     /**
      * Authorize a course viewer and determine the visibility of student-only content in one role read.
-     * The supplied user may be the owner of a calendar subscription rather than the current principal.
      *
      * @param courseId the course to access
      * @param user     the viewer
@@ -171,8 +177,27 @@ public class AuthorizationCheckService {
      * @throws AccessForbiddenException if the viewer has no access to the course
      */
     public boolean checkCourseAccessAndIsOnlyStudent(long courseId, User user) {
-        var roles = userCourseRoleRepository.findRolesInCourse(user.getId(), courseId);
-        if (roles.stream().anyMatch(role -> role.isAtLeast(CourseRole.TEACHING_ASSISTANT)) || hasAdminAccess(user)) {
+        return checkCourseAccessAndIsOnlyStudent(courseId, user.getId(), () -> hasAdminAccess(user));
+    }
+
+    /**
+     * Same as {@link #checkCourseAccessAndIsOnlyStudent(long, User)} for the owner of a calendar subscription, who is normally not the current principal.
+     *
+     * @param courseId   the course to access
+     * @param subscriber the owner of the subscription
+     * @return true for a student without staff privileges
+     * @throws AccessForbiddenException if the subscriber has no access to the course
+     */
+    public boolean checkCourseAccessAndIsOnlyStudent(long courseId, CalendarSubscriber subscriber) {
+        return checkCourseAccessAndIsOnlyStudent(courseId, subscriber.id(), () -> {
+            boolean isCurrentUser = SecurityUtils.getCurrentUserLogin().filter(subscriber.login()::equals).isPresent();
+            return isCurrentUser ? isCurrentUserAdminAccessEnabled() : subscriber.administrator();
+        });
+    }
+
+    private boolean checkCourseAccessAndIsOnlyStudent(long courseId, long userId, BooleanSupplier hasAdminAccess) {
+        var roles = userCourseRoleRepository.findRolesInCourse(userId, courseId);
+        if (roles.stream().anyMatch(role -> role.isAtLeast(CourseRole.TEACHING_ASSISTANT)) || hasAdminAccess.getAsBoolean()) {
             return false;
         }
         if (!roles.contains(CourseRole.STUDENT)) {
@@ -190,7 +215,6 @@ public class AuthorizationCheckService {
      */
     @CheckReturnValue
     public boolean isOnlyStudentInCourse(long courseId, @Nullable User user) {
-        user = loadUserIfNeeded(user);
         return hasCourseRole(user, courseId, CourseRole.STUDENT) && !isAtLeastTeachingAssistantInCourse(courseId, user);
     }
 
@@ -200,12 +224,15 @@ public class AuthorizationCheckService {
      * loading the course entity, which is what the git request path does - it used to fetch all of it, twice for an
      * exam exercise, to supply this one value.
      *
-     * @param user     the user whose role is being checked
+     * @param user     the user whose role is being checked, or null for the current user
      * @param courseId the course to check the role in
      * @param minimum  the lowest role that satisfies the check
      * @return true if the user holds at least that role in the course
      */
-    private boolean hasCourseRoleAtLeast(User user, long courseId, CourseRole minimum) {
+    private boolean hasCourseRoleAtLeast(@Nullable User user, long courseId, CourseRole minimum) {
+        if (user == null) {
+            return currentUserHasCourseRole(courseId, CourseRole.valuesAtLeast(minimum));
+        }
         if (user.isCourseRolesLoaded()) {
             return user.getRolesInCourse(courseId).stream().anyMatch(role -> role.isAtLeast(minimum));
         }
@@ -259,7 +286,6 @@ public class AuthorizationCheckService {
      */
     @CheckReturnValue
     public boolean isAtLeastEditorInCourse(@NonNull Course course, @Nullable User user) {
-        user = loadUserIfNeeded(user);
         return hasCourseRoleAtLeast(user, course, CourseRole.EDITOR) || hasAdminAccess(user);
     }
 
@@ -324,7 +350,6 @@ public class AuthorizationCheckService {
      */
     @CheckReturnValue
     public boolean isAtLeastTeachingAssistantForExercise(@NonNull Exercise exercise, @Nullable User user) {
-        user = loadUserIfNeeded(user);
         return isAtLeastTeachingAssistantInCourse(exercise.getCourseViaExerciseGroupOrCourseMemberElseThrow(), user);
     }
 
@@ -348,8 +373,7 @@ public class AuthorizationCheckService {
      */
     @CheckReturnValue
     public boolean isAtLeastStudentForExercise(@NonNull Exercise exercise, @Nullable User user) {
-        user = loadUserIfNeeded(user);
-        return isStudentInCourse(exercise.getCourseViaExerciseGroupOrCourseMemberElseThrow(), user) || isAtLeastTeachingAssistantForExercise(exercise, user);
+        return isAtLeastStudentInCourse(exercise.getCourseViaExerciseGroupOrCourseMemberElseThrow(), user);
     }
 
     /**
@@ -374,7 +398,6 @@ public class AuthorizationCheckService {
      */
     @CheckReturnValue
     public boolean isAtLeastTeachingAssistantInCourse(@NonNull Course course, @Nullable User user) {
-        user = loadUserIfNeeded(user);
         return hasCourseRoleAtLeast(user, course, CourseRole.TEACHING_ASSISTANT) || hasAdminAccess(user);
     }
 
@@ -424,7 +447,6 @@ public class AuthorizationCheckService {
      */
     @CheckReturnValue
     public boolean isAtLeastStudentInCourse(@NonNull Course course, @Nullable User user) {
-        user = loadUserIfNeeded(user);
         return hasCourseRoleAtLeast(user, course, CourseRole.STUDENT) || hasAdminAccess(user);
     }
 
@@ -580,7 +602,6 @@ public class AuthorizationCheckService {
      */
     @CheckReturnValue
     public boolean isAtLeastInstructorInCourse(long courseId, @Nullable User user) {
-        user = loadUserIfNeeded(user);
         return hasCourseRoleAtLeast(user, courseId, CourseRole.INSTRUCTOR) || hasAdminAccess(user);
     }
 
@@ -609,19 +630,6 @@ public class AuthorizationCheckService {
     }
 
     /**
-     * checks if the passed user is instructor in the given course
-     *
-     * @param course the course that needs to be checked
-     * @param user   the user whose permissions should be checked
-     * @return true, if user is instructor of this course, otherwise false
-     */
-    @CheckReturnValue
-    public boolean isInstructorInCourse(@NonNull Course course, @Nullable User user) {
-        user = loadUserIfNeeded(user);
-        return hasCourseRole(user, course, CourseRole.INSTRUCTOR);
-    }
-
-    /**
      * checks if the passed user is editor in the given course
      *
      * @param course the course that needs to be checked
@@ -630,7 +638,6 @@ public class AuthorizationCheckService {
      */
     @CheckReturnValue
     public boolean isEditorInCourse(@NonNull Course course, @Nullable User user) {
-        user = loadUserIfNeeded(user);
         return hasCourseRole(user, course, CourseRole.EDITOR);
     }
 
@@ -643,7 +650,6 @@ public class AuthorizationCheckService {
      */
     @CheckReturnValue
     public boolean isTeachingAssistantInCourse(@NonNull Course course, @Nullable User user) {
-        user = loadUserIfNeeded(user);
         return hasCourseRole(user, course, CourseRole.TEACHING_ASSISTANT);
     }
 
@@ -656,7 +662,6 @@ public class AuthorizationCheckService {
      */
     @CheckReturnValue
     public boolean isOnlyStudentInCourse(@NonNull Course course, @Nullable User user) {
-        user = loadUserIfNeeded(user);
         return hasCourseRole(user, course, CourseRole.STUDENT) && !isAtLeastTeachingAssistantInCourse(course, user);
     }
 
@@ -669,7 +674,6 @@ public class AuthorizationCheckService {
      */
     @CheckReturnValue
     public boolean isStudentInCourse(@NonNull Course course, @Nullable User user) {
-        user = loadUserIfNeeded(user);
         return hasCourseRole(user, course, CourseRole.STUDENT);
     }
 
@@ -710,7 +714,6 @@ public class AuthorizationCheckService {
      */
     @CheckReturnValue
     public boolean isOwnerOfParticipation(@NonNull StudentParticipation participation, @Nullable User user) {
-        user = loadUserIfNeeded(user);
         if (participation.getParticipant() == null) {
             return false;
         }
@@ -719,7 +722,7 @@ public class AuthorizationCheckService {
             participation.setParticipant(teamRepository.findWithStudentsByIdElseThrow(team.getId()));
         }
 
-        return participation.isOwnedBy(user);
+        return participation.isOwnedBy(user == null ? userRepository.getCurrentUserLogin() : user.getLogin());
     }
 
     /**
@@ -760,7 +763,6 @@ public class AuthorizationCheckService {
         if (exercise.getExerciseGroup() != null) {
             throw new AccessForbiddenException();
         }
-        user = loadUserIfNeeded(user);
         if (hasAdminAccess(user)) {
             return true;
         }
@@ -777,7 +779,6 @@ public class AuthorizationCheckService {
      */
     @CheckReturnValue
     public boolean isAllowedToSeeLectureUnit(@NonNull LectureUnit lectureUnit, @Nullable User user) {
-        user = loadUserIfNeeded(user);
         if (hasAdminAccess(user)) {
             return true;
         }
@@ -884,6 +885,10 @@ public class AuthorizationCheckService {
             return isCurrentUserAdminAccessEnabled();
         }
         boolean isCurrentUser = SecurityUtils.getCurrentUserLogin().filter(login -> Objects.equals(login, user.getLogin())).isPresent();
+        if (user.getAuthorities() == null || !Hibernate.isInitialized(user.getAuthorities())) {
+            // The caller loaded the account without its authorities, so the database answers instead of a second load.
+            return isCurrentUser ? isCurrentUserAdminAccessEnabled() : userRepository.isAdmin(user.getLogin());
+        }
         if (!isCurrentUser) {
             return isAdmin(user);
         }
@@ -974,20 +979,21 @@ public class AuthorizationCheckService {
      * instructor view, they are an instructor of the course), the assessment due date of the corresponding exercise is in the past (or not set) and the
      * result is finished. In the instructor view, instructors are also allowed to retrieve the results of test runs at any time.
      *
-     * @param exercise       the owning exercise
-     * @param participation  the owning participation
-     * @param result         the requested result
+     * @param context        the owning participation with its exercise
+     * @param assessed       whether an assessor has finished the requested result
      * @param instructorView whether the endpoint permits instructor access beyond ownership
      * @return whether the result is visible in this view
      */
     @CheckReturnValue
-    public boolean isUserAllowedToGetResult(Exercise exercise, StudentParticipation participation, Result result, boolean instructorView) {
-        if (instructorView && isAtLeastInstructorForExercise(exercise) && participation.isTestRun()) {
+    public boolean isUserAllowedToGetResult(ParticipationContextDTO context, boolean assessed, boolean instructorView) {
+        long exerciseId = context.exercise().id();
+        boolean instructor = instructorView && isAtLeastInstructorInExercise(exerciseId);
+        if (instructor && context.participation().testRun()) {
             return true;
         }
 
-        return isAtLeastStudentForExercise(exercise) && (isOwnerOfParticipation(participation) || instructorView && isAtLeastInstructorForExercise(exercise))
-                && ExerciseDateService.isAfterAssessmentDueDate(exercise) && result.getAssessor() != null && result.getCompletionDate() != null;
+        return isAtLeastStudentInExercise(exerciseId) && (context.isOwnedBy(SecurityUtils.getCurrentUserLogin().orElseThrow()) || instructor)
+                && ExerciseDateService.isAfterAssessmentDueDate(context.exercise()) && assessed;
     }
 
     /**
@@ -1011,22 +1017,6 @@ public class AuthorizationCheckService {
         if (!isAllowedToAssessExercise(exercise, user, resultId)) {
             throw new AccessForbiddenException("You are not allowed to assess this exercise!");
         }
-    }
-
-    // Only guarantees that authorities are initialized — course roles are intentionally NOT
-    // loaded here. hasCourseRole / hasCourseRoleAtLeast decide adaptively whether to use
-    // the pre-loaded in-memory index (when the caller fetched course roles up front, e.g.
-    // for the dashboard) or a targeted indexed EXISTS query (for single-course endpoints
-    // that only need to verify one membership). Loading course roles unconditionally here
-    // would be an unnecessary heavy JOIN for every auth check on single-course endpoints.
-    private User loadUserIfNeeded(@Nullable User user) {
-        if (user == null) {
-            user = userRepository.getUserWithAuthorities();
-        }
-        else if (user.getAuthorities() == null || !Hibernate.isInitialized(user.getAuthorities())) {
-            user = userRepository.getUserWithAuthorities(user.getLogin());
-        }
-        return user;
     }
 
     /**

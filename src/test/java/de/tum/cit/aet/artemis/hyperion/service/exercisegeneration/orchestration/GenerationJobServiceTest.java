@@ -774,21 +774,21 @@ class GenerationJobServiceTest {
     }
 
     @Test
-    void retainUnsavedArtifacts_makesTheCandidateReadableByTheOwningUser() {
+    void retainArtifacts_makesTheCandidateReadableByTheOwningUser() {
         long exerciseId = 600L;
         ProgrammingExercise exercise = exercise(exerciseId);
         User owner = user("owner");
         String jobId = jobService.startJob(owner, exercise, "go", GenerationMode.GENERATE);
         ExerciseGenerationRetainedArtifactsDTO artifacts = retainedArtifacts(jobId);
 
-        jobService.retainUnsavedArtifacts(exerciseId, jobId, owner.getLogin(), artifacts);
+        jobService.retainArtifacts(exerciseId, jobId, owner.getLogin(), artifacts);
 
         assertThat(jobService.getRetainedArtifacts(owner, exercise)).contains(artifacts);
     }
 
     /** A reclaimed run can still be winding down while its replacement is under way; retaining then would expose its stale draft as the newer run's candidate. */
     @Test
-    void retainUnsavedArtifacts_isRefusedForARunTheExerciseHasMovedPast() {
+    void retainArtifacts_isRefusedForARunTheExerciseHasMovedPast() {
         long exerciseId = 602L;
         ProgrammingExercise exercise = exercise(exerciseId);
         User owner = user("owner");
@@ -796,7 +796,7 @@ class GenerationJobServiceTest {
         jobService.clearJob(exerciseId, stragglerJobId);
         jobService.startJob(owner, exercise, "go again", GenerationMode.GENERATE);
 
-        jobService.retainUnsavedArtifacts(exerciseId, stragglerJobId, owner.getLogin(), retainedArtifacts(stragglerJobId));
+        jobService.retainArtifacts(exerciseId, stragglerJobId, owner.getLogin(), retainedArtifacts(stragglerJobId));
 
         assertThat(jobService.getRetainedArtifacts(owner, exercise)).isEmpty();
     }
@@ -806,7 +806,7 @@ class GenerationJobServiceTest {
      * this run is still current, so the write must fail closed rather than repopulate the slot.
      */
     @Test
-    void retainUnsavedArtifacts_isRefusedWhenNeitherTranscriptNorActiveJobNamesTheRun() {
+    void retainArtifacts_isRefusedWhenNeitherTranscriptNorActiveJobNamesTheRun() {
         long exerciseId = 603L;
         ProgrammingExercise exercise = exercise(exerciseId);
         User owner = user("owner");
@@ -815,7 +815,7 @@ class GenerationJobServiceTest {
         // Stands in for the transcript ageing out of the replay store while a superseded worker was still winding down.
         transcriptMap().remove(String.valueOf(exerciseId));
 
-        jobService.retainUnsavedArtifacts(exerciseId, jobId, owner.getLogin(), retainedArtifacts(jobId));
+        jobService.retainArtifacts(exerciseId, jobId, owner.getLogin(), retainedArtifacts(jobId));
 
         assertThat(jobService.getRetainedArtifacts(owner, exercise)).isEmpty();
     }
@@ -827,7 +827,7 @@ class GenerationJobServiceTest {
         User owner = user("owner");
         String jobId = jobService.startJob(owner, exercise, "go", GenerationMode.GENERATE);
         var draft = retainedArtifacts(jobId);
-        jobService.retainUnsavedArtifacts(exerciseId, jobId, owner.getLogin(), draft);
+        jobService.retainArtifacts(exerciseId, jobId, owner.getLogin(), draft);
 
         var edit = ExerciseGenerationFileChangeDTO.of("template/src/Main.java", ExerciseGenerationFileChangeDTO.ACTION_WRITE, 2);
         assertThat(jobService.recordFileUpdate(exerciseId, jobId, new GenerationFileUpdate(edit, "unfinished repair"))).isTrue();
@@ -836,7 +836,7 @@ class GenerationJobServiceTest {
         assertThat(jobService.getRetainedArtifacts(user("other"), exercise)).isEmpty();
 
         var revised = new ExerciseGenerationRetainedArtifactsDTO(jobId, ExerciseGenerationArtifactCompleteness.COMPLETE, "Revised", null, draft.files());
-        jobService.retainUnsavedArtifacts(exerciseId, jobId, owner.getLogin(), revised);
+        jobService.retainArtifacts(exerciseId, jobId, owner.getLogin(), revised);
         assertThat(jobService.getRetainedArtifacts(owner, exercise)).contains(revised);
     }
 
@@ -846,20 +846,23 @@ class GenerationJobServiceTest {
         ProgrammingExercise exercise = exercise(exerciseId);
         User owner = user("owner");
         String jobId = jobService.startJob(owner, exercise, "go", GenerationMode.GENERATE);
-        jobService.retainUnsavedArtifacts(exerciseId, jobId, owner.getLogin(), retainedArtifacts(jobId));
+        var saved = new ExerciseGenerationRetainedArtifactsDTO(jobId, ExerciseGenerationArtifactCompleteness.COMPLETE, "[task][Sort](testSort)", null, List.of(), 17L,
+                Map.of("testSort", "S1"));
+        jobService.retainArtifacts(exerciseId, jobId, owner.getLogin(), saved);
 
+        assertThat(jobService.getRetainedArtifacts(owner, exercise)).contains(saved);
         assertThat(jobService.getRetainedArtifacts(user("other"), exercise)).isEmpty();
     }
 
     @Test
-    void retainUnsavedArtifacts_withAnEmptySnapshot_retainsNothing() {
+    void retainArtifacts_withAnEmptySnapshot_retainsNothing() {
         long exerciseId = 602L;
         ProgrammingExercise exercise = exercise(exerciseId);
         User owner = user("owner");
         String jobId = jobService.startJob(owner, exercise, "go", GenerationMode.GENERATE);
         ExerciseGenerationRetainedArtifactsDTO empty = new ExerciseGenerationRetainedArtifactsDTO(jobId, ExerciseGenerationArtifactCompleteness.COMPLETE, null, null, List.of());
 
-        jobService.retainUnsavedArtifacts(exerciseId, jobId, owner.getLogin(), empty);
+        jobService.retainArtifacts(exerciseId, jobId, owner.getLogin(), empty);
 
         assertThat(jobService.getRetainedArtifacts(owner, exercise)).isEmpty();
     }
@@ -870,7 +873,7 @@ class GenerationJobServiceTest {
         ProgrammingExercise exercise = exercise(exerciseId);
         User owner = user("owner");
         String firstJob = jobService.startJob(owner, exercise, "first", GenerationMode.GENERATE);
-        jobService.retainUnsavedArtifacts(exerciseId, firstJob, owner.getLogin(), retainedArtifacts(firstJob));
+        jobService.retainArtifacts(exerciseId, firstJob, owner.getLogin(), retainedArtifacts(firstJob));
         jobService.clearJob(exerciseId, firstJob);
         assertThat(jobService.getRetainedArtifacts(owner, exercise)).isPresent();
 
@@ -885,7 +888,7 @@ class GenerationJobServiceTest {
         ProgrammingExercise exercise = exercise(exerciseId);
         User owner = user("owner");
         String jobId = jobService.startJob(owner, exercise, "go", GenerationMode.GENERATE);
-        jobService.retainUnsavedArtifacts(exerciseId, jobId, owner.getLogin(), retainedArtifacts(jobId));
+        jobService.retainArtifacts(exerciseId, jobId, owner.getLogin(), retainedArtifacts(jobId));
         jobService.clearJob(exerciseId, jobId);
 
         jobService.discardRetainedRun(exerciseId, "different-job");
@@ -915,7 +918,7 @@ class GenerationJobServiceTest {
         User owner = user("owner");
         String jobId = jobService.startJob(owner, exercise, "go", GenerationMode.GENERATE);
         jobService.recordEvent(exerciseId, jobId, ExerciseGenerationEventDTO.of(ExerciseGenerationEventDTO.Type.ERROR, "Generation failed."), true);
-        jobService.retainUnsavedArtifacts(exerciseId, jobId, owner.getLogin(), retainedArtifacts(jobId));
+        jobService.retainArtifacts(exerciseId, jobId, owner.getLogin(), retainedArtifacts(jobId));
         jobService.clearJob(exerciseId, jobId);
 
         assertThat(jobService.getStatus(owner, exercise)).get().extracting(ExerciseGenerationStatusDTO::artifactsRetained).isEqualTo(true);
@@ -929,7 +932,7 @@ class GenerationJobServiceTest {
         User owner = user("owner");
         String jobId = jobService.startJob(owner, exercise, "go", GenerationMode.GENERATE);
         jobService.recordEvent(exerciseId, jobId, ExerciseGenerationEventDTO.of(ExerciseGenerationEventDTO.Type.ERROR, "Generation failed."), true);
-        jobService.retainUnsavedArtifacts(exerciseId, jobId, owner.getLogin(), retainedArtifacts(jobId));
+        jobService.retainArtifacts(exerciseId, jobId, owner.getLogin(), retainedArtifacts(jobId));
         jobService.clearJob(exerciseId, jobId);
 
         assertThat(jobService.getStatus(user("other"), exercise)).get().extracting(ExerciseGenerationStatusDTO::artifactsRetained).isEqualTo(false);
@@ -1911,7 +1914,7 @@ class GenerationJobServiceTest {
         jobService.recordFileChange(exerciseId, firstJob, fileChange("solution/Before.java"));
         jobService.recordEvent(exerciseId, firstJob, ExerciseGenerationEventDTO.of(ExerciseGenerationEventDTO.Type.ERROR, "Verification failed"), true);
         ExerciseGenerationRetainedArtifactsDTO previousArtifacts = retainedArtifacts(firstJob);
-        jobService.retainUnsavedArtifacts(exerciseId, firstJob, owner.getLogin(), previousArtifacts);
+        jobService.retainArtifacts(exerciseId, firstJob, owner.getLogin(), previousArtifacts);
         jobService.clearJob(exerciseId, firstJob);
         assertThat(jobService.getStatus(owner, exercise)).hasValueSatisfying(status -> {
             assertThat(status.jobId()).isEqualTo(firstJob);

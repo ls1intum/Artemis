@@ -91,6 +91,10 @@ class OpenApiOperationIdArchitectureTest extends AbstractArchitectureTest {
                         Set<RequestMethod> httpMethods = EnumSet.noneOf(RequestMethod.class);
                         httpMethods.addAll(Arrays.asList(controllerMapping == null ? new RequestMethod[0] : controllerMapping.method()));
                         httpMethods.addAll(Arrays.asList(mapping.method()));
+                        // The specification lists QUERY as post, because OpenAPI 3.1 does not know it.
+                        if (httpMethods.remove(RequestMethod.QUERY)) {
+                            httpMethods.add(RequestMethod.POST);
+                        }
                         if (httpMethods.isEmpty()) {
                             httpMethods.addAll(SPRINGDOC_DEFAULT_HTTP_METHODS);
                         }

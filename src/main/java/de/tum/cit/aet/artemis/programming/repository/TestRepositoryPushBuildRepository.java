@@ -66,12 +66,13 @@ public interface TestRepositoryPushBuildRepository extends ArtemisJpaRepository<
             """)
     Optional<TestPushBuildContext> findContext(@Param("exerciseId") long exerciseId, @Param("jobId") String jobId);
 
+    // The backfill copied the result’s submission ID. Only a live dispatch has an independently recorded expectation.
     @Query("""
             SELECT new de.tum.cit.aet.artemis.programming.dto.TestRepositoryPushPageDTO$BuildDTO(
-                link.id, link.push.id, link.target, link.requestedAt, link.dispatch, j.buildStatus, link.attempt,
+                link.id, link.push.id, j.buildJobId, link.target, link.requestedAt, link.dispatch, j.buildStatus, link.attempt,
                 link.requestedTestsCommitHash, link.checkedOutTestsCommitHash,
-                CASE WHEN r.submission.id = link.submissionId THEN r.successful ELSE NULL END,
-                CASE WHEN r.submission.id <> link.submissionId THEN TRUE ELSE FALSE END)
+                CASE WHEN link.push.origin NOT IN (HISTORICAL, INFERRED) AND r.submission.id = link.submissionId THEN r.successful ELSE NULL END,
+                CASE WHEN link.push.origin NOT IN (HISTORICAL, INFERRED) AND r.submission.id <> link.submissionId THEN TRUE ELSE FALSE END)
             FROM TestRepositoryPushBuild link
                 LEFT JOIN link.job j
                 LEFT JOIN j.result r

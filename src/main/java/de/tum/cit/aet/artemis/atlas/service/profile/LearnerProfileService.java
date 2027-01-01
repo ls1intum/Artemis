@@ -10,6 +10,7 @@ import org.springframework.stereotype.Service;
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.atlas.config.AtlasEnabled;
 import de.tum.cit.aet.artemis.atlas.domain.profile.LearnerProfile;
+import de.tum.cit.aet.artemis.atlas.dto.LearnerProfileDTO;
 import de.tum.cit.aet.artemis.atlas.repository.LearnerProfileRepository;
 
 @Conditional(AtlasEnabled.class)
@@ -35,6 +36,16 @@ public class LearnerProfileService {
         // The profile holds the key, so it is saved on its own. Saving the account instead would cascade into a merge
         // copy and leave this object without an id.
         return learnerProfileRepository.save(profile);
+    }
+
+    /**
+     * Get the feedback preferences of a user. A user without a profile gets the default values; the profile is only created when the user saves preferences.
+     *
+     * @param userId the user whose preferences are read
+     * @return the stored preferences, or the default ones with the id 0
+     */
+    public LearnerProfileDTO getLearnerProfile(long userId) {
+        return learnerProfileRepository.findDTOByUserId(userId).map(LearnerProfileDTO::withValuesInRange).orElse(LearnerProfileDTO.DEFAULT);
     }
 
     /**

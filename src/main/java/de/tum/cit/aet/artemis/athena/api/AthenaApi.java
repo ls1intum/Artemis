@@ -8,6 +8,7 @@ import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Controller;
 
 import de.tum.cit.aet.artemis.athena.config.AthenaEnabled;
+import de.tum.cit.aet.artemis.athena.dto.AthenaExerciseDTO;
 import de.tum.cit.aet.artemis.athena.service.AthenaScheduleService;
 import de.tum.cit.aet.artemis.athena.service.AthenaSubmissionSelectionService;
 import de.tum.cit.aet.artemis.course.dto.CourseAthenaConfigDTO;
@@ -28,7 +29,7 @@ public class AthenaApi extends AbstractAthenaApi {
     }
 
     public void scheduleExerciseForAthenaIfRequired(Exercise exercise) {
-        athenaScheduleService.ifPresent(service -> service.scheduleExerciseForAthenaIfRequired(exercise));
+        athenaScheduleService.ifPresent(service -> service.scheduleExerciseForAthenaIfRequired(AthenaExerciseDTO.of(exercise)));
     }
 
     public void cancelScheduledAthena(Long exerciseId) {

@@ -5,6 +5,7 @@ import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Collectors;
 
 import jakarta.validation.Valid;
 
@@ -44,8 +45,12 @@ import de.tum.cit.aet.artemis.exercise.repository.ExerciseRepository;
 import de.tum.cit.aet.artemis.exercise.repository.StudentParticipationRepository;
 import de.tum.cit.aet.artemis.exercise.service.ExerciseDateService;
 import de.tum.cit.aet.artemis.exercise.service.ParticipationService;
+import de.tum.cit.aet.artemis.localvc.service.RepositoryReopenService;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.quiz.domain.QuizExercise;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 
 /**
  * REST controller for updating participations.
@@ -72,6 +77,8 @@ public class ParticipationUpdateResource {
 
     private final InstanceMessageSendService instanceMessageSendService;
 
+    private final RepositoryReopenService repositoryReopenService;
+
     private final GradingScaleService gradingScaleService;
 
     private final ExerciseRepository exerciseRepository;
@@ -82,7 +89,7 @@ public class ParticipationUpdateResource {
 
     public ParticipationUpdateResource(ParticipationService participationService, ExerciseRepository exerciseRepository, AuthorizationCheckService authCheckService,
             UserRepository userRepository, StudentParticipationRepository studentParticipationRepository, ExerciseDateService exerciseDateService,
-            InstanceMessageSendService instanceMessageSendService, GradingScaleService gradingScaleService) {
+            InstanceMessageSendService instanceMessageSendService, GradingScaleService gradingScaleService, RepositoryReopenService repositoryReopenService) {
         this.participationService = participationService;
         this.exerciseRepository = exerciseRepository;
         this.authCheckService = authCheckService;
@@ -91,6 +98,7 @@ public class ParticipationUpdateResource {
         this.exerciseDateService = exerciseDateService;
         this.instanceMessageSendService = instanceMessageSendService;
         this.gradingScaleService = gradingScaleService;
+        this.repositoryReopenService = repositoryReopenService;
     }
 
     /**
@@ -101,6 +109,12 @@ public class ParticipationUpdateResource {
      * @return the ResponseEntity with status 200 (OK) and with body the updated participation, or with status 400 (Bad Request) if the participation is not valid, or with status
      *         500 (Internal Server Error) if the participation couldn't be updated
      */
+    @Operation(summary = "Set the presentation score of a participation", description = "Removes the score if the request contains none or the exercise has no presentation score.")
+    @ApiResponse(responseCode = "200", description = "The updated participation without its participant")
+    @ApiResponse(responseCode = "400", description = "A required field is missing, the participation is a practice participation, the score is not between 0 and 100, or the participant already gave the maximum number of presentations.", content = @Content)
+    @ApiResponse(responseCode = "403", description = "The caller is not at least a tutor in the course of the exercise.", content = @Content)
+    @ApiResponse(responseCode = "404", description = "The participation does not exist.", content = @Content)
+    @ApiResponse(responseCode = "409", description = "The participation or the request belongs to another exercise.", content = @Content)
     @PutMapping("exercises/{exerciseId}/participations")
     @EnforceAtLeastStudent
     @ManualConfig
@@ -118,14 +132,13 @@ public class ParticipationUpdateResource {
             throw new ConflictException("The participation does not belong to the specified exercise", ENTITY_NAME, "noidmatch");
         }
 
-        Course course = existingParticipation.getExercise().getCourseViaExerciseGroupOrCourseMember();
+        Course course = existingParticipation.getExercise().getCourseViaExerciseGroupOrCourseMemberElseThrow();
         boolean hideParticipant = !authCheckService.isAtLeastInstructorInCourse(course, user) && !authCheckService.isOwnerOfParticipation(existingParticipation)
                 && exerciseDateService.isAssessmentAnonymizationActive(existingParticipation.getExercise());
         String participantLabel = hideParticipant ? existingParticipation.getId().toString() : existingParticipation.getParticipant().getName();
         Double newPresentationScore = dto.presentationScore();
 
-        if (newPresentationScore != null && existingParticipation.getExercise().getPresentationScoreEnabled() != null
-                && existingParticipation.getExercise().getPresentationScoreEnabled()) {
+        if (newPresentationScore != null && existingParticipation.getExercise().getPresentationScoreEnabled()) {
             Optional<GradingScale> gradingScale = gradingScaleService.findGradingScaleByCourseId(course.getId());
 
             // Presentation Score is only valid for non practice participations
@@ -188,6 +201,11 @@ public class ParticipationUpdateResource {
      * @param dueDateUpdateDTOs the DTOs containing participation IDs and new due dates.
      * @return all participations where the individual due date actually changed.
      */
+    @Operation(summary = "Set the individual due dates of participations")
+    @ApiResponse(responseCode = "200", description = "Only the participations whose due date changed")
+    @ApiResponse(responseCode = "400", description = "A required field is missing, a participation is sent for another exercise, or the exercise is an exam or quiz exercise.", content = @Content)
+    @ApiResponse(responseCode = "403", description = "The caller is not an instructor in the course of the exercise.", content = @Content)
+    @ApiResponse(responseCode = "404", description = "The exercise does not exist.", content = @Content)
     @PutMapping("exercises/{exerciseId}/participations/update-individual-due-date")
     @EnforceAtLeastInstructorInExercise
     public ResponseEntity<List<StudentParticipationDTO>> updateParticipationDueDates(@PathVariable long exerciseId,
@@ -210,6 +228,7 @@ public class ParticipationUpdateResource {
         final List<StudentParticipation> updatedParticipations = studentParticipationRepository.saveAllAndFlush(changedParticipations);
 
         if (!updatedParticipations.isEmpty() && exercise instanceof ProgrammingExercise programmingExercise) {
+            repositoryReopenService.reopenAfterDateChange(programmingExercise.getId(), updatedParticipations.stream().map(StudentParticipation::getId).collect(Collectors.toSet()));
             log.info("Updating scheduling for exercise {} (id {}) due to changed individual due dates.", exercise.getTitle(), exercise.getId());
             instanceMessageSendService.sendProgrammingExerciseSchedule(programmingExercise.getId());
             List<StudentParticipation> participationsBeforeDueDate = updatedParticipations.stream().filter(exerciseDateService::isBeforeDueDate).toList();

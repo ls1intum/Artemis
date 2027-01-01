@@ -5,7 +5,8 @@ import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 import java.time.Duration;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
-import java.util.Comparator;
+import java.util.Collection;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -36,19 +37,17 @@ import org.springframework.stereotype.Service;
 
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
-import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.assessment.dto.UserNameAndLoginDTO;
 import de.tum.cit.aet.artemis.assessment.repository.ResultRepository;
 import de.tum.cit.aet.artemis.assessment.repository.ResultRepository.ManagementResult;
-import de.tum.cit.aet.artemis.core.domain.DomainObject;
 import de.tum.cit.aet.artemis.core.dto.PagedSearchDTO;
 import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.course.repository.CourseConfigurationRepository;
 import de.tum.cit.aet.artemis.exam.dto.ExamSubmissionGateDTO;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
+import de.tum.cit.aet.artemis.exercise.domain.ExerciseType;
 import de.tum.cit.aet.artemis.exercise.domain.InitializationState;
 import de.tum.cit.aet.artemis.exercise.domain.ParticipationFilter;
-import de.tum.cit.aet.artemis.exercise.domain.Submission;
 import de.tum.cit.aet.artemis.exercise.domain.SubmissionType;
 import de.tum.cit.aet.artemis.exercise.domain.Team;
 import de.tum.cit.aet.artemis.exercise.domain.participation.Participant;
@@ -56,11 +55,22 @@ import de.tum.cit.aet.artemis.exercise.domain.participation.Participation;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
 import de.tum.cit.aet.artemis.exercise.dto.CorrectionRoundResultDTO;
 import de.tum.cit.aet.artemis.exercise.dto.DetailedParticipationDTO;
+import de.tum.cit.aet.artemis.exercise.dto.DetailedResultDTO;
+import de.tum.cit.aet.artemis.exercise.dto.DetailedSubmissionDTO;
+import de.tum.cit.aet.artemis.exercise.dto.ExerciseFieldsDTO;
+import de.tum.cit.aet.artemis.exercise.dto.LatestSubmissionRowDTO;
+import de.tum.cit.aet.artemis.exercise.dto.ParticipantTeamDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ParticipationDueDateUpdateDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ParticipationManagementDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ParticipationNameExportDTO;
+import de.tum.cit.aet.artemis.exercise.dto.ParticipationRowDTO;
 import de.tum.cit.aet.artemis.exercise.dto.PracticeExamAttemptDTO;
+import de.tum.cit.aet.artemis.exercise.dto.StudentDetailRowDTO;
 import de.tum.cit.aet.artemis.exercise.dto.StudentParticipationSubmitTargetDTO;
+import de.tum.cit.aet.artemis.exercise.dto.SubmissionDetailRowDTO;
+import de.tum.cit.aet.artemis.exercise.dto.SubmissionResultRowDTO;
+import de.tum.cit.aet.artemis.exercise.dto.SubmissionRowDTO;
+import de.tum.cit.aet.artemis.exercise.dto.TeamMemberRowDTO;
 import de.tum.cit.aet.artemis.exercise.dto.TeamParticipationNameRowDTO;
 import de.tum.cit.aet.artemis.exercise.repository.ParticipationRepository;
 import de.tum.cit.aet.artemis.exercise.repository.StudentParticipationRepository;
@@ -79,9 +89,10 @@ import de.tum.cit.aet.artemis.modeling.domain.ModelingExercise;
 import de.tum.cit.aet.artemis.programming.domain.OnlineIdeExperienceLevel;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseStudentParticipation;
-import de.tum.cit.aet.artemis.programming.domain.ProgrammingSubmission;
 import de.tum.cit.aet.artemis.programming.domain.RepositoryType;
 import de.tum.cit.aet.artemis.programming.domain.build.BuildPlanType;
+import de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseStudentParticipationDTO;
+import de.tum.cit.aet.artemis.programming.dto.ProgrammingSubmissionWithResultsDTO;
 import de.tum.cit.aet.artemis.programming.exception.ContinuousIntegrationException;
 import de.tum.cit.aet.artemis.programming.exception.VersionControlException;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseBuildConfigRepository;
@@ -1114,21 +1125,6 @@ public class ParticipationService {
     }
 
     /**
-     * Get one participation (in any state) by its student and exercise with all its results.
-     *
-     * @param exercise the exercise for which to find a participation
-     * @param student  the student whose participation to find
-     * @return the participation of the given student and exercise in any state
-     */
-    public Optional<StudentParticipation> findOneByExerciseAndStudentAnyStateWithEagerResults(Exercise exercise, User student) {
-        if (exercise.isTeamMode()) {
-            Optional<Team> optionalTeam = teamRepository.findOneByExerciseIdAndUserId(exercise.getId(), student.getId());
-            return optionalTeam.flatMap(team -> studentParticipationRepository.findWithEagerResultsByExerciseIdAndTeamId(exercise.getId(), team.getId()));
-        }
-        return studentParticipationRepository.findWithEagerResultsByExerciseIdAndStudentIdAndTestRun(exercise.getId(), student.getId(), false);
-    }
-
-    /**
      * Get one participation (in any state) by its student and exercise with eager submissions.
      *
      * @param exercise the exercise for which to find a participation
@@ -1261,28 +1257,67 @@ public class ParticipationService {
      * @param studentId the id of student
      * @return the list of exercise participations belonging to exercise and student
      */
-    public List<DetailedParticipationDTO> findStudentDetails(Exercise exercise, Long studentId) {
-        long exerciseId = exercise.getId();
-        var participations = exercise.isTeamMode()
-                ? studentParticipationRepository.findForDetailsByExerciseIdAndTeamStudentsIdOrExerciseIdAndStudentId(exerciseId, studentId, exerciseId, studentId)
-                : studentParticipationRepository.findForDetailsByExerciseIdAndStudentId(exerciseId, studentId);
-        var submissionIds = participations.stream().flatMap(p -> p.getSubmissions().stream()).map(Submission::getId).collect(Collectors.toSet());
-        var results = visibleResults(exercise, submissionIds).stream()
+    public List<DetailedParticipationDTO> findStudentDetails(ExerciseFieldsDTO exercise, Long studentId) {
+        List<StudentDetailRowDTO> rows = studentParticipationRepository.findDetailRowsByExerciseIdAndStudentId(exercise.id(), studentId, exercise.isTeamMode());
+        Set<Long> submissionIds = rows.stream().map(StudentDetailRowDTO::submissionId).filter(Objects::nonNull).collect(Collectors.toSet());
+        Map<Long, List<DetailedResultDTO>> results = visibleResults(exercise, submissionIds).stream()
                 .collect(Collectors.groupingBy(VisibleResult::submissionId, Collectors.mapping(VisibleResult::result, Collectors.toUnmodifiableList())));
-        return participations.stream().distinct().map(participation -> DetailedParticipationDTO.withSubmissions(participation, results, studentId)).toList();
+
+        return groupByParticipation(rows).stream().map(rowsOfParticipation -> {
+            StudentDetailRowDTO first = rowsOfParticipation.getFirst();
+            ParticipantTeamDTO team = first.team() == null ? null : ParticipantTeamDTO.of(first.team(), first.viewer(), first.teamOwner());
+            List<DetailedSubmissionDTO> submissions = rowsOfParticipation.stream().map(StudentDetailRowDTO::submission).filter(Objects::nonNull)
+                    .map(submission -> DetailedSubmissionDTO.of(submission, first.row().participation().initializationDate(), null,
+                            results.getOrDefault(submission.submission().id(), List.of())))
+                    .toList();
+            return DetailedParticipationDTO.withSubmissions(first.row(), first.viewer(), team, submissions);
+        }).toList();
+    }
+
+    private static Collection<List<StudentDetailRowDTO>> groupByParticipation(List<StudentDetailRowDTO> rows) {
+        Map<Long, List<StudentDetailRowDTO>> rowsByParticipation = rows.stream()
+                .collect(Collectors.groupingBy(row -> row.row().participation().id(), LinkedHashMap::new, Collectors.toCollection(ArrayList::new)));
+        return rowsByParticipation.values();
+    }
+
+    /**
+     * Finds the graded participations of a user in a programming exercise with the latest result.
+     * <p>
+     * Only the submission of the latest result and the submissions without any result are reported.
+     *
+     * @param exerciseId the id of the programming exercise
+     * @param userId     the id of the user
+     * @return the participation of the user, or an empty list
+     */
+    public List<ProgrammingExerciseStudentParticipationDTO> findProgrammingParticipationsWithLatestResult(long exerciseId, long userId) {
+        List<StudentDetailRowDTO> rows = studentParticipationRepository.findDetailRowsByExerciseIdAndStudentId(exerciseId, userId, false).stream()
+                .filter(row -> !row.row().participation().testRun()).toList();
+        return groupByParticipation(rows).stream().map(rowsOfParticipation -> {
+            List<SubmissionRowDTO> submissions = rowsOfParticipation.stream().map(StudentDetailRowDTO::submission).filter(Objects::nonNull).map(SubmissionDetailRowDTO::submission)
+                    .toList();
+            List<SubmissionResultRowDTO> results = submissions.isEmpty() ? List.of()
+                    : submissionRepository.findResultRowsBySubmissionIds(submissions.stream().map(SubmissionRowDTO::id).toList());
+            Set<Long> assessedSubmissionIds = results.stream().map(SubmissionResultRowDTO::submissionId).collect(Collectors.toSet());
+            // the results are ordered by id
+            List<SubmissionResultRowDTO> latestResult = results.isEmpty() ? List.of() : List.of(results.getLast());
+            List<ProgrammingSubmissionWithResultsDTO> submissionDTOs = submissions.stream()
+                    .filter(submission -> !assessedSubmissionIds.contains(submission.id()) || submission.id() == latestResult.getFirst().submissionId())
+                    .map(submission -> ProgrammingSubmissionWithResultsDTO.of(submission, assessedSubmissionIds.contains(submission.id()) ? latestResult : List.of())).toList();
+            return ProgrammingExerciseStudentParticipationDTO.of(rowsOfParticipation.getFirst().row().participation(), null, submissionDTOs);
+        }).toList();
     }
 
     // Match Exercise.filterResultsForStudents and the quiz and programming overrides. Never select assessors.
-    private List<VisibleResult> visibleResults(Exercise exercise, Set<Long> submissionIds) {
+    private List<VisibleResult> visibleResults(ExerciseFieldsDTO exercise, Set<Long> submissionIds) {
         if (submissionIds.isEmpty()) {
             return List.of();
         }
-        if (exercise instanceof QuizExercise quiz) {
-            return quiz.shouldFilterForStudents() ? List.of() : studentParticipationRepository.findVisibleResults(submissionIds, true, false, false, false);
+        if (exercise.type() == ExerciseType.QUIZ) {
+            return QuizExercise.isQuizEnded(exercise.dueDate()) ? studentParticipationRepository.findVisibleResults(submissionIds, true, false, false, false) : List.of();
         }
-        boolean completed = ExerciseDateService.isAfterAssessmentDueDate(exercise);
-        boolean automatic = !completed && exercise instanceof ProgrammingExercise;
-        boolean athena = !completed && (exercise instanceof TextExercise || exercise instanceof ModelingExercise);
+        boolean completed = ExerciseDateService.isAfterAssessmentDueDate(exercise.assessmentDueDate());
+        boolean automatic = !completed && exercise.type() == ExerciseType.PROGRAMMING;
+        boolean athena = !completed && (exercise.type() == ExerciseType.TEXT || exercise.type() == ExerciseType.MODELING);
         return completed || automatic || athena ? studentParticipationRepository.findVisibleResults(submissionIds, false, completed, automatic, athena) : List.of();
     }
 
@@ -1429,10 +1464,16 @@ public class ParticipationService {
             return new PageImpl<>(List.of(), pageable, idPage.getTotalElements());
         }
 
-        List<StudentParticipation> participations = teamMode ? studentParticipationRepository.findByIdsWithLatestSubmissionWithTeamInformation(ids)
-                : studentParticipationRepository.findByIdsWithLatestSubmission(ids);
+        Map<Long, ParticipationRowDTO> participationById = studentParticipationRepository.findRowsByIds(ids).stream()
+                .collect(Collectors.toMap(ParticipationRowDTO::id, Function.identity()));
+        Set<Long> teamIds = participationById.values().stream().map(ParticipationRowDTO::teamId).filter(Objects::nonNull).collect(Collectors.toSet());
+        Map<Long, List<UserNameAndLoginDTO>> membersByTeamId = teamIds.isEmpty() ? Map.of()
+                : teamRepository.findMembersByTeamIds(teamIds).stream().collect(Collectors.groupingBy(TeamMemberRowDTO::teamId,
+                        Collectors.mapping(member -> new UserNameAndLoginDTO(member.login(), member.firstName(), member.lastName()), Collectors.toCollection(ArrayList::new))));
+        Map<Long, LatestSubmissionRowDTO> latestSubmissions = studentParticipationRepository.findLatestSubmissionRowsByIds(ids).stream()
+                .collect(Collectors.toMap(LatestSubmissionRowDTO::participationId, Function.identity()));
 
-        Set<Long> submissionIds = participations.stream().flatMap(p -> p.getSubmissions().stream()).map(Submission::getId).filter(Objects::nonNull).collect(Collectors.toSet());
+        Set<Long> submissionIds = latestSubmissions.values().stream().map(LatestSubmissionRowDTO::id).collect(Collectors.toSet());
         Map<Long, ManagementResult> resultBySubmissionId = Map.of();
         // The assessment actions are rendered per correction round, so they need one entry per round on top of the
         // newest result the score columns are built from.
@@ -1446,82 +1487,45 @@ public class ParticipationService {
 
         Map<Long, Integer> submissionCountMap = studentParticipationRepository.countSubmissionsPerParticipationByIdsAsMap(ids);
 
-        Map<Long, StudentParticipation> participationById = participations.stream().collect(Collectors.toMap(DomainObject::getId, Function.identity()));
         final Map<Long, ManagementResult> finalResultMap = resultBySubmissionId;
         final Map<Long, List<CorrectionRoundResultDTO>> finalCorrectionRoundResults = correctionRoundResultsBySubmissionId;
         List<ParticipationManagementDTO> dtos = ids.stream().map(participationById::get).filter(Objects::nonNull)
-                .map(p -> mapToManagementDTO(p, exercise instanceof QuizExercise, submissionCountMap, finalResultMap, finalCorrectionRoundResults)).toList();
+                .map(participation -> mapToManagementDTO(participation, exercise.getExerciseType(), latestSubmissions.get(participation.id()),
+                        participation.teamId() == null ? null : membersByTeamId.getOrDefault(participation.teamId(), List.of()), submissionCountMap, finalResultMap,
+                        finalCorrectionRoundResults))
+                .toList();
 
         return new PageImpl<>(dtos, pageable, idPage.getTotalElements());
     }
 
-    private ParticipationManagementDTO mapToManagementDTO(StudentParticipation participation, boolean quizExercise, Map<Long, Integer> submissionCountMap,
-            Map<Long, ManagementResult> resultBySubmissionId, Map<Long, List<CorrectionRoundResultDTO>> correctionRoundResultsBySubmissionId) {
-        String participantName;
-        String participantIdentifier;
-        Long studentId = null;
-        String studentLogin = null;
-        Long teamId = null;
-        List<UserNameAndLoginDTO> teamStudents = null;
-
-        if (participation.getStudent().isPresent()) {
-            User student = participation.getStudent().get();
-            participantName = student.getName();
-            participantIdentifier = student.getLogin();
-            studentId = student.getId();
-            studentLogin = student.getLogin();
-        }
-        else if (participation.getTeam().isPresent()) {
-            Team team = participation.getTeam().get();
-            participantName = team.getName();
-            participantIdentifier = team.getShortName();
-            teamId = team.getId();
-            teamStudents = team.getStudents().stream().map(s -> new UserNameAndLoginDTO(s.getName(), s.getLogin())).toList();
-        }
-        else {
-            participantName = null;
-            participantIdentifier = null;
-        }
-
-        Submission latestSubmission = participation.getSubmissions().isEmpty() ? null : participation.getSubmissions().iterator().next();
-        Long submissionId = latestSubmission != null ? latestSubmission.getId() : null;
-        Boolean buildFailed = null;
-        if (latestSubmission instanceof ProgrammingSubmission progSubmission) {
-            buildFailed = progSubmission.isBuildFailed();
-        }
+    private ParticipationManagementDTO mapToManagementDTO(ParticipationRowDTO participation, ExerciseType exerciseType, @Nullable LatestSubmissionRowDTO latestSubmission,
+            @Nullable List<UserNameAndLoginDTO> teamStudents, Map<Long, Integer> submissionCountMap, Map<Long, ManagementResult> resultBySubmissionId,
+            Map<Long, List<CorrectionRoundResultDTO>> correctionRoundResultsBySubmissionId) {
+        Long submissionId = latestSubmission != null ? latestSubmission.id() : null;
+        Boolean buildFailed = latestSubmission != null && exerciseType == ExerciseType.PROGRAMMING ? Boolean.TRUE.equals(latestSubmission.buildFailed()) : null;
 
         // A draft manual assessment still needs the instructor's confirmation before a rebuild, even while a new build is running.
         Boolean lastResultIsManual = null;
-        if (latestSubmission != null && !latestSubmission.getResults().isEmpty()) {
-            Result latestResult = latestSubmission.getResults().stream().filter(r -> r.getId() != null && !r.isBuildInProgress()).max(Comparator.comparingLong(DomainObject::getId))
-                    .orElse(null);
-            if (latestResult != null && latestResult.getAssessmentType() != null) {
-                lastResultIsManual = latestResult.getAssessmentType() != AssessmentType.AUTOMATIC && latestResult.getAssessmentType() != AssessmentType.AUTOMATIC_ATHENA;
-            }
+        if (latestSubmission != null && latestSubmission.latestResultType() != null) {
+            lastResultIsManual = latestSubmission.latestResultType() != AssessmentType.AUTOMATIC && latestSubmission.latestResultType() != AssessmentType.AUTOMATIC_ATHENA;
         }
 
         // Newest completed non-Athena result of the latest submission, which the score columns describe
         ManagementResult latestResult = submissionId != null ? resultBySubmissionId.get(submissionId) : null;
         ZonedDateTime completionDate = latestResult != null ? latestResult.completionDate() : null;
         Long durationInSeconds = null;
-        boolean durationUnknown = quizExercise && participation.isPracticeMode();
-        if (!durationUnknown && completionDate != null && participation.getInitializationDate() != null) {
-            durationInSeconds = Duration.between(participation.getInitializationDate(), completionDate).getSeconds();
+        boolean durationUnknown = exerciseType == ExerciseType.QUIZ && participation.testRun();
+        if (!durationUnknown && completionDate != null && participation.initializationDate() != null) {
+            durationInSeconds = Duration.between(participation.initializationDate(), completionDate).getSeconds();
         }
 
-        String buildPlanId = null;
-        String repositoryUri = null;
-        if (participation instanceof ProgrammingExerciseStudentParticipation progParticipation) {
-            buildPlanId = progParticipation.getBuildPlanId();
-            repositoryUri = progParticipation.getRepositoryUri();
-        }
-
-        int submissionCount = submissionCountMap.getOrDefault(participation.getId(), 0);
+        int submissionCount = submissionCountMap.getOrDefault(participation.id(), 0);
         List<CorrectionRoundResultDTO> correctionRoundResults = submissionId != null ? correctionRoundResultsBySubmissionId.getOrDefault(submissionId, List.of()) : List.of();
 
-        return new ParticipationManagementDTO(participation.getId(), participation.getInitializationState(), participation.getInitializationDate(), submissionCount,
-                participantName, participantIdentifier, studentId, studentLogin, teamId, teamStudents, participation.isTestRun(), participation.getPresentationScore(),
-                participation.getIndividualDueDate(), buildPlanId, repositoryUri, buildFailed, lastResultIsManual, submissionId, latestResult != null ? latestResult.id() : null,
+        return new ParticipationManagementDTO(participation.id(), participation.initializationState(), participation.initializationDate(), submissionCount,
+                participation.participantName(), participation.participantIdentifier(), participation.studentId(), participation.studentLogin(), participation.teamId(),
+                teamStudents, participation.testRun(), participation.presentationScore(), participation.individualDueDate(), participation.buildPlanId(),
+                participation.repositoryUri(), buildFailed, lastResultIsManual, submissionId, latestResult != null ? latestResult.id() : null,
                 latestResult != null ? latestResult.score() : null, latestResult != null ? latestResult.successful() : null, completionDate,
                 latestResult != null ? latestResult.assessmentType() : null, latestResult != null ? latestResult.note() : null, durationInSeconds,
                 latestResult != null ? latestResult.testCaseCount() : null, latestResult != null ? latestResult.passedTestCaseCount() : null,

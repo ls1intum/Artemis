@@ -56,7 +56,8 @@ describe('TestRepositoryPushHistoryComponent', () => {
                         ...entry,
                         origin: 'HYPERION',
                         builds: [
-                            { id: 1, target: 'SOLUTION', status: 'ERROR', requestedTestsCommitHash: 'bbccdd1122' },
+                            { id: 1, target: 'SOLUTION', buildJobId: 'build-1', status: 'ERROR', requestedTestsCommitHash: 'bbccdd1122' },
+                            { id: 3, target: 'SOLUTION', buildJobId: 'build-2', status: 'ERROR', requestedTestsCommitHash: 'bbccdd1122' },
                             { id: 2, target: 'TEMPLATE', status: 'SUCCESSFUL', requestedTestsCommitHash: 'eeff001122', checkedOutTestsCommitHash: 'eeff001122' },
                         ],
                     },
@@ -65,6 +66,8 @@ describe('TestRepositoryPushHistoryComponent', () => {
         );
         await click('toggle-tests-history');
         expect(text()).toContain('abcd1234');
+        expect(text()).toContain('build-1');
+        expect(text()).toContain('build-2');
         expect(text()).toContain('bbccdd11');
         expect(text()).toContain('eeff0011');
         expect(text()).not.toContain('mismatch');

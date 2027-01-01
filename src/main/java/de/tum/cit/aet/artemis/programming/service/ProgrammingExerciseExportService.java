@@ -14,8 +14,6 @@ import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
-import java.util.Comparator;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -24,6 +22,7 @@ import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Function;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -55,38 +54,34 @@ import org.xml.sax.SAXException;
 
 import tools.jackson.databind.json.JsonMapper;
 
-import de.tum.cit.aet.artemis.core.domain.DomainObject;
 import de.tum.cit.aet.artemis.core.dto.RepositoryExportOptionsDTO;
 import de.tum.cit.aet.artemis.core.service.ArchivalReportEntry;
 import de.tum.cit.aet.artemis.core.service.FileService;
 import de.tum.cit.aet.artemis.core.service.ZipFileService;
 import de.tum.cit.aet.artemis.core.util.FileUtil;
 import de.tum.cit.aet.artemis.core.util.SecureXmlFactory;
-import de.tum.cit.aet.artemis.exercise.domain.Exercise;
-import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
-import de.tum.cit.aet.artemis.exercise.dto.ExerciseSettingsDTO;
 import de.tum.cit.aet.artemis.exercise.repository.PlagiarismDetectionConfigRepository;
-import de.tum.cit.aet.artemis.exercise.repository.StudentParticipationRepository;
 import de.tum.cit.aet.artemis.exercise.repository.TeamAssignmentConfigRepository;
-import de.tum.cit.aet.artemis.exercise.service.ExerciseDateService;
-import de.tum.cit.aet.artemis.exercise.service.ExerciseWithSubmissionsExportService;
+import de.tum.cit.aet.artemis.exercise.service.ExerciseMaterialExportService;
 import de.tum.cit.aet.artemis.localvc.service.GitRepositoryExportService;
 import de.tum.cit.aet.artemis.localvc.service.GitRepositoryExportService.RepositoryExportContent;
 import de.tum.cit.aet.artemis.localvc.service.GitService;
 import de.tum.cit.aet.artemis.localvc.service.LocalVCRepositoryUri;
 import de.tum.cit.aet.artemis.programming.domain.AuxiliaryRepository;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
-import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseStudentParticipation;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingLanguage;
 import de.tum.cit.aet.artemis.programming.domain.Repository;
 import de.tum.cit.aet.artemis.programming.domain.RepositoryType;
+import de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseExportDTO;
 import de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseResponseDTO;
+import de.tum.cit.aet.artemis.programming.dto.StudentRepositoryExportDTO;
 import de.tum.cit.aet.artemis.programming.exception.GitException;
 import de.tum.cit.aet.artemis.programming.exception.VersionControlException;
 import de.tum.cit.aet.artemis.programming.repository.AuxiliaryRepositoryRepository;
 import de.tum.cit.aet.artemis.programming.repository.BuildPlanRepository;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseBuildConfigRepository;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseRepository;
+import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseStudentParticipationRepository;
 import de.tum.cit.aet.artemis.programming.repository.SubmissionPolicyRepository;
 
 /**
@@ -96,7 +91,7 @@ import de.tum.cit.aet.artemis.programming.repository.SubmissionPolicyRepository;
 @Profile(PROFILE_CORE)
 @Lazy
 @Service
-public class ProgrammingExerciseExportService extends ExerciseWithSubmissionsExportService {
+public class ProgrammingExerciseExportService extends ExerciseMaterialExportService {
 
     private static final Logger log = LoggerFactory.getLogger(ProgrammingExerciseExportService.class);
 
@@ -115,7 +110,7 @@ public class ProgrammingExerciseExportService extends ExerciseWithSubmissionsExp
 
     private final ProgrammingExerciseTaskService programmingExerciseTaskService;
 
-    private final StudentParticipationRepository studentParticipationRepository;
+    private final ProgrammingExerciseStudentParticipationRepository programmingExerciseStudentParticipationRepository;
 
     private final AuxiliaryRepositoryRepository auxiliaryRepositoryRepository;
 
@@ -148,18 +143,17 @@ public class ProgrammingExerciseExportService extends ExerciseWithSubmissionsExp
     private static final int MAX_CONCURRENT_REPOSITORY_EXPORTS = 10;
 
     public ProgrammingExerciseExportService(ProgrammingExerciseRepository programmingExerciseRepository, ProgrammingExerciseTaskService programmingExerciseTaskService,
-            StudentParticipationRepository studentParticipationRepository, FileService fileService, GitService gitService, GitRepositoryExportService gitRepositoryExportService,
-            RepositoryExportGitService repositoryExportGitService, ZipFileService zipFileService, JsonMapper objectMapper,
+            ProgrammingExerciseStudentParticipationRepository programmingExerciseStudentParticipationRepository, FileService fileService, GitService gitService,
+            GitRepositoryExportService gitRepositoryExportService, RepositoryExportGitService repositoryExportGitService, ZipFileService zipFileService, JsonMapper objectMapper,
             AuxiliaryRepositoryRepository auxiliaryRepositoryRepository, BuildPlanRepository buildPlanRepository,
             ProgrammingExerciseBuildConfigRepository programmingExerciseBuildConfigRepository, TeamAssignmentConfigRepository teamAssignmentConfigRepository,
             PlagiarismDetectionConfigRepository plagiarismDetectionConfigRepository, SubmissionPolicyRepository submissionPolicyRepository) {
-        // Programming exercises do not have a submission export service
-        super(objectMapper, null, teamAssignmentConfigRepository, plagiarismDetectionConfigRepository, fileService, zipFileService);
+        super(objectMapper, teamAssignmentConfigRepository, plagiarismDetectionConfigRepository, fileService, zipFileService);
         this.programmingExerciseRepository = programmingExerciseRepository;
         this.programmingExerciseBuildConfigRepository = programmingExerciseBuildConfigRepository;
         this.submissionPolicyRepository = submissionPolicyRepository;
         this.programmingExerciseTaskService = programmingExerciseTaskService;
-        this.studentParticipationRepository = studentParticipationRepository;
+        this.programmingExerciseStudentParticipationRepository = programmingExerciseStudentParticipationRepository;
         this.gitService = gitService;
         this.gitRepositoryExportService = gitRepositoryExportService;
         this.repositoryExportGitService = repositoryExportGitService;
@@ -177,18 +171,16 @@ public class ProgrammingExerciseExportService extends ExerciseWithSubmissionsExp
 
     /**
      * Export programming exercise material for instructors including instructor repositories, problem statement (.md) and exercise detail (.json).
-     * <p>
-     * Optionally, student repositories can be included as well.
      *
      * @param exercise              the programming exercise
      * @param exportErrors          List of failures that occurred during the export
-     * @param includeStudentRepos   flag that indicates whether the student repos should also be exported
+     * @param studentRepositories   exports the student repositories into the given directory and returns their paths
      * @param shouldZipDirs         flag that indicates whether the directories should be zipped (this is necessary for the import to work)
      * @param exportDir             the directory used to store the zip file
      * @param archivalReportEntries List of all exercises and their statistics
      * @return the path to the zip file
      */
-    private Path exportProgrammingExerciseMaterialWithStudentReposOptional(ProgrammingExercise exercise, List<String> exportErrors, boolean includeStudentRepos,
+    private Path exportProgrammingExerciseMaterial(ProgrammingExerciseExportDTO exercise, List<String> exportErrors, Function<Path, List<Path>> studentRepositories,
             boolean shouldZipDirs, Optional<Path> exportDir, List<ArchivalReportEntry> archivalReportEntries, List<Path> pathsToBeZipped) throws IOException {
         if (exportDir.isEmpty()) {
             // Create export directory for programming exercises
@@ -198,7 +190,7 @@ public class ProgrammingExerciseExportService extends ExerciseWithSubmissionsExp
         // Add the exported zip folder containing template, solution, and tests repositories. Also export the build plan if one exists.
         // Wrap this in a try catch block to prevent the problem statement and exercise details not being exported if the repositories fail to export
         try {
-            var repoExportsPaths = exportProgrammingExerciseRepositories(exercise, includeStudentRepos, shouldZipDirs, exportDir.orElseThrow(), exportErrors,
+            var repoExportsPaths = exportProgrammingExerciseRepositories(exercise, studentRepositories, shouldZipDirs, exportDir.orElseThrow(), exportErrors,
                     archivalReportEntries);
             repoExportsPaths.forEach(path -> {
                 if (path != null) {
@@ -207,7 +199,7 @@ public class ProgrammingExerciseExportService extends ExerciseWithSubmissionsExp
             });
 
             // Export the build plan of a programming exercise, if one exists. Only relevant for Jenkins setups.
-            var buildPlan = buildPlanRepository.findByProgrammingExercises_Id(exercise.getId());
+            var buildPlan = buildPlanRepository.findByProgrammingExercises_Id(exercise.id());
             if (buildPlan.isPresent()) {
                 Path buildPlanPath = exportDir.orElseThrow().resolve(BUILD_PLAN_FILE_NAME);
                 FileUtils.writeStringToFile(buildPlanPath.toFile(), buildPlan.orElseThrow().getBuildPlan(), StandardCharsets.UTF_8);
@@ -220,38 +212,27 @@ public class ProgrammingExerciseExportService extends ExerciseWithSubmissionsExp
         }
 
         // Add problem statement as .md file
-        exportProblemStatementAndEmbeddedFilesAndExerciseDetails(exercise, exportErrors, exportDir.orElseThrow(), pathsToBeZipped);
+        exportProblemStatementAndExerciseDetails(exercise, exportErrors, exportDir.orElseThrow(), pathsToBeZipped);
 
         return exportDir.orElseThrow();
     }
 
-    @Override
-    protected void exportProblemStatementAndEmbeddedFilesAndExerciseDetails(Exercise exercise, List<String> exportErrors, Path exportDir, List<Path> pathsToBeZipped)
-            throws IOException {
-        if (exercise instanceof ProgrammingExercise programmingExercise) {
-            // Used for a save typecast, this should always be true since this class only works with programming exercises.
-            programmingExerciseTaskService.replaceTestIdsWithNames(programmingExercise);
-            programmingExercise.setAuxiliaryRepositories(new LinkedHashSet<>(auxiliaryRepositoryRepository.findByExerciseId(exercise.getId())));
-        }
-        super.exportProblemStatementAndEmbeddedFilesAndExerciseDetails(exercise, exportErrors, exportDir, pathsToBeZipped);
-    }
-
     /**
-     * {@inheritDoc}
-     * <p>
-     * The cast is safe: this class only works with programming exercises. The record is the same one the programming
-     * exercise endpoints return, so an archive stays readable by the import from file and by the sharing import, which
-     * both bind it to {@link de.tum.cit.aet.artemis.programming.dto.ImportProgrammingExerciseRequestDTO}. The export
-     * variant leaves out the ids of the plagiarism detection configuration, the team assignment configuration, the
-     * submission policy and the auxiliary repositories, so that an importer of any version creates its own rows instead
-     * of adopting this exercise's.
+     * The exercise details are the same record the programming exercise endpoints return, so an archive stays readable by the import from file and by the sharing import, which
+     * both bind it to {@link de.tum.cit.aet.artemis.programming.dto.ImportProgrammingExerciseRequestDTO}. The export variant leaves out the ids of the plagiarism detection
+     * configuration, the team assignment configuration, the submission policy and the auxiliary repositories, so that an importer of any version creates its own rows instead of
+     * adopting this exercise's.
      */
-    @Override
-    protected Record exerciseDetailsForExport(Exercise exercise, ExerciseSettingsDTO settings) {
+    private void exportProblemStatementAndExerciseDetails(ProgrammingExerciseExportDTO exercise, List<String> exportErrors, Path exportDir, List<Path> pathsToBeZipped)
+            throws IOException {
+        String problemStatement = programmingExerciseTaskService.replaceTestIdsWithNames(exercise.details().problemStatement(), exercise.id());
+        var relations = exercise.relations().withAuxiliaryRepositories(auxiliaryRepositoryRepository.findDetailsByExerciseId(exercise.id()));
         // The build configuration and the submission policy are rows of their own that name the exercise, so the export reads them here.
-        return ProgrammingExerciseResponseDTO.forExport((ProgrammingExercise) exercise,
-                programmingExerciseBuildConfigRepository.getProgrammingExerciseBuildConfigElseThrow(exercise.getId()),
-                submissionPolicyRepository.findByProgrammingExerciseId(exercise.getId()), settings);
+        exportProblemStatementAndEmbeddedFilesAndExerciseDetails(exercise.id(), exercise.title(), exercise.details().mode(), problemStatement,
+                settings -> ProgrammingExerciseResponseDTO.forExport(exercise.details().withProblemStatement(problemStatement), relations,
+                        programmingExerciseBuildConfigRepository.getProgrammingExerciseBuildConfigElseThrow(exercise.id()),
+                        submissionPolicyRepository.findByProgrammingExerciseId(exercise.id()), settings),
+                exportErrors, exportDir, pathsToBeZipped);
     }
 
     /**
@@ -266,7 +247,8 @@ public class ProgrammingExerciseExportService extends ExerciseWithSubmissionsExp
     public Optional<Path> exportProgrammingExerciseForArchival(ProgrammingExercise exercise, List<String> exportErrors, Optional<Path> exportDir,
             List<ArchivalReportEntry> archivalReportEntries) {
         try {
-            return Optional.of(exportProgrammingExerciseMaterialWithStudentReposOptional(exercise, exportErrors, true, false, exportDir, archivalReportEntries, new ArrayList<>()));
+            return Optional.of(exportProgrammingExerciseMaterial(ProgrammingExerciseExportDTO.of(exercise), exportErrors,
+                    outputDir -> exportStudentRepositoriesForArchival(exercise, outputDir, exportErrors), false, exportDir, archivalReportEntries, new ArrayList<>()));
         }
         catch (IOException e) {
             // this should actually never happen because all operations that throw an IOException are not executed when calling the method with an exportDir
@@ -284,12 +266,12 @@ public class ProgrammingExerciseExportService extends ExerciseWithSubmissionsExp
      * @return the path to the exported exercise
      * @throws IOException if an error occurs while accessing the file system
      */
-    public Path exportProgrammingExerciseForDownload(@NonNull ProgrammingExercise exercise, List<String> exportErrors) throws IOException {
+    public Path exportProgrammingExerciseForDownload(@NonNull ProgrammingExerciseExportDTO exercise, List<String> exportErrors) throws IOException {
         List<Path> pathsToBeZipped = new ArrayList<>();
-        Path exportDir = exportProgrammingExerciseMaterialWithStudentReposOptional(exercise, exportErrors, false, true, Optional.empty(), new ArrayList<>(), pathsToBeZipped);
+        Path exportDir = exportProgrammingExerciseMaterial(exercise, exportErrors, _ -> List.of(), true, Optional.empty(), new ArrayList<>(), pathsToBeZipped);
         // Setup path to store the zip file for the exported programming exercise
         var timestamp = ZonedDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd-Hmss"));
-        String exportedExerciseZipFileName = "Material-" + getCourseShortName(exercise) + "-" + exercise.getTitle() + "-" + exercise.getId() + "-" + timestamp + ".zip";
+        String exportedExerciseZipFileName = "Material-" + exercise.courseShortNameElseThrow() + "-" + exercise.title() + "-" + exercise.id() + "-" + timestamp + ".zip";
         String cleanFilename = FileUtil.sanitizeFilename(exportedExerciseZipFileName);
         Path pathToZippedExercise = exportDir.resolve(cleanFilename);
         // Create the zip folder of the exported programming exercise and return the path to the created folder
@@ -304,64 +286,49 @@ public class ProgrammingExerciseExportService extends ExerciseWithSubmissionsExp
      * The outputDir is used to store the zip file and temporary files used for zipping so make
      * sure to delete it if it's no longer used.
      *
-     * @param exercise              the programming exercise
-     * @param includingStudentRepos flag for including the students repos as well
-     * @param shouldZipDirs         flag for zipping the directories
-     * @param outputDir             the path to a directory that will be used to store the zipped programming exercise.
-     * @param exportErrors          List of failures that occurred during the export
-     * @param reportData            List of all exercises and their statistics
+     * @param exercise            the programming exercise
+     * @param studentRepositories exports the student repositories into the given directory and returns their paths
+     * @param shouldZipDirs       flag for zipping the directories
+     * @param outputDir           the path to a directory that will be used to store the zipped programming exercise.
+     * @param exportErrors        List of failures that occurred during the export
+     * @param reportData          List of all exercises and their statistics
      * @return a list of paths to one zip file or more directories
      */
-    public List<Path> exportProgrammingExerciseRepositories(ProgrammingExercise exercise, boolean includingStudentRepos, boolean shouldZipDirs, Path outputDir,
-            List<String> exportErrors, List<ArchivalReportEntry> reportData) {
-        log.info("Exporting programming exercise {} with title {}", exercise.getId(), exercise.getTitle());
+    public List<Path> exportProgrammingExerciseRepositories(ProgrammingExerciseExportDTO exercise, Function<Path, List<Path>> studentRepositories, boolean shouldZipDirs,
+            Path outputDir, List<String> exportErrors, List<ArchivalReportEntry> reportData) {
+        log.info("Exporting programming exercise {} with title {}", exercise.id(), exercise.title());
         // List to add paths of files that should be contained in the zip folder of exported programming exercise repositories:
-        // i.e., student repositories (if `includingStudentRepos` is true), instructor repositories template, solution and tests
-        var pathsToBeZipped = new ArrayList<Path>();
-
-        if (includingStudentRepos) {
-            // Lazy load student participation, sort by id, and set the export options
-            var studentParticipations = studentParticipationRepository.findByExerciseId(exercise.getId()).stream()
-                    .map(studentParticipation -> (ProgrammingExerciseStudentParticipation) studentParticipation).sorted(Comparator.comparing(DomainObject::getId)).toList();
-            // Filter late submissions must be false here, because we do not load submissions or commit hashes here
-            var exportOptions = new RepositoryExportOptionsDTO(true, false, false, null, false, false, false, false, false);
-
-            // Export student repositories and add them to list
-            // Archives keep a snapshot of what the student submitted; the history is deliberately left out (see the
-            // course archive documentation), which is also what lets these repositories be streamed without a checkout.
-            var exportedStudentRepositoryFiles = exportStudentRepositories(exercise, studentParticipations, Map.of(), outputDir, exportErrors, exportOptions,
-                    RepositoryExportContent.WORKING_TREE_ONLY).stream().filter(Objects::nonNull).toList();
-            pathsToBeZipped.addAll(exportedStudentRepositoryFiles);
-        }
+        // i.e., student repositories (if the caller exports them), instructor repositories template, solution and tests
+        var pathsToBeZipped = new ArrayList<>(studentRepositories.apply(outputDir));
 
         // Export the template, solution, and tests repositories and add them to list
-        pathsToBeZipped.add(exportInstructorRepositoryForExercise(exercise.getId(), RepositoryType.TEMPLATE, outputDir, exportErrors).map(File::toPath).orElse(null));
-        pathsToBeZipped.add(exportInstructorRepositoryForExercise(exercise.getId(), RepositoryType.SOLUTION, outputDir, exportErrors).map(File::toPath).orElse(null));
-        pathsToBeZipped.add(exportInstructorRepositoryForExercise(exercise.getId(), RepositoryType.TESTS, outputDir, exportErrors).map(File::toPath).orElse(null));
+        pathsToBeZipped.add(exportInstructorRepositoryForExercise(exercise.id(), RepositoryType.TEMPLATE, outputDir, exportErrors).map(File::toPath).orElse(null));
+        pathsToBeZipped.add(exportInstructorRepositoryForExercise(exercise.id(), RepositoryType.SOLUTION, outputDir, exportErrors).map(File::toPath).orElse(null));
+        pathsToBeZipped.add(exportInstructorRepositoryForExercise(exercise.id(), RepositoryType.TESTS, outputDir, exportErrors).map(File::toPath).orElse(null));
 
-        List<AuxiliaryRepository> auxiliaryRepositories = auxiliaryRepositoryRepository.findByExerciseId(exercise.getId());
+        List<AuxiliaryRepository> auxiliaryRepositories = auxiliaryRepositoryRepository.findByExerciseId(exercise.id());
 
         // Export the auxiliary repositories and add them to list
         auxiliaryRepositories.forEach(auxiliaryRepository -> pathsToBeZipped
-                .add(exportInstructorAuxiliaryRepositoryForExercise(exercise.getId(), auxiliaryRepository, outputDir, exportErrors).map(File::toPath).orElse(null)));
+                .add(exportInstructorAuxiliaryRepositoryForExercise(exercise.id(), auxiliaryRepository, outputDir, exportErrors).map(File::toPath).orElse(null)));
 
         // Setup path to store the zip file for the exported repositories
         var timestamp = ZonedDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd-Hmss"));
-        String filename = getCourseShortName(exercise) + "-" + exercise.getTitle() + "-" + exercise.getId() + "-" + timestamp + ".zip";
+        String filename = exercise.courseShortNameElseThrow() + "-" + exercise.title() + "-" + exercise.id() + "-" + timestamp + ".zip";
         String cleanFilename = FileUtil.sanitizeFilename(filename);
         Path pathToZippedExercise = Path.of(outputDir.toString(), cleanFilename);
 
         // Remove null elements and get the file path of each file to be included, i.e. each entry in the pathsToBeZipped list
         List<Path> includedFilePathsNotNull = pathsToBeZipped.stream().filter(Objects::nonNull).toList();
 
-        String cleanProjectName = FileUtil.sanitizeFilename(exercise.getProjectName());
+        String cleanProjectName = FileUtil.sanitizeFilename(exercise.courseShortNameElseThrow() + " " + exercise.title());
         // Add report entry, programming repositories cannot be skipped
-        reportData.add(new ArchivalReportEntry(exercise, cleanProjectName, pathsToBeZipped.size(), includedFilePathsNotNull.size(), 0));
+        reportData.add(ArchivalReportEntry.ofProgrammingExercise(exercise.id(), cleanProjectName, pathsToBeZipped.size(), includedFilePathsNotNull.size()));
 
         try {
             // Only create zip file if there's files to zip
             if (includedFilePathsNotNull.isEmpty()) {
-                String info = "Will not export programming exercise " + exercise.getId() + " with title " + exercise.getTitle() + " because it's empty";
+                String info = "Will not export programming exercise " + exercise.id() + " with title " + exercise.title() + " because it's empty";
                 log.info(info);
                 exportErrors.add(info);
                 return List.of();
@@ -383,6 +350,17 @@ public class ProgrammingExerciseExportService extends ExerciseWithSubmissionsExp
             exportErrors.add(error);
             return List.of();
         }
+    }
+
+    private List<Path> exportStudentRepositoriesForArchival(ProgrammingExercise exercise, Path outputDir, List<String> exportErrors) {
+        var studentParticipations = programmingExerciseStudentParticipationRepository.findRepositoryExportsByExerciseId(exercise.getId());
+        // Filter late submissions must be false here, because we do not load submissions or commit hashes here
+        var exportOptions = new RepositoryExportOptionsDTO(true, false, false, null, false, false, false, false, false);
+
+        // Archives keep a snapshot of what the student submitted; the history is deliberately left out (see the
+        // course archive documentation), which is also what lets these repositories be streamed without a checkout.
+        return exportStudentRepositories(exercise, studentParticipations, Map.of(), outputDir, exportErrors, exportOptions, RepositoryExportContent.WORKING_TREE_ONLY).stream()
+                .filter(Objects::nonNull).toList();
     }
 
     /**
@@ -487,7 +465,7 @@ public class ProgrammingExerciseExportService extends ExerciseWithSubmissionsExp
      *                                      submissions)
      * @return a zip file containing all requested participations
      */
-    public File exportStudentRepositoriesToZipFile(ProgrammingExercise programmingExercise, @NonNull Collection<ProgrammingExerciseStudentParticipation> participations,
+    public File exportStudentRepositoriesToZipFile(ProgrammingExercise programmingExercise, @NonNull Collection<StudentRepositoryExportDTO> participations,
             RepositoryExportOptionsDTO repositoryExportOptions, Map<Long, String> participationCommitHashes) {
 
         final Path outputDir;
@@ -539,7 +517,7 @@ public class ProgrammingExerciseExportService extends ExerciseWithSubmissionsExp
      * @return List of paths to the exported repositories, either zip files or directories, depending on {@code content}
      *         and the export options
      */
-    public List<Path> exportStudentRepositories(ProgrammingExercise programmingExercise, @NonNull Collection<ProgrammingExerciseStudentParticipation> participations,
+    public List<Path> exportStudentRepositories(ProgrammingExercise programmingExercise, @NonNull Collection<StudentRepositoryExportDTO> participations,
             Map<Long, String> participationCommitHashes, Path outputDir, List<String> exportErrors, RepositoryExportOptionsDTO repositoryExportOptions,
             RepositoryExportContent content) {
         var programmingExerciseId = programmingExercise.getId();
@@ -551,7 +529,7 @@ public class ProgrammingExerciseExportService extends ExerciseWithSubmissionsExp
             log.info("Request to export the repositories of programming exercise {} with title '{}' of {} students or teams", programmingExerciseId, programmingExercise.getTitle(),
                     participations.size());
             log.debug("Export repositories for students or teams: {}",
-                    participations.stream().map(StudentParticipation::getParticipantIdentifier).collect(Collectors.joining(", ")));
+                    participations.stream().map(StudentRepositoryExportDTO::participantIdentifier).collect(Collectors.joining(", ")));
         }
 
         // One working directory for the whole export, shared by every participation that needs a checkout. Requesting one
@@ -585,16 +563,16 @@ public class ProgrammingExerciseExportService extends ExerciseWithSubmissionsExp
 
         List<Runnable> exports = participations.stream().map(participation -> (Runnable) () -> {
             try {
-                var relevantCommitHash = participationCommitHashes.get(participation.getId());
-                log.debug("invoke exportStudentRepository for participation {}", participation.getId());
+                var relevantCommitHash = participationCommitHashes.get(participation.participationId());
+                log.debug("invoke exportStudentRepository for participation {}", participation.participationId());
                 Path repoOutputPath = exportStudentRepository(programmingExercise, participation, repositoryExportOptions, relevantCommitHash, checkoutDir, outputDir, content);
                 if (repoOutputPath != null) {
                     exportedStudentRepositoriesPaths.add(repoOutputPath);
                 }
             }
             catch (Exception exception) {
-                var error = "Failed to export the student repository with participation: " + participation.getId() + " for programming exercise '" + programmingExercise.getTitle()
-                        + "' (id: " + programmingExercise.getId() + ") because the repository couldn't be downloaded. ";
+                var error = "Failed to export the student repository with participation: " + participation.participationId() + " for programming exercise '"
+                        + programmingExercise.getTitle() + "' (id: " + programmingExercise.getId() + ") because the repository couldn't be downloaded. ";
                 collectedExportErrors.add(error);
                 if (repositoryExportOptions.anonymizeRepository() && exception instanceof GitException) {
                     anonymizationFailed.set(true);
@@ -702,16 +680,17 @@ public class ProgrammingExerciseExportService extends ExerciseWithSubmissionsExp
      * @throws IOException if zip file creation failed
      */
     @Nullable
-    private Path exportStudentRepository(final ProgrammingExercise programmingExercise, final ProgrammingExerciseStudentParticipation participation,
+    private Path exportStudentRepository(final ProgrammingExercise programmingExercise, final StudentRepositoryExportDTO participation,
             final RepositoryExportOptionsDTO repositoryExportOptions, @Nullable String relevantCommitHash, @Nullable Path checkoutDir, Path outputDir,
             RepositoryExportContent content) throws IOException, UncheckedIOException {
-        if (participation.getVcsRepositoryUri() == null) {
-            log.warn("Ignore participation {} for export, because its repository URI is null", participation.getId());
+        LocalVCRepositoryUri repositoryUri = participation.vcsRepositoryUri();
+        if (repositoryUri == null) {
+            log.warn("Ignore participation {} for export, because its repository URI is null", participation.participationId());
             return null;
         }
 
-        if (repositoryExportOptions.excludePracticeSubmissions() && participation.isPracticeMode()) {
-            log.debug("Ignoring practice participation {}", participation);
+        if (repositoryExportOptions.excludePracticeSubmissions() && participation.practiceMode()) {
+            log.debug("Ignoring practice participation {}", participation.participationId());
             return null;
         }
 
@@ -720,17 +699,17 @@ public class ProgrammingExerciseExportService extends ExerciseWithSubmissionsExp
             // Callers asking for the history get a directory, which is the layout they have always produced; callers
             // asking for a snapshot get one ZIP per repository. Neither needs a working copy on the way.
             if (content == RepositoryExportContent.WITH_HISTORY) {
-                return gitRepositoryExportService.exportRepositoryToDirectory(participation.getVcsRepositoryUri(), outputDir, repositoryName);
+                return gitRepositoryExportService.exportRepositoryToDirectory(repositoryUri, outputDir, repositoryName);
             }
-            return gitRepositoryExportService.exportRepositoryToZipFile(participation.getVcsRepositoryUri(), outputDir, repositoryName, content);
+            return gitRepositoryExportService.exportRepositoryToZipFile(repositoryUri, outputDir, repositoryName, content);
         }
 
         try {
-            var tempRepositoryPath = checkoutDir.resolve(String.valueOf(participation.getId()));
+            var tempRepositoryPath = checkoutDir.resolve(String.valueOf(participation.participationId()));
             // Checkout the repository
-            Repository repository = gitService.getOrCheckoutRepository(participation, tempRepositoryPath, false);
+            Repository repository = gitService.getOrCheckoutRepositoryWithTargetPath(repositoryUri, tempRepositoryPath, true, false);
             if (repository == null) {
-                log.warn("Cannot checkout repository for participation id: {}", participation.getId());
+                log.warn("Cannot checkout repository for participation id: {}", participation.participationId());
                 return null;
             }
             try {
@@ -744,8 +723,8 @@ public class ProgrammingExerciseExportService extends ExerciseWithSubmissionsExp
             }
         }
         catch (GitAPIException | GitException ex) {
-            log.error("Failed to create zip for participation id {} with exercise id {} because of the following exception ", participation.getId(),
-                    participation.getProgrammingExercise().getId(), ex);
+            log.error("Failed to create zip for participation id {} with exercise id {} because of the following exception ", participation.participationId(),
+                    programmingExercise.getId(), ex);
             return null;
         }
     }
@@ -755,7 +734,7 @@ public class ProgrammingExerciseExportService extends ExerciseWithSubmissionsExp
      *
      * @return the path of the copy in the output directory
      */
-    private Path exportCheckedOutRepository(final ProgrammingExercise programmingExercise, final ProgrammingExerciseStudentParticipation participation,
+    private Path exportCheckedOutRepository(final ProgrammingExercise programmingExercise, final StudentRepositoryExportDTO participation,
             final RepositoryExportOptionsDTO repositoryExportOptions, @Nullable String relevantCommitHash, Path outputDir, Repository repository)
             throws GitAPIException, IOException {
 
@@ -766,21 +745,21 @@ public class ProgrammingExerciseExportService extends ExerciseWithSubmissionsExp
         }
 
         if (repositoryExportOptions.filterLateSubmissions()) {
-            filterLateSubmissions(repositoryExportOptions, relevantCommitHash, participation, repository);
+            filterLateSubmissions(repositoryExportOptions, relevantCommitHash, programmingExercise, participation, repository);
         }
 
         if (repositoryExportOptions.addParticipantName() && !repositoryExportOptions.anonymizeRepository()) {
-            log.debug("Adding student or team name to participation {}", participation);
+            log.debug("Adding student or team name to participation {}", participation.participationId());
             addParticipantIdentifierToProjectName(repository, programmingExercise, participation);
         }
 
         if (repositoryExportOptions.combineStudentCommits()) {
-            log.debug("Combining commits for participation {}", participation);
+            log.debug("Combining commits for participation {}", participation.participationId());
             repositoryExportGitService.combineAllStudentCommits(repository, participation, repositoryExportOptions.anonymizeRepository(), latestSetupCommitHash);
         }
 
         if (repositoryExportOptions.anonymizeRepository()) {
-            log.debug("Anonymizing commits for participation {}", participation);
+            log.debug("Anonymizing commits for participation {}", participation.participationId());
             repositoryExportGitService.anonymizeStudentCommits(repository, latestSetupCommitHash);
             // Verify anonymization succeeded before proceeding
             repositoryExportGitService.verifyAnonymizationOrThrow(repository, repositoryExportOptions.combineStudentCommits(), latestSetupCommitHash);
@@ -791,7 +770,7 @@ public class ProgrammingExerciseExportService extends ExerciseWithSubmissionsExp
 
         if (repositoryExportOptions.normalizeCodeStyle()) {
             try {
-                log.debug("Normalizing code style for participation {}", participation);
+                log.debug("Normalizing code style for participation {}", participation.participationId());
                 FileUtil.normalizeLineEndingsDirectory(repository.getLocalPath());
                 FileUtil.convertFilesInDirectoryToUtf8(repository.getLocalPath());
             }
@@ -801,7 +780,8 @@ public class ProgrammingExerciseExportService extends ExerciseWithSubmissionsExp
         }
 
         log.debug("Create temporary directory for repository {}", repository.getLocalPath().toString());
-        return gitRepositoryExportService.getRepositoryWithParticipation(repository, participation, outputDir.toString(), repositoryExportOptions.anonymizeRepository());
+        return gitRepositoryExportService.getRepositoryWithParticipation(repository, programmingExercise, participation, outputDir.toString(),
+                repositoryExportOptions.anonymizeRepository());
     }
 
     /**
@@ -812,12 +792,12 @@ public class ProgrammingExerciseExportService extends ExerciseWithSubmissionsExp
      * @param participation           The participation related to the repository
      * @param repo                    The repository for which to filter all late submissions
      */
-    private void filterLateSubmissions(RepositoryExportOptionsDTO repositoryExportOptions, @Nullable String relevantCommitHash,
-            ProgrammingExerciseStudentParticipation participation, Repository repo) {
-        log.debug("Filter late submissions for participation {}", participation.toString());
+    private void filterLateSubmissions(RepositoryExportOptionsDTO repositoryExportOptions, @Nullable String relevantCommitHash, ProgrammingExercise programmingExercise,
+            StudentRepositoryExportDTO participation, Repository repo) {
+        log.debug("Filter late submissions for participation {}", participation.participationId());
         final Optional<ZonedDateTime> latestAllowedDate;
         if (repositoryExportOptions.filterLateSubmissionsIndividualDueDate()) {
-            latestAllowedDate = ExerciseDateService.getDueDate(participation);
+            latestAllowedDate = Optional.ofNullable(participation.individualDueDate()).or(() -> Optional.ofNullable(programmingExercise.getDueDate()));
         }
         else {
             latestAllowedDate = Optional.of(repositoryExportOptions.filterLateSubmissionsDate());
@@ -836,8 +816,8 @@ public class ProgrammingExerciseExportService extends ExerciseWithSubmissionsExp
      * @param programmingExercise The checked out exercise in the repository
      * @param participation       The student participation for the student/team identifier, which should be added.
      */
-    public void addParticipantIdentifierToProjectName(Repository repository, ProgrammingExercise programmingExercise, StudentParticipation participation) {
-        String participantIdentifier = participation.addPracticePrefixIfTestRun(participation.getParticipantIdentifier());
+    public void addParticipantIdentifierToProjectName(Repository repository, ProgrammingExercise programmingExercise, StudentRepositoryExportDTO participation) {
+        String participantIdentifier = participation.addPracticePrefix(participation.participantIdentifier());
 
         // Get all files in repository except .git files
         List<String> allRepoFiles = listAllFilesInPath(repository.getLocalPath());

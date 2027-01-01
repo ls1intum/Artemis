@@ -9,11 +9,13 @@ import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.core.exception.ServiceUnavailableAlertException;
 import de.tum.cit.aet.artemis.hyperion.config.HyperionExerciseGenerationEnabled;
 import de.tum.cit.aet.artemis.hyperion.dto.ExerciseGenerationCapabilitiesDTO;
+import de.tum.cit.aet.artemis.hyperion.protocol.GenerationToolchain;
 import de.tum.cit.aet.artemis.hyperion.runtime.verification.AresTestHarness;
 import de.tum.cit.aet.artemis.hyperion.service.exercisegeneration.orchestration.GenerationJobService;
 import de.tum.cit.aet.artemis.hyperion.service.exercisegeneration.worker.GenerationSeedService;
 import de.tum.cit.aet.artemis.hyperion.service.exercisegeneration.worker.GenerationWorkerRegistryService;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
+import de.tum.cit.aet.artemis.programming.domain.ProgrammingLanguage;
 import de.tum.cit.aet.artemis.programming.repository.AuxiliaryRepositoryRepository;
 
 /** Shared admission and presentation policy; cloning a released course source does not grant permission to modify it. */
@@ -55,9 +57,17 @@ public class GenerationCapabilityService {
         boolean supported = configurationSupported && harnessRestriction == null;
         String restriction = !configurationSupported ? "unsupportedGenerationLanguage" : harnessRestriction != null ? harnessRestriction : mutationRestriction(exercise);
         boolean mutable = supported && restriction == null;
-        boolean variant = supported;
-        return new ExerciseGenerationCapabilitiesDTO(supported, mutable, mutable, variant, jobs.hasActiveJob(exercise.getId()),
+        return new ExerciseGenerationCapabilitiesDTO(supported, mutable, mutable && LanguageGenerationProfile.supportsAdaptation(exercise),
+                supported && supportsVariantTests(exercise), jobs.hasActiveJob(exercise.getId()),
                 supported && workers.hasAvailableGenerationSandboxSlot(LanguageGenerationProfile.toolchainFor(exercise)), restriction);
+    }
+
+    /**
+     * @param exercise supported source exercise
+     * @return whether the variant can preserve the original test names and visibility
+     */
+    public boolean supportsVariantTests(ProgrammingExercise exercise) {
+        return exercise.getProgrammingLanguage() == ProgrammingLanguage.JAVA || !seeds.hasIncompatibleVariantTests(exercise);
     }
 
     /**
@@ -113,6 +123,10 @@ public class GenerationCapabilityService {
 
     @Nullable
     private String harnessRestriction(ProgrammingExercise exercise) {
+        if (!LanguageGenerationProfile.toolchainFor(exercise).equals(GenerationToolchain.JAVA_GRADLE)) {
+            // Only Java uses an Ares policy. The other toolchains qualify their own fixed test harnesses.
+            return null;
+        }
         try {
             return AresTestHarness.reasons(LanguageGenerationProfile.buildToolFor(exercise), seeds.readTestHarness(exercise)).isEmpty() ? null : "generationHarnessUnsupported";
         }

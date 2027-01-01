@@ -19,10 +19,12 @@ import org.springframework.context.annotation.Lazy;
 import org.springframework.core.io.Resource;
 import org.springframework.stereotype.Service;
 
+import de.tum.cit.aet.artemis.core.config.ProgrammingLanguageConfiguration;
 import de.tum.cit.aet.artemis.core.service.ResourceLoaderService;
 import de.tum.cit.aet.artemis.hyperion.config.HyperionExerciseGenerationEnabled;
 import de.tum.cit.aet.artemis.hyperion.dto.ExerciseGenerationRequestDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.GenerationMode;
+import de.tum.cit.aet.artemis.hyperion.service.exercisegeneration.worker.GenerationWorkerRegistryService;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingLanguage;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseBuildConfigRepository;
@@ -40,9 +42,16 @@ public class GenerationRequestService {
 
     private final ResourceLoaderService resourceLoaderService;
 
+    private final GenerationWorkerRegistryService workers;
+
+    private final ProgrammingLanguageConfiguration images;
+
     private final Map<String, Optional<String>> normalizedDefaultReadmes = new ConcurrentHashMap<>();
 
-    public GenerationRequestService(ProgrammingExerciseBuildConfigRepository buildConfigRepository, ResourceLoaderService resourceLoaderService) {
+    public GenerationRequestService(ProgrammingExerciseBuildConfigRepository buildConfigRepository, ResourceLoaderService resourceLoaderService,
+            GenerationWorkerRegistryService workers, ProgrammingLanguageConfiguration images) {
+        this.images = images;
+        this.workers = workers;
         this.buildConfigRepository = buildConfigRepository;
         this.resourceLoaderService = resourceLoaderService;
     }
@@ -151,11 +160,11 @@ public class GenerationRequestService {
      * @return the languages Hyperion offers for whole-exercise generation
      */
     public Set<ProgrammingLanguage> supportedGenerationLanguages() {
-        return LanguageGenerationProfile.supportedLanguages();
+        return LanguageGenerationProfile.supportedLanguages(workers::hasAvailableGenerationSandboxSlot);
     }
 
     public boolean isGenerationSupported(@Nullable ProgrammingExercise exercise) {
         return exercise != null && !exercise.isExamExercise()
-                && LanguageGenerationProfile.isSupported(exercise, buildConfigRepository.getProgrammingExerciseBuildConfigElseThrow(exercise.getId()));
+                && LanguageGenerationProfile.isSupported(exercise, buildConfigRepository.getProgrammingExerciseBuildConfigElseThrow(exercise.getId()), images);
     }
 }

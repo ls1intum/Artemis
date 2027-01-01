@@ -55,7 +55,7 @@ export class AdminSbomService {
      * @returns Observable with fresh vulnerability data
      */
     refreshVulnerabilities(): Observable<ComponentVulnerabilities> {
-        return this.http.get<ComponentVulnerabilities>(`${this.resourceUrl}/vulnerabilities/refresh`);
+        return this.http.post<ComponentVulnerabilities>(`${this.resourceUrl}/vulnerabilities/refresh`, null);
     }
 
     /**

@@ -11,9 +11,10 @@ import { TextExamSubmissionComponent } from 'app/exam/overview/exercises/text/te
 import { SubmissionService } from 'app/exercise/submission/submission.service';
 import dayjs from 'dayjs/esm';
 import { SubmissionVersion } from 'app/exam/shared/entities/submission-version.model';
-import { Observable, Subscription, forkJoin, map, mergeMap, toArray } from 'rxjs';
+import { Observable, Subscription, forkJoin, mergeMap, toArray } from 'rxjs';
 import { ProgrammingSubmission } from 'app/programming/shared/entities/programming-submission.model';
 import { Submission } from 'app/exercise/shared/entities/submission/submission.model';
+import { SubmissionExerciseType } from 'app/exercise/shared/entities/submission/submission-exercise-type.model';
 import { FileUploadSubmission } from 'app/fileupload/shared/entities/file-upload-submission.model';
 import { FileUploadExamSubmissionComponent } from 'app/exam/overview/exercises/file-upload/file-upload-exam-submission.component';
 import { SubmissionVersionService } from 'app/exercise/submission-version/submission-version.service';
@@ -99,7 +100,10 @@ export class StudentExamTimelineComponent implements OnInit, AfterViewInit, OnDe
                 } else if (this.isFileUploadSubmission(result)) {
                     const fileUploadSubmission = result as FileUploadSubmission;
                     this.fileUploadSubmissions.push(fileUploadSubmission);
-                    submissionTimeStamps.push(fileUploadSubmission.submissionDate!);
+                    // a student who did not upload a file has a submission without a date
+                    if (fileUploadSubmission.submissionDate) {
+                        submissionTimeStamps.push(fileUploadSubmission.submissionDate);
+                    }
                 } else {
                     const programmingSubmission = result as ProgrammingSubmission;
                     this.programmingSubmissions.push(programmingSubmission);
@@ -206,8 +210,7 @@ export class StudentExamTimelineComponent implements OnInit, AfterViewInit, OnDe
         if (!object) {
             return false;
         }
-        const fileUploadSubmission = object as FileUploadSubmission;
-        return !!fileUploadSubmission.id && fileUploadSubmission.submissionDate && fileUploadSubmission.filePath;
+        return (object as FileUploadSubmission).submissionExerciseType === SubmissionExerciseType.FILE_UPLOAD;
     }
 
     /**
@@ -218,11 +221,10 @@ export class StudentExamTimelineComponent implements OnInit, AfterViewInit, OnDe
         this.studentExam().exercises?.forEach((exercise) => {
             if (exercise.type === ExerciseType.PROGRAMMING) {
                 const id = exercise.studentParticipations![0].id!;
-                const programmingSubmission = this.submissionService.findAllSubmissionsOfParticipation(id).pipe(map(({ body }) => body!));
-                submissionObservables.push(programmingSubmission);
+                submissionObservables.push(this.submissionService.findAllSubmissionsOfParticipation(id));
             } else if (exercise.type === ExerciseType.FILE_UPLOAD) {
                 const id = exercise.studentParticipations![0].id!;
-                submissionObservables.push(this.submissionService.findAllSubmissionsOfParticipation(id).pipe(map(({ body }) => body!)));
+                submissionObservables.push(this.submissionService.findAllSubmissionsOfParticipation(id));
             } else {
                 submissionObservables.push(
                     this.submissionVersionService.findAllSubmissionVersionsOfSubmission(exercise.studentParticipations![0].submissions![0].id!).pipe(
@@ -266,7 +268,9 @@ export class StudentExamTimelineComponent implements OnInit, AfterViewInit, OnDe
                 this.selectedTimestamp.set(submissionVersion.createdDate.toDate().getTime());
             } else if (this.isFileUploadSubmission(exerciseChange.submission)) {
                 const fileUploadSubmission = exerciseChange.submission as FileUploadSubmission;
-                this.selectedTimestamp.set(fileUploadSubmission.submissionDate!.toDate().getTime());
+                if (fileUploadSubmission.submissionDate) {
+                    this.selectedTimestamp.set(fileUploadSubmission.submissionDate.toDate().getTime());
+                }
             } else {
                 const programmingSubmission = exerciseChange.submission as ProgrammingSubmission;
                 this.selectedTimestamp.set(programmingSubmission.submissionDate!.toDate().getTime());
@@ -286,7 +290,8 @@ export class StudentExamTimelineComponent implements OnInit, AfterViewInit, OnDe
         if (!submissionVersion) {
             const programmingSubmission = this.programmingSubmissions.find((submission) => submission.submissionDate?.isSame(this.submissionTimeStamps()[0]));
             if (!programmingSubmission) {
-                return this.fileUploadSubmissions.find((submission) => submission.submissionDate?.isSame(this.submissionTimeStamps()[0]));
+                // without any timestamp, only a file upload without a file can be shown
+                return this.fileUploadSubmissions.find((submission) => submission.submissionDate?.isSame(this.submissionTimeStamps()[0])) ?? this.fileUploadSubmissions[0];
             } else {
                 return programmingSubmission;
             }

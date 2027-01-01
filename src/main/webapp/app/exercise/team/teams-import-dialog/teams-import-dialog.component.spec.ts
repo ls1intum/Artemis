@@ -1,11 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { HttpErrorResponse, HttpResponse } from '@angular/common/http';
+import { HttpErrorResponse } from '@angular/common/http';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { TumAetUiDialogConfig, TumAetUiDialogRef } from '@tumaet/ui-angular/dialog';
 import { User } from 'app/account/user/user.model';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { Exercise } from 'app/exercise/shared/entities/exercise/exercise.model';
-import { Team, TeamImportStrategyType } from 'app/exercise/shared/entities/team/team.model';
+import { Team } from 'app/exercise/shared/entities/team/team.model';
+import { TeamImportStrategyType } from 'app/openapi/model/team-import-strategy-type';
 import { TeamService } from 'app/exercise/team/team.service';
 import { TeamsImportDialogComponent } from 'app/exercise/team/teams-import-dialog/teams-import-dialog.component';
 import { flatMap } from 'lodash-es';
@@ -123,7 +124,7 @@ describe('TeamsImportDialogComponent', () => {
 
         beforeEach(() => {
             resetComponent();
-            teamServiceStub = vi.spyOn(teamService, 'findAllByExerciseId').mockReturnValue(of(new HttpResponse<Team[]>({ body: mockSourceTeams })));
+            teamServiceStub = vi.spyOn(teamService, 'findAllByExerciseId').mockReturnValue(of(mockSourceTeams));
             computeSourceSpy = vi.spyOn(comp, 'computeSourceTeamsFreeOfConflicts');
         });
 
@@ -301,11 +302,11 @@ describe('TeamsImportDialogComponent', () => {
             resetComponent();
         });
         it('should return 0 if import strategy is CREATE_ONLY', () => {
-            comp.importStrategy.set(TeamImportStrategyType.CREATE_ONLY);
+            comp.importStrategy.set(TeamImportStrategyType.CreateOnly);
             expect(comp.numberOfTeamsToBeDeleted).toBe(0);
         });
         it('should return length of teams if import strategy is PURGE_EXISTING', () => {
-            comp.importStrategy.set(TeamImportStrategyType.PURGE_EXISTING);
+            comp.importStrategy.set(TeamImportStrategyType.PurgeExisting);
             expect(comp.numberOfTeamsToBeDeleted).toBe(mockTeams.length);
         });
     });
@@ -315,13 +316,13 @@ describe('TeamsImportDialogComponent', () => {
             resetComponent();
         });
         it('should return conflict free teams number if import strategy is CREATE_ONLY', () => {
-            comp.importStrategy.set(TeamImportStrategyType.CREATE_ONLY);
+            comp.importStrategy.set(TeamImportStrategyType.CreateOnly);
             comp.sourceTeamsFreeOfConflicts.set(mockSourceTeams);
             expect(comp.numberOfTeamsToBeImported).toBe(mockSourceTeams.length);
         });
         it('should return length of source teams if import strategy is PURGE_EXISTING', () => {
             comp.sourceTeams.set(mockSourceTeams);
-            comp.importStrategy.set(TeamImportStrategyType.PURGE_EXISTING);
+            comp.importStrategy.set(TeamImportStrategyType.PurgeExisting);
             expect(comp.numberOfTeamsToBeImported).toBe(mockSourceTeams.length);
         });
     });
@@ -331,13 +332,13 @@ describe('TeamsImportDialogComponent', () => {
             resetComponent();
         });
         it('should return current teams + conflict free teams number if import strategy is CREATE_ONLY', () => {
-            comp.importStrategy.set(TeamImportStrategyType.CREATE_ONLY);
+            comp.importStrategy.set(TeamImportStrategyType.CreateOnly);
             comp.sourceTeamsFreeOfConflicts.set(mockSourceTeams);
             expect(comp.numberOfTeamsAfterImport).toBe(mockSourceTeams.length + mockTeams.length);
         });
         it('should return length of source teams if import strategy is PURGE_EXISTING', () => {
             comp.sourceTeams.set(mockSourceTeams);
-            comp.importStrategy.set(TeamImportStrategyType.PURGE_EXISTING);
+            comp.importStrategy.set(TeamImportStrategyType.PurgeExisting);
             expect(comp.numberOfTeamsAfterImport).toBe(mockSourceTeams.length);
         });
     });
@@ -388,10 +389,10 @@ describe('TeamsImportDialogComponent', () => {
 
         it('should set import strategy to given import strategy', () => {
             expect(comp.importStrategy()).toBeUndefined();
-            comp.updateImportStrategy(TeamImportStrategyType.CREATE_ONLY);
-            expect(comp.importStrategy()).toBe(TeamImportStrategyType.CREATE_ONLY);
-            comp.updateImportStrategy(TeamImportStrategyType.PURGE_EXISTING);
-            expect(comp.importStrategy()).toBe(TeamImportStrategyType.PURGE_EXISTING);
+            comp.updateImportStrategy(TeamImportStrategyType.CreateOnly);
+            expect(comp.importStrategy()).toBe(TeamImportStrategyType.CreateOnly);
+            comp.updateImportStrategy(TeamImportStrategyType.PurgeExisting);
+            expect(comp.importStrategy()).toBe(TeamImportStrategyType.PurgeExisting);
         });
     });
 
@@ -400,7 +401,7 @@ describe('TeamsImportDialogComponent', () => {
             beforeEach(() => {
                 resetComponent();
                 comp.sourceExercise.set(undefined);
-                comp.importStrategy.set(TeamImportStrategyType.CREATE_ONLY);
+                comp.importStrategy.set(TeamImportStrategyType.CreateOnly);
             });
 
             it('Import from exercise: should return false if there is no sourceExercise', () => {
@@ -426,7 +427,7 @@ describe('TeamsImportDialogComponent', () => {
             beforeEach(() => {
                 resetComponent();
                 comp.sourceExercise.set(undefined);
-                comp.importStrategy.set(TeamImportStrategyType.CREATE_ONLY);
+                comp.importStrategy.set(TeamImportStrategyType.CreateOnly);
                 comp.showImportFromExercise.set(false);
             });
 
@@ -460,7 +461,7 @@ describe('TeamsImportDialogComponent', () => {
             resetComponent();
             comp.sourceExercise.set(mockSourceExercise);
             comp.sourceTeams.set(mockSourceTeams);
-            comp.importStrategy.set(TeamImportStrategyType.PURGE_EXISTING);
+            comp.importStrategy.set(TeamImportStrategyType.PurgeExisting);
         });
 
         it('should return false', () => {
@@ -547,20 +548,20 @@ describe('TeamsImportDialogComponent', () => {
         let importTeamsStub: ReturnType<typeof vi.spyOn>;
         let onSuccessStub: ReturnType<typeof vi.spyOn>;
         let onErrorStub: ReturnType<typeof vi.spyOn>;
-        let fromExerciseResponse: HttpResponse<Team[]>;
-        let fromFileResponse: HttpResponse<Team[]>;
+        let fromExerciseResponse: Team[];
+        let fromFileResponse: Team[];
 
         beforeEach(() => {
             resetComponent();
-            fromExerciseResponse = new HttpResponse<Team[]>({ body: mockSourceTeams });
+            fromExerciseResponse = mockSourceTeams;
             importFromSourceExerciseStub = vi.spyOn(teamService, 'importTeamsFromSourceExercise').mockReturnValue(of(fromExerciseResponse));
-            fromFileResponse = new HttpResponse<Team[]>({ body: [...mockSourceTeams, mockTeam] });
+            fromFileResponse = [...mockSourceTeams, mockTeam];
             importTeamsStub = vi.spyOn(teamService, 'importTeams').mockReturnValue(of(fromFileResponse));
             onSuccessStub = vi.spyOn(comp, 'onSaveSuccess').mockImplementation(() => {});
             onErrorStub = vi.spyOn(comp, 'onSaveError').mockImplementation(() => {});
             comp.sourceExercise.set(mockSourceExercise);
             comp.sourceTeams.set(mockSourceTeams);
-            comp.importStrategy.set(TeamImportStrategyType.PURGE_EXISTING);
+            comp.importStrategy.set(TeamImportStrategyType.PurgeExisting);
         });
 
         it('should not call team service if submit disabled', () => {
@@ -648,11 +649,11 @@ describe('TeamsImportDialogComponent', () => {
 
     describe('onSaveSuccess', () => {
         let alertServiceStub: ReturnType<typeof vi.spyOn>;
-        let response: HttpResponse<Team[]>;
+        let response: Team[];
 
         beforeEach(() => {
             resetComponent();
-            response = new HttpResponse<Team[]>({ body: mockSourceTeams });
+            response = mockSourceTeams;
             alertServiceStub = vi.spyOn(alertService, 'success');
         });
 

@@ -433,60 +433,60 @@ describe('Course Management Exercises Component', () => {
     describe('changeExerciseGroup', () => {
         beforeEach(() => comp.ngOnInit());
 
+        const expectAssignment = (exerciseId: number) =>
+            TestBed.inject(HttpTestingController).expectOne({ method: 'PUT', url: `/api/exercise/courses/1/exercises/${exerciseId}/variant-group` });
+
         it('assigns the exercise to the group and reloads groups', () => {
-            const setSpy = vi.spyOn(variantGroupService, 'setExerciseVariantGroup').mockReturnValue(of(undefined));
             const groupsSpy = vi.spyOn(variantGroupService, 'getGroupsForCourse').mockReturnValue(of([]));
 
             comp.changeExerciseGroup(comp.exercises()[0], { id: 7, exercises: [] });
 
-            expect(setSpy).toHaveBeenCalledWith(1, 1, 7);
+            const assignment = expectAssignment(1);
+            expect(assignment.request.body).toEqual({ groupId: 7 });
+            expect(groupsSpy).not.toHaveBeenCalled();
+            assignment.flush(null);
             expect(groupsSpy).toHaveBeenCalledWith(1);
         });
 
         it('rejects non-individual quizzes with an alert instead of calling the server', () => {
-            const setSpy = vi.spyOn(variantGroupService, 'setExerciseVariantGroup');
             const alertSpy = vi.spyOn(alertService, 'addErrorAlert');
             const quiz = { id: 9, type: ExerciseType.QUIZ, quizMode: QuizMode.SYNCHRONIZED } as QuizExercise;
 
             comp.changeExerciseGroup(quiz, { id: 7, exercises: [] });
 
-            expect(setSpy).not.toHaveBeenCalled();
+            TestBed.inject(HttpTestingController).expectNone(() => true);
             expect(alertSpy).toHaveBeenCalledWith('artemisApp.exerciseManagement.error.onlyIndividualQuiz');
         });
 
         it('allows individual-mode quizzes to join a group', () => {
-            const setSpy = vi.spyOn(variantGroupService, 'setExerciseVariantGroup').mockReturnValue(of(undefined));
             const quiz = { id: 9, type: ExerciseType.QUIZ, quizMode: QuizMode.INDIVIDUAL } as QuizExercise;
 
             comp.changeExerciseGroup(quiz, { id: 7, exercises: [] });
 
-            expect(setSpy).toHaveBeenCalledWith(1, 9, 7);
+            expect(expectAssignment(9).request.body).toEqual({ groupId: 7 });
         });
 
         it('surfaces assignment errors via the alert service', () => {
-            vi.spyOn(variantGroupService, 'setExerciseVariantGroup').mockReturnValue(throwError(() => new HttpErrorResponse({ error: { title: 'boom' } })));
             const alertSpy = vi.spyOn(alertService, 'addErrorAlert');
 
             comp.changeExerciseGroup(comp.exercises()[0], { id: 7, exercises: [] });
+            expectAssignment(1).flush({ title: 'boom' }, { status: 400, statusText: 'Bad Request' });
 
-            expect(alertSpy).toHaveBeenCalled();
+            expect(alertSpy).toHaveBeenCalledWith('boom', undefined, undefined);
         });
 
         it('explains an automatic LocalCI test run after the assessment due date', () => {
-            vi.spyOn(variantGroupService, 'setExerciseVariantGroup').mockReturnValue(
-                throwError(() => new HttpErrorResponse({ error: { errorKey: 'automaticTestRunAfterAssessmentDueDate' } })),
-            );
             const alertSpy = vi.spyOn(alertService, 'addErrorAlert');
 
             comp.changeExerciseGroup(comp.exercises()[0], { id: 7, exercises: [] });
+            expectAssignment(1).flush({ errorKey: 'automaticTestRunAfterAssessmentDueDate' }, { status: 400, statusText: 'Bad Request' });
 
             expect(alertSpy).toHaveBeenCalledWith('artemisApp.exerciseManagement.error.automaticTestRunAfterAssessmentDueDate');
         });
 
         it('relays table group changes to changeExerciseGroup', () => {
-            const setSpy = vi.spyOn(variantGroupService, 'setExerciseVariantGroup').mockReturnValue(of(undefined));
             comp.onTableGroupChange({ exercise: comp.exercises()[0], group: undefined });
-            expect(setSpy).toHaveBeenCalledWith(1, 1, undefined);
+            expect(JSON.stringify(expectAssignment(1).request.body)).toBe('{}');
         });
     });
 
@@ -884,7 +884,6 @@ describe('Course Management Exercises Component', () => {
         });
 
         it('opens the delete dialog and deletes the group on confirm', () => {
-            const deleteSpy = vi.spyOn(variantGroupService, 'deleteGroup').mockReturnValue(of(undefined));
             const groupsSpy = vi.spyOn(variantGroupService, 'getGroupsForCourse').mockReturnValue(of([]));
             let dialogOptions: any;
             vi.spyOn(deleteDialogService, 'openDeleteDialog').mockImplementation((options: any) => (dialogOptions = options));
@@ -892,17 +891,23 @@ describe('Course Management Exercises Component', () => {
             comp.confirmDeleteGroup({ id: 10, title: 'G', exercises: [] });
             dialogOptions.delete();
 
-            expect(deleteSpy).toHaveBeenCalledWith(1, 10);
+            TestBed.inject(HttpTestingController).expectOne({ method: 'DELETE', url: '/api/exercise/courses/1/exercise-variant-groups/10' }).flush(null);
             expect(groupsSpy).toHaveBeenCalled();
         });
 
         it('does not crash when group deletion fails (error routed to the dialog)', () => {
-            vi.spyOn(variantGroupService, 'deleteGroup').mockReturnValue(throwError(() => new HttpErrorResponse({ error: 'boom' })));
             let dialogOptions: any;
             vi.spyOn(deleteDialogService, 'openDeleteDialog').mockImplementation((options: any) => (dialogOptions = options));
 
             comp.confirmDeleteGroup({ id: 10, title: 'G', exercises: [] });
-            expect(() => dialogOptions.delete()).not.toThrow();
+            const dialogErrors: string[] = [];
+            dialogOptions.dialogError.subscribe((message: string) => dialogErrors.push(message));
+            dialogOptions.delete();
+            TestBed.inject(HttpTestingController)
+                .expectOne({ method: 'DELETE', url: '/api/exercise/courses/1/exercise-variant-groups/10' })
+                .flush('boom', { status: 409, statusText: 'Conflict' });
+
+            expect(dialogErrors).toEqual([expect.stringContaining('409')]);
         });
 
         it('permits group deletion only for instructors', () => {

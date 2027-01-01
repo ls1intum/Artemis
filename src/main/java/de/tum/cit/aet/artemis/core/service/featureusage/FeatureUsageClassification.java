@@ -19,7 +19,7 @@ import de.tum.cit.aet.artemis.core.security.annotations.Internal;
 public final class FeatureUsageClassification {
 
     /** The verbs that only read by convention, which is what makes them views unless an endpoint says otherwise. */
-    private static final Set<RequestMethod> READING_VERBS = Set.of(RequestMethod.GET, RequestMethod.HEAD, RequestMethod.OPTIONS);
+    private static final Set<RequestMethod> READING_VERBS = Set.of(RequestMethod.GET, RequestMethod.QUERY, RequestMethod.HEAD, RequestMethod.OPTIONS);
 
     private FeatureUsageClassification() {
     }
@@ -44,7 +44,8 @@ public final class FeatureUsageClassification {
     /**
      * Derives how calls to an endpoint count. In order of precedence: an explicit {@link UsageInteraction}, then
      * {@link Internal} for a call by another system, then the verb, where only a mapping that exclusively reads is a view.
-     * A mapping that declares no verb at all accepts every verb and is therefore treated as an action.
+     * A mapping that declares no verb at all accepts every verb and is therefore treated as an action. A handler of {@code QUERY} never changes anything, so it stays a view if it
+     * also accepts {@code POST} for older apps.
      *
      * @param method   the handler method
      * @param beanType the controller declaring it
@@ -72,7 +73,7 @@ public final class FeatureUsageClassification {
         if (method.isAnnotationPresent(Internal.class) || beanType.isAnnotationPresent(Internal.class)) {
             return FeatureInteraction.SYSTEM;
         }
-        if (!verbs.isEmpty() && READING_VERBS.containsAll(verbs)) {
+        if (verbs.contains(RequestMethod.QUERY) || !verbs.isEmpty() && READING_VERBS.containsAll(verbs)) {
             return FeatureInteraction.VIEW;
         }
         return FeatureInteraction.ACTION;

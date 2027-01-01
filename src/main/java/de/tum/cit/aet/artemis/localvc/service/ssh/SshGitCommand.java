@@ -36,6 +36,7 @@ import de.tum.cit.aet.artemis.localvc.service.LocalVCPushProcessingService;
 import de.tum.cit.aet.artemis.localvc.service.LocalVCReceivePackLimits;
 import de.tum.cit.aet.artemis.localvc.service.LocalVCServletService;
 import de.tum.cit.aet.artemis.localvc.service.QuarantinedReceivePack;
+import de.tum.cit.aet.artemis.localvc.service.RepositoryArchive;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 
 /**
@@ -160,7 +161,7 @@ public class SshGitCommand extends GitPackCommand {
             RepositoryCache.FileKey key = RepositoryCache.FileKey.lenient(rootDir.toFile(), FS.DETECTED);
 
             // Open the Git repository
-            try (Repository repository = key.open(true)) {
+            try (Repository repository = RepositoryArchive.isArchived(rootDir) ? RepositoryArchive.open(rootDir) : key.open(true)) {
                 String subCommand = args[0];
 
                 try {

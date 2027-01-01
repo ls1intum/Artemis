@@ -286,9 +286,10 @@ public class FaqResource {
     }
 
     private List<FaqDTO> loadFaqs(Long courseId, FaqState faqState) {
-        List<Faq> faqs = faqState == null ? faqRepository.findAllByCourseIdOrderByCreatedDateDesc(courseId)
-                : faqRepository.findAllByCourseIdAndFaqStateOrderByCreatedDateDesc(courseId, faqState);
-        return faqs.stream().map(FaqDTO::new).toList();
+        if (faqState != null) {
+            return FaqDTO.ofRows(faqRepository.findRowsByCourseIdAndState(courseId, faqState));
+        }
+        return faqRepository.findAllByCourseIdOrderByCreatedDateDesc(courseId).stream().map(FaqDTO::new).toList();
     }
 
     /**

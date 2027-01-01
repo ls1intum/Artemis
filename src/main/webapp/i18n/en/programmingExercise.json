@@ -20,6 +20,7 @@
                     "HISTORICAL": "Historical push",
                     "INFERRED": "Revision inferred from a build"
                 },
+                "job": "Build job",
                 "historicalHint": "Historical builds are matched by revision. The exact trigger and checkout are unknown.",
                 "SOLUTION": "Solution",
                 "TEMPLATE": "Template",

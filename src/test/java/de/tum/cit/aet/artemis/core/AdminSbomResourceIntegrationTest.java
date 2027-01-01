@@ -201,7 +201,7 @@ class AdminSbomResourceIntegrationTest extends AbstractSpringIntegrationIndepend
         // Mock OSV API to return no vulnerabilities
         osvRequestMockProvider.mockBatchQueryWithNoVulnerabilities(4);
 
-        var result = request.get("/api/admin/sbom/vulnerabilities/refresh", HttpStatus.OK, ComponentVulnerabilitiesDTO.class);
+        var result = request.postWithResponseBody("/api/admin/sbom/vulnerabilities/refresh", null, ComponentVulnerabilitiesDTO.class, HttpStatus.OK);
 
         assertThat(result).isNotNull();
         assertThat(result.totalVulnerabilities()).isZero();
@@ -213,7 +213,7 @@ class AdminSbomResourceIntegrationTest extends AbstractSpringIntegrationIndepend
     @Test
     @WithMockUser(username = TEST_PREFIX + "student", roles = "USER")
     void refreshVulnerabilities_returnsForbidden_whenNotAdmin() throws Exception {
-        request.get("/api/admin/sbom/vulnerabilities/refresh", HttpStatus.FORBIDDEN, ComponentVulnerabilitiesDTO.class);
+        request.postWithoutResponseBody("/api/admin/sbom/vulnerabilities/refresh", null, HttpStatus.FORBIDDEN);
     }
 
     @Test

@@ -13,20 +13,14 @@ import org.springframework.security.test.context.support.WithMockUser;
 import de.tum.cit.aet.artemis.exercise.domain.Submission;
 import de.tum.cit.aet.artemis.exercise.util.ExerciseUtilService;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
-import de.tum.cit.aet.artemis.programming.domain.ProgrammingSubmission;
-import de.tum.cit.aet.artemis.programming.domain.TemplateProgrammingExerciseParticipation;
-import de.tum.cit.aet.artemis.programming.repository.SolutionProgrammingExerciseParticipationRepository;
-import de.tum.cit.aet.artemis.programming.service.ProgrammingExerciseService;
+import de.tum.cit.aet.artemis.programming.service.ProgrammingExerciseDetailsService;
 
 class ProgrammingExerciseServiceTest extends AbstractProgrammingIntegrationIndependentTest {
 
     private static final String TEST_PREFIX = "progexservice";
 
     @Autowired
-    private ProgrammingExerciseService programmingExerciseService;
-
-    @Autowired
-    private SolutionProgrammingExerciseParticipationRepository solutionProgrammingExerciseParticipationRepository;
+    private ProgrammingExerciseDetailsService programmingExerciseDetailsService;
 
     private ProgrammingExercise programmingExercise1;
 
@@ -61,31 +55,22 @@ class ProgrammingExerciseServiceTest extends AbstractProgrammingIntegrationIndep
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
-    void findByIdWithTemplateAndSolutionParticipationAndAuxiliaryReposAndLatestResultFeedbackTestCasesElseThrow_shouldContainResults() {
-        programmingExercise1 = programmingExerciseRepository.findWithTemplateParticipationAndLatestSubmissionByIdElseThrow(programmingExercise1.getId());
-        TemplateProgrammingExerciseParticipation templateParticipation = programmingExercise1.getTemplateParticipation();
-        Submission templateSubmission = participationUtilService.addSubmission(templateParticipation, new ProgrammingSubmission());
+    void loadWithLatestResults_shouldContainResults() {
+        programmingExercise1 = programmingExerciseRepository.findByIdWithTemplateAndSolutionParticipationElseThrow(programmingExercise1.getId());
+        Submission templateSubmission = programmingExerciseUtilService.createProgrammingSubmission(programmingExercise1.getTemplateParticipation(), false);
         participationUtilService.addResultToSubmission(null, null, templateSubmission);
-
-        var solutionParticipation = solutionProgrammingExerciseParticipationRepository.findWithLatestSubmissionByExerciseIdElseThrow(programmingExercise1.getId());
         // this is a submission without results
-        participationUtilService.addSubmission(solutionParticipation, new ProgrammingSubmission());
-        programmingExerciseRepository.save(programmingExercise1);
+        Submission solutionSubmission = programmingExerciseUtilService.createProgrammingSubmission(programmingExercise1.getSolutionParticipation(), false);
 
-        ProgrammingExercise fetchedExercise = programmingExerciseService
-                .findByIdWithTemplateAndSolutionParticipationAndAuxiliaryReposAndLatestResultFeedbackTestCasesElseThrow(programmingExercise1.getId());
+        var response = programmingExerciseDetailsService.loadWithLatestResults(programmingExercise1.getId(), List.of());
 
-        assertThat(fetchedExercise).isNotNull();
-
-        assertThat(fetchedExercise.getTemplateParticipation()).isNotNull();
-        assertThat(fetchedExercise.getTemplateParticipation().getSubmissions()).isNotEmpty();
-        fetchedExercise.getTemplateParticipation().getSubmissions().forEach(submission -> {
-            assertThat(submission.getResults()).isNotEmpty();
-            assertThat(submission.getResults()).doesNotContainNull();
+        assertThat(response.templateParticipation().submissions()).singleElement().satisfies(submission -> {
+            assertThat(submission.id()).isEqualTo(templateSubmission.getId());
+            assertThat(submission.results()).hasSize(1).doesNotContainNull();
         });
-
-        assertThat(fetchedExercise.getSolutionParticipation()).isNotNull();
-        assertThat(fetchedExercise.getSolutionParticipation().getSubmissions()).isNotEmpty();
-        fetchedExercise.getSolutionParticipation().getSubmissions().forEach(submission -> assertThat(submission.getResults()).isEmpty());
+        assertThat(response.solutionParticipation().submissions()).singleElement().satisfies(submission -> {
+            assertThat(submission.id()).isEqualTo(solutionSubmission.getId());
+            assertThat(submission.results()).isEmpty();
+        });
     }
 }

@@ -157,7 +157,7 @@ export class ProgrammingExerciseParticipationService implements IProgrammingExer
     ): Observable<Map<string, string> | undefined> {
         const params = { commitId, participationId };
         return this.http
-            .post<Record<string, string>>(`${this.resourceUrl}${exerciseId}/files-content-commit-details/selected`, filePaths, { params })
+            .request<Record<string, string>>('QUERY', `${this.resourceUrl}${exerciseId}/files-content-commit-details/selected`, { body: filePaths, params })
             .pipe(map((res: Record<string, string>) => res && new Map(Object.entries(res))));
     }
 

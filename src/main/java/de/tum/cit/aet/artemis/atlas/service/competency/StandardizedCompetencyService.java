@@ -182,9 +182,7 @@ public class StandardizedCompetencyService {
      */
     public StandardizedCompetencyCatalogDTO exportStandardizedCompetencyCatalog() {
         List<KnowledgeArea> knowledgeAreas = getAllForTreeView();
-        // TODO: we should avoid using findAll() here, as it might return a huge amount of data
-        List<Source> sources = sourceRepository.findAll();
-        return StandardizedCompetencyCatalogDTO.of(knowledgeAreas, sources);
+        return StandardizedCompetencyCatalogDTO.of(knowledgeAreas, sourceRepository.findAllForDisplay());
     }
 
     /**

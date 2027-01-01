@@ -2,12 +2,10 @@ package de.tum.cit.aet.artemis.lecture.repository;
 
 import java.time.ZonedDateTime;
 import java.util.Collection;
-import java.util.Optional;
 import java.util.Set;
 
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Lazy;
-import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -25,15 +23,7 @@ import de.tum.cit.aet.artemis.lecture.domain.LectureUnitCompletion;
 @Repository
 public interface LectureUnitCompletionRepository extends ArtemisJpaRepository<LectureUnitCompletion, Long> {
 
-    @Query("""
-            SELECT lectureUnitCompletion
-            FROM LectureUnitCompletion lectureUnitCompletion
-                LEFT JOIN FETCH lectureUnitCompletion.user
-                LEFT JOIN FETCH lectureUnitCompletion.lectureUnit
-            WHERE lectureUnitCompletion.lectureUnit.id = :lectureUnitId
-                AND lectureUnitCompletion.user.id = :userId
-            """)
-    Optional<LectureUnitCompletion> findByLectureUnitIdAndUserId(@Param("lectureUnitId") Long lectureUnitId, @Param("userId") Long userId);
+    boolean existsByLectureUnit_IdAndUser_Id(long lectureUnitId, long userId);
 
     @Query("""
             SELECT lectureUnitCompletion
@@ -69,7 +59,4 @@ public interface LectureUnitCompletionRepository extends ArtemisJpaRepository<Le
                 AND completion.id.userId = :userId
             """)
     void removeCompletion(long unitId, long userId);
-
-    @EntityGraph(attributePaths = { "id" })
-    Set<LectureUnitCompletion> findForDisplayByLectureUnitInAndUserId(Collection<? extends LectureUnit> units, long userId);
 }
