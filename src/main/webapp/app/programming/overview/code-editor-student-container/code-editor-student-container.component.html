@@ -62,13 +62,13 @@
                 <jhi-code-editor-repository-is-locked class="me-4!" />
               }
               @if (participation()) {
-                <jhi-updating-result
+                <jhi-updating-result #build
                   [exercise]="exercise()"
                   [showUngradedResults]="true"
                   [showBadge]="true"
                   [participation]="participation()"
                   [personalParticipation]="!fullPage()"
-                  (onParticipationChange)="receivedNewResult()"
+                  (onParticipationChange)="receivedNewResult(build)"
                   [showProgressBar]="true"
                   [showProgressBarBorder]="true"
                   class="me-2"

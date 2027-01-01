@@ -1,4 +1,7 @@
-import { Component, OnDestroy, OnInit, computed, inject, input, signal, viewChild } from '@angular/core';
+import { LecturePlaybackService } from 'app/lecture/shared/playback/lecture-playback.service';
+import { AssessmentType } from 'app/assessment/shared/entities/assessment-type.model';
+import { SubmissionType } from 'app/exercise/shared/entities/submission/submission-type.model';
+import { Component, DestroyRef, OnDestroy, OnInit, computed, inject, input, signal, viewChild } from '@angular/core';
 import { ExerciseSubmission } from 'app/exercise/shared/exercise-submission.interface';
 import { IncludedInScoreBadgeComponent } from 'app/exercise/exercise-headers/included-in-score-badge/included-in-score-badge.component';
 import { UpdatingResultComponent } from 'app/exercise/result/updating-result/updating-result.component';
@@ -50,11 +53,14 @@ import { DomainType } from 'app/programming/shared/code-editor/model/code-editor
     ],
 })
 export class CodeEditorStudentContainerComponent implements OnInit, OnDestroy, ExerciseSubmission {
+    private readonly playback = inject(LecturePlaybackService, { optional: true });
+    private readonly destroyRef = inject(DestroyRef);
     private domainService = inject(DomainService);
     private programmingExerciseParticipationService = inject(ProgrammingExerciseParticipationService);
     private submissionPolicyService = inject(SubmissionPolicyService);
     private route = inject(ActivatedRoute);
 
+    private lastSubmissionId = 0;
     readonly codeEditorContainer = viewChild(CodeEditorContainerComponent);
     readonly IncludedInOverallScore = IncludedInOverallScore;
 
@@ -107,6 +113,7 @@ export class CodeEditorStudentContainerComponent implements OnInit, OnDestroy, E
                     tap((participationWithResults) => {
                         this.domainService.setDomain([DomainType.PARTICIPATION, participationWithResults]);
                         this.participation.set(participationWithResults);
+                        this.lastSubmissionId = Math.max(0, ...(participationWithResults.submissions ?? []).map((submission) => submission.id ?? 0));
                         const exercise = participationWithResults.exercise as ProgrammingExercise;
                         this.exercise.set(exercise);
                         // The exercise page shows the instructions next to this editor, so there it leaves out its own. As a page of its own it brings them.
@@ -202,7 +209,51 @@ export class CodeEditorStudentContainerComponent implements OnInit, OnDestroy, E
         return [];
     }
 
-    receivedNewResult() {
+    receivedNewResult(build?: UpdatingResultComponent) {
         this.getNumberOfSubmissionsForSubmissionPolicy();
+        const entry = this.playback?.current();
+        const participation = this.participation();
+        const result = build?.result();
+        const submission = result?.submission;
+        // The socket replays its last value to new subscribers. A cached result or another mode's build must never advance a lecture.
+        if (
+            !entry ||
+            !entry.exerciseId ||
+            entry.exerciseId !== this.exercise()?.id ||
+            this.exercise().exerciseGroup ||
+            this.fullPage() ||
+            !build ||
+            !submission?.id ||
+            submission.id <= this.lastSubmissionId ||
+            !participation?.id ||
+            submission.participation?.id !== participation.id ||
+            result?.assessmentType !== AssessmentType.AUTOMATIC ||
+            !result.completionDate ||
+            submission.type !== SubmissionType.MANUAL
+        ) {
+            return;
+        }
+        this.lastSubmissionId = submission.id;
+        this.playback?.replaying();
+        if ((result.score ?? 0) < 100 || (!isPracticeMode(participation) && !result.rated)) {
+            return;
+        }
+        // The pending-build and result subscriptions can receive the same update in either order.
+        queueMicrotask(() => {
+            this.playback?.finish(entry.id, () => {
+                const editor = this.codeEditorContainer();
+                return (
+                    !this.destroyRef.destroyed &&
+                    !this.loadingParticipation() &&
+                    this.participation() === participation &&
+                    build.result() === result &&
+                    !build.isBuilding() &&
+                    !build.isQueued() &&
+                    (build.latestBuildSubmissionId() ?? 0) <= submission.id! &&
+                    !!editor?.canDeactivate() &&
+                    editor.hasCleanRepositoryState()
+                );
+            });
+        });
     }
 }

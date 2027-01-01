@@ -1,3 +1,4 @@
+import { LecturePlaybackService } from 'app/lecture/shared/playback/lecture-playback.service';
 import { type MockInstance, beforeEach, describe, expect, it, vi, afterEach as vitestAfterEach } from 'vitest';
 import { HttpErrorResponse, HttpHeaders, provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
@@ -145,6 +146,7 @@ const quizExerciseUnreleased: QuizExercise = {
 // Single setupTestBed for all tests in this file
 
 describe('QuizParticipationComponent - live mode', () => {
+    const finish = vi.fn();
     let fixture: ComponentFixture<QuizParticipationComponent>;
     let component: QuizParticipationComponent;
     let participationSpy: MockInstance;
@@ -167,6 +169,7 @@ describe('QuizParticipationComponent - live mode', () => {
                 MockComponent(ButtonComponent),
             ],
             providers: [
+                { provide: LecturePlaybackService, useValue: { current: () => ({ id: 8, exerciseId: 1 }), finish, replaying: vi.fn() } },
                 provideHttpClient(),
                 provideHttpClientTesting(),
                 QuizParticipationApi,
@@ -952,6 +955,19 @@ describe('QuizParticipationComponent - live mode', () => {
         expect(emitted).toEqual([LiveQuizParticipationStatus.PARTICIPATING, undefined]);
     });
 
+    it('offers the next unit only for a new practice result and cancels on another attempt', () => {
+        component.quizId = 1;
+        component.mode.set('practice');
+        component.quizExercise.set({ id: 1, quizQuestions: [] } as unknown as QuizExercise);
+        finish.mockClear();
+        component.onSubmitPracticeOrPreviewSuccess({ score: 0, submission: {} as QuizSubmission });
+        expect(finish).toHaveBeenCalledExactlyOnceWith(8, expect.any(Function));
+        const safeToLeave = finish.mock.calls[0][1];
+        expect(safeToLeave()).toBe(true);
+        component.showingResult.set(false);
+        expect(safeToLeave()).toBe(false);
+    });
+
     it('should emit the practice participation with its result after a practice submission', () => {
         component.mode.set('practice');
         component.quizExercise.set({ id: 1, quizQuestions: [] } as unknown as QuizExercise);
@@ -970,6 +986,8 @@ describe('QuizParticipationComponent - live mode', () => {
     });
 
     it('should not emit a practice participation in preview mode', () => {
+        component.quizId = 1;
+        finish.mockClear();
         component.mode.set('preview');
         component.quizExercise.set({ id: 1, quizQuestions: [] } as unknown as QuizExercise);
         const participation = { id: 7, exercise: { id: 1, quizQuestions: [] } } as unknown as StudentParticipation;
@@ -981,6 +999,7 @@ describe('QuizParticipationComponent - live mode', () => {
         component.onSubmitPracticeOrPreviewSuccess(result);
 
         expect(emitted).toBe(false);
+        expect(finish).not.toHaveBeenCalled();
     });
 
     it('should show missed deadline message and hide quiz UI when quiz ended and student did not submit', () => {
