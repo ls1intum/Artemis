@@ -915,10 +915,20 @@ class ProgrammingExerciseExportServiceTest extends AbstractSpringIntegrationLoca
         ZipTestUtil.verifyZipDoesNotContainGitDirectory(zip);
         request.getFile(staffUrl + "true", HttpStatus.FORBIDDEN);
 
+        // Sharing a practice solution early must not move up the release of the separate tests repository.
+        programmingExercise.setReleaseTestsWithExampleSolution(true);
+        programmingExerciseRepository.save(programmingExercise);
+        request.getFile(staffUrl + "true", HttpStatus.FORBIDDEN);
+
         examUtilService.addStudentExamWithUser(exam, TEST_PREFIX + "student1");
         userUtilService.changeUser(TEST_PREFIX + "student1");
         request.getFile(staffUrl + "false", HttpStatus.FORBIDDEN);
         request.getFile(exportUrl + "?includeTests=false", HttpStatus.FORBIDDEN);
+
+        userUtilService.changeUser(TEST_PREFIX + "tutor1");
+        exam.setExampleSolutionPublicationDate(ZonedDateTime.now().minusDays(1));
+        examTestRepository.save(exam);
+        request.getFile(staffUrl + "true", HttpStatus.OK);
     }
 
     @Test
