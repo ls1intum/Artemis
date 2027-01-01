@@ -2,6 +2,9 @@ package de.tum.cit.aet.artemis.assessment.service;
 
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 
+import java.util.List;
+import java.util.Map;
+
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Service;
@@ -59,6 +62,42 @@ public class BonusService {
     public Bonus saveBonus(Bonus bonus, boolean isSourceGradeScaleUpdated) {
         validateBonusGradeTypes(bonus, isSourceGradeScaleUpdated);
         return bonusRepository.save(bonus);
+    }
+
+    /**
+     * Checks that the grades of the exam are not the bonus of another exam, because the grades of that exam would change silently.
+     *
+     * @param examId the id of the exam that is deleted, or that loses its grading scale
+     * @throws BadRequestAlertException if another exam uses the grades
+     */
+    public void checkExamIsNoBonusSource(long examId) {
+        checkNoExamUsesBonus(bonusRepository.findTitlesOfExamsWithBonusFromExam(examId));
+    }
+
+    /**
+     * Checks that the grades of the course are not the bonus of an exam before the grading scale of the course is deleted.
+     *
+     * @param courseId the id of the course that loses its grading scale
+     * @throws BadRequestAlertException if an exam uses the grades
+     */
+    public void checkCourseIsNoBonusSource(long courseId) {
+        checkNoExamUsesBonus(bonusRepository.findTitlesOfExamsWithBonusFromCourse(courseId));
+    }
+
+    /**
+     * Checks that the grades of the course and of its exams are not the bonus of an exam in another course. Exams of the same course do not matter, they are deleted as well.
+     *
+     * @param courseId the id of the course that is deleted
+     * @throws BadRequestAlertException if an exam of another course uses the grades
+     */
+    public void checkCourseIsNoBonusSourceOfOtherCourses(long courseId) {
+        checkNoExamUsesBonus(bonusRepository.findTitlesOfExamsInOtherCoursesWithBonusFromCourse(courseId));
+    }
+
+    private static void checkNoExamUsesBonus(List<String> examTitles) {
+        if (!examTitles.isEmpty()) {
+            throw new BadRequestAlertException("The grades are used as a bonus in other exams", "bonus", "gradesUsedAsBonus", Map.of("exams", String.join(", ", examTitles)));
+        }
     }
 
     /**
