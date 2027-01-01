@@ -1,8 +1,8 @@
 <div class="min-w-0 flex-1" [class]="focused() ? 'h-full' : 'lecture-unit-card'">
     @if (!focused() || (!entry()?.history && !showFullscreenButton())) {
         <div class="lecture-unit-header @container relative flex cursor-pointer px-4 m-0">
-            <div class="flex w-full min-w-0 flex-col justify-between gap-2 py-2 @md:flex-row @md:items-center @md:py-0">
-                <h5 class="m-0 flex min-w-0 @md:flex-1">
+            <div class="flex w-full min-w-0 flex-col justify-between gap-2 py-2 @md:flex-row @md:items-center" [class]="entry()?.history ? '@md:flex-wrap' : '@md:py-0'">
+                <h5 class="m-0 flex min-w-0" [class]="entry()?.history ? '@md:grow @md:basis-72' : '@md:flex-1'">
                     <button
                         tumAetUiButton
                         severity="secondary"
@@ -35,7 +35,7 @@
                         </span>
                     </button>
                 </h5>
-                <div class="flex flex-wrap items-center justify-end gap-2 @md:shrink-0 [&>button]:relative">
+                <div class="ms-auto flex max-w-full flex-wrap items-center justify-end gap-2 @md:shrink-0 [&>button]:relative">
                     @if (entry()?.history; as history) {
                         @if (history.progress()) {
                             <span class="text-muted-color text-xs">{{ 'artemisApp.lecture.playback.watched' | artemisTranslate: { percent: percent() } }}</span>
