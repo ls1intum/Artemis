@@ -1,100 +1,54 @@
 import { Service, inject } from '@angular/core';
-import { HttpClient, HttpContext, HttpParams, HttpResponse } from '@angular/common/http';
-import { Posting } from 'app/communication/shared/entities/posting.model';
-import { Observable } from 'rxjs';
-import { SKIP_HTTP_ERROR_ALERT } from 'app/core/interceptor/errorhandler.interceptor';
+import { HttpContext, HttpResponse } from '@angular/common/http';
+import { EMPTY, Observable, throwError } from 'rxjs';
 import { map } from 'rxjs/operators';
+import { SKIP_HTTP_ERROR_ALERT } from 'app/core/interceptor/errorhandler.interceptor';
+import { PostContextFilter } from 'app/communication/communication.util';
+import { toPost } from 'app/communication/service/posting-dto-mapper';
 import { Post } from 'app/communication/shared/entities/post.model';
-import { AnswerPost } from 'app/communication/shared/entities/answer-post.model';
-import { PostingService } from 'app/communication/service/posting.service';
-import { DisplayPriority, PostContextFilter } from 'app/communication/communication.util';
-import { convertDateFromServer } from 'app/foundation/util/date.utils';
+import { ConversationMessageApi } from 'app/openapi/api/conversation-message-api';
+import { PlagiarismPostApi } from 'app/openapi/api/plagiarism-post-api';
+import { DisplayPriority } from 'app/openapi/model/display-priority';
+import { PostResponse } from 'app/openapi/model/post-response';
 
-type EntityResponseType = HttpResponse<Post>;
-type EntityArrayResponseType = HttpResponse<Post[]>;
-
+/**
+ * Sends a post to the communication module if it belongs to a conversation, and to the plagiarism module otherwise. Both answer in the same form.
+ */
 @Service()
-export class PostService extends PostingService<Post> {
-    private http = inject(HttpClient);
-
-    constructor() {
-        super();
-    }
+export class PostService {
+    private readonly conversationMessageApi = inject(ConversationMessageApi);
+    private readonly plagiarismPostApi = inject(PlagiarismPostApi);
 
     /**
-     * creates a post
+     * creates a message in its conversation. The post of a plagiarism case comes from PlagiarismPostService.
      * @param courseId
-     * @param post
-     * @return the created post
+     * @param post the message, with its conversation
+     * @return the created message
      */
-    create(courseId: number, post: Post): Observable<EntityResponseType> {
-        const postDTO = {
-            content: post.content,
-            title: post.title,
-            hasForwardedMessages: post.hasForwardedMessages,
-            conversation: post.conversation ? { id: post.conversation.id } : undefined,
-            plagiarismCase: post.plagiarismCase ? { id: post.plagiarismCase.id } : undefined,
-            creationDate: post.creationDate,
-            updatedDate: post.updatedDate,
-        };
-        const copy = this.convertPostingDateFromClient(postDTO);
-        return this.http.post<Post>(`${this.getResourceEndpoint(courseId, undefined, post)}`, copy, { observe: 'response' }).pipe(map(this.convertPostingResponseDateFromServer));
+    create(courseId: number, post: Post): Observable<Post> {
+        const { content, title, hasForwardedMessages, conversation } = post;
+        if (conversation?.id === undefined) {
+            return throwError(() => new Error('A message needs a conversation.'));
+        }
+        return this.conversationMessageApi.createMessage(courseId, { content, title, hasForwardedMessages, conversation: { id: conversation.id } }).pipe(map(toPost));
     }
 
     /**
-     * gets all posts for course by its id, filtered by context if PostContextFilter is passed
-     * a context to filter posts for can be a course-wide topic, a lecture, or an exercise within a course
+     * gets the messages of the conversations in the filter, or the posts of the plagiarism case in the filter.
+     * A filter with neither has nothing to load, so it completes without a request.
      * @param courseId
      * @param postContextFilter
-     * @return the posts
+     * @return the posts, with their total number in the X-Total-Count header
      */
-    getPosts(courseId: number, postContextFilter: PostContextFilter): Observable<EntityArrayResponseType> {
-        let params = new HttpParams();
-
-        if (postContextFilter.postSortCriterion) {
-            params = params.set('postSortCriterion', postContextFilter.postSortCriterion.toString());
+    getPosts(courseId: number, postContextFilter: PostContextFilter): Observable<HttpResponse<Post[]>> {
+        const { conversationIds, plagiarismCaseId } = postContextFilter;
+        let response: Observable<HttpResponse<PostResponse[]>> = EMPTY;
+        if (conversationIds) {
+            response = this.getMessages(courseId, conversationIds, postContextFilter);
+        } else if (plagiarismCaseId !== undefined) {
+            response = this.plagiarismPostApi.getPostsInCourse(courseId, plagiarismCaseId);
         }
-        if (postContextFilter.sortingOrder) {
-            params = params.set('sortingOrder', postContextFilter.sortingOrder.toString());
-        }
-        if (postContextFilter.plagiarismCaseId) {
-            params = params.set('plagiarismCaseId', postContextFilter.plagiarismCaseId.toString());
-        }
-        if (postContextFilter.searchText) {
-            params = params.set('searchText', postContextFilter.searchText.toString());
-        }
-        if (postContextFilter.conversationIds) {
-            params = params.set('conversationIds', postContextFilter.conversationIds.toString());
-        }
-        if (postContextFilter.authorIds) {
-            params = params.set('authorIds', postContextFilter.authorIds.toString());
-        }
-        if (postContextFilter.filterToCourseWide) {
-            params = params.set('filterToCourseWide', postContextFilter.filterToCourseWide);
-        }
-        if (postContextFilter.filterToUnresolved) {
-            params = params.set('filterToUnresolved', postContextFilter.filterToUnresolved);
-        }
-        if (postContextFilter.filterToAnsweredOrReacted) {
-            params = params.set('filterToAnsweredOrReacted', postContextFilter.filterToAnsweredOrReacted);
-        }
-        if (postContextFilter.filterToUnverifiedIris) {
-            params = params.set('filterToUnverifiedIris', postContextFilter.filterToUnverifiedIris);
-        }
-        if (postContextFilter.pagingEnabled) {
-            params = params.set('pagingEnabled', postContextFilter.pagingEnabled);
-            params = params.set('page', postContextFilter.page!);
-            params = params.set('size', postContextFilter.pageSize!);
-        }
-        if (postContextFilter.pinnedOnly) {
-            params = params.set('pinnedOnly', postContextFilter.pinnedOnly);
-        }
-        return this.http
-            .get<Post[]>(`${this.getResourceEndpoint(courseId, postContextFilter, undefined)}`, {
-                params,
-                observe: 'response',
-            })
-            .pipe(map(this.convertPostResponseArrayDatesFromServer));
+        return response.pipe(map((res) => res.clone({ body: res.body?.map(toPost) ?? null })));
     }
 
     /**
@@ -103,18 +57,12 @@ export class PostService extends PostingService<Post> {
      * @param post
      * @return the updated post
      */
-    update<T extends Posting>(courseId: number, post: T): Observable<EntityResponseType> {
-        const updatedPost = {
-            id: post.id,
-            content: post.content,
-            title: (post as Post).title,
-            creationDate: post.creationDate,
-            updatedDate: post.updatedDate,
-        };
-        const copy = this.convertPostingDateFromClient(updatedPost);
-        return this.http
-            .put<Post>(`${this.getResourceEndpoint(courseId, undefined, post)}/${post.id}`, copy, { observe: 'response' })
-            .pipe(map(this.convertPostingResponseDateFromServer));
+    update(courseId: number, post: Post): Observable<Post> {
+        const { content, title } = post;
+        const updated = post.conversation
+            ? this.conversationMessageApi.updateMessage(courseId, post.id!, { id: post.id!, content, title })
+            : this.plagiarismPostApi.updatePost(courseId, post.id!, { content, title });
+        return updated.pipe(map(toPost));
     }
 
     /**
@@ -124,20 +72,17 @@ export class PostService extends PostingService<Post> {
      * @param displayPriority
      * @return the updated post
      */
-    updatePostDisplayPriority(courseId: number, postId: number, displayPriority: DisplayPriority): Observable<EntityResponseType> {
-        return this.http
-            .put(`api/communication/courses/${courseId}/messages/${postId}/display-priority`, {}, { params: { displayPriority }, observe: 'response' })
-            .pipe(map(this.convertPostingResponseDateFromServer));
+    updatePostDisplayPriority(courseId: number, postId: number, displayPriority: DisplayPriority): Observable<Post> {
+        return this.conversationMessageApi.updateDisplayPriority(courseId, postId, displayPriority).pipe(map(toPost));
     }
 
     /**
      * deletes a post
      * @param courseId
      * @param post
-     * @return void
      */
-    delete(courseId: number, post: Post): Observable<HttpResponse<void>> {
-        return this.http.delete<void>(`${this.getResourceEndpoint(courseId, undefined, post)}/${post.id}`, { observe: 'response' });
+    delete(courseId: number, post: Post): Observable<void> {
+        return post.conversation ? this.conversationMessageApi.deleteMessage(courseId, post.id!) : this.plagiarismPostApi.deletePost(courseId, post.id!);
     }
 
     /**
@@ -147,48 +92,32 @@ export class PostService extends PostingService<Post> {
      * @return {Observable<Post[]>}
      */
     getSourcePostsByIds(courseId: number, postIds: number[]): Observable<Post[]> {
-        const params = new HttpParams().set('postIds', postIds.join(','));
         // The chat renders an unavailable-source placeholder if a source is deleted or cannot be loaded.
-        return this.http
-            .get<Post[]>(`api/communication/courses/${courseId}/messages-source-posts`, {
-                params,
-                observe: 'response',
-                context: new HttpContext().set(SKIP_HTTP_ERROR_ALERT, true),
-            })
-            .pipe(map((response) => response.body!));
+        return this.conversationMessageApi
+            .getSourcePostsByIds(courseId, postIds, { context: new HttpContext().set(SKIP_HTTP_ERROR_ALERT, true) })
+            .pipe(map((posts) => posts.map(toPost)));
     }
 
     /**
-     * takes an array of posts and converts the date from the server
-     * @param res
-     * @return the response with the converted date
+     * A filter that is off is left out of the request, and so are page and size without paging. The request does not mark the conversation as read, see
+     * CommunicationService.getFilteredPosts.
      */
-    convertPostResponseArrayDatesFromServer(res: HttpResponse<Post[]>): HttpResponse<Post[]> {
-        if (res.body) {
-            res.body.forEach((post: Post) => {
-                post.creationDate = convertDateFromServer(post.creationDate);
-                post.answers?.forEach((answer: AnswerPost) => {
-                    answer.creationDate = convertDateFromServer(answer.creationDate);
-                });
-            });
-        }
-        return res;
-    }
-
-    /**
-     * Determines the resource endpoint for communication posts.
-     * Decides between communication and plagiarism.
-     *
-     * @param courseId the course id
-     * @param postContextFilter current post context filter in use
-     * @param post new or updated post
-     * @return '/messages' or '/posts'
-     */
-    private getResourceEndpoint(courseId: number, postContextFilter?: PostContextFilter, post?: Post): string {
-        if (post?.conversation || postContextFilter?.conversationIds) {
-            return `api/communication/courses/${courseId}/messages`;
-        } else {
-            return `api/plagiarism/courses/${courseId}/posts`;
-        }
+    private getMessages(courseId: number, conversationIds: number[], filter: PostContextFilter): Observable<HttpResponse<PostResponse[]>> {
+        return this.conversationMessageApi.getMessages(
+            courseId,
+            conversationIds,
+            filter.authorIds,
+            filter.searchText || undefined,
+            filter.filterToCourseWide || undefined,
+            filter.filterToUnresolved || undefined,
+            filter.filterToAnsweredOrReacted || undefined,
+            filter.postSortCriterion,
+            filter.sortingOrder,
+            filter.pinnedOnly || undefined,
+            filter.filterToUnverifiedIris || undefined,
+            false,
+            filter.pagingEnabled ? filter.page : undefined,
+            filter.pagingEnabled ? filter.pageSize : undefined,
+        );
     }
 }

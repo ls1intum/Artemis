@@ -142,7 +142,7 @@
     top: 6px;
     bottom: 6px;
     width: 3px;
-    border-radius: 2px;
+    border-radius: var(--radius);
     background: var(--primary);
 }
 

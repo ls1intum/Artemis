@@ -259,6 +259,8 @@ class ExerciseScoresChartIntegrationTest extends AbstractSpringIntegrationIndepe
         assertThat(search.exercises()).extracting(ExercisePeerScoreDTO::exerciseId).containsExactly(ids.getFirst());
         params.set("type", "quiz");
         assertThat(request.get(endpoint, HttpStatus.OK, ExercisePeerComparisonDTO.class, params).exercises()).isNullOrEmpty();
+        params.set("type", "unknown");
+        assertThat(request.get(endpoint, HttpStatus.OK, ExercisePeerComparisonDTO.class, params).exercises()).isNullOrEmpty();
 
         params.clear();
         params.set("excludedIds", latest.getId() + "," + ids.getLast());
@@ -272,6 +274,8 @@ class ExerciseScoresChartIntegrationTest extends AbstractSpringIntegrationIndepe
         var endpoint = "/api/exercise/courses/" + idOfCourse + "/charts/peer-comparison";
         var params = new LinkedMultiValueMap<String, String>();
         params.set("excludedIds", "1,,2");
+        request.get(endpoint, HttpStatus.BAD_REQUEST, ExercisePeerComparisonDTO.class, params);
+        params.set("excludedIds", "0");
         request.get(endpoint, HttpStatus.BAD_REQUEST, ExercisePeerComparisonDTO.class, params);
         params.clear();
         params.set("beforeId", "7");
@@ -423,7 +427,7 @@ class ExerciseScoresChartIntegrationTest extends AbstractSpringIntegrationIndepe
         User requester = userTestRepository.findOneByLogin(TEST_PREFIX + "student1").orElseThrow();
         User sharedTeammate = userTestRepository.findOneByLogin(TEST_PREFIX + "student2").orElseThrow();
         User otherPeer = userTestRepository.findOneByLogin(TEST_PREFIX + "student3").orElseThrow();
-        var teams = teamRepository.findAllByExerciseIdWithEagerStudents(idOfTeamTextExercise);
+        var teams = teamRepository.findAllByExerciseId(idOfTeamTextExercise);
         Team ownTeam = teams.stream().filter(team -> team.getStudents().contains(requester)).findFirst().orElseThrow();
         Team otherTeam = teams.stream().filter(team -> !team.getId().equals(ownTeam.getId())).findFirst().orElseThrow();
         otherTeam.getStudents().remove(sharedTeammate);

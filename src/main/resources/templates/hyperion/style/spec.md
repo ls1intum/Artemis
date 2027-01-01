@@ -64,6 +64,8 @@ replacement (a swap, reset, or re-registration): tests may only demand what this
 
 After the Design table, add `## Public API` with the exact contract-visible constructors and methods that the
 solution, template, tests, and statement will share, plus only fields deliberately exposed and graded as API.
+Place a nested type inside the enclosing Java declaration in the same fenced block. Give it its own Design row
+using its simple name. A supplied nested declaration stays identical even when its enclosing class contains student work.
 List signatures only, grouped by owner type. Write each annotation the code must carry on a type, constructor, method or
 field into its declaration, for example `@Test` on every test method of a test class that students write: the
 structural checks compare annotations exactly, so one missing here fails a correct solution. Do not turn private
@@ -136,7 +138,7 @@ precondition, or approve any error path that has no legal setup through the publ
 
 A table under `## Testing Strategy` with one row per SEAM — an independently actionable unit of student work.
 Give the first column stable IDs `S1`, `S2`, ...; the grading plan carries these IDs through the rest of generation, while
-template TODOs and statement tasks use the seam's wording and never show the ID to students. The second column, `Owner type`, is one exact bare type from the Design table: the type where students implement that seam.
+template TODOs and statement tasks describe the learner's work and never show the ID to students. The second column, `Owner type`, is one exact bare type from the Design table: the type where students implement that seam.
 The third column, `Observable responsibility`, states the student-owned behavior, collaboration, or state transition the seam grades and groups the input partitions its tests
 need. Keep it an owner-controlled responsibility: do not make a concrete policy's seam responsible for state changes owned by the context that calls it. Each visible seam test
 must be independently diagnosable using given support or a tiny fake/recording collaborator; it must not fail first in another independently actionable student seam. When work is
@@ -145,7 +147,8 @@ machine-readable:
 
 `| Seam | Owner type | Observable responsibility | Weight | Hidden variant |`
 
-A `stubbed` owner carries the seam's TODO inside its own source, with the exact Observable responsibility on the first TODO line; a `student-creates` owner is absent and has no template TODO—the statement and tests anchor that work. Never put
+A `stubbed` owner carries a distinct, short student instruction per seam in its own source. Keep test cases and grader instructions in the plan.
+A `student-creates` owner is absent and has no template TODO. The statement and tests anchor that work. Never put
 its TODO on an unrelated collaborator. If a collaborator has separately actionable student work, give it a separate seam owned by that collaborator.
 Each seam grades student-owned executable behavior, not the presence or exact signature of a supplied declaration or a placeholder that is meant to keep throwing. An ordinary
 abstract interface method has no student-owned body: mark the interface `given` when students only implement it, or `student-creates` when the brief assigns its design; do not

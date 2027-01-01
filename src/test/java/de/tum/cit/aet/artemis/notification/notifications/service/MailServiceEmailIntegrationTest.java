@@ -45,7 +45,7 @@ import de.tum.cit.aet.artemis.notification.service.TestAccountEmailService;
 import de.tum.cit.aet.artemis.notification.service.notifications.MailRetryQueueService;
 import de.tum.cit.aet.artemis.notification.service.notifications.MailSendingService;
 import de.tum.cit.aet.artemis.notification.service.notifications.MailService;
-import de.tum.cit.aet.artemis.programming.domain.UserSshPublicKey;
+import de.tum.cit.aet.artemis.programming.dto.ExpiredSshKeyDTO;
 import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentBatchTest;
 import io.micrometer.registry.otlp.OtlpMeterRegistry;
 
@@ -382,9 +382,7 @@ class MailServiceEmailIntegrationTest extends AbstractSpringIntegrationIndepende
 
     @Test
     void sshKeyExpiredEmail_shouldRenderAndDeliverInEnglish() throws Exception {
-        var sshKey = new UserSshPublicKey();
-        sshKey.setLabel("My Laptop Key");
-        sshKey.setKeyHash("SHA256:abc123hash");
+        var sshKey = new ExpiredSshKeyDTO(1L, "My Laptop Key", "SHA256:abc123hash", null);
 
         var contextVariables = new HashMap<String, Object>();
         contextVariables.put("sshKey", sshKey);
@@ -404,9 +402,7 @@ class MailServiceEmailIntegrationTest extends AbstractSpringIntegrationIndepende
     void sshKeyExpiredEmail_shouldRenderAndDeliverInGerman() throws Exception {
         recipient.setLangKey("de");
 
-        var sshKey = new UserSshPublicKey();
-        sshKey.setLabel("Mein Laptop Key");
-        sshKey.setKeyHash("SHA256:de456hash");
+        var sshKey = new ExpiredSshKeyDTO(1L, "Mein Laptop Key", "SHA256:de456hash", null);
 
         var contextVariables = new HashMap<String, Object>();
         contextVariables.put("sshKey", sshKey);

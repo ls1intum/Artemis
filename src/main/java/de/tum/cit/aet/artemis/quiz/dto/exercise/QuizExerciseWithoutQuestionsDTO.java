@@ -49,12 +49,22 @@ public record QuizExerciseWithoutQuestionsDTO(Long id, String title, String shor
         if (Hibernate.isInitialized(quizBatches) && quizBatches != null) {
             quizBatchesDTOs = quizBatches.stream().map(QuizBatchDTO::of).collect(Collectors.toSet());
         }
-        ExerciseVariantGroupReferenceDTO variantGroupRef = ExerciseVariantGroupReferenceDTO.ofNullable(quizExercise.getExerciseVariantGroup());
-        return new QuizExerciseWithoutQuestionsDTO(quizExercise.getId(), quizExercise.getTitle(), quizExercise.getShortName(), quizExercise.getReleaseDate(),
-                quizExercise.getStartDate(), quizExercise.getDueDate(), quizExercise.getAssessmentDueDate(), quizExercise.getDifficulty(), quizExercise.isVisibleToStudents(),
-                CourseForQuizExerciseDTO.of(quizExercise.getCourseViaExerciseGroupOrCourseMember()), quizExercise.getType(), quizExercise.isRandomizeQuestionOrder(),
-                quizExercise.getQuizMode(), quizExercise.getDuration(), quizBatchesDTOs, quizExercise.isQuizStarted(), effectiveQuizEnded, quizExercise.getIncludedInOverallScore(),
-                quizExercise.getMode(), quizExercise.getMaxPoints(), quizExercise.getBonusPoints(), variantGroupRef);
+        return of(QuizExerciseHeaderDTO.of(quizExercise), quizBatchesDTOs, effectiveQuizEnded);
+    }
+
+    /**
+     * @param header             the stored values of the quiz
+     * @param quizBatches        the batches to include
+     * @param effectiveQuizEnded whether the quiz has effectively ended
+     * @return the quiz without its questions
+     */
+    public static QuizExerciseWithoutQuestionsDTO of(QuizExerciseHeaderDTO header, Set<QuizBatchDTO> quizBatches, boolean effectiveQuizEnded) {
+        boolean visibleToStudents = header.isVisibleToStudents();
+        // A quiz starts when it becomes visible.
+        return new QuizExerciseWithoutQuestionsDTO(header.id(), header.title(), header.shortName(), header.releaseDate(), header.startDate(), header.dueDate(),
+                header.assessmentDueDate(), header.difficulty(), visibleToStudents, header.course(), "quiz", header.randomizeQuestionOrder(), header.quizMode(), header.duration(),
+                quizBatches, visibleToStudents, effectiveQuizEnded, header.includedInOverallScore(), header.mode(), header.maxPoints(), header.bonusPoints(),
+                header.exerciseVariantGroup());
     }
 
     /**

@@ -40,11 +40,13 @@ import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismSubmissionElement;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismVerdict;
 import de.tum.cit.aet.artemis.plagiarism.dto.PlagiarismComparisonDTO;
 import de.tum.cit.aet.artemis.plagiarism.dto.PlagiarismComparisonStatusDTO;
+import de.tum.cit.aet.artemis.plagiarism.dto.PlagiarismMatchDTO;
+import de.tum.cit.aet.artemis.plagiarism.dto.PlagiarismResultDTO;
 import de.tum.cit.aet.artemis.plagiarism.dto.PlagiarismVerdictRequestDTO;
-import de.tum.cit.aet.artemis.plagiarism.repository.PlagiarismCaseRepository;
 import de.tum.cit.aet.artemis.plagiarism.repository.PlagiarismComparisonRepository;
-import de.tum.cit.aet.artemis.plagiarism.repository.PlagiarismResultRepository;
 import de.tum.cit.aet.artemis.plagiarism.repository.PlagiarismSubmissionRepository;
+import de.tum.cit.aet.artemis.plagiarism.test_repository.PlagiarismCaseTestRepository;
+import de.tum.cit.aet.artemis.plagiarism.test_repository.PlagiarismResultTestRepository;
 import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentTest;
 import de.tum.cit.aet.artemis.text.domain.TextExercise;
 import de.tum.cit.aet.artemis.text.repository.TextExerciseRepository;
@@ -64,10 +66,10 @@ class PlagiarismIntegrationTest extends AbstractSpringIntegrationIndependentTest
     private TextExerciseRepository textExerciseRepository;
 
     @Autowired
-    private PlagiarismCaseRepository plagiarismCaseRepository;
+    private PlagiarismCaseTestRepository plagiarismCaseRepository;
 
     @Autowired
-    private PlagiarismResultRepository plagiarismResultRepository;
+    private PlagiarismResultTestRepository plagiarismResultRepository;
 
     @Autowired
     private PlagiarismSubmissionRepository plagiarismSubmissionRepository;
@@ -593,6 +595,20 @@ class PlagiarismIntegrationTest extends AbstractSpringIntegrationIndependentTest
     void testNumberOfPlagiarismResultsForExercise_instructor_correct() throws Exception {
         var results = request.get("/api/plagiarism/exercises/" + textExercise.getId() + "/potential-plagiarism-count", HttpStatus.OK, Long.class);
         assertThat(results).isEqualTo(4);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "editor1", roles = "USER")
+    void testGetPlagiarismResult_containsSubmissionsMatchesAndStatistics() throws Exception {
+        var response = request.get("/api/text/text-exercises/" + textExercise.getId() + "/plagiarism-result", HttpStatus.OK, PlagiarismResultDTO.class);
+
+        assertThat(response.plagiarismResult().id()).isEqualTo(textPlagiarismResult.getId());
+        assertThat(response.plagiarismResultStats().numberOfDetectedSubmissions()).as("student2 is part of both comparisons").isEqualTo(3);
+        assertThat(response.plagiarismResult().comparisons()).hasSize(2);
+        var comparison = response.plagiarismResult().comparisons().stream().filter(candidate -> candidate.id().equals(plagiarismComparison2.getId())).findFirst().orElseThrow();
+        assertThat(comparison.submissionA().studentLogin()).isEqualTo(TEST_PREFIX + "student2");
+        assertThat(comparison.submissionB().studentLogin()).isEqualTo(TEST_PREFIX + "student3");
+        assertThat(comparison.matches()).containsExactly(new PlagiarismMatchDTO(1, 2, 3));
     }
 
     @Test

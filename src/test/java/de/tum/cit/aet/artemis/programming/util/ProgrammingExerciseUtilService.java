@@ -6,11 +6,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.BiConsumer;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Lazy;
@@ -22,6 +24,7 @@ import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
 import de.tum.cit.aet.artemis.assessment.domain.CategoryState;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.assessment.domain.Visibility;
+import de.tum.cit.aet.artemis.assessment.repository.FinishedResultRepository;
 import de.tum.cit.aet.artemis.assessment.test_repository.ResultTestRepository;
 import de.tum.cit.aet.artemis.core.test_repository.CourseTestRepository;
 import de.tum.cit.aet.artemis.core.util.CourseFactory;
@@ -48,6 +51,7 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseTask;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseTestCase;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingLanguage;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingSubmission;
+import de.tum.cit.aet.artemis.programming.domain.SolutionProgrammingExerciseParticipation;
 import de.tum.cit.aet.artemis.programming.domain.submissionpolicy.SubmissionPolicy;
 import de.tum.cit.aet.artemis.programming.repository.AuxiliaryRepositoryRepository;
 import de.tum.cit.aet.artemis.programming.repository.BuildPlanRepository;
@@ -135,6 +139,9 @@ public class ProgrammingExerciseUtilService {
 
     @Autowired
     private UserUtilService userUtilService;
+
+    @Autowired
+    private FinishedResultRepository finishedResultRepository;
 
     @Autowired
     private SolutionProgrammingExerciseParticipationRepository solutionProgrammingExerciseParticipationRepository;
@@ -873,6 +880,24 @@ public class ProgrammingExerciseUtilService {
      */
     public ProgrammingExerciseBuildConfig buildConfigOf(ProgrammingExercise programmingExercise) {
         return saveBuildConfigIfMissing(programmingExercise);
+    }
+
+    /**
+     * Loads an exercise with the template and the solution participation, their latest submissions, the latest results of these with the stored feedback and the auxiliary
+     * repositories.
+     *
+     * @param exerciseId the id of the exercise
+     * @return the loaded exercise
+     */
+    public ProgrammingExercise loadWithLatestTemplateAndSolutionResults(long exerciseId) {
+        ProgrammingExercise exercise = programmingExerciseTestRepository.findWithTemplateParticipationAndLatestSubmissionById(exerciseId).orElseThrow();
+        SolutionProgrammingExerciseParticipation solutionParticipation = programmingExerciseTestRepository.findSolutionParticipationWithLatestSubmissionByExerciseId(exerciseId)
+                .orElseThrow();
+        exercise.setSolutionParticipation(solutionParticipation);
+        Stream.of(exercise.getTemplateParticipation(), solutionParticipation).flatMap(participation -> participation.getSubmissions().stream()).forEach(submission -> submission
+                .setResults(finishedResultRepository.findLatestResultWithFeedbacksForSubmission(submission.getId()).stream().collect(Collectors.toCollection(HashSet::new))));
+        exercise.setAuxiliaryRepositories(new LinkedHashSet<>(auxiliaryRepositoryRepository.findByExerciseId(exerciseId)));
+        return exercise;
     }
 
     /**

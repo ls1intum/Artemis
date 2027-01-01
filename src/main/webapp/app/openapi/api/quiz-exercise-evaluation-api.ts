@@ -15,8 +15,6 @@
 import { HttpClient } from '@angular/common/http';
 import { inject, Service } from '@angular/core';
 import { Observable } from 'rxjs';
-import { QuizExerciseReEvaluate } from '../model/quiz-exercise-re-evaluate';
-import { appendFiles, appendJson } from './multipart';
 
 @Service()
 export class QuizExerciseEvaluationApi {
@@ -32,22 +30,6 @@ export class QuizExerciseEvaluationApi {
     evaluateQuizExercise(quizExerciseId: number, options?: import('./request-options').RequestOptions): Observable<void> {
         const url = `${this.basePath}/api/quiz/quiz-exercises/${quizExerciseId}/evaluate`;
         return this.http.post<void>(url, null, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
-    }
-
-    /**
-     *
-     *
-     * @param quizExerciseId
-     * @param exercise
-     * @param files
-     * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
-     */
-    reEvaluateQuizExercise(quizExerciseId: number, exercise: QuizExerciseReEvaluate, files?: Array<File>, options?: import('./request-options').RequestOptions): Observable<void> {
-        const url = `${this.basePath}/api/quiz/quiz-exercises/${quizExerciseId}/re-evaluate`;
-        const formData = new FormData();
-        appendJson(formData, 'exercise', exercise);
-        appendFiles(formData, 'files', files);
-        return this.http.put<void>(url, formData, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 
 }

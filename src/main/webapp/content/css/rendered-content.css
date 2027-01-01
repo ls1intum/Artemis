@@ -44,7 +44,7 @@ ins.diffmod {
     text-decoration: none;
     background-color: var(--success-bg);
     color: var(--success);
-    border-radius: 0.2em;
+    border-radius: var(--radius);
     padding: 0 0.15em;
 }
 
@@ -325,7 +325,7 @@ jhi-iris-base-chatbot .interim-message .bubble-left p:last-child {
     font-size: 0.85em;
     padding: 0.1em 0.3em;
     background-color: color-mix(in srgb, var(--body-color) 3%, transparent);
-    border-radius: 0.2em;
+    border-radius: var(--radius);
 }
 
 .result-description pre {

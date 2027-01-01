@@ -5,6 +5,8 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
+import org.jspecify.annotations.Nullable;
+
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
@@ -49,6 +51,58 @@ public final class ShortAnswerQuestionContent implements QuizQuestionContent {
 
     public void setCorrectMappings(List<ShortAnswerCorrectMapping> correctMappings) {
         this.correctMappings = correctMappings != null ? correctMappings : new ArrayList<>();
+    }
+
+    /**
+     * The stored id-based correct mappings resolved to the spots and solutions they refer to. The result is built on every call.
+     *
+     * @return the resolved correct mappings
+     */
+    public Set<ShortAnswerMapping> resolveCorrectMappings() {
+        Set<ShortAnswerMapping> result = new HashSet<>();
+        for (ShortAnswerCorrectMapping entry : correctMappings) {
+            ShortAnswerSpot spot = findSpotById(entry.getSpotId());
+            ShortAnswerSolution solution = findSolutionById(entry.getSolutionId());
+            // skip stale mappings whose spot or solution no longer exists (e.g. removed during re-evaluation)
+            if (spot == null || solution == null) {
+                continue;
+            }
+            ShortAnswerMapping mapping = new ShortAnswerMapping();
+            mapping.setId(entry.getId());
+            mapping.setInvalid(entry.isInvalid());
+            mapping.setSpot(spot);
+            mapping.setSolution(solution);
+            int spotIndex = spots.indexOf(spot);
+            mapping.setShortAnswerSpotIndex(spotIndex >= 0 ? spotIndex : null);
+            int solutionIndex = solutions.indexOf(solution);
+            mapping.setShortAnswerSolutionIndex(solutionIndex >= 0 ? solutionIndex : null);
+            result.add(mapping);
+        }
+        return result;
+    }
+
+    @Nullable
+    ShortAnswerSolution findSolutionById(Long solutionId) {
+        if (solutionId != null) {
+            for (ShortAnswerSolution solution : solutions) {
+                if (solutionId.equals(solution.getId())) {
+                    return solution;
+                }
+            }
+        }
+        return null;
+    }
+
+    @Nullable
+    ShortAnswerSpot findSpotById(Long spotId) {
+        if (spotId != null) {
+            for (ShortAnswerSpot spot : spots) {
+                if (spotId.equals(spot.getId())) {
+                    return spot;
+                }
+            }
+        }
+        return null;
     }
 
     @Override

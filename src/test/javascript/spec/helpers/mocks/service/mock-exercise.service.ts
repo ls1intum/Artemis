@@ -1,29 +1,23 @@
-import { Observable, of } from 'rxjs';
-import { HttpResponse } from '@angular/common/http';
+import { of } from 'rxjs';
 import { Exercise } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { EntityArrayResponseType, EntityResponseType } from 'app/exercise/services/exercise.service';
 import { convertDateFromClient } from 'app/foundation/util/date.utils';
 
 export class MockExerciseService {
     find(exerciseId: number) {
-        return MockExerciseService.response({ id: exerciseId } as Exercise);
+        return of({ id: exerciseId } as Exercise);
     }
 
     findForStaff(exerciseId: number) {
-        return MockExerciseService.response({ id: exerciseId } as Exercise);
+        return of({ id: exerciseId } as Exercise);
     }
 
     findForExamManagement(exerciseId: number) {
-        return MockExerciseService.response({ id: exerciseId } as Exercise);
+        return of({ id: exerciseId } as Exercise);
     }
 
     getUpcomingExercises() {
-        return MockExerciseService.response([{ id: 1 } as Exercise, { id: 2 } as Exercise]);
-    }
-
-    // helper method
-    private static response<T>(entity: T) {
-        return of({ body: entity }) as Observable<HttpResponse<T>>;
+        return of([{ id: 1 } as Exercise, { id: 2 } as Exercise]);
     }
 
     static convertExerciseFromClient<E extends Exercise>(exercise: E): Exercise {

@@ -26,11 +26,23 @@ public record IrisMessageContentResponseDTO(@Nullable Long id, @Schema(requiredM
      */
     public static IrisMessageContentResponseDTO of(IrisMessageContent content) {
         if (content instanceof IrisTextMessageContent text) {
-            return new IrisMessageContentResponseDTO(content.getId(), "text", text.getTextContent(), null);
+            return of(content.getId(), text.getTextContent(), null);
         }
         else if (content instanceof IrisJsonMessageContent json) {
-            return new IrisMessageContentResponseDTO(content.getId(), "json", null, json.getContentAsString());
+            return of(content.getId(), null, json.getContentAsString());
         }
         throw new IllegalArgumentException("Unknown content type: " + content.getClass());
+    }
+
+    /**
+     * Creates a response DTO from the values of a message content.
+     *
+     * @param id          the id of the content
+     * @param textContent the text of a text content
+     * @param jsonContent the JSON of a JSON content, {@code null} for a text content
+     * @return the corresponding response DTO
+     */
+    public static IrisMessageContentResponseDTO of(@Nullable Long id, @Nullable String textContent, @Nullable String jsonContent) {
+        return jsonContent != null ? new IrisMessageContentResponseDTO(id, "json", null, jsonContent) : new IrisMessageContentResponseDTO(id, "text", textContent, null);
     }
 }

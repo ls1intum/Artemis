@@ -4,7 +4,6 @@ import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 
 import java.time.ZonedDateTime;
 import java.util.HashMap;
-import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
@@ -80,14 +79,11 @@ public class CourseProblemStatementService {
             throw new AccessForbiddenException();
         }
         participationAuthorization.checkCanAccessParticipationElseThrow(participation);
-        var result = resultRepository.findLatestVisibleResultWithFeedbacksForParticipation(participationId, false, ZonedDateTime.now());
-        if (result.isEmpty()) {
+        var resultRows = resultRepository.findLatestVisibleByParticipationId(participationId, ZonedDateTime.now());
+        if (resultRows.isEmpty()) {
             return null;
         }
-        var visibleFeedback = resultService.loadVisibleFeedback(participation, List.of(result.get()), null).forResult(result.get());
-        if (visibleFeedback == null) {
-            return null;
-        }
+        var visibleFeedback = resultService.loadVisibleFeedback(participation, resultRows, null).feedbackByResultId().get(resultRows.getFirst().result().id());
         Map<Long, TestFeedbackInputDTO> tests = new HashMap<>();
         for (var feedback : visibleFeedback) {
             var test = feedback.testCase();

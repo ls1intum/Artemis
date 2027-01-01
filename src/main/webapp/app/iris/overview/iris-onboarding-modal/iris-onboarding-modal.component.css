@@ -3,7 +3,6 @@
     --onboarding-tooltip-enter-duration: 500ms;
     --onboarding-tooltip-enter-ease: cubic-bezier(0.2, 0.9, 0.2, 1);
     --onboarding-tooltip-enter-distance: 16px;
-    --onboarding-radius: 0.5rem;
     --onboarding-modal-surface: var(--module-bg);
     --onboarding-border: 1px solid var(--border-color);
 }
@@ -32,7 +31,7 @@
 .iris-onboarding__chat-widget {
     background: var(--onboarding-modal-surface);
     border: 0.75px solid var(--border-color);
-    border-radius: var(--onboarding-radius);
+    border-radius: var(--radius-lg);
     box-shadow: 0 2px 8px color-mix(in srgb, var(--shadow-color) 10%, transparent);
 }
 
@@ -43,13 +42,13 @@
 
 .iris-onboarding__chat-bubble {
     background: var(--raised-bg);
-    border-radius: var(--onboarding-radius);
+    border-radius: var(--radius-lg);
 }
 
 .iris-onboarding__chat-input {
     background: var(--onboarding-modal-surface);
     border: 1px solid var(--border-color);
-    border-radius: var(--onboarding-radius);
+    border-radius: var(--radius-lg);
 }
 
 /* Spotlight overlay styles */
@@ -59,7 +58,7 @@
     pointer-events: auto; /* Block clicks on spotlight target while step is visible */
     cursor: pointer;
     z-index: 1050;
-    border-radius: var(--onboarding-radius);
+    border-radius: var(--radius-lg);
 }
 
 .iris-onboarding__spotlight--interactive {
@@ -83,7 +82,7 @@
 .iris-onboarding__tooltip {
     background: var(--onboarding-modal-surface);
     border: var(--onboarding-border);
-    border-radius: var(--onboarding-radius);
+    border-radius: var(--radius-lg);
     box-shadow: 0 20px 25px color-mix(in srgb, var(--shadow-color) 10%, transparent);
     width: 280px;
     z-index: 1051;

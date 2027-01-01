@@ -75,7 +75,7 @@ import { mockCourseSettings } from 'test/helpers/mocks/iris/mock-settings';
 import { MockScienceService } from 'test/helpers/mocks/service/mock-science-service';
 import { CourseConversationsService } from 'app/communication/service/course-conversations.service';
 import { MockCourseConversationsService } from 'test/helpers/mocks/service/mock-course-conversations.service';
-import { ScienceEventType } from 'app/foundation/science/science.model';
+import { ScienceEventType } from 'app/openapi/model/science-event-type';
 import { MODULE_FEATURE_IRIS, MODULE_FEATURE_METIS } from 'app/app.constants';
 import { WebsocketService } from 'app/foundation/service/websocket.service';
 import { MockWebsocketService } from 'test/helpers/mocks/service/mock-websocket.service';
@@ -207,7 +207,7 @@ describe('CourseExerciseDetailsComponent', () => {
         // mock exerciseService
         exerciseService = TestBed.inject(ExerciseService);
         getExerciseDetailsMock = vi.spyOn(exerciseService, 'getExerciseDetails');
-        getExerciseDetailsMock.mockReturnValue(of({ body: { exercise: exercise } }));
+        getExerciseDetailsMock.mockReturnValue(of({ exercise: exercise }));
 
         // mock teamService, needed for team assignment
         teamService = TestBed.inject(TeamService);
@@ -435,7 +435,7 @@ describe('CourseExerciseDetailsComponent', () => {
         studentParticipation.exercise = exercise;
 
         const exerciseDetail = { exercise: { ...exercise, studentParticipations: [studentParticipation] }, plagiarismCaseInfo: plagiarismCaseInfo };
-        const exerciseDetailResponse = of({ body: exerciseDetail });
+        const exerciseDetailResponse = of(exerciseDetail);
 
         // return initial participation for websocketService
         vi.spyOn(participationWebsocketService, 'getParticipationsForExercise').mockReturnValue([studentParticipation]);
@@ -665,7 +665,7 @@ describe('CourseExerciseDetailsComponent', () => {
 
         const fakeSettings = mockCourseSettings(1, true);
 
-        getExerciseDetailsMock.mockReturnValue(of({ body: { exercise: programmingExercise } }));
+        getExerciseDetailsMock.mockReturnValue(of({ exercise: programmingExercise }));
 
         const profileService = TestBed.inject(ProfileService);
         vi.spyOn(profileService, 'getProfileInfo').mockReturnValue({ activeModuleFeatures } as any as ProfileInfo);
@@ -702,7 +702,7 @@ describe('CourseExerciseDetailsComponent', () => {
 
         const fakeSettings = mockCourseSettings(1, true);
 
-        getExerciseDetailsMock.mockReturnValue(of({ body: { exercise: textExerciseWithCourse } }));
+        getExerciseDetailsMock.mockReturnValue(of({ exercise: textExerciseWithCourse }));
 
         const profileService = TestBed.inject(ProfileService);
         vi.spyOn(profileService, 'isModuleFeatureActive').mockReturnValue(true);
@@ -728,7 +728,7 @@ describe('CourseExerciseDetailsComponent', () => {
             exerciseGroup: { id: 10 },
         } as unknown as TextExercise;
 
-        getExerciseDetailsMock.mockReturnValue(of({ body: { exercise: examExercise } }));
+        getExerciseDetailsMock.mockReturnValue(of({ exercise: examExercise }));
 
         const profileService = TestBed.inject(ProfileService);
         vi.spyOn(profileService, 'isModuleFeatureActive').mockReturnValue(true);
@@ -757,7 +757,7 @@ describe('CourseExerciseDetailsComponent', () => {
             course: { id: 1 },
             exerciseGroup: isExamExercise ? { id: 10 } : undefined,
         } as unknown as ProgrammingExercise;
-        getExerciseDetailsMock.mockReturnValue(of({ body: { exercise: metisExercise } }));
+        getExerciseDetailsMock.mockReturnValue(of({ exercise: metisExercise }));
 
         const profileService = TestBed.inject(ProfileService);
         vi.spyOn(profileService, 'isModuleFeatureActive').mockImplementation((moduleFeature) => moduleFeature === MODULE_FEATURE_METIS && feature === 'active');
@@ -782,7 +782,7 @@ describe('CourseExerciseDetailsComponent', () => {
     ])('should hide the comprehension check when %s', async (_, status) => {
         vi.useFakeTimers();
         const metisExercise = { id: 42, type: ExerciseType.PROGRAMMING, studentParticipations: [], course: { id: 1 } } as unknown as ProgrammingExercise;
-        getExerciseDetailsMock.mockReturnValue(of({ body: { exercise: metisExercise } }));
+        getExerciseDetailsMock.mockReturnValue(of({ exercise: metisExercise }));
         vi.spyOn(TestBed.inject(ProfileService), 'isModuleFeatureActive').mockImplementation((moduleFeature) => moduleFeature === MODULE_FEATURE_METIS);
         vi.spyOn(TestBed.inject(MetisService), 'isEnabledForExercise').mockReturnValue(status);
 
@@ -811,7 +811,7 @@ describe('CourseExerciseDetailsComponent', () => {
         fixture.detectChanges();
         // The course is named rather than left to be inferred from the route: consent is per course, so an event
         // attributed to the wrong one is a consent violation.
-        expect(logEventStub).toHaveBeenCalledExactlyOnceWith(ScienceEventType.EXERCISE__OPEN, exercise.id, parentParams.courseId);
+        expect(logEventStub).toHaveBeenCalledExactlyOnceWith(ScienceEventType.ExerciseOpen, exercise.id, parentParams.courseId);
     });
 
     it('should not show discussion section when communication is disabled', async () => {
@@ -819,7 +819,7 @@ describe('CourseExerciseDetailsComponent', () => {
             ...exercise,
             course: { id: 1, courseInformationSharingConfiguration: CourseInformationSharingConfiguration.DISABLED },
         };
-        getExerciseDetailsMock.mockReturnValue(of({ body: { exercise: newExercise } }));
+        getExerciseDetailsMock.mockReturnValue(of({ exercise: newExercise }));
 
         fixture.detectChanges();
         await fixture.whenStable();
@@ -928,7 +928,7 @@ describe('CourseExerciseDetailsComponent', () => {
         }
 
         beforeEach(() => {
-            getExerciseDetailsMock.mockReturnValue(of({ body: { exercise: { ...exercise, studentParticipations: [gradedParticipation, practiceParticipation] } } }));
+            getExerciseDetailsMock.mockReturnValue(of({ exercise: { ...exercise, studentParticipations: [gradedParticipation, practiceParticipation] } }));
             mergeStudentParticipationMock.mockReturnValue([gradedParticipation, practiceParticipation]);
             // ParticipationService is mocked for this spec, so the graded/practice split has to behave like the real one.
             vi.spyOn(participationService, 'getSpecificStudentParticipation').mockImplementation((participations, testRun) =>
@@ -1227,7 +1227,7 @@ describe('CourseExerciseDetailsComponent', () => {
 
         it('should show the practice mode when the student only has a practice participation', () => {
             const practice = practiceParticipation();
-            getExerciseDetailsMock.mockReturnValue(of({ body: { exercise: { ...exercise, studentParticipations: [practice] } } }));
+            getExerciseDetailsMock.mockReturnValue(of({ exercise: { ...exercise, studentParticipations: [practice] } }));
             mergeStudentParticipationMock.mockReturnValue([practice]);
 
             comp.loadExercise();
@@ -1258,9 +1258,7 @@ describe('CourseExerciseDetailsComponent', () => {
         const load = async (teamMode: boolean, participations: StudentParticipation[]) => {
             vi.spyOn(participationService, 'getSpecificStudentParticipation').mockImplementation((all, testRun) => (all ?? []).find((p) => !!p.testRun === testRun));
             mergeStudentParticipationMock.mockReturnValue(participations);
-            getExerciseDetailsMock.mockReturnValue(
-                of({ body: { exercise: { ...exercise, teamMode, dueDate: dayjs().subtract(1, 'hour'), studentParticipations: participations } } }),
-            );
+            getExerciseDetailsMock.mockReturnValue(of({ exercise: { ...exercise, teamMode, dueDate: dayjs().subtract(1, 'hour'), studentParticipations: participations } }));
             fixture.detectChanges();
             await fixture.whenStable();
             fixture.detectChanges();
@@ -1725,7 +1723,7 @@ describe('CourseExerciseDetailsComponent', () => {
             expect(actionsOf({ type: ExerciseType.MODELING, isAtLeastEditor: true })).toEqual(['modeling-exercises/5/exercise-statistics']);
         });
 
-        it('should offer an editor to edit a quiz that did not start and an instructor to re-evaluate a quiz that is open for practice', () => {
+        it('should offer an editor to edit a quiz that did not start and an instructor to edit a quiz that is open for practice', () => {
             expect(actionsOf({ type: ExerciseType.QUIZ, isAtLeastEditor: true }, QuizStatus.INVISIBLE)).toEqual(['quiz-exercises/5/quiz-point-statistic', 'quiz-exercises/5/edit']);
             expect(actionsOf({ type: ExerciseType.QUIZ, isAtLeastEditor: true, isAtLeastInstructor: true }, QuizStatus.OPEN_FOR_PRACTICE)).toEqual([
                 'quiz-exercises/5/quiz-point-statistic',

@@ -2,6 +2,7 @@ package de.tum.cit.aet.artemis.exercise.participation;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -24,9 +25,11 @@ import de.tum.cit.aet.artemis.core.dto.pageablesearch.SearchTermPageableSearchDT
 import de.tum.cit.aet.artemis.core.util.PageableSearchUtilService;
 import de.tum.cit.aet.artemis.core.util.TestResourceUtils;
 import de.tum.cit.aet.artemis.course.domain.Course;
+import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.domain.Submission;
 import de.tum.cit.aet.artemis.exercise.domain.SubmissionVersion;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
+import de.tum.cit.aet.artemis.exercise.dto.LockedSubmissionRowDTO;
 import de.tum.cit.aet.artemis.exercise.dto.SubmissionResponseDTO;
 import de.tum.cit.aet.artemis.exercise.dto.SubmissionVersionDTO;
 import de.tum.cit.aet.artemis.exercise.dto.SubmissionWithParticipationDTO;
@@ -170,8 +173,24 @@ class SubmissionIntegrationTest extends AbstractSpringIntegrationIndependentBatc
      */
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
-    void testGetLockedSubmissionsAndResultsWithoutExercises() {
-        assertThat(submissionRepository.getLockedSubmissionsAndResultsByExerciseIds(Set.of())).isEmpty();
+    void testFindLockedSubmissionsWithoutExercises() {
+        assertThat(submissionRepository.findLockedSubmissionsByExerciseIds(Set.of())).isEmpty();
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
+    void shouldNotCountTheUnfinishedAssessmentOfAnExampleAsLockedSubmission() {
+        Course course = textExerciseUtilService.addCourseWithOneReleasedTextExercise();
+        Exercise exercise = course.getExercises().iterator().next();
+        var submission = participationUtilService.addSubmission(exercise, ParticipationFactory.generateTextSubmission("text", Language.ENGLISH, true), TEST_PREFIX + "student1");
+        var example = participationUtilService.addExampleSubmission(participationUtilService.generateExampleSubmission("example text", exercise));
+        for (var assessed : List.of(submission, example.getSubmission())) {
+            participationUtilService.addResultToSubmission(AssessmentType.MANUAL, null, assessed, TEST_PREFIX + "tutor1", new ArrayList<>());
+        }
+
+        Set<Long> exerciseIds = Set.of(exercise.getId());
+        assertThat(submissionRepository.countLockedSubmissionsByExerciseIds(exerciseIds)).isEqualTo(1);
+        assertThat(submissionRepository.findLockedSubmissionsByExerciseIds(exerciseIds)).extracting(LockedSubmissionRowDTO::submissionId).containsExactly(submission.getId());
     }
 
     @Test

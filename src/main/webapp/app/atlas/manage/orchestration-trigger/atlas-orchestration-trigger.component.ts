@@ -1,5 +1,6 @@
 import { Component, inject, input, signal } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
+import { firstValueFrom } from 'rxjs';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { faWandMagicSparkles } from '@fortawesome/free-solid-svg-icons/faWandMagicSparkles';
 import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
@@ -14,13 +15,15 @@ import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pip
 import { Exercise } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
 import { MODULE_FEATURE_ATLAS, MODULE_FEATURE_ATLASLLM } from 'app/app.constants';
-import { CompetencyOrchestrationApiService } from 'app/atlas/shared/services/competency-orchestration-api.service';
-import { AppliedActionDTO, CompetencyOrchestrationResultDTO, CompetencyOrchestrationStatus } from 'app/atlas/shared/dto/competency-orchestration-dto';
+import { CompetencyOrchestrationApi } from 'app/openapi/api/competency-orchestration-api';
+import { AppliedAction } from 'app/openapi/model/applied-action';
+import { CompetencyOrchestrationResult } from 'app/openapi/model/competency-orchestration-result';
+import { CompetencyOrchestrationStatus } from 'app/openapi/model/competency-orchestration-status';
 import { OrchestrationResultDialogComponent } from 'app/atlas/shared/orchestration-result-dialog/orchestration-result-dialog.component';
 
 /**
  * Instructor-facing trigger for the manual Atlas competency orchestrator on an exercise.
- * Encapsulates the orchestrator button, the run lifecycle (calling {@link CompetencyOrchestrationApiService})
+ * Encapsulates the orchestrator button, the run lifecycle (calling {@link CompetencyOrchestrationApi})
  * and the result dialog so that host components (e.g. the exercise detail pages) stay decoupled
  * from Atlas-specific logic. Works for any supported exercise type (programming, text, modeling,
  * file-upload, quiz); the server resolves the exercise generically.
@@ -43,7 +46,7 @@ import { OrchestrationResultDialogComponent } from 'app/atlas/shared/orchestrati
     ],
 })
 export class AtlasOrchestrationTriggerComponent {
-    private readonly competencyOrchestrationApiService = inject(CompetencyOrchestrationApiService);
+    private readonly competencyOrchestrationApi = inject(CompetencyOrchestrationApi);
     private readonly alertService = inject(AlertService);
     private readonly profileService = inject(ProfileService);
 
@@ -67,7 +70,7 @@ export class AtlasOrchestrationTriggerComponent {
 
     protected readonly orchestrationDialogVisible = signal(false);
     protected readonly orchestrationDialogMessage = signal('');
-    protected readonly orchestrationDialogActions = signal<AppliedActionDTO[]>([]);
+    protected readonly orchestrationDialogActions = signal<AppliedAction[]>([]);
     protected readonly orchestrationRunning = signal(false);
 
     protected readonly faWandMagicSparkles = faWandMagicSparkles;
@@ -84,8 +87,8 @@ export class AtlasOrchestrationTriggerComponent {
             // The server returns 2xx only for SUCCESS; IN_PROGRESS (409) and FAILED (422/500/502/503)
             // surface as HttpErrorResponse and are handled in the catch block below.
             const result = exerciseId
-                ? await this.competencyOrchestrationApiService.runForExercise(exerciseId)
-                : await this.competencyOrchestrationApiService.runForLectureUnit(lectureUnitId!);
+                ? await firstValueFrom(this.competencyOrchestrationApi.runForExercise(exerciseId))
+                : await firstValueFrom(this.competencyOrchestrationApi.runForLectureUnit(lectureUnitId!));
             // PARTIAL responds with 207 (MULTI_STATUS, still 2xx), so both SUCCESS and PARTIAL land here.
             // summary/appliedActions may be omitted from the response when empty (@JsonInclude(NON_EMPTY)).
             const summary = result.summary?.trim() ?? '';
@@ -101,7 +104,7 @@ export class AtlasOrchestrationTriggerComponent {
             }
         } catch (err) {
             const httpErr = err as HttpErrorResponse;
-            const body = httpErr?.error as CompetencyOrchestrationResultDTO | undefined;
+            const body = httpErr?.error as CompetencyOrchestrationResult | undefined;
             const summary = body?.summary?.trim() || '';
             if (httpErr?.status === 409) {
                 this.alertService.warning('artemisApp.atlasOrchestrator.inProgress');

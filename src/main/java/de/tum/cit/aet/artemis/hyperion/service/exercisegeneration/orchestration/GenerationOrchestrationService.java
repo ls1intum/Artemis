@@ -28,6 +28,7 @@ import de.tum.cit.aet.artemis.hyperion.protocol.ExerciseBrief;
 import de.tum.cit.aet.artemis.hyperion.protocol.GenerationAssignment;
 import de.tum.cit.aet.artemis.hyperion.protocol.GenerationOutput;
 import de.tum.cit.aet.artemis.hyperion.protocol.GenerationParameters;
+import de.tum.cit.aet.artemis.hyperion.protocol.GenerationToolchain;
 import de.tum.cit.aet.artemis.hyperion.protocol.SpecFidelityReport;
 import de.tum.cit.aet.artemis.hyperion.protocol.WorkerCommand;
 import de.tum.cit.aet.artemis.hyperion.protocol.WorkerEvent;
@@ -93,14 +94,19 @@ public class GenerationOrchestrationService {
             @Nullable HyperionGenerationSettings settings) {
         HyperionGenerationSettings resolved = settings == null ? profiles.resolve(null) : settings;
         var capturedSeed = seeds.capture(exercise);
-        var seed = new GenerationSeedService.Seed(capturedSeed.snapshot().forMode(ExerciseBrief.Mode.valueOf(mode.name())), capturedSeed.heads(), capturedSeed.gradingContext());
+        var toolchain = LanguageGenerationProfile.toolchainFor(exercise);
+        var authoringMode = ExerciseBrief.Mode.valueOf(mode.name());
+        // Only Java clears authored source trees here. Other adapters must be able to reject an incompatible repository layout.
+        var seed = toolchain.equals(GenerationToolchain.JAVA_GRADLE)
+                ? new GenerationSeedService.Seed(capturedSeed.snapshot().forMode(authoringMode), capturedSeed.heads(), capturedSeed.gradingContext())
+                : capturedSeed;
         var latest = new AtomicReference<GenerationOutput>();
         var terminal = new AtomicReference<WorkerEvent>();
         Set<Long> processed = new HashSet<>();
         String statement = seed.snapshot().files().stream().filter(file -> file.path().equals("problem-statement.md"))
                 .map(file -> new String(file.content(), StandardCharsets.UTF_8)).findFirst().orElse("");
-        var brief = new ExerciseBrief(exercise.getTitle(), exercise.getShortName(), exercise.getPackageName(), statement, prompt, ExerciseBrief.Mode.valueOf(mode.name()),
-                sourceBrief, LanguageGenerationProfile.toolchainFor(exercise), LanguageGenerationProfile.buildToolFor(exercise));
+        var brief = new ExerciseBrief(exercise.getTitle(), exercise.getShortName(), LanguageGenerationProfile.namespaceFor(exercise), statement, prompt, authoringMode, sourceBrief,
+                toolchain, LanguageGenerationProfile.buildToolFor(exercise));
         var parameters = parameters(resolved);
         var claim = workers.claim(jobId, exercise.getId(), brief.toolchain());
         boolean accountingComplete = false;
@@ -140,9 +146,9 @@ public class GenerationOrchestrationService {
                         throw new IllegalArgumentException("Worker output does not attest the assigned effort profile");
                     }
                     apply(event, progress, files, usage, resolved.llmPreset());
-                    if (event.type() == WorkerEvent.Type.CHECKPOINT) {
+                    if (event.type() == WorkerEvent.Type.CHECKPOINT && event.output().verification().mechanicallyVerified()) {
                         GenerationOutcome captured = GenerationOutcome.received(event.output(), seed, false);
-                        jobs.retainUnsavedArtifacts(exercise.getId(), jobId, user.getLogin(),
+                        jobs.retainArtifacts(exercise.getId(), jobId, user.getLogin(),
                                 RetainedArtifacts.of(jobId, captured.capturedProducedFiles(), captured.producedProblemStatement(), captured.specDocument()));
                         latest.set(event.output());
                     }

@@ -35,6 +35,10 @@ import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;
 import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
 import de.tum.cit.aet.artemis.globalsearch.dto.searchableentity.FaqSearchableEntityDTO;
 import de.tum.cit.aet.artemis.globalsearch.service.SearchableEntityWeaviateService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 
 /** REST endpoints for finding and copying individual FAQs into a course. */
 @Profile(PROFILE_CORE)
@@ -45,6 +49,8 @@ import de.tum.cit.aet.artemis.globalsearch.service.SearchableEntityWeaviateServi
 public class FaqImportResource {
 
     private static final Logger log = LoggerFactory.getLogger(FaqImportResource.class);
+
+    private static final String FORBIDDEN = "The caller is not an instructor in the course, or the course does not exist and the caller is no administrator.";
 
     private final FaqImportService faqImportService;
 
@@ -78,10 +84,17 @@ public class FaqImportResource {
      * @param page       the zero-based index of a page of ten results
      * @return the matching page, with source courses and the exact total
      */
+    @Operation(summary = "Search the FAQs of other courses for an import", description = """
+            Requires the instructor role in the course. Finds the accepted FAQs of the courses the caller takes part in, and all FAQs of the courses \
+            where the caller is at least a tutor. An administrator with admin access finds the FAQs of all courses.""")
+    @ApiResponse(responseCode = "200", description = "A page of ten FAQs")
+    @ApiResponse(responseCode = "400", description = "The search text has more than 200 characters, or the page is negative.", content = @Content)
+    @ApiResponse(responseCode = "403", description = FORBIDDEN, content = @Content)
     @GetMapping("courses/{courseId}/faqs/for-import")
     @EnforceAtLeastInstructorInCourse
-    public ResponseEntity<FaqImportSearchResultDTO> searchForImport(@PathVariable long courseId, @RequestParam(defaultValue = "") @Size(max = 200) String searchTerm,
-            @RequestParam(defaultValue = "0") @Min(0) int page) {
+    public ResponseEntity<FaqImportSearchResultDTO> searchForImport(@PathVariable long courseId,
+            @Parameter(description = "Literal, case-insensitive substring of the question, answer or source course title; an empty term matches every visible FAQ") @RequestParam(defaultValue = "") @Size(max = 200) String searchTerm,
+            @Parameter(description = "Zero-based page of ten results, ordered by question and ID") @RequestParam(defaultValue = "0") @Min(0) int page) {
         return ResponseEntity.ok(faqImportService.searchForImport(courseId, searchTerm, page, userRepository.getUserWithAuthorities()));
     }
 
@@ -92,6 +105,11 @@ public class FaqImportResource {
      * @param options  the selected source IDs
      * @return the created copies; source FAQs are unchanged
      */
+    @Operation(summary = "Copy FAQs of other courses into a course", description = "Requires the instructor role in the course. Copies all selected FAQs or none.")
+    @ApiResponse(responseCode = "201", description = "The created copies")
+    @ApiResponse(responseCode = "400", description = "The selection is empty, has more than 500 FAQs, or names an FAQ that does not exist or belongs to this course.", content = @Content)
+    @ApiResponse(responseCode = "403", description = "The caller is not an instructor in the course, the course does not exist and the caller is no administrator, or the caller cannot see a selected FAQ.", content = @Content)
+    @ApiResponse(responseCode = "404", description = "The course does not exist. Only an administrator gets this answer.", content = @Content)
     @PostMapping("courses/{courseId}/faqs/import")
     @EnforceAtLeastInstructorInCourse
     public ResponseEntity<List<FaqDTO>> importSelected(@PathVariable long courseId, @Valid @RequestBody ImportFaqsDTO options) {

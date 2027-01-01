@@ -11,6 +11,9 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 
 import de.tum.cit.aet.artemis.assessment.dto.ResultDTO;
 import de.tum.cit.aet.artemis.core.domain.Language;
+import de.tum.cit.aet.artemis.exercise.dto.ParticipationDTO;
+import de.tum.cit.aet.artemis.exercise.dto.SubmissionRowDTO;
+import de.tum.cit.aet.artemis.exercise.dto.SubmissionWithFeedbackDTO;
 import de.tum.cit.aet.artemis.text.domain.TextSubmission;
 
 /**
@@ -46,5 +49,25 @@ public record TextSubmissionAssessmentDTO(Long id, Boolean submitted, ZonedDateT
 
         return new TextSubmissionAssessmentDTO(submission.getId(), submission.isSubmitted(), submission.getSubmissionDate(), submission.getText(), submission.getLanguage(), blocks,
                 results);
+    }
+
+    /**
+     * Maps a submission of the text editor.
+     *
+     * @param submission    the submission with the results the viewer may see
+     * @param participation the participation nested in the results
+     * @param blocks        the text blocks that the feedback refers to
+     * @return the submission
+     */
+    public static TextSubmissionAssessmentDTO of(SubmissionWithFeedbackDTO submission, ParticipationDTO participation, List<TextBlockDTO> blocks) {
+        SubmissionRowDTO row = submission.submission();
+        return new TextSubmissionAssessmentDTO(row.id(), row.submitted(), row.submissionDate(), row.text(), row.language(), blocks, submission.toResultDTOs(participation));
+    }
+
+    /**
+     * @return the submission shown before the first one is saved
+     */
+    public static TextSubmissionAssessmentDTO empty() {
+        return new TextSubmissionAssessmentDTO(null, false, null, null, null, null, null);
     }
 }

@@ -41,7 +41,6 @@ import de.tum.cit.aet.artemis.core.domain.AiSelectionDecision;
 import de.tum.cit.aet.artemis.core.domain.Language;
 import de.tum.cit.aet.artemis.course.domain.CourseAthenaConfig;
 import de.tum.cit.aet.artemis.exercise.domain.InitializationState;
-import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
 import de.tum.cit.aet.artemis.exercise.participation.util.ParticipationFactory;
 import de.tum.cit.aet.artemis.exercise.participation.util.ParticipationUtilService;
 import de.tum.cit.aet.artemis.exercise.test_repository.StudentParticipationTestRepository;
@@ -348,13 +347,7 @@ class AthenaResourceIntegrationTest extends AbstractAthenaTest {
     @Test
     @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
     void testGetFeedbackSuggestionsAthenaEnabled() throws Exception {
-        // Create example participation with submission
-        var participation = new StudentParticipation();
-        participation.setParticipant(userUtilService.getUserByLogin(TEST_PREFIX + "student1"));
-        participation.setExercise(programmingExercise);
-        participation = studentParticipationRepository.save(participation);
-        programmingSubmission.setParticipation(participation);
-        programmingSubmissionRepository.save(programmingSubmission);
+        var participation = programmingSubmission.getParticipation();
         // Create example result
         var result = new Result();
         result.setScore(1.0);
@@ -426,7 +419,7 @@ class AthenaResourceIntegrationTest extends AbstractAthenaTest {
         courseUtilService.saveWithAthenaConfig(course, athenaConfig);
 
         // Create a programming student participation with a submission and result
-        var studentLogin = TEST_PREFIX + "student1";
+        var studentLogin = TEST_PREFIX + "student2";
         var result = participationUtilService.addProgrammingParticipationWithResultForExercise(programmingExercise, studentLogin);
         programmingSubmission = (ProgrammingSubmission) result.getSubmission();
 
@@ -503,8 +496,7 @@ class AthenaResourceIntegrationTest extends AbstractAthenaTest {
         athenaRequestMockProvider.mockSelectSubmissionsAndExpect("text", proposedSubmission.getId());
 
         var params = new LinkedMultiValueMap<String, String>();
-        params.add("lock", "true");
-        var selected = request.get("/api/text/exercises/" + pastDueDateExercise.getId() + "/text-submission-without-assessment", HttpStatus.OK,
+        var selected = request.postWithoutBody("/api/text/exercises/" + pastDueDateExercise.getId() + "/text-submission-without-assessment/lock", HttpStatus.OK,
                 TextSubmissionWithoutAssessmentDTO.class, params);
 
         // Athena has to have been asked at all: without the configuration the endpoint skips it and picks at random,
@@ -527,7 +519,7 @@ class AthenaResourceIntegrationTest extends AbstractAthenaTest {
         var foreignExercise = (TextExercise) foreignCourse.getExercises().iterator().next();
         var foreignSubmission = participationUtilService.addSubmission(foreignExercise,
                 ParticipationFactory.generateTextSubmission("foreign private submission", Language.ENGLISH, true), TEST_PREFIX + "student2");
-        var example = participationUtilService.addExampleSubmission(participationUtilService.generateExampleSubmission("example text", textExercise, true));
+        var example = participationUtilService.addExampleSubmission(participationUtilService.generateExampleSubmission("example text", textExercise));
         long feedbackCount = feedbackRepository.count();
         for (long id : List.of(foreignSubmission.getId(), example.getSubmission().getId())) {
             request.performMvcRequest(get("/api/athena/text-exercises/" + textExercise.getId() + "/submissions/" + id + "/feedback-suggestions")).andExpect(status().isConflict())

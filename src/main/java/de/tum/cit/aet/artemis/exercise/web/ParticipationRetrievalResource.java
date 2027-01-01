@@ -2,13 +2,17 @@ package de.tum.cit.aet.artemis.exercise.web;
 
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 import jakarta.validation.Valid;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
 import org.springframework.data.domain.Page;
@@ -41,18 +45,25 @@ import de.tum.cit.aet.artemis.core.web.util.PaginationUtil;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.domain.ParticipationFilter;
-import de.tum.cit.aet.artemis.exercise.domain.Submission;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
 import de.tum.cit.aet.artemis.exercise.dto.DetailedParticipationDTO;
+import de.tum.cit.aet.artemis.exercise.dto.DetailedResultDTO;
 import de.tum.cit.aet.artemis.exercise.dto.DetailedSubmissionDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ParticipationManagementDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ParticipationNameExportDTO;
 import de.tum.cit.aet.artemis.exercise.dto.StudentParticipationDTO;
+import de.tum.cit.aet.artemis.exercise.dto.SubmissionDetailRowDTO;
 import de.tum.cit.aet.artemis.exercise.repository.ExerciseRepository;
 import de.tum.cit.aet.artemis.exercise.repository.StudentParticipationRepository;
 import de.tum.cit.aet.artemis.exercise.repository.SubmissionRepository;
 import de.tum.cit.aet.artemis.exercise.service.ParticipationAuthorizationCheckService;
 import de.tum.cit.aet.artemis.exercise.service.ParticipationService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.headers.Header;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 
 /**
  * REST controller for retrieving information about participations.
@@ -98,6 +109,10 @@ public class ParticipationRetrievalResource {
      * @param participationId the participationId of the participation to retrieve
      * @return the ResponseEntity with status 200 (OK) and with body the participation, or with status 404 (Not Found)
      */
+    @Operation(summary = "Get a participation with its results", description = "Leaves out the results that the caller may not see yet.")
+    @ApiResponse(responseCode = "200", description = "The participation with its submissions and results")
+    @ApiResponse(responseCode = "403", description = "The caller has no access to the participation.", content = @Content)
+    @ApiResponse(responseCode = "404", description = "The participation does not exist.", content = @Content)
     @FeatureUsage(UserFeature.EXERCISE_PARTICIPATION)
     @GetMapping("participations/{participationId}/with-latest-result")
     @EnforceAtLeastStudent
@@ -119,6 +134,10 @@ public class ParticipationRetrievalResource {
      * @param participationId the participationId of the participation to retrieve
      * @return the ResponseEntity with status 200 (OK) and with body the participation, or with status 404 (Not Found)
      */
+    @Operation(summary = "Get a participation")
+    @ApiResponse(responseCode = "200", description = "The participation without its submissions")
+    @ApiResponse(responseCode = "403", description = "The caller neither owns the participation nor is at least a tutor in the course.", content = @Content)
+    @ApiResponse(responseCode = "404", description = "The participation does not exist.", content = @Content)
     @FeatureUsage(UserFeature.EXERCISE_PARTICIPATION)
     @GetMapping("participations/{participationId}")
     @EnforceAtLeastStudent
@@ -167,6 +186,10 @@ public class ParticipationRetrievalResource {
      * @param participationId the id of the participation
      * @return all submissions that belong to the participation
      */
+    @Operation(summary = "List the submissions of a participation")
+    @ApiResponse(responseCode = "200", description = "The submissions with their results and the exercise")
+    @ApiResponse(responseCode = "403", description = "The caller is not an instructor in the course of the exercise.", content = @Content)
+    @ApiResponse(responseCode = "404", description = "The participation does not exist.", content = @Content)
     @GetMapping("participations/{participationId}/submissions")
     @EnforceAtLeastStudent
     @ManualConfig
@@ -174,9 +197,20 @@ public class ParticipationRetrievalResource {
         StudentParticipation participation = studentParticipationRepository.findByIdElseThrow(participationId);
         User user = userRepository.getUserWithAuthorities();
         checkAccessPermissionAtLeastInstructor(participation, user);
-        List<Submission> submissions = submissionRepository.findAllWithResultsAndAssessorByParticipationId(participationId);
         DetailedParticipationDTO participationWithExercise = DetailedParticipationDTO.withExercise(participation);
-        return ResponseEntity.ok(submissions.stream().map(submission -> DetailedSubmissionDTO.of(submission, participationWithExercise)).toList());
+        List<SubmissionDetailRowDTO> submissions = submissionRepository.findDetailRowsByParticipationIds(List.of(participationId));
+        Map<Long, List<DetailedResultDTO>> results = findResultsWithAssessor(submissions);
+        return ResponseEntity.ok(submissions.stream().map(submission -> DetailedSubmissionDTO.of(submission, participation.getInitializationDate(), participationWithExercise,
+                results.getOrDefault(submission.submission().id(), List.of()))).toList());
+    }
+
+    private Map<Long, List<DetailedResultDTO>> findResultsWithAssessor(List<SubmissionDetailRowDTO> submissions) {
+        if (submissions.isEmpty()) {
+            return Map.of();
+        }
+        return submissionRepository.findResultRowsWithAssessorBySubmissionIds(submissions.stream().map(submission -> submission.submission().id()).toList()).stream()
+                .collect(Collectors.groupingBy(row -> row.result().submissionId(),
+                        Collectors.mapping(row -> DetailedResultDTO.of(row.result(), row.assessor()), Collectors.toCollection(ArrayList::new))));
     }
 
     /**
@@ -188,10 +222,17 @@ public class ParticipationRetrievalResource {
      * @param scoreRangeUpper the optional upper bound of the score range in percent
      * @return a paginated list of ParticipationManagementDTO with pagination headers
      */
+    @Operation(summary = "Search the participations of a course exercise")
+    @ApiResponse(responseCode = "200", description = "The page of participations", headers = {
+            @Header(name = "X-Total-Count", description = "The total number of elements over all pages", schema = @Schema(type = "integer", format = "int64")) })
+    @ApiResponse(responseCode = "400", description = "The page, the page size or the filter is invalid.", content = @Content)
+    @ApiResponse(responseCode = "403", description = "The caller is not at least a tutor in the course, the exercise belongs to an exam, or the search uses the names of participants while they are hidden.", content = @Content)
+    @ApiResponse(responseCode = "404", description = "The exercise does not exist.", content = @Content)
     @GetMapping("exercises/{exerciseId}/participations/page")
     @EnforceAtLeastTutorInExercise
-    public ResponseEntity<List<ParticipationManagementDTO>> getParticipationsPage(@PathVariable Long exerciseId, @Valid PagedSearchDTO search,
-            @RequestParam(required = false) Integer scoreRangeLower, @RequestParam(required = false) Integer scoreRangeUpper) {
+    public ResponseEntity<List<ParticipationManagementDTO>> getParticipationsPage(@PathVariable Long exerciseId, @ParameterObject @Valid PagedSearchDTO search,
+            @Parameter(description = "The lower limit of the score in percent") @RequestParam(required = false) Integer scoreRangeLower,
+            @Parameter(description = "The upper limit of the score in percent") @RequestParam(required = false) Integer scoreRangeUpper) {
         return getParticipationsPageForKind(exerciseId, search, scoreRangeLower, scoreRangeUpper, false);
     }
 
@@ -204,10 +245,17 @@ public class ParticipationRetrievalResource {
      * @param scoreRangeUpper the optional upper bound of the score range in percent
      * @return the participation page with pagination headers
      */
+    @Operation(summary = "Search the participations of an exam exercise")
+    @ApiResponse(responseCode = "200", description = "The page of participations", headers = {
+            @Header(name = "X-Total-Count", description = "The total number of elements over all pages", schema = @Schema(type = "integer", format = "int64")) })
+    @ApiResponse(responseCode = "400", description = "The page, the page size or the filter is invalid.", content = @Content)
+    @ApiResponse(responseCode = "403", description = "The caller is not an instructor in the course, or the exercise does not belong to an exam.", content = @Content)
+    @ApiResponse(responseCode = "404", description = "The exercise does not exist.", content = @Content)
     @GetMapping("exercises/{exerciseId}/participations/page/for-exam")
     @EnforceAtLeastInstructorInExercise
-    public ResponseEntity<List<ParticipationManagementDTO>> getExamParticipationsPage(@PathVariable Long exerciseId, @Valid PagedSearchDTO search,
-            @RequestParam(required = false) Integer scoreRangeLower, @RequestParam(required = false) Integer scoreRangeUpper) {
+    public ResponseEntity<List<ParticipationManagementDTO>> getExamParticipationsPage(@PathVariable Long exerciseId, @ParameterObject @Valid PagedSearchDTO search,
+            @Parameter(description = "The lower limit of the score in percent") @RequestParam(required = false) Integer scoreRangeLower,
+            @Parameter(description = "The upper limit of the score in percent") @RequestParam(required = false) Integer scoreRangeUpper) {
         return getParticipationsPageForKind(exerciseId, search, scoreRangeLower, scoreRangeUpper, true);
     }
 
@@ -241,6 +289,10 @@ public class ParticipationRetrievalResource {
      * @param exerciseId the exercise to query
      * @return list of {@link ParticipationNameExportDTO}, one entry per participation
      */
+    @Operation(summary = "List the names of the participants of an exercise")
+    @ApiResponse(responseCode = "200", description = "One entry for each participation")
+    @ApiResponse(responseCode = "403", description = "The caller is not an instructor in the course of the exercise.", content = @Content)
+    @ApiResponse(responseCode = "404", description = "The exercise does not exist.", content = @Content)
     @GetMapping("exercises/{exerciseId}/participations/names")
     @EnforceAtLeastInstructorInExercise
     public ResponseEntity<List<ParticipationNameExportDTO>> getParticipationNamesForExport(@PathVariable Long exerciseId) {

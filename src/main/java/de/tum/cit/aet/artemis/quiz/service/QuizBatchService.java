@@ -22,6 +22,9 @@ import de.tum.cit.aet.artemis.quiz.domain.QuizBatch;
 import de.tum.cit.aet.artemis.quiz.domain.QuizExercise;
 import de.tum.cit.aet.artemis.quiz.domain.QuizMode;
 import de.tum.cit.aet.artemis.quiz.domain.QuizSubmission;
+import de.tum.cit.aet.artemis.quiz.dto.QuizBatchDTO;
+import de.tum.cit.aet.artemis.quiz.dto.QuizBatchTimingDTO;
+import de.tum.cit.aet.artemis.quiz.dto.QuizBatchWithPasswordDTO;
 import de.tum.cit.aet.artemis.quiz.exception.QuizJoinException;
 import de.tum.cit.aet.artemis.quiz.repository.QuizBatchRepository;
 import de.tum.cit.aet.artemis.quiz.repository.QuizSubmissionRepository;
@@ -112,7 +115,7 @@ public class QuizBatchService {
                 quizBatchRepository.findByQuizExerciseAndPassword(quizExercise, password).orElseThrow(() -> new QuizJoinException("quizBatchNotFound", "Batch does not exist"));
             case INDIVIDUAL -> createIndividualBatch(quizExercise, user);
         };
-        var existingBatch = quizBatchRepository.findByQuizExerciseAndStudentLogin(quizExercise, user.getLogin());
+        var existingBatch = quizBatchRepository.findByQuizExerciseIdAndStudentLogin(quizExercise.getId(), user.getLogin());
         if (quizBatch.isEnded()) {
             throw new QuizJoinException("quizBatchExpired", "Batch has expired");
         }
@@ -197,15 +200,18 @@ public class QuizBatchService {
     /**
      * Read the student's batch for exercise details, including the password only for a joined batched quiz.
      *
-     * @param quizExercise the current quiz
-     * @param login        the student's login
+     * @param quizExerciseId  the id of the current quiz
+     * @param quizMode        its mode
+     * @param durationSeconds its duration
+     * @param login           the student's login
      * @return the batch visible to the student, if any
      */
-    public Optional<QuizBatch> getQuizBatchForStudentByLogin(QuizExercise quizExercise, String login) {
-        if (quizExercise.getQuizMode() != QuizMode.BATCHED) {
-            return getQuizBatchTimingForStudent(quizExercise, login);
+    public Optional<QuizBatchWithPasswordDTO> findBatchForDetails(long quizExerciseId, QuizMode quizMode, Integer durationSeconds, String login) {
+        if (quizMode != QuizMode.BATCHED) {
+            return findTimingForStudent(quizExerciseId, quizMode, login).map(timing -> new QuizBatchWithPasswordDTO(QuizBatchDTO.of(timing, durationSeconds), null));
         }
-        return quizBatchRepository.findAssignedBatchForDetails(quizExercise, login).map(row -> batchFor(quizExercise, row.id(), row.startTime(), row.password()));
+        return quizBatchRepository.findAssignedBatchForDetails(quizExerciseId, login)
+                .map(batch -> new QuizBatchWithPasswordDTO(QuizBatchDTO.of(new QuizBatchTimingDTO(batch.id(), batch.startTime()), durationSeconds), batch.password()));
     }
 
     /**
@@ -216,20 +222,36 @@ public class QuizBatchService {
      * @return the assigned batch or the shared batch for a synchronized quiz, if available
      */
     public Optional<QuizBatch> getQuizBatchTimingForStudent(QuizExercise quizExercise, String login) {
-        boolean synchronizedQuiz = quizExercise.getQuizMode() == QuizMode.SYNCHRONIZED;
-        var timing = synchronizedQuiz ? quizBatchRepository.findSynchronizedBatch(quizExercise, login) : quizBatchRepository.findByQuizExerciseAndStudentLogin(quizExercise, login);
-        if (timing.isEmpty() && synchronizedQuiz) {
+        var timing = findStoredTimingForStudent(quizExercise.getId(), quizExercise.getQuizMode(), login);
+        if (timing.isEmpty() && quizExercise.getQuizMode() == QuizMode.SYNCHRONIZED) {
             return Optional.of(getOrCreateSynchronizedQuizBatch(quizExercise));
         }
-        return timing.map(row -> batchFor(quizExercise, row.id(), row.startTime(), null));
+        return timing.map(row -> batchFor(quizExercise, row.id(), row.startTime()));
+    }
+
+    /**
+     * Read only the ID and start time of the batch, for a caller that did not load the quiz.
+     *
+     * @param quizExerciseId the id of the current quiz
+     * @param quizMode       its mode
+     * @param login          the student's login
+     * @return the assigned batch or the shared batch for a synchronized quiz, which can be one that is not stored yet
+     */
+    public Optional<QuizBatchTimingDTO> findTimingForStudent(long quizExerciseId, QuizMode quizMode, String login) {
+        return findStoredTimingForStudent(quizExerciseId, quizMode, login)
+                .or(() -> quizMode == QuizMode.SYNCHRONIZED ? Optional.of(QuizBatchTimingDTO.NOT_STORED) : Optional.empty());
+    }
+
+    private Optional<QuizBatchTimingDTO> findStoredTimingForStudent(long quizExerciseId, QuizMode quizMode, String login) {
+        return quizMode == QuizMode.SYNCHRONIZED ? quizBatchRepository.findSynchronizedBatch(quizExerciseId, login)
+                : quizBatchRepository.findByQuizExerciseIdAndStudentLogin(quizExerciseId, login);
     }
 
     // Reuse the domain timing and grace-period rules with the quiz already loaded by the caller.
-    private static QuizBatch batchFor(QuizExercise quizExercise, long id, @Nullable ZonedDateTime startTime, @Nullable String password) {
+    private static QuizBatch batchFor(QuizExercise quizExercise, long id, @Nullable ZonedDateTime startTime) {
         var batch = new QuizBatch();
         batch.setId(id);
         batch.setStartTime(startTime);
-        batch.setPassword(password);
         batch.setQuizExercise(quizExercise);
         return batch;
     }

@@ -85,10 +85,60 @@ class SemanticMutantExecutionTest {
         List<SemanticMutantOutcome> outcomes = SemanticMutantExecution.evaluate(TESTS, Map.of(PATH, ORIGINAL), proposals, (_, _) -> {
             builds.incrementAndGet();
             return new BuildSummary(0, 0, 1, false, List.of(), List.of(), List.of(), "compilation failed");
-        });
+        }, null);
 
         assertThat(outcomes).extracting(SemanticMutantOutcome::mutant).containsExactlyElementsOf(proposals);
         assertThat(builds).hasValue(6);
+    }
+
+    private static SemanticMutant secondMutant() {
+        var witness = new ContractWitness("R2", "anotherChoice", "@Test void anotherChoice() { assertEquals(1, new Scheduler().choose()); }", "another mistake");
+        return new SemanticMutant("R2", PATH, ORIGINAL, MUTANT_SOURCE, witness);
+    }
+
+    @Test
+    void sharesOnlyThePristineRunAndMatchesTheEvidenceByTestName() {
+        var calls = new AtomicInteger();
+        var referenceCalls = new AtomicInteger();
+        var results = SemanticMutantExecution.evaluate(TESTS, Map.of(PATH, ORIGINAL), List.of(MUTANT, secondMutant()), (mutant, overlay) -> {
+            calls.incrementAndGet();
+            assertThat(mutant).isNotNull();
+            if (overlay == null) {
+                return new BuildSummary(1, 0, 0, false, List.of("existing"), List.of(), List.of(), "");
+            }
+            assertThat(mutant).isEqualTo(MUTANT);
+            assertThat(overlay.keySet()).noneMatch(path -> path.endsWith(".1"));
+            return new BuildSummary(1, 1, 1, false, List.of("globalChoice"), List.of("globalChoice"), List.of(), "");
+        }, (overlay, size) -> {
+            referenceCalls.incrementAndGet();
+            assertThat(size).isEqualTo(2);
+            assertThat(overlay.keySet()).anyMatch(path -> path.endsWith(".java.1"));
+            return new BuildSummary(2, 1, 1, false, List.of("anotherChoice", "globalChoice"), List.of("anotherChoice"), List.of(), "");
+        });
+        assertThat(results).extracting(SemanticMutantOutcome::disposition).containsExactly(Disposition.SURVIVED_GRADED_SUITE, Disposition.REFERENCE_TEST_FAILED);
+        assertThat(referenceCalls).hasValue(1);
+        assertThat(calls).hasValue(3);
+    }
+
+    @Test
+    void partialReportsAfterATimedOutReferenceBatchAreInconclusive() {
+        var results = SemanticMutantExecution.evaluate(TESTS, Map.of(PATH, ORIGINAL), List.of(MUTANT, secondMutant()), (_, _) -> {
+            throw new AssertionError("A stopped batch cannot validate a mutant");
+        }, (_, _) -> new BuildSummary(1, 1, 1, true, List.of("globalChoice"), List.of("globalChoice"), List.of(), ""));
+        assertThat(results).extracting(SemanticMutantOutcome::disposition).containsExactly(Disposition.INCONCLUSIVE, Disposition.INCONCLUSIVE);
+    }
+
+    @Test
+    void duplicateCounterexampleNamesStillRunIndividually() {
+        var calls = new AtomicInteger();
+        var results = SemanticMutantExecution.evaluate(TESTS, Map.of(PATH, ORIGINAL), List.of(MUTANT, MUTANT), (mutant, _) -> {
+            calls.incrementAndGet();
+            return new BuildSummary(1, 0, 0, false, List.of("globalChoice"), List.of(), List.of(), "");
+        }, (_, _) -> {
+            throw new AssertionError("Names would be ambiguous in one report");
+        });
+        assertThat(results).hasSize(2);
+        assertThat(calls).hasValue(6);
     }
 
     @Test
@@ -212,12 +262,12 @@ class SemanticMutantExecutionTest {
                 "package example; import org.junit.jupiter.api.Test; class SchedulerTest { @Test void globalChoice() {} }");
         AtomicInteger probes = new AtomicInteger();
 
-        List<SemanticMutant> result = SemanticMutantExecution.validate(collidingTests, Map.of(PATH, ORIGINAL), List.of(MUTANT), (mutant, probe) -> {
+        var result = SemanticMutantExecution.evaluate(collidingTests, Map.of(PATH, ORIGINAL), List.of(MUTANT), (mutant, probe) -> {
             probes.incrementAndGet();
             throw new AssertionError("a name collision must be rejected before execution");
-        });
+        }, null);
 
-        assertThat(result).isEmpty();
+        assertThat(result).extracting(SemanticMutantOutcome::disposition).containsExactly(Disposition.INCONCLUSIVE);
         assertThat(probes).hasValue(0);
     }
 
@@ -228,12 +278,12 @@ class SemanticMutantExecutionTest {
         SemanticMutant randomMutant = new SemanticMutant("R1", PATH, ORIGINAL, MUTANT_SOURCE, randomCounterexample);
         AtomicInteger probes = new AtomicInteger();
 
-        List<SemanticMutant> result = SemanticMutantExecution.validate(TESTS, Map.of(PATH, ORIGINAL), List.of(randomMutant), (mutant, probe) -> {
+        var result = SemanticMutantExecution.evaluate(TESTS, Map.of(PATH, ORIGINAL), List.of(randomMutant), (mutant, probe) -> {
             probes.incrementAndGet();
             throw new AssertionError("a nondeterministic counterexample must be rejected before execution");
-        });
+        }, null);
 
-        assertThat(result).isEmpty();
+        assertThat(result).extracting(SemanticMutantOutcome::disposition).containsExactly(Disposition.INCONCLUSIVE);
         assertThat(probes).hasValue(0);
     }
 

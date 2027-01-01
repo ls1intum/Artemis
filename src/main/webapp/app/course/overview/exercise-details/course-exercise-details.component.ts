@@ -1,6 +1,5 @@
 import { Component, DestroyRef, OnDestroy, OnInit, computed, inject, signal, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { HttpResponse } from '@angular/common/http';
 import { ActivatedRoute, NavigationEnd, Router } from '@angular/router';
 import { Subscription, combineLatest } from 'rxjs';
 import { filter, skip } from 'rxjs/operators';
@@ -50,7 +49,7 @@ import { PlagiarismVerdict } from 'app/plagiarism/shared/entities/PlagiarismVerd
 import { PlagiarismCaseInfo } from 'app/plagiarism/shared/entities/PlagiarismCaseInfo';
 import { isCommunicationEnabled, isMessagingEnabled } from 'app/course/shared/entities/course.model';
 import { ExerciseCacheService } from 'app/exercise/services/exercise-cache.service';
-import { ScienceEventType } from 'app/foundation/science/science.model';
+import { ScienceEventType } from 'app/openapi/model/science-event-type';
 import { MODULE_FEATURE_ATHENA, MODULE_FEATURE_IRIS, MODULE_FEATURE_METIS } from 'app/app.constants';
 import { IrisSettingsService } from 'app/iris/manage/settings/shared/iris-settings.service';
 import { MetisService } from 'app/metis/shared/services/metis.service';
@@ -331,7 +330,7 @@ export class CourseExerciseDetailsComponent implements OnInit, OnDestroy {
                         this.loadExercise();
                     }
 
-                    this.scienceService.logEvent(ScienceEventType.EXERCISE__OPEN, this.exerciseId, this.courseId);
+                    this.scienceService.logEvent(ScienceEventType.ExerciseOpen, this.exerciseId, this.courseId);
                 });
         }
     }
@@ -404,8 +403,8 @@ export class CourseExerciseDetailsComponent implements OnInit, OnDestroy {
         // practice participation in the URL with the graded one, and the redirect is what the mode is then read back
         // from. The locally known participations already contain the practice one right after it was started.
         this.syncModeWithRoutedParticipation();
-        this.exerciseService.getExerciseDetails(this.exerciseId).subscribe((exerciseResponse: HttpResponse<ExerciseDetailsType>) => {
-            this.handleNewExercise(exerciseResponse.body!);
+        this.exerciseService.getExerciseDetails(this.exerciseId).subscribe((exerciseDetails) => {
+            this.handleNewExercise(exerciseDetails);
             if (!this.gradedStudentParticipation() && this.practiceStudentParticipation()) {
                 this.participationMode.set('practice');
             }
@@ -954,7 +953,7 @@ export class CourseExerciseDetailsComponent implements OnInit, OnDestroy {
         return {
             routerLink: `${this.baseResource()}re-evaluate`,
             icon: faWrench,
-            translation: 'entity.action.re-evaluate',
+            translation: 'entity.action.edit',
         };
     }
 

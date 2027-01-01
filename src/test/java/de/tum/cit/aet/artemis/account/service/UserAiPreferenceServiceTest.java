@@ -2,7 +2,6 @@ package de.tum.cit.aet.artemis.account.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
-import static org.assertj.core.api.Assertions.assertThatNoException;
 
 import java.time.ZonedDateTime;
 import java.util.Arrays;
@@ -119,7 +118,7 @@ class UserAiPreferenceServiceTest extends AbstractSpringIntegrationIndependentTe
             userAiPreferenceService.recordDecision(user.getId(), AiSelectionDecision.LOCAL_AI, DECIDED_AT);
 
             assertThat(userAiPreferenceService.hasOptedIntoLlmUsage(user.getId())).isTrue();
-            assertThatNoException().isThrownBy(() -> userAiPreferenceService.hasOptedIntoLlmUsageElseThrow(user.getId()));
+            assertThat(userAiPreferenceService.hasOptedIntoLlmUsageElseThrow(user.getId())).isEqualTo(AiSelectionDecision.LOCAL_AI);
         }
 
         /**

@@ -105,12 +105,12 @@ public abstract class PostingService {
     }
 
     /**
-     * Broadcasts an update of a post. The message contains the bookmarks of the user who caused the update.
+     * Broadcasts an update of a post.
      *
      * @param post     the updated post
      * @param courseId the id of the course the post belongs to
      * @param userId   the user who caused the update
-     * @return the details that were sent with the post
+     * @return the details of the post for the user who caused the update, with their bookmarks
      */
     public PostingDetailsDTO broadcastPostUpdate(Post post, long courseId, long userId) {
         var details = findDetails(List.of(post), userId, Map.of());
@@ -125,7 +125,7 @@ public abstract class PostingService {
      * @param courseId          the id of the course the answer post belongs to
      * @param userId            the user who caused the update
      * @param authorRoles       the known roles of the authors by user id
-     * @return the details that were sent with the post
+     * @return the details of the post for the user who caused the update, with their bookmarks
      */
     public PostingDetailsDTO preparePostAndBroadcast(AnswerPost updatedAnswerPost, long courseId, long userId, Map<Long, UserRole> authorRoles) {
         // we need to explicitly (and newly) add the updated answer post to the answers of the broadcast post to share up-to-date information
@@ -157,7 +157,7 @@ public abstract class PostingService {
      * @param recipients the recipients for this broadcast, can be null. Note: this set is ignored when the post carries a pending Iris reply
      *                       ({@link #hasPendingIrisReply}); in that case recipients are re-resolved via {@link #getNotificationRecipients}
      *                       because per-user delivery needs each recipient's course role to choose the tutor vs. student payload.
-     * @param details    the author roles and the bookmarks to send with the post
+     * @param details    the details of the post, of which only the author roles are sent
      */
     public void broadcastForPost(Post post, CommunicationCrudAction action, Long courseId, @Nullable Set<ConversationNotificationRecipientSummary> recipients,
             PostingDetailsDTO details) {
@@ -236,7 +236,7 @@ public abstract class PostingService {
      * @param post         the post to broadcast; its answers are mutated in place to build the student payload
      * @param action       the CRUD action this broadcast describes
      * @param conversation the conversation the post belongs to
-     * @param details      the author roles and the bookmarks to send with the post
+     * @param details      the details of the post, of which only the author roles are sent
      */
     private void broadcastPostWithPendingIrisReply(Post post, CommunicationCrudAction action, Conversation conversation, PostingDetailsDTO details) {
         // Tutor payload first, while the pending reply is still attached.
@@ -337,6 +337,17 @@ public abstract class PostingService {
             post.getAnswers().forEach(answerPost -> userIds.add(answerPost.getAuthor().getId()));
         });
 
+        return findAuthorRoles(userIds, courseId);
+    }
+
+    /**
+     * Finds the roles that the given authors have in the course, with one query.
+     *
+     * @param userIds  the ids of the authors
+     * @param courseId the ID of the course in which the postings exist
+     * @return the role by user id, without an entry for an author who has no role in the course
+     */
+    protected Map<Long, UserRole> findAuthorRoles(Set<Long> userIds, Long courseId) {
         if (userIds.isEmpty()) {
             return Map.of();
         }

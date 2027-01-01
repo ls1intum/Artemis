@@ -15,8 +15,8 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import de.tum.cit.aet.artemis.account.domain.PasskeyCredential;
 import de.tum.cit.aet.artemis.account.domain.User;
-import de.tum.cit.aet.artemis.account.repository.PasskeyCredentialsRepository;
 import de.tum.cit.aet.artemis.account.service.UserActivityService;
+import de.tum.cit.aet.artemis.account.test_repository.PasskeyCredentialsTestRepository;
 import de.tum.cit.aet.artemis.account.test_repository.UserTestRepository;
 
 /**
@@ -36,7 +36,7 @@ class PasskeyTokenRenewalServiceTest {
     private static final String CREDENTIAL_ID = "credential-1";
 
     @Mock
-    private PasskeyCredentialsRepository passkeyCredentialsRepository;
+    private PasskeyCredentialsTestRepository passkeyCredentialsRepository;
 
     @Mock
     private UserActivityService userActivityService;

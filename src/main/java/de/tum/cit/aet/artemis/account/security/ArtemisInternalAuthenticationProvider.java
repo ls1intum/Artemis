@@ -2,8 +2,9 @@ package de.tum.cit.aet.artemis.account.security;
 
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 
+import java.util.List;
 import java.util.Locale;
-import java.util.Optional;
+import java.util.Objects;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -14,11 +15,13 @@ import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.AuthenticationException;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.stereotype.Component;
 
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.exception.UserNotActivatedException;
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
+import de.tum.cit.aet.artemis.account.repository.UserRepository.InternalAccountRow;
 import de.tum.cit.aet.artemis.account.service.user.PasswordService;
 import de.tum.cit.aet.artemis.core.security.SecurityUtils;
 
@@ -43,32 +46,30 @@ public class ArtemisInternalAuthenticationProvider implements AuthenticationProv
         log.info("Trying to authenticate user {} with internal authentication provider", authentication.getName());
         String lowercaseLoginOrEmail = authentication.getName().toLowerCase(Locale.ENGLISH);
 
-        Optional<User> optionalUser;
+        List<InternalAccountRow> accountRows;
         if (SecurityUtils.isEmail(lowercaseLoginOrEmail)) {
             // It's an email, try to find the user based on the email
-            // Load authorities only — courseRoles are not needed to build the authentication token
-            optionalUser = userRepository.findOneWithAuthoritiesByEmailAndInternal(lowercaseLoginOrEmail, true);
+            accountRows = userRepository.findInternalAccountByEmail(lowercaseLoginOrEmail);
         }
         else {
             // It's a login, try to find the user based on the login
-            // Load authorities only — courseRoles are not needed to build the authentication token
-            optionalUser = userRepository.findOneWithAuthoritiesByLoginAndInternal(lowercaseLoginOrEmail, true);
+            accountRows = userRepository.findInternalAccountByLogin(lowercaseLoginOrEmail);
         }
-        if (optionalUser.isEmpty()) {
+        if (accountRows.isEmpty()) {
             log.warn("No internal account for {}. An account that is managed by an external identity provider cannot sign in with a password.", lowercaseLoginOrEmail);
             // No internal account: nothing here can authenticate the request.
             return null;
         }
-        final var user = optionalUser.get();
-        if (user.isBot()) {
+        final var account = accountRows.getFirst();
+        if (User.IRIS_BOT_LOGIN.equals(account.login())) {
             // A refusal, not a system problem: AuthenticationServiceException means the request could not be processed, and
             // the login endpoint would answer that as a server error.
             throw new BadCredentialsException("Bot users cannot authenticate interactively");
         }
-        if (!user.getActivated()) {
-            throw new UserNotActivatedException("User " + user.getLogin() + " was not activated");
+        if (!account.activated()) {
+            throw new UserNotActivatedException("User " + account.login() + " was not activated");
         }
-        if (!passwordService.checkPasswordMatch(authentication.getCredentials().toString(), user.getPassword())) {
+        if (!passwordService.checkPasswordMatch(authentication.getCredentials().toString(), account.passwordHash())) {
             // BadCredentialsException rather than AuthenticationServiceException: the request is rejected, nothing failed.
             // The distinction decides the status code the caller sees, and it keeps the login out of the message, which
             // callers are free to propagate. The attempt is logged by the caller - PublicUserJwtResource for the web login
@@ -76,7 +77,8 @@ public class ArtemisInternalAuthenticationProvider implements AuthenticationProv
             // log it, which is unchanged by this class and left as it is here.
             throw new BadCredentialsException("Invalid credentials");
         }
-        return new UsernamePasswordAuthenticationToken(user.getLogin(), user.getPassword(), user.getGrantedAuthorities());
+        var grantedAuthorities = accountRows.stream().map(InternalAccountRow::authority).filter(Objects::nonNull).map(SimpleGrantedAuthority::new).toList();
+        return new UsernamePasswordAuthenticationToken(account.login(), account.passwordHash(), grantedAuthorities);
     }
 
     @Override

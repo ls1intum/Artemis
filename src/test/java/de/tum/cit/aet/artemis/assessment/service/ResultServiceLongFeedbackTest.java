@@ -27,7 +27,6 @@ import de.tum.cit.aet.artemis.assessment.test_repository.ResultTestRepository;
 import de.tum.cit.aet.artemis.assessment.web.ResultWebsocketService;
 import de.tum.cit.aet.artemis.core.service.AuthorizationCheckService;
 import de.tum.cit.aet.artemis.exercise.service.ExerciseDateService;
-import de.tum.cit.aet.artemis.exercise.service.SubmissionFilterService;
 import de.tum.cit.aet.artemis.exercise.test_repository.StudentParticipationTestRepository;
 import de.tum.cit.aet.artemis.localci.repository.BuildJobRepository;
 import de.tum.cit.aet.artemis.programming.service.BuildLogEntryService;
@@ -51,7 +50,7 @@ class ResultServiceLongFeedbackTest {
                 mock(ResultWebsocketService.class), mock(ComplaintResponseRepository.class), mock(RatingRepository.class), mock(FeedbackRepository.class),
                 longFeedbackTextRepository, mock(ComplaintRepository.class), mock(AuthorizationCheckService.class), mock(ExerciseDateService.class), Optional.empty(),
                 mock(BuildJobRepository.class), mock(BuildLogEntryService.class), mock(StudentParticipationTestRepository.class), mock(ProgrammingExerciseTaskService.class),
-                mock(ProgrammingExerciseTestRepository.class), mock(SubmissionFilterService.class), mock(TestCaseFeedbackRepository.class), mock(ScaFeedbackRepository.class),
+                mock(ProgrammingExerciseTestRepository.class), mock(TestCaseFeedbackRepository.class), mock(ScaFeedbackRepository.class),
                 mock(ProgrammingFeedbackSynthesizerService.class), mock(GradingInstructionRepository.class), Optional.empty());
     }
 

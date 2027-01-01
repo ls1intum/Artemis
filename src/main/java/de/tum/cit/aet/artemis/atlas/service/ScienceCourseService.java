@@ -45,6 +45,7 @@ import de.tum.cit.aet.artemis.atlas.dto.ScienceEnabledCourseDTO;
 import de.tum.cit.aet.artemis.atlas.dto.ScienceResearchExportAuditDTO;
 import de.tum.cit.aet.artemis.atlas.dto.ScienceResearchExportRequestDTO;
 import de.tum.cit.aet.artemis.atlas.repository.ScienceCourseConsentRepository;
+import de.tum.cit.aet.artemis.atlas.repository.ScienceCourseConsentRepository.ConsentState;
 import de.tum.cit.aet.artemis.atlas.repository.ScienceEnabledCourseRepository;
 import de.tum.cit.aet.artemis.atlas.repository.ScienceEventRepository;
 import de.tum.cit.aet.artemis.atlas.repository.ScienceResearchExportAuditRepository;
@@ -101,7 +102,7 @@ public class ScienceCourseService {
      * @return the science-enabled course history
      */
     public List<ScienceEnabledCourseDTO> getEnabledCourseHistory() {
-        return scienceEnabledCourseRepository.findAllByOrderByLastModifiedDateDesc().stream().map(ScienceEnabledCourseDTO::of).toList();
+        return scienceEnabledCourseRepository.findHistory();
     }
 
     /**
@@ -148,23 +149,23 @@ public class ScienceCourseService {
      */
     public List<ScienceCourseConsentSettingsDTO> getConsentsForCurrentUser() {
         User user = userRepository.getUserWithCourseRolesAndAuthorities();
-        List<ScienceEnabledCourse> enabledCourses = scienceEnabledCourseRepository.findAllByOrderByLastModifiedDateDesc();
-        Set<Long> courseIds = enabledCourses.stream().map(enabledCourse -> enabledCourse.getCourse().getId()).collect(Collectors.toSet());
+        List<ScienceEnabledCourseDTO> enabledCourses = scienceEnabledCourseRepository.findHistory();
+        Set<Long> courseIds = enabledCourses.stream().map(ScienceEnabledCourseDTO::courseId).collect(Collectors.toSet());
         if (courseIds.isEmpty()) {
             return List.of();
         }
-        Map<Long, ScienceCourseConsent> consentsByCourseId = scienceCourseConsentRepository.findAllByUserIdAndCourseIdIn(user.getId(), courseIds).stream()
-                .collect(Collectors.toMap(consent -> consent.getCourse().getId(), consent -> consent));
+        Map<Long, Boolean> consentsByCourseId = scienceCourseConsentRepository.findConsentStates(user.getId(), courseIds).stream()
+                .collect(Collectors.toMap(ConsentState::courseId, ConsentState::active));
         Set<Long> coursesWithDataToDelete = scienceEventRepository.findCourseIdsWithDeletableInteractionEvents(user.getLogin(), courseIds, ScienceEventType.AUDIT_EVENT_TYPES);
         Set<Long> historicalCourseIds = scienceEventRepository.findDecisionCourseIds(user.getLogin(), ScienceEventType.CONSENT_DECISION_EVENT_TYPES);
         return enabledCourses.stream().map(enabledCourse -> {
-            Course course = enabledCourse.getCourse();
-            ScienceCourseConsent consent = consentsByCourseId.get(course.getId());
-            if (consent == null && !historicalCourseIds.contains(course.getId()) && !authorizationCheckService.isAtLeastStudentInCourse(course, user)) {
+            long courseId = enabledCourse.courseId();
+            Boolean consent = consentsByCourseId.get(courseId);
+            if (consent == null && !historicalCourseIds.contains(courseId) && !authorizationCheckService.isAtLeastStudentInCourse(courseId, user)) {
                 return null;
             }
-            return new ScienceCourseConsentSettingsDTO(course.getId(), course.getTitle(), course.getShortName(), consent == null ? null : consent.isActive(),
-                    enabledCourse.isActive(), coursesWithDataToDelete.contains(course.getId()));
+            return new ScienceCourseConsentSettingsDTO(courseId, enabledCourse.courseTitle(), enabledCourse.courseShortName(), consent, enabledCourse.active(),
+                    coursesWithDataToDelete.contains(courseId));
         }).filter(Objects::nonNull).toList();
     }
 
@@ -265,7 +266,7 @@ public class ScienceCourseService {
      * @return the export audit history
      */
     public List<ScienceResearchExportAuditDTO> getResearchExportAudits() {
-        return scienceResearchExportAuditRepository.findAllByOrderByCreatedDateDesc().stream().map(ScienceResearchExportAuditDTO::of).toList();
+        return scienceResearchExportAuditRepository.findHistory();
     }
 
     /**

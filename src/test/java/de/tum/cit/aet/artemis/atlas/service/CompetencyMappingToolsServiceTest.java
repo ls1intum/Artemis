@@ -23,6 +23,7 @@ import de.tum.cit.aet.artemis.account.test_repository.UserTestRepository;
 import de.tum.cit.aet.artemis.atlas.domain.competency.Competency;
 import de.tum.cit.aet.artemis.atlas.domain.competency.RelationType;
 import de.tum.cit.aet.artemis.atlas.dto.CompetencyRelationDTO;
+import de.tum.cit.aet.artemis.atlas.dto.CompetencyTitleDTO;
 import de.tum.cit.aet.artemis.atlas.repository.CompetencyRelationRepository;
 import de.tum.cit.aet.artemis.atlas.repository.CourseCompetencyRepository;
 import de.tum.cit.aet.artemis.atlas.service.competency.CompetencyRelationService;
@@ -96,7 +97,8 @@ class CompetencyMappingToolsServiceTest {
     @Test
     void getCourseCompetencies_returnsCompetencies() throws Exception {
         when(courseTestRepository.findById(123L)).thenReturn(Optional.of(course));
-        when(courseCompetencyRepository.findByCourseIdOrderById(123L)).thenReturn(List.of(head, tail));
+        when(courseCompetencyRepository.findTitlesByCourseId(123L))
+                .thenReturn(List.of(new CompetencyTitleDTO(head.getId(), head.getTitle()), new CompetencyTitleDTO(tail.getId(), tail.getTitle())));
 
         JsonNode json = objectMapper.readTree(service.getCourseCompetencies(123L));
 

@@ -9,7 +9,7 @@ public final class ExamOpenApiSpecification {
 
     public static final String GET_EXAM_RESPONSE = "/paths/~1api~1exam~1courses~1{courseId}~1exams~1{examId}/get/responses/200/content/application~1json/schema";
 
-    public static final String CONDUCTION_RESPONSE = "/paths/~1api~1exam~1courses~1{courseId}~1exams~1{examId}~1student-exams~1{studentExamId}~1conduction/get/responses/200/content/application~1json/schema";
+    public static final String CONDUCTION_RESPONSE = "/paths/~1api~1exam~1courses~1{courseId}~1exams~1{examId}~1student-exams~1{studentExamId}~1conduction/post/responses/200/content/application~1json/schema";
 
     public static final String SUMMARY_RESPONSE = "/paths/~1api~1exam~1courses~1{courseId}~1exams~1{examId}~1student-exams~1{studentExamId}~1summary/get/responses/200/content/application~1json/schema";
 

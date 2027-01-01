@@ -6,8 +6,6 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import java.util.Optional;
-
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -25,7 +23,6 @@ import de.tum.cit.aet.artemis.core.service.AuthorizationCheckService;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.iris.domain.session.IrisTutorSuggestionSession;
 import de.tum.cit.aet.artemis.iris.domain.settings.IrisCourseSettings;
-import de.tum.cit.aet.artemis.iris.repository.IrisMessageRepository;
 import de.tum.cit.aet.artemis.iris.repository.IrisSessionRepository;
 import de.tum.cit.aet.artemis.iris.service.IrisMessageService;
 import de.tum.cit.aet.artemis.iris.service.IrisRateLimitService;
@@ -34,6 +31,7 @@ import de.tum.cit.aet.artemis.iris.service.pyris.PyrisJobService;
 import de.tum.cit.aet.artemis.iris.service.pyris.PyrisPipelineService;
 import de.tum.cit.aet.artemis.iris.service.settings.IrisSettingsService;
 import de.tum.cit.aet.artemis.iris.service.websocket.IrisChatWebsocketService;
+import de.tum.cit.aet.artemis.iris.test_repository.IrisMessageTestRepository;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseStudentParticipationRepository;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingSubmissionRepository;
 import de.tum.cit.aet.artemis.programming.test_repository.ProgrammingExerciseTestRepository;
@@ -65,7 +63,7 @@ class IrisTutorSuggestionSessionServiceCourseGuardTest {
         sessionRepository = mock(IrisSessionRepository.class);
         authCheckService = mock(AuthorizationCheckService.class);
         settingsService = mock(IrisSettingsService.class);
-        service = new IrisTutorSuggestionSessionService(sessionRepository, mock(IrisMessageRepository.class), mock(JsonMapper.class), mock(IrisMessageService.class),
+        service = new IrisTutorSuggestionSessionService(sessionRepository, mock(IrisMessageTestRepository.class), mock(JsonMapper.class), mock(IrisMessageService.class),
                 mock(IrisChatWebsocketService.class), mock(LLMTokenUsageService.class), mock(IrisRateLimitService.class), mock(PyrisPipelineService.class), authCheckService,
                 settingsService, mock(ProgrammingExerciseTestRepository.class), mock(ProgrammingExerciseStudentParticipationRepository.class),
                 mock(ProgrammingSubmissionRepository.class), mock(PyrisDTOService.class), postRepository, mock(UserTestRepository.class), mock(PyrisJobService.class));
@@ -127,6 +125,6 @@ class IrisTutorSuggestionSessionServiceCourseGuardTest {
         when(sessionRepository.findByIdWithMessagesAndContents(3L)).thenReturn(session);
         when(settingsService.getSettingsForCourse(course)).thenReturn(new IrisCourseSettings(false, null, null, null, null, null, null));
 
-        assertThatExceptionOfType(ConflictException.class).isThrownBy(() -> service.requestAndHandleResponse(session, Optional.empty()));
+        assertThatExceptionOfType(ConflictException.class).isThrownBy(() -> service.requestAndHandleResponse(session));
     }
 }

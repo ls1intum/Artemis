@@ -31,6 +31,8 @@ import com.tngtech.archunit.core.domain.JavaParameter;
 import de.tum.cit.aet.artemis.core.domain.DomainObject;
 import de.tum.cit.aet.artemis.core.security.annotations.EnforceNothing;
 import de.tum.cit.aet.artemis.core.security.annotations.Internal;
+import de.tum.cit.aet.artemis.core.web.annotation.QueryMapping;
+import de.tum.cit.aet.artemis.core.web.annotation.QueryOrPostMapping;
 
 /**
  * Inventories that make a change of the attack surface visible in a pull request.
@@ -48,7 +50,7 @@ class SecurityInventoryArchitectureTest extends AbstractArchitectureTest {
     private static final String ENTITY_REQUEST_BODIES = "security/entity-request-bodies.txt";
 
     private static final Set<Class<?>> MAPPING_ANNOTATIONS = Set.of(RequestMapping.class, GetMapping.class, PostMapping.class, PutMapping.class, PatchMapping.class,
-            DeleteMapping.class);
+            DeleteMapping.class, QueryMapping.class, QueryOrPostMapping.class);
 
     /**
      * Every endpoint that can be called without signing in is listed. A new public endpoint changes who can reach the server, so it needs a reviewer to agree.

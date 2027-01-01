@@ -115,10 +115,10 @@
                 "pendingChanges": "Ungespeicherte Änderungen",
                 "saving": "Speichern...",
                 "saved": "Gespeichert!",
-                "quizHasStarted": "Das Quiz hat angefangen. Es sind keine Änderungen mehr möglich.<br><br>Nachträgliche Korrekturen können vorgenommen werden, sobald das Quiz beendet wurde. Gehe zurück zur Übersicht und klicke auf \"Re-evaluate\", sobald das Quiz beendet wurde. (\"Re-evaluate\" ist nicht für TAs verfügbar.)",
+                "quizHasStarted": "Das Quiz hat angefangen. Es sind keine Änderungen mehr möglich.<br><br>Lehrende können nachträgliche Korrekturen über „Bearbeiten“ vornehmen, sobald das Quiz beendet ist.",
                 "testRunSubmissionsExist": "Dieses Quiz enthält Abgaben für einen der Testläufe der Klausur. Lösche den Testlauf, um die Antwortoptionen zu bearbeiten.",
-                "editNotPossibleDuringQuiz": "Während des Quizzes ist eine Bearbeitung nicht möglich. Nach dem Ende des Quizzes kannst du eine Re-Evaluierung durchführen.",
-                "editNotPossibleAfterEnd": "Nach dem Ende der Quiz-Bearbeitungszeit ist eine Bearbeitung nicht möglich."
+                "editNotPossibleDuringQuiz": "Während des Quizzes ist eine Bearbeitung nicht möglich. Lehrende können das Quiz nach dem Ende wieder bearbeiten.",
+                "editNotPossibleAfterEnd": "Nach dem Ende des Quizzes können es nur noch Lehrende bearbeiten."
             },
             "deleteQuestion": "Frage löschen",
             "refineQuestion": "Frage verfeinern",
@@ -231,7 +231,9 @@
             "evaluateQuizExercise": "Quiz auswerten",
             "evaluateQuizExerciseSuccess": "Quiz-Aufgabe erfolgreich ausgewertet!",
             "re-evaluate": {
-                "title": "Quiz für {{ param }} überarbeiten",
+                "title": "Quiz für {{ param }} bearbeiten",
+                "limitedChanges": "Dieses Quiz ist beendet. Du kannst keine Fragen mehr hinzufügen und die Termine, die Dauer und die Punkte nicht mehr ändern. Änderungen an den Fragen oder der Bewertung können die Ergebnisse aller Studierenden verändern.",
+                "categoriesWithoutReEvaluation": "Wenn du nur die Kategorien änderst, bleiben alle Ergebnisse unverändert.",
                 "resetQuiz": "Setze Quiz zurück",
                 "setQuestionInvalid": "Frage ungültig setzen",
                 "questionIsInvalid": "Frage ist ungültig",
@@ -257,21 +259,23 @@
                     "answer_correctness": "Lösung einer Antwort verändert:",
                     "question_deleted": "Frage gelöscht:",
                     "question_invalid": "Frage ungültig gesetzt:",
-                    "scoring_change": "Bewertungsart verändert:",
+                    "scoring_change": "Bewertung verändert:",
                     "no_changes": "Keine Änderungen, welche die bestehenden Ergebnisse beeinflussen",
                     "quizStatistic": "Die bestehenden Statistiken müssen neu berechnet werden!",
                     "results": "Die bestehenden Ergebnisse müssen neu berechnet werden!",
                     "exam": "Dieses Quiz ist eine Klausuraufgabe. Stelle sicher, dass das Quiz bereits evaluiert wurde bevor eine Überarbeitung vorgenommen wird!",
                     "resulttext": {
-                        "element_deleted": "Das Frage-Element wird aus allen Ergebnissen entfernt",
-                        "element_invalid": "Alle Teilnehmenden erhalten die Punkte für das ungültige Frage-Element",
+                        "element_deleted": "Das Frage-Element wird aus allen Ergebnissen entfernt. Einige Teilnehmende können Punkte verlieren.",
+                        "element_invalid": "Das Frage-Element zählt bei allen Teilnehmenden als richtig beantwortet.",
                         "answer_deleted": "Die Antwortmöglichkeit wird aus allen Ergebnissen entfernt",
                         "answer_invalid": "Alle Teilnehmenden erhalten die Punkte für die ungültige Antwort",
-                        "question_deleted": "Die Frage wird aus allen Ergebnissen entfernt",
+                        "question_deleted": "Die Frage wird aus allen Ergebnissen entfernt. Einige Teilnehmende können Punkte verlieren.",
                         "question_invalid": "Alle Teilnehmenden erhalten die Punkte für die ungültige Frage",
-                        "scoring_change": "Die erreichte Punktzahl wird neu berechnet, dabei kann ein Teilnehmender auch Punkte verlieren"
+                        "scoring_change": "Die Punkte werden neu berechnet. Einige Teilnehmende können Punkte verlieren."
                     },
                     "confirmtext": "Möchtest du die Änderungen wirklich übernehmen?",
+                    "saving": "Die Änderungen werden gespeichert…",
+                    "savingFailed": "Die Änderungen konnten nicht gespeichert werden.",
                     "succesfully_confirm": "Änderungen erfolgreich übernommen!"
                 }
             },

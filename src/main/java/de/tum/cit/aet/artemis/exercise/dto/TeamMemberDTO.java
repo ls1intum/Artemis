@@ -5,6 +5,7 @@ import java.io.Serializable;
 import com.fasterxml.jackson.annotation.JsonInclude;
 
 import de.tum.cit.aet.artemis.account.domain.User;
+import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
  * A member of a team as the team management pages render it: the team's students and its owning tutor.
@@ -20,7 +21,9 @@ import de.tum.cit.aet.artemis.account.domain.User;
  * @param visibleRegistrationNumber the registration number, only for course staff
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
-public record TeamMemberDTO(Long id, String login, String name, String firstName, String lastName, String email, String visibleRegistrationNumber) implements Serializable {
+public record TeamMemberDTO(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) Long id, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String login,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String name, String firstName, String lastName, String email, String visibleRegistrationNumber)
+        implements Serializable {
 
     /**
      * Converts a {@link User} into a {@link TeamMemberDTO} without the registration number.

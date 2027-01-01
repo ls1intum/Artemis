@@ -44,4 +44,10 @@ public record ExamForConductionDTO(long id, String title, String moduleNumber, S
                 exam.getEndText(), exam.getConfirmationStartText(), exam.getConfirmationEndText(), exam.getExamMaxPoints(), exam.getRandomizeExerciseOrder(),
                 exam.getNumberOfExercisesInExam(), exam.getNumberOfCorrectionRoundsInExam(), CourseForStudentExamDTO.of(exam.getCourse(), athenaFormativeFeedbackEnabled));
     }
+
+    public ExamForConductionDTO withAthenaFormativeFeedbackEnabled(boolean enabled) {
+        return new ExamForConductionDTO(id, title, moduleNumber, courseName, examiner, examMode, examWithAttendanceCheck, visibleDate, startDate, endDate, gracePeriod, workingTime,
+                startText, endText, confirmationStartText, confirmationEndText, examMaxPoints, randomizeExerciseOrder, numberOfExercisesInExam, numberOfCorrectionRoundsInExam,
+                course.withAthenaFormativeFeedbackEnabled(enabled));
+    }
 }

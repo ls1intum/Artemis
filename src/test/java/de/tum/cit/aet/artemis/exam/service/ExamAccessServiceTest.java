@@ -35,6 +35,7 @@ import de.tum.cit.aet.artemis.exam.test_repository.ExamTestRepository;
 import de.tum.cit.aet.artemis.exam.test_repository.StudentExamTestRepository;
 import de.tum.cit.aet.artemis.exam.util.ExamUtilService;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
+import de.tum.cit.aet.artemis.exercise.dto.ParticipationContextDTO;
 import de.tum.cit.aet.artemis.exercise.repository.ExerciseTestRepository;
 import de.tum.cit.aet.artemis.exercise.test_repository.StudentParticipationTestRepository;
 import de.tum.cit.aet.artemis.fileupload.domain.FileUploadExercise;
@@ -503,7 +504,7 @@ class ExamAccessServiceTest extends AbstractSpringIntegrationIndependentTest {
         studentExam.setStartedAndStartDate(ZonedDateTime.now().minusMinutes(20));
         studentExam.setSubmitted(true);
         studentExam.setSubmissionDate(ZonedDateTime.now().minusMinutes(10));
-        studentExamRepository.save(studentExam);
+        studentExamRepository.saveWithStartAndHandIn(studentExam);
     }
 
     @Test
@@ -526,7 +527,7 @@ class ExamAccessServiceTest extends AbstractSpringIntegrationIndependentTest {
         participation.setParticipant(student1);
         studentParticipationRepository.save(participation);
 
-        assertThatThrownBy(() -> examAccessService.checkIfAllowedToGetExamResult(exercise, participation, student1)).isInstanceOf(ConflictException.class);
+        assertThatThrownBy(() -> examAccessService.checkIfAllowedToGetExamResult(contextOf(participation), student1.getLogin())).isInstanceOf(ConflictException.class);
     }
 
     @Test
@@ -542,7 +543,7 @@ class ExamAccessServiceTest extends AbstractSpringIntegrationIndependentTest {
         participation.setParticipant(student1);
         studentParticipationRepository.save(participation);
 
-        assertThatNoException().isThrownBy(() -> examAccessService.checkIfAllowedToGetExamResult(exercise, participation, student1));
+        assertThatNoException().isThrownBy(() -> examAccessService.checkIfAllowedToGetExamResult(contextOf(participation), student1.getLogin()));
     }
 
     @Test
@@ -563,7 +564,7 @@ class ExamAccessServiceTest extends AbstractSpringIntegrationIndependentTest {
         participation.setParticipant(student1);
         studentParticipationRepository.save(participation);
 
-        assertThatNoException().isThrownBy(() -> examAccessService.checkIfAllowedToGetExamResult(exercise, participation, student1));
+        assertThatNoException().isThrownBy(() -> examAccessService.checkIfAllowedToGetExamResult(contextOf(participation), student1.getLogin()));
     }
 
     @Test
@@ -585,6 +586,10 @@ class ExamAccessServiceTest extends AbstractSpringIntegrationIndependentTest {
         participation.setParticipant(student1);
         studentParticipationRepository.save(participation);
 
-        assertThatThrownBy(() -> examAccessService.checkIfAllowedToGetExamResult(exercise, participation, student1)).isInstanceOf(AccessForbiddenException.class);
+        assertThatThrownBy(() -> examAccessService.checkIfAllowedToGetExamResult(contextOf(participation), student1.getLogin())).isInstanceOf(AccessForbiddenException.class);
+    }
+
+    private ParticipationContextDTO contextOf(StudentParticipation participation) {
+        return studentParticipationRepository.findContextById(participation.getId()).orElseThrow();
     }
 }

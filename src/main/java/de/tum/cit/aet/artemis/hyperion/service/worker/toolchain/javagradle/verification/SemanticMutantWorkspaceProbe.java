@@ -19,7 +19,7 @@ final class SemanticMutantWorkspaceProbe {
     }
 
     static BuildSummary run(InteractiveSandbox sandbox, String sessionId, @Nullable SemanticMutant mutant, @Nullable Map<String, String> counterexampleProbe,
-            Runnable restoreCandidate, Runnable prepareBuild, Supplier<BuildSummary> build) {
+            Runnable restoreCandidate, Supplier<BuildSummary> build) {
         BuildSummary summary;
         try {
             restoreCandidate.run();
@@ -33,7 +33,6 @@ final class SemanticMutantWorkspaceProbe {
             if (!files.isEmpty()) {
                 sandbox.copyIn(sessionId, GenerationWorkspace.WORKSPACE, WorkspaceArchive.buildWorkspaceTarStream(files, Map.of()));
             }
-            prepareBuild.run();
             summary = build.get();
         }
         catch (RuntimeException failure) {

@@ -2,7 +2,8 @@ import { computed } from '@angular/core';
 import { ReviewCommentWidgetManager, ReviewCommentWidgetManagerConfig } from 'app/exercise/review/review-comment-widget-manager';
 import { ReviewCommentDraftWidgetComponent } from 'app/exercise/review/review-comment-draft-widget/review-comment-draft-widget.component';
 import { ReviewCommentThreadWidgetComponent } from 'app/exercise/review/review-comment-thread-widget/review-comment-thread-widget.component';
-import { CommentThread, CommentThreadLocationType } from 'app/exercise/shared/entities/review/comment-thread.model';
+import { CommentThread } from 'app/openapi/model/comment-thread';
+import { CommentThreadLocationType } from 'app/openapi/model/comment-thread-location-type';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 describe('ReviewCommentWidgetManager', () => {
@@ -101,7 +102,7 @@ describe('ReviewCommentWidgetManager', () => {
         shouldShowHoverButton: () => true,
         canSubmit: () => true,
         getDraftFileName: () => 'file.java',
-        getDraftContext: () => ({ targetType: CommentThreadLocationType.TEMPLATE_REPO, filePath: 'file.java' }),
+        getDraftContext: () => ({ targetType: CommentThreadLocationType.TemplateRepo, filePath: 'file.java' }),
         getThreads: () => [],
         filterThread: () => true,
         getThreadLine: (thread) => (thread.lineNumber ?? 1) - 1,

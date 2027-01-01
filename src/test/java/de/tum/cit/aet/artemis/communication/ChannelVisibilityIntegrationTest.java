@@ -9,6 +9,7 @@ import static org.mockito.Mockito.verify;
 
 import java.time.ZonedDateTime;
 import java.util.List;
+import java.util.Map;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -16,11 +17,15 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.util.LinkedMultiValueMap;
 
+import com.jayway.jsonpath.JsonPath;
+
+import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.communication.domain.AnswerPost;
 import de.tum.cit.aet.artemis.communication.domain.Post;
 import de.tum.cit.aet.artemis.communication.domain.PostingType;
@@ -28,6 +33,7 @@ import de.tum.cit.aet.artemis.communication.domain.SavedPost;
 import de.tum.cit.aet.artemis.communication.domain.SavedPostStatus;
 import de.tum.cit.aet.artemis.communication.domain.conversation.Channel;
 import de.tum.cit.aet.artemis.communication.domain.conversation.ChannelSubType;
+import de.tum.cit.aet.artemis.communication.domain.conversation.Conversation;
 import de.tum.cit.aet.artemis.communication.dto.AnswerPostResponseDTO;
 import de.tum.cit.aet.artemis.communication.dto.ChannelDTO;
 import de.tum.cit.aet.artemis.communication.dto.CommunicationCrudAction;
@@ -43,12 +49,29 @@ import de.tum.cit.aet.artemis.communication.service.conversation.ConversationSer
 import de.tum.cit.aet.artemis.communication.test_repository.SavedPostTestRepository;
 import de.tum.cit.aet.artemis.communication.util.ConversationUtilService;
 import de.tum.cit.aet.artemis.communication.web.CommunicationWebsocketTopics;
+import de.tum.cit.aet.artemis.core.domain.CourseRole;
+import de.tum.cit.aet.artemis.course.domain.Course;
+import de.tum.cit.aet.artemis.course.domain.CourseInformationSharingConfiguration;
 import de.tum.cit.aet.artemis.exam.util.ExamUtilService;
 import de.tum.cit.aet.artemis.text.util.TextExerciseUtilService;
 
 class ChannelVisibilityIntegrationTest extends AbstractConversationTest {
 
     private static final String TEST_PREFIX = "channelvisibility";
+
+    private static final long UNKNOWN_CONVERSATION_ID = Long.MAX_VALUE;
+
+    // The refusals of mark-as-read: status, message, detail and skipAlert. The client chooses the alert it shows by these values.
+
+    private static final String COMMUNICATION_DISABLED = "403|error.http.403|Messaging is not enabled for this course|null";
+
+    private static final String UNKNOWN_CONVERSATION = "404|Requested resource does not exist.|Not Found|null";
+
+    private static final String HIDDEN = "403|error.http.403|This channel is not visible to students yet|null";
+
+    private static final String NO_MEMBER = "403|error.noAccess|You don't have access to this conversation.|true";
+
+    private static final String OTHER_COURSE = "400|error.courseIdMismatch|The courseId in the path does not match the courseId in the conversation|null";
 
     @Autowired
     private ConversationUtilService conversationUtilService;
@@ -383,6 +406,147 @@ class ChannelVisibilityIntegrationTest extends AbstractConversationTest {
     @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
     void overviewTutorCannotSelectInstructorAudience() throws Exception {
         request.getList("/api/communication/courses/" + exampleCourseId + "/channels/overview/for-instructor", HttpStatus.FORBIDDEN, ChannelDTO.class);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void markAsReadIsRefusedWithoutCommunicationInTheCourse() throws Exception {
+        Channel channel = conversationUtilService.createCourseWideChannel(exampleCourse, "disabled");
+        exampleCourse.setCourseInformationSharingConfiguration(CourseInformationSharingConfiguration.DISABLED);
+        courseRepository.save(exampleCourse);
+
+        assertMarkAsReadRefused(exampleCourseId, channel.getId(), COMMUNICATION_DISABLED);
+        assertMarkAsReadRefused(exampleCourseId, UNKNOWN_CONVERSATION_ID, COMMUNICATION_DISABLED);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void markAsReadOfUnknownConversationIsNotFound() throws Exception {
+        Course otherCourse = courseUtilService.createCourseWithMessagingEnabled();
+
+        assertMarkAsReadRefused(exampleCourseId, UNKNOWN_CONVERSATION_ID, UNKNOWN_CONVERSATION);
+        // The conversation is looked up before the course membership is checked.
+        assertMarkAsReadRefused(otherCourse.getId(), UNKNOWN_CONVERSATION_ID, UNKNOWN_CONVERSATION);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void markAsReadIsRefusedOutsideOfTheCourse() throws Exception {
+        Course otherCourse = courseUtilService.createCourseWithMessagingEnabled();
+        Channel channel = conversationUtilService.createCourseWideChannel(otherCourse, "not-enrolled");
+        conversationUtilService.addParticipantToConversation(channel, TEST_PREFIX + "student1");
+        Channel hidden = createChannel(ChannelSubType.EXERCISE, ZonedDateTime.now().plusDays(1));
+
+        String notInCourse = "403|error.http.403|You are not allowed to access the Course with id " + otherCourse.getId() + "|null";
+        assertMarkAsReadRefused(otherCourse.getId(), channel.getId(), notInCourse);
+        assertMarkAsReadRefused(otherCourse.getId(), hidden.getId(), notInCourse);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "student1", "tutor1", "instructor1" })
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void markAsReadOfConversationWithMembersNeedsMembership(String login) throws Exception {
+        User student2 = userUtilService.getUserByLogin(TEST_PREFIX + "student2");
+        User caller = userUtilService.getUserByLogin(TEST_PREFIX + login);
+        User otherMember = userUtilService.getUserByLogin(TEST_PREFIX + ("tutor1".equals(login) ? "instructor1" : "tutor1"));
+        Channel privateChannel = conversationUtilService.createPublicChannel(exampleCourse, "private");
+        privateChannel.setIsPublic(false);
+        channelRepository.save(privateChannel);
+        List<Conversation> conversations = List.of(privateChannel, conversationUtilService.createPublicChannel(exampleCourse, "public"),
+                conversationUtilService.createGroupChat(exampleCourse, student2), conversationUtilService.createOneToOneChat(exampleCourse, student2, otherMember));
+        userUtilService.changeUser(TEST_PREFIX + login);
+
+        for (Conversation conversation : conversations) {
+            assertMarkAsReadRefused(exampleCourseId, conversation.getId(), NO_MEMBER);
+            assertThat(conversationParticipantRepository.existsByConversationIdAndUserId(conversation.getId(), caller.getId())).isFalse();
+
+            conversationUtilService.addParticipantToConversation(conversation, TEST_PREFIX + login);
+            request.patch(markAsReadUrl(exampleCourseId, conversation.getId()), null, HttpStatus.OK);
+        }
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void markAsReadOfConversationOfAnotherCourseIsRefused() throws Exception {
+        Course otherCourse = courseUtilService.createCourseWithMessagingEnabled();
+        Channel courseWide = conversationUtilService.createCourseWideChannel(otherCourse, "course-wide");
+        Channel withMembers = conversationUtilService.createPublicChannel(otherCourse, "members");
+
+        assertMarkAsReadRefused(exampleCourseId, courseWide.getId(), OTHER_COURSE);
+        assertMarkAsReadRefused(exampleCourseId, withMembers.getId(), NO_MEMBER);
+        conversationUtilService.addParticipantToConversation(withMembers, TEST_PREFIX + "student1");
+        assertMarkAsReadRefused(exampleCourseId, withMembers.getId(), OTHER_COURSE);
+    }
+
+    @ParameterizedTest
+    @CsvSource({ "EXERCISE, false", "EXERCISE, true", "EXAM, false", "EXAM, true" })
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void markAsReadOfHiddenChannelIsOnlyForStaff(ChannelSubType type, boolean courseWide) throws Exception {
+        Channel channel = createChannel(type, ZonedDateTime.now().plusDays(1));
+        channel.setIsCourseWide(courseWide);
+        channelRepository.save(channel);
+
+        assertMarkAsReadRefused(exampleCourseId, channel.getId(), HIDDEN);
+        conversationUtilService.addParticipantToConversation(channel, TEST_PREFIX + "student1");
+        assertMarkAsReadRefused(exampleCourseId, channel.getId(), HIDDEN);
+
+        userUtilService.changeUser(TEST_PREFIX + "tutor1");
+        if (!courseWide) {
+            assertMarkAsReadRefused(exampleCourseId, channel.getId(), NO_MEMBER);
+            conversationUtilService.addParticipantToConversation(channel, TEST_PREFIX + "tutor1");
+        }
+        request.patch(markAsReadUrl(exampleCourseId, channel.getId()), null, HttpStatus.OK);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = ChannelSubType.class, names = { "EXERCISE", "EXAM" })
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void markAsReadOfVisibleChannelIsPossibleForStudents(ChannelSubType type) throws Exception {
+        Channel channel = createChannel(type, ZonedDateTime.now().minusDays(1));
+        channel.setIsCourseWide(true);
+        channelRepository.save(channel);
+
+        request.patch(markAsReadUrl(exampleCourseId, channel.getId()), null, HttpStatus.OK);
+    }
+
+    /** The visibility depends on the role in the course of the channel, not on the role in the course of the path. */
+    @ParameterizedTest
+    @CsvSource({ "student1, INSTRUCTOR, true", "tutor1, STUDENT, false" })
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void markAsReadOfHiddenChannelOfAnotherCourse(String login, CourseRole roleInPathCourse, boolean hidden) throws Exception {
+        Channel channel = createChannel(ChannelSubType.EXERCISE, ZonedDateTime.now().plusDays(1));
+        channel.setIsCourseWide(true);
+        channelRepository.save(channel);
+        Course pathCourse = courseUtilService.createCourseWithMessagingEnabled();
+        User caller = userUtilService.getUserByLogin(TEST_PREFIX + login);
+        userUtilService.enrollUserInCourse(caller, pathCourse, roleInPathCourse);
+        userUtilService.changeUser(TEST_PREFIX + login);
+
+        assertMarkAsReadRefused(pathCourse.getId(), channel.getId(), hidden ? HIDDEN : OTHER_COURSE);
+    }
+
+    @ParameterizedTest
+    @CsvSource({ "true, false, 7", "true, true, 4", "false, true, 4" })
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void markAsReadNeedsFewStatements(boolean courseWide, boolean member, long statements) throws Exception {
+        Channel channel = courseWide ? conversationUtilService.createCourseWideChannel(exampleCourse, "statements")
+                : conversationUtilService.createPublicChannel(exampleCourse, "statements");
+        if (member) {
+            conversationUtilService.addParticipantToConversation(channel, TEST_PREFIX + "student1");
+        }
+
+        assertThatDb(() -> request.patchWithoutResponseBody(markAsReadUrl(exampleCourseId, channel.getId()), null, HttpStatus.OK)).hasBeenCalledTimes(statements);
+    }
+
+    private void assertMarkAsReadRefused(long courseId, long conversationId, String expected) throws Exception {
+        var response = request.patchWithoutResponseBody(markAsReadUrl(courseId, conversationId), null, HttpStatus.valueOf(Integer.parseInt(expected.substring(0, 3))));
+        Map<String, Object> body = JsonPath.read(response.getContentAsString(), "$");
+        assertThat(response.getStatus() + "|" + body.get("message") + "|" + (body.get("detail") != null ? body.get("detail") : body.get("title")) + "|" + body.get("skipAlert"))
+                .isEqualTo(expected);
+    }
+
+    private static String markAsReadUrl(long courseId, long conversationId) {
+        return "/api/communication/courses/" + courseId + "/conversations/" + conversationId + "/mark-as-read";
     }
 
     private Channel createChannel(ChannelSubType type, ZonedDateTime visibleDate) {

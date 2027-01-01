@@ -62,6 +62,7 @@ import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.assessment.dto.GradingCriterionDTO;
 import de.tum.cit.aet.artemis.assessment.dto.GradingInstructionDTO;
 import de.tum.cit.aet.artemis.assessment.repository.GradingCriterionRepository;
+import de.tum.cit.aet.artemis.assessment.test_repository.ResultTestRepository;
 import de.tum.cit.aet.artemis.assessment.util.GradingCriterionUtil;
 import de.tum.cit.aet.artemis.atlas.competency.util.CompetencyUtilService;
 import de.tum.cit.aet.artemis.atlas.domain.LearningObject;
@@ -88,9 +89,11 @@ import de.tum.cit.aet.artemis.exam.util.InvalidExamExerciseDatesArgumentProvider
 import de.tum.cit.aet.artemis.exercise.domain.DifficultyLevel;
 import de.tum.cit.aet.artemis.exercise.domain.ExerciseMode;
 import de.tum.cit.aet.artemis.exercise.domain.IncludedInOverallScore;
+import de.tum.cit.aet.artemis.exercise.domain.SubmissionType;
 import de.tum.cit.aet.artemis.exercise.domain.Team;
 import de.tum.cit.aet.artemis.exercise.domain.TeamAssignmentConfig;
 import de.tum.cit.aet.artemis.exercise.domain.participation.Participation;
+import de.tum.cit.aet.artemis.exercise.dto.ExerciseDataDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ExerciseSettingsDTO;
 import de.tum.cit.aet.artemis.exercise.dto.StudentParticipationDTO;
 import de.tum.cit.aet.artemis.exercise.dto.TeamAssignmentConfigDTO;
@@ -101,6 +104,7 @@ import de.tum.cit.aet.artemis.exercise.repository.TeamAssignmentConfigRepository
 import de.tum.cit.aet.artemis.exercise.repository.TeamRepository;
 import de.tum.cit.aet.artemis.exercise.test_repository.StudentParticipationTestRepository;
 import de.tum.cit.aet.artemis.exercise.util.AsyncDeletionTestUtilService;
+import de.tum.cit.aet.artemis.exercise.util.ExerciseFactory;
 import de.tum.cit.aet.artemis.exercise.util.ExerciseUtilService;
 import de.tum.cit.aet.artemis.exercise.util.ImportedExerciseAssertions;
 import de.tum.cit.aet.artemis.globalsearch.service.WeaviateService;
@@ -148,6 +152,9 @@ class TextExerciseIntegrationTest extends AbstractSpringIntegrationIndependentTe
 
     @Autowired
     private TextExerciseRepository textExerciseRepository;
+
+    @Autowired
+    private ResultTestRepository resultRepository;
 
     @Autowired
     private TextExerciseService textExerciseService;
@@ -241,7 +248,7 @@ class TextExerciseIntegrationTest extends AbstractSpringIntegrationIndependentTe
         assertThatNoException().as("toString on a DTO built from an exercise without fetched categories").isThrownBy(responseDTO::toString);
         assertThat(responseDTO.categories()).as("uninitialized categories map to null instead of a live collection").isNull();
 
-        TextExerciseListItemDTO listItemDTO = TextExerciseListItemDTO.of(detached);
+        TextExerciseListItemDTO listItemDTO = TextExerciseListItemDTO.forSearch(ExerciseDataDTO.of(detached, null));
         assertThatNoException().as("toString on a list-item DTO built from an exercise without fetched categories").isThrownBy(listItemDTO::toString);
         assertThat(listItemDTO.categories()).as("uninitialized categories map to null instead of a live collection").isNull();
 
@@ -383,7 +390,7 @@ class TextExerciseIntegrationTest extends AbstractSpringIntegrationIndependentTe
         assertThat(response.teamAssignmentConfig().minTeamSize()).as("min team size was persisted").isEqualTo(2);
         assertThat(response.teamAssignmentConfig().maxTeamSize()).as("max team size was persisted").isEqualTo(5);
 
-        TextExercise reloaded = textExerciseRepository.findWithEagerCategoriesAndCompetenciesById(response.id()).orElseThrow();
+        TextExercise reloaded = textExerciseRepository.findById(response.id()).orElseThrow();
         assertThat(reloaded.getMode()).as("team mode was persisted on the entity").isEqualTo(ExerciseMode.TEAM);
         TeamAssignmentConfig storedConfig = exerciseUtilService.teamAssignmentConfigOf(response.id());
         assertThat(storedConfig.getMinTeamSize()).as("min team size was stored").isEqualTo(2);
@@ -895,7 +902,7 @@ class TextExerciseIntegrationTest extends AbstractSpringIntegrationIndependentTe
         textExercise.setProblemStatement("New problem statement");
 
         // add example submission to exercise
-        participationUtilService.addExampleSubmission(participationUtilService.generateExampleSubmission("Lorem Ipsum Foo Bar", textExercise, true));
+        participationUtilService.addExampleSubmission(participationUtilService.generateExampleSubmission("Lorem Ipsum Foo Bar", textExercise));
         textExercise.setCompetencyLinks(Set.of(new CompetencyExerciseLink(competency, textExercise, 1)));
 
         TextExerciseResponseDTO updatedTextExercise = request.putWithResponseBody("/api/text/text-exercises",
@@ -1288,6 +1295,7 @@ class TextExerciseIntegrationTest extends AbstractSpringIntegrationIndependentTe
         assertThat(newTextExercise.getExampleParticipations()).hasSize(1);
         ExampleParticipation newExampleSubmission = newTextExercise.getExampleParticipations().iterator().next();
         assertThat(newExampleSubmission.getTitle()).isEqualTo("Missing argument");
+        assertThat(newExampleSubmission.isUsedForTutorial()).as("tutors still assess the example themselves").isTrue();
         var textBlocks = ((TextSubmission) newExampleSubmission.getSubmission()).getBlocks();
         assertThat(textBlocks).hasSize(2);
 
@@ -1314,7 +1322,7 @@ class TextExerciseIntegrationTest extends AbstractSpringIntegrationIndependentTe
         textExercise = textExerciseRepository.save(textExercise);
 
         // Deliberately no addResultToSubmission: this is the unassessed case.
-        var exampleSubmission = participationUtilService.generateExampleSubmission("Lorem Ipsum", textExercise, true);
+        var exampleSubmission = participationUtilService.generateExampleSubmission("Lorem Ipsum", textExercise);
         participationUtilService.addExampleSubmission(exampleSubmission);
 
         TextExerciseResponseDTO newTextExerciseDto = request.postWithResponseBody("/api/text/text-exercises/import?sourceExerciseId=" + textExercise.getId(),
@@ -1600,7 +1608,7 @@ class TextExerciseIntegrationTest extends AbstractSpringIntegrationIndependentTe
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void getTextExerciseWithExampleSubmissions() throws Exception {
-        var exampleSubmission = participationUtilService.generateExampleSubmission("Lorem Ipsum", textExercise, true);
+        var exampleSubmission = participationUtilService.generateExampleSubmission("Lorem Ipsum", textExercise);
         exampleSubmission = participationUtilService.addExampleSubmission(exampleSubmission);
         participationUtilService.addResultToSubmission(exampleSubmission.getSubmission(), AssessmentType.MANUAL, textExercise.getId());
         final long exampleSubmissionId = exampleSubmission.getId();
@@ -1976,13 +1984,13 @@ class TextExerciseIntegrationTest extends AbstractSpringIntegrationIndependentTe
         assertThat(importedExercise.getMode()).isEqualTo(ExerciseMode.TEAM);
         assertThat(importedConfig.getMinTeamSize()).isEqualTo(teamAssignmentConfig.getMinTeamSize());
         assertThat(importedConfig.getMaxTeamSize()).isEqualTo(teamAssignmentConfig.getMaxTeamSize());
-        assertThat(teamRepository.findAllByExerciseIdWithEagerStudents(importedExercise, null)).isEmpty();
+        assertThat(teamRepository.findAllByExerciseId(importedExercise.getId())).isEmpty();
 
         sourceExercise = textExerciseRepository.findById(sourceExercise.getId()).orElseThrow();
         assertThat(sourceExercise.getCourseViaExerciseGroupOrCourseMember().getId()).isEqualTo(course1.getId());
         assertThat(sourceExercise.getMode()).isEqualTo(ExerciseMode.INDIVIDUAL);
         assertThat(teamAssignmentConfigRepository.findByExerciseId(sourceExercise.getId())).as("the import stores no team settings for the source").isEmpty();
-        assertThat(teamRepository.findAllByExerciseIdWithEagerStudents(sourceExercise, null)).isEmpty();
+        assertThat(teamRepository.findAllByExerciseId(sourceExercise.getId())).isEmpty();
     }
 
     @Test
@@ -2019,12 +2027,12 @@ class TextExerciseIntegrationTest extends AbstractSpringIntegrationIndependentTe
         assertThat(importedExercise.getMode()).isEqualTo(ExerciseMode.INDIVIDUAL);
         assertThat(importedDto.teamAssignmentConfig()).isNull();
         assertThat(exerciseUtilService.teamAssignmentConfigOf(importedDto.id()).getMaxTeamSize()).as("an individual exercise does not take over the team sizes").isEqualTo(1);
-        assertThat(teamRepository.findAllByExerciseIdWithEagerStudents(importedExercise, null)).isEmpty();
+        assertThat(teamRepository.findAllByExerciseId(importedExercise.getId())).isEmpty();
 
         sourceExercise = textExerciseRepository.findById(sourceExercise.getId()).orElseThrow();
         assertThat(sourceExercise.getCourseViaExerciseGroupOrCourseMember().getId()).isEqualTo(course1.getId());
         assertThat(sourceExercise.getMode()).isEqualTo(ExerciseMode.TEAM);
-        assertThat(teamRepository.findAllByExerciseIdWithEagerStudents(sourceExercise, null)).hasSize(1);
+        assertThat(teamRepository.findAllByExerciseId(sourceExercise.getId())).hasSize(1);
     }
 
     @Test
@@ -2059,7 +2067,7 @@ class TextExerciseIntegrationTest extends AbstractSpringIntegrationIndependentTe
         textExerciseUtilService.createSubmissionForTextExercise(textExercise, userUtilService.getUserByLogin(TEST_PREFIX + "student2"), longText);
 
         var path = "/api/text/text-exercises/" + textExercise.getId() + "/check-plagiarism";
-        var result = request.get(path, HttpStatus.OK, PlagiarismResultDTO.class, plagiarismUtilService.getDefaultPlagiarismOptions());
+        var result = request.postWithoutBody(path, HttpStatus.OK, PlagiarismResultDTO.class, plagiarismUtilService.getDefaultPlagiarismOptions());
         assertThat(result.plagiarismResult().comparisons()).hasSize(1);
         var plagiarismResult = result.plagiarismResult();
 
@@ -2100,20 +2108,20 @@ class TextExerciseIntegrationTest extends AbstractSpringIntegrationIndependentTe
         textExerciseUtilService.createSubmissionForTextExercise(textExercise, userUtilService.getUserByLogin(TEST_PREFIX + "student2"), shortText);
 
         var path = "/api/text/text-exercises/" + textExercise.getId() + "/check-plagiarism";
-        request.get(path, HttpStatus.BAD_REQUEST, String.class, plagiarismUtilService.getPlagiarismOptions(50, 0, 5));
+        request.postWithoutBody(path, HttpStatus.BAD_REQUEST, String.class, plagiarismUtilService.getPlagiarismOptions(50, 0, 5));
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testCheckPlagiarismNoSubmissions() throws Exception {
         var path = "/api/text/text-exercises/" + textExercise.getId() + "/check-plagiarism";
-        request.get(path, HttpStatus.BAD_REQUEST, String.class, plagiarismUtilService.getDefaultPlagiarismOptions());
+        request.postWithoutBody(path, HttpStatus.BAD_REQUEST, String.class, plagiarismUtilService.getDefaultPlagiarismOptions());
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testCheckPlagiarism_isNotAtLeastInstructorInCourse_forbidden() throws Exception {
-        request.get("/api/text/text-exercises/" + unenrolledTextExercise.getId() + "/check-plagiarism", HttpStatus.FORBIDDEN, PlagiarismResultDTO.class,
+        request.postWithoutBody("/api/text/text-exercises/" + unenrolledTextExercise.getId() + "/check-plagiarism", HttpStatus.FORBIDDEN, PlagiarismResultDTO.class,
                 plagiarismUtilService.getDefaultPlagiarismOptions());
     }
 
@@ -2138,6 +2146,12 @@ class TextExerciseIntegrationTest extends AbstractSpringIntegrationIndependentTe
     void testGetPlagiarismResultWithoutExercise() throws Exception {
         String result = request.get("/api/text/text-exercises/" + 10000000 + "/plagiarism-result", HttpStatus.FORBIDDEN, String.class);
         assertThat(result).isNullOrEmpty();
+    }
+
+    @Test
+    @WithMockUser(username = "admin", roles = "ADMIN")
+    void shouldReturnNotFoundForPlagiarismResultOfMissingExerciseAsAdmin() throws Exception {
+        request.get("/api/text/text-exercises/10000000/plagiarism-result", HttpStatus.NOT_FOUND, String.class);
     }
 
     @Test
@@ -2239,13 +2253,11 @@ class TextExerciseIntegrationTest extends AbstractSpringIntegrationIndependentTe
 
         // Create example submission
         Set<ExampleParticipation> exampleSubmissionSet = new HashSet<>();
-        var exampleSubmission = participationUtilService.generateExampleSubmission("text", textExercise, true);
+        var exampleSubmission = participationUtilService.generateExampleSubmission("text", textExercise);
         exampleSubmission = participationUtilService.addExampleSubmission(exampleSubmission);
         TextSubmission textSubmission = (TextSubmission) participationUtilService.addResultToSubmission(exampleSubmission.getSubmission(), AssessmentType.MANUAL,
                 textExercise.getId());
-        textSubmission.setExampleSubmission(true);
         Result result = textSubmission.getLatestResult();
-        result.setExampleResult(true);
         textSubmission.addResult(result);
         textSubmissionRepository.save(textSubmission);
         exampleSubmissionSet.add(exampleSubmission);
@@ -2275,6 +2287,76 @@ class TextExerciseIntegrationTest extends AbstractSpringIntegrationIndependentTe
         assertThat(updatedCriteria).hasSize(2);
         assertThat(updatedResults.getFirst().getScore()).isZero();
         assertThat(updatedResults.getFirst().getFeedbacks()).isEmpty();
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void reEvaluationKeepsTheCompletionDate() throws Exception {
+        Result result = addAssessedResultWithInstruction(4);
+        ZonedDateTime completionDate = resultRepository.findByIdElseThrow(result.getId()).getCompletionDate();
+
+        request.putWithResponseBody("/api/text/text-exercises/" + textExercise.getId() + "/re-evaluate?deleteFeedback=false", UpdateTextExerciseDTO.of(textExercise),
+                TextExerciseResponseDTO.class, HttpStatus.OK);
+
+        Result updated = resultRepository.findByIdElseThrow(result.getId());
+        assertThat(updated.getScore()).isEqualTo(80);
+        assertThat(updated.getCompletionDate()).isEqualTo(completionDate);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void reEvaluationKeepsDraftsExternalScoresAndAiFeedback() throws Exception {
+        Result draft = addAssessedResultWithInstruction(4);
+        draft.setCompletionDate(null);
+        resultRepository.save(draft);
+        var participation = participationUtilService.createAndSaveParticipationForExercise(textExercise, TEST_PREFIX + "student2");
+        var externalSubmission = ParticipationFactory.generateTextSubmission("", Language.ENGLISH, true);
+        externalSubmission.setType(SubmissionType.EXTERNAL);
+        var submission = participationUtilService.addSubmission(participation, externalSubmission);
+        Result external = participationUtilService.addResultToSubmission(AssessmentType.MANUAL, ZonedDateTime.now(), submission, true, true, 70D);
+        participationUtilService.addFeedbackToResult(new Feedback().credits(1D), external);
+        Result aiFeedback = participationUtilService.addResultToSubmission(AssessmentType.AUTOMATIC_ATHENA, ZonedDateTime.now(), submission, true, true, 50D);
+
+        request.putWithResponseBody("/api/text/text-exercises/" + textExercise.getId() + "/re-evaluate?deleteFeedback=false", UpdateTextExerciseDTO.of(textExercise),
+                TextExerciseResponseDTO.class, HttpStatus.OK);
+
+        assertThat(resultRepository.findByIdElseThrow(draft.getId()).getCompletionDate()).as("an unfinished assessment is not submitted").isNull();
+        assertThat(resultRepository.findByIdElseThrow(external.getId()).getScore()).as("the instructor entered this score").isEqualTo(70);
+        assertThat(resultRepository.findByIdElseThrow(aiFeedback.getId()).isSuccessful()).as("the AI feedback stays visible").isTrue();
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void reEvaluateWithTooLongGradingScaleChangesNothing() throws Exception {
+        Result result = addAssessedResultWithInstruction(4);
+        GradingInstruction instruction = textExercise.getGradingCriteria().iterator().next().getStructuredGradingInstructions().iterator().next();
+        instruction.setCredits(1);
+        instruction.setGradingScale("a".repeat(256));
+
+        request.putWithResponseBody("/api/text/text-exercises/" + textExercise.getId() + "/re-evaluate?deleteFeedback=false", UpdateTextExerciseDTO.of(textExercise),
+                TextExerciseResponseDTO.class, HttpStatus.BAD_REQUEST);
+
+        assertThat(participationUtilService.getResultsForExercise(textExercise)).filteredOn(stored -> stored.getId().equals(result.getId())).singleElement()
+                .satisfies(stored -> assertThat(stored.getFeedbacks()).extracting(Feedback::getCredits).containsExactly(4D));
+    }
+
+    /** Adds a finished assessment whose feedback has the credits of a grading instruction, but whose stored score is outdated. */
+    private Result addAssessedResultWithInstruction(double credits) {
+        GradingCriterion criterion = ExerciseFactory.generateGradingCriterion("test");
+        criterion.setStructuredGradingInstructions(ExerciseFactory.generateGradingInstructions(criterion, 1, 0));
+        GradingInstruction instruction = criterion.getStructuredGradingInstructions().iterator().next();
+        instruction.setCredits(credits);
+        instruction.setUsageCount(0);
+        criterion.setExercise(textExercise);
+        textExercise.setGradingCriteria(new HashSet<>(Set.of(gradingCriterionRepository.save(criterion))));
+
+        var participation = participationUtilService.createAndSaveParticipationForExercise(textExercise, TEST_PREFIX + "student1");
+        var submission = participationUtilService.addSubmission(participation, ParticipationFactory.generateTextSubmission("test", Language.ENGLISH, true));
+        Result result = participationUtilService.addResultToSubmission(AssessmentType.MANUAL, ZonedDateTime.now().minusDays(1), submission, false, true, 0D);
+        Feedback feedback = new Feedback().credits(credits);
+        feedback.setGradingInstruction(textExercise.getGradingCriteria().iterator().next().getStructuredGradingInstructions().iterator().next());
+        participationUtilService.addFeedbackToResult(feedback, result);
+        return result;
     }
 
     @Test
@@ -2378,7 +2460,7 @@ class TextExerciseIntegrationTest extends AbstractSpringIntegrationIndependentTe
         GradingInstruction gradingInstruction = GradingCriterionUtil.findAnyInstructionWhere(gradingCriteria, instruction -> instruction.getFeedback() != null).orElseThrow();
 
         // Create example submission
-        var exampleSubmission = participationUtilService.generateExampleSubmission("text", textExercise, true);
+        var exampleSubmission = participationUtilService.generateExampleSubmission("text", textExercise);
         exampleSubmission = participationUtilService.addExampleSubmission(exampleSubmission);
         participationUtilService.addResultToSubmission(exampleSubmission.getSubmission(), AssessmentType.MANUAL, textExercise.getId());
         var submission = textSubmissionRepository.findByIdWithEagerResultsAndFeedbackAndTextBlocksElseThrow(exampleSubmission.getSubmission().getId());
@@ -2387,7 +2469,6 @@ class TextExerciseIntegrationTest extends AbstractSpringIntegrationIndependentTe
         feedback.setGradingInstruction(gradingInstruction);
         var latestResult = submission.getLatestResult();
         assertThat(latestResult).isNotNull();
-        latestResult.setExampleResult(true);
         latestResult.setScore(20D);
         participationUtilService.addFeedbackToResult(feedback, latestResult);
 
@@ -2458,7 +2539,7 @@ class TextExerciseIntegrationTest extends AbstractSpringIntegrationIndependentTe
         StudentExam studentExam = examUtilService.addStudentExamWithUser(exam, TEST_PREFIX + "student1");
         studentExam.setWorkingTime(2 * 3600);
         studentExam.setSubmitted(true);
-        studentExamRepository.save(studentExam);
+        studentExamRepository.saveWithStartAndHandIn(studentExam);
         request.get("/api/text/participations/" + participation.getId() + "/text-editor", HttpStatus.FORBIDDEN, TextParticipationDTO.class);
     }
 

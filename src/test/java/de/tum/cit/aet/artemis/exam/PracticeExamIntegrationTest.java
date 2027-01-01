@@ -319,7 +319,7 @@ class PracticeExamIntegrationTest extends AbstractSpringIntegrationIndependentTe
     @Test
     @WithMockUser(username = OTHER_PREFIX + "student1", roles = "USER")
     void testGetStudentExamForPracticeExamForStart_notRegisteredInCourse() throws Exception {
-        request.get("/api/exam/courses/" + course1.getId() + "/exams/" + practiceExam1.getId() + "/own-student-exam", HttpStatus.FORBIDDEN, String.class);
+        request.putWithResponseBody("/api/exam/courses/" + course1.getId() + "/exams/" + practiceExam1.getId() + "/own-student-exam", null, String.class, HttpStatus.FORBIDDEN);
     }
 
     @Test
@@ -328,7 +328,8 @@ class PracticeExamIntegrationTest extends AbstractSpringIntegrationIndependentTe
         practiceExam1.setVisibleDate(now().plusMinutes(60));
         practiceExam1 = examRepository.save(practiceExam1);
 
-        request.get("/api/exam/courses/" + course1.getId() + "/exams/" + practiceExam1.getId() + "/own-student-exam", HttpStatus.FORBIDDEN, StudentExamForConductionDTO.class);
+        request.putWithResponseBody("/api/exam/courses/" + course1.getId() + "/exams/" + practiceExam1.getId() + "/own-student-exam", null, StudentExamForConductionDTO.class,
+                HttpStatus.FORBIDDEN);
     }
 
     @Test
@@ -338,7 +339,8 @@ class PracticeExamIntegrationTest extends AbstractSpringIntegrationIndependentTe
         practiceExam.setStartDate(now().plusMinutes(10));
         practiceExam = examRepository.save(practiceExam);
         // the request fails because the exam start is 10 min in the future
-        request.get("/api/exam/courses/" + course2.getId() + "/exams/" + practiceExam.getId() + "/own-student-exam", HttpStatus.FORBIDDEN, StudentExamForConductionDTO.class);
+        request.putWithResponseBody("/api/exam/courses/" + course2.getId() + "/exams/" + practiceExam.getId() + "/own-student-exam", null, StudentExamForConductionDTO.class,
+                HttpStatus.FORBIDDEN);
     }
 
     @Test
@@ -347,7 +349,8 @@ class PracticeExamIntegrationTest extends AbstractSpringIntegrationIndependentTe
         Exam practiceExam = examUtilService.addPracticeExam(course2);
         practiceExam.setStartDate(now().plusMinutes(4));
         practiceExam = examRepository.save(practiceExam);
-        request.get("/api/exam/courses/" + course1.getId() + "/exams/" + practiceExam.getId() + "/own-student-exam", HttpStatus.CONFLICT, StudentExamForConductionDTO.class);
+        request.putWithResponseBody("/api/exam/courses/" + course1.getId() + "/exams/" + practiceExam.getId() + "/own-student-exam", null, StudentExamForConductionDTO.class,
+                HttpStatus.CONFLICT);
     }
 
     @Test
@@ -362,8 +365,8 @@ class PracticeExamIntegrationTest extends AbstractSpringIntegrationIndependentTe
         practiceExam.addExamUser(examUser);
         examRepository.save(practiceExam);
         var studentExam5 = examUtilService.addStudentExamForPracticeExam(practiceExam, student1);
-        StudentExamForConductionDTO studentExamReceived = request.get("/api/exam/courses/" + course2.getId() + "/exams/" + practiceExam.getId() + "/own-student-exam",
-                HttpStatus.OK, StudentExamForConductionDTO.class);
+        StudentExamForConductionDTO studentExamReceived = request.putWithResponseBody(
+                "/api/exam/courses/" + course2.getId() + "/exams/" + practiceExam.getId() + "/own-student-exam", null, StudentExamForConductionDTO.class, HttpStatus.OK);
         assertThat(studentExamReceived.id()).isEqualTo(studentExam5.getId());
     }
 
@@ -373,7 +376,8 @@ class PracticeExamIntegrationTest extends AbstractSpringIntegrationIndependentTe
         practiceExam1.setEndDate(ZonedDateTime.now().minusHours(5));
         examRepository.save(practiceExam1);
 
-        request.get("/api/exam/courses/" + course1.getId() + "/exams/" + practiceExam1.getId() + "/own-student-exam", HttpStatus.FORBIDDEN, StudentExamForConductionDTO.class);
+        request.putWithResponseBody("/api/exam/courses/" + course1.getId() + "/exams/" + practiceExam1.getId() + "/own-student-exam", null, StudentExamForConductionDTO.class,
+                HttpStatus.FORBIDDEN);
     }
 
     @Test
@@ -382,8 +386,8 @@ class PracticeExamIntegrationTest extends AbstractSpringIntegrationIndependentTe
         examUtilService.addStudentExamForPracticeExam(practiceExam1, student1);
         examUtilService.addStudentExamForPracticeExam(practiceExam1, student1);
 
-        request.get("/api/exam/courses/" + course1.getId() + "/exams/" + practiceExam1.getId() + "/own-student-exam", HttpStatus.INTERNAL_SERVER_ERROR,
-                StudentExamForConductionDTO.class);
+        request.putWithResponseBody("/api/exam/courses/" + course1.getId() + "/exams/" + practiceExam1.getId() + "/own-student-exam", null, StudentExamForConductionDTO.class,
+                HttpStatus.INTERNAL_SERVER_ERROR);
     }
 
     /**

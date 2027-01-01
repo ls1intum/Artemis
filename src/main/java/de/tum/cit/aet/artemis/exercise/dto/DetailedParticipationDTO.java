@@ -2,7 +2,6 @@ package de.tum.cit.aet.artemis.exercise.dto;
 
 import java.time.ZonedDateTime;
 import java.util.List;
-import java.util.Map;
 
 import org.hibernate.Hibernate;
 import org.jspecify.annotations.Nullable;
@@ -11,7 +10,9 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 
 import de.tum.cit.aet.artemis.exercise.domain.InitializationState;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
+import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseParticipation;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseStudentParticipation;
+import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
  * A student or team participation, as the exercise details nest it under the exercise and the participation submissions
@@ -43,24 +44,30 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseStudentParti
  * @param userIndependentRepositoryUri the repository without credentials, for programming participations
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
-public record DetailedParticipationDTO(String type, Long id, @Nullable InitializationState initializationState, @Nullable ZonedDateTime initializationDate,
-        @Nullable ZonedDateTime individualDueDate, boolean testRun, int attempt, @Nullable Double presentationScore, @Nullable String participantIdentifier,
+public record DetailedParticipationDTO(@Schema(requiredMode = Schema.RequiredMode.REQUIRED, allowableValues = {
+        "student", "programming" }) String type, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Long id, @Nullable InitializationState initializationState,
+        @Nullable ZonedDateTime initializationDate, @Nullable ZonedDateTime individualDueDate, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean testRun,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int attempt, @Nullable Double presentationScore, @Nullable String participantIdentifier,
         @Nullable String participantName, @Nullable ParticipantUserDTO student, @Nullable ParticipantTeamDTO team, @Nullable ExerciseResponseDTO exercise,
         @Nullable List<DetailedSubmissionDTO> submissions, @Nullable String repositoryUri, @Nullable String buildPlanId, @Nullable String branch,
-        @Nullable String userIndependentRepositoryUri) {
+        @Nullable String userIndependentRepositoryUri){
 
     /**
-     * Maps an already filtered participation with its submissions, for a participation nested under its exercise.
+     * Maps a selected participation of a student or of the student's team.
      *
-     * @param participation the participation to map
-     * @param results       visible results grouped by submission
-     * @param studentId     the student whose membership may be shown
-     * @return the participation as the exercise details carry it
+     * @param row         the selected participation
+     * @param student     the requesting student
+     * @param team        the team of the participation, null for the student's own participation
+     * @param submissions the submissions of the participation
+     * @return the participation as the exercise details report it
      */
-    public static DetailedParticipationDTO withSubmissions(StudentParticipation participation, Map<Long, List<DetailedResultDTO>> results, long studentId) {
-        var submissions = participation.getSubmissions().stream().map(submission -> DetailedSubmissionDTO.of(submission, null, results.getOrDefault(submission.getId(), List.of())))
-                .toList();
-        return of(participation, null, submissions, studentId);
+    public static DetailedParticipationDTO withSubmissions(ExerciseParticipationRowDTO row, ParticipantUserDTO student, @Nullable ParticipantTeamDTO team,
+            List<DetailedSubmissionDTO> submissions) {
+        ParticipationRowDTO participation = row.participation();
+        return new DetailedParticipationDTO(participation.type(), participation.id(), participation.initializationState(), participation.initializationDate(),
+                participation.individualDueDate(), participation.testRun(), row.attempt(), participation.presentationScore(), participation.participantIdentifier(),
+                participation.participantName(), participation.studentId() == null ? null : student, team, null, submissions, participation.repositoryUri(),
+                participation.buildPlanId(), participation.branch(), ProgrammingExerciseParticipation.userIndependentRepositoryUri(participation.repositoryUri()));
     }
 
     /**
@@ -73,11 +80,10 @@ public record DetailedParticipationDTO(String type, Long id, @Nullable Initializ
         ExerciseResponseDTO exercise = participation.getExercise() != null && Hibernate.isInitialized(participation.getExercise())
                 ? ExerciseResponseDTO.of(participation.getExercise())
                 : null;
-        return of(participation, exercise, null, null);
+        return of(participation, exercise);
     }
 
-    private static DetailedParticipationDTO of(StudentParticipation participation, @Nullable ExerciseResponseDTO exercise, @Nullable List<DetailedSubmissionDTO> submissions,
-            @Nullable Long studentId) {
+    private static DetailedParticipationDTO of(StudentParticipation participation, @Nullable ExerciseResponseDTO exercise) {
         String repositoryUri = null;
         String buildPlanId = null;
         String branch = null;
@@ -91,6 +97,6 @@ public record DetailedParticipationDTO(String type, Long id, @Nullable Initializ
         return new DetailedParticipationDTO(participation.getType(), participation.getId(), participation.getInitializationState(), participation.getInitializationDate(),
                 participation.getIndividualDueDate(), participation.isTestRun(), participation.getAttempt(), participation.getPresentationScore(),
                 participation.getParticipantIdentifier(), participation.getParticipantName(), ParticipantUserDTO.of(participation.getStudent().orElse(null)),
-                ParticipantTeamDTO.of(participation.getTeam().orElse(null), studentId), exercise, submissions, repositoryUri, buildPlanId, branch, userIndependentRepositoryUri);
+                ParticipantTeamDTO.of(participation.getTeam().orElse(null)), exercise, null, repositoryUri, buildPlanId, branch, userIndependentRepositoryUri);
     }
 }

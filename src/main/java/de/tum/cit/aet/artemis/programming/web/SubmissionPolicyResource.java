@@ -141,8 +141,7 @@ public class SubmissionPolicyResource {
             throw new BadRequestAlertException("The submission policy could not be added to the programming exercise, because it already has an id.", ENTITY_NAME,
                     "submissionPolicyHasId");
         }
-        SubmissionPolicy submissionPolicy = submissionPolicyDTO.toEntity();
-        submissionPolicyService.validateSubmissionPolicy(submissionPolicy);
+        SubmissionPolicy submissionPolicy = readValidPolicyElseThrow(submissionPolicyDTO);
 
         var user = userRepository.getUser();
         try (var lease = programmingExerciseMutationGuard.claimExternalMutation(exerciseId)) {
@@ -310,8 +309,7 @@ public class SubmissionPolicyResource {
         }
 
         // the id is carried through so that an update of the same policy type keeps the existing submission_policy row
-        SubmissionPolicy updatedSubmissionPolicy = updatedSubmissionPolicyDTO.toEntity();
-        submissionPolicyService.validateSubmissionPolicy(updatedSubmissionPolicy);
+        SubmissionPolicy updatedSubmissionPolicy = readValidPolicyElseThrow(updatedSubmissionPolicyDTO);
         var user = userRepository.getUser();
         try (var lease = programmingExerciseMutationGuard.claimExternalMutation(exerciseId)) {
             if (lease.coordinated()) {
@@ -333,6 +331,15 @@ public class SubmissionPolicyResource {
             responseHeaders = HeaderUtil.createEntityUpdateAlert(applicationName, true, ENTITY_NAME, Long.toString(submissionPolicy.getId()));
             return ResponseEntity.ok().headers(responseHeaders).body(SubmissionPolicyDTO.of(submissionPolicy));
         }
+    }
+
+    private SubmissionPolicy readValidPolicyElseThrow(SubmissionPolicyDTO submissionPolicyDTO) {
+        SubmissionPolicy submissionPolicy = submissionPolicyDTO.toEntity();
+        if (submissionPolicyDTO.active() == null) {
+            throw new BadRequestAlertException("Submission policies must be activated or deactivated. Activation cannot be null.", ENTITY_NAME, "submissionPolicyActiveNull");
+        }
+        submissionPolicyService.validateSubmissionPolicy(submissionPolicy);
+        return submissionPolicy;
     }
 
     /**

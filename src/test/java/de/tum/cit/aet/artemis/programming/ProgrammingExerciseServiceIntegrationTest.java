@@ -9,6 +9,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.time.ZonedDateTime;
+import java.time.chrono.ChronoZonedDateTime;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
@@ -52,6 +53,8 @@ import de.tum.cit.aet.artemis.programming.dto.BuildContainerDTO;
 import de.tum.cit.aet.artemis.programming.dto.BuildPhaseDTO;
 import de.tum.cit.aet.artemis.programming.dto.BuildPlanPhasesDTO;
 import de.tum.cit.aet.artemis.programming.dto.ImportProgrammingExerciseRequestDTO;
+import de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseCourseDTO;
+import de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseExamGroupDTO;
 import de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseListItemDTO;
 import de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseResponseDTO;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseBuildConfigRepository;
@@ -376,6 +379,16 @@ class ProgrammingExerciseServiceIntegrationTest extends AbstractProgrammingInteg
         assertThat(examItem.exerciseGroup().exam()).isNotNull();
         assertThat(examItem.exerciseGroup().exam().course()).isNotNull();
         assertThat(examItem.exerciseGroup().exam().course().title()).isEqualTo(examExercise.getExerciseGroup().getExam().getCourse().getTitle());
+
+        // The query fills the course and the exam exactly like the mapping of the entities.
+        var storedCourse = programmingExerciseRepository.findWithEagerCourseAndExamById(programmingExercise.getId()).orElseThrow().getCourseViaExerciseGroupOrCourseMember();
+        assertSameFields(courseItem.course(), ProgrammingExerciseCourseDTO.of(storedCourse));
+        var storedGroup = programmingExerciseRepository.findWithEagerCourseAndExamById(examExercise.getId()).orElseThrow().getExerciseGroup();
+        assertSameFields(examItem.exerciseGroup(), ProgrammingExerciseExamGroupDTO.of(storedGroup));
+    }
+
+    private static void assertSameFields(Object actual, Object expected) {
+        assertThat(actual).usingRecursiveComparison().withEqualsForType(ChronoZonedDateTime::isEqual, ZonedDateTime.class).isEqualTo(expected);
     }
 
     @Test

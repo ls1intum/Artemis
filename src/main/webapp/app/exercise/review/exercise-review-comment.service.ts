@@ -1,8 +1,10 @@
 import { OnDestroy, Service, Signal, computed, inject, signal } from '@angular/core';
-import { HttpClient, HttpResponse } from '@angular/common/http';
-import { Observable, Subscription, map } from 'rxjs';
-import { Comment, CreateComment, UpdateCommentContent } from 'app/exercise/shared/entities/review/comment.model';
-import { CommentThread, CreateCommentThread, UpdateThreadResolvedState } from 'app/exercise/shared/entities/review/comment-thread.model';
+import { Subscription } from 'rxjs';
+import { ExerciseReviewApi } from 'app/openapi/api/exercise-review-api';
+import { Comment } from 'app/openapi/model/comment';
+import { CommentThread } from 'app/openapi/model/comment-thread';
+import { CreateCommentThread } from 'app/openapi/model/create-comment-thread';
+import { UserCommentContent } from 'app/openapi/model/user-comment-content';
 import { matchesSelectedRepository } from 'app/exercise/review/review-comment-utils';
 import { RepositoryType } from 'app/programming/shared/code-editor/model/code-editor.model';
 import { AlertService } from 'app/foundation/service/alert.service';
@@ -15,9 +17,6 @@ import {
 } from 'app/exercise/synchronization/services/exercise-editor-sync.service';
 import { cloneWith, deepClone, hydrate } from 'app/foundation/util/deep-clone.util';
 
-type CommentThreadArrayResponseType = HttpResponse<CommentThread[]>;
-type CommentThreadResponseType = HttpResponse<CommentThread>;
-type CommentResponseType = HttpResponse<Comment>;
 type ReviewCommentSuccessCallback = () => void;
 
 /** What the editor that owns the Hyperion run state tells the review threads about AI adaptation. */
@@ -32,11 +31,10 @@ export interface ReviewAdaptationAvailability {
 
 @Service()
 export class ExerciseReviewCommentService implements OnDestroy {
-    private http = inject(HttpClient);
-    private alertService = inject(AlertService);
-    private exerciseEditorSyncService = inject(ExerciseEditorSyncService);
+    private readonly exerciseReviewApi = inject(ExerciseReviewApi);
+    private readonly alertService = inject(AlertService);
+    private readonly exerciseEditorSyncService = inject(ExerciseEditorSyncService);
 
-    public readonly resourceUrl = 'api/exercise/exercises';
     private activeExerciseId?: number;
     private synchronizationSubscription?: Subscription;
     private subscribedExerciseId?: number;
@@ -111,7 +109,7 @@ export class ExerciseReviewCommentService implements OnDestroy {
         const reloadId = ++this.reloadSequence;
         this.isReloading = true;
         this.pendingSyncUpdates = [];
-        this.loadThreads(exerciseId).subscribe({
+        this.exerciseReviewApi.getThreads(exerciseId).subscribe({
             next: (threads) => {
                 if (this.activeExerciseId !== exerciseId || this.reloadSequence !== reloadId) {
                     return;
@@ -204,13 +202,9 @@ export class ExerciseReviewCommentService implements OnDestroy {
         if (!exerciseId) {
             return;
         }
-        this.createThread(exerciseId, thread).subscribe({
-            next: (response) => {
+        this.exerciseReviewApi.createThread(exerciseId, thread).subscribe({
+            next: (createdThread) => {
                 if (this.activeExerciseId !== exerciseId) {
-                    return;
-                }
-                const createdThread = response.body;
-                if (!createdThread?.id) {
                     return;
                 }
                 const normalizedThread: CommentThread = createdThread.comments ? createdThread : cloneWith(createdThread, { comments: [] });
@@ -236,7 +230,7 @@ export class ExerciseReviewCommentService implements OnDestroy {
         if (!exerciseId) {
             return;
         }
-        this.deleteComment(exerciseId, commentId).subscribe({
+        this.exerciseReviewApi.deleteComment(exerciseId, commentId).subscribe({
             next: () => {
                 if (this.activeExerciseId !== exerciseId) {
                     return;
@@ -259,18 +253,14 @@ export class ExerciseReviewCommentService implements OnDestroy {
      * @param comment The reply payload.
      * @param onSuccess Callback invoked only after the server has persisted it.
      */
-    createReplyInContext(threadId: number, comment: CreateComment, onSuccess?: ReviewCommentSuccessCallback): void {
+    createReplyInContext(threadId: number, comment: UserCommentContent, onSuccess?: ReviewCommentSuccessCallback): void {
         const exerciseId = this.activeExerciseId;
         if (!exerciseId) {
             return;
         }
-        this.createUserComment(exerciseId, threadId, comment).subscribe({
-            next: (response) => {
+        this.exerciseReviewApi.createUserComment(exerciseId, threadId, comment).subscribe({
+            next: (createdComment) => {
                 if (this.activeExerciseId !== exerciseId) {
-                    return;
-                }
-                const createdComment = response.body;
-                if (!createdComment) {
                     return;
                 }
                 this.updateThreads((threads) => this.appendCommentToThreads(threads, createdComment));
@@ -292,18 +282,14 @@ export class ExerciseReviewCommentService implements OnDestroy {
      * @param content The updated content payload.
      * @param onSuccess Callback invoked only after the server has persisted it.
      */
-    updateCommentInContext(commentId: number, content: UpdateCommentContent, onSuccess?: ReviewCommentSuccessCallback): void {
+    updateCommentInContext(commentId: number, content: UserCommentContent, onSuccess?: ReviewCommentSuccessCallback): void {
         const exerciseId = this.activeExerciseId;
         if (!exerciseId) {
             return;
         }
-        this.updateUserCommentContent(exerciseId, commentId, content).subscribe({
-            next: (response) => {
+        this.exerciseReviewApi.updateUserCommentContent(exerciseId, commentId, content).subscribe({
+            next: (updatedComment) => {
                 if (this.activeExerciseId !== exerciseId) {
-                    return;
-                }
-                const updatedComment = response.body;
-                if (!updatedComment) {
                     return;
                 }
                 this.updateThreads((threads) => this.updateCommentInThreads(threads, updatedComment));
@@ -329,13 +315,9 @@ export class ExerciseReviewCommentService implements OnDestroy {
         if (!exerciseId) {
             return;
         }
-        this.markConsistencyInlineFixApplied(exerciseId, commentId).subscribe({
-            next: (response) => {
+        this.exerciseReviewApi.markConsistencyInlineFixApplied(exerciseId, commentId).subscribe({
+            next: (updatedComment) => {
                 if (this.activeExerciseId !== exerciseId) {
-                    return;
-                }
-                const updatedComment = response.body;
-                if (!updatedComment) {
                     return;
                 }
                 this.threads.update((threads) => this.updateCommentInThreads(threads, updatedComment));
@@ -361,13 +343,9 @@ export class ExerciseReviewCommentService implements OnDestroy {
         if (!exerciseId) {
             return;
         }
-        this.updateThreadResolvedState(exerciseId, threadId, resolved).subscribe({
-            next: (response) => {
+        this.exerciseReviewApi.updateThreadResolvedState(exerciseId, threadId, { resolved }).subscribe({
+            next: (updatedThread) => {
                 if (this.activeExerciseId !== exerciseId) {
-                    return;
-                }
-                const updatedThread = response.body;
-                if (!updatedThread?.id) {
                     return;
                 }
                 this.updateThreads((threads) => this.replaceThreadInThreads(threads, updatedThread));
@@ -392,12 +370,11 @@ export class ExerciseReviewCommentService implements OnDestroy {
         if (!exerciseId) {
             return;
         }
-        this.updateThreadGroupResolvedState(exerciseId, groupId, resolved).subscribe({
-            next: (response) => {
+        this.exerciseReviewApi.updateThreadGroupResolvedState(exerciseId, groupId, { resolved }).subscribe({
+            next: (updatedThreads) => {
                 if (this.activeExerciseId !== exerciseId) {
                     return;
                 }
-                const updatedThreads = response.body ?? [];
                 if (!updatedThreads.length) {
                     return;
                 }
@@ -410,109 +387,6 @@ export class ExerciseReviewCommentService implements OnDestroy {
                 this.alertService.error('artemisApp.review.resolveFailed');
             },
         });
-    }
-
-    /**
-     * Creates a new review comment thread.
-     *
-     * @param exerciseId The exercise that owns the thread.
-     * @param thread The thread payload to create.
-     * @returns The HTTP response observable containing the created thread.
-     */
-    createThread(exerciseId: number, thread: CreateCommentThread): Observable<CommentThreadResponseType> {
-        return this.http.post<CommentThread>(`${this.resourceUrl}/${exerciseId}/review-threads`, thread, { observe: 'response' });
-    }
-
-    /**
-     * Loads all review comment threads for an exercise and unwraps the response body.
-     *
-     * @param exerciseId The exercise to fetch threads for.
-     * @returns The thread list from the response body.
-     */
-    loadThreads(exerciseId: number): Observable<CommentThread[]> {
-        return this.getThreads(exerciseId).pipe(map((response) => response.body ?? []));
-    }
-
-    /**
-     * Loads all review comment threads for an exercise.
-     *
-     * @param exerciseId The exercise to fetch threads for.
-     * @returns The HTTP response observable containing the threads.
-     */
-    getThreads(exerciseId: number): Observable<CommentThreadArrayResponseType> {
-        return this.http.get<CommentThread[]>(`${this.resourceUrl}/${exerciseId}/review-threads`, { observe: 'response' });
-    }
-
-    /**
-     * Creates a user comment within a thread.
-     *
-     * @param exerciseId The exercise that owns the thread.
-     * @param threadId The thread to add the comment to.
-     * @param comment The comment payload to create.
-     * @returns The HTTP response observable containing the created comment.
-     */
-    createUserComment(exerciseId: number, threadId: number, comment: CreateComment): Observable<CommentResponseType> {
-        return this.http.post<Comment>(`${this.resourceUrl}/${exerciseId}/review-threads/${threadId}/comments`, comment, { observe: 'response' });
-    }
-
-    /**
-     * Updates the resolved state of a thread.
-     *
-     * @param exerciseId The exercise that owns the thread.
-     * @param threadId The thread to update.
-     * @param resolved The new resolved state.
-     * @returns The HTTP response observable containing the updated thread.
-     */
-    updateThreadResolvedState(exerciseId: number, threadId: number, resolved: boolean): Observable<CommentThreadResponseType> {
-        const body: UpdateThreadResolvedState = { resolved };
-        return this.http.put<CommentThread>(`${this.resourceUrl}/${exerciseId}/review-threads/${threadId}/resolved`, body, { observe: 'response' });
-    }
-
-    /**
-     * Updates the resolved state of all threads in a group.
-     *
-     * @param exerciseId The exercise that owns the group.
-     * @param groupId The group to update.
-     * @param resolved The new resolved state.
-     * @returns The HTTP response observable containing the updated threads.
-     */
-    updateThreadGroupResolvedState(exerciseId: number, groupId: number, resolved: boolean): Observable<CommentThreadArrayResponseType> {
-        const body: UpdateThreadResolvedState = { resolved };
-        return this.http.put<CommentThread[]>(`${this.resourceUrl}/${exerciseId}/review-thread-groups/${groupId}/resolved`, body, { observe: 'response' });
-    }
-
-    /**
-     * Updates the content of a user comment.
-     *
-     * @param exerciseId The exercise that owns the comment.
-     * @param commentId The comment to update.
-     * @param content The new comment content.
-     * @returns The HTTP response observable containing the updated comment.
-     */
-    updateUserCommentContent(exerciseId: number, commentId: number, content: UpdateCommentContent): Observable<CommentResponseType> {
-        return this.http.put<Comment>(`${this.resourceUrl}/${exerciseId}/review-comments/${commentId}`, content, { observe: 'response' });
-    }
-
-    /**
-     * Marks an inline-fix suggestion as applied for a consistency-check comment.
-     *
-     * @param exerciseId The exercise that owns the comment.
-     * @param commentId The consistency comment id.
-     * @returns The HTTP response observable containing the updated comment.
-     */
-    markConsistencyInlineFixApplied(exerciseId: number, commentId: number): Observable<CommentResponseType> {
-        return this.http.put<Comment>(`${this.resourceUrl}/${exerciseId}/review-comments/${commentId}/inline-fix/applied`, {}, { observe: 'response' });
-    }
-
-    /**
-     * Deletes a review comment by id.
-     *
-     * @param exerciseId The exercise that owns the comment.
-     * @param commentId The id of the comment to delete.
-     * @returns The HTTP response observable.
-     */
-    deleteComment(exerciseId: number, commentId: number): Observable<HttpResponse<void>> {
-        return this.http.delete<void>(`${this.resourceUrl}/${exerciseId}/review-comments/${commentId}`, { observe: 'response' });
     }
 
     private setThreads(threads: CommentThread[]): void {

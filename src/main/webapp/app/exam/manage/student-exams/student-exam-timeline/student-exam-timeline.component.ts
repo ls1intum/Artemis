@@ -11,7 +11,7 @@ import { TextExamSubmissionComponent } from 'app/exam/overview/exercises/text/te
 import { SubmissionService } from 'app/exercise/submission/submission.service';
 import dayjs from 'dayjs/esm';
 import { SubmissionVersion } from 'app/exam/shared/entities/submission-version.model';
-import { Observable, Subscription, forkJoin, map, mergeMap, toArray } from 'rxjs';
+import { Observable, Subscription, forkJoin, mergeMap, toArray } from 'rxjs';
 import { ProgrammingSubmission } from 'app/programming/shared/entities/programming-submission.model';
 import { Submission } from 'app/exercise/shared/entities/submission/submission.model';
 import { FileUploadSubmission } from 'app/fileupload/shared/entities/file-upload-submission.model';
@@ -218,11 +218,10 @@ export class StudentExamTimelineComponent implements OnInit, AfterViewInit, OnDe
         this.studentExam().exercises?.forEach((exercise) => {
             if (exercise.type === ExerciseType.PROGRAMMING) {
                 const id = exercise.studentParticipations![0].id!;
-                const programmingSubmission = this.submissionService.findAllSubmissionsOfParticipation(id).pipe(map(({ body }) => body!));
-                submissionObservables.push(programmingSubmission);
+                submissionObservables.push(this.submissionService.findAllSubmissionsOfParticipation(id));
             } else if (exercise.type === ExerciseType.FILE_UPLOAD) {
                 const id = exercise.studentParticipations![0].id!;
-                submissionObservables.push(this.submissionService.findAllSubmissionsOfParticipation(id).pipe(map(({ body }) => body!)));
+                submissionObservables.push(this.submissionService.findAllSubmissionsOfParticipation(id));
             } else {
                 submissionObservables.push(
                     this.submissionVersionService.findAllSubmissionVersionsOfSubmission(exercise.studentParticipations![0].submissions![0].id!).pipe(

@@ -16,6 +16,7 @@ import org.springframework.ai.chat.metadata.Usage;
 import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
+import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 
 import de.tum.cit.aet.artemis.admin.domain.LLMServiceType;
@@ -196,6 +197,18 @@ public class LLMTokenUsageService {
                 .peek(llmTokenUsageRequest -> llmTokenUsageRequest.setTrace(llmTokenUsageTrace)).collect(Collectors.toSet()));
 
         return llmTokenUsageTraceRepository.save(llmTokenUsageTrace);
+    }
+
+    /**
+     * Saves the token usage like {@link #saveLLMTokenUsage}, but in the background, so that a request that only reads does not wait for it and does not fail because of it.
+     *
+     * @param llmRequests     the LLM requests with their token usage
+     * @param serviceType     the LLM service that was used
+     * @param builderFunction sets the course, exercise and user of the usage
+     */
+    @Async
+    public void saveLLMTokenUsageAsync(List<LLMRequestDTO> llmRequests, LLMServiceType serviceType, Function<LLMTokenUsageBuilder, LLMTokenUsageBuilder> builderFunction) {
+        saveLLMTokenUsage(llmRequests, serviceType, builderFunction);
     }
 
     private static LLMTokenUsageRequest convertLLMRequestToLLMTokenUsageRequest(LLMRequestDTO llmRequest) {

@@ -18,6 +18,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 import org.assertj.core.data.Offset;
 import org.jspecify.annotations.NonNull;
@@ -33,7 +34,6 @@ import org.springframework.http.HttpStatus;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.util.LinkedMultiValueMap;
 
-import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
 import de.tum.cit.aet.artemis.assessment.domain.Complaint;
 import de.tum.cit.aet.artemis.assessment.domain.ComplaintResponse;
@@ -45,10 +45,10 @@ import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.assessment.dto.ComplaintDTO;
 import de.tum.cit.aet.artemis.assessment.dto.FeedbackDTO;
 import de.tum.cit.aet.artemis.assessment.dto.ResultDTO;
-import de.tum.cit.aet.artemis.assessment.repository.ComplaintRepository;
 import de.tum.cit.aet.artemis.assessment.repository.LongFeedbackTextRepository;
 import de.tum.cit.aet.artemis.assessment.repository.TextBlockRepository;
 import de.tum.cit.aet.artemis.assessment.service.AssessmentUpdate;
+import de.tum.cit.aet.artemis.assessment.test_repository.ComplaintTestRepository;
 import de.tum.cit.aet.artemis.assessment.test_repository.ExampleParticipationTestRepository;
 import de.tum.cit.aet.artemis.assessment.util.ComplaintUtilService;
 import de.tum.cit.aet.artemis.core.connector.AthenaRequestMockProvider;
@@ -100,7 +100,7 @@ class TextAssessmentIntegrationTest extends AbstractSpringIntegrationIndependent
     private static final String TEST_PREFIX = "textassessment";
 
     @Autowired
-    private ComplaintRepository complaintRepo;
+    private ComplaintTestRepository complaintRepo;
 
     @Autowired
     private TextBlockRepository textBlockRepository;
@@ -156,7 +156,7 @@ class TextAssessmentIntegrationTest extends AbstractSpringIntegrationIndependent
 
     @BeforeEach
     void initTestCase() {
-        userUtilService.addUsers(TEST_PREFIX, 2, 3, 0, 1);
+        userUtilService.addUsers(TEST_PREFIX, 5, 3, 0, 1);
         course = textExerciseUtilService.addEnrolledCourseWithOneReleasedTextExercise("Text", TEST_PREFIX);
         textExercise = ExerciseUtilService.findTextExerciseWithTitle(course.getExercises(), "Text");
         textExercise.setAssessmentType(AssessmentType.SEMI_AUTOMATIC);
@@ -169,16 +169,6 @@ class TextAssessmentIntegrationTest extends AbstractSpringIntegrationIndependent
     @AfterEach
     void tearDown() throws Exception {
         athenaRequestMockProvider.reset();
-    }
-
-    @Test
-    @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
-    void testPrepareSubmissionForAssessment() {
-        TextSubmission textSubmission = ParticipationFactory.generateTextSubmission("Some text", Language.ENGLISH, false);
-        textSubmission = textExerciseUtilService.saveTextSubmission(textExercise, textSubmission, TEST_PREFIX + "student1");
-        textAssessmentService.prepareSubmissionForAssessment(textSubmission, null);
-        var result = resultRepository.findDistinctBySubmissionId(textSubmission.getId());
-        assertThat(result).isPresent();
     }
 
     @ParameterizedTest
@@ -384,7 +374,7 @@ class TextAssessmentIntegrationTest extends AbstractSpringIntegrationIndependent
         TextSubmission textSubmission = ParticipationFactory.generateTextSubmission("Some text", Language.ENGLISH, false);
         textSubmission = textExerciseUtilService.saveTextSubmission(textExercise, textSubmission, TEST_PREFIX + "student1");
 
-        TextParticipationDTO participationWithoutAssessment = request.get("/api/text/text-submissions/" + textSubmission.getId() + "/for-assessment", HttpStatus.OK,
+        TextParticipationDTO participationWithoutAssessment = request.postWithoutBody("/api/text/text-submissions/" + textSubmission.getId() + "/lock", HttpStatus.OK,
                 TextParticipationDTO.class);
 
         assertThat(participationWithoutAssessment).as("participation with submission was found").isNotNull();
@@ -403,7 +393,7 @@ class TextAssessmentIntegrationTest extends AbstractSpringIntegrationIndependent
         var originalResultId = existingAssessment ? submission.getLatestResult().getId() : null;
         exerciseUtilService.updateExerciseDueDate(textExercise.getId(), deadlinePassed ? now().minusDays(1) : now().plusDays(1));
 
-        request.get("/api/text/text-submissions/" + submission.getId() + "/for-assessment", HttpStatus.OK, TextParticipationDTO.class);
+        request.postWithoutBody("/api/text/text-submissions/" + submission.getId() + "/lock", HttpStatus.OK, TextParticipationDTO.class);
 
         var results = submissionRepository.findByIdWithResultsElseThrow(submission.getId()).getResults();
         if (existingAssessment) {
@@ -423,7 +413,7 @@ class TextAssessmentIntegrationTest extends AbstractSpringIntegrationIndependent
         result.setCompletionDate(null); // assessment is still in progress for this test
         resultRepository.save(result);
 
-        TextParticipationDTO participation = request.get("/api/text/text-submissions/" + textSubmission.getId() + "/for-assessment", HttpStatus.OK, TextParticipationDTO.class);
+        TextParticipationDTO participation = request.postWithoutBody("/api/text/text-submissions/" + textSubmission.getId() + "/lock", HttpStatus.OK, TextParticipationDTO.class);
 
         // Like for the other exercise types, the draft is returned with its assessor, so that the editor opens it read-only
         assertThat(participation).isNotNull();
@@ -447,7 +437,7 @@ class TextAssessmentIntegrationTest extends AbstractSpringIntegrationIndependent
         var params = new LinkedMultiValueMap<String, String>();
         params.add("correction-round", "-1");
 
-        request.get("/api/text/text-submissions/" + textSubmission.getId() + "/for-assessment", HttpStatus.BAD_REQUEST, TextParticipationDTO.class, params);
+        request.postWithoutBody("/api/text/text-submissions/" + textSubmission.getId() + "/lock", HttpStatus.BAD_REQUEST, TextParticipationDTO.class, params);
 
         assertThat(resultRepository.existsBySubmissionId(textSubmission.getId())).as("no result is created for a negative correction round").isFalse();
     }
@@ -461,7 +451,7 @@ class TextAssessmentIntegrationTest extends AbstractSpringIntegrationIndependent
         // a course exercise has exactly one correction round, so round 1 is the first round that does not exist
         params.add("correction-round", "1");
 
-        request.get("/api/text/text-submissions/" + textSubmission.getId() + "/for-assessment", HttpStatus.BAD_REQUEST, TextParticipationDTO.class, params);
+        request.postWithoutBody("/api/text/text-submissions/" + textSubmission.getId() + "/lock", HttpStatus.BAD_REQUEST, TextParticipationDTO.class, params);
 
         assertThat(resultRepository.existsBySubmissionId(textSubmission.getId())).as("no result is created for a correction round the exercise does not have").isFalse();
     }
@@ -486,7 +476,7 @@ class TextAssessmentIntegrationTest extends AbstractSpringIntegrationIndependent
         var params = new LinkedMultiValueMap<String, String>();
         // the course exercise has one correction round, but the result of the complaint response exists and can be opened
         params.add("correction-round", "1");
-        request.get("/api/text/text-submissions/" + textSubmission.getId() + "/for-assessment", HttpStatus.OK, TextParticipationDTO.class, params);
+        request.postWithoutBody("/api/text/text-submissions/" + textSubmission.getId() + "/lock", HttpStatus.OK, TextParticipationDTO.class, params);
 
         assertThat(resultRepository.countBySubmissionId(textSubmission.getId())).as("opening the existing result creates no further result").isEqualTo(numberOfResults);
     }
@@ -498,11 +488,10 @@ class TextAssessmentIntegrationTest extends AbstractSpringIntegrationIndependent
         textSubmission = textExerciseUtilService.saveTextSubmission(textExercise, textSubmission, TEST_PREFIX + "student1");
         exerciseDueDatePassed();
         var params = new LinkedMultiValueMap<String, String>();
-        params.add("lock", "true");
         params.add("correction-round", "1");
 
-        request.get("/api/text/exercises/" + textExercise.getId() + "/text-submission-without-assessment", HttpStatus.BAD_REQUEST, TextSubmissionWithoutAssessmentDTO.class,
-                params);
+        request.postWithoutBody("/api/text/exercises/" + textExercise.getId() + "/text-submission-without-assessment/lock", HttpStatus.BAD_REQUEST,
+                TextSubmissionWithoutAssessmentDTO.class, params);
 
         assertThat(resultRepository.existsBySubmissionId(textSubmission.getId())).as("no result is created for a correction round the exercise does not have").isFalse();
     }
@@ -510,7 +499,7 @@ class TextAssessmentIntegrationTest extends AbstractSpringIntegrationIndependent
     @Test
     @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
     void retrieveParticipationForNonExistingSubmission() throws Exception {
-        TextParticipationDTO participation = request.get("/api/text/text-submissions/345395769256365/for-assessment", HttpStatus.NOT_FOUND, TextParticipationDTO.class);
+        TextParticipationDTO participation = request.postWithoutBody("/api/text/text-submissions/345395769256365/lock", HttpStatus.NOT_FOUND, TextParticipationDTO.class);
         assertThat(participation).as("participation should not be found").isNull();
     }
 
@@ -518,7 +507,6 @@ class TextAssessmentIntegrationTest extends AbstractSpringIntegrationIndependent
     @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
     void testDeleteTextExampleAssessment_asTutor_forbidden() throws Exception {
         TextSubmission textSubmission = ParticipationFactory.generateTextSubmission("Some text", Language.ENGLISH, true);
-        textSubmission.setExampleSubmission(true);
         textSubmission = textExerciseUtilService.saveTextSubmissionWithResultAndAssessor(textExercise, textSubmission, TEST_PREFIX + "student1", TEST_PREFIX + "instructor1");
         final var exampleSubmission = ParticipationFactory.generateExampleSubmission(textSubmission, textExercise, true);
         participationUtilService.addExampleSubmission(exampleSubmission);
@@ -530,13 +518,13 @@ class TextAssessmentIntegrationTest extends AbstractSpringIntegrationIndependent
     @Test
     @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
     void openingAnExampleAsStudentWork_notFound() throws Exception {
-        var withoutAssessment = participationUtilService.addExampleSubmission(participationUtilService.generateExampleSubmission("Example text", textExercise, true));
-        var withAssessment = participationUtilService.addExampleSubmission(participationUtilService.generateExampleSubmission("Assessed example text", textExercise, true));
+        var withoutAssessment = participationUtilService.addExampleSubmission(participationUtilService.generateExampleSubmission("Example text", textExercise));
+        var withAssessment = participationUtilService.addExampleSubmission(participationUtilService.generateExampleSubmission("Assessed example text", textExercise));
         participationUtilService.addResultToSubmission(withAssessment.getSubmission(), AssessmentType.MANUAL, textExercise.getId());
         long resultId = exampleParticipationRepository.findByIdWithEagerResultAndFeedbackElseThrow(withAssessment.getId()).getSubmission().getLatestResult().getId();
 
         for (var example : List.of(withoutAssessment, withAssessment)) {
-            request.get("/api/text/text-submissions/" + example.getSubmission().getId() + "/for-assessment", HttpStatus.NOT_FOUND, TextParticipationDTO.class);
+            request.postWithoutBody("/api/text/text-submissions/" + example.getSubmission().getId() + "/lock", HttpStatus.NOT_FOUND, TextParticipationDTO.class);
         }
 
         assertThat(exampleParticipationRepository.findByIdWithEagerResultAndFeedbackElseThrow(withoutAssessment.getId()).getSubmission().getResults())
@@ -552,7 +540,6 @@ class TextAssessmentIntegrationTest extends AbstractSpringIntegrationIndependent
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testDeleteTextExampleAssessment() throws Exception {
         TextSubmission textSubmission = ParticipationFactory.generateTextSubmission("Some text", Language.ENGLISH, true);
-        textSubmission.setExampleSubmission(true);
         textSubmission = textExerciseUtilService.saveTextSubmissionWithResultAndAssessor(textExercise, textSubmission, TEST_PREFIX + "student1", TEST_PREFIX + "instructor1");
         final var exampleSubmission = ParticipationFactory.generateExampleSubmission(textSubmission, textExercise, true);
         participationUtilService.addExampleSubmission(exampleSubmission);
@@ -566,7 +553,6 @@ class TextAssessmentIntegrationTest extends AbstractSpringIntegrationIndependent
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testDeleteTextExampleAssessment_wrongExerciseId() throws Exception {
         TextSubmission textSubmission = ParticipationFactory.generateTextSubmission("Some text", Language.ENGLISH, true);
-        textSubmission.setExampleSubmission(true);
         textSubmission = textExerciseUtilService.saveTextSubmissionWithResultAndAssessor(textExercise, textSubmission, TEST_PREFIX + "student1", TEST_PREFIX + "instructor1");
         final var exampleSubmission = ParticipationFactory.generateExampleSubmission(textSubmission, textExercise, true);
         participationUtilService.addExampleSubmission(exampleSubmission);
@@ -650,7 +636,7 @@ class TextAssessmentIntegrationTest extends AbstractSpringIntegrationIndependent
         complaintRepo.save(new Complaint().result(textAssessment).complaintText("This is not fair"));
 
         // Get Text Submission and Complaint
-        request.get("/api/text/text-submissions/" + textSubmission.getId() + "/for-assessment", HttpStatus.OK, TextParticipationDTO.class);
+        request.postWithoutBody("/api/text/text-submissions/" + textSubmission.getId() + "/lock", HttpStatus.OK, TextParticipationDTO.class);
         final ComplaintDTO complaintDto = request.get("/api/assessment/complaints/for-assessment?submissionId=" + textSubmission.getId(), HttpStatus.OK, ComplaintDTO.class);
         final Complaint complaint = complaintRepo.findById(complaintDto.id()).orElseThrow();
         // Accept Complaint and update Assessment
@@ -825,9 +811,9 @@ class TextAssessmentIntegrationTest extends AbstractSpringIntegrationIndependent
         exerciseDueDatePassed();
 
         LinkedMultiValueMap<String, String> params = new LinkedMultiValueMap<>();
-        params.add("lock", "true");
 
-        return request.get("/api/text/exercises/" + textExercise.getId() + "/text-submission-without-assessment", HttpStatus.OK, TextSubmissionWithoutAssessmentDTO.class, params);
+        return request.postWithoutBody("/api/text/exercises/" + textExercise.getId() + "/text-submission-without-assessment/lock", HttpStatus.OK,
+                TextSubmissionWithoutAssessmentDTO.class, params);
     }
 
     @ParameterizedTest(name = "{displayName} [{index}] {argumentsWithNames}")
@@ -854,7 +840,7 @@ class TextAssessmentIntegrationTest extends AbstractSpringIntegrationIndependent
         ResultDTO saved = saveOrSubmitTextAssessment(participationId(submission), latestResultId(submission), new TextAssessmentDTO(List.of(), null, note), submit, HttpStatus.OK);
         assertThat(saved.assessmentNote()).isNotNull();
 
-        TextParticipationDTO reloaded = request.get("/api/text/text-submissions/" + submissionId(submission) + "/for-assessment", HttpStatus.OK, TextParticipationDTO.class);
+        TextParticipationDTO reloaded = request.postWithoutBody("/api/text/text-submissions/" + submissionId(submission) + "/lock", HttpStatus.OK, TextParticipationDTO.class);
         ResultDTO reloadedResult = reloaded.submissions().getLast().results().getLast();
         assertThat(reloadedResult.id()).isEqualTo(saved.id());
         assertThat(reloadedResult.assessmentNote()).as("the assessment reload includes the saved private tutor note").isNotNull();
@@ -909,25 +895,15 @@ class TextAssessmentIntegrationTest extends AbstractSpringIntegrationIndependent
         int submissionCount = 5;
         int submissionSize = 4;
         var textBlocks = TextExerciseFactory.generateTextBlocks(submissionCount * submissionSize);
-        TextExercise textExercise = textExerciseUtilService.createSampleTextExerciseWithSubmissions(course, new ArrayList<>(textBlocks), submissionCount, submissionSize);
+        var students = IntStream.rangeClosed(1, submissionCount).mapToObj(i -> userUtilService.getUserByLogin(TEST_PREFIX + "student" + i)).toList();
+        TextExercise textExercise = textExerciseUtilService.createSampleTextExerciseWithSubmissions(course, new ArrayList<>(textBlocks), students, submissionSize);
         textBlocks.forEach(TextBlock::computeId);
         textBlockRepository.saveAll(textBlocks);
-        var participations = textExercise.getStudentParticipations().iterator();
-
-        for (int i = 0; i < submissionCount; i++) {
-            StudentParticipation studentParticipation = participations.next();
-            // connect it with a student (!= tutor assessing it)
-            User user = userUtilService.getUserByLogin(TEST_PREFIX + "student" + (i % 2 + 1));
-            studentParticipation.setInitializationDate(now());
-            studentParticipation.setParticipant(user);
-            studentParticipationRepository.save(studentParticipation);
-        }
 
         LinkedMultiValueMap<String, String> params = new LinkedMultiValueMap<>();
-        params.add("lock", "true");
 
-        TextSubmissionWithoutAssessmentDTO submissionWithoutAssessment = request.get("/api/text/exercises/" + textExercise.getId() + "/text-submission-without-assessment",
-                HttpStatus.OK, TextSubmissionWithoutAssessmentDTO.class, params);
+        TextSubmissionWithoutAssessmentDTO submissionWithoutAssessment = request.postWithoutBody(
+                "/api/text/exercises/" + textExercise.getId() + "/text-submission-without-assessment/lock", HttpStatus.OK, TextSubmissionWithoutAssessmentDTO.class, params);
         final ResultDTO result = submissionWithoutAssessment.participation().submissions().getLast().results().getLast();
         assertThat(result).as("saved result found").isNotNull();
         assertThat(submissionWithoutAssessment.participation().student()).as("student of participation is hidden").isNull();
@@ -1361,8 +1337,7 @@ class TextAssessmentIntegrationTest extends AbstractSpringIntegrationIndependent
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void instructorTrainingReadRemainsMaskedAndManagementReadReturnsFullBundle() throws Exception {
-        var example = participationUtilService
-                .addExampleSubmission(participationUtilService.generateExampleSubmission("First sentence. Second sentence.", textExercise, true, true));
+        var example = participationUtilService.addExampleSubmission(participationUtilService.generateExampleSubmission("First sentence. Second sentence.", textExercise, true));
         participationUtilService.addResultToSubmission(example.getSubmission(), AssessmentType.MANUAL, textExercise.getId());
         String url = "/api/text/exercises/" + textExercise.getId() + "/submissions/" + example.getSubmission().getId() + "/example-result";
         var training = request.get(url, HttpStatus.OK, TextExampleResultDTO.class);
@@ -1405,7 +1380,7 @@ class TextAssessmentIntegrationTest extends AbstractSpringIntegrationIndependent
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void bothExampleResultAudiencesPreserveNullWithoutCreatingAnAssessment() throws Exception {
-        var example = participationUtilService.addExampleSubmission(participationUtilService.generateExampleSubmission("Unassessed example.", textExercise, true, true));
+        var example = participationUtilService.addExampleSubmission(participationUtilService.generateExampleSubmission("Unassessed example.", textExercise, true));
         long count = resultRepository.count();
         String url = "/api/text/exercises/" + textExercise.getId() + "/submissions/" + example.getSubmission().getId() + "/example-result";
         assertThat(request.getNullable(url, HttpStatus.OK, TextExampleResultDTO.class)).isNull();
@@ -1413,9 +1388,8 @@ class TextAssessmentIntegrationTest extends AbstractSpringIntegrationIndependent
         assertThat(resultRepository.count()).isEqualTo(count);
     }
 
-    private void getExampleResultForTutor(HttpStatus expectedStatus, boolean isExample) throws Exception {
+    private void getExampleResultForTutor(HttpStatus expectedStatus) throws Exception {
         TextSubmission textSubmission = ParticipationFactory.generateTextSubmission("Some text", Language.ENGLISH, true);
-        textSubmission.setExampleSubmission(isExample);
         textSubmission = textExerciseUtilService.saveTextSubmissionWithResultAndAssessor(textExercise, textSubmission, TEST_PREFIX + "student1", TEST_PREFIX + "instructor1");
         final var exampleSubmission = ParticipationFactory.generateExampleSubmission(textSubmission, textExercise, true);
         participationUtilService.addExampleSubmission(exampleSubmission);
@@ -1433,7 +1407,6 @@ class TextAssessmentIntegrationTest extends AbstractSpringIntegrationIndependent
     @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
     void getExampleResultForTutor_unknownExerciseId() throws Exception {
         TextSubmission textSubmission = ParticipationFactory.generateTextSubmission("Some text", Language.ENGLISH, true);
-        textSubmission.setExampleSubmission(true);
         textSubmission = textExerciseUtilService.saveTextSubmissionWithResultAndAssessor(textExercise, textSubmission, TEST_PREFIX + "student1", TEST_PREFIX + "instructor1");
         final var exampleSubmission = ParticipationFactory.generateExampleSubmission(textSubmission, textExercise, true);
         participationUtilService.addExampleSubmission(exampleSubmission);
@@ -1446,20 +1419,14 @@ class TextAssessmentIntegrationTest extends AbstractSpringIntegrationIndependent
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void getExampleResultForTutorAsStudent() throws Exception {
-        getExampleResultForTutor(HttpStatus.FORBIDDEN, true);
+        getExampleResultForTutor(HttpStatus.FORBIDDEN);
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
     void getExampleResultForTutorAsTutor() throws Exception {
         // TODO: somehow this test fails in IntelliJ but passes when executed on the command line?!?
-        getExampleResultForTutor(HttpStatus.OK, true);
-    }
-
-    @Test
-    @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
-    void getExampleResultForNonExampleSubmissionAsTutor() throws Exception {
-        getExampleResultForTutor(HttpStatus.OK, false);
+        getExampleResultForTutor(HttpStatus.OK);
     }
 
     private void cancelAssessment(HttpStatus expectedStatus) throws Exception {
@@ -1656,9 +1623,8 @@ class TextAssessmentIntegrationTest extends AbstractSpringIntegrationIndependent
 
         // getting submission from db
         LinkedMultiValueMap<String, String> params = new LinkedMultiValueMap<>();
-        params.add("lock", "true");
-        TextSubmissionWithoutAssessmentDTO submissionWithoutAssessment = request.get("/api/text/exercises/" + textExercise.getId() + "/text-submission-without-assessment",
-                HttpStatus.OK, TextSubmissionWithoutAssessmentDTO.class, params);
+        TextSubmissionWithoutAssessmentDTO submissionWithoutAssessment = request.postWithoutBody(
+                "/api/text/exercises/" + textExercise.getId() + "/text-submission-without-assessment/lock", HttpStatus.OK, TextSubmissionWithoutAssessmentDTO.class, params);
 
         List<Feedback> feedbacks = new ArrayList<>();
         addAssessmentFeedbackAndCheckScore(submissionWithoutAssessment, feedbacks, 0.0, 0L);
@@ -1694,9 +1660,8 @@ class TextAssessmentIntegrationTest extends AbstractSpringIntegrationIndependent
 
         // getting submission from db
         LinkedMultiValueMap<String, String> params = new LinkedMultiValueMap<>();
-        params.add("lock", "true");
-        TextSubmissionWithoutAssessmentDTO submissionWithoutAssessment = request.get("/api/text/exercises/" + textExercise.getId() + "/text-submission-without-assessment",
-                HttpStatus.OK, TextSubmissionWithoutAssessmentDTO.class, params);
+        TextSubmissionWithoutAssessmentDTO submissionWithoutAssessment = request.postWithoutBody(
+                "/api/text/exercises/" + textExercise.getId() + "/text-submission-without-assessment/lock", HttpStatus.OK, TextSubmissionWithoutAssessmentDTO.class, params);
 
         List<Feedback> feedbacks = new ArrayList<>();
         addAssessmentFeedbackAndCheckScore(submissionWithoutAssessment, feedbacks, 0.0, 0L);
@@ -1724,9 +1689,8 @@ class TextAssessmentIntegrationTest extends AbstractSpringIntegrationIndependent
 
         // getting submission from db
         LinkedMultiValueMap<String, String> params = new LinkedMultiValueMap<>();
-        params.add("lock", "true");
-        TextSubmissionWithoutAssessmentDTO submissionWithoutAssessment = request.get("/api/text/exercises/" + textExercise.getId() + "/text-submission-without-assessment",
-                HttpStatus.OK, TextSubmissionWithoutAssessmentDTO.class, params);
+        TextSubmissionWithoutAssessmentDTO submissionWithoutAssessment = request.postWithoutBody(
+                "/api/text/exercises/" + textExercise.getId() + "/text-submission-without-assessment/lock", HttpStatus.OK, TextSubmissionWithoutAssessmentDTO.class, params);
 
         List<Feedback> feedbacks = new ArrayList<>();
         addAssessmentFeedbackAndCheckScore(submissionWithoutAssessment, feedbacks, 0.0, 0L);
@@ -1754,9 +1718,8 @@ class TextAssessmentIntegrationTest extends AbstractSpringIntegrationIndependent
 
         // getting submission from db
         LinkedMultiValueMap<String, String> params = new LinkedMultiValueMap<>();
-        params.add("lock", "true");
-        TextSubmissionWithoutAssessmentDTO submissionWithoutAssessment = request.get("/api/text/exercises/" + textExercise.getId() + "/text-submission-without-assessment",
-                HttpStatus.OK, TextSubmissionWithoutAssessmentDTO.class, params);
+        TextSubmissionWithoutAssessmentDTO submissionWithoutAssessment = request.postWithoutBody(
+                "/api/text/exercises/" + textExercise.getId() + "/text-submission-without-assessment/lock", HttpStatus.OK, TextSubmissionWithoutAssessmentDTO.class, params);
 
         List<Feedback> feedbacks = new ArrayList<>();
         addAssessmentFeedbackAndCheckScore(submissionWithoutAssessment, feedbacks, 0.0, 0L);
@@ -1776,10 +1739,9 @@ class TextAssessmentIntegrationTest extends AbstractSpringIntegrationIndependent
         exerciseDueDatePassed();
 
         LinkedMultiValueMap<String, String> params = new LinkedMultiValueMap<>();
-        params.add("lock", "true");
 
-        TextSubmissionWithoutAssessmentDTO submissionWithoutAssessment = request.get("/api/text/exercises/" + textExercise.getId() + "/text-submission-without-assessment",
-                HttpStatus.OK, TextSubmissionWithoutAssessmentDTO.class, params);
+        TextSubmissionWithoutAssessmentDTO submissionWithoutAssessment = request.postWithoutBody(
+                "/api/text/exercises/" + textExercise.getId() + "/text-submission-without-assessment/lock", HttpStatus.OK, TextSubmissionWithoutAssessmentDTO.class, params);
 
         List<Feedback> feedbacks = new ArrayList<>();
         feedbacks.add(new Feedback().credits(80.00).type(FeedbackType.MANUAL_UNREFERENCED).detailText("nice submission 1")
@@ -1848,10 +1810,9 @@ class TextAssessmentIntegrationTest extends AbstractSpringIntegrationIndependent
         textExerciseUtilService.addAndSaveTextBlocksToTextSubmission(blocks, textSubmission);
 
         LinkedMultiValueMap<String, String> params = new LinkedMultiValueMap<>();
-        params.add("lock", "true");
 
-        TextSubmissionWithoutAssessmentDTO submission1stRequest = request.get("/api/text/exercises/" + textExercise.getId() + "/text-submission-without-assessment", HttpStatus.OK,
-                TextSubmissionWithoutAssessmentDTO.class, params);
+        TextSubmissionWithoutAssessmentDTO submission1stRequest = request.postWithoutBody(
+                "/api/text/exercises/" + textExercise.getId() + "/text-submission-without-assessment/lock", HttpStatus.OK, TextSubmissionWithoutAssessmentDTO.class, params);
 
         List<TextBlockDTO> blocksFrom1stRequest = blocksOf(submission1stRequest);
         final Set<TextBlockDTO> expectedBlockDTOs = blocks.stream().map(TextBlockDTO::of).collect(Collectors.toSet());
@@ -1864,7 +1825,7 @@ class TextAssessmentIntegrationTest extends AbstractSpringIntegrationIndependent
                 "/api/text/participations/" + participationId(submission1stRequest) + "/results/" + latestResultId(submission1stRequest) + "/submit-text-assessment",
                 textAssessmentDTO, ResultDTO.class, HttpStatus.OK);
 
-        TextParticipationDTO participation2ndRequest = request.get("/api/text/text-submissions/" + textSubmission.getId() + "/for-assessment", HttpStatus.OK,
+        TextParticipationDTO participation2ndRequest = request.postWithoutBody("/api/text/text-submissions/" + textSubmission.getId() + "/lock", HttpStatus.OK,
                 TextParticipationDTO.class, params);
         var submission2ndRequest = participation2ndRequest.submissions().getLast();
         List<TextBlockDTO> blocksFrom2ndRequest = submission2ndRequest.blocks();
@@ -1959,11 +1920,10 @@ class TextAssessmentIntegrationTest extends AbstractSpringIntegrationIndependent
 
         // request to manually assess latest submission (correction round: 0)
         params = new LinkedMultiValueMap<>();
-        params.add("lock", "true");
         params.add("correction-round", "0");
         // Athena requests are ok
-        TextSubmissionWithoutAssessmentDTO submissionWithoutFirstAssessment = request.get(
-                "/api/text/exercises/" + exerciseWithParticipation.getId() + "/text-submission-without-assessment", HttpStatus.OK, TextSubmissionWithoutAssessmentDTO.class,
+        TextSubmissionWithoutAssessmentDTO submissionWithoutFirstAssessment = request.postWithoutBody(
+                "/api/text/exercises/" + exerciseWithParticipation.getId() + "/text-submission-without-assessment/lock", HttpStatus.OK, TextSubmissionWithoutAssessmentDTO.class,
                 params);
         // verify that no new submission was created
         assertThat(submissionId(submissionWithoutFirstAssessment)).isEqualTo(submission.getId());
@@ -2028,11 +1988,11 @@ class TextAssessmentIntegrationTest extends AbstractSpringIntegrationIndependent
 
         userUtilService.changeUser(TEST_PREFIX + "tutor2");
         LinkedMultiValueMap<String, String> paramsSecondCorrection = new LinkedMultiValueMap<>();
-        paramsSecondCorrection.add("lock", "true");
         paramsSecondCorrection.add("correction-round", "1");
 
-        final var submissionWithoutSecondAssessment = request.get("/api/text/exercises/" + exerciseWithParticipation.getId() + "/text-submission-without-assessment", HttpStatus.OK,
-                TextSubmissionWithoutAssessmentDTO.class, paramsSecondCorrection);
+        final var submissionWithoutSecondAssessment = request.postWithoutBody(
+                "/api/text/exercises/" + exerciseWithParticipation.getId() + "/text-submission-without-assessment/lock", HttpStatus.OK, TextSubmissionWithoutAssessmentDTO.class,
+                paramsSecondCorrection);
 
         // verify that the submission is not new
         assertThat(submissionId(submissionWithoutSecondAssessment)).isEqualTo(submission.getId());
@@ -2133,10 +2093,9 @@ class TextAssessmentIntegrationTest extends AbstractSpringIntegrationIndependent
 
         // first correction round as tutor1
         LinkedMultiValueMap<String, String> params = new LinkedMultiValueMap<>();
-        params.add("lock", "true");
         params.add("correction-round", "0");
-        var firstRound = request.get("/api/text/exercises/" + exercise.getId() + "/text-submission-without-assessment", HttpStatus.OK, TextSubmissionWithoutAssessmentDTO.class,
-                params);
+        var firstRound = request.postWithoutBody("/api/text/exercises/" + exercise.getId() + "/text-submission-without-assessment/lock", HttpStatus.OK,
+                TextSubmissionWithoutAssessmentDTO.class, params);
         Set<TextBlockDTO> blocks = new HashSet<>();
         List<FeedbackDTO> firstRoundFeedbacks = new ArrayList<>();
         if (inline) {
@@ -2156,10 +2115,9 @@ class TextAssessmentIntegrationTest extends AbstractSpringIntegrationIndependent
         // second correction round as tutor2
         userUtilService.changeUser(TEST_PREFIX + "tutor2");
         params = new LinkedMultiValueMap<>();
-        params.add("lock", "true");
         params.add("correction-round", "1");
-        var secondRound = request.get("/api/text/exercises/" + exercise.getId() + "/text-submission-without-assessment", HttpStatus.OK, TextSubmissionWithoutAssessmentDTO.class,
-                params);
+        var secondRound = request.postWithoutBody("/api/text/exercises/" + exercise.getId() + "/text-submission-without-assessment/lock", HttpStatus.OK,
+                TextSubmissionWithoutAssessmentDTO.class, params);
         long secondResultId = latestResultId(secondRound);
         assertThat(secondResultId).isNotEqualTo(latestResultId(firstRound));
         List<FeedbackDTO> copied = latestResult(secondRound).feedbacks().stream()
@@ -2233,9 +2191,8 @@ class TextAssessmentIntegrationTest extends AbstractSpringIntegrationIndependent
         exerciseDueDatePassed();
 
         LinkedMultiValueMap<String, String> params = new LinkedMultiValueMap<>();
-        params.add("lock", "true");
-        TextSubmissionWithoutAssessmentDTO submissionWithoutAssessment = request.get("/api/text/exercises/" + textExercise.getId() + "/text-submission-without-assessment",
-                HttpStatus.OK, TextSubmissionWithoutAssessmentDTO.class, params);
+        TextSubmissionWithoutAssessmentDTO submissionWithoutAssessment = request.postWithoutBody(
+                "/api/text/exercises/" + textExercise.getId() + "/text-submission-without-assessment/lock", HttpStatus.OK, TextSubmissionWithoutAssessmentDTO.class, params);
 
         final Set<TextBlock> textBlocksToAssess = Set.of(TextExerciseFactory.generateTextBlock(0, 15, "This is Part 1,"),
                 TextExerciseFactory.generateTextBlock(16, 35, " and this is Part 2."), TextExerciseFactory.generateTextBlock(36, 57, " There is also Part 3."));
@@ -2261,9 +2218,8 @@ class TextAssessmentIntegrationTest extends AbstractSpringIntegrationIndependent
                 .collect(Collectors.toMap(TextBlock::getId, block -> block));
 
         LinkedMultiValueMap<String, String> parameters = new LinkedMultiValueMap<>();
-        parameters.add("lock", "true");
-        TextSubmissionWithoutAssessmentDTO textSubmissionWithoutAssessment = request.get("/api/text/exercises/" + textExercise.getId() + "/text-submission-without-assessment",
-                HttpStatus.OK, TextSubmissionWithoutAssessmentDTO.class, parameters);
+        TextSubmissionWithoutAssessmentDTO textSubmissionWithoutAssessment = request.postWithoutBody(
+                "/api/text/exercises/" + textExercise.getId() + "/text-submission-without-assessment/lock", HttpStatus.OK, TextSubmissionWithoutAssessmentDTO.class, parameters);
 
         final Set<TextBlockDTO> textBlockDTOs = blocksOf(textSubmissionWithoutAssessment).stream()
                 // simulate Angular (re-)serialization: keep id/text/indices, drop server-only fields

@@ -31,6 +31,7 @@ import org.hibernate.annotations.ConcreteProxy;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
+import de.tum.cit.aet.artemis.assessment.domain.ExampleParticipation;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.core.domain.DomainObject;
 import de.tum.cit.aet.artemis.core.domain.Parent;
@@ -54,9 +55,6 @@ public abstract class Submission extends DomainObject implements Comparable<Subm
     @Enumerated(EnumType.STRING)
     @Column(name = "jhi_type")
     private SubmissionType type;
-
-    @Column(name = "example_submission")
-    private Boolean exampleSubmission;
 
     @ManyToOne
     @JoinColumn(nullable = false)
@@ -99,14 +97,19 @@ public abstract class Submission extends DomainObject implements Comparable<Subm
      * @return duration in minutes or null if it can not be determined
      */
     public Long getDurationInMinutes() {
-        if (this.participation == null || this.participation.getInitializationDate() == null || this.submissionDate == null) {
-            return null;
-        }
+        return this.participation == null ? null : durationInMinutes(this.participation.getInitializationDate(), this.submissionDate);
+    }
 
-        ZonedDateTime initializationDate = this.participation.getInitializationDate();
-        ZonedDateTime submissionDate = this.getSubmissionDate();
-
-        return Duration.between(initializationDate, submissionDate).toMinutes();
+    /**
+     * Calculates the minutes between the start of a participation and a submission.
+     *
+     * @param initializationDate when the participation started
+     * @param submissionDate     when the submission was made
+     * @return duration in minutes or null if one of the dates is missing
+     */
+    @Nullable
+    public static Long durationInMinutes(@Nullable ZonedDateTime initializationDate, @Nullable ZonedDateTime submissionDate) {
+        return initializationDate == null || submissionDate == null ? null : Duration.between(initializationDate, submissionDate).toMinutes();
     }
 
     /**
@@ -202,18 +205,6 @@ public abstract class Submission extends DomainObject implements Comparable<Subm
     }
 
     /**
-     * Used to get result by correction round when ignoring all automatic results.
-     * The result list can contain null values when it is called here.
-     * So accessing the result list by correctionRound either yields null or a result.
-     *
-     * @param correctionRound for which it is checked if the tutor has a result
-     * @return true if the tutor has a result in the correctionRound, false otherwise
-     */
-    public boolean hasResultForCorrectionRound(int correctionRound) {
-        return getResultForCorrectionRound(correctionRound) != null;
-    }
-
-    /**
      * removes all automatic results from a submissions result list
      * (do not save it like this in the database, as it could remove the automatic results!)
      */
@@ -233,15 +224,6 @@ public abstract class Submission extends DomainObject implements Comparable<Subm
 
     public Set<Result> getManualResults() {
         return results.stream().filter(result -> result != null && !result.isAutomatic() && !result.isAthenaBased()).collect(Collectors.toCollection(LinkedHashSet::new));
-    }
-
-    /**
-     * This method is necessary to ignore Athena results in the assessment view
-     *
-     * @return non athena automatic results excluding null results
-     */
-    public Set<Result> getNonAthenaResults() {
-        return results.stream().filter(result -> result != null && !result.isAthenaBased()).collect(Collectors.toCollection(LinkedHashSet::new));
     }
 
     /**
@@ -390,12 +372,11 @@ public abstract class Submission extends DomainObject implements Comparable<Subm
         this.type = type;
     }
 
-    public Boolean isExampleSubmission() {
-        return exampleSubmission;
-    }
-
-    public void setExampleSubmission(Boolean exampleSubmission) {
-        this.exampleSubmission = exampleSubmission;
+    /**
+     * @return whether tutors train with this submission, so it belongs to an example and not to a student
+     */
+    public boolean isExampleSubmission() {
+        return participation instanceof ExampleParticipation;
     }
 
     /**
@@ -413,14 +394,12 @@ public abstract class Submission extends DomainObject implements Comparable<Subm
     public abstract String getSubmissionExerciseType();
 
     /**
-     * In case user calls for correctionRound 0, but more manual results already exists
-     * and they have not requested a specific result, remove any other results
+     * In case user calls for correctionRound 0, but more manual results already exists, remove any other results
      *
      * @param correctionRound for which not to remove results
-     * @param resultId        specific resultId
      */
-    public void removeNotNeededResults(int correctionRound, Long resultId) {
-        if (correctionRound == 0 && resultId == null && getResults().size() >= 2) {
+    public void removeNotNeededResults(int correctionRound) {
+        if (correctionRound == 0 && getResults().size() >= 2) {
             var remainingResults = new HashSet<Result>();
             var firstManualResult = getFirstManualResult();
             if (firstManualResult != null) {
@@ -428,16 +407,6 @@ public abstract class Submission extends DomainObject implements Comparable<Subm
             }
             setResults(remainingResults);
         }
-    }
-
-    /**
-     * Returns the result of a submission which has a complaint
-     *
-     * @return the result which has a complaint or null if there is no result which has a complaint
-     */
-    @Nullable
-    public Result getResultWithComplaint() {
-        return results.stream().filter(result -> Boolean.TRUE.equals(result.hasComplaint())).findFirst().orElse(null);
     }
 
     @Override

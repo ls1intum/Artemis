@@ -23,6 +23,11 @@ import de.tum.cit.aet.artemis.account.domain.Organization;
 public record OrganizationDTO(Long id, String name, String shortName, @Nullable String url, @Nullable String description, String emailPattern, @Nullable String logoUrl,
         @Nullable Long numberOfUsers, @Nullable Long numberOfCourses) {
 
+    /** Creates an organization DTO without aggregate counts from the columns selected by a query. */
+    public OrganizationDTO(Long id, String name, String shortName, @Nullable String url, @Nullable String description, String emailPattern, @Nullable String logoUrl) {
+        this(id, name, shortName, url, description, emailPattern, logoUrl, null, null);
+    }
+
     /**
      * Creates an organization DTO without aggregate counts.
      *

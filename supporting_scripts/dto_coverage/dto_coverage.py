@@ -19,7 +19,7 @@ from typing import Dict, List, Tuple, Optional
 RE_PACKAGE = re.compile(r'^\s*package\s+([a-zA-Z0-9_.]+)\s*;', re.MULTILINE)
 RE_IMPORT  = re.compile(r'^\s*import\s+([a-zA-Z0-9_.*]+)\s*;', re.MULTILINE)
 
-MAPPING_ANNOS = ['GetMapping','PostMapping','PutMapping','PatchMapping','DeleteMapping','RequestMapping']
+MAPPING_ANNOS = ['GetMapping','PostMapping','PutMapping','PatchMapping','DeleteMapping','QueryMapping','QueryOrPostMapping','RequestMapping']
 RE_METHOD_ANNOT = re.compile(r'@(' + '|'.join(MAPPING_ANNOS) + r')\b[^)]*\)', re.MULTILINE)
 RE_METHOD_SIG = re.compile(r'(public|protected|private)\s+([a-zA-Z0-9_<>, ?\[\].]+)\s+([a-zA-Z0-9_]+)\s*\((.*?)\)\s*\{', re.DOTALL)
 RE_PARAM = re.compile(

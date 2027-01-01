@@ -254,7 +254,7 @@ class ScienceIntegrationTest extends AbstractAtlasIntegrationTest {
 
     private List<ScienceCourseConsent> consentsOfStudent() {
         long studentId = userUtilService.getUserByLogin(TEST_PREFIX + "student1").getId();
-        return scienceCourseConsentRepository.findAllByUserIdAndCourseIdIn(studentId, Set.of(course.getId()));
+        return scienceCourseConsentRepository.findByUserIdAndCourseId(studentId, course.getId()).stream().toList();
     }
 
     @Test
@@ -379,10 +379,10 @@ class ScienceIntegrationTest extends AbstractAtlasIntegrationTest {
             Files.deleteIfExists(export.path());
         }
 
-        assertThat(scienceResearchExportAuditRepository.findAllByOrderByCreatedDateDesc()).anySatisfy(audit -> {
-            assertThat(audit.getPurpose()).isEqualTo("Regression study");
-            assertThat(audit.getFilter().courseIds()).containsExactly(course.getId());
-            assertThat(audit.getFileChecksum()).isEqualTo(export.fileChecksum());
+        assertThat(scienceResearchExportAuditRepository.findHistory()).anySatisfy(audit -> {
+            assertThat(audit.purpose()).isEqualTo("Regression study");
+            assertThat(audit.filter().courseIds()).containsExactly(course.getId());
+            assertThat(audit.fileChecksum()).isEqualTo(export.fileChecksum());
         });
     }
 
@@ -659,8 +659,7 @@ class ScienceIntegrationTest extends AbstractAtlasIntegrationTest {
         userUtilService.changeUser("admin");
         var export = scienceCourseService.createResearchExport(new ScienceResearchExportRequestDTO(Set.of(course.getId()), null, null, null, "Deleted course study"));
         Files.deleteIfExists(export.path());
-        var audit = scienceResearchExportAuditRepository.findAllByOrderByCreatedDateDesc().stream().filter(entry -> export.fileChecksum().equals(entry.getFileChecksum()))
-                .findFirst().orElseThrow();
+        var audit = scienceResearchExportAuditRepository.findHistory().stream().filter(entry -> export.fileChecksum().equals(entry.fileChecksum())).findFirst().orElseThrow();
         assertThat(consentsOfStudent()).hasSize(1);
 
         request.delete("/api/admin/courses/" + course.getId(), HttpStatus.ACCEPTED);
@@ -669,7 +668,7 @@ class ScienceIntegrationTest extends AbstractAtlasIntegrationTest {
         assertThat(scienceEnabledCourseRepository.findByCourseId(course.getId())).isEmpty();
         assertThat(consentsOfStudent()).isEmpty();
         // The audit records what was handed out, which stays true after the course is gone.
-        assertThat(scienceResearchExportAuditRepository.findById(audit.getId())).isPresent();
+        assertThat(scienceResearchExportAuditRepository.findById(audit.id())).isPresent();
     }
 
     // Admin endpoints over HTTP

@@ -22,7 +22,7 @@ export class LectureUnitService {
                 next: (progress) => {
                     event.lectureUnit.completed = event.completed;
                     // Callers hold the unit in a signal; the callback lets them publish a new reference so the UI updates (zoneless change detection).
-                    onSuccess?.(progress);
+                    onSuccess?.(progress ?? undefined);
                 },
                 error: (res: HttpErrorResponse) => onError(this.alertService, res),
             });

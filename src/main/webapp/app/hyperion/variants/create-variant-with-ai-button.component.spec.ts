@@ -140,7 +140,9 @@ describe('CreateVariantWithAiButtonComponent', () => {
         expect(fixture.nativeElement.querySelector('button').disabled).toBe(true);
         fixture.componentInstance.openWizard();
         expect(fixture.debugElement.query(By.directive(ExerciseVariantAiModalWizardComponent)).componentInstance.visible()).toBe(false);
-        fixture.nativeElement.querySelector('[data-testid="create-variant-ai-retry"] button').click();
+        const retry = fixture.nativeElement.querySelector('[data-testid="create-variant-ai-retry"] button') as HTMLButtonElement;
+        expect(retry.getAttribute('aria-label')).toBe('artemisApp.hyperion.jobs.retry');
+        retry.click();
         await fixture.whenStable();
         fixture.detectChanges();
         expect(capabilities).toHaveBeenCalledTimes(2);

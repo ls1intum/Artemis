@@ -1,6 +1,6 @@
 import { UserCredentials } from './users';
 import { Locator, Page, errors, expect } from '@playwright/test';
-import { StudentParticipationDTO } from 'app/exercise/shared/entities/participation/student-participation.dto';
+import type { StudentParticipation } from 'app/openapi/model/student-participation';
 import { ExerciseAPIRequests } from './requests/ExerciseAPIRequests';
 import { readUntil } from './polling';
 import { annotateRecovery } from './recovery';
@@ -309,7 +309,7 @@ export class Commands {
     };
 
     /** The number of build results of all submissions of a participation. */
-    static countBuildResults = (participation: StudentParticipationDTO): number =>
+    static countBuildResults = (participation: StudentParticipation): number =>
         (participation.submissions ?? []).reduce((sum, submission) => sum + (submission.results?.length ?? 0), 0);
 
     /**
@@ -360,7 +360,7 @@ export class Commands {
     };
 
     /** The ID of the newest build result of a participation, or null when it has none. */
-    static latestResultId = (participation: StudentParticipationDTO): number | null => {
+    static latestResultId = (participation: StudentParticipation): number | null => {
         const ids = (participation.submissions ?? []).flatMap((submission) => submission.results ?? []).map((result) => result.id);
         return ids.length > 0 ? Math.max(...ids) : null;
     };
@@ -385,7 +385,7 @@ export class Commands {
         interval?: number,
         timeout?: number,
         initialResultId?: number | null,
-    ): Promise<StudentParticipationDTO> => {
+    ): Promise<StudentParticipation> => {
         const previousResultId =
             initialResultId === undefined ? Commands.latestResultId(await exerciseAPIRequests.getParticipationWithLatestResult(participationId)) : initialResultId;
         return await readUntil(

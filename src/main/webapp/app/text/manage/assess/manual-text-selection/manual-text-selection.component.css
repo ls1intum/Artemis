@@ -6,7 +6,7 @@ span:hover,
 span:focus {
     background: var(--raised-bg);
     padding: 2px 4px;
-    border-radius: 4px;
+    border-radius: var(--radius);
     cursor: default;
 }
 

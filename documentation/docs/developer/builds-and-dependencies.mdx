@@ -106,7 +106,7 @@ platform markers instead of locking only the maintainer's machine. Tool locks re
 and newer; individual tools can require a newer version, as described in their READMEs. The deployment
 lock in `.github/python-dependencies` targets the workflow's Python 3.14 environment. It records the
 Artemis-Ansible requirements snapshot it was based on; update it when changing that environment.
-Source distributions such as Whisper still use pip's build isolation, whose build dependencies are
+Source distributions still use pip's build isolation, whose build dependencies are
 outside pip's requirements hash checking.
 
 ## General Structure of Programming Exercise Execution

@@ -160,13 +160,14 @@ final class GenerationJobReplayStore {
             GenerationJobService.JobTranscript currentTranscript = new GenerationJobService.JobTranscript(jobId, userLogin, exerciseId, mode, new ArrayList<>(), false, null,
                     effortProfile, input);
             GenerationJobService.JobFileChangeIndex currentFileChanges = new GenerationJobService.JobFileChangeIndex(jobId, userLogin, new ArrayList<>());
-            StartedReplay replay = new StartedReplay(currentTranscript, currentFileChanges, previousTranscript, previousFileChanges, artifactMap().get(key));
+            StartedReplay replay = new StartedReplay(currentTranscript, currentFileChanges, previousTranscript, previousFileChanges, currentArtifacts(key));
             registerRollback.accept(replay);
             try {
                 transcriptMap().put(key, currentTranscript);
                 fileChangeMap().put(key, currentFileChanges);
                 // A new run replaces the exercise's previous retained candidate.
                 artifactMap().remove(key);
+                artifactMap().remove(liveKey(key));
                 writeUsage(jobId, JobUsage.empty());
             }
             catch (RuntimeException e) {
@@ -504,19 +505,25 @@ final class GenerationJobReplayStore {
                 }
             }
             fileChangeMap().put(key, new GenerationJobService.JobFileChangeIndex(index.jobId(), index.userLogin(), changes));
-            GenerationJobService.JobArtifacts existing = artifactMap().get(key);
-            ExerciseGenerationRetainedArtifactsDTO snapshot = RetainedArtifacts.withFileUpdate(jobId,
-                    existing != null && existing.jobId().equals(jobId) ? existing.artifacts() : null, fileChange, update.content());
-            if (!snapshot.isEmpty()) {
-                artifactMap().put(key, new GenerationJobService.JobArtifacts(jobId, index.userLogin(), snapshot), Duration.ofSeconds(terminalReplayTtlSeconds));
-            }
-            else if (existing != null && existing.jobId().equals(jobId)) {
-                artifactMap().remove(key);
-            }
             // The worker sends only the approved design with content. Publish it on the status transcript while the run is still active.
             if ("SPEC.md".equals(fileChange.path()) && !ExerciseGenerationFileChangeDTO.ACTION_DELETE.equals(fileChange.action()) && update.content() != null
                     && !update.content().isBlank()) {
                 recordSpecDocumentWhileLocked(key, jobId, update.content());
+            }
+            GenerationJobService.JobArtifacts checkpoint = artifactMap().get(key);
+            // Continue to report live activity, but never mix the agent's in-progress repair with the last verified draft.
+            if (checkpoint != null && checkpoint.jobId().equals(jobId)) {
+                return true;
+            }
+            String liveKey = liveKey(key);
+            GenerationJobService.JobArtifacts existing = artifactMap().get(liveKey);
+            ExerciseGenerationRetainedArtifactsDTO snapshot = RetainedArtifacts.withFileUpdate(jobId,
+                    existing != null && existing.jobId().equals(jobId) ? existing.artifacts() : null, fileChange, update.content());
+            if (!snapshot.isEmpty()) {
+                artifactMap().put(liveKey, new GenerationJobService.JobArtifacts(jobId, index.userLogin(), snapshot), Duration.ofSeconds(terminalReplayTtlSeconds));
+            }
+            else if (existing != null && existing.jobId().equals(jobId)) {
+                artifactMap().remove(liveKey);
             }
             return true;
         }
@@ -590,11 +597,11 @@ final class GenerationJobReplayStore {
     }
 
     /**
-     * Whether this run actually retained an unsaved candidate the caller may read back. Read from the retained snapshot rather than remembered from when the run ended, so the
+     * Whether this run actually retained a candidate the caller may read back. Read from the retained snapshot rather than remembered from when the run ended, so the
      * status can never promise work that the retention bounds dropped, that a newer run superseded, or whose TTL has since expired.
      */
     private boolean hasRetainedArtifacts(String key, String jobId, User user) {
-        GenerationJobService.JobArtifacts retained = artifactMap().get(key);
+        GenerationJobService.JobArtifacts retained = currentArtifacts(key);
         return retained != null && retained.jobId().equals(jobId) && retained.userLogin().equals(user.getLogin()) && !retained.artifacts().isEmpty();
     }
 
@@ -611,9 +618,13 @@ final class GenerationJobReplayStore {
             if (index != null && index.jobId().equals(jobId)) {
                 fileChangeMap().remove(key, index);
             }
-            GenerationJobService.JobArtifacts retainedArtifacts = artifactMap().get(key);
-            if (retainedArtifacts != null && retainedArtifacts.jobId().equals(jobId)) {
-                artifactMap().remove(key, retainedArtifacts);
+            for (String slot : List.of(key, liveKey(key))) {
+                GenerationJobService.JobArtifacts retained = artifactMap().get(slot);
+                if (retained != null && retained.jobId().equals(jobId)) {
+                    // The exercise lock covers every writer. A snapshot from an older build can have a different serialized
+                    // shape, so comparing re-encoded bytes here would leave it readable after undo.
+                    artifactMap().remove(slot);
+                }
             }
             usageMap().remove(jobId);
             usageWriteFailures.invalidate(jobId);
@@ -668,7 +679,7 @@ final class GenerationJobReplayStore {
     }
 
     /** Retains the current run's candidate with the terminal replay TTL, without allowing a superseded worker to replace it. */
-    boolean retainUnsavedArtifacts(long exerciseId, String jobId, String userLogin, ExerciseGenerationRetainedArtifactsDTO artifacts) {
+    boolean retainArtifacts(long exerciseId, String jobId, String userLogin, ExerciseGenerationRetainedArtifactsDTO artifacts) {
         if (artifacts.isEmpty()) {
             return false;
         }
@@ -683,6 +694,7 @@ final class GenerationJobReplayStore {
                 return false;
             }
             artifactMap().put(key, new GenerationJobService.JobArtifacts(jobId, userLogin, artifacts), Duration.ofSeconds(terminalReplayTtlSeconds));
+            artifactMap().remove(liveKey(key));
             return true;
         }
         finally {
@@ -690,9 +702,19 @@ final class GenerationJobReplayStore {
         }
     }
 
+    // Keep in-progress edits separate from the retained draft without changing the distributed JobArtifacts record.
+    private static String liveKey(String key) {
+        return "live:" + key;
+    }
+
+    private GenerationJobService.@Nullable JobArtifacts currentArtifacts(String key) {
+        GenerationJobService.JobArtifacts retained = artifactMap().get(key);
+        return retained != null ? retained : artifactMap().get(liveKey(key));
+    }
+
     /** Returns the retained candidate only to the run's owner; other callers receive no artifact content. */
     Optional<ExerciseGenerationRetainedArtifactsDTO> getRetainedArtifacts(User user, ProgrammingExercise exercise) {
-        GenerationJobService.JobArtifacts retained = artifactMap().get(key(exercise.getId()));
+        GenerationJobService.JobArtifacts retained = currentArtifacts(key(exercise.getId()));
         if (retained == null || !retained.userLogin().equals(user.getLogin())) {
             return Optional.empty();
         }

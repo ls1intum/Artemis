@@ -180,7 +180,7 @@
 <!-- Right-Click Dropdown -->
 @if (showDropdown()) {
     <div
-        class="fixed z-1000 flex min-w-40 flex-col rounded-md border border-(--border-color) bg-surface-raised py-2 text-color shadow-md"
+        class="fixed z-1000 flex min-w-40 flex-col rounded-lg border border-(--border-color) bg-surface-raised py-2 text-color shadow-md"
         [style.top.px]="dropdownPosition().y"
         [style.left.px]="dropdownPosition().x"
         data-testid="posting-context-menu"
@@ -203,7 +203,7 @@
             >
                 <fa-icon [icon]="faThumbtack" class="item-icon" />
                 <span
-                    [jhiTranslate]="checkIfPinned() === DisplayPriority.PINNED ? 'artemisApp.communication.post.unpinMessage' : 'artemisApp.communication.post.pinMessage'"
+                    [jhiTranslate]="checkIfPinned() === DisplayPriority.Pinned ? 'artemisApp.communication.post.unpinMessage' : 'artemisApp.communication.post.pinMessage'"
                 ></span>
             </button>
         }

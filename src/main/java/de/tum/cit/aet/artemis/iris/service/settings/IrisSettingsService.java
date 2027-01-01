@@ -27,6 +27,7 @@ import de.tum.cit.aet.artemis.iris.dto.IrisCourseSettingsDTO;
 import de.tum.cit.aet.artemis.iris.dto.IrisCourseSettingsWithRateLimitDTO;
 import de.tum.cit.aet.artemis.iris.dto.IrisRateLimitConfigurationDTO;
 import de.tum.cit.aet.artemis.iris.repository.IrisCourseSettingsRepository;
+import de.tum.cit.aet.artemis.iris.repository.IrisCourseSettingsRepository.CourseSettingsRow;
 
 /**
  * Service entry point for interacting with the new single layer Iris settings model.
@@ -198,8 +199,8 @@ public class IrisSettingsService {
         if (courseIds.isEmpty()) {
             return List.of();
         }
-        var disabledCourseIds = irisCourseSettingsRepository.findAllByCourseIdIn(courseIds).stream().filter(entity -> !entity.getSettings().enabled())
-                .map(IrisCourseSettingsEntity::getCourseId).collect(Collectors.toSet());
+        var disabledCourseIds = irisCourseSettingsRepository.findAllByCourseIdIn(courseIds).stream().filter(row -> !row.settings().enabled()).map(CourseSettingsRow::courseId)
+                .collect(Collectors.toSet());
         return courseIds.stream().filter(courseId -> !disabledCourseIds.contains(courseId)).toList();
     }
 
@@ -211,7 +212,7 @@ public class IrisSettingsService {
      * @return the IDs of the courses with Iris disabled
      */
     public List<Long> findCourseIdsWithIrisDisabled() {
-        return irisCourseSettingsRepository.findAll().stream().filter(entity -> !entity.getSettings().enabled()).map(IrisCourseSettingsEntity::getCourseId).toList();
+        return irisCourseSettingsRepository.findAllBy().stream().filter(row -> !row.settings().enabled()).map(CourseSettingsRow::courseId).toList();
     }
 
     /**

@@ -3,7 +3,10 @@ package de.tum.cit.aet.artemis.exam.web;
 import java.io.IOException;
 import java.net.URI;
 import java.net.URISyntaxException;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
@@ -39,12 +42,14 @@ import de.tum.cit.aet.artemis.exam.config.ExamEnabled;
 import de.tum.cit.aet.artemis.exam.domain.Exam;
 import de.tum.cit.aet.artemis.exam.domain.ExerciseGroup;
 import de.tum.cit.aet.artemis.exam.dto.ExamExerciseGroupAssignmentDTO;
+import de.tum.cit.aet.artemis.exam.dto.ExerciseForExerciseGroupDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExerciseGroupCreateDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExerciseGroupDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExerciseGroupDeletionSummaryDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExerciseGroupImportDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExerciseGroupImportResultDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExerciseGroupUpdateDTO;
+import de.tum.cit.aet.artemis.exam.dto.ExerciseOfGroupDTO;
 import de.tum.cit.aet.artemis.exam.repository.ExamRepository;
 import de.tum.cit.aet.artemis.exam.repository.ExerciseGroupRepository;
 import de.tum.cit.aet.artemis.exam.service.ExamAccessService;
@@ -284,9 +289,10 @@ public class ExerciseGroupResource {
 
         examAccessService.checkCourseAndExamAccessForEditorElseThrow(courseId, examId);
 
-        List<ExerciseGroup> exerciseGroupList = exerciseGroupRepository.findWithExamAndExercisesByExamId(examId);
-        List<ExerciseGroupDTO> exerciseGroupDTOs = exerciseGroupList.stream().map(ExerciseGroupDTO::ofWithExercises).toList();
-        return ResponseEntity.ok(exerciseGroupDTOs);
+        Map<Long, ArrayList<ExerciseForExerciseGroupDTO>> exercises = exerciseGroupRepository.findExercisesOfGroupsByExamId(examId).stream()
+                .collect(Collectors.groupingBy(ExerciseOfGroupDTO::groupId, Collectors.mapping(ExerciseOfGroupDTO::exercise, Collectors.toCollection(ArrayList::new))));
+        return ResponseEntity.ok(exerciseGroupRepository.findListRowsByExamId(examId).stream()
+                .map(group -> new ExerciseGroupDTO(group.id(), group.title(), group.isMandatory(), null, exercises.get(group.id()))).toList());
     }
 
     /**

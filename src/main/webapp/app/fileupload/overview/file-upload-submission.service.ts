@@ -49,17 +49,17 @@ export class FileUploadSubmissionService {
     }
 
     /**
-     * Returns File Upload submission from the server
+     * Opens a File Upload submission for assessment: loads the given result, or locks the submission for the current assessor if none is given
      * @param fileUploadSubmissionId the id of the File Upload submission
-     * @param correctionRound the correction round to load, used only without a result id
+     * @param correctionRound the correction round to assess, used only without a result id
      * @param resultId the result to load; when set, the correction round is not sent
      */
     get(fileUploadSubmissionId: number, correctionRound = 0, resultId?: number): Observable<FileUploadSubmission> {
         // in case resultId is set, we do not need the correction round
         const request =
             resultId && resultId > 0
-                ? this.fileUploadSubmissionApi.getFileUploadSubmission(fileUploadSubmissionId, undefined, resultId)
-                : this.fileUploadSubmissionApi.getFileUploadSubmission(fileUploadSubmissionId, correctionRound);
+                ? this.fileUploadSubmissionApi.getFileUploadSubmission(fileUploadSubmissionId, resultId)
+                : this.fileUploadSubmissionApi.lockFileUploadSubmission(fileUploadSubmissionId, correctionRound);
         return request.pipe(map((submission) => this.convertFileSubmissionFromServer(submission)));
     }
 
@@ -95,9 +95,11 @@ export class FileUploadSubmissionService {
      * @returns the submission, or undefined when no submission is left to assess
      */
     getSubmissionWithoutAssessment(exerciseId: number, lock?: boolean, correctionRound = 0): Observable<FileUploadSubmission | undefined> {
-        return this.fileUploadSubmissionApi
-            .getFileUploadSubmissionWithoutAssessment(exerciseId, lock || undefined, sentCorrectionRound(correctionRound))
-            .pipe(map((submission) => (submission ? this.convertFileSubmissionFromServer(submission) : undefined)));
+        const sentRound = sentCorrectionRound(correctionRound);
+        const request = lock
+            ? this.fileUploadSubmissionApi.lockFileUploadSubmissionWithoutAssessment(exerciseId, sentRound)
+            : this.fileUploadSubmissionApi.getFileUploadSubmissionWithoutAssessment(exerciseId, sentRound);
+        return request.pipe(map((submission) => (submission ? this.convertFileSubmissionFromServer(submission) : undefined)));
     }
 
     /**

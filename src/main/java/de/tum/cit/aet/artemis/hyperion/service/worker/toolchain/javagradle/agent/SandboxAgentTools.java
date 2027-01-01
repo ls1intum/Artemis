@@ -6,11 +6,13 @@ import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.Base64;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.BiConsumer;
 import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -370,12 +372,68 @@ public class SandboxAgentTools implements SubmitVetoAware, AuthoringProgress {
     @Tool(name = "write_file", description = AgentToolDescriptions.WRITE_FILE)
     public String writeFile(@ToolParam(description = AgentToolDescriptions.WRITE_FILE_PATH) String path,
             @ToolParam(description = AgentToolDescriptions.WRITE_FILE_CONTENT) String content) {
+        return writeFiles(List.of(new FileWrite(path, content)), null);
+    }
+
+    /** A complete UTF-8 file supplied to the multi-file authoring tool. */
+    public record FileWrite(String path, String content) {
+    }
+
+    @Tool(name = "write_files", description = AgentToolDescriptions.WRITE_FILES)
+    public String writeFiles(List<FileWrite> files) {
+        return writeFiles(files, null);
+    }
+
+    String writeFiles(List<FileWrite> files, @Nullable BiConsumer<String, String> notifyWrite) {
         latestMutationContent = null;
+        if (files == null || files.isEmpty() || files.size() > 8) {
+            return "ERROR: supply between one and eight files.";
+        }
+        Map<String, String> changes = new LinkedHashMap<>();
+        for (FileWrite file : files) {
+            if (file == null || file.path() == null || file.content() == null) {
+                return "ERROR: each file needs a path and content.";
+            }
+            String safe = SandboxPathPolicy.workspaceRelativePath(file.path());
+            String rejection = writeRejection(file.path(), safe, file.content());
+            if (rejection != null) {
+                return rejection;
+            }
+            if (changes.keySet().stream().anyMatch(path -> path.equals(safe) || path.startsWith(safe + "/") || safe.startsWith(path + "/"))) {
+                return "ERROR: conflicting file paths. No file was written.";
+            }
+            changes.put(safe, file.content());
+        }
+        changes.entrySet().removeIf(entry -> hasSameContent(entry.getKey(), entry.getValue()));
+        String path = files.getFirst().path();
+        if (changes.isEmpty()) {
+            return files.size() == 1
+                    ? "No change: '" + path + "' already has this exact content. Use verify to inspect the outstanding failure; change the implementation before writing again."
+                    : "No change: all files already have this exact content.";
+        }
+        try (InputStream archive = WorkspaceArchive.buildWorkspaceTarStream(changes, Map.of())) {
+            markDirty();
+            sandbox.copyIn(sessionId, WORKSPACE, archive);
+        }
+        catch (IOException | UncheckedIOException | WorkspaceArchive.RejectedWorkspaceEntryException failure) {
+            return "ERROR: could not write '" + path + "': " + failure.getMessage();
+        }
+        structuredMutations += changes.size();
+        if (notifyWrite != null) {
+            changes.forEach(notifyWrite);
+        }
+        if (files.size() == 1) {
+            latestMutationContent = files.getFirst().content();
+            return "Wrote " + latestMutationContent.length() + " characters to " + changes.keySet().iterator().next();
+        }
+        return "Wrote " + changes.size() + " files.";
+    }
+
+    private @Nullable String writeRejection(String path, @Nullable String safe, String content) {
         if (content.getBytes(StandardCharsets.UTF_8).length > WorkspaceArchive.MAX_FILE_BYTES) {
             return "ERROR: file exceeds the workspace size limit. No file was written.";
         }
-        String safe = SandboxPathPolicy.workspaceRelativePath(path);
-        String pathRejection = writablePathRejection(path, safe, "write");
+        String pathRejection = SandboxPathPolicy.writablePathRejection(path, safe, "write", currentStage, repairWritableRoots.get());
         if (pathRejection != null) {
             return pathRejection;
         }
@@ -387,19 +445,7 @@ public class SandboxAgentTools implements SubmitVetoAware, AuthoringProgress {
         if (packageRejection != null) {
             return packageRejection + " No file was written; the workspace is unchanged.";
         }
-        if (hasSameContent(safe, content)) {
-            return "No change: '" + safe + "' already has this exact content. Use verify to inspect the outstanding failure; change the implementation before writing again.";
-        }
-        try (InputStream archive = WorkspaceArchive.buildWorkspaceTarStream(Map.of(safe, content), Map.of())) {
-            sandbox.copyIn(sessionId, WORKSPACE, archive);
-        }
-        catch (IOException | UncheckedIOException | WorkspaceArchive.RejectedWorkspaceEntryException failure) {
-            return "ERROR: could not write '" + safe + "': " + failure.getMessage();
-        }
-        latestMutationContent = content;
-        structuredMutations++;
-        markDirty();
-        return "Wrote " + content.length() + " characters to " + safe;
+        return null;
     }
 
     private boolean hasSameContent(String path, String content) {
@@ -439,7 +485,7 @@ public class SandboxAgentTools implements SubmitVetoAware, AuthoringProgress {
         if (oldText.isEmpty()) {
             return "ERROR: oldText must not be empty.";
         }
-        String stageRejection = stageWriteRejection(safe);
+        String stageRejection = SandboxPathPolicy.stageWriteRejection(safe, currentStage, repairWritableRoots.get());
         if (stageRejection != null) {
             return stageRejection;
         }
@@ -475,7 +521,7 @@ public class SandboxAgentTools implements SubmitVetoAware, AuthoringProgress {
     public String deleteFile(@ToolParam(description = AgentToolDescriptions.DELETE_FILE_PATH) String path) {
         latestMutationContent = null;
         String safe = SandboxPathPolicy.workspaceRelativePath(path);
-        String pathRejection = writablePathRejection(path, safe, "delete");
+        String pathRejection = SandboxPathPolicy.writablePathRejection(path, safe, "delete", currentStage, repairWritableRoots.get());
         if (pathRejection != null) {
             return pathRejection;
         }
@@ -508,6 +554,13 @@ public class SandboxAgentTools implements SubmitVetoAware, AuthoringProgress {
     }
 
     /**
+     * @return the number of shell calls that can leave processes or changes outside the editable workspace
+     */
+    public int shellCommandCount() {
+        return bashSequence;
+    }
+
+    /**
      * Runs a shell command in the workspace root.
      *
      * @param command the shell command to run, as a single string
@@ -537,10 +590,13 @@ public class SandboxAgentTools implements SubmitVetoAware, AuthoringProgress {
         }
         // Even a read-only inspection invalidates the cached passing check, because a shell command can mutate the workspace outside the file tools' guardrails.
         markDirty();
+        if (verifier != null) {
+            verifier.invalidateFeedback();
+        }
         int sequence = bashSequence++;
         String logPath = SPILL_DIR + "/bash-" + sequence + ".log";
         String commandPath = SPILL_DIR + "/bash-" + sequence + ".sh";
-        List<String> protectedPaths = protectedWriteBoundaryPaths();
+        List<String> protectedPaths = SandboxPathPolicy.protectedWriteBoundaryPaths(currentStage, repairWritableRoots.get());
         String snapshotPath = SPILL_DIR + "/stage-snapshot-" + sequence;
         // Every element of the wrapper defends the meta line, which carries the only authoritative exit code. The command travels base64-encoded into its own script file so
         // unbalanced quoting fails inside `sh "$CMD"` rather than taking the wrapper down with it; the subshell keeps an `exit` inside the command (verify.sh does this) from
@@ -669,72 +725,6 @@ public class SandboxAgentTools implements SubmitVetoAware, AuthoringProgress {
             seededStructuralTests.set(result == null ? SeededStructuralTests.EMPTY : result);
         }
         return seededStructuralTests.get();
-    }
-
-    /** Validates structured mutations in the same order, retaining the operation in root-path errors. */
-    private @Nullable String writablePathRejection(String path, @Nullable String safe, String operation) {
-        if (safe == null) {
-            return SandboxPathPolicy.invalidPathError(path);
-        }
-        if (!SandboxPathPolicy.isWritableGenerationPath(safe)) {
-            return "ERROR: " + operation
-                    + " only SPEC.md, test-plan.json, problem-statement.md, or files inside solution/, template/, or tests/. Workspace build infrastructure is managed by Artemis.";
-        }
-        String stageRejection = stageWriteRejection(safe);
-        if (stageRejection != null) {
-            return stageRejection;
-        }
-        return SandboxPathPolicy.isManagedBuildInfrastructurePath(safe) ? SandboxPathPolicy.immutableHarnessError(safe) : null;
-    }
-
-    /**
-     * Stages are monotonic: a stage may correct its own executable artifact or an earlier executable dependency, but never pre-author a later one, which would leave the later
-     * stage undoing an artifact written before its instructions and gates existed. Repair loops may rewrite executable artifacts; the approved specification stays read-only
-     * through {@link #approvedContractWriteRejection}.
-     */
-    private @Nullable String stageWriteRejection(String path) {
-        GenerationStage stage = currentStage;
-        if (stage == null) {
-            Set<String> writableRoots = repairWritableRoots.get();
-            if (writableRoots == null || writableRoots.stream().anyMatch(root -> path.equals(root) || path.startsWith(root + "/"))) {
-                return null;
-            }
-            return "ERROR: the current repair cannot write '" + path
-                    + "'. Fix only the artifact surface implicated by the reviewed finding; verification will identify any concrete cross-artifact correction that is also needed.";
-        }
-        boolean allowed = switch (stage) {
-            case SPEC -> path.equals("SPEC.md");
-            case TESTS -> path.startsWith("solution/") || path.startsWith("template/") || path.startsWith("tests/") || path.equals("test-plan.json");
-            case STATEMENT -> path.equals("problem-statement.md");
-        };
-        if (allowed) {
-            return null;
-        }
-        return "ERROR: the current " + stage + " stage cannot write '" + path
-                + "'. Finish only this stage's artifact (or correct an earlier dependency); the dedicated later stage will author this file with its own instructions and gate.";
-    }
-
-    /** The wrapper snapshots these and rolls them back by comparison, because write intent cannot be guessed from arbitrary shell command text. */
-    private static List<String> protectedStagePaths(@Nullable GenerationStage stage) {
-        if (stage == null) {
-            return List.of();
-        }
-        return switch (stage) {
-            case SPEC -> List.of("solution", "template", "tests", "test-plan.json", "problem-statement.md");
-            case TESTS -> List.of("SPEC.md", "problem-statement.md");
-            case STATEMENT -> List.of("SPEC.md", "solution", "template", "tests", "test-plan.json");
-        };
-    }
-
-    private List<String> protectedWriteBoundaryPaths() {
-        if (currentStage != null) {
-            return protectedStagePaths(currentStage);
-        }
-        Set<String> writableRoots = repairWritableRoots.get();
-        if (writableRoots == null) {
-            return List.of();
-        }
-        return List.of("SPEC.md", "solution", "template", "tests", "test-plan.json", "problem-statement.md").stream().filter(path -> !writableRoots.contains(path)).toList();
     }
 
     private static String stageSnapshotSetup(List<String> protectedPaths) {

@@ -9,7 +9,6 @@
 /* The rail of the collapsed panel lies inside the panel's own frame, so it draws none of its own */
 jhi-collapsed-panel-rail {
     --collapsed-panel-rail-border: 0;
-    --collapsed-panel-rail-radius: 0;
 }
 
 :host(.fill) {
@@ -25,7 +24,7 @@ jhi-collapsed-panel-rail {
     flex-direction: column;
     overflow: hidden;
     border: 1px solid var(--border-color);
-    border-radius: 0.375rem;
+    border-radius: var(--radius);
     background-color: var(--module-bg);
     color: var(--body-color);
 }
@@ -79,7 +78,7 @@ jhi-collapsed-panel-rail {
     display: inline-block;
     min-width: 1.25rem;
     padding: 0 0.375rem;
-    border-radius: 999px;
+    border-radius: 9999px;
     background: color-mix(in srgb, var(--body-color) 10%, transparent);
     font-size: var(--text-xs);
     font-variant-numeric: tabular-nums;

@@ -37,7 +37,7 @@ test.describe('Modeling example submission practice assessment', { tag: '@slow' 
             data: {
                 exercise: modelingExercise,
                 usedForTutorial: true,
-                submission: { ...modelingExerciseSubmissionTemplate, id: null, participation: null, exampleSubmission: true },
+                submission: { ...modelingExerciseSubmissionTemplate, id: null, participation: null },
             },
         });
         expect(exampleSubmissionResponse.ok()).toBe(true);

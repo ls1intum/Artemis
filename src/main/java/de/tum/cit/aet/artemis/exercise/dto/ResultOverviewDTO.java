@@ -38,4 +38,15 @@ public record ResultOverviewDTO(Long id, ZonedDateTime completionDate, Double sc
         return new ResultOverviewDTO(result.getId(), result.getCompletionDate(), result.getScore(), result.isRated(), result.isSuccessful(), result.getAssessmentType(),
                 result.getCodeIssueCount(), result.getTestCaseCount(), result.getPassedTestCaseCount());
     }
+
+    /**
+     * Maps a selected result.
+     *
+     * @param result the selected result
+     * @return the projected result
+     */
+    public static ResultOverviewDTO of(SubmissionResultRowDTO result) {
+        return new ResultOverviewDTO(result.id(), result.completionDate(), result.score(), result.rated(), result.successful(), result.assessmentType(), result.codeIssueCount(),
+                result.testCaseCount(), result.passedTestCaseCount());
+    }
 }

@@ -1,6 +1,5 @@
 import { Course, CourseInformationSharingConfiguration } from 'app/course/shared/entities/course.model';
 import { User } from 'app/account/user/user.model';
-import { Reaction } from 'app/communication/shared/entities/reaction.model';
 import { Exercise, ExerciseType } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { Lecture } from 'app/lecture/shared/entities/lecture.model';
 import { Post } from 'app/communication/shared/entities/post.model';
@@ -11,7 +10,8 @@ import { ConversationParticipant } from 'app/communication/shared/entities/conve
 import { Conversation, ConversationType } from 'app/communication/shared/entities/conversation/conversation.model';
 import { AttachmentVideoUnit } from 'app/lecture/shared/entities/lecture-unit/attachmentVideoUnit.model';
 import { Slide } from 'app/lecture/shared/entities/lecture-unit/slide.model';
-import { Channel, ChannelDTO, ChannelSubType } from 'app/communication/shared/entities/conversation/channel.model';
+import { Channel, ChannelDTO } from 'app/communication/shared/entities/conversation/channel.model';
+import { ChannelSubType } from 'app/openapi/model/channel-sub-type';
 import { Exam } from 'app/exam/shared/entities/exam.model';
 import { PlagiarismCase } from 'app/plagiarism/shared/entities/PlagiarismCase';
 import { LectureUnitType } from 'app/lecture/shared/entities/lecture-unit/lectureUnit.model';
@@ -44,9 +44,6 @@ export const communicationUser2 = { id: 2, name: 'username2', login: 'login2' } 
 export const communicationTutor = { id: 4, name: 'username4', login: 'login4' } as User;
 
 export const communicationTags = ['Tag1', 'Tag2'];
-
-export const communicationReactionUser2 = { id: 2, user: communicationUser2, emojiId: 'smile', creationDate: undefined } as Reaction;
-export const communicationReactionToCreate = { emojiId: 'cheerio', creationDate: undefined } as Reaction;
 
 export const communicationFaq1 = { id: 1, questionTitle: 'title', questionAnswer: 'answer' };
 export const communicationFaq2 = { id: 2, questionTitle: 'title', questionAnswer: 'answer' };
@@ -310,7 +307,7 @@ export const plagiarismPost = {
 export const communicationGeneralChannelDTO = {
     id: 17,
     type: ConversationType.CHANNEL,
-    subType: ChannelSubType.GENERAL,
+    subType: ChannelSubType.General,
     isCourseWide: true,
     name: 'general-channel',
 } as ChannelDTO;
@@ -318,7 +315,7 @@ export const communicationGeneralChannelDTO = {
 export const communicationExerciseChannelDTO = {
     id: 14,
     type: ConversationType.CHANNEL,
-    subType: ChannelSubType.EXERCISE,
+    subType: ChannelSubType.Exercise,
     isCourseWide: true,
     subTypeReferenceId: communicationExercise.id,
 
@@ -328,7 +325,7 @@ export const communicationExerciseChannelDTO = {
 export const communicationLectureChannelDTO = {
     id: 15,
     type: ConversationType.CHANNEL,
-    subType: ChannelSubType.LECTURE,
+    subType: ChannelSubType.Lecture,
     isCourseWide: true,
     subTypeReferenceId: communicationLecture.id,
     name: 'lecture-channel',
@@ -337,7 +334,7 @@ export const communicationLectureChannelDTO = {
 export const communicationExamChannelDTO = {
     id: 20,
     type: ConversationType.CHANNEL,
-    subType: ChannelSubType.EXAM,
+    subType: ChannelSubType.Exam,
     isCourseWide: true,
     subTypeReferenceId: communicationExam.id,
     name: 'exam-channel',

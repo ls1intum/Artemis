@@ -40,6 +40,9 @@ import de.tum.cit.aet.artemis.exercise.dto.review.UpdateThreadResolvedStateDTO;
 import de.tum.cit.aet.artemis.exercise.dto.review.UserCommentContentDTO;
 import de.tum.cit.aet.artemis.exercise.service.ExerciseEditorSyncService;
 import de.tum.cit.aet.artemis.exercise.service.review.ExerciseReviewService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 
 @Profile(PROFILE_CORE)
 @Lazy
@@ -66,6 +69,11 @@ public class ExerciseReviewResource {
      * @param createCommentThreadDTO the thread data
      * @return the created thread with its initial comment
      */
+    @Operation(summary = "Create a review thread", description = "Creates the thread with its first comment.")
+    @ApiResponse(responseCode = "201", description = "The created thread")
+    @ApiResponse(responseCode = "400", description = "A required field is missing or invalid, the file path or the auxiliary repository does not fit the target, the exercise is not a programming exercise although the target is a repository, or the problem statement has no version.", content = @Content)
+    @ApiResponse(responseCode = "403", description = "The caller is not at least an editor in the course of the exercise.", content = @Content)
+    @ApiResponse(responseCode = "404", description = "The exercise or the auxiliary repository does not exist.", content = @Content)
     @PostMapping("exercises/{exerciseId}/review-threads")
     @EnforceAtLeastEditorInExercise
     public ResponseEntity<CommentThreadDTO> createThread(@PathVariable long exerciseId, @Valid @NotNull @RequestBody CreateCommentThreadDTO createCommentThreadDTO)
@@ -85,14 +93,14 @@ public class ExerciseReviewResource {
      * @param exerciseId the exercise id
      * @return list of comment threads with comments
      */
+    @Operation(summary = "List the review threads of an exercise")
+    @ApiResponse(responseCode = "200", description = "The threads with their comments")
+    @ApiResponse(responseCode = "403", description = "The caller is not at least an editor in the course of the exercise.", content = @Content)
     @GetMapping("exercises/{exerciseId}/review-threads")
     @EnforceAtLeastEditorInExercise
     public ResponseEntity<List<CommentThreadDTO>> getThreads(@PathVariable long exerciseId) {
         log.debug("REST request to get exercise review threads for exercise {}", exerciseId);
-        List<CommentThreadDTO> threads = exerciseReviewService.findThreadsWithCommentsByExerciseId(exerciseId).stream()
-                .sorted(Comparator.comparing(CommentThread::getId, Comparator.nullsLast(Comparator.naturalOrder())))
-                .map(thread -> new CommentThreadDTO(thread, CommentDTO.fromThread(thread))).toList();
-        return ResponseEntity.ok(threads);
+        return ResponseEntity.ok(exerciseReviewService.findThreadsWithCommentsByExerciseId(exerciseId));
     }
 
     /**
@@ -102,6 +110,11 @@ public class ExerciseReviewResource {
      * @param createCommentThreadGroupDTO the group data
      * @return the created group
      */
+    @Operation(summary = "Group review threads")
+    @ApiResponse(responseCode = "201", description = "The created group")
+    @ApiResponse(responseCode = "400", description = "The request names fewer than two threads, or a thread does not exist, belongs to another exercise, or already has a group.", content = @Content)
+    @ApiResponse(responseCode = "403", description = "The caller is not at least an editor in the course of the exercise.", content = @Content)
+    @ApiResponse(responseCode = "404", description = "The exercise does not exist.", content = @Content)
     @PostMapping("exercises/{exerciseId}/review-thread-groups")
     @EnforceAtLeastEditorInExercise
     public ResponseEntity<CommentThreadGroupDTO> createThreadGroup(@PathVariable long exerciseId,
@@ -120,6 +133,11 @@ public class ExerciseReviewResource {
      * @param groupId    the group id
      * @return 204 No Content
      */
+    @Operation(summary = "Delete a group of review threads", description = "Keeps the threads.")
+    @ApiResponse(responseCode = "204", description = "The response has no body.", content = @Content)
+    @ApiResponse(responseCode = "400", description = "The group belongs to another exercise.", content = @Content)
+    @ApiResponse(responseCode = "403", description = "The caller is not at least an editor in the course of the exercise.", content = @Content)
+    @ApiResponse(responseCode = "404", description = "The group does not exist.", content = @Content)
     @DeleteMapping("exercises/{exerciseId}/review-thread-groups/{groupId}")
     @EnforceAtLeastEditorInExercise
     public ResponseEntity<Void> deleteThreadGroup(@PathVariable long exerciseId, @PathVariable long groupId) {
@@ -137,6 +155,11 @@ public class ExerciseReviewResource {
      * @param content    the comment content
      * @return the created comment
      */
+    @Operation(summary = "Reply to a review thread")
+    @ApiResponse(responseCode = "201", description = "The created comment")
+    @ApiResponse(responseCode = "400", description = "The text is missing or too long, or the thread belongs to another exercise.", content = @Content)
+    @ApiResponse(responseCode = "403", description = "The caller is not at least an editor in the course of the exercise.", content = @Content)
+    @ApiResponse(responseCode = "404", description = "The thread does not exist.", content = @Content)
     @PostMapping("exercises/{exerciseId}/review-threads/{threadId}/comments")
     @EnforceAtLeastEditorInExercise
     public ResponseEntity<CommentDTO> createUserComment(@PathVariable long exerciseId, @PathVariable long threadId, @Valid @NotNull @RequestBody UserCommentContentDTO content)
@@ -155,6 +178,11 @@ public class ExerciseReviewResource {
      * @param commentId  the comment id
      * @return 204 No Content
      */
+    @Operation(summary = "Delete a review comment", description = "Also deletes the thread if it has no other comment.")
+    @ApiResponse(responseCode = "204", description = "The response has no body.", content = @Content)
+    @ApiResponse(responseCode = "400", description = "The comment belongs to another exercise.", content = @Content)
+    @ApiResponse(responseCode = "403", description = "The caller is not at least an editor in the course of the exercise.", content = @Content)
+    @ApiResponse(responseCode = "404", description = "The comment does not exist.", content = @Content)
     @DeleteMapping("exercises/{exerciseId}/review-comments/{commentId}")
     @EnforceAtLeastEditorInExercise
     public ResponseEntity<Void> deleteComment(@PathVariable long exerciseId, @PathVariable long commentId) {
@@ -172,6 +200,11 @@ public class ExerciseReviewResource {
      * @param dto        the resolved state
      * @return the updated thread
      */
+    @Operation(summary = "Resolve or reopen a review thread")
+    @ApiResponse(responseCode = "200", description = "The updated thread")
+    @ApiResponse(responseCode = "400", description = "The state is missing, or the thread belongs to another exercise.", content = @Content)
+    @ApiResponse(responseCode = "403", description = "The caller is not at least an editor in the course of the exercise.", content = @Content)
+    @ApiResponse(responseCode = "404", description = "The thread does not exist.", content = @Content)
     @PutMapping("exercises/{exerciseId}/review-threads/{threadId}/resolved")
     @EnforceAtLeastEditorInExercise
     public ResponseEntity<CommentThreadDTO> updateThreadResolvedState(@PathVariable long exerciseId, @PathVariable long threadId,
@@ -191,6 +224,11 @@ public class ExerciseReviewResource {
      * @param dto        the resolved state
      * @return updated group threads
      */
+    @Operation(summary = "Resolve or reopen all threads of a group")
+    @ApiResponse(responseCode = "200", description = "The threads of the group")
+    @ApiResponse(responseCode = "400", description = "The state is missing, or the group belongs to another exercise.", content = @Content)
+    @ApiResponse(responseCode = "403", description = "The caller is not at least an editor in the course of the exercise.", content = @Content)
+    @ApiResponse(responseCode = "404", description = "The group does not exist.", content = @Content)
     @PutMapping("exercises/{exerciseId}/review-thread-groups/{groupId}/resolved")
     @EnforceAtLeastEditorInExercise
     public ResponseEntity<List<CommentThreadDTO>> updateThreadGroupResolvedState(@PathVariable long exerciseId, @PathVariable long groupId,
@@ -210,6 +248,11 @@ public class ExerciseReviewResource {
      * @param dto        the updated content
      * @return the updated comment
      */
+    @Operation(summary = "Edit a review comment")
+    @ApiResponse(responseCode = "200", description = "The updated comment")
+    @ApiResponse(responseCode = "400", description = "The text is missing or too long, the comment was not written by a user, or it belongs to another exercise.", content = @Content)
+    @ApiResponse(responseCode = "403", description = "The caller is not at least an editor in the course of the exercise.", content = @Content)
+    @ApiResponse(responseCode = "404", description = "The comment does not exist.", content = @Content)
     @PutMapping("exercises/{exerciseId}/review-comments/{commentId}")
     @EnforceAtLeastEditorInExercise
     public ResponseEntity<CommentDTO> updateUserCommentContent(@PathVariable long exerciseId, @PathVariable long commentId,
@@ -229,6 +272,11 @@ public class ExerciseReviewResource {
      * @param commentId  the consistency comment id
      * @return the updated comment
      */
+    @Operation(summary = "Mark a suggested fix as applied", description = "Changes only the comment, not the code.")
+    @ApiResponse(responseCode = "200", description = "The updated comment")
+    @ApiResponse(responseCode = "400", description = "The comment has no suggested fix, or it belongs to another exercise.", content = @Content)
+    @ApiResponse(responseCode = "403", description = "The caller is not at least an editor in the course of the exercise.", content = @Content)
+    @ApiResponse(responseCode = "404", description = "The comment does not exist.", content = @Content)
     @PutMapping("exercises/{exerciseId}/review-comments/{commentId}/inline-fix/applied")
     @EnforceAtLeastEditorInExercise
     public ResponseEntity<CommentDTO> markConsistencyInlineFixApplied(@PathVariable long exerciseId, @PathVariable long commentId) {

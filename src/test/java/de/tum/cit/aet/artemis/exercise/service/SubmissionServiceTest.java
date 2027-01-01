@@ -9,7 +9,6 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -25,6 +24,7 @@ import de.tum.cit.aet.artemis.assessment.domain.FeedbackType;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.assessment.dto.ComplaintDTO;
 import de.tum.cit.aet.artemis.assessment.repository.ComplaintRepository;
+import de.tum.cit.aet.artemis.assessment.test_repository.ComplaintTestRepository;
 import de.tum.cit.aet.artemis.assessment.test_repository.ResultTestRepository;
 import de.tum.cit.aet.artemis.assessment.util.ComplaintUtilService;
 import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
@@ -37,6 +37,7 @@ import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.domain.Submission;
 import de.tum.cit.aet.artemis.exercise.dto.SubmissionResponseDTO;
 import de.tum.cit.aet.artemis.exercise.dto.SubmissionWithComplaintDTO;
+import de.tum.cit.aet.artemis.exercise.dto.SubmissionWithResultsRowDTO;
 import de.tum.cit.aet.artemis.exercise.participation.util.ParticipationUtilService;
 import de.tum.cit.aet.artemis.fileupload.domain.FileUploadExercise;
 import de.tum.cit.aet.artemis.fileupload.domain.FileUploadSubmission;
@@ -70,7 +71,7 @@ class SubmissionServiceTest extends AbstractSpringIntegrationIndependentBatchTes
     private UserTestRepository userRepository;
 
     @Autowired
-    private ComplaintRepository complaintRepository;
+    private ComplaintTestRepository complaintRepository;
 
     @Autowired
     private UserUtilService userUtilService;
@@ -118,13 +119,13 @@ class SubmissionServiceTest extends AbstractSpringIntegrationIndependentBatchTes
 
     private Optional<Submission> unassessedSubmissionCorrectionRound1Tutor2;
 
-    private List<Submission> submissionListTutor1CorrectionRound0;
+    private List<SubmissionWithResultsRowDTO> submissionListTutor1CorrectionRound0;
 
-    private List<Submission> submissionListTutor2CorrectionRound0;
+    private List<SubmissionWithResultsRowDTO> submissionListTutor2CorrectionRound0;
 
-    private List<Submission> submissionListTutor1CorrectionRound1;
+    private List<SubmissionWithResultsRowDTO> submissionListTutor1CorrectionRound1;
 
-    private List<Submission> submissionListTutor2CorrectionRound1;
+    private List<SubmissionWithResultsRowDTO> submissionListTutor2CorrectionRound1;
 
     // set to true, if a tutor is only able to assess a submission if they have not assessed it any prior correction rounds
     private final boolean tutorAssessUnique = true;
@@ -149,22 +150,6 @@ class SubmissionServiceTest extends AbstractSpringIntegrationIndependentBatchTes
                 .orElse(null);
         examFileUploadExercise = (FileUploadExercise) exam.getExerciseGroups().get(2).getExercises().stream().filter(exy -> exy instanceof FileUploadExercise).findAny()
                 .orElse(null);
-    }
-
-    @AfterEach
-    void tearDown() {
-        if (submissionListTutor1CorrectionRound0 != null) {
-            submissionListTutor1CorrectionRound0.clear();
-        }
-        if (submissionListTutor2CorrectionRound0 != null) {
-            submissionListTutor2CorrectionRound0.clear();
-        }
-        if (submissionListTutor1CorrectionRound1 != null) {
-            submissionListTutor1CorrectionRound1.clear();
-        }
-        if (submissionListTutor2CorrectionRound1 != null) {
-            submissionListTutor2CorrectionRound1.clear();
-        }
     }
 
     @Test
@@ -201,16 +186,20 @@ class SubmissionServiceTest extends AbstractSpringIntegrationIndependentBatchTes
         userUtilService.changeUser(TEST_PREFIX + "tutor1");
         unassessedSubmissionCorrectionRound0Tutor1 = submissionService.getRandomAssessableSubmission(exercise, true, 0);
         unassessedSubmissionCorrectionRound1Tutor1 = submissionService.getRandomAssessableSubmission(exercise, true, 1);
-        submissionListTutor1CorrectionRound0 = submissionService.getAllSubmissionsAssessedByTutorForCorrectionRoundAndExerciseIgnoreTestRuns(exercise.getId(), tutor1, true, 0);
-        submissionListTutor1CorrectionRound1 = submissionService.getAllSubmissionsAssessedByTutorForCorrectionRoundAndExerciseIgnoreTestRuns(exercise.getId(), tutor1, true, 1);
+        submissionListTutor1CorrectionRound0 = submissionService.getAllSubmissionsAssessedByTutorForCorrectionRoundAndExerciseIgnoreTestRuns(exercise.getId(), tutor1.getId(), true,
+                0);
+        submissionListTutor1CorrectionRound1 = submissionService.getAllSubmissionsAssessedByTutorForCorrectionRoundAndExerciseIgnoreTestRuns(exercise.getId(), tutor1.getId(), true,
+                1);
     }
 
     private void getTutorSpecificCallsTutor2(Exercise exercise) {
         userUtilService.changeUser(TEST_PREFIX + "tutor2");
         unassessedSubmissionCorrectionRound0Tutor2 = submissionService.getRandomAssessableSubmission(exercise, true, 0);
         unassessedSubmissionCorrectionRound1Tutor2 = submissionService.getRandomAssessableSubmission(exercise, true, 1);
-        submissionListTutor2CorrectionRound0 = submissionService.getAllSubmissionsAssessedByTutorForCorrectionRoundAndExerciseIgnoreTestRuns(exercise.getId(), tutor2, true, 0);
-        submissionListTutor2CorrectionRound1 = submissionService.getAllSubmissionsAssessedByTutorForCorrectionRoundAndExerciseIgnoreTestRuns(exercise.getId(), tutor2, true, 1);
+        submissionListTutor2CorrectionRound0 = submissionService.getAllSubmissionsAssessedByTutorForCorrectionRoundAndExerciseIgnoreTestRuns(exercise.getId(), tutor2.getId(), true,
+                0);
+        submissionListTutor2CorrectionRound1 = submissionService.getAllSubmissionsAssessedByTutorForCorrectionRoundAndExerciseIgnoreTestRuns(exercise.getId(), tutor2.getId(), true,
+                1);
     }
 
     private void getQueryResults(Exercise exercise) {
@@ -331,7 +320,7 @@ class SubmissionServiceTest extends AbstractSpringIntegrationIndependentBatchTes
         assertThat(unassessedSubmissionCorrectionRound1Tutor2).contains(submission1);
 
         assertThat(submissionListTutor1CorrectionRound0).hasSize(1);
-        assertThat(submissionListTutor1CorrectionRound0.getFirst()).isEqualTo(submission1);
+        assertThat(submissionListTutor1CorrectionRound0.getFirst().submission().id()).isEqualTo(submission1.getId());
         assertThat(submissionListTutor2CorrectionRound0).isEmpty();
         assertThat(submissionListTutor1CorrectionRound1).isEmpty();
         assertThat(submissionListTutor2CorrectionRound1).isEmpty();
@@ -363,7 +352,7 @@ class SubmissionServiceTest extends AbstractSpringIntegrationIndependentBatchTes
         assertThat(unassessedSubmissionCorrectionRound1Tutor1).isEmpty();
 
         assertThat(submissionListTutor1CorrectionRound0).hasSize(1);
-        assertThat(submissionListTutor1CorrectionRound0.getFirst()).isEqualTo(submission1);
+        assertThat(submissionListTutor1CorrectionRound0.getFirst().submission().id()).isEqualTo(submission1.getId());
         assertThat(submissionListTutor2CorrectionRound0).isEmpty();
         assertThat(submissionListTutor1CorrectionRound1).isEmpty();
         assertThat(submissionListTutor2CorrectionRound1).isEmpty();
@@ -392,11 +381,11 @@ class SubmissionServiceTest extends AbstractSpringIntegrationIndependentBatchTes
         assertThat(unassessedSubmissionCorrectionRound1Tutor1).isEmpty();
 
         assertThat(submissionListTutor1CorrectionRound0).hasSize(1);
-        assertThat(submissionListTutor1CorrectionRound0.getFirst()).isEqualTo(submission1);
+        assertThat(submissionListTutor1CorrectionRound0.getFirst().submission().id()).isEqualTo(submission1.getId());
         assertThat(submissionListTutor2CorrectionRound0).isEmpty();
         assertThat(submissionListTutor1CorrectionRound1).isEmpty();
         assertThat(submissionListTutor2CorrectionRound1).hasSize(1);
-        assertThat(submissionListTutor2CorrectionRound1.getFirst()).isEqualTo(submission1);
+        assertThat(submissionListTutor2CorrectionRound1.getFirst().submission().id()).isEqualTo(submission1.getId());
 
     }
 
@@ -429,11 +418,11 @@ class SubmissionServiceTest extends AbstractSpringIntegrationIndependentBatchTes
         assertThat(unassessedSubmissionCorrectionRound1Tutor1).isEmpty();
 
         assertThat(submissionListTutor1CorrectionRound0).hasSize(1);
-        assertThat(submissionListTutor1CorrectionRound0.getFirst()).isEqualTo(submission1);
+        assertThat(submissionListTutor1CorrectionRound0.getFirst().submission().id()).isEqualTo(submission1.getId());
         assertThat(submissionListTutor2CorrectionRound0).isEmpty();
         assertThat(submissionListTutor1CorrectionRound1).isEmpty();
         assertThat(submissionListTutor2CorrectionRound1).hasSize(1);
-        assertThat(submissionListTutor2CorrectionRound1.getFirst()).isEqualTo(submission1);
+        assertThat(submissionListTutor2CorrectionRound1.getFirst().submission().id()).isEqualTo(submission1.getId());
     }
 
     @Test
@@ -441,13 +430,13 @@ class SubmissionServiceTest extends AbstractSpringIntegrationIndependentBatchTes
     void modelingAssessmentReadsDoNotGrowWithEligibleStudents() {
         var first = participationUtilService.addSubmission(examModelingExercise, new ModelingSubmission().submitted(true), TEST_PREFIX + "student1");
         queryInterceptor.startQueryCount();
-        assertThat(modelingSubmissionService.findRandomSubmissionWithoutExistingAssessment(false, 0, examModelingExercise, true)).contains((ModelingSubmission) first);
+        assertThat(modelingSubmissionService.findRandomSubmissionWithoutExistingAssessment(0, examModelingExercise)).contains((ModelingSubmission) first);
         long single = queryInterceptor.getQueryCount();
 
         participationUtilService.addSubmission(examModelingExercise, new ModelingSubmission().submitted(true), TEST_PREFIX + "student2");
         participationUtilService.addSubmission(examModelingExercise, new ModelingSubmission().submitted(true), TEST_PREFIX + "student3");
         queryInterceptor.startQueryCount();
-        assertThat(modelingSubmissionService.findRandomSubmissionWithoutExistingAssessment(false, 0, examModelingExercise, true)).isPresent();
+        assertThat(modelingSubmissionService.findRandomSubmissionWithoutExistingAssessment(0, examModelingExercise)).isPresent();
         assertThat(queryInterceptor.getQueryCount()).isEqualTo(single);
     }
 
@@ -501,7 +490,7 @@ class SubmissionServiceTest extends AbstractSpringIntegrationIndependentBatchTes
         assertThat(unassessedSubmissionCorrectionRound1Tutor2).contains(submission1);
 
         assertThat(submissionListTutor1CorrectionRound0).hasSize(1);
-        assertThat(submissionListTutor1CorrectionRound0.getFirst()).isEqualTo(submission1);
+        assertThat(submissionListTutor1CorrectionRound0.getFirst().submission().id()).isEqualTo(submission1.getId());
 
         assertThat(submissionListTutor2CorrectionRound0).isEmpty();
         assertThat(submissionListTutor1CorrectionRound1).isEmpty();
@@ -534,7 +523,7 @@ class SubmissionServiceTest extends AbstractSpringIntegrationIndependentBatchTes
         assertThat(unassessedSubmissionCorrectionRound1Tutor1).isEmpty();
 
         assertThat(submissionListTutor1CorrectionRound0).hasSize(1);
-        assertThat(submissionListTutor1CorrectionRound0.getFirst()).isEqualTo(submission1);
+        assertThat(submissionListTutor1CorrectionRound0.getFirst().submission().id()).isEqualTo(submission1.getId());
         assertThat(submissionListTutor2CorrectionRound0).isEmpty();
         assertThat(submissionListTutor1CorrectionRound1).isEmpty();
         assertThat(submissionListTutor2CorrectionRound1).isEmpty();
@@ -563,11 +552,11 @@ class SubmissionServiceTest extends AbstractSpringIntegrationIndependentBatchTes
         assertThat(unassessedSubmissionCorrectionRound1Tutor1).isEmpty();
 
         assertThat(submissionListTutor1CorrectionRound0).hasSize(1);
-        assertThat(submissionListTutor1CorrectionRound0.getFirst()).isEqualTo(submission1);
+        assertThat(submissionListTutor1CorrectionRound0.getFirst().submission().id()).isEqualTo(submission1.getId());
         assertThat(submissionListTutor2CorrectionRound0).isEmpty();
         assertThat(submissionListTutor1CorrectionRound1).isEmpty();
         assertThat(submissionListTutor2CorrectionRound1).hasSize(1);
-        assertThat(submissionListTutor2CorrectionRound1.getFirst()).isEqualTo(submission1);
+        assertThat(submissionListTutor2CorrectionRound1.getFirst().submission().id()).isEqualTo(submission1.getId());
 
     }
 
@@ -598,11 +587,11 @@ class SubmissionServiceTest extends AbstractSpringIntegrationIndependentBatchTes
         assertThat(unassessedSubmissionCorrectionRound1Tutor1).isEmpty();
 
         assertThat(submissionListTutor1CorrectionRound0).hasSize(1);
-        assertThat(submissionListTutor1CorrectionRound0.getFirst()).isEqualTo(submission1);
+        assertThat(submissionListTutor1CorrectionRound0.getFirst().submission().id()).isEqualTo(submission1.getId());
         assertThat(submissionListTutor2CorrectionRound0).isEmpty();
         assertThat(submissionListTutor1CorrectionRound1).isEmpty();
         assertThat(submissionListTutor2CorrectionRound1).hasSize(1);
-        assertThat(submissionListTutor2CorrectionRound1.getFirst()).isEqualTo(submission1);
+        assertThat(submissionListTutor2CorrectionRound1.getFirst().submission().id()).isEqualTo(submission1.getId());
     }
 
     @Test

@@ -16,7 +16,7 @@ import com.github.dockerjava.api.exception.NotFoundException;
  * Prepares the configured sandbox image using the build agents' local-cache-first pull policy.
  * Resolves tags to a local image ID before worker admission, so running jobs cannot switch images.
  */
-final class WorkerSandboxImageResolver {
+public final class WorkerSandboxImageResolver {
 
     private static final Logger log = LoggerFactory.getLogger(WorkerSandboxImageResolver.class);
 
@@ -34,7 +34,8 @@ final class WorkerSandboxImageResolver {
      * @param reference    the configured versioned tag, registry digest or local image ID
      * @return the immutable local image ID
      */
-    static String resolve(DockerClient dockerClient, String reference) {
+    public static String resolve(DockerClient dockerClient, String reference) {
+        WorkerSettings.requireVersionedImage(reference);
         try {
             return inspectImageId(dockerClient, reference);
         }

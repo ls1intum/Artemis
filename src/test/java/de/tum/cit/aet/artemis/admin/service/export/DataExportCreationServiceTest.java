@@ -995,7 +995,7 @@ class DataExportCreationServiceTest extends AbstractSpringIntegrationJenkinsLoca
             var attempt = examUtilService.addStudentExamForPracticeExam(exam, student);
             attempt.setExercises(new ArrayList<>(List.of(quiz)));
             attempt.setSubmitted(true);
-            studentExamRepository.save(attempt);
+            studentExamRepository.saveWithStartAndHandIn(attempt);
         }
 
         var attempts = studentExamRepository.findAllWithExercisesByUserId(student.getId()).stream().filter(attempt -> attempt.getExam().getId().equals(exam.getId())).toList();

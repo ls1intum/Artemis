@@ -1,34 +1,39 @@
-import { HttpClient, HttpErrorResponse, HttpParams, HttpResponse } from '@angular/common/http';
+import { HttpErrorResponse, HttpResponse } from '@angular/common/http';
 import { Injectable, OnDestroy, inject } from '@angular/core';
 import { Params } from '@angular/router';
 import { AnswerPostService } from 'app/communication/service/answer-post.service';
-import { ConversationService } from 'app/communication/conversations/service/conversation.service';
-import { ForwardedMessageService } from 'app/communication/service/forwarded-message.service';
 import {
     CommunicationCrudAction,
     CommunicationWebsocketChannelPrefix,
     ContextInformation,
-    DisplayPriority,
     PageType,
     PostContextFilter,
-    PostSortCriterion,
     RouteComponents,
-    SortDirection,
     getUnreadPostsByLastReadDate,
 } from 'app/communication/communication.util';
+import { DisplayPriority } from 'app/openapi/model/display-priority';
+import { PostSortCriterion } from 'app/openapi/model/post-sort-criterion';
+import { SortingOrder } from 'app/openapi/model/sorting-order';
 import { PostService } from 'app/communication/service/post.service';
-import { ReactionService } from 'app/communication/service/reaction.service';
+import { toPostUpdate, toReaction, toReactionRequest } from 'app/communication/service/posting-dto-mapper';
 import { SavedPostService } from 'app/communication/service/saved-post.service';
 import { AnswerPost } from 'app/communication/shared/entities/answer-post.model';
-import { ChannelDTO, ChannelSubType, getAsChannelDTO } from 'app/communication/shared/entities/conversation/channel.model';
+import { ChannelDTO, getAsChannelDTO } from 'app/communication/shared/entities/conversation/channel.model';
+import { ConversationApi } from 'app/openapi/api/conversation-api';
+import { ForwardedMessageApi } from 'app/openapi/api/forwarded-message-api';
+import { ReactionApi } from 'app/openapi/api/reaction-api';
+import { ChannelSubType } from 'app/openapi/model/channel-sub-type';
 import { Conversation, ConversationDTO } from 'app/communication/shared/entities/conversation/conversation.model';
 import { getAsGroupChatDTO } from 'app/communication/shared/entities/conversation/group-chat.model';
 import { getAsOneToOneChatDTO } from 'app/communication/shared/entities/conversation/one-to-one-chat.model';
 import { Faq } from 'app/communication/shared/entities/faq.model';
-import { ForwardedMessage, ForwardedMessageDTO, ForwardedMessagesGroupDTO } from 'app/communication/shared/entities/forwarded-message.model';
-import { PostBroadcastDTO } from 'app/communication/shared/entities/post-broadcast-dto.model';
+import { PostBroadcastDTO, PostUpdate } from 'app/communication/shared/entities/post-broadcast-dto.model';
 import { Post } from 'app/communication/shared/entities/post.model';
-import { Posting, PostingType, SavedPostStatus } from 'app/communication/shared/entities/posting.model';
+import { Posting } from 'app/communication/shared/entities/posting.model';
+import { ForwardedMessage } from 'app/openapi/model/forwarded-message';
+import { ForwardedMessagesGroup } from 'app/openapi/model/forwarded-messages-group';
+import { PostingType } from 'app/openapi/model/posting-type';
+import { SavedPostStatus } from 'app/openapi/model/saved-post-status';
 import { Reaction } from 'app/communication/shared/entities/reaction.model';
 import { AccountService } from 'app/core/auth/account.service';
 import { Course } from 'app/course/shared/entities/course.model';
@@ -37,7 +42,7 @@ import { PlagiarismCase } from 'app/plagiarism/shared/entities/PlagiarismCase';
 import { WebsocketService } from 'app/foundation/service/websocket.service';
 import dayjs from 'dayjs/esm';
 import { BehaviorSubject, EMPTY, Observable, ReplaySubject, Subscription, catchError, finalize, forkJoin, map, of, switchMap, take, tap, throwError } from 'rxjs';
-import { CourseConversationsService } from 'app/communication/service/course-conversations.service';
+import { ConversationReadRequest, CourseConversationsService } from 'app/communication/service/course-conversations.service';
 import { onError } from 'app/foundation/util/global.utils';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { cloneWith, deepClone } from 'app/foundation/util/deep-clone.util';
@@ -46,15 +51,14 @@ import { cloneWith, deepClone } from 'app/foundation/util/deep-clone.util';
 export class CommunicationService implements OnDestroy {
     private postService = inject(PostService);
     private answerPostService = inject(AnswerPostService);
-    private reactionService = inject(ReactionService);
+    private reactionApi = inject(ReactionApi);
     private accountService = inject(AccountService);
     private websocketService = inject(WebsocketService);
-    private conversationService = inject(ConversationService);
-    private forwardedMessageService = inject(ForwardedMessageService);
+    private conversationApi = inject(ConversationApi);
+    private readonly forwardedMessageApi = inject(ForwardedMessageApi);
     private savedPostService = inject(SavedPostService);
     private courseConversationsService = inject(CourseConversationsService);
     private alertService = inject(AlertService);
-    private http = inject(HttpClient);
     private posts$: ReplaySubject<Post[]> = new ReplaySubject<Post[]>(1);
     private totalNumberOfPosts$: ReplaySubject<number> = new ReplaySubject<number>(1);
     private pinnedPosts$: BehaviorSubject<Post[]> = new BehaviorSubject<Post[]>([]);
@@ -62,7 +66,7 @@ export class CommunicationService implements OnDestroy {
     private currentPostContextFilter: PostContextFilter = {};
     private filteredPostsRequestId = 0;
     private filteredPostsRequestFailed = false;
-    private pendingPostUpdates?: PostBroadcastDTO[];
+    private pendingPostUpdates?: PostUpdate[];
     private pendingPostCountHistory?: number[];
     private cachedPostCountContext?: string;
     private currentConversation?: ConversationDTO = undefined;
@@ -95,7 +99,7 @@ export class CommunicationService implements OnDestroy {
                 }),
             )
             .subscribe((postDTO) => {
-                this.handleNewOrUpdatedMessage(postDTO);
+                this.handleNewOrUpdatedMessage(toPostUpdate(postDTO));
             });
     }
 
@@ -199,7 +203,7 @@ export class CommunicationService implements OnDestroy {
                 if (postDTO.action === CommunicationCrudAction.CREATE && postDTO.post.author?.id !== this.user.id) {
                     this.courseConversationsService.handleNewMessage(conversationId);
                 }
-                this.handleNewOrUpdatedMessage(postDTO);
+                this.handleNewOrUpdatedMessage(toPostUpdate(postDTO));
             });
         }
     }
@@ -246,11 +250,12 @@ export class CommunicationService implements OnDestroy {
             this.pendingPostUpdates = [];
             this.filteredPostsRequestFailed = false;
             let applied = false;
-            // Loading the messages of a single conversation resets its unread count on the server, unless a search is used.
+            // Loading the messages of a single conversation marks it as read, unless a search is used.
             const loadedConversationId = postContextFilter.conversationIds?.length === 1 && !postContextFilter.searchText ? postContextFilter.conversationIds[0] : undefined;
             const readRequest = loadedConversationId !== undefined ? this.courseConversationsService.messagesRequested(loadedConversationId) : undefined;
+            const courseId = this.courseId;
             this.postService
-                .getPosts(this.courseId, postContextFilter)
+                .getPosts(courseId, postContextFilter)
                 .pipe(
                     finalize(() => {
                         // A failed page is not cached. Ignore older failures after a newer request has taken ownership.
@@ -263,9 +268,9 @@ export class CommunicationService implements OnDestroy {
                     }),
                 )
                 .subscribe((res) => {
-                    // The server reset the count even when a newer request has taken over the cache.
+                    // The user has loaded the messages, even when a newer request has taken over the cache.
                     if (loadedConversationId !== undefined && readRequest) {
-                        this.courseConversationsService.messagesLoaded(loadedConversationId, readRequest);
+                        this.markLoadedConversationAsRead(courseId, loadedConversationId, readRequest);
                     }
                     // A newer request owns the shared cache, including its messages, total and subscription context.
                     if (requestId !== this.filteredPostsRequestId) {
@@ -322,6 +327,16 @@ export class CommunicationService implements OnDestroy {
         }
     }
 
+    /** Marks the conversation as read, unless the user marked a message as unread while the messages were loading. */
+    private markLoadedConversationAsRead(courseId: number, conversationId: number, readRequest: ConversationReadRequest): void {
+        if (this.courseConversationsService.isMarkedAsUnreadSince(conversationId, readRequest)) {
+            return;
+        }
+        const completeRead = () => this.courseConversationsService.messagesLoaded(conversationId, readRequest);
+        // A rejected read leaves the server count intact, and completing the read fetches that count.
+        this.conversationApi.markAsRead(courseId, conversationId).subscribe({ next: completeRead, error: completeRead });
+    }
+
     /** Publishes live cache changes without issuing a request or consuming a pending failed-page retry. */
     private publishCachedPosts(): void {
         this.posts$.next(this.cachedPosts);
@@ -335,7 +350,6 @@ export class CommunicationService implements OnDestroy {
      */
     createPost(post: Post): Observable<Post> {
         return this.postService.create(this.courseId, post).pipe(
-            map((res: HttpResponse<Post>) => res.body!),
             tap((createdPost: Post) => {
                 // Apply the current conversation and search filters even when they changed while sending.
                 if (createdPost.conversation?.id !== undefined && this.currentPostContextFilter.conversationIds?.length) {
@@ -362,7 +376,6 @@ export class CommunicationService implements OnDestroy {
      */
     createAnswerPost(answerPost: AnswerPost): Observable<AnswerPost> {
         return this.answerPostService.create(this.courseId, answerPost).pipe(
-            map((res: HttpResponse<AnswerPost>) => res.body!),
             tap((createdAnswerPost: AnswerPost) => {
                 const indexOfCachedPost = this.cachedPosts.findIndex((cachedPost) => cachedPost.id === answerPost.post?.id);
                 if (indexOfCachedPost > -1) {
@@ -399,7 +412,6 @@ export class CommunicationService implements OnDestroy {
         }
 
         return this.postService.update(this.courseId, post).pipe(
-            map((res: HttpResponse<Post>) => res.body!),
             tap((updatedPost: Post) => {
                 this.pendingPostUpdates?.push({ action: CommunicationCrudAction.UPDATE, post: updatedPost });
                 const indexToUpdate = this.cachedPosts.findIndex((cachedPost) => cachedPost.id === updatedPost.id);
@@ -421,7 +433,6 @@ export class CommunicationService implements OnDestroy {
      */
     updateAnswerPost(answerPost: AnswerPost): Observable<AnswerPost> {
         return this.answerPostService.update(this.courseId, answerPost).pipe(
-            map((res: HttpResponse<AnswerPost>) => res.body!),
             tap((updatedAnswerPost: AnswerPost) => {
                 const indexOfCachedPost = this.cachedPosts.findIndex((cachedPost) => cachedPost.id === answerPost.post?.id);
                 if (indexOfCachedPost > -1) {
@@ -445,7 +456,7 @@ export class CommunicationService implements OnDestroy {
      * @return updated post
      */
     updatePostDisplayPriority(postId: number, displayPriority: DisplayPriority): Observable<Post> {
-        return this.postService.updatePostDisplayPriority(this.courseId, postId, displayPriority).pipe(map((res: HttpResponse<Post>) => res.body!));
+        return this.postService.updatePostDisplayPriority(this.courseId, postId, displayPriority);
     }
 
     /**
@@ -460,8 +471,8 @@ export class CommunicationService implements OnDestroy {
         const pinnedFilter: PostContextFilter = {
             courseId: this.courseId,
             conversationIds: [conversationId],
-            postSortCriterion: PostSortCriterion.CREATION_DATE,
-            sortingOrder: SortDirection.DESCENDING,
+            postSortCriterion: PostSortCriterion.CreationDate,
+            sortingOrder: SortingOrder.Descending,
             pinnedOnly: true,
             pagingEnabled: false,
         };
@@ -510,7 +521,7 @@ export class CommunicationService implements OnDestroy {
      * triggered server-side will refresh cached posts so no manual cache mutation is needed here.
      */
     verifyAnswerPost(answerPost: AnswerPost, content?: string): Observable<AnswerPost> {
-        return this.answerPostService.verify(this.courseId, answerPost.id!, content).pipe(map((res) => res.body!));
+        return this.answerPostService.verify(this.courseId, answerPost.id!, content);
     }
 
     /**
@@ -519,7 +530,6 @@ export class CommunicationService implements OnDestroy {
      */
     deleteAnswerPost(answerPost: AnswerPost): Observable<void> {
         return this.answerPostService.delete(this.courseId, answerPost).pipe(
-            map(() => undefined),
             tap(() => {
                 const indexOfCachedPost = this.cachedPosts.findIndex((cachedPost) => cachedPost.id === answerPost.post?.id);
                 if (indexOfCachedPost > -1) {
@@ -541,25 +551,7 @@ export class CommunicationService implements OnDestroy {
      * @return {Observable<Reaction>} created reaction
      */
     createReaction(reaction: Reaction): Observable<Reaction> {
-        return this.reactionService.create(this.courseId, reaction).pipe(
-            map((res: HttpResponse<Reaction>) => res.body!),
-            tap((createdReaction: Reaction) => {
-                const indexToUpdate = this.cachedPosts.findIndex((cachedPost) => cachedPost.id === createdReaction.post?.id);
-                if (indexToUpdate > -1) {
-                    const cachedPost = this.cachedPosts[indexToUpdate];
-                    const indexOfReaction = cachedPost.reactions?.findIndex((r) => r.id === createdReaction.id) ?? -1;
-                    // Only add reaction if not already there (can happen due to WebSocket update)
-                    if (indexOfReaction === -1) {
-                        cachedPost.reactions = cachedPost.reactions ?? [];
-                        cachedPost.reactions.push(createdReaction);
-                        // Need to create a new message object since Angular doesn't detect changes otherwise
-                        this.cachedPosts[indexToUpdate] = Post.withSameValues(cachedPost);
-                        this.posts$.next(this.cachedPosts);
-                        this.totalNumberOfPosts$.next(this.cachedTotalNumberOfPosts);
-                    }
-                }
-            }),
-        );
+        return this.reactionApi.createReaction(this.courseId, toReactionRequest(reaction)).pipe(map(toReaction));
     }
 
     /**
@@ -567,24 +559,7 @@ export class CommunicationService implements OnDestroy {
      * @param {Reaction} reaction to be deleted
      */
     deleteReaction(reaction: Reaction): Observable<void> {
-        return this.reactionService.delete(this.courseId, reaction).pipe(
-            map((res: HttpResponse<void>) => res.body!),
-            tap(() => {
-                const indexToUpdate = this.cachedPosts.findIndex((cachedPost) => cachedPost.id === reaction.post?.id);
-                if (indexToUpdate > -1) {
-                    // Delete the reaction from the post if it is not already deleted (can happen due to WebSocket message)
-                    const cachedPost = this.cachedPosts[indexToUpdate];
-                    const indexOfReaction = cachedPost.reactions?.findIndex((r) => r.id == reaction.id) ?? -1;
-                    if (indexOfReaction > -1) {
-                        cachedPost.reactions!.splice(indexOfReaction, 1);
-                        // Need to create a new message object since Angular doesn't detect changes otherwise
-                        this.cachedPosts[indexToUpdate] = Post.withSameValues(cachedPost);
-                        this.posts$.next(this.cachedPosts);
-                        this.totalNumberOfPosts$.next(this.cachedTotalNumberOfPosts);
-                    }
-                }
-            }),
-        );
+        return this.reactionApi.deleteReaction(this.courseId, reaction.id!);
     }
 
     /**
@@ -683,18 +658,18 @@ export class CommunicationService implements OnDestroy {
     getLinkForChannelSubType(channel?: ChannelDTO): string | undefined {
         const referenceId = channel?.subTypeReferenceId?.toString();
         if (!referenceId) {
-            if (channel?.subType === ChannelSubType.GENERAL) {
+            if (channel?.subType === ChannelSubType.General) {
                 return this.getLinkForGeneral();
             }
             return undefined;
         }
 
         switch (channel?.subType) {
-            case ChannelSubType.EXERCISE:
+            case ChannelSubType.Exercise:
                 return this.getLinkForExercise(referenceId);
-            case ChannelSubType.LECTURE:
+            case ChannelSubType.Lecture:
                 return this.getLinkForLecture(referenceId);
-            case ChannelSubType.EXAM:
+            case ChannelSubType.Exam:
                 return this.getLinkForExam(referenceId);
             default:
                 return undefined;
@@ -765,7 +740,9 @@ export class CommunicationService implements OnDestroy {
 
         // create new subscription
         this.subscriptionChannel = channel;
-        this.subscriptionChannelSubscription = this.websocketService.subscribe<PostBroadcastDTO>(this.subscriptionChannel).subscribe(this.handleNewOrUpdatedMessage);
+        this.subscriptionChannelSubscription = this.websocketService
+            .subscribe<PostBroadcastDTO>(this.subscriptionChannel)
+            .subscribe((postDTO) => this.handleNewOrUpdatedMessage(toPostUpdate(postDTO)));
     }
 
     public savePost(post: Posting) {
@@ -793,7 +770,7 @@ export class CommunicationService implements OnDestroy {
     }
 
     public markMessageAsUnread(post: Post) {
-        this.conversationService
+        this.conversationApi
             .markMessageAsUnread(this.courseId, post.conversation!.id!, post.id!)
             .pipe(take(1))
             .subscribe({
@@ -840,8 +817,15 @@ export class CommunicationService implements OnDestroy {
         }
     }
 
+    /** An update reaches every user of the conversation, so it contains nobody's bookmarks: take the ones of this user from the known post. */
+    private keepOwnBookmarks(updatedPost: Post) {
+        const knownPost = [...this.cachedPosts, ...this.pinnedPosts$.getValue()].find((post) => post.id === updatedPost.id);
+        updatedPost.isSaved = knownPost?.isSaved;
+        updatedPost.answers?.forEach((answer) => (answer.isSaved = knownPost?.answers?.find((knownAnswer) => knownAnswer.id === answer.id)?.isSaved));
+    }
+
     /** Applies live changes immediately; replay after a snapshot suppresses intermediate cache emissions. */
-    private handleNewOrUpdatedMessage = (postDTO: PostBroadcastDTO, publish = true): void => {
+    private handleNewOrUpdatedMessage = (postDTO: PostUpdate, publish = true): void => {
         const postConvId = postDTO.post.conversation?.id;
         const isValidPostContext = !!postConvId && !!this.currentPostContextFilter.conversationIds && this.currentPostContextFilter.conversationIds.length > 0;
         const postIsFromCurrentConversation = isValidPostContext && this.currentPostContextFilter.conversationIds?.includes(postConvId);
@@ -854,10 +838,6 @@ export class CommunicationService implements OnDestroy {
         }
 
         const previousPostCount = this.cachedPosts.length;
-        postDTO.post.creationDate = dayjs(postDTO.post.creationDate);
-        postDTO.post.answers?.forEach((answer: AnswerPost) => {
-            answer.creationDate = dayjs(answer.creationDate);
-        });
 
         switch (postDTO.action) {
             case CommunicationCrudAction.CREATE:
@@ -877,7 +857,7 @@ export class CommunicationService implements OnDestroy {
                 // prevent adding the same post multiple times
                 const existingPostIndex = this.cachedPosts.findIndex((post) => post.id === postDTO.post.id);
                 if (existingPostIndex === -1) {
-                    if (this.currentPostContextFilter.sortingOrder === SortDirection.ASCENDING) {
+                    if (this.currentPostContextFilter.sortingOrder === SortingOrder.Ascending) {
                         this.cachedPosts.push(postDTO.post);
                     } else {
                         this.cachedPosts = [postDTO.post, ...this.cachedPosts];
@@ -886,6 +866,7 @@ export class CommunicationService implements OnDestroy {
 
                 break;
             case CommunicationCrudAction.UPDATE:
+                this.keepOwnBookmarks(postDTO.post);
                 const indexToUpdate = this.cachedPosts.findIndex((post) => post.id === postDTO.post.id);
                 if (indexToUpdate > -1) {
                     // WebSocket does not currently update the author and authorRole of posts correctly, so this is implemented as a workaround
@@ -906,7 +887,7 @@ export class CommunicationService implements OnDestroy {
                     });
                     this.cachedPosts[indexToUpdate] = postDTO.post;
                 }
-                if (postDTO.post.displayPriority === DisplayPriority.PINNED) {
+                if (postDTO.post.displayPriority === DisplayPriority.Pinned) {
                     const currentPinnedPosts = this.pinnedPosts$.getValue();
                     const indexPinned = currentPinnedPosts.findIndex((pinnedPost) => pinnedPost.id === postDTO.post.id);
                     if (indexPinned > -1) {
@@ -971,12 +952,12 @@ export class CommunicationService implements OnDestroy {
      * Retrieves forwarded messages for a given set of IDs and message type.
      *
      * @param postingIds - An array of numeric IDs for which forwarded messages should be retrieved.
-     * @param type - The type of messages to retrieve ('post' or 'answer').
-     * @returns An observable containing a list of objects where each object includes an ID and its corresponding messages (as DTOs), wrapped in an HttpResponse, or undefined if the IDs are invalid.
+     * @param type - The type of messages to retrieve (PostingType.Post or PostingType.Answer).
+     * @returns An observable containing the ID of each posting with the messages it forwards, or undefined if there are no IDs.
      */
-    getForwardedMessagesByIds(postingIds: number[], type: PostingType): Observable<HttpResponse<ForwardedMessagesGroupDTO[]>> | undefined {
+    getForwardedMessagesByIds(postingIds: number[], type: PostingType): Observable<ForwardedMessagesGroup[]> | undefined {
         if (postingIds && postingIds.length > 0) {
-            return this.forwardedMessageService.getForwardedMessages(postingIds, type);
+            return this.forwardedMessageApi.getForwardedMessages(postingIds, type);
         } else {
             return undefined;
         }
@@ -1031,7 +1012,7 @@ export class CommunicationService implements OnDestroy {
      * @param targetConversation - The target conversation where the posts will be forwarded.
      * @param isAnswer - A boolean indicating if the forwarded posts are answers.
      * @param newContent - Optional new content for the forwarded posts.
-     * @returns An observable containing an array of created ForwardedMessage objects.
+     * @returns An observable containing the created forwarded messages.
      *
      * @throws Error if the course ID is not set.
      */
@@ -1048,38 +1029,25 @@ export class CommunicationService implements OnDestroy {
         };
 
         // Determine whether the forwarded items are posts or answers
-        let sourceType = PostingType.POST;
+        let sourceType: PostingType = PostingType.Post;
         if (isAnswer) {
-            sourceType = PostingType.ANSWER;
+            sourceType = PostingType.Answer;
         }
 
         // Create the new post on the server
         return this.postService.create(this.courseId, newPost).pipe(
-            switchMap((createdPost: HttpResponse<Post>) => {
-                const createdPostBody = createdPost.body!;
-
-                // Map original posts to ForwardedMessage instances referencing the newly created post
-                const forwardedMessages: ForwardedMessage[] = originalPosts.map(
-                    (post) => new ForwardedMessage(undefined, post.id, sourceType, { id: createdPostBody.id }, undefined, newContent || ''),
-                );
-
-                // Send a creation request for each ForwardedMessage
-                const createForwardedMessageObservables = forwardedMessages.map((message) =>
-                    this.forwardedMessageService.createForwardedMessage(message).pipe(
-                        // Preserve the ForwardedMessage result shape; the response DTO exposes destinationPostId instead.
-                        map((res: HttpResponse<ForwardedMessageDTO>) => {
-                            message.id = res.body?.id;
-                            return message;
-                        }),
-                    ),
+            switchMap((createdPost: Post) => {
+                // Attach every original to the newly created post
+                const createForwardedMessageObservables = originalPosts.map((post) =>
+                    this.forwardedMessageApi.createForwardedMessage({ sourceId: post.id!, sourceType, destinationPostId: createdPost.id }),
                 );
 
                 return forkJoin(createForwardedMessageObservables).pipe(
                     tap(() => {
                         // If the target is the currently active conversation, update the local cache
                         if (targetConversation.id === this.currentConversation?.id) {
-                            createdPostBody.hasForwardedMessages = true;
-                            this.handleNewOrUpdatedMessage({ action: CommunicationCrudAction.CREATE, post: createdPostBody });
+                            createdPost.hasForwardedMessages = true;
+                            this.handleNewOrUpdatedMessage({ action: CommunicationCrudAction.CREATE, post: createdPost });
                         }
                     }),
                     catchError((error) => {
@@ -1137,10 +1105,5 @@ export class CommunicationService implements OnDestroy {
             const updatedPinnedPosts = currentPinnedPosts.filter((pinnedPost) => pinnedPost.id !== postId);
             this.pinnedPosts$.next(updatedPinnedPosts);
         }
-    }
-
-    enable(courseId: number, withMessaging: boolean): Observable<void> {
-        const httpParams = new HttpParams().set('withMessaging', withMessaging);
-        return this.http.put<void>('api/communication/courses/' + courseId + '/enable', undefined, { params: httpParams });
     }
 }

@@ -44,13 +44,13 @@ export class ComplaintApi {
      * @param submissionId
      * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
      */
-    getComplaintBySubmissionIdForAssessment(submissionId: number, options?: import('./request-options').RequestOptions): Observable<Complaint> {
+    getComplaintBySubmissionIdForAssessment(submissionId: number, options?: import('./request-options').RequestOptions): Observable<(Complaint) | null> {
         const queryParams = new URLSearchParams();
         appendQueryParam(queryParams, 'submissionId', submissionId);
         const queryString = queryParams.toString();
         const query = queryString ? '?' + queryString : '';
         const url = `${this.basePath}/api/assessment/complaints/for-assessment${query}`;
-        return this.http.get<Complaint>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
+        return this.http.get<(Complaint) | null>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 
     /**
@@ -59,13 +59,13 @@ export class ComplaintApi {
      * @param queryParam
      * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
      */
-    getComplaints(queryParam: ComplaintsQuery, options?: import('./request-options').RequestOptions): Observable<ComplaintGetComplaints200Response> {
+    getComplaints(queryParam: ComplaintsQuery, options?: import('./request-options').RequestOptions): Observable<(ComplaintGetComplaints200Response) | null> {
         const queryParams = new URLSearchParams();
         appendQueryParam(queryParams, 'query', queryParam);
         const queryString = queryParams.toString();
         const query = queryString ? '?' + queryString : '';
         const url = `${this.basePath}/api/assessment/complaints${query}`;
-        return this.http.get<ComplaintGetComplaints200Response>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
+        return this.http.get<(ComplaintGetComplaints200Response) | null>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 
     /**

@@ -49,7 +49,6 @@ import de.tum.cit.aet.artemis.course.service.CourseOverviewService;
 import de.tum.cit.aet.artemis.course.service.CourseService;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.domain.ExerciseType;
-import de.tum.cit.aet.artemis.exercise.domain.Submission;
 import de.tum.cit.aet.artemis.exercise.repository.ExerciseRepository;
 import de.tum.cit.aet.artemis.exercise.repository.TeamAssignmentConfigRepository;
 import de.tum.cit.aet.artemis.exercise.service.SubmissionService;
@@ -117,8 +116,7 @@ public class CourseManagementResource {
     public ResponseEntity<List<CourseManagementDTO>> getCourses(@RequestParam(defaultValue = "false") boolean onlyActive) {
         log.debug("REST request to get all courses the user has access to");
         User user = userRepository.getUserWithAuthorities();
-        List<Course> courses = courseForUserGroupService.getCoursesForTutors(user, onlyActive);
-        return ResponseEntity.ok(courses.stream().map(CourseManagementDTO::of).toList());
+        return ResponseEntity.ok(courseForUserGroupService.getCoursesForTutors(user, onlyActive));
     }
 
     /**
@@ -210,7 +208,7 @@ public class CourseManagementResource {
     @EnforceAtLeastTutorInCourse
     public ResponseEntity<CourseWithContentDTO> getCourseWithExercisesAndLecturesAndCompetencies(@PathVariable Long courseId) {
         log.debug("REST request to get course {} for tutors", courseId);
-        return ResponseEntity.ok(CourseWithContentDTO.of(courseLoadService.loadCourseWithExercisesLecturesLectureUnitsCompetenciesAndPrerequisites(courseId)));
+        return ResponseEntity.ok(courseLoadService.loadCourseWithExercisesLecturesLectureUnitsCompetenciesAndPrerequisites(courseId));
     }
 
     /**
@@ -238,14 +236,7 @@ public class CourseManagementResource {
     @EnforceAtLeastTutorInCourse
     public ResponseEntity<List<LockedCourseSubmissionDTO>> getLockedSubmissionsForCourse(@PathVariable Long courseId) {
         log.debug("REST request to get all locked submissions for course : {}", courseId);
-        User user = userRepository.getUserWithAuthorities();
-
-        List<Submission> submissions = submissionService.getLockedSubmissions(courseId, user);
-        for (Submission submission : submissions) {
-            submissionService.hideDetails(submission, user);
-        }
-
-        return ResponseEntity.ok(submissions.stream().map(LockedCourseSubmissionDTO::of).toList());
+        return ResponseEntity.ok(LockedCourseSubmissionDTO.of(submissionService.getLockedSubmissions(courseId)));
     }
 
     /**

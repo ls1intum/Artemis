@@ -39,6 +39,43 @@ class SandboxBuildCommandsTest {
                 "for entry in /root/.gradle/wrapper/dists/*/*/*; do", "if [ -d \"$entry\" ]; then ln -s \"$entry\" \"$target\"", "else cp -a \"$entry\" \"$target\"");
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = { "behavior-isolated", "trusted-structural", "" })
+    void isolatedBuildRegistersOnlyItsOwnAresClasses(String lane, @TempDir Path directory) throws Exception {
+        Assumptions.assumeTrue(Files.isExecutable(Path.of("/bin/sh")), "a POSIX shell is required");
+        String script = new SandboxBuildCommands(new GenerationResources()).verifyScriptContent(input);
+        String section = script.substring(script.indexOf("if [ \"$LANE\" = \"behavior-isolated\" ]"), script.indexOf("# Substitute the CI directory"))
+                .replace(SandboxBuildCommands.TRUSTED_STRUCTURAL_DIR, directory.resolve("trusted").toString());
+        Path destination = directory.resolve("tests");
+        Files.createFile(Files.createDirectories(directory.resolve("trusted/test/p")).resolve("Structure.java"));
+        Files.createFile(Files.createDirectories(destination.resolve("test/p")).resolve("Structure.java"));
+        Files.createFile(destination.resolve("test/p/Behavior.java"));
+        Files.createFile(destination.resolve("test/p/Other.java"));
+        String policy = """
+                  theFollowingClassesAreTestClasses:
+                    - "p.Behavior"
+                    - "p.Structure"
+                  otherList:
+                    - "p.Behavior"
+                """;
+        Path policyFile = destination.resolve("SecurityPolicy.yaml");
+        FileUtils.writeStringToFile(policyFile.toFile(), policy, StandardCharsets.UTF_8);
+        ProcessBuilder builder = new ProcessBuilder("/bin/sh", "-ec", section).redirectErrorStream(true);
+        builder.environment().put("LANE", lane);
+        builder.environment().put("TEST_DEST", destination.toString());
+        builder.environment().put("BUILD_DIR", directory.toString());
+        Process process = builder.start();
+        String output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+
+        assertThat(process.waitFor()).as(output).isZero();
+        String expected = switch (lane) {
+            case "trusted-structural" -> policy.replaceFirst("    - \"p.Behavior\"\n", "");
+            case "behavior-isolated" -> policy.replace("    - \"p.Structure\"\n", "");
+            default -> policy;
+        };
+        assertThat(policyFile).hasContent(expected);
+    }
+
     /** Executes the generated Gradle-home preparation against a fake image home, so a broken loop, quoting, or link target fails here instead of in the sandbox. */
     @Test
     void theGeneratedGradleHomePreparationLinksDistributionsAndCopiesEverythingElse(@TempDir Path directory) throws Exception {
@@ -68,14 +105,21 @@ class SandboxBuildCommandsTest {
         assertThat(Files.isRegularFile(lock, java.nio.file.LinkOption.NOFOLLOW_LINKS)).isTrue();
         assertThat(Files.readString(privateHome.resolve("caches/modules-2/entry"))).isEqualTo("cached");
         assertThat(Files.isExecutable(buildDirectory.resolve("gradlew"))).isTrue();
+
+        FileUtils.writeStringToFile(privateHome.resolve("caches/modules-2/entry").toFile(), "warm", StandardCharsets.UTF_8);
+        Process repeated = new ProcessBuilder("/bin/sh", "-c", command).redirectErrorStream(true).start();
+        String repeatedOutput = new String(repeated.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+        assertThat(repeated.waitFor()).as(repeatedOutput).isZero();
+        assertThat(Files.readString(privateHome.resolve("caches/modules-2/entry"))).isEqualTo("warm");
     }
 
     @Test
-    void disposableGradleCachesNeverUsePersistentDaemons() {
+    void onlyCompileTheReadinessFixtureAndKeepTheGradleDaemonForGeneratedTests() {
         var commands = new SandboxBuildCommands(new GenerationResources());
 
-        assertThat(commands.verifyScriptContent(input)).contains("-Dorg.gradle.daemon=false");
-        assertThat(commands.readinessVerifyScriptContent(input)).contains("-Dorg.gradle.daemon=false");
+        assertThat(commands.readinessVerifyScriptContent(input)).contains("-Dorg.gradle.daemon=true", "./gradlew clean testClasses").doesNotContain("./gradlew test'",
+                "./gradlew test -x");
+        assertThat(commands.verifyScriptContent(input)).contains("-Dorg.gradle.daemon=true", "./gradlew test -x", "find \"$BUILD_DIR\" \"$WORKSPACE\"");
     }
 
     @Test

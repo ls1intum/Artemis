@@ -16,6 +16,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.InvalidDataAccessApiUsageException;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.test.context.support.WithMockUser;
 
@@ -201,7 +202,7 @@ class SubmissionPolicyIntegrationTest extends AbstractProgrammingIntegrationLoca
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void test_addSubmissionPolicyToProgrammingExercise_badRequest_activeNull() throws Exception {
-        addSubmissionPolicy_badRequest(SubmissionPolicyBuilder.submissionPenalty().active(null).limit(10).penalty(10.0).policy());
+        request.post(requestUrl(), new SubmissionPolicyDTO(null, SubmissionPolicyDTO.TYPE_SUBMISSION_PENALTY, 10, 10.0, null), HttpStatus.BAD_REQUEST);
     }
 
     @Test
@@ -287,6 +288,15 @@ class SubmissionPolicyIntegrationTest extends AbstractProgrammingIntegrationLoca
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void test_updateSubmissionPolicy_badRequest_policyNotPresent() throws Exception {
         request.patch(requestUrl(), SubmissionPolicyDTO.of(SubmissionPolicyBuilder.any()), HttpStatus.BAD_REQUEST);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void test_updateSubmissionPolicy_badRequest_activeNull() throws Exception {
+        addSubmissionPolicyToExercise(SubmissionPolicyBuilder.lockRepo().active(true).limit(10).policy());
+        request.patch(requestUrl(), new SubmissionPolicyDTO(null, SubmissionPolicyDTO.TYPE_LOCK_REPOSITORY, 15, null, null), HttpStatus.BAD_REQUEST);
+        assertThat(currentPolicy().isActive()).isTrue();
+        assertThat(currentPolicy().getSubmissionLimit()).isEqualTo(10);
     }
 
     @Test
@@ -425,9 +435,15 @@ class SubmissionPolicyIntegrationTest extends AbstractProgrammingIntegrationLoca
     void test_replaceFor_keepsThePolicyIfTheReplacementCannotBeStored() {
         programmingExerciseUtilService.addSubmissionPolicyToExercise(SubmissionPolicyBuilder.lockRepo().active(true).limit(10).policy(), programmingExercise);
         Long policyId = currentPolicy().getId();
-        SubmissionPolicy withoutActiveState = SubmissionPolicyBuilder.submissionPenalty().active(null).limit(5).penalty(1.0).policy();
+        SubmissionPolicy policyOfUnknownType = new SubmissionPolicy() {
 
-        assertThatExceptionOfType(DataIntegrityViolationException.class).isThrownBy(() -> submissionPolicyRepository.replaceFor(programmingExercise, withoutActiveState));
+            @Override
+            public String toString() {
+                return "a policy that has no table";
+            }
+        };
+
+        assertThatExceptionOfType(InvalidDataAccessApiUsageException.class).isThrownBy(() -> submissionPolicyRepository.replaceFor(programmingExercise, policyOfUnknownType));
 
         assertThat(currentPolicy().getId()).isEqualTo(policyId);
     }
@@ -794,7 +810,7 @@ class SubmissionPolicyIntegrationTest extends AbstractProgrammingIntegrationLoca
             return this;
         }
 
-        SubmissionPolicyBuilder active(Boolean active) {
+        SubmissionPolicyBuilder active(boolean active) {
             policy.setActive(active);
             return this;
         }

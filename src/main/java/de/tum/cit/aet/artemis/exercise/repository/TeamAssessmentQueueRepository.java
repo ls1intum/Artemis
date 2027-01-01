@@ -68,7 +68,7 @@ public interface TeamAssessmentQueueRepository extends ArtemisJpaRepository<Stud
      * @return the metadata of the submissions that can be assessed next
      */
     @Query("""
-            SELECT new de.tum.cit.aet.artemis.exercise.dto.AssessmentQueueSubmissionDTO(s.id, s.submitted, s.type, s.exampleSubmission, s.submissionDate,
+            SELECT new de.tum.cit.aet.artemis.exercise.dto.AssessmentQueueSubmissionDTO(s.id, s.submitted, s.type, s.submissionDate,
                 p.id, p.initializationState, p.initializationDate, p.individualDueDate, team.name,
                 programming.buildFailed, programming.commitHash, text.language)
             FROM StudentParticipation p
@@ -107,7 +107,7 @@ public interface TeamAssessmentQueueRepository extends ArtemisJpaRepository<Stud
      * @return the metadata of these submissions
      */
     @Query("""
-            SELECT new de.tum.cit.aet.artemis.exercise.dto.AssessmentQueueSubmissionDTO(s.id, s.submitted, s.type, s.exampleSubmission, s.submissionDate,
+            SELECT new de.tum.cit.aet.artemis.exercise.dto.AssessmentQueueSubmissionDTO(s.id, s.submitted, s.type, s.submissionDate,
                 p.id, p.initializationState, p.initializationDate, p.individualDueDate, team.name,
                 programming.buildFailed, programming.commitHash, text.language)
             FROM Submission s
@@ -128,7 +128,7 @@ public interface TeamAssessmentQueueRepository extends ArtemisJpaRepository<Stud
     @Query("""
             SELECT new de.tum.cit.aet.artemis.exercise.dto.AssessmentQueueResultDTO(
                 r.submission.id, r.id, r.completionDate, r.successful, r.score, r.rated, r.assessmentType, r.correctionRound,
-                r.hasComplaint, r.exampleResult, r.testCaseCount, r.passedTestCaseCount, r.codeIssueCount,
+                r.hasComplaint, r.testCaseCount, r.passedTestCaseCount, r.codeIssueCount,
                 assessor.id, assessor.login, assessor.firstName, assessor.lastName)
             FROM Result r
                 LEFT JOIN r.assessor assessor

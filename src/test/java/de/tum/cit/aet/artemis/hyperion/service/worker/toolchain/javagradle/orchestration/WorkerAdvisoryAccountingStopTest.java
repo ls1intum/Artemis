@@ -36,8 +36,9 @@ import de.tum.cit.aet.artemis.hyperion.protocol.ProviderUsageUpdate;
 import de.tum.cit.aet.artemis.hyperion.protocol.ProviderUsageUpdate.Kind;
 import de.tum.cit.aet.artemis.hyperion.runtime.agent.ProviderFailureCooldown;
 import de.tum.cit.aet.artemis.hyperion.runtime.agent.ProviderUsageTransport;
+import de.tum.cit.aet.artemis.hyperion.service.worker.toolchain.WorkerGenerationPolicy;
+import de.tum.cit.aet.artemis.hyperion.service.worker.toolchain.WorkerUsageRecorder;
 import de.tum.cit.aet.artemis.hyperion.service.worker.toolchain.javagradle.PromptTemplates;
-import de.tum.cit.aet.artemis.hyperion.service.worker.toolchain.javagradle.WorkerUsageRecorder;
 import de.tum.cit.aet.artemis.hyperion.service.worker.toolchain.javagradle.critic.SpecFidelityCritic;
 
 class WorkerAdvisoryAccountingStopTest {
@@ -74,7 +75,7 @@ class WorkerAdvisoryAccountingStopTest {
                 throw new IllegalStateException("usage delivery failed");
             }
         });
-        var stop = JavaGradleGenerationAdapterService.stopAuthoring(() -> false, recorder, Instant.MAX);
+        var stop = WorkerGenerationPolicy.stopAuthoring(() -> false, recorder, Instant.MAX);
         var critic = critic(model);
         assertThat(stop.getAsBoolean()).isFalse();
 
@@ -87,7 +88,7 @@ class WorkerAdvisoryAccountingStopTest {
 
         assertThat(stop.getAsBoolean()).isTrue();
         assertThat(recorder.budgetExhausted()).isFalse();
-        assertThat(critic.authorContractWitnesses(SPEC, "class SchedulerTest {}", SOURCE, recorder, stop)).isEmpty();
+        assertThat(critic.authorContractWitnesses(SPEC, "", "class SchedulerTest {}", SOURCE, recorder, stop)).isEmpty();
         verify(model, times(1)).call(any(Prompt.class));
         assertThat(recorder.accountingState()).isEqualTo(AccountingState.INCOMPLETE);
         assertThat(recorder.snapshot().modelCalls()).isEqualTo(failure == Failure.DELIVERY ? 1 : 0);
@@ -100,13 +101,13 @@ class WorkerAdvisoryAccountingStopTest {
         when(model.call(any(Prompt.class))).thenThrow(new HttpClientErrorException(HttpStatus.BAD_REQUEST)).thenReturn(accounted(WITNESS_RESPONSE));
         var recorder = new WorkerUsageRecorder(1_000, 1, ignored -> {
         });
-        var stop = JavaGradleGenerationAdapterService.stopAuthoring(() -> false, recorder, Instant.MAX);
+        var stop = WorkerGenerationPolicy.stopAuthoring(() -> false, recorder, Instant.MAX);
         var critic = critic(model);
 
         assertThatThrownBy(() -> critic.authorSemanticMutants(SPEC, Map.of("src/example/Scheduler.java", SOURCE), List.of(), recorder, stop))
                 .isInstanceOf(HttpClientErrorException.class);
         assertThat(stop.getAsBoolean()).isFalse();
-        assertThat(critic.authorContractWitnesses(SPEC, "class SchedulerTest {}", SOURCE, recorder, stop)).hasSize(1);
+        assertThat(critic.authorContractWitnesses(SPEC, "", "class SchedulerTest {}", SOURCE, recorder, stop)).hasSize(1);
 
         verify(model, times(2)).call(any(Prompt.class));
         assertThat(recorder.snapshot().modelCalls()).isEqualTo(1);
@@ -120,9 +121,9 @@ class WorkerAdvisoryAccountingStopTest {
         when(model.call(any(Prompt.class))).thenReturn(accounted("{\"witnesses\":[]}", "empty-witness-response"), accounted(WITNESS_RESPONSE, "corrected-witness-response"));
         var recorder = new WorkerUsageRecorder(1_000, 1, ignored -> {
         });
-        var stop = JavaGradleGenerationAdapterService.stopAuthoring(() -> false, recorder, Instant.MAX);
+        var stop = WorkerGenerationPolicy.stopAuthoring(() -> false, recorder, Instant.MAX);
 
-        assertThat(critic(model).authorContractWitnesses(SPEC, "class SchedulerTest {}", SOURCE, recorder, stop)).hasSize(1);
+        assertThat(critic(model).authorContractWitnesses(SPEC, "", "class SchedulerTest {}", SOURCE, recorder, stop)).hasSize(1);
         assertThat(recorder.snapshot().modelCalls()).isEqualTo(2);
         assertThat(recorder.accountingState()).isEqualTo(AccountingState.COMPLETE);
         assertThat(stop.getAsBoolean()).isFalse();
@@ -133,9 +134,9 @@ class WorkerAdvisoryAccountingStopTest {
         var recorder = new WorkerUsageRecorder(1_000, 1, ignored -> {
         });
 
-        assertThat(JavaGradleGenerationAdapterService.stopAuthoring(() -> false, recorder, Instant.MAX).getAsBoolean()).isFalse();
-        assertThat(JavaGradleGenerationAdapterService.stopAuthoring(() -> true, recorder, Instant.MAX).getAsBoolean()).isTrue();
-        assertThat(JavaGradleGenerationAdapterService.stopAuthoring(() -> false, recorder, Instant.EPOCH).getAsBoolean()).isTrue();
+        assertThat(WorkerGenerationPolicy.stopAuthoring(() -> false, recorder, Instant.MAX).getAsBoolean()).isFalse();
+        assertThat(WorkerGenerationPolicy.stopAuthoring(() -> true, recorder, Instant.MAX).getAsBoolean()).isTrue();
+        assertThat(WorkerGenerationPolicy.stopAuthoring(() -> false, recorder, Instant.EPOCH).getAsBoolean()).isTrue();
         assertThat(recorder.shouldStopAuthoring()).isFalse();
     }
 

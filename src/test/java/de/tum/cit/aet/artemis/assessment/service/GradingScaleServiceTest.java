@@ -18,6 +18,7 @@ import org.springframework.security.test.context.support.WithMockUser;
 import de.tum.cit.aet.artemis.assessment.domain.GradeStep;
 import de.tum.cit.aet.artemis.assessment.domain.GradeType;
 import de.tum.cit.aet.artemis.assessment.domain.GradingScale;
+import de.tum.cit.aet.artemis.assessment.dto.GradingScaleSettingsDTO;
 import de.tum.cit.aet.artemis.assessment.repository.GradingScaleRepository;
 import de.tum.cit.aet.artemis.assessment.util.GradingScaleUtilService;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
@@ -243,7 +244,11 @@ class GradingScaleServiceTest extends AbstractSpringIntegrationIndependentBatchT
         gradingScaleRepository.save(gradingScale2);
 
         SecurityUtils.setAuthorizationObject();
+        assertThat(gradingScaleRepository.findSettingsByExamId(exam.getId())).get().extracting(GradingScaleSettingsDTO::id).isEqualTo(gradingScale1.getId());
+        assertThat(gradingScaleRepository.findAllByExamIdOrderByIdAsc(exam.getId())).as("reading keeps both").containsExactly(gradingScale1, gradingScale2);
+
         assertThat(gradingScaleRepository.findByExamIdOrElseThrow(exam.getId())).isEqualTo(gradingScale1);
+        assertThat(gradingScaleRepository.findAllByExamIdOrderByIdAsc(exam.getId())).containsExactly(gradingScale1);
     }
 
     /**

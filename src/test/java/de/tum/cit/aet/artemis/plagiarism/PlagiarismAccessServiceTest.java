@@ -6,8 +6,7 @@ import static org.mockito.Mockito.when;
 
 import java.time.Instant;
 import java.util.List;
-import java.util.Optional;
-import java.util.Set;
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -22,6 +21,7 @@ import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismCase;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismComparison;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismSubmission;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismVerdict;
+import de.tum.cit.aet.artemis.plagiarism.dto.ComparedSubmissionDTO;
 import de.tum.cit.aet.artemis.plagiarism.repository.PlagiarismComparisonRepository;
 import de.tum.cit.aet.artemis.plagiarism.repository.PlagiarismSubmissionRepository;
 import de.tum.cit.aet.artemis.plagiarism.service.PlagiarismAccessService;
@@ -68,14 +68,13 @@ class PlagiarismAccessServiceTest {
 
     @Test
     void wasUserNotifiedByInstructor_onlyConsidersComparisonsOfTheGivenExercise() {
-        when(comparisonRepository.findByPlagiarismResultExerciseIdAndSubmissions_SubmissionId(EXERCISE_ID, COMPARED_ID))
-                .thenReturn(Optional.of(Set.of(notifiedComparisonFor("student1"))));
-        when(comparisonRepository.findByPlagiarismResultExerciseIdAndSubmissions_SubmissionId(OTHER_EXERCISE_ID, COMPARED_ID)).thenReturn(Optional.empty());
+        when(comparisonRepository.findComparedSubmissions(EXERCISE_ID, COMPARED_ID)).thenReturn(submissionsOf(notifiedComparisonFor("student1")));
+        when(comparisonRepository.findComparedSubmissions(OTHER_EXERCISE_ID, COMPARED_ID)).thenReturn(List.of());
         Submission submission = new TextSubmission();
         submission.setId(COMPARED_ID);
 
-        assertThat(service.wasUserNotifiedByInstructor(EXERCISE_ID, submission, "student1")).isTrue();
-        assertThat(service.wasUserNotifiedByInstructor(OTHER_EXERCISE_ID, submission, "student1")).isFalse();
+        assertThat(service.wasUserNotifiedByInstructor(EXERCISE_ID, submission.getId(), "student1")).isTrue();
+        assertThat(service.wasUserNotifiedByInstructor(OTHER_EXERCISE_ID, submission.getId(), "student1")).isFalse();
     }
 
     @Test
@@ -127,7 +126,15 @@ class PlagiarismAccessServiceTest {
     }
 
     private void givenComparisons(PlagiarismComparison... comparisons) {
-        when(comparisonRepository.findByPlagiarismResultExerciseIdAndSubmissions_SubmissionId(EXERCISE_ID, COMPARED_ID)).thenReturn(Optional.of(Set.of(comparisons)));
+        when(comparisonRepository.findComparedSubmissions(EXERCISE_ID, COMPARED_ID)).thenReturn(submissionsOf(comparisons));
+    }
+
+    private static List<ComparedSubmissionDTO> submissionsOf(PlagiarismComparison... comparisons) {
+        return Stream.of(comparisons).flatMap(comparison -> comparison.getSubmissions().stream().map(submission -> {
+            var plagiarismCase = submission.getPlagiarismCase();
+            return new ComparedSubmissionDTO(submission.getSubmissionId(), submission.getStudentLogin(), comparison.getStatus(),
+                    plagiarismCase != null && plagiarismCase.getPost() != null, plagiarismCase == null ? null : plagiarismCase.getVerdict());
+        })).toList();
     }
 
     @Test
@@ -164,11 +171,9 @@ class PlagiarismAccessServiceTest {
     void hasAccessToSubmission_deniedWithoutComparisons() {
         Participation participation = new StudentParticipation();
         when(exerciseDateService.isAfterDueDate(participation)).thenReturn(true);
-        when(comparisonRepository.findByPlagiarismResultExerciseIdAndSubmissions_SubmissionId(EXERCISE_ID, COMPARED_ID)).thenReturn(Optional.of(Set.of()));
-        assertThat(service.hasAccessToSubmission(EXERCISE_ID, COMPARED_ID, "student1", participation)).as("empty set of comparisons").isFalse();
+        when(comparisonRepository.findComparedSubmissions(EXERCISE_ID, COMPARED_ID)).thenReturn(List.of());
 
-        when(comparisonRepository.findByPlagiarismResultExerciseIdAndSubmissions_SubmissionId(EXERCISE_ID, COMPARED_ID)).thenReturn(Optional.empty());
-        assertThat(service.hasAccessToSubmission(EXERCISE_ID, COMPARED_ID, "student1", participation)).as("no comparisons").isFalse();
+        assertThat(service.hasAccessToSubmission(EXERCISE_ID, COMPARED_ID, "student1", participation)).isFalse();
     }
 
     @Test
@@ -177,13 +182,13 @@ class PlagiarismAccessServiceTest {
         submission.setId(COMPARED_ID);
 
         givenComparisons(comparisonOf("student1", "student2", caseWithPost(), null));
-        assertThat(service.wasUserNotifiedByInstructor(EXERCISE_ID, submission, "student1")).as("a post notifies the student").isTrue();
-        assertThat(service.wasUserNotifiedByInstructor(EXERCISE_ID, submission, "student2")).as("the case of another student does not notify").isFalse();
+        assertThat(service.wasUserNotifiedByInstructor(EXERCISE_ID, submission.getId(), "student1")).as("a post notifies the student").isTrue();
+        assertThat(service.wasUserNotifiedByInstructor(EXERCISE_ID, submission.getId(), "student2")).as("the case of another student does not notify").isFalse();
 
         givenComparisons(comparisonOf("student1", "student2", caseWithVerdict(), null));
-        assertThat(service.wasUserNotifiedByInstructor(EXERCISE_ID, submission, "student1")).as("a verdict notifies the student").isTrue();
+        assertThat(service.wasUserNotifiedByInstructor(EXERCISE_ID, submission.getId(), "student1")).as("a verdict notifies the student").isTrue();
 
         givenComparisons(comparisonOf("student1", "student2", new PlagiarismCase(), null));
-        assertThat(service.wasUserNotifiedByInstructor(EXERCISE_ID, submission, "student1")).as("a case without post and verdict does not notify").isFalse();
+        assertThat(service.wasUserNotifiedByInstructor(EXERCISE_ID, submission.getId(), "student1")).as("a case without post and verdict does not notify").isFalse();
     }
 }

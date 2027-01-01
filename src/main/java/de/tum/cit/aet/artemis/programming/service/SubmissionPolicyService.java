@@ -72,9 +72,8 @@ public class SubmissionPolicyService {
     }
 
     /**
-     * Validates the submission policy. This check ensures that a submission policy is
-     * either active or inactive and has a positive submission limit. Depending on the
-     * type of submission policy, individual checks are applied:
+     * Validates the submission policy. This check ensures that a submission policy has a
+     * positive submission limit. Depending on the type of submission policy, individual checks are applied:
      * <ol>
      * <li>Lock Repository Policy: No additional checks</li>
      * <li>Submission Penalty Policy: Ensures that the penalty is greater than 0.</li>
@@ -84,10 +83,6 @@ public class SubmissionPolicyService {
      */
     public void validateSubmissionPolicy(SubmissionPolicy submissionPolicy) {
         Integer submissionLimit = submissionPolicy.getSubmissionLimit();
-        if (submissionPolicy.isActive() == null) {
-            throw new BadRequestAlertException("Submission policies must be activated or deactivated. Activation cannot be null.", SubmissionPolicyResource.ENTITY_NAME,
-                    "submissionPolicyActiveNull");
-        }
         if (submissionLimit == null || submissionLimit < 1) {
             throw new BadRequestAlertException("The submission limit of submission policies must be greater than 0.", SubmissionPolicyResource.ENTITY_NAME,
                     "submissionPolicyIllegalSubmissionLimit");

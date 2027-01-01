@@ -3,16 +3,12 @@ import { Params } from '@angular/router';
 import dayjs from 'dayjs/esm';
 import { Post } from './shared/entities/post.model';
 import { User } from 'app/account/user/user.model';
+import { PostSortCriterion } from 'app/openapi/model/post-sort-criterion';
+import { SortingOrder } from 'app/openapi/model/sorting-order';
 
 export enum PostingEditType {
     CREATE,
     UPDATE,
-}
-
-export enum DisplayPriority {
-    PINNED = 'PINNED',
-    ARCHIVED = 'ARCHIVED',
-    NONE = 'NONE',
 }
 
 export enum PageType {
@@ -20,15 +16,6 @@ export enum PageType {
     PAGE_SECTION = 'PAGE_SECTION',
     PLAGIARISM_CASE_INSTRUCTOR = 'PLAGIARISM_CASE_INSTRUCTOR',
     PLAGIARISM_CASE_STUDENT = 'PLAGIARISM_CASE_STUDENT',
-}
-
-export enum SortDirection {
-    ASCENDING = 'ASCENDING',
-    DESCENDING = 'DESCENDING',
-}
-
-export enum PostSortCriterion {
-    CREATION_DATE = 'CREATION_DATE',
 }
 
 export enum CommunicationCrudAction {
@@ -48,7 +35,7 @@ export interface PostContextFilter {
     filterToUnresolved?: boolean;
     filterToAnsweredOrReacted?: boolean;
     postSortCriterion?: PostSortCriterion;
-    sortingOrder?: SortDirection;
+    sortingOrder?: SortingOrder;
     pagingEnabled?: boolean;
     page?: number;
     pageSize?: number;
@@ -101,12 +88,6 @@ export enum ReferenceType {
     CHANNEL = 'CHANNEL',
     FAQ = 'FAQ',
     IMAGE = 'IMAGE',
-}
-
-export enum UserRole {
-    INSTRUCTOR = 'INSTRUCTOR',
-    TUTOR = 'TUTOR',
-    USER = 'USER',
 }
 
 /**

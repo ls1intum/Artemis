@@ -160,8 +160,8 @@ class ExampleParticipationIntegrationTest extends AbstractSpringIntegrationIndep
         counts.put("locked submissions", submissionRepository.countLockedSubmissionsByExerciseId(exerciseId));
         counts.put("locked in course", submissionRepository.countLockedSubmissionsByUserIdAndCourseId(tutor.getId(), courseId));
         counts.put("locked in exercises", submissionRepository.countLockedSubmissionsByUserIdAndExerciseIds(tutor.getId(), ids));
-        counts.put("locked with results", submissionRepository.getLockedSubmissionsAndResultsByUserIdAndCourseId(tutor.getId(), courseId).size());
-        counts.put("assessed by tutor", submissionRepository.findAllByParticipationExerciseIdAndResultAssessorIgnoreTestRuns(exerciseId, tutor).size());
+        counts.put("locked with results", submissionRepository.findLockedSubmissionsByUserIdAndCourseId(tutor.getId(), courseId).size());
+        counts.put("assessed by tutor", submissionRepository.findResultRowsByExerciseIdAndAssessorId(exerciseId, tutor.getId()).size());
         counts.put("assessed submissions", resultRepository.countNumberOfAssessedSubmissionsForExerciseIdsIgnoreTestRuns(ids));
         counts.put("assessments in time", resultRepository.countNumberOfAssessmentsByTypeForExerciseBeforeDueDate(exerciseId, manual));
         counts.put("late assessments", resultRepository.countNumberOfAssessmentsByTypeForExerciseAfterDueDate(exerciseId, manual));
@@ -179,7 +179,7 @@ class ExampleParticipationIntegrationTest extends AbstractSpringIntegrationIndep
     }
 
     private ExampleParticipation addExample() {
-        ExampleParticipation example = participationUtilService.generateExampleSubmission("An example", exercise, true);
+        ExampleParticipation example = participationUtilService.generateExampleSubmission("An example", exercise);
         example.getSubmission().setSubmissionDate(SUBMITTED);
         example.getSubmission().setSubmitted(true);
         return participationUtilService.addExampleSubmission(example);

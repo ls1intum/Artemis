@@ -25,6 +25,8 @@ import de.tum.cit.aet.artemis.exam.domain.Exam;
 import de.tum.cit.aet.artemis.exam.domain.ExerciseGroup;
 import de.tum.cit.aet.artemis.exercise.domain.DifficultyLevel;
 import de.tum.cit.aet.artemis.hyperion.config.HyperionAgentProperties;
+import de.tum.cit.aet.artemis.hyperion.dto.ExerciseGenerationRequestDTO;
+import de.tum.cit.aet.artemis.hyperion.dto.GenerationMode;
 import de.tum.cit.aet.artemis.hyperion.dto.VariantGenerationRequestDTO;
 import de.tum.cit.aet.artemis.hyperion.protocol.GenerationBuildTool;
 import de.tum.cit.aet.artemis.hyperion.protocol.GenerationToolchain;
@@ -111,6 +113,44 @@ class GenerationCapabilityServiceTest {
     }
 
     @Test
+    void pythonAllowsGenerationAndVariantsButNotInPlaceAdaptation() {
+        exercise.setProgrammingLanguage(ProgrammingLanguage.PYTHON);
+        exercise.setProjectType(null);
+        when(workers.hasAvailableGenerationSandboxSlot(GenerationToolchain.JAVA_GRADLE)).thenReturn(true);
+        assertThat(service.describe(exercise).capacityAvailable()).isFalse();
+        when(workers.hasAvailableGenerationSandboxSlot(GenerationToolchain.PYTHON_PYTEST)).thenReturn(true);
+        var capabilities = service.describe(exercise);
+        assertThat(capabilities.capacityAvailable()).isTrue();
+        assertThat(capabilities.canGenerate()).isTrue();
+        assertThat(capabilities.canAdapt()).isFalse();
+        assertThat(capabilities.canCreateVariant()).isTrue();
+        service.requireSupportedConfiguration(exercise);
+        when(seeds.hasIncompatibleVariantTests(exercise)).thenReturn(true);
+        assertThat(service.describe(exercise).canCreateVariant()).isFalse();
+        assertThat(service.describe(exercise).canGenerate()).isTrue();
+    }
+
+    @Test
+    void pythonInPlaceAdaptationFailsBeforeBudgetButVariantsReachWorkerAdmission() {
+        exercise.setProgrammingLanguage(ProgrammingLanguage.PYTHON);
+        exercise.setProjectType(null);
+        var exercises = mock(ProgrammingExerciseTestRepository.class);
+        when(exercises.findWithAllParticipationsById(1L)).thenReturn(Optional.of(exercise));
+        var budget = mock(HyperionGenerationBudgetService.class);
+        var profiles = new HyperionEffortProfileService(new HyperionAgentProperties());
+        var admission = new GenerationAdmissionService(exercises, service, jobs, requests, mock(), workers, budget, mock(), profiles);
+        var adaptation = new ExerciseGenerationRequestDTO(GenerationMode.ADAPT, "change the domain", null);
+        assertThatThrownBy(() -> admission.start(new User(), 1L, adaptation)).isInstanceOf(BadRequestAlertException.class).hasMessageContaining("adaptation");
+        verifyNoInteractions(budget, workers, jobs, seeds);
+        var request = new VariantGenerationRequestDTO(DifficultyLevel.EASY, null, null, null, null);
+        assertThatThrownBy(() -> admission.reserveVariant(new User(), 1L, request)).hasMessageContaining("free generation slot");
+        verify(workers).hasAvailableGenerationSandboxSlot(GenerationToolchain.PYTHON_PYTEST);
+        when(seeds.hasIncompatibleVariantTests(exercise)).thenReturn(true);
+        assertThatThrownBy(() -> admission.reserveVariant(new User(), 1L, request)).isInstanceOf(BadRequestAlertException.class).hasMessageContaining("visible tests");
+        verifyNoInteractions(budget, jobs);
+    }
+
+    @Test
     void mavenExercisesUseTheMavenHarnessAndTheSharedJavaSandbox() throws Exception {
         String pom = new ClassPathResource("templates/java/test/maven/projectTemplate/pom.xml").getContentAsString(StandardCharsets.UTF_8);
         exercise.setProjectType(ProjectType.PLAIN_MAVEN);
@@ -136,11 +176,11 @@ class GenerationCapabilityServiceTest {
     void mavenBlackboxIsNotQualified() {
         exercise.setProjectType(ProjectType.MAVEN_BLACKBOX);
         var buildConfig = new ProgrammingExerciseBuildConfig();
-        assertThat(LanguageGenerationProfile.isSupported(exercise, buildConfig)).isFalse();
+        assertThat(LanguageGenerationProfile.isSupported(exercise, buildConfig, mock())).isFalse();
         exercise.setProjectType(ProjectType.PLAIN_MAVEN);
-        assertThat(LanguageGenerationProfile.isSupported(exercise, buildConfig)).isTrue();
+        assertThat(LanguageGenerationProfile.isSupported(exercise, buildConfig, mock())).isTrue();
         exercise.setProjectType(null);
-        assertThat(LanguageGenerationProfile.isSupported(exercise, buildConfig)).isFalse();
+        assertThat(LanguageGenerationProfile.isSupported(exercise, buildConfig, mock())).isFalse();
     }
 
     @Test

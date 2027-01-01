@@ -34,12 +34,12 @@ the nested test name so the shell passes the `$` through to Gradle.
 
 Open `StudentExamIntegrationTest.java` and compare `setUpStudentExamWithExercises` with
 `testConductionQueryCount`. Setup generates an exam, prepares the exercises and opens the exam once.
-The assertion measures **the second GET** to
+The assertion measures **the second POST** to
 `/api/exam/courses/{courseId}/exams/{examId}/student-exams/{studentExamId}/conduction`.
-To measure the first open too, call `queryInterceptor.startQueryCount()` just before the GET in setup
+To measure the first open too, call `queryInterceptor.startQueryCount()` just before the POST in setup
 and inspect `queryInterceptor.getStatements()` as soon as it returns.
 
-In a local PostgreSQL run with six exercises, the first GET issued nine statements and the second issued
+In a local PostgreSQL run with six exercises, the first POST issued nine statements and the second issued
 eight. The extra statement marked the student exam as started. Both requests inserted an exam session.
 Only the second request has a limit in this test. Repeat the measurement if the fixture or code changes.
 
@@ -47,7 +47,7 @@ Only the second request has a limit in this test. Repeat the measurement if the 
 
 Look for **Repeated SELECTs in one request** at the end of the run or CI shard. Match the method and
 route first. A line for `POST …/generate-student-exams` belongs to setup. Improving that query can speed
-up exam preparation without changing the student's GET.
+up exam preparation without changing the student's request.
 
 `RepeatedQueryReport` tracks identical SELECT text within one synchronous MockMvc request through
 `RequestUtilService`. At five executions it samples the call site. The summary shows up to ten peaks,
@@ -60,8 +60,8 @@ The exam test uses the following assertion.
 
 ```java
 assertThatDb(
-        () -> request.get("/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId() + "/student-exams/" + studentExamForConduction.getId() + "/conduction",
-                HttpStatus.OK, StudentExam.class))
+        () -> request.postWithResponseBody("/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId() + "/student-exams/" + studentExamForConduction.id() + "/conduction",
+                null, StudentExamForConductionDTO.class, HttpStatus.OK))
         .hasBeenCalledAtMostTimes(CONDUCTION_QUERY_COUNT);
 ```
 
@@ -85,7 +85,7 @@ synchronously. An autosave assertion can include work that runs on a different t
 
 ### Load the acting user once
 
-Follow `StudentExamConductionResource.getStudentExamForConduction`. It loads the user with
+Follow `StudentExamConductionResource.startStudentExamConduction`. It loads the user with
 `getUserWithCourseRolesAndAuthorities()` and passes that user to the course access check.
 The roles are already available. Keep the checks for ownership, the course and exam IDs, current
 membership and the time window when changing the query.
@@ -245,9 +245,22 @@ foreign key when a parent lookup or deletion slows down with the number of child
 
 ### Update only the required fields {/* #prefer-a-modifying-query-to-saving-a-detached-entity */}
 
-Saving a detached entity can read the row before writing it and copy stale fields back. For an existing
-row, a targeted `@Modifying` query can update only the fields that changed. Check the affected row count.
-A bulk update does not insert a missing row or refresh an already loaded instance.
+Every repository call of a service has its own session. `save` therefore reads the row again and then writes all of its
+columns. If another request changed the row in between, `save` writes the old values back.
+
+For a few columns, use a `@Modifying` query. Put the conditions into the `WHERE` clause and check the number of
+changed rows. Zero means that the row is missing or that a condition is not true. If the endpoint has a different answer
+for each case, read the reason only then.
+
+The query does not do everything that `save` does:
+
+- **Audit columns:** it does not set `lastModifiedBy` and `lastModifiedDate`. Set both if a person edited the row.
+- **Callbacks and versions:** `@PreUpdate` does not run and `@Version` is not checked. `Lecture`, `LectureUnit`, `ExerciseUnit` and `CourseCompetency` have callbacks.
+- **Loaded entities:** an entity in memory keeps the old values. Do not save it afterwards. Inside a `@Transactional` default method, consider `flushAutomatically` and `clearAutomatically`.
+- **Side effects:** notifications, the search index and caches still need their update.
+
+Load, change and save an entity if the change covers many fields, adds or removes children, or uses the logic of the entity.
+Load it late and save it soon. Use one `saveAll` instead of `save` in a loop, unless one failure must not stop the others.
 
 ### Keep transactions in repositories {/* #avoid-transactions */}
 

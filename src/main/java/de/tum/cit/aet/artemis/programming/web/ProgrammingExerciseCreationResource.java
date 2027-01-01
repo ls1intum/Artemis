@@ -161,6 +161,7 @@ public class ProgrammingExerciseCreationResource {
         // After the role check, so that a caller who may not create exercises is not told what the dates should be.
         AgentDraftRules.requireDraftDatesForCreate(createDTO.releaseDate(), createDTO.startDate());
         programmingExerciseValidationService.validateNoBuildScript(ProgrammingExerciseRequestDTO.buildScriptOf(createDTO));
+        ProgrammingExerciseRequestDTO.checkStaticCodeAnalysisIsSetElseThrow(createDTO);
         programmingExerciseValidationService.validateNewProgrammingExerciseSettings(programmingExercise, buildConfig, submissionPolicy, course);
         // Validate plagiarism detection config
         PlagiarismDetectionConfigHelper.validatePlagiarismDetectionConfigOrThrow(settings.plagiarismDetectionConfig(), ENTITY_NAME);
@@ -176,7 +177,7 @@ public class ProgrammingExerciseCreationResource {
                     settings, emptyRepositories);
 
             // Create default static code analysis categories
-            if (Boolean.TRUE.equals(programmingExercise.isStaticCodeAnalysisEnabled())) {
+            if (programmingExercise.isStaticCodeAnalysisEnabled()) {
                 staticCodeAnalysisService.createDefaultCategories(newProgrammingExercise);
             }
 

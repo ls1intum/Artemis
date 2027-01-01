@@ -35,6 +35,9 @@ import de.tum.cit.aet.artemis.exercise.dto.ExercisePeerFilterDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ExerciseScoresDTO;
 import de.tum.cit.aet.artemis.exercise.service.ExerciseDateService;
 import de.tum.cit.aet.artemis.exercise.service.ExerciseScoresChartService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 
 /** Read-only course exercise statistics, including similar-student comparisons and the legacy score API. */
 @Profile(PROFILE_CORE)
@@ -79,6 +82,10 @@ public class ExerciseScoresChartResource {
      * @deprecated New clients should migrate to {@link #getPeerComparison(Long, ExercisePeerFilterDTO)} for anonymous similar-student comparisons.
      *             The response formats differ; this operation remains available for API compatibility.
      */
+    @Operation(summary = "List the exercise scores of the caller with the course average", description = "Covers the released exercises whose assessment is over. New clients use the peer comparison.")
+    @ApiResponse(responseCode = "200", description = "One entry for each exercise")
+    @ApiResponse(responseCode = "403", description = "The caller is not a member of the course.", content = @Content)
+    @ApiResponse(responseCode = "404", description = "The course does not exist.", content = @Content)
     @Deprecated(since = "10.5")
     @GetMapping("courses/{courseId}/charts/exercise-scores")
     @EnforceAtLeastStudent
@@ -104,6 +111,11 @@ public class ExerciseScoresChartResource {
      * @param filter   optional chart filters and a cursor for fetching older exercises
      * @return only aggregate peer results, never individual peer records
      */
+    @Operation(summary = "Compare the scores of the caller with similar students", description = "Answers with up to five exercises, the newest deadline first. To load older ones, send the deadline and the ID of the last exercise as before and beforeId.")
+    @ApiResponse(responseCode = "200", description = "The exercises, and averages where enough similar students have a score")
+    @ApiResponse(responseCode = "400", description = "A filter is malformed, or only one of before and beforeId is set.", content = @Content)
+    @ApiResponse(responseCode = "403", description = "The caller is not a member of the course.", content = @Content)
+    @ApiResponse(responseCode = "404", description = "The course does not exist.", content = @Content)
     @GetMapping("courses/{courseId}/charts/peer-comparison")
     @EnforceAtLeastStudent
     public ResponseEntity<ExercisePeerComparisonDTO> getPeerComparison(@PathVariable Long courseId, @ParameterObject @ModelAttribute @Valid ExercisePeerFilterDTO filter) {

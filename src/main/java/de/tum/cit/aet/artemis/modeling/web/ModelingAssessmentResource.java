@@ -37,9 +37,7 @@ import de.tum.cit.aet.artemis.assessment.repository.LongFeedbackTextRepository;
 import de.tum.cit.aet.artemis.assessment.repository.ResultRepository;
 import de.tum.cit.aet.artemis.assessment.service.AssessmentService;
 import de.tum.cit.aet.artemis.assessment.web.AssessmentResource;
-import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
-import de.tum.cit.aet.artemis.core.security.Role;
 import de.tum.cit.aet.artemis.core.security.annotations.EnforceAtLeastStudent;
 import de.tum.cit.aet.artemis.core.security.annotations.ManualConfig;
 import de.tum.cit.aet.artemis.core.security.annotations.enforceRoleInExercise.EnforceAtLeastTutorInExercise;
@@ -48,8 +46,10 @@ import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;
 import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
 import de.tum.cit.aet.artemis.exercise.domain.Submission;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
+import de.tum.cit.aet.artemis.exercise.dto.AssessmentViewDTO;
 import de.tum.cit.aet.artemis.exercise.repository.ExerciseRepository;
 import de.tum.cit.aet.artemis.exercise.repository.SubmissionRepository;
+import de.tum.cit.aet.artemis.exercise.service.SubmissionViewService;
 import de.tum.cit.aet.artemis.modeling.config.ModelingEnabled;
 import de.tum.cit.aet.artemis.modeling.domain.ModelingExercise;
 import de.tum.cit.aet.artemis.modeling.domain.ModelingSubmission;
@@ -83,20 +83,23 @@ public class ModelingAssessmentResource extends AssessmentResource {
 
     private final LongFeedbackTextRepository longFeedbackTextRepository;
 
+    private final SubmissionViewService submissionViewService;
+
     public ModelingAssessmentResource(AuthorizationCheckService authCheckService, UserRepository userRepository, ModelingExerciseRepository modelingExerciseRepository,
             AssessmentService assessmentService, ModelingSubmissionRepository modelingSubmissionRepository, ExampleParticipationRepository exampleParticipationRepository,
             ExerciseRepository exerciseRepository, ResultRepository resultRepository, SubmissionRepository submissionRepository, FeedbackRepository feedbackRepository,
-            LongFeedbackTextRepository longFeedbackTextRepository) {
+            LongFeedbackTextRepository longFeedbackTextRepository, SubmissionViewService submissionViewService) {
         super(ENTITY_NAME, authCheckService, userRepository, exerciseRepository, assessmentService, resultRepository, exampleParticipationRepository, submissionRepository);
         this.modelingExerciseRepository = modelingExerciseRepository;
         this.authCheckService = authCheckService;
         this.modelingSubmissionRepository = modelingSubmissionRepository;
         this.feedbackRepository = feedbackRepository;
         this.longFeedbackTextRepository = longFeedbackTextRepository;
+        this.submissionViewService = submissionViewService;
     }
 
     /**
-     * Get the result of the modeling submission with the given id. See {@link AssessmentResource#getAssessmentBySubmissionId}.
+     * Get the result of the modeling submission with the given id. See {@link SubmissionViewService#findAssessmentElseThrow}.
      * If a resultId is provided, retrieves that specific result with authorization and sensitive data filtering applied.
      *
      * @param submissionId the id of the submission that should be sent to the client
@@ -126,30 +129,12 @@ public class ModelingAssessmentResource extends AssessmentResource {
     }
 
     private ResponseEntity<ResultDTO> getAssessmentBySubmissionId(Long submissionId, Long resultId, boolean instructorView) {
-        var submission = resultId == null ? loadSubmissionForAssessment(submissionId)
-                : modelingSubmissionRepository.findByIdWithEagerResultAndFeedbackAndAssessorAndAssessmentNoteAndParticipationResultsElseThrow(submissionId);
-        if (!(submission.getParticipation() instanceof StudentParticipation participation)) {
-            throw new AccessForbiddenException();
+        if (resultId != null && !modelingSubmissionRepository.existsById(submissionId)) {
+            throw new EntityNotFoundException("ModelingSubmission", submissionId);
         }
-        var exercise = participation.getExercise();
-        authCheckService.checkHasAtLeastRoleForExerciseElseThrow(instructorView ? Role.INSTRUCTOR : Role.STUDENT, exercise, null);
-        if (!instructorView && !authCheckService.isOwnerOfParticipation(participation)) {
-            throw new AccessForbiddenException();
-        }
-
-        Result result = resultId == null ? submission.getLatestResult()
-                : submission.getResults().stream().filter(r -> r.getId().equals(resultId)).findFirst().orElseThrow(() -> new EntityNotFoundException("Result", resultId));
-        if (result == null) {
-            throw new EntityNotFoundException("Result with submission", submissionId);
-        }
-        if (!authCheckService.isUserAllowedToGetResult(exercise, participation, result, instructorView)) {
-            throw new AccessForbiddenException();
-        }
-        if (!instructorView) {
-            exercise.filterSensitiveInformation();
-            result.filterSensitiveInformation();
-        }
-        return ResponseEntity.ok(ResultDTO.of(result));
+        AssessmentViewDTO view = submissionViewService.findAssessmentElseThrow(submissionId, resultId, instructorView);
+        var participation = view.context().toParticipationDTO();
+        return ResponseEntity.ok(ResultDTO.of(view.result(), view.submission().toSubmissionDTO(participation), participation));
     }
 
     /**
@@ -164,8 +149,7 @@ public class ModelingAssessmentResource extends AssessmentResource {
     @EnforceAtLeastTutorInExercise
     public ResponseEntity<ResultDTO> getModelingExampleAssessment(@PathVariable long exerciseId, @PathVariable long submissionId) {
         log.debug("REST request to get example assessment for tutors text assessment: {}", submissionId);
-        ResponseEntity<Result> response = super.getExampleAssessment(exerciseId, submissionId);
-        return ResponseEntity.status(response.getStatusCode()).headers(response.getHeaders()).body(ResultDTO.of(response.getBody()));
+        return super.getExampleAssessment(exerciseId, submissionId);
     }
 
     /**

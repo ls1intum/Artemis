@@ -155,7 +155,7 @@ export class AlertService {
                         // A refused background request does not mean the current page itself is forbidden.
                         const fallbackKey = !event.requestMethod
                             ? 'error.http.403'
-                            : ['GET', 'HEAD', 'OPTIONS'].includes(event.requestMethod)
+                            : ['GET', 'HEAD', 'OPTIONS', 'QUERY'].includes(event.requestMethod)
                               ? 'error.http.403Read'
                               : 'error.http.403Action';
                         this.addErrorAlert('You do not have permission to access this content or perform this action.', fallbackKey);
@@ -179,7 +179,14 @@ export class AlertService {
 
                 default:
                     if (httpErrorResponse.error && httpErrorResponse.error.title) {
-                        this.addErrorAlert(httpErrorResponse.error.title, httpErrorResponse.error.message, httpErrorResponse.error.params);
+                        this.addAlert({
+                            type: AlertType.DANGER,
+                            message: httpErrorResponse.error.title,
+                            translationKey: httpErrorResponse.error.message,
+                            translationParams: httpErrorResponse.error.params,
+                            // The instructor needs the listed names on another page, so this message stays until it is closed
+                            timeout: httpErrorResponse.error.errorKey === 'reEvaluationIncomplete' ? 0 : undefined,
+                        });
                     }
             }
         });

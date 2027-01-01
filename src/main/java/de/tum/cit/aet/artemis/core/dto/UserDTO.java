@@ -3,6 +3,7 @@ package de.tum.cit.aet.artemis.core.dto;
 import static de.tum.cit.aet.artemis.core.config.Constants.USERNAME_MAX_LENGTH;
 import static de.tum.cit.aet.artemis.core.config.Constants.USERNAME_MIN_LENGTH;
 
+import java.time.Instant;
 import java.time.ZonedDateTime;
 import java.util.HashSet;
 import java.util.List;
@@ -27,6 +28,7 @@ import de.tum.cit.aet.artemis.admin.dto.AuditingEntityDTO;
 import de.tum.cit.aet.artemis.core.config.Constants;
 import de.tum.cit.aet.artemis.core.domain.AiSelectionDecision;
 import de.tum.cit.aet.artemis.core.domain.UserCourseRole;
+import de.tum.cit.aet.artemis.core.util.ServedFileUrl;
 
 /**
  * A DTO representing a user, with their authorities.
@@ -107,27 +109,48 @@ public class UserDTO extends AuditingEntityDTO {
         // Empty constructor needed for Jackson.
     }
 
+    /** The columns of an account without any association, selected by the queries for the user lists. */
+    @JsonInclude(JsonInclude.Include.NON_EMPTY)
+    public record AccountRowDTO(Long id, String login, String firstName, String lastName, String email, String registrationNumber, String imageUrl, boolean activated,
+            String langKey, boolean internal, boolean isTestUser, String createdBy, Instant createdDate, String lastModifiedBy, Instant lastModifiedDate) {
+
+        private static AccountRowDTO of(User user) {
+            return new AccountRowDTO(user.getId(), user.getLogin(), user.getFirstName(), user.getLastName(), user.getEmail(), user.getRegistrationNumber(), user.getImageUrl(),
+                    user.getActivated(), user.getLangKey(), user.isInternal(), user.isTestUser(), user.getCreatedBy(), user.getCreatedDate(), user.getLastModifiedBy(),
+                    user.getLastModifiedDate());
+        }
+    }
+
+    /**
+     * Copies the values of an account except the registration number, which only few responses may contain, see {@link #ofWithRegistrationNumber(AccountRowDTO)}.
+     *
+     * @param account the account to show, without authorities, course roles and organizations
+     */
+    public UserDTO(AccountRowDTO account) {
+        this.id = account.id();
+        this.login = account.login();
+        this.name = User.displayName(account.firstName(), account.lastName(), account.login());
+        this.firstName = account.firstName();
+        this.lastName = account.lastName();
+        this.email = account.email();
+        this.activated = account.activated();
+        this.imageUrl = ServedFileUrl.profilePicture(account.id(), account.imageUrl());
+        this.langKey = account.langKey();
+        this.internal = account.internal();
+        this.isTestUser = account.isTestUser();
+        this.setCreatedBy(account.createdBy());
+        this.setCreatedDate(account.createdDate());
+        this.setLastModifiedBy(account.lastModifiedBy());
+        this.setLastModifiedDate(account.lastModifiedDate());
+    }
+
     /**
      * Copies the values of a user except the registration number, which only few responses may contain, see {@link #ofWithRegistrationNumber(User)}.
      *
      * @param user the user to show
      */
     public UserDTO(User user) {
-        this.id = user.getId();
-        this.login = user.getLogin();
-        this.name = user.getName();
-        this.firstName = user.getFirstName();
-        this.lastName = user.getLastName();
-        this.email = user.getEmail();
-        this.activated = user.getActivated();
-        this.imageUrl = user.getImageUrl();
-        this.langKey = user.getLangKey();
-        this.internal = user.isInternal();
-        this.isTestUser = user.isTestUser();
-        this.setCreatedBy(user.getCreatedBy());
-        this.setCreatedDate(user.getCreatedDate());
-        this.setLastModifiedBy(user.getLastModifiedBy());
-        this.setLastModifiedDate(user.getLastModifiedDate());
+        this(AccountRowDTO.of(user));
         Set<Authority> authorities = user.getAuthorities();
         if (authorities != null && Hibernate.isInitialized(authorities)) {
             this.authorities = authorities.stream().map(Authority::getName).collect(Collectors.toSet());
@@ -157,6 +180,18 @@ public class UserDTO extends AuditingEntityDTO {
     public static UserDTO ofWithRegistrationNumber(User user) {
         UserDTO userDTO = new UserDTO(user);
         userDTO.visibleRegistrationNumber = user.getRegistrationNumber();
+        return userDTO;
+    }
+
+    /**
+     * Only use this for administrators.
+     *
+     * @param account the account to show
+     * @return the values of the account including the registration number
+     */
+    public static UserDTO ofWithRegistrationNumber(AccountRowDTO account) {
+        UserDTO userDTO = new UserDTO(account);
+        userDTO.visibleRegistrationNumber = account.registrationNumber();
         return userDTO;
     }
 

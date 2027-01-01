@@ -23,10 +23,12 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 
 import tools.jackson.databind.json.JsonMapper;
 
@@ -1187,10 +1189,8 @@ class AdminUserResourceIntegrationTest extends AbstractSpringIntegrationIndepend
         User unchangedUser = userUtilService.createAndSaveUser(TEST_PREFIX + "bulkunchanged");
         User changedUser = userUtilService.createAndSaveUser(TEST_PREFIX + "bulkchanged");
         List<String> logins = List.of(unchangedUser.getLogin(), changedUser.getLogin());
-        String impactResponse = mockMvc
-                .perform(
-                        post("/api/account/admin/users/deletion-impact").contentType(MediaType.APPLICATION_JSON).content(objectMapper.writeValueAsString(Map.of("logins", logins))))
-                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        String impactResponse = mockMvc.perform(MockMvcRequestBuilders.request(HttpMethod.QUERY, "/api/account/admin/users/deletion-impact").contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(Map.of("logins", logins)))).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
         var impacts = objectMapper.readTree(impactResponse).path("users");
         assertThat(impacts).hasSize(2);
 

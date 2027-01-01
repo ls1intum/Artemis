@@ -8,7 +8,6 @@ import org.springframework.context.annotation.Lazy;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -17,11 +16,10 @@ import org.springframework.web.bind.annotation.RestController;
 
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
-import de.tum.cit.aet.artemis.core.domain.FeatureInteraction;
 import de.tum.cit.aet.artemis.core.security.annotations.enforceRoleInExercise.EnforceAtLeastEditorInExercise;
 import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;
-import de.tum.cit.aet.artemis.core.service.featureusage.UsageInteraction;
 import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
+import de.tum.cit.aet.artemis.core.web.annotation.QueryMapping;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseRepository;
 import de.tum.cit.aet.artemis.programming.service.ProgrammingExerciseMutationGuardService;
@@ -96,16 +94,15 @@ public class SandboxPolicyResource {
     }
 
     /**
-     * POST programming-exercises/:exerciseId/policies/preview : renders a change of the security policies without saving it, and checks the policies against
+     * QUERY programming-exercises/:exerciseId/policies/preview : renders a change of the security policies without saving it, and checks the policies against
      * the Ares version the exercise-tests repository pins.
      *
      * @param exerciseId of the programming exercise
      * @param change     the change
      * @return 200 (OK) with the files before and after the change
      */
-    @PostMapping("programming-exercises/{exerciseId}/policies/preview")
+    @QueryMapping("programming-exercises/{exerciseId}/policies/preview")
     @EnforceAtLeastEditorInExercise
-    @UsageInteraction(FeatureInteraction.VIEW)
     public ResponseEntity<SandboxPolicyPreviewDTO> previewPolicies(@PathVariable long exerciseId, @RequestBody SandboxPolicyChangeDTO change) {
         log.debug("REST request to preview a change of the sandbox policies of programming exercise {}", exerciseId);
         ProgrammingExercise exercise = programmingExerciseRepository.findByIdElseThrow(exerciseId);
@@ -113,16 +110,15 @@ public class SandboxPolicyResource {
     }
 
     /**
-     * POST programming-exercises/:exerciseId/policies/read : reads a policy file that is imported into the policy editor, without saving anything. The editor
+     * QUERY programming-exercises/:exerciseId/policies/read : reads a policy file that is imported into the policy editor, without saving anything. The editor
      * takes its settings over as unsaved changes.
      *
      * @param exerciseId of the programming exercise
      * @param file       the policy file
      * @return 200 (OK) with the document the editor edits, or with the reason why it cannot edit the file
      */
-    @PostMapping("programming-exercises/{exerciseId}/policies/read")
+    @QueryMapping("programming-exercises/{exerciseId}/policies/read")
     @EnforceAtLeastEditorInExercise
-    @UsageInteraction(FeatureInteraction.VIEW)
     public ResponseEntity<SandboxPoliciesDTO.PolicyDTO> readPolicyFile(@PathVariable long exerciseId, @RequestBody SandboxPolicyImportDTO file) {
         log.debug("REST request to read a sandbox policy file for programming exercise {}", exerciseId);
         ProgrammingExercise exercise = programmingExerciseRepository.findByIdElseThrow(exerciseId);

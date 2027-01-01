@@ -11,6 +11,22 @@ import de.tum.cit.aet.artemis.exercise.domain.DifficultyLevel;
 
 class HyperionExerciseMetadataParserTest {
 
+    @Test
+    void rejectsMalformedOrOversizedQuestionnairesInsteadOfClippingRequirements() {
+        String one = """
+                {"question":"Which skill?","recommendation":"Test range checks."}
+                """;
+        String questionnaire = "{\"questions\":[%s]}";
+        assertThat(HyperionExerciseMetadataParser.parseQuestions("null")).isEmpty();
+        assertThat(HyperionExerciseMetadataParser.parseQuestions("{}")).isEmpty();
+        assertThat(HyperionExerciseMetadataParser.parseQuestions(questionnaire.formatted("null"))).isEmpty();
+        assertThat(HyperionExerciseMetadataParser.parseQuestions(questionnaire.formatted(one.replace("\"Which skill?\"", "12")))).isEmpty();
+        assertThat(HyperionExerciseMetadataParser.parseQuestions(questionnaire.formatted(one.replace("Which skill?", "x".repeat(181))))).isEmpty();
+        assertThat(HyperionExerciseMetadataParser.parseQuestions(questionnaire.formatted(one.replace("Test range checks.", " ")))).isEmpty();
+        assertThat(HyperionExerciseMetadataParser.parseQuestions(questionnaire.formatted(one.replace("Test range checks.", "x".repeat(301))))).isEmpty();
+        assertThat(HyperionExerciseMetadataParser.parseQuestions(questionnaire.formatted(String.join(",", one, one, one, one)))).isEmpty();
+    }
+
     @ParameterizedTest
     @ValueSource(strings = { "{\"title\":\"Bounded Stack\",\"difficulty\":\"HARD\"}", "```json\n{\"title\":\"Bounded Stack\",\"difficulty\":\"HARD\"}\n```",
             "```\n{\"title\":\"Bounded Stack\",\"difficulty\":\"HARD\"}\n```", "```json\n{\"title\":\"Bounded Stack\",\"difficulty\":\"HARD\"}",
