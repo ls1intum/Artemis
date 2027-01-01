@@ -4,6 +4,7 @@ import static de.tum.cit.aet.artemis.core.util.RoundingUtil.roundScoreSpecifiedB
 import static java.time.ZonedDateTime.now;
 
 import java.security.Principal;
+import java.time.Instant;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -70,6 +71,7 @@ import de.tum.cit.aet.artemis.core.dto.pageablesearch.SearchTermPageableSearchDT
 import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
+import de.tum.cit.aet.artemis.core.security.SecurityUtils;
 import de.tum.cit.aet.artemis.core.service.AuthorizationCheckService;
 import de.tum.cit.aet.artemis.core.util.JsonObjectMapper;
 import de.tum.cit.aet.artemis.core.util.PageUtil;
@@ -86,6 +88,7 @@ import de.tum.cit.aet.artemis.exam.dto.ExamConductionCountsDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamCountsDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamForImportListDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamScoresDTO;
+import de.tum.cit.aet.artemis.exam.dto.StudentExamIdAndWorkingTimeDTO;
 import de.tum.cit.aet.artemis.exam.dto.StudentExamWithGradeDTO;
 import de.tum.cit.aet.artemis.exam.dto.conduction.ExamExerciseRowDTO;
 import de.tum.cit.aet.artemis.exam.dto.detail.StudentExamDetailRowDTO;
@@ -683,8 +686,8 @@ public class ExamService {
                 submission instanceof FileUploadSubmission file && file.getFilePath() != null && !file.getFilePath().isEmpty(),
                 submission instanceof ModelingSubmission model ? model.getModel() : null,
                 submission instanceof ModelingSubmission model && model.getExplanationText() != null && !model.getExplanationText().isBlank(),
-                submission != null && submission.getSubmissionDate() != null, submission != null && Boolean.TRUE.equals(submission.isSubmitted()),
-                submission instanceof ProgrammingSubmission programming && programming.isBuildFailed(), result != null, result != null && Boolean.TRUE.equals(result.isRated()),
+                submission != null && submission.getSubmissionDate() != null, submission != null && submission.isSubmitted(),
+                submission instanceof ProgrammingSubmission programming && programming.isBuildFailed(), result != null, result != null && result.isRated(),
                 result == null ? null : result.getScore());
     }
 
@@ -849,7 +852,7 @@ public class ExamService {
         for (var attempt : attempts) {
             long id = attempt.getUser().getId();
             var inputs = selectExamResultInputs(ScoreAttempt.of(attempt), grades.getOrDefault(id, Set.of()), practice.getOrDefault(attempt.getId(), List.of()));
-            boolean submitted = Boolean.TRUE.equals(attempt.isSubmitted());
+            boolean submitted = attempt.isSubmitted();
             var studentCases = cases.getPlagiarismCasesForStudent(id);
             var verdict = submitted ? PlagiarismVerdict.findMostSevereVerdict(studentCases.values().stream().map(PlagiarismCaseScoreDTO::verdict).toList()) : null;
             Double points = 0.0;
@@ -869,7 +872,7 @@ public class ExamService {
     /** Selects the newest created submitted attempt, using its id to break creation-time ties; unfinished attempts and test runs never replace an earned bonus. */
     private Map<Long, StudentExam> latestSubmittedPracticeAttempts(Collection<StudentExam> attempts) {
         Comparator<StudentExam> recency = Comparator.comparing(StudentExam::getCreatedDate, Comparator.nullsFirst(Comparator.naturalOrder())).thenComparing(StudentExam::getId);
-        return attempts.stream().filter(attempt -> Boolean.TRUE.equals(attempt.isSubmitted()) && !attempt.isTestRun())
+        return attempts.stream().filter(attempt -> attempt.isSubmitted() && !attempt.isTestRun())
                 .collect(Collectors.toMap(attempt -> attempt.getUser().getId(), Function.identity(), (first, second) -> recency.compare(first, second) >= 0 ? first : second));
     }
 
@@ -915,7 +918,7 @@ public class ExamService {
     void checkGradePublication(StudentExam studentExam, boolean accessingUserIsAtLeastInstructor) {
         boolean accessToSummaryAlwaysAllowed = studentExam.isTestRun() || accessingUserIsAtLeastInstructor;
         // check that the studentExam has been submitted, otherwise /student-exams/conduction should be used
-        if (!Boolean.TRUE.equals(studentExam.isSubmitted()) && !accessToSummaryAlwaysAllowed) {
+        if (!studentExam.isSubmitted() && !accessToSummaryAlwaysAllowed) {
             throw new AccessForbiddenException(NOT_ALLOWED_TO_ACCESS_THE_GRADE_SUMMARY + "which was NOT submitted!");
         }
         if (!studentExam.areResultsPublishedYet() && !accessToSummaryAlwaysAllowed) {
@@ -1719,26 +1722,38 @@ public class ExamService {
         var now = now();
 
         var studentExams = exam.getStudentExams();
-        // Track original working times so we can include them in the notification sent after saving
-        var originalWorkingTimes = new HashMap<Long, Integer>();
         for (var studentExam : studentExams) {
-            int originalStudentWorkingTime = studentExam.getWorkingTime();
-            originalWorkingTimes.put(studentExam.getId(), originalStudentWorkingTime);
-            studentExam.setWorkingTime(ExamDateService.projectWorkingTimeAfterDurationChange(originalStudentWorkingTime, originalRegularWorkingTime, workingTimeChange));
+            studentExam.setWorkingTime(ExamDateService.projectWorkingTimeAfterDurationChange(studentExam.getWorkingTime(), originalRegularWorkingTime, workingTimeChange));
         }
+        // Students see the working time before and after the change. Both are read from the database, because an individual working time could have changed
+        // after the student exams were loaded and is rescaled as well.
+        boolean notifyStudents = now.isAfter(exam.getVisibleDate());
+        Map<Long, Integer> originalWorkingTimes = notifyStudents ? findStoredWorkingTimes(exam.getId()) : Map.of();
         // Important: persist all student exams BEFORE sending WebSocket notifications.
         // The client uses a REST fallback (GET /student-exams/live-events) to recover missed events.
         // If we send WebSocket messages before saving, a client that immediately calls the REST
         // endpoint on receiving the message might not find the event in the database yet.
-        studentExamRepository.saveAll(studentExams);
+        // The database rescales the current values and writes only the working time, so a hand-in after the student exams were loaded is kept.
+        // A practice attempt that is created after the exam was stored already has the new working time, so only the loaded student exams are rescaled.
+        studentExamRepository.rescaleWorkingTimes(studentExams.stream().map(StudentExam::getId).toList(), originalRegularWorkingTime,
+                originalRegularWorkingTime + workingTimeChange, SecurityUtils.getCurrentUserLogin().orElse(Constants.SYSTEM_ACCOUNT), Instant.now());
 
         // Notify students about the working time changes via WebSocket live events
-        if (now.isAfter(exam.getVisibleDate())) {
+        if (notifyStudents) {
+            Map<Long, Integer> newWorkingTimes = findStoredWorkingTimes(exam.getId());
             for (var studentExam : studentExams) {
-                int originalStudentWorkingTime = originalWorkingTimes.get(studentExam.getId());
-                examLiveEventsService.createAndSendWorkingTimeUpdateEvent(studentExam, studentExam.getWorkingTime(), originalStudentWorkingTime, true);
+                // A student exam that was deleted in the meantime has no stored working time
+                if (originalWorkingTimes.containsKey(studentExam.getId()) && newWorkingTimes.containsKey(studentExam.getId())) {
+                    studentExam.setWorkingTime(newWorkingTimes.get(studentExam.getId()));
+                    examLiveEventsService.createAndSendWorkingTimeUpdateEvent(studentExam, studentExam.getWorkingTime(), originalWorkingTimes.get(studentExam.getId()), true);
+                }
             }
         }
+    }
+
+    private Map<Long, Integer> findStoredWorkingTimes(long examId) {
+        return studentExamRepository.findIdsAndWorkingTimesByExamId(examId).stream()
+                .collect(Collectors.toMap(StudentExamIdAndWorkingTimeDTO::studentExamId, StudentExamIdAndWorkingTimeDTO::workingTime));
     }
 
     /**

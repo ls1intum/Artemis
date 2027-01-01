@@ -560,7 +560,7 @@ public class QuizExerciseService extends QuizService<QuizExercise> {
             recalculationNecessary = true;
             originalQuestion.setSimilarityValue(shortAnswerQuestionDTO.similarityValue());
         }
-        if (!originalQuestion.getMatchLetterCase().equals(shortAnswerQuestionDTO.matchLetterCase())) {
+        if (originalQuestion.getMatchLetterCase() != shortAnswerQuestionDTO.matchLetterCase()) {
             recalculationNecessary = true;
             originalQuestion.setMatchLetterCase(shortAnswerQuestionDTO.matchLetterCase());
         }

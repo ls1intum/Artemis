@@ -49,8 +49,8 @@ public class ProgrammingExerciseTestCase extends DomainObject {
     @Column(name = "weight")
     private Double weight;
 
-    @Column(name = "active", columnDefinition = "boolean DEFAULT false")
-    private Boolean active = false;
+    @Column(name = "active", nullable = false)
+    private boolean active = false;
 
     @Enumerated(EnumType.STRING)
     @Column(name = "visibility")
@@ -214,16 +214,16 @@ public class ProgrammingExerciseTestCase extends DomainObject {
         this.tasks = tasks;
     }
 
-    public Boolean isActive() {
+    public boolean isActive() {
         return active;
     }
 
-    public ProgrammingExerciseTestCase active(Boolean active) {
+    public ProgrammingExerciseTestCase active(boolean active) {
         this.active = active;
         return this;
     }
 
-    public void setActive(Boolean active) {
+    public void setActive(boolean active) {
         this.active = active;
     }
 

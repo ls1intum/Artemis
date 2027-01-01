@@ -49,7 +49,7 @@ class SpecificationReviewCriticGoalCoverageTest {
         when(reviewer.configured()).thenReturn(true);
         when(reviewer.call(eq(GOAL_PROMPT), anyString(), any(), any(), anyInt())).thenReturn(
                 """
-                        {"goals":[{"quote":"Preserve arrival order.","constructorBaseline":"UNSPECIFIED","learnerArtifact":"UNSPECIFIED"},{"quote":"Choose the holder with the smallest count.","constructorBaseline":"UNSPECIFIED","learnerArtifact":"UNSPECIFIED"}]}
+                        {"suppliedDeclarations":[],"goals":[{"quote":"Preserve arrival order.","constructorBaseline":"UNSPECIFIED","learnerArtifact":"UNSPECIFIED"},{"quote":"Choose the holder with the smallest count.","constructorBaseline":"UNSPECIFIED","learnerArtifact":"UNSPECIFIED"}]}
                         """);
     }
 
@@ -70,11 +70,40 @@ class SpecificationReviewCriticGoalCoverageTest {
     }
 
     @Test
+    void aSuppliedSignatureCannotBeRemovedFromTheStarterByAnOwnershipTag() {
+        String brief = "Students implement public static int postageCents(int grams) in ParcelPostage. Provide the class and method signature, require only the method body.";
+        when(reviewer.call(eq(GOAL_PROMPT), anyString(), any(), any(), anyInt())).thenReturn("""
+                {"goals":[{"quote":"require only the method body","constructorBaseline":"UNSPECIFIED","learnerArtifact":"UNSPECIFIED"}],
+                 "suppliedDeclarations":[{"quote":"Provide the class and method signature","scope":"MEMBER","owner":"ParcelPostage","member":"postageCents"}]}
+                """);
+        String specification = """
+                ## Design
+                | Type | Role | Template status |
+                | --- | --- | --- |
+                | ParcelPostage | Class and signature are supplied; student implements the method body. | stubbed |
+                ## Public API
+                ```java
+                public class ParcelPostage {
+                    /** @studentCreates */
+                    public static int postageCents(int grams) throws IllegalArgumentException;
+                }
+                ```
+                """;
+        var review = critic.reviewSpecification(brief, specification, null, () -> false);
+
+        assertThat(review.complete()).isTrue();
+        assertThat(review.accepted()).isFalse();
+        assertThat(review.findings()).singleElement().asString().contains("ParcelPostage.postageCents", "@studentCreates", "Provide the class and method signature");
+        verify(reviewer, org.mockito.Mockito.never()).call(eq(REVIEW_PROMPT), anyString(), any(), any(), anyInt());
+    }
+
+    @Test
     void aKnownStartingStateMismatchDoesNotDependOnAnotherModelVerdict() {
         String brief = "Add a constructor to the existing class that had none.";
-        when(reviewer.call(eq(GOAL_PROMPT), anyString(), any(), any(), anyInt())).thenReturn("""
-                {"goals":[{"quote":"Add a constructor to the existing class that had none.","constructorBaseline":"NO_EXPLICIT_CONSTRUCTORS","learnerArtifact":"UNSPECIFIED"}]}
-                """);
+        when(reviewer.call(eq(GOAL_PROMPT), anyString(), any(), any(), anyInt())).thenReturn(
+                """
+                        {"suppliedDeclarations":[],"goals":[{"quote":"Add a constructor to the existing class that had none.","constructorBaseline":"NO_EXPLICIT_CONSTRUCTORS","learnerArtifact":"UNSPECIFIED"}]}
+                        """);
         when(reviewer.call(eq(REVIEW_PROMPT), anyString(), any(), any(), anyInt())).thenThrow(new IllegalStateException("Reviewer unavailable"));
         var review = critic.reviewSpecification(brief, """
                 ## Design

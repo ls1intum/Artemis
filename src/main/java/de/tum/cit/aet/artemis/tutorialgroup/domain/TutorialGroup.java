@@ -44,9 +44,8 @@ public class TutorialGroup extends DomainObject {
     @Min(1)
     private Integer capacity;
 
-    @Column(name = "is_online")
-    @NonNull
-    private Boolean isOnline = false;
+    @Column(name = "is_online", nullable = false)
+    private boolean isOnline = false;
 
     @Column(name = "campus")
     @Size(min = 1, max = 256)
@@ -102,7 +101,7 @@ public class TutorialGroup extends DomainObject {
         this.title = title;
     }
 
-    public TutorialGroup(Course course, String title, String additionalInformation, Integer capacity, Boolean isOnline, String campus, String language, User teachingAssistant,
+    public TutorialGroup(Course course, String title, String additionalInformation, Integer capacity, boolean isOnline, String campus, String language, User teachingAssistant,
             Set<TutorialGroupRegistration> registrations) {
         this.course = course;
         this.title = title;
@@ -147,11 +146,11 @@ public class TutorialGroup extends DomainObject {
         this.capacity = capacity;
     }
 
-    public Boolean getIsOnline() {
+    public boolean getIsOnline() {
         return isOnline;
     }
 
-    public void setIsOnline(Boolean online) {
+    public void setIsOnline(boolean online) {
         isOnline = online;
     }
 

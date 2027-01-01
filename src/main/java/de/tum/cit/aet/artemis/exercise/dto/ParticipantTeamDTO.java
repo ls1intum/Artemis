@@ -9,6 +9,7 @@ import org.jspecify.annotations.Nullable;
 import com.fasterxml.jackson.annotation.JsonInclude;
 
 import de.tum.cit.aet.artemis.exercise.domain.Team;
+import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
  * The team of a team participation, as the exercise details and the participation submissions put it on the wire.
@@ -29,9 +30,9 @@ import de.tum.cit.aet.artemis.exercise.domain.Team;
  * @param owner                 the tutor who owns the team
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
-public record ParticipantTeamDTO(Long id, @Nullable Instant createdDate, @Nullable String createdBy, @Nullable Instant lastModifiedDate, @Nullable String lastModifiedBy,
-        @Nullable String name, @Nullable String shortName, @Nullable String participantIdentifier, @Nullable String image, @Nullable List<ParticipantUserDTO> students,
-        @Nullable ParticipantUserDTO owner) {
+public record ParticipantTeamDTO(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) Long id, @Nullable Instant createdDate, @Nullable String createdBy,
+        @Nullable Instant lastModifiedDate, @Nullable String lastModifiedBy, @Nullable String name, @Nullable String shortName, @Nullable String participantIdentifier,
+        @Nullable String image, @Nullable List<ParticipantUserDTO> students, @Nullable ParticipantUserDTO owner) {
 
     static @Nullable ParticipantTeamDTO of(@Nullable Team team) {
         if (team == null || !Hibernate.isInitialized(team)) {

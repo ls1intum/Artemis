@@ -18,6 +18,7 @@ import { ModelingEditorComponent } from 'app/modeling/shared/modeling-editor/mod
 import { ModelingSubmissionService } from 'app/modeling/overview/modeling-submission/modeling-submission.service';
 import { TutorParticipationStatus } from 'app/exercise/shared/entities/participation/tutor-participation.model';
 import { ExerciseService } from 'app/exercise/services/exercise.service';
+import { ExerciseApi } from 'app/openapi/api/exercise-api';
 import { StructuredGradingInstructionsAssessmentLayoutComponent } from 'app/assessment/manage/structured-grading-instructions-assessment-layout/structured-grading-instructions-assessment-layout.component';
 import { StatsForDashboard } from 'app/assessment/shared/assessment-dashboard/stats-for-dashboard.model';
 import { TextSubmissionService } from 'app/text/overview/service/text-submission.service';
@@ -73,7 +74,8 @@ import dayjs from 'dayjs/esm';
 import { ASSESSMENT_NOT_POSSIBLE_EXAM_RUNNING } from 'app/assessment/shared/util/assessment-availability.util';
 import { SubmissionExerciseType } from 'app/exercise/shared/entities/submission/submission-exercise-type.model';
 import { deepClone } from 'app/foundation/util/deep-clone.util';
-import { AssessmentQueueTeam, TeamService } from 'app/exercise/team/team.service';
+import { AssessmentQueueTeam } from 'app/exercise/team/team-api.mapper';
+import { TeamService } from 'app/exercise/team/team.service';
 
 describe('ExerciseAssessmentDashboardComponent', () => {
     let comp: ExerciseAssessmentDashboardComponent;
@@ -97,7 +99,7 @@ describe('ExerciseAssessmentDashboardComponent', () => {
 
     let exerciseService: ExerciseService;
     let exerciseServiceGetForTutorsStub: MockInstance;
-    let exerciseServiceGetStatsForTutorsStub: MockInstance;
+    let exerciseApiGetStatsStub: MockInstance;
 
     let accountService: AccountService;
 
@@ -277,13 +279,13 @@ describe('ExerciseAssessmentDashboardComponent', () => {
         submissionService = TestBed.inject(SubmissionService);
         teamService = TestBed.inject(TeamService);
         vi.spyOn(teamService, 'findAssessmentQueueTeams').mockReturnValue(of([]));
-        vi.spyOn(submissionService, 'getSubmissionsWithComplaintsForTutor').mockReturnValue(of(new HttpResponse({ body: [] })));
+        vi.spyOn(submissionService, 'getSubmissionsWithComplaintsForTutor').mockReturnValue(of([]));
         const router = fixture.debugElement.injector.get(Router);
         navigateSpy = vi.spyOn(router, 'navigate').mockImplementation(() => Promise.resolve(true));
         exerciseServiceGetForTutorsStub = vi.spyOn(exerciseService, 'getForTutors');
-        exerciseServiceGetStatsForTutorsStub = vi.spyOn(exerciseService, 'getStatsForTutors');
-        exerciseServiceGetForTutorsStub.mockReturnValue(of(new HttpResponse({ body: modelingExercise, headers: new HttpHeaders() })));
-        exerciseServiceGetStatsForTutorsStub.mockReturnValue(of(new HttpResponse({ body: stats, headers: new HttpHeaders() })));
+        exerciseApiGetStatsStub = vi.spyOn(TestBed.inject(ExerciseApi), 'getStatsForExerciseAssessmentDashboard');
+        exerciseServiceGetForTutorsStub.mockReturnValue(of(modelingExercise));
+        exerciseApiGetStatsStub.mockReturnValue(of(stats));
         comp.exerciseId.set(modelingExercise.id!);
         modelingSubmissionStubWithoutAssessment = vi.spyOn(modelingSubmissionService, 'getSubmissionWithoutAssessment');
         modelingSubmissionStubWithAssessment = vi.spyOn(modelingSubmissionService, 'getMyAssessedSubmissions');
@@ -315,7 +317,7 @@ describe('ExerciseAssessmentDashboardComponent', () => {
         vi.spyOn(accountService, 'isAtLeastInstructorForExercise').mockReturnValue(isInstructor);
         comp.ngOnInit();
         if (isInstructor) {
-            const req = TestBed.inject(HttpTestingController).expectOne(`api/exercise/exercises/${modelingExercise.id}/submissions-with-complaints/for-instructor`);
+            const req = TestBed.inject(HttpTestingController).expectOne(`/api/exercise/exercises/${modelingExercise.id}/submissions-with-complaints/for-instructor`);
             expect(req.request.method).toBe('GET');
             req.flush([]);
             expect(submissionService.getSubmissionsWithComplaintsForTutor).not.toHaveBeenCalled();
@@ -443,7 +445,7 @@ describe('ExerciseAssessmentDashboardComponent', () => {
         [true, 'artemisApp.exerciseAssessmentDashboard.allTeams'],
     ])('shows the correct team queue and links team names to details, instructor=%s', (isInstructor, title) => {
         const teamExercise = { ...modelingExercise, exerciseGroup: undefined, teamMode: true, isAtLeastInstructor: isInstructor } as ModelingExercise;
-        exerciseServiceGetForTutorsStub.mockReturnValue(of(new HttpResponse({ body: teamExercise, headers: new HttpHeaders() })));
+        exerciseServiceGetForTutorsStub.mockReturnValue(of(teamExercise));
         vi.spyOn(teamService, 'findAssessmentQueueTeams').mockReturnValue(
             of([
                 { participationId: 42, id: 32, shortName: 'team-a', submission: { id: 43, participation: { id: 42 }, submissionDate: dayjs() } as Submission },
@@ -490,7 +492,7 @@ describe('ExerciseAssessmentDashboardComponent', () => {
         const exercise = deepClone(modelingExercise);
         exercise.exerciseGroup = undefined;
         exercise.teamMode = true;
-        exerciseServiceGetForTutorsStub.mockReturnValue(of(new HttpResponse({ body: exercise })));
+        exerciseServiceGetForTutorsStub.mockReturnValue(of(exercise));
         const teams: AssessmentQueueTeam[] = [
             { participationId: 42, id: 32, shortName: 'team-a', submission: { id: 43, participation: { id: 42 } } },
             {
@@ -550,7 +552,7 @@ describe('ExerciseAssessmentDashboardComponent', () => {
         exercise.teamMode = true;
         exercise.exerciseGroup = undefined;
         exercise.isAtLeastInstructor = isInstructor;
-        exerciseServiceGetForTutorsStub.mockReturnValue(of(new HttpResponse({ body: exercise, headers: new HttpHeaders() })));
+        exerciseServiceGetForTutorsStub.mockReturnValue(of(exercise));
         vi.spyOn(teamService, 'findAssessmentQueueTeams').mockReturnValue(
             of([
                 {
@@ -587,9 +589,7 @@ describe('ExerciseAssessmentDashboardComponent', () => {
 
     it('should hide the complaint links when the course has complaints disabled', () => {
         accountService.userIdentity.set({ id: 10, login: 'tutor1' } as User);
-        exerciseServiceGetStatsForTutorsStub.mockReturnValue(
-            of(new HttpResponse({ body: { ...stats, complaintsEnabled: false } as StatsForDashboard, headers: new HttpHeaders() })),
-        );
+        exerciseApiGetStatsStub.mockReturnValue(of({ ...stats, complaintsEnabled: false } as StatsForDashboard));
 
         fixture.detectChanges();
 
@@ -600,13 +600,11 @@ describe('ExerciseAssessmentDashboardComponent', () => {
 
     it('should show the complaint links when the course has complaints enabled', () => {
         accountService.userIdentity.set({ id: 10, login: 'tutor1' } as User);
-        exerciseServiceGetStatsForTutorsStub.mockReturnValue(
-            of(new HttpResponse({ body: { ...stats, complaintsEnabled: true } as StatsForDashboard, headers: new HttpHeaders() })),
-        );
+        exerciseApiGetStatsStub.mockReturnValue(of({ ...stats, complaintsEnabled: true } as StatsForDashboard));
 
         const instructorExercise = deepClone(modelingExercise);
         instructorExercise.isAtLeastInstructor = true;
-        exerciseServiceGetForTutorsStub.mockReturnValue(of(new HttpResponse({ body: instructorExercise })));
+        exerciseServiceGetForTutorsStub.mockReturnValue(of(instructorExercise));
         fixture.detectChanges();
 
         expect(comp.complaintsEnabled()).toBe(true);
@@ -623,7 +621,7 @@ describe('ExerciseAssessmentDashboardComponent', () => {
         // The teams page is a second way to start an assessment, so the link must not depend on whether the team queue lists submissions.
         accountService.userIdentity.set({ id: 10, login: 'tutor1' } as User);
         const teamExercise = { ...modelingExercise, teamMode: true } as ModelingExercise;
-        exerciseServiceGetForTutorsStub.mockReturnValue(of(new HttpResponse({ body: teamExercise, headers: new HttpHeaders() })));
+        exerciseServiceGetForTutorsStub.mockReturnValue(of(teamExercise));
         if (hasSubmissions) {
             vi.mocked(teamService.findAssessmentQueueTeams).mockReturnValue(
                 of([{ participationId: 42, id: 32, shortName: 'team-a', submission: { id: 43, participation: { id: 42 }, submissionDate: dayjs() } as Submission }]),
@@ -652,7 +650,7 @@ describe('ExerciseAssessmentDashboardComponent', () => {
             isAtLeastInstructor,
             tutorParticipations: [{ status: TutorParticipationStatus.NOT_PARTICIPATED }],
         } as ModelingExercise;
-        exerciseServiceGetForTutorsStub.mockReturnValue(of(new HttpResponse({ body: teamExercise, headers: new HttpHeaders() })));
+        exerciseServiceGetForTutorsStub.mockReturnValue(of(teamExercise));
         comp.exerciseId.set(teamExercise.id!);
 
         fixture.detectChanges();
@@ -713,7 +711,7 @@ describe('ExerciseAssessmentDashboardComponent', () => {
 
     function setUpProgrammingExerciseForUpload(overrides: Partial<ProgrammingExercise>): void {
         const exerciseForUpload = { ...programmingExercise, isAtLeastInstructor: true, ...overrides } as ProgrammingExercise;
-        exerciseServiceGetForTutorsStub.mockReturnValue(of(new HttpResponse({ body: exerciseForUpload, headers: new HttpHeaders() })));
+        exerciseServiceGetForTutorsStub.mockReturnValue(of(exerciseForUpload));
         comp.exerciseId.set(exerciseForUpload.id!);
     }
 
@@ -751,7 +749,7 @@ describe('ExerciseAssessmentDashboardComponent', () => {
             tutorLeaderboardEntries: [tutorLeaderBoardEntry],
         } as StatsForDashboard;
 
-        exerciseServiceGetStatsForTutorsStub.mockReturnValue(of(new HttpResponse({ body: statsWithTutor, headers: new HttpHeaders() })));
+        exerciseApiGetStatsStub.mockReturnValue(of(statsWithTutor));
 
         fixture.detectChanges();
 
@@ -871,23 +869,19 @@ describe('ExerciseAssessmentDashboardComponent', () => {
     });
 
     it('should explain how many submissions are open, locked by others and assessed by the tutor in the first round', () => {
-        exerciseServiceGetStatsForTutorsStub.mockReturnValue(
-            of(
-                new HttpResponse({
-                    body: {
-                        ...stats,
-                        numberOfSubmissions: { inTime: 10, late: 0 },
-                        numberOfAssessmentsOfCorrectionRounds: [
-                            { inTime: 10, late: 0 },
-                            { inTime: 4, late: 0 },
-                        ],
-                        numberOfLockedAssessmentByOtherTutorsOfCorrectionRound: [
-                            { inTime: 0, late: 0 },
-                            { inTime: 3, late: 0 },
-                        ],
-                    } as StatsForDashboard,
-                }),
-            ),
+        exerciseApiGetStatsStub.mockReturnValue(
+            of({
+                ...stats,
+                numberOfSubmissions: { inTime: 10, late: 0 },
+                numberOfAssessmentsOfCorrectionRounds: [
+                    { inTime: 10, late: 0 },
+                    { inTime: 4, late: 0 },
+                ],
+                numberOfLockedAssessmentByOtherTutorsOfCorrectionRound: [
+                    { inTime: 0, late: 0 },
+                    { inTime: 3, late: 0 },
+                ],
+            } as StatsForDashboard),
         );
 
         comp.loadAll();
@@ -1011,7 +1005,7 @@ describe('ExerciseAssessmentDashboardComponent', () => {
         ] as const)('uses the instructor self filter for %s instructors', (_type, getExercise, getService, getSubmission) => {
             vi.mocked(accountService.isAtLeastInstructorForExercise).mockReturnValue(true);
             const listSpy = vi.spyOn(getService(), 'getSubmissions').mockReturnValue(of(new HttpResponse({ body: [getSubmission()] })));
-            exerciseServiceGetForTutorsStub.mockReturnValue(of(new HttpResponse({ body: getExercise() })));
+            exerciseServiceGetForTutorsStub.mockReturnValue(of(getExercise()));
 
             comp.loadAll();
 
@@ -1023,7 +1017,7 @@ describe('ExerciseAssessmentDashboardComponent', () => {
             modelingSubmissionStubWithoutAssessment.mockReturnValue(throwError(() => lockLimitErrorResponse));
             modelingSubmissionStubWithAssessment.mockReturnValue(of(new HttpResponse({ body: [], headers: new HttpHeaders() })));
 
-            exerciseServiceGetForTutorsStub.mockReturnValue(of(new HttpResponse({ body: fileUploadExercise, headers: new HttpHeaders() })));
+            exerciseServiceGetForTutorsStub.mockReturnValue(of(fileUploadExercise));
 
             comp.loadAll();
 
@@ -1034,7 +1028,7 @@ describe('ExerciseAssessmentDashboardComponent', () => {
         it('textSubmission', () => {
             modelingSubmissionStubWithoutAssessment.mockReturnValue(throwError(() => lockLimitErrorResponse));
 
-            exerciseServiceGetForTutorsStub.mockReturnValue(of(new HttpResponse({ body: textExercise, headers: new HttpHeaders() })));
+            exerciseServiceGetForTutorsStub.mockReturnValue(of(textExercise));
 
             comp.loadAll();
 
@@ -1051,7 +1045,7 @@ describe('ExerciseAssessmentDashboardComponent', () => {
         it('programmingSubmission', () => {
             modelingSubmissionStubWithoutAssessment.mockReturnValue(throwError(() => lockLimitErrorResponse));
 
-            exerciseServiceGetForTutorsStub.mockReturnValue(of(new HttpResponse({ body: programmingExercise, headers: new HttpHeaders() })));
+            exerciseServiceGetForTutorsStub.mockReturnValue(of(programmingExercise));
 
             comp.loadAll();
 
@@ -1062,7 +1056,7 @@ describe('ExerciseAssessmentDashboardComponent', () => {
         it('programmingSubmission with automatic assessment', () => {
             modelingSubmissionStubWithoutAssessment.mockReturnValue(throwError(() => lockLimitErrorResponse));
 
-            exerciseServiceGetForTutorsStub.mockReturnValue(of(new HttpResponse({ body: programmingExerciseWithAutomaticAssessment, headers: new HttpHeaders() })));
+            exerciseServiceGetForTutorsStub.mockReturnValue(of(programmingExerciseWithAutomaticAssessment));
 
             comp.loadAll();
 
@@ -1249,7 +1243,7 @@ describe('ExerciseAssessmentDashboardComponent', () => {
         function showExercise(exercise: Exercise, isAtLeastEditor: boolean) {
             const shown = deepClone(exercise);
             shown.isAtLeastEditor = isAtLeastEditor;
-            exerciseServiceGetForTutorsStub.mockReturnValue(of(new HttpResponse({ body: shown, headers: new HttpHeaders() })));
+            exerciseServiceGetForTutorsStub.mockReturnValue(of(shown));
             comp.loadAll();
             comp.exercise.set(shown);
             fixture.detectChanges();
@@ -1352,14 +1346,12 @@ describe('ExerciseAssessmentDashboardComponent', () => {
         comp.exercise().type = ExerciseType.TEXT;
 
         const secondCorrectionEnabled = true;
-        vi.spyOn(exerciseService, 'toggleSecondCorrection').mockImplementation((exerciseId) => {
-            expect(comp.togglingSecondCorrectionButton()).toBe(secondCorrectionEnabled);
-
-            expect(exerciseId).toBe(comp.exerciseId());
-            return of(secondCorrectionEnabled);
-        });
-
         comp.toggleSecondCorrection();
+        expect(comp.togglingSecondCorrectionButton()).toBe(true);
+
+        const request = TestBed.inject(HttpTestingController).expectOne({ method: 'PUT', url: `/api/exercise/exercises/${comp.exerciseId()}/toggle-second-correction` });
+        expect(request.request.params.keys()).toEqual([]);
+        request.flush(secondCorrectionEnabled);
 
         expect(comp.togglingSecondCorrectionButton()).toBe(false);
         expect(comp.secondCorrectionEnabled()).toBe(secondCorrectionEnabled);
@@ -1369,7 +1361,7 @@ describe('ExerciseAssessmentDashboardComponent', () => {
     it('should place the second correction toggle in the second correction round', () => {
         const instructorExercise = deepClone(modelingExercise);
         instructorExercise.isAtLeastInstructor = true;
-        exerciseServiceGetForTutorsStub.mockReturnValue(of(new HttpResponse({ body: instructorExercise, headers: new HttpHeaders() })));
+        exerciseServiceGetForTutorsStub.mockReturnValue(of(instructorExercise));
 
         fixture.detectChanges();
         comp.numberOfAssessmentsOfCorrectionRounds.update((correctionRounds) => correctionRounds.slice(0, 1));
@@ -1390,7 +1382,7 @@ describe('ExerciseAssessmentDashboardComponent', () => {
         const instructorExercise = deepClone(modelingExercise);
         instructorExercise.isAtLeastInstructor = true;
         instructorExercise.tutorParticipations = [{ status: TutorParticipationStatus.NOT_PARTICIPATED }];
-        exerciseServiceGetForTutorsStub.mockReturnValue(of(new HttpResponse({ body: instructorExercise, headers: new HttpHeaders() })));
+        exerciseServiceGetForTutorsStub.mockReturnValue(of(instructorExercise));
 
         fixture.detectChanges();
 
@@ -1423,7 +1415,7 @@ describe('ExerciseAssessmentDashboardComponent', () => {
 
     it('should get submissions with more feedback requests for tutor', () => {
         const submissionServiceSpy = vi.spyOn(submissionService, 'getSubmissionsWithMoreFeedbackRequestsForTutor');
-        submissionServiceSpy.mockReturnValue(of(new HttpResponse({ body: [] })));
+        submissionServiceSpy.mockReturnValue(of([]));
 
         const sortMoreFeedbackRowsSpy = vi.spyOn(comp, 'sortMoreFeedbackRows');
 
@@ -1546,7 +1538,7 @@ describe('ExerciseAssessmentDashboardComponent', () => {
         } as ModelingExercise;
 
         it('should explain why assessment is not possible yet while the exam is still running', () => {
-            exerciseServiceGetForTutorsStub.mockReturnValue(of(new HttpResponse({ body: exerciseWithRunningExam, headers: new HttpHeaders() })));
+            exerciseServiceGetForTutorsStub.mockReturnValue(of(exerciseWithRunningExam));
 
             comp.loadAll();
 
@@ -1572,9 +1564,7 @@ describe('ExerciseAssessmentDashboardComponent', () => {
             vi.useFakeTimers();
             try {
                 const assessmentPossibleFrom = dayjs().add(5, 'minutes');
-                exerciseServiceGetForTutorsStub.mockReturnValue(
-                    of(new HttpResponse({ body: { ...modelingExercise, latestExamEndDate: assessmentPossibleFrom, assessmentPossibleFrom } as ModelingExercise })),
-                );
+                exerciseServiceGetForTutorsStub.mockReturnValue(of({ ...modelingExercise, latestExamEndDate: assessmentPossibleFrom, assessmentPossibleFrom } as ModelingExercise));
 
                 comp.loadAll();
                 expect(comp.assessmentNotPossibleYetReason()).toBeDefined();
@@ -1591,7 +1581,7 @@ describe('ExerciseAssessmentDashboardComponent', () => {
         });
 
         it('should not ask the server for submissions to assess while the exam is still running', () => {
-            exerciseServiceGetForTutorsStub.mockReturnValue(of(new HttpResponse({ body: exerciseWithRunningExam, headers: new HttpHeaders() })));
+            exerciseServiceGetForTutorsStub.mockReturnValue(of(exerciseWithRunningExam));
 
             comp.loadAll();
 
@@ -1606,7 +1596,7 @@ describe('ExerciseAssessmentDashboardComponent', () => {
         it('should not show a toast for the "assessment is not possible yet" error while the banner explains it', () => {
             const alertService = TestBed.inject(AlertService);
             const alertServiceSpy = vi.spyOn(alertService, 'error');
-            exerciseServiceGetForTutorsStub.mockReturnValue(of(new HttpResponse({ body: exerciseWithRunningExam, headers: new HttpHeaders() })));
+            exerciseServiceGetForTutorsStub.mockReturnValue(of(exerciseWithRunningExam));
             modelingSubmissionStubWithoutAssessment.mockReturnValue(throwError(() => notPossibleYetError()));
             modelingSubmissionStubWithAssessment.mockReturnValue(of(new HttpResponse({ body: [], headers: new HttpHeaders() })));
 
@@ -1633,7 +1623,7 @@ describe('ExerciseAssessmentDashboardComponent', () => {
         });
 
         it('should render the explanation and make the assessment actions unreachable, also via the keyboard', () => {
-            exerciseServiceGetForTutorsStub.mockReturnValue(of(new HttpResponse({ body: exerciseWithRunningExam, headers: new HttpHeaders() })));
+            exerciseServiceGetForTutorsStub.mockReturnValue(of(exerciseWithRunningExam));
 
             fixture.detectChanges();
 
@@ -1653,9 +1643,7 @@ describe('ExerciseAssessmentDashboardComponent', () => {
             const setTimeoutSpy = vi.spyOn(globalThis, 'setTimeout');
             try {
                 const assessmentPossibleFrom = dayjs().add(60, 'days');
-                exerciseServiceGetForTutorsStub.mockReturnValue(
-                    of(new HttpResponse({ body: { ...modelingExercise, latestExamEndDate: assessmentPossibleFrom, assessmentPossibleFrom } as ModelingExercise })),
-                );
+                exerciseServiceGetForTutorsStub.mockReturnValue(of({ ...modelingExercise, latestExamEndDate: assessmentPossibleFrom, assessmentPossibleFrom } as ModelingExercise));
 
                 comp.loadAll();
 
@@ -1671,12 +1659,7 @@ describe('ExerciseAssessmentDashboardComponent', () => {
 
         it('should offer no explanation once assessment is possible', () => {
             exerciseServiceGetForTutorsStub.mockReturnValue(
-                of(
-                    new HttpResponse({
-                        body: { ...modelingExercise, latestExamEndDate: dayjs().subtract(1, 'hour'), assessmentPossibleFrom: dayjs().subtract(1, 'hour') } as ModelingExercise,
-                        headers: new HttpHeaders(),
-                    }),
-                ),
+                of({ ...modelingExercise, latestExamEndDate: dayjs().subtract(1, 'hour'), assessmentPossibleFrom: dayjs().subtract(1, 'hour') } as ModelingExercise),
             );
 
             comp.loadAll();
@@ -1698,10 +1681,10 @@ describe('ExerciseAssessmentDashboardComponent', () => {
         comp.ngOnInit();
         if (isInstructor) {
             const http = TestBed.inject(HttpTestingController);
-            http.expectOne(`api/exercise/exercises/${modelingExercise.id}/submissions-with-complaints/for-instructor`).flush({}, { status: 403, statusText: 'Forbidden' });
+            http.expectOne(`/api/exercise/exercises/${modelingExercise.id}/submissions-with-complaints/for-instructor`).flush({}, { status: 403, statusText: 'Forbidden' });
             expect(submissionService.getSubmissionsWithComplaintsForTutor).not.toHaveBeenCalled();
         } else {
-            TestBed.inject(HttpTestingController).expectNone(`api/exercise/exercises/${modelingExercise.id}/submissions-with-complaints/for-instructor`);
+            TestBed.inject(HttpTestingController).expectNone(`/api/exercise/exercises/${modelingExercise.id}/submissions-with-complaints/for-instructor`);
         }
         expect(alert).toHaveBeenCalledExactlyOnceWith('error.http.403');
         expect(comp.submissionsWithComplaints()).toEqual([]);

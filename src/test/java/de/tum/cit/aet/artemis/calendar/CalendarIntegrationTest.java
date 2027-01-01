@@ -1603,8 +1603,7 @@ class CalendarIntegrationTest extends AbstractSpringIntegrationIndependentBatchT
             String expectedToken = "921651b1118f216d04b190fc0659386b";
             userUtilService.clearAllTokensAndSetTokenForUser(student, expectedToken);
 
-            String url = "/api/calendar/subscription-token";
-            String actualToken = request.get(url, HttpStatus.OK, String.class);
+            String actualToken = request.putWithResponseBody("/api/calendar/subscription-token", null, String.class, HttpStatus.OK);
 
             assertThat(actualToken).isEqualTo(expectedToken);
         }
@@ -1622,17 +1621,6 @@ class CalendarIntegrationTest extends AbstractSpringIntegrationIndependentBatchT
 
         @Test
         @WithMockUser(username = STUDENT_LOGIN, roles = "USER")
-        void shouldGenerateNewToken() throws Exception {
-            String url = "/api/calendar/subscription-token";
-            String actualToken = request.get(url, HttpStatus.OK, String.class);
-
-            assertThat(actualToken).isNotNull();
-            assertThat(actualToken.length()).isEqualTo(32);
-            assertThat(actualToken).matches("^[0-9a-f]+$");
-        }
-
-        @Test
-        @WithMockUser(username = STUDENT_LOGIN, roles = "USER")
         void shouldRotateTokenAndInvalidateThePreviousOne() throws Exception {
             String previousToken = "921651b1118f216d04b190fc0659386b";
             userUtilService.clearAllTokensAndSetTokenForUser(student, previousToken);
@@ -1640,7 +1628,7 @@ class CalendarIntegrationTest extends AbstractSpringIntegrationIndependentBatchT
             String rotatedToken = request.postWithResponseBodyString("/api/calendar/subscription-token/rotate", null, HttpStatus.OK);
 
             assertThat(rotatedToken).hasSize(32).matches("^[0-9a-f]+$").isNotEqualTo(previousToken);
-            assertThat(request.get("/api/calendar/subscription-token", HttpStatus.OK, String.class)).isEqualTo(rotatedToken);
+            assertThat(request.putWithResponseBody("/api/calendar/subscription-token", null, String.class, HttpStatus.OK)).isEqualTo(rotatedToken);
             request.get("/api/calendar/courses/-3/calendar-events-ics?token=" + previousToken + "&filterOptions=LECTURES&language=ENGLISH", HttpStatus.FORBIDDEN, String.class);
         }
 
@@ -1652,7 +1640,7 @@ class CalendarIntegrationTest extends AbstractSpringIntegrationIndependentBatchT
             String rotatedToken = request.postWithResponseBodyString("/api/calendar/subscription-token/rotate", null, HttpStatus.OK);
 
             assertThat(rotatedToken).hasSize(32);
-            assertThat(request.get("/api/calendar/subscription-token", HttpStatus.OK, String.class)).isEqualTo(rotatedToken);
+            assertThat(request.putWithResponseBody("/api/calendar/subscription-token", null, String.class, HttpStatus.OK)).isEqualTo(rotatedToken);
         }
     }
 }

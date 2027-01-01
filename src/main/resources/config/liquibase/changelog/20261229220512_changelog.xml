@@ -1,0 +1,92 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <!--
+        The same change as in 20261229214123_changelog.xml for the large tables. Empty rows get the value they had in practice: "no", except for
+        visible_for_students, where only an explicit "no" hid a post from students.
+
+        Each step can be repeated after an interruption. The default comes last, because MySQL drops it when it changes the column.
+        An older WAR writes empty values, so going back to it needs the rollback of these changesets.
+    -->
+    <changeSet id="20261229220512-01-require-conversation-participant-is-moderator" author="krusche">
+        <addNotNullConstraint tableName="conversation_participant" columnName="is_moderator" columnDataType="boolean" defaultNullValue="false"/>
+        <addDefaultValue tableName="conversation_participant" columnName="is_moderator" columnDataType="boolean" defaultValueBoolean="false"/>
+        <rollback>
+            <dropNotNullConstraint tableName="conversation_participant" columnName="is_moderator" columnDataType="boolean"/>
+            <addDefaultValue tableName="conversation_participant" columnName="is_moderator" columnDataType="boolean" defaultValueBoolean="false"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="20261229220512-02-require-feedback-has-long-feedback-text" author="krusche">
+        <addNotNullConstraint tableName="feedback" columnName="has_long_feedback_text" columnDataType="boolean" defaultNullValue="false"/>
+        <addDefaultValue tableName="feedback" columnName="has_long_feedback_text" columnDataType="boolean" defaultValueBoolean="false"/>
+        <rollback>
+            <dropNotNullConstraint tableName="feedback" columnName="has_long_feedback_text" columnDataType="boolean"/>
+            <addDefaultValue tableName="feedback" columnName="has_long_feedback_text" columnDataType="boolean" defaultValueBoolean="false"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="20261229220512-03-require-iris-message-intermediate" author="krusche">
+        <addNotNullConstraint tableName="iris_message" columnName="intermediate" columnDataType="boolean" defaultNullValue="false"/>
+        <addDefaultValue tableName="iris_message" columnName="intermediate" columnDataType="boolean" defaultValueBoolean="false"/>
+    </changeSet>
+
+    <changeSet id="20261229220512-04-require-participation-test-run" author="krusche">
+        <addNotNullConstraint tableName="participation" columnName="test_run" columnDataType="boolean" defaultNullValue="false"/>
+        <addDefaultValue tableName="participation" columnName="test_run" columnDataType="boolean" defaultValueBoolean="false"/>
+        <rollback>
+            <dropNotNullConstraint tableName="participation" columnName="test_run" columnDataType="boolean"/>
+            <addDefaultValue tableName="participation" columnName="test_run" columnDataType="boolean" defaultValueBoolean="false"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="20261229220512-05-require-post-resolved" author="krusche">
+        <addNotNullConstraint tableName="post" columnName="resolved" columnDataType="boolean" defaultNullValue="false"/>
+        <addDefaultValue tableName="post" columnName="resolved" columnDataType="boolean" defaultValueBoolean="false"/>
+    </changeSet>
+
+    <changeSet id="20261229220512-06-require-post-visible-for-students" author="krusche">
+        <addNotNullConstraint tableName="post" columnName="visible_for_students" columnDataType="boolean" defaultNullValue="true"/>
+        <addDefaultValue tableName="post" columnName="visible_for_students" columnDataType="boolean" defaultValueBoolean="true"/>
+    </changeSet>
+
+    <changeSet id="20261229220512-07-require-result-has-complaint" author="krusche">
+        <addNotNullConstraint tableName="result" columnName="has_complaint" columnDataType="boolean" defaultNullValue="false"/>
+        <addDefaultValue tableName="result" columnName="has_complaint" columnDataType="boolean" defaultValueBoolean="false"/>
+    </changeSet>
+
+    <changeSet id="20261229220512-08-require-result-rated" author="krusche">
+        <addNotNullConstraint tableName="result" columnName="rated" columnDataType="boolean" defaultNullValue="false"/>
+        <addDefaultValue tableName="result" columnName="rated" columnDataType="boolean" defaultValueBoolean="false"/>
+    </changeSet>
+
+    <changeSet id="20261229220512-09-require-student-exam-started" author="krusche">
+        <addNotNullConstraint tableName="student_exam" columnName="started" columnDataType="boolean" defaultNullValue="false"/>
+        <addDefaultValue tableName="student_exam" columnName="started" columnDataType="boolean" defaultValueBoolean="false"/>
+        <rollback>
+            <dropNotNullConstraint tableName="student_exam" columnName="started" columnDataType="boolean"/>
+            <addDefaultValue tableName="student_exam" columnName="started" columnDataType="boolean" defaultValueBoolean="false"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="20261229220512-10-require-student-exam-submitted" author="krusche">
+        <addNotNullConstraint tableName="student_exam" columnName="submitted" columnDataType="boolean" defaultNullValue="false"/>
+        <addDefaultValue tableName="student_exam" columnName="submitted" columnDataType="boolean" defaultValueBoolean="false"/>
+    </changeSet>
+
+    <changeSet id="20261229220512-11-require-student-exam-test-run" author="krusche">
+        <addNotNullConstraint tableName="student_exam" columnName="test_run" columnDataType="boolean" defaultNullValue="false"/>
+        <addDefaultValue tableName="student_exam" columnName="test_run" columnDataType="boolean" defaultValueBoolean="false"/>
+        <rollback>
+            <dropNotNullConstraint tableName="student_exam" columnName="test_run" columnDataType="boolean"/>
+            <addDefaultValue tableName="student_exam" columnName="test_run" columnDataType="boolean" defaultValueBoolean="false"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="20261229220512-12-require-submission-submitted" author="krusche">
+        <addNotNullConstraint tableName="submission" columnName="submitted" columnDataType="boolean" defaultNullValue="false"/>
+        <addDefaultValue tableName="submission" columnName="submitted" columnDataType="boolean" defaultValueBoolean="false"/>
+    </changeSet>
+</databaseChangeLog>

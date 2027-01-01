@@ -18,6 +18,7 @@ regardingTheSupervisedCode:
     regardingCommandExecutions: [ ]
     regardingThreadCreations: [ ]
     regardingPackageImports:
+      - importTheFollowingPackage: "java.util"
       # Kotlin classes use the annotations of the JetBrains annotations library (@NotNull, @Nullable)
       - importTheFollowingPackage: "kotlin"
       - importTheFollowingPackage: "org.jetbrains.annotations"

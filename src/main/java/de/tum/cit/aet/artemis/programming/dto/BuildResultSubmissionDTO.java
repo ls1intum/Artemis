@@ -32,7 +32,7 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingSubmission;
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
 public record BuildResultSubmissionDTO(long submissionId, boolean buildFailed, @Nullable String commitHash, @Nullable SubmissionType submissionType,
-        @Nullable ZonedDateTime submissionDate, @Nullable Boolean submitted, @Nullable Long latestResultId, @Nullable AssessmentType latestResultType,
+        @Nullable ZonedDateTime submissionDate, boolean submitted, @Nullable Long latestResultId, @Nullable AssessmentType latestResultType,
         @Nullable ZonedDateTime latestResultCompletionDate, @Nullable Integer latestResultCorrectionRound) {
 
     /**

@@ -41,9 +41,9 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingSubmission;
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
 public record ParticipationBuildTriggerDTO(long participationId, @Nullable String repositoryUri, @Nullable String buildPlanId, @Nullable String branch,
-        @Nullable InitializationState initializationState, @Nullable ZonedDateTime individualDueDate, @Nullable Boolean testRun, @Nullable Long studentId,
-        @Nullable String studentLogin, @Nullable Long teamId, long submissionId, @Nullable SubmissionType submissionType, @Nullable ZonedDateTime submissionDate,
-        @Nullable String commitHash, @Nullable Boolean submitted, @Nullable Boolean buildFailed) {
+        @Nullable InitializationState initializationState, @Nullable ZonedDateTime individualDueDate, boolean testRun, @Nullable Long studentId, @Nullable String studentLogin,
+        @Nullable Long teamId, long submissionId, @Nullable SubmissionType submissionType, @Nullable ZonedDateTime submissionDate, @Nullable String commitHash, boolean submitted,
+        @Nullable Boolean buildFailed) {
 
     /**
      * Whether the participation has to be resumed before its build can be triggered, which is the case when the
@@ -79,7 +79,7 @@ public record ParticipationBuildTriggerDTO(long participationId, @Nullable Strin
         participation.setBranch(branch);
         participation.setInitializationState(initializationState);
         participation.setIndividualDueDate(individualDueDate);
-        participation.setTestRun(testRun != null && testRun);
+        participation.setTestRun(testRun);
         participation.setProgrammingExercise(exercise);
         if (studentId != null) {
             var student = new User();
@@ -102,8 +102,6 @@ public record ParticipationBuildTriggerDTO(long participationId, @Nullable Strin
         submission.setType(submissionType);
         submission.setSubmissionDate(submissionDate);
         submission.setCommitHash(commitHash);
-        // Nullable in the database and nullable on the entity, so they are passed through rather than coerced: the
-        // websocket payload omits them when they are null and would otherwise start carrying false.
         submission.setSubmitted(submitted);
         submission.setBuildFailed(buildFailed != null && buildFailed);
         // Participation.addSubmission sets the back reference.

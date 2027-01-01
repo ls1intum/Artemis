@@ -15,7 +15,6 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Pattern;
@@ -281,6 +280,7 @@ public class ProgrammingExerciseExportImportResource {
         if (newBuildConfig != null) {
             programmingExerciseValidationService.validateBuildTimeWindow(newExercise, newBuildConfig);
         }
+        ProgrammingExerciseRequestDTO.checkStaticCodeAnalysisIsSetElseThrow(newExerciseRequest);
         validateStaticCodeAnalysisSettings(newExercise, buildConfigToValidate);
 
         var consistencyErrors = consistencyCheckService.checkConsistencyOfProgrammingExercise(originalProgrammingExercise);
@@ -293,7 +293,7 @@ public class ProgrammingExerciseExportImportResource {
         originalProgrammingExercise.setTasks(new ArrayList<>(templateTasks));
 
         // The static code analysis flag can only change, if the build plans are recreated and the template is upgraded
-        if (!Objects.equals(newExercise.isStaticCodeAnalysisEnabled(), originalProgrammingExercise.isStaticCodeAnalysisEnabled()) && !recreateBuildPlans) {
+        if (newExercise.isStaticCodeAnalysisEnabled() != originalProgrammingExercise.isStaticCodeAnalysisEnabled() && !recreateBuildPlans) {
             throw new BadRequestAlertException("Static code analysis can only change, if the recreation of build plans is activated", ENTITY_NAME,
                     "staticCodeAnalysisCannotChange");
         }
@@ -370,6 +370,7 @@ public class ProgrammingExerciseExportImportResource {
         if (programmingExercise.isExamExercise() && !courseService.retrieveCourseOverExerciseGroupOrCourseId(programmingExercise).getId().equals(courseId)) {
             throw new AccessForbiddenException("The exercise group does not belong to the course");
         }
+        ProgrammingExerciseRequestDTO.checkStaticCodeAnalysisIsSetElseThrow(programmingExerciseRequest);
         // Attach the target course, overwriting the source course an archive carries: the import writes the same course
         // anyway, and the competency links below need it.
         if (!programmingExercise.isExamExercise()) {

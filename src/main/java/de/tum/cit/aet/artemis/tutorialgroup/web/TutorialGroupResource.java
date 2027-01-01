@@ -75,6 +75,8 @@ import de.tum.cit.aet.artemis.tutorialgroup.repository.TutorialGroupsConfigurati
 import de.tum.cit.aet.artemis.tutorialgroup.service.TutorialGroupChannelManagementService;
 import de.tum.cit.aet.artemis.tutorialgroup.service.TutorialGroupScheduleService;
 import de.tum.cit.aet.artemis.tutorialgroup.service.TutorialGroupService;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 
 @Conditional(TutorialGroupEnabled.class)
 @Lazy
@@ -244,6 +246,8 @@ public class TutorialGroupResource {
      */
     @GetMapping("courses/{courseId}/tutorial-groups/{tutorialGroupId}/schedule")
     @EnforceAtLeastEditorInCourse
+    @ApiResponse(responseCode = "200", description = "The schedule of the tutorial group.")
+    @ApiResponse(responseCode = "204", description = "The tutorial group has no schedule.", content = @Content)
     public ResponseEntity<TutorialGroupScheduleDTO> getTutorialGroupSchedule(@PathVariable long courseId, @PathVariable long tutorialGroupId) {
         log.debug("REST request to get tutorial group schedule: {} of course: {}", tutorialGroupId, courseId);
         if (!tutorialGroupRepository.existsByIdAndCourse_Id(tutorialGroupId, courseId)) {

@@ -12,6 +12,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import de.tum.cit.aet.artemis.exercise.domain.InitializationState;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseStudentParticipation;
+import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
  * A team's participation in an exercise, as the team detail page and the team assignment websocket topic report it.
@@ -34,9 +35,10 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseStudentParti
  * @param submissions         the submissions with their results
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
-public record TeamParticipationDTO(Long id, String type, Boolean testRun, InitializationState initializationState, ZonedDateTime initializationDate,
-        ZonedDateTime individualDueDate, Double presentationScore, Integer submissionCount, String repositoryUri, TeamDTO team, Set<SubmissionOverviewDTO> submissions)
-        implements Serializable {
+public record TeamParticipationDTO(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) Long id, @Schema(requiredMode = Schema.RequiredMode.REQUIRED, allowableValues = {
+        "student", "programming" }) String type, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Boolean testRun, InitializationState initializationState,
+        ZonedDateTime initializationDate, ZonedDateTime individualDueDate, Double presentationScore, Integer submissionCount, String repositoryUri, TeamDTO team,
+        Set<SubmissionOverviewDTO> submissions) implements Serializable{
 
     /**
      * Projects a participation of a team.

@@ -42,7 +42,7 @@ public interface QuizStatisticsRepository extends Repository<SubmittedAnswer, Lo
      * @return score buckets with their participant counts
      */
     @Query("""
-            SELECT COALESCE(result.rated, FALSE) AS rated,
+            SELECT result.rated AS rated,
                 result.score AS score,
                 COUNT(result.id) AS participantCount
             FROM Result result
@@ -52,19 +52,19 @@ public interface QuizStatisticsRepository extends Repository<SubmittedAnswer, Lo
             WHERE result.exerciseId = :exerciseId
                 AND result.score IS NOT NULL
                 AND result.completionDate IS NOT NULL
-                AND (COALESCE(participation.testRun, FALSE) = FALSE OR exercise.exerciseGroup IS NULL)
+                AND (participation.testRun = FALSE OR exercise.exerciseGroup IS NULL)
                 AND NOT EXISTS (
                     SELECT newer.id
                     FROM Result newer
                         JOIN newer.submission newerSubmission
                     WHERE newerSubmission.participation.id = submission.participation.id
-                        AND COALESCE(newer.rated, FALSE) = COALESCE(result.rated, FALSE)
+                        AND newer.rated = result.rated
                         AND newer.score IS NOT NULL
                         AND newer.completionDate IS NOT NULL
                         AND (newer.completionDate > result.completionDate
                             OR (newer.completionDate = result.completionDate AND newer.id > result.id))
                 )
-            GROUP BY COALESCE(result.rated, FALSE), result.score
+            GROUP BY result.rated, result.score
             """)
     List<PointBucket> findPointStatistic(@Param("exerciseId") long exerciseId);
 
@@ -78,7 +78,7 @@ public interface QuizStatisticsRepository extends Repository<SubmittedAnswer, Lo
      */
     @Query("""
             SELECT question.id AS questionId,
-                COALESCE(result.rated, FALSE) AS rated,
+                result.rated AS rated,
                 COUNT(answer.id) AS participantCount,
                 SUM(CASE WHEN answer.scoreInPoints >= question.points THEN 1 ELSE 0 END) AS correctCount
             FROM SubmittedAnswer answer
@@ -90,7 +90,7 @@ public interface QuizStatisticsRepository extends Repository<SubmittedAnswer, Lo
             WHERE question.exercise.id = :exerciseId
                 AND result.score IS NOT NULL
                 AND result.completionDate IS NOT NULL
-                AND (COALESCE(participation.testRun, FALSE) = FALSE OR exercise.exerciseGroup IS NULL)
+                AND (participation.testRun = FALSE OR exercise.exerciseGroup IS NULL)
                 AND NOT EXISTS (
                     SELECT duplicateAnswer.id
                     FROM SubmittedAnswer duplicateAnswer
@@ -103,13 +103,13 @@ public interface QuizStatisticsRepository extends Repository<SubmittedAnswer, Lo
                     FROM Result newer
                         JOIN newer.submission newerSubmission
                     WHERE newerSubmission.participation.id = submission.participation.id
-                        AND COALESCE(newer.rated, FALSE) = COALESCE(result.rated, FALSE)
+                        AND newer.rated = result.rated
                         AND newer.score IS NOT NULL
                         AND newer.completionDate IS NOT NULL
                         AND (newer.completionDate > result.completionDate
                             OR (newer.completionDate = result.completionDate AND newer.id > result.id))
                 )
-            GROUP BY question.id, COALESCE(result.rated, FALSE)
+            GROUP BY question.id, result.rated
             """)
     List<QuizOverviewAggregate> findQuestionAggregatesForQuiz(@Param("exerciseId") long exerciseId);
 
@@ -126,7 +126,7 @@ public interface QuizStatisticsRepository extends Repository<SubmittedAnswer, Lo
     @Query("""
             SELECT answer.selection AS selection,
                 answer.scoreInPoints AS scoreInPoints,
-                COALESCE(result.rated, FALSE) AS rated
+                result.rated AS rated
             FROM SubmittedAnswer answer
                 JOIN answer.submission submission
                 JOIN submission.participation participation
@@ -135,7 +135,7 @@ public interface QuizStatisticsRepository extends Repository<SubmittedAnswer, Lo
             WHERE answer.quizQuestion.id = :questionId
                 AND result.score IS NOT NULL
                 AND result.completionDate IS NOT NULL
-                AND (COALESCE(participation.testRun, FALSE) = FALSE OR exercise.exerciseGroup IS NULL)
+                AND (participation.testRun = FALSE OR exercise.exerciseGroup IS NULL)
                 AND NOT EXISTS (
                     SELECT duplicateAnswer.id
                     FROM SubmittedAnswer duplicateAnswer
@@ -148,7 +148,7 @@ public interface QuizStatisticsRepository extends Repository<SubmittedAnswer, Lo
                     FROM Result newer
                         JOIN newer.submission newerSubmission
                     WHERE newerSubmission.participation.id = submission.participation.id
-                        AND COALESCE(newer.rated, FALSE) = COALESCE(result.rated, FALSE)
+                        AND newer.rated = result.rated
                         AND newer.score IS NOT NULL
                         AND newer.completionDate IS NOT NULL
                         AND (newer.completionDate > result.completionDate

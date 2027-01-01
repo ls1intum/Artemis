@@ -28,7 +28,7 @@ import { By } from '@angular/platform-browser';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { MockRouter } from 'test/helpers/mocks/mock-router';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
-import { HttpResponse, provideHttpClient } from '@angular/common/http';
+import { provideHttpClient } from '@angular/common/http';
 import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
 import { MockProfileService } from 'test/helpers/mocks/service/mock-profile.service';
 import { ExerciseService } from 'app/exercise/services/exercise.service';
@@ -138,13 +138,7 @@ describe('CourseExercisesComponent', () => {
         course.exercises = [exercise];
         vi.spyOn(courseStorageService, 'subscribeToCourseUpdates').mockReturnValue(of(course));
         vi.spyOn(courseStorageService, 'getCourse').mockReturnValue(course);
-        exerciseServiceStub = vi.spyOn(exerciseService, 'find').mockReturnValue(
-            of(
-                new HttpResponse({
-                    body: exercise,
-                }),
-            ),
-        );
+        exerciseServiceStub = vi.spyOn(exerciseService, 'find').mockReturnValue(of(exercise));
 
         fixture.detectChanges();
     });

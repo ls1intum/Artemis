@@ -18,13 +18,13 @@ import de.tum.cit.aet.artemis.exam.dto.summary.ExamForSummaryDTO;
  * @param attemptMode the exam mode stored with the student exam
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
-public record StudentExamDetailRowDTO(long id, ExamMode attemptMode, @Nullable Integer workingTime, @Nullable Boolean started, @Nullable ZonedDateTime startedDate,
-        @Nullable Boolean submitted, @Nullable ZonedDateTime submissionDate, boolean testRun, @Nullable Instant createdDate, UserForDetailDTO user, ExamForSummaryDTO exam) {
+public record StudentExamDetailRowDTO(long id, ExamMode attemptMode, @Nullable Integer workingTime, boolean started, @Nullable ZonedDateTime startedDate, boolean submitted,
+        @Nullable ZonedDateTime submissionDate, boolean testRun, @Nullable Instant createdDate, UserForDetailDTO user, ExamForSummaryDTO exam) {
 
     /**
      * Used by queries.
      */
-    public StudentExamDetailRowDTO(long id, ExamMode attemptMode, Integer workingTime, Boolean started, ZonedDateTime startedDate, Boolean submitted, ZonedDateTime submissionDate,
+    public StudentExamDetailRowDTO(long id, ExamMode attemptMode, Integer workingTime, boolean started, ZonedDateTime startedDate, boolean submitted, ZonedDateTime submissionDate,
             boolean testRun, Instant createdDate, Long userId, String login, String firstName, String lastName, String email, String registrationNumber, ExamForSummaryDTO exam) {
         this(id, attemptMode, workingTime, started, startedDate, submitted, submissionDate, testRun, createdDate,
                 new UserForDetailDTO(userId, login, User.displayName(firstName, lastName, login), email, registrationNumber), exam);

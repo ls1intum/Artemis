@@ -163,6 +163,17 @@ describe('TutorialEditContainerComponent', () => {
         expect(component.isScheduleLoading()).toBe(false);
     });
 
+    it('should show the form for a group without a schedule', () => {
+        tutorialGroupCourseAndGroupService.tutorialGroup.set(createTutorialGroup());
+        tutorialGroupApiService.getTutorialGroupSchedule.mockReturnValue(of(null));
+
+        createComponent();
+
+        expect(component.schedule()).toBeUndefined();
+        expect(component.isScheduleLoading()).toBe(false);
+        expect(fixture.nativeElement.querySelector('jhi-tutorial-edit')).not.toBeNull();
+    });
+
     it('should not refetch the tutorial group on init when it is already available', () => {
         tutorialGroupCourseAndGroupService.tutorialGroup.set(createTutorialGroup());
         tutorialGroupApiService.getTutorialGroupSchedule.mockReturnValue(of(createSchedule()));

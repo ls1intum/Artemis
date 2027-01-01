@@ -29,8 +29,8 @@ public class GenerationWorkerRegistryService {
 
     public GenerationWorkerRegistryService(AiWorkerApi workers, WorkerMessageCodec codec, Environment environment) {
         var workerIds = Binder.get(environment).bind("artemis.aiworker.ids", Bindable.listOf(String.class)).orElse(List.of());
-        if (workerIds.size() != 1) {
-            throw new IllegalArgumentException("Hyperion exercise generation requires exactly one configured AI worker ID");
+        if (workerIds.isEmpty() || workerIds.size() > 2 || workerIds.stream().distinct().count() != workerIds.size()) {
+            throw new IllegalArgumentException("Hyperion exercise generation requires one or two distinct AI worker IDs");
         }
         this.workers = workers;
         this.codec = codec;

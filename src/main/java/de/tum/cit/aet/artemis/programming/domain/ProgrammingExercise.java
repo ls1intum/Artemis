@@ -89,17 +89,17 @@ public class ProgrammingExercise extends Exercise {
     @OrderBy("id ASC")
     private Set<AuxiliaryRepository> auxiliaryRepositories = new LinkedHashSet<>();
 
-    @Column(name = "allow_online_editor", table = "programming_exercise_details")
-    private Boolean allowOnlineEditor;
+    @Column(name = "allow_online_editor", table = "programming_exercise_details", nullable = false)
+    private boolean allowOnlineEditor = false;
 
-    @Column(name = "allow_offline_ide", table = "programming_exercise_details")
-    private Boolean allowOfflineIde;
+    @Column(name = "allow_offline_ide", table = "programming_exercise_details", nullable = false)
+    private boolean allowOfflineIde = true;
 
     @Column(name = "allow_online_ide", table = "programming_exercise_details", nullable = false)
     private boolean allowOnlineIde = false;
 
-    @Column(name = "static_code_analysis_enabled", table = "programming_exercise_details")
-    private Boolean staticCodeAnalysisEnabled;
+    @Column(name = "static_code_analysis_enabled", table = "programming_exercise_details", nullable = false)
+    private boolean staticCodeAnalysisEnabled = false;
 
     @Column(name = "max_static_code_analysis_penalty", table = "programming_exercise_details")
     private Integer maxStaticCodeAnalysisPenalty;
@@ -111,7 +111,7 @@ public class ProgrammingExercise extends Exercise {
     @Column(name = "package_name")
     private String packageName;
 
-    @Column(name = "show_test_names_to_students", table = "programming_exercise_details")
+    @Column(name = "show_test_names_to_students", table = "programming_exercise_details", nullable = false)
     private boolean showTestNamesToStudents;
 
     @Nullable
@@ -124,9 +124,8 @@ public class ProgrammingExercise extends Exercise {
     @Column(name = "build_and_test_student_submissions_after_due_date", table = "programming_exercise_details")
     private ZonedDateTime buildAndTestStudentSubmissionsAfterDueDate;
 
-    @Nullable
-    @Column(name = "test_cases_changed", table = "programming_exercise_details")
-    private Boolean testCasesChanged = false;   // default value
+    @Column(name = "test_cases_changed", table = "programming_exercise_details", nullable = false)
+    private boolean testCasesChanged = false;
 
     @Column(name = "project_key", table = "programming_exercise_details", nullable = false)
     private String projectKey;
@@ -260,19 +259,19 @@ public class ProgrammingExercise extends Exercise {
         }
     }
 
-    public Boolean isAllowOnlineEditor() {
+    public boolean isAllowOnlineEditor() {
         return allowOnlineEditor;
     }
 
-    public void setAllowOnlineEditor(Boolean allowOnlineEditor) {
+    public void setAllowOnlineEditor(boolean allowOnlineEditor) {
         this.allowOnlineEditor = allowOnlineEditor;
     }
 
-    public Boolean isAllowOfflineIde() {
+    public boolean isAllowOfflineIde() {
         return allowOfflineIde;
     }
 
-    public void setAllowOfflineIde(Boolean allowOfflineIde) {
+    public void setAllowOfflineIde(boolean allowOfflineIde) {
         this.allowOfflineIde = allowOfflineIde;
     }
 
@@ -288,11 +287,11 @@ public class ProgrammingExercise extends Exercise {
         return this.projectKey;
     }
 
-    public Boolean isStaticCodeAnalysisEnabled() {
+    public boolean isStaticCodeAnalysisEnabled() {
         return this.staticCodeAnalysisEnabled;
     }
 
-    public void setStaticCodeAnalysisEnabled(Boolean staticCodeAnalysisEnabled) {
+    public void setStaticCodeAnalysisEnabled(boolean staticCodeAnalysisEnabled) {
         this.staticCodeAnalysisEnabled = staticCodeAnalysisEnabled;
     }
 
@@ -646,11 +645,11 @@ public class ProgrammingExercise extends Exercise {
         staticCodeAnalysisCategories.add(category);
     }
 
-    public Boolean getShowTestNamesToStudents() {
+    public boolean getShowTestNamesToStudents() {
         return showTestNamesToStudents;
     }
 
-    public void setShowTestNamesToStudents(Boolean showTestNamesToStudents) {
+    public void setShowTestNamesToStudents(boolean showTestNamesToStudents) {
         this.showTestNamesToStudents = showTestNamesToStudents;
     }
 
@@ -664,7 +663,7 @@ public class ProgrammingExercise extends Exercise {
     }
 
     public boolean getTestCasesChanged() {
-        return Objects.requireNonNullElse(testCasesChanged, false);
+        return testCasesChanged;
     }
 
     public void setTestCasesChanged(boolean testCasesChanged) {
@@ -801,13 +800,13 @@ public class ProgrammingExercise extends Exercise {
     public void validateProgrammingSettings(ProgrammingExerciseBuildConfig buildConfig) {
 
         // Check if a participation mode was selected
-        if (!Boolean.TRUE.equals(isAllowOnlineEditor()) && !Boolean.TRUE.equals(isAllowOfflineIde()) && !isAllowOnlineIde()) {
+        if (!isAllowOnlineEditor() && !isAllowOfflineIde() && !isAllowOnlineIde()) {
             throw new BadRequestAlertException("You need to allow at least one participation mode, the online editor, the offline IDE, or the online IDE", "Exercise",
                     "noParticipationModeAllowed");
         }
 
         // Check if Xcode has no online code editor enabled
-        if (ProjectType.XCODE.equals(getProjectType()) && Boolean.TRUE.equals(isAllowOnlineEditor())) {
+        if (ProjectType.XCODE.equals(getProjectType()) && isAllowOnlineEditor()) {
             throw new BadRequestAlertException("The online editor is not allowed for Xcode programming exercises", "Exercise", "noParticipationModeAllowed");
         }
 
@@ -824,24 +823,18 @@ public class ProgrammingExercise extends Exercise {
 
     /**
      * Validates the static code analysis and sequential test run settings of the programming exercise
-     * 1. The flag staticCodeAnalysisEnabled must not be null
-     * 2. Static code analysis and sequential test runs can't be active at the same time
-     * 3. Sequential test runs can only be enabled for supported programming languages, not for black-box exercises, and need a project type where the language has some
-     * 4. Static code analysis can only be enabled for supported programming languages
-     * 5. Static code analysis max penalty must only be set if static code analysis is enabled
-     * 6. Static code analysis max penalty must be positive
+     * 1. Static code analysis and sequential test runs can't be active at the same time
+     * 2. Sequential test runs can only be enabled for supported programming languages, not for black-box exercises, and need a project type where the language has some
+     * 3. Static code analysis can only be enabled for supported programming languages
+     * 4. Static code analysis max penalty must only be set if static code analysis is enabled
+     * 5. Static code analysis max penalty must be positive
      *
      * @param programmingLanguageFeature describes the features available for the programming language of the programming exercise
      * @param buildConfig                the build configuration of this exercise, which is stored separately and read by the caller
      */
     public void validateStaticCodeAnalysisSettings(ProgrammingLanguageFeature programmingLanguageFeature, ProgrammingExerciseBuildConfig buildConfig) {
-        // Check if the static code analysis flag was set
-        if (isStaticCodeAnalysisEnabled() == null) {
-            throw new BadRequestAlertException("The static code analysis flag must be set to true or false", "Exercise", "staticCodeAnalysisFlagNotSet");
-        }
-
         // Check that programming exercise doesn't have sequential test runs and static code analysis enabled
-        if (Boolean.TRUE.equals(isStaticCodeAnalysisEnabled()) && buildConfig.hasSequentialTestRuns()) {
+        if (isStaticCodeAnalysisEnabled() && buildConfig.hasSequentialTestRuns()) {
             throw new BadRequestAlertException("The static code analysis with sequential test runs is not supported at the moment", "Exercise", "staticCodeAnalysisAndSequential");
         }
 
@@ -862,17 +855,17 @@ public class ProgrammingExercise extends Exercise {
         }
 
         // Check if the programming language supports static code analysis
-        if (Boolean.TRUE.equals(isStaticCodeAnalysisEnabled()) && !programmingLanguageFeature.staticCodeAnalysis()) {
+        if (isStaticCodeAnalysisEnabled() && !programmingLanguageFeature.staticCodeAnalysis()) {
             throw new BadRequestAlertException("The static code analysis is not supported for this programming language", "Exercise", "staticCodeAnalysisNotSupportedForLanguage");
         }
 
         // Check that FACT has no SCA enabled
-        if (Boolean.TRUE.equals(isStaticCodeAnalysisEnabled()) && ProjectType.FACT.equals(getProjectType())) {
+        if (isStaticCodeAnalysisEnabled() && ProjectType.FACT.equals(getProjectType())) {
             throw new BadRequestAlertException("The static code analysis is not supported for FACT programming exercises", "Exercise", "staticCodeAnalysisNotSupportedForLanguage");
         }
 
         // Static code analysis max penalty must only be set if static code analysis is enabled
-        if (Boolean.FALSE.equals(isStaticCodeAnalysisEnabled()) && getMaxStaticCodeAnalysisPenalty() != null) {
+        if (!isStaticCodeAnalysisEnabled() && getMaxStaticCodeAnalysisPenalty() != null) {
             throw new BadRequestAlertException("Max static code analysis penalty must only be set if static code analysis is enabled", "Exercise",
                     "staticCodeAnalysisDisabledButPenaltySet");
         }

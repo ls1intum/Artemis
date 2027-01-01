@@ -11,11 +11,11 @@
 import type { AssessmentType } from './assessment-type';
 
 export interface ParticipationSubmissionResult {
-    id?: number;
+    id: number;
     completionDate?: string;
     successful?: boolean;
     score?: number;
-    rated?: boolean;
+    rated: boolean;
     assessmentType?: AssessmentType;
     testCaseCount?: number;
     passedTestCaseCount?: number;

@@ -107,6 +107,7 @@ public class ProgrammingExerciseArchiveApi implements AbstractApi {
         var user = userRepository.getUserWithAuthorities();
         var course = exercise.isExamExercise() ? courseService.retrieveCourseOverExerciseGroupOrCourseId(exercise) : courseRepository.findByIdElseThrow(courseId);
         authorizationCheckService.checkHasAtLeastRoleInCourseElseThrow(Role.EDITOR, course, user);
+        ProgrammingExerciseRequestDTO.checkStaticCodeAnalysisIsSetElseThrow(request);
 
         return archive -> {
             if (!exercise.isExamExercise()) {

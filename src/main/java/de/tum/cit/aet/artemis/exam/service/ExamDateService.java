@@ -276,8 +276,8 @@ public class ExamDateService {
      * extension into account: a student without an extension simply follows the duration change, while an extension is
      * rescaled proportionally so it keeps its share of the (new) regular working time.
      * <p>
-     * {@link ExamService#updateStudentExamsAndRescheduleExercises} applies this to every student exam; validation that
-     * has to run before that mutation uses the same function so the two cannot drift apart. Monotonically
+     * {@link StudentExamRepository#rescaleWorkingTimes} applies the same calculation to every student exam in the
+     * database; the validation uses this function, so the two have to stay equal. Monotonically
      * non-decreasing in {@code currentWorkingTime}, so projecting the largest current working time yields the largest
      * new one.
      *
@@ -291,15 +291,14 @@ public class ExamDateService {
         if (workingTimeChange == 0) {
             return currentWorkingTime;
         }
-        int originalTimeExtension = currentWorkingTime - originalExamDuration;
-        // NOTE: take the original working time extensions into account
-        if (originalTimeExtension == 0) {
+        // Without an extension the working time follows the duration, also if the original duration is zero.
+        if (currentWorkingTime == originalExamDuration) {
             return currentWorkingTime + workingTimeChange;
         }
-        double relativeTimeExtension = (double) originalTimeExtension / (double) originalExamDuration;
-        int newNormalWorkingTime = originalExamDuration + workingTimeChange;
-        int timeAdjustment = Math.toIntExact(Math.round(newNormalWorkingTime * relativeTimeExtension));
-        return Math.max(Math.addExact(newNormalWorkingTime, timeAdjustment), 0);
+        // current * new / original, rounded half up. The integer arithmetic is exact, so the result equals the one of the database.
+        long newExamDuration = (long) originalExamDuration + workingTimeChange;
+        long newWorkingTime = (2L * currentWorkingTime * newExamDuration + originalExamDuration) / (2L * originalExamDuration);
+        return Math.max(Math.toIntExact(newWorkingTime), 0);
     }
 
     /**

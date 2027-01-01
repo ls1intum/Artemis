@@ -29,8 +29,8 @@ public class ProgrammingExerciseBuildConfig extends DomainObject {
 
     private static final Logger log = LoggerFactory.getLogger(ProgrammingExerciseBuildConfig.class);
 
-    @Column(name = "sequential_test_runs")
-    private Boolean sequentialTestRuns;
+    @Column(name = "sequential_test_runs", nullable = false)
+    private boolean sequentialTestRuns = false;
 
     @Column(name = "branch")
     private String branch;
@@ -42,7 +42,7 @@ public class ProgrammingExerciseBuildConfig extends DomainObject {
      * This boolean flag determines whether the solution repository should be checked out during the build (additional to the student's submission).
      * This is currently only supported for HASKELL and OCAML, thus the default value is false.
      */
-    @Column(name = "checkout_solution_repository", columnDefinition = "boolean default false")
+    @Column(name = "checkout_solution_repository", nullable = false)
     private boolean checkoutSolutionRepository = false;
 
     @Column(name = "checkout_path")
@@ -116,7 +116,7 @@ public class ProgrammingExerciseBuildConfig extends DomainObject {
         return Objects.requireNonNullElse(sequentialTestRuns, false);
     }
 
-    public void setSequentialTestRuns(Boolean sequentialTestRuns) {
+    public void setSequentialTestRuns(boolean sequentialTestRuns) {
         this.sequentialTestRuns = sequentialTestRuns;
     }
 

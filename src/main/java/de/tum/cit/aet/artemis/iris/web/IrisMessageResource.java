@@ -260,7 +260,7 @@ public class IrisMessageResource {
         if (message.getSender() != IrisMessageSender.LLM) {
             throw new BadRequestException("You can only rate messages sent by Iris");
         }
-        if (Boolean.TRUE.equals(message.getIntermediate())) {
+        if (message.isIntermediate()) {
             throw new BadRequestException("Intermediate messages cannot be rated");
         }
         message.setHelpful(helpful);

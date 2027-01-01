@@ -5,7 +5,7 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { Location } from '@angular/common';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { catchError, filter, map, switchMap, tap } from 'rxjs/operators';
-import { ParticipationService } from 'app/exercise/participation/participation.service';
+import { ParticipationDeletionApi } from 'app/openapi/api/participation-deletion-api';
 import { Participation } from 'app/exercise/shared/entities/participation/participation.model';
 import { ButtonSize } from 'app/shared-ui/components/buttons/button/button.component';
 import { DomainService } from 'app/programming/shared/code-editor/services/code-editor-domain.service';
@@ -45,7 +45,7 @@ export abstract class CodeEditorInstructorBaseContainerComponent implements OnIn
     private courseExerciseService = inject(CourseExerciseService);
     private domainService = inject(DomainService);
     private location = inject(Location);
-    private participationService = inject(ParticipationService);
+    private readonly participationDeletionApi = inject(ParticipationDeletionApi);
     private route = inject(ActivatedRoute);
     protected alertService = inject(AlertService);
     protected translateService = inject(TranslateService);
@@ -457,8 +457,8 @@ export abstract class CodeEditorInstructorBaseContainerComponent implements OnIn
         this.exercise()!.studentParticipations = [];
         // See createAssignmentParticipation(): the participation list feeds derived state.
         this.notifyExerciseChanged();
-        this.participationService
-            .delete(assignmentParticipationId, { deleteBuildPlan: true, deleteRepository: true })
+        this.participationDeletionApi
+            .deleteParticipation(assignmentParticipationId)
             .pipe(
                 catchError(() => throwError(() => new Error('participationCouldNotBeDeleted'))),
                 tap(() => {

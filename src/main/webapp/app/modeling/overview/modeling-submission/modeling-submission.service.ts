@@ -70,7 +70,7 @@ export class ModelingSubmissionService {
         const request = lock
             ? this.modelingSubmissionApi.lockModelingSubmissionWithoutAssessment(exerciseId, sentRound)
             : this.modelingSubmissionApi.getModelingSubmissionWithoutAssessment(exerciseId, sentRound);
-        return request.pipe(map((response?: ModelingSubmissionResponse | null) => (response ? this.fromServer(response) : undefined)));
+        return request.pipe(map((response) => (response ? this.fromServer(response) : undefined)));
     }
 
     /**

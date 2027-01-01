@@ -4,7 +4,6 @@ import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 
 import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -618,9 +617,10 @@ public class DataCleanupService {
      *         the last execution record for each cleanup job type
      */
     public List<CleanupServiceExecutionRecordDTO> getLastExecutions() {
-        Map<CleanupJobType, ZonedDateTime> lastExecutions = cleanupJobExecutionRepository.findLastExecutions().stream()
+        List<CleanupJobType> jobTypes = List.of(CleanupJobType.values());
+        Map<CleanupJobType, ZonedDateTime> lastExecutions = cleanupJobExecutionRepository.findLastExecutions(jobTypes).stream()
                 .collect(Collectors.toMap(LastExecutionRow::jobType, LastExecutionRow::executionDate));
-        return Arrays.stream(CleanupJobType.values()).map(jobType -> new CleanupServiceExecutionRecordDTO(lastExecutions.get(jobType), jobType.label())).toList();
+        return jobTypes.stream().map(jobType -> new CleanupServiceExecutionRecordDTO(lastExecutions.get(jobType), jobType.label())).toList();
     }
 
     private CleanupJobExecution createCleanupJobExecution(CleanupJobType cleanupJobType, ZonedDateTime deleteFrom, ZonedDateTime deleteTo) {

@@ -52,6 +52,29 @@ class DefaultGenerationEngineTest {
     }
 
     @Test
+    void routesOnlyToQualifiedAdditionalImages() {
+        var java = adapter(GenerationToolchain.JAVA_GRADLE);
+        var python = adapter(PYTHON);
+        when(python.prepareImage(false)).thenReturn(IMAGE);
+        var engine = new DefaultGenerationEngineService(java.toolchain().id(), List.of(java, python));
+        assertThat(engine.additionalProfiles()).containsOnlyKeys(PYTHON.id()).containsEntry(PYTHON.id(), IMAGE);
+        var assignment = assignment(PYTHON);
+        BooleanSupplier stopping = () -> false;
+        var observer = mock(GenerationObserver.class);
+        Consumer<GenerationOutput> checkpoint = output -> {
+        };
+        engine.generate(assignment, stopping, observer, checkpoint);
+        verify(python).generate(assignment, stopping, observer, checkpoint);
+        when(python.prepareImage(false)).thenReturn(null);
+        var degraded = new DefaultGenerationEngineService(java.toolchain().id(), List.of(java, python));
+        assertThat(degraded.additionalProfiles()).isEmpty();
+        assertThatIllegalArgumentException().isThrownBy(() -> degraded.generate(assignment, stopping, observer, checkpoint));
+        var primary = assignment(GenerationToolchain.JAVA_GRADLE);
+        degraded.generate(primary, stopping, observer, checkpoint);
+        verify(java).generate(primary, stopping, observer, checkpoint);
+    }
+
+    @Test
     void refusesMissingOrAmbiguousAdapterAtStartup() {
         assertThatIllegalArgumentException().isThrownBy(() -> new DefaultGenerationEngineService(PYTHON.id(), List.of(adapter(GenerationToolchain.JAVA_GRADLE))));
         assertThatIllegalArgumentException().isThrownBy(() -> new DefaultGenerationEngineService(PYTHON.id(), List.of(adapter(PYTHON), adapter(PYTHON))));

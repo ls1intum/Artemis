@@ -32,6 +32,7 @@ import de.tum.cit.aet.artemis.hyperion.service.worker.toolchain.javagradle.agent
 import de.tum.cit.aet.artemis.hyperion.service.worker.toolchain.javagradle.critic.SpecFidelityCritic;
 import de.tum.cit.aet.artemis.hyperion.service.worker.toolchain.javagradle.verification.AgentVerifyReport;
 import de.tum.cit.aet.artemis.hyperion.service.worker.toolchain.javagradle.verification.ApprovedSpecRegistry;
+import de.tum.cit.aet.artemis.hyperion.service.worker.toolchain.javagradle.verification.BriefScaffoldingGate;
 import de.tum.cit.aet.artemis.hyperion.service.worker.toolchain.javagradle.verification.SeededStructuralTests;
 import de.tum.cit.aet.artemis.hyperion.service.worker.toolchain.javagradle.verification.StageCheckResult;
 import de.tum.cit.aet.artemis.hyperion.service.worker.toolchain.javagradle.verification.StageChecks;
@@ -649,7 +650,8 @@ public class StagedGenerationRunner {
                                 return finish(exercise, AgentLoopResult.Status.CANCELLED, totalTurns, lastFinalMessage, archivedConversation, conversation,
                                         unresolvedSpecificationFindings);
                             }
-                            if (review.complete() && review.findings().size() < bestSpecFindingCount) {
+                            List<String> missingDeclarations = BriefScaffoldingGate.suppliedDeclarationConflicts(approvedSpecs.learningGoals(sessionId).orElse(null), specSnapshot);
+                            if (review.complete() && missingDeclarations.isEmpty() && review.findings().size() < bestSpecFindingCount) {
                                 bestSpecFindingCount = review.findings().size();
                                 bestSpecSnapshot = specSnapshot;
                                 bestSpecFindings = review.findings();
@@ -681,7 +683,8 @@ public class StagedGenerationRunner {
                                 semanticSpecRefinementsUsed++;
                                 semanticSpecFeedback = reviewFeedback;
                                 gateFeedback = SpecificationReviewPrompts.semanticSpecRefinementPrompt(reviewFeedback);
-                                String rejectedDirection = "SUFFICIENT".equals(review.learningFitDirection()) ? null : review.learningFitDirection();
+                                String rejectedDirection = !missingDeclarations.isEmpty() || "SUFFICIENT".equals(review.learningFitDirection()) ? null
+                                        : review.learningFitDirection();
                                 boolean repeatedLearningFitFailure = rejectedDirection != null && rejectedDirection.equals(previousRejectedLearningFitDirection);
                                 previousRejectedLearningFitDirection = rejectedDirection;
                                 if (conceptSelectionApplies && !conceptReplacementUnavailable && (review.conceptualReworkRequired() || repeatedLearningFitFailure)) {
@@ -780,17 +783,17 @@ public class StagedGenerationRunner {
                                 continue;
                             }
                             else if (!review.accepted()) {
-                                // Refinement budget exhausted — fail open rather than discard a mechanically valid specification: freeze it and surface the remaining findings as
-                                // an advisory for instructor review. Objective gates downstream (compile/tests/oracle) stay fail-closed.
-                                log.info("Specification review still had findings for exercise {} after exhausting the refinement budget; freezing with advisory: {}",
-                                        exercise.id(), review.feedback());
-                                if (bestSpecSnapshot != null && bestSpecFindingCount < review.findings().size() && !bestSpecSnapshot.equals(specSnapshot)) {
+                                // Keep subjective findings for instructor review. A draft missing required starter declarations cannot be frozen or restored.
+                                log.info("Specification review still had findings for exercise {} after exhausting the refinement budget: {}", exercise.id(), review.feedback());
+                                if (bestSpecSnapshot != null && (!missingDeclarations.isEmpty() || bestSpecFindingCount < review.findings().size())
+                                        && !bestSpecSnapshot.equals(specSnapshot)) {
                                     // A later refinement left the contract worse than one this concept already reached, so restore the best draft before it becomes read-only.
                                     String restore = baseTools.writeFile("SPEC.md", bestSpecSnapshot);
                                     if (restore != null && !restore.startsWith("ERROR")) {
                                         log.info("Restored the best reviewed specification for exercise {} ({} findings) over the final refinement ({} findings)", exercise.id(),
                                                 bestSpecFindingCount, review.findings().size());
                                         specSnapshot = bestSpecSnapshot;
+                                        missingDeclarations = List.of();
                                         unresolvedSpecificationFindings = bestSpecFindings;
                                         emit(progress, "Keeping the strongest reviewed specification this concept produced.");
                                     }
@@ -801,7 +804,13 @@ public class StagedGenerationRunner {
                                 if (unresolvedSpecificationFindings.isEmpty()) {
                                     unresolvedSpecificationFindings = review.findings();
                                 }
-                                emit(progress, "Continuing with the reviewed specification; remaining concerns are attached for instructor review.");
+                                if (missingDeclarations.isEmpty()) {
+                                    emit(progress, "Continuing with the reviewed specification; remaining concerns are attached for instructor review.");
+                                }
+                            }
+                            if (!missingDeclarations.isEmpty()) {
+                                return finishWithCause(exercise, AgentLoopResult.Status.ERROR, totalTurns, lastFinalMessage, String.join("\n", missingDeclarations),
+                                        archivedConversation, conversation, missingDeclarations);
                             }
                         }
                         // Publish the APPROVED specification before anything downstream runs. From here on it is read-only: later stages repair executable artifacts against this

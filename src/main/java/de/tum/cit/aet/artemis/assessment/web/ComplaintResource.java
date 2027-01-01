@@ -34,6 +34,7 @@ import de.tum.cit.aet.artemis.assessment.dto.ComplaintRowDTO;
 import de.tum.cit.aet.artemis.assessment.repository.ComplaintRepository;
 import de.tum.cit.aet.artemis.assessment.repository.ResultRepository;
 import de.tum.cit.aet.artemis.assessment.service.ComplaintService;
+import de.tum.cit.aet.artemis.core.config.openapi.NullableSuccessBody;
 import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
@@ -166,6 +167,7 @@ public class ComplaintResource {
 
     @GetMapping(value = "complaints", params = { "submissionId" })
     @EnforceAtLeastStudent
+    @NullableSuccessBody
     public ResponseEntity<ComplaintDTO> getComplaintBySubmissionId(@RequestParam Long submissionId) {
         log.debug("REST request to get latest Complaint associated with a result of submission : {}", submissionId);
 
@@ -188,6 +190,7 @@ public class ComplaintResource {
     @GetMapping(value = "complaints/for-assessment", params = { "submissionId" })
     @EnforceAtLeastStudent
     @ManualConfig
+    @NullableSuccessBody
     public ResponseEntity<ComplaintDTO> getComplaintBySubmissionIdForAssessment(@RequestParam Long submissionId) {
         SubmissionStaffAccessDTO access = submissionRepository.findStaffAccessById(submissionId)
                 .orElseThrow(() -> new EntityNotFoundException("Submission", String.valueOf(submissionId)));

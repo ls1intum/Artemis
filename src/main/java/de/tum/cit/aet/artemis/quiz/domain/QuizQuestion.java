@@ -56,11 +56,11 @@ public abstract class QuizQuestion extends DomainObject {
     @Column(name = "scoring_type")
     private ScoringType scoringType;
 
-    @Column(name = "randomize_order")
-    private Boolean randomizeOrder;
+    @Column(name = "randomize_order", nullable = false)
+    private boolean randomizeOrder = false;
 
-    @Column(name = "invalid")
-    private Boolean invalid = false;
+    @Column(name = "invalid", nullable = false)
+    private boolean invalid = false;
 
     @ManyToOne(optional = false)
     @JoinColumn(name = "exercise_id", nullable = false)
@@ -165,19 +165,19 @@ public abstract class QuizQuestion extends DomainObject {
         this.scoringType = scoringType;
     }
 
-    public Boolean isRandomizeOrder() {
+    public boolean isRandomizeOrder() {
         return randomizeOrder;
     }
 
-    public void setRandomizeOrder(Boolean randomizeOrder) {
+    public void setRandomizeOrder(boolean randomizeOrder) {
         this.randomizeOrder = randomizeOrder;
     }
 
-    public Boolean isInvalid() {
-        return invalid != null && invalid;
+    public boolean isInvalid() {
+        return invalid;
     }
 
-    public void setInvalid(Boolean invalid) {
+    public void setInvalid(boolean invalid) {
         this.invalid = invalid;
     }
 

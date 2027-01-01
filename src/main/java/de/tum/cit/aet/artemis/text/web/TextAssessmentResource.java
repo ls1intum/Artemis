@@ -54,6 +54,7 @@ import de.tum.cit.aet.artemis.assessment.repository.ResultRepository;
 import de.tum.cit.aet.artemis.assessment.service.ResultService;
 import de.tum.cit.aet.artemis.assessment.web.AssessmentResource;
 import de.tum.cit.aet.artemis.athena.api.AthenaFeedbackApi;
+import de.tum.cit.aet.artemis.core.config.openapi.NullableSuccessBody;
 import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
@@ -504,6 +505,7 @@ public class TextAssessmentResource extends AssessmentResource {
     @FeatureUsage(UserFeature.TUTOR_TRAINING)
     @GetMapping("exercises/{exerciseId}/submissions/{submissionId}/example-result")
     @EnforceAtLeastTutorInExercise
+    @NullableSuccessBody
     public ResponseEntity<TextExampleResultDTO> getExampleResultForTutor(@PathVariable long exerciseId, @PathVariable long submissionId) {
         return getExampleResult(exerciseId, submissionId, false);
     }
@@ -517,6 +519,7 @@ public class TextAssessmentResource extends AssessmentResource {
      */
     @GetMapping("exercises/{exerciseId}/submissions/{submissionId}/example-result/for-editor")
     @EnforceAtLeastEditorInExercise
+    @NullableSuccessBody
     public ResponseEntity<TextExampleResultDTO> getExampleResultForEditor(@PathVariable long exerciseId, @PathVariable long submissionId) {
         return getExampleResult(exerciseId, submissionId, true);
     }

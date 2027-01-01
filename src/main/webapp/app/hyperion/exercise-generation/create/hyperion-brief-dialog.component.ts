@@ -1,15 +1,19 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, input, model, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, input, linkedSignal, model, output, signal } from '@angular/core';
 import { DecimalPipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { takeUntilDestroyed, toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
+import { catchError, of, startWith, switchMap } from 'rxjs';
 import dayjs from 'dayjs/esm';
 import { TumAetUiButtonComponent } from '@tumaet/ui-angular/button';
 import { TumAetUiDialogComponent } from '@tumaet/ui-angular/dialog';
 import { TumAetUiInputDirective } from '@tumaet/ui-angular/input';
+import { TumAetUiRadioButtonComponent } from '@tumaet/ui-angular/radio-button';
 import { TumAetUiMessageComponent } from '@tumaet/ui-angular/message';
 
+import { HyperionBriefInterviewComponent } from './hyperion-brief-interview.component';
+import { HyperionBriefSourcesComponent } from './hyperion-brief-sources.component';
 import { AssessmentType } from 'app/assessment/shared/entities/assessment-type.model';
 import { Course } from 'app/course/shared/entities/course.model';
 import { DifficultyLevel, ExerciseType } from 'app/exercise/shared/entities/exercise/exercise.model';
@@ -26,7 +30,7 @@ import { ProgrammingExercise, ProgrammingLanguage, ProjectType } from 'app/progr
 const MIN_BRIEF_LENGTH = 40;
 const MAX_BRIEF_LENGTH = 8000;
 
-/** Creates one unreleased Java draft from a brief, deriving metadata before using the normal exercise setup API. */
+/** Creates one unreleased draft from a brief, deriving metadata before using the normal exercise setup API. */
 @Component({
     selector: 'jhi-hyperion-brief-dialog',
     templateUrl: './hyperion-brief-dialog.component.html',
@@ -34,12 +38,15 @@ const MAX_BRIEF_LENGTH = 8000;
     imports: [
         ArtemisTranslatePipe,
         TranslateDirective,
+        HyperionBriefInterviewComponent,
+        HyperionBriefSourcesComponent,
         DecimalPipe,
         FormsModule,
         TumAetUiButtonComponent,
         TumAetUiDialogComponent,
         TumAetUiInputDirective,
         TumAetUiMessageComponent,
+        TumAetUiRadioButtonComponent,
     ],
 })
 export class HyperionBriefDialogComponent {
@@ -56,8 +63,13 @@ export class HyperionBriefDialogComponent {
     readonly exerciseCreated = output<ProgrammingExercise>();
     readonly exerciseDeleted = output<number>();
 
-    readonly brief = signal('');
+    readonly brief = linkedSignal({ source: this.courseId, computation: () => '' });
     readonly briefTouched = signal(false);
+    protected readonly interview = linkedSignal({
+        source: () => [this.courseId(), this.visible(), this.brief()],
+        computation: (): 'active' | 'empty' | 'failed' | undefined => undefined,
+    });
+    protected readonly interviewing = computed(() => this.interview() === 'active');
     readonly provisioning = signal(false);
     readonly setupFailed = signal(false);
     readonly deleting = signal(false);
@@ -65,6 +77,28 @@ export class HyperionBriefDialogComponent {
     readonly createdExercise = signal<ProgrammingExercise | undefined>(undefined);
     readonly startError = signal<HttpErrorResponse | undefined>(undefined);
 
+    protected readonly languages = toSignal(
+        toObservable(this.visible).pipe(
+            switchMap((visible) =>
+                visible
+                    ? this.generationService.getSupportedGenerationLanguages().pipe(
+                          catchError(() => of<ProgrammingLanguage[]>([])),
+                          startWith(undefined),
+                      )
+                    : of(undefined),
+            ),
+        ),
+    );
+    // Reopening a saved brief must never silently switch the target language when worker availability changes.
+    readonly language = linkedSignal<ProgrammingLanguage[] | undefined, ProgrammingLanguage | undefined>({
+        source: this.languages,
+        computation: (available, previous) => {
+            const selected = previous?.value;
+            return selected && (available?.includes(selected) || this.brief()) ? selected : available?.[0];
+        },
+    });
+
+    private runLanguage = ProgrammingLanguage.JAVA;
     private runBrief = '';
     private runCourseId = 0;
 
@@ -72,18 +106,24 @@ export class HyperionBriefDialogComponent {
     protected readonly maximumBriefLength = MAX_BRIEF_LENGTH;
     protected readonly typicalBandParams = { min: 10, max: 25 };
     protected readonly briefLength = computed(() => this.brief().trim().length);
-    protected readonly briefInvalid = computed(() => this.briefLength() < MIN_BRIEF_LENGTH || this.briefLength() > MAX_BRIEF_LENGTH);
-    protected readonly showBriefError = computed(() => this.briefTouched() && this.briefInvalid());
+    protected readonly lengthInvalid = computed(() => this.briefLength() < MIN_BRIEF_LENGTH || this.briefLength() > MAX_BRIEF_LENGTH);
+    protected readonly briefInvalid = computed(() => this.interviewing() || this.lengthInvalid());
+    protected readonly showBriefError = computed(() => !this.interviewing() && this.briefTouched() && this.lengthInvalid());
     protected readonly startFailed = computed(() => this.startError() !== undefined);
     protected readonly capacityUnavailable = computed(() => this.errorKeyOf(this.startError()) === 'generationCapacityUnavailable');
     readonly busy = computed(() => this.provisioning() || this.deleting());
-    readonly canGenerate = computed(() => !this.briefInvalid() && !this.busy() && this.createdExercise() === undefined);
+    readonly canGenerate = computed(() => {
+        const language = this.language();
+        return language !== undefined && !!this.languages()?.includes(language) && !this.briefInvalid() && !this.busy() && this.createdExercise() === undefined;
+    });
 
     /** Freeze the brief for metadata, creation, and retries so one run cannot combine different requests. */
     generate(): void {
-        if (!this.canGenerate()) {
+        const language = this.language();
+        if (!this.canGenerate() || !language) {
             return;
         }
+        this.runLanguage = language;
         this.runBrief = this.brief().trim();
         this.runCourseId = this.courseId();
         this.setupFailed.set(false);
@@ -93,7 +133,7 @@ export class HyperionBriefDialogComponent {
 
     private deriveAndCreate(mayRetryNameConflict: boolean): void {
         this.generationService
-            .suggestMetadata(this.runCourseId, this.runBrief, ProjectType.GRADLE_GRADLE)
+            .suggestMetadata(this.runCourseId, this.runBrief, this.runLanguage === ProgrammingLanguage.JAVA ? ProjectType.GRADLE_GRADLE : undefined)
             .pipe(takeUntilDestroyed(this.destroyRef))
             .subscribe({
                 next: (metadata) => this.createDraft(metadata, mayRetryNameConflict),
@@ -103,7 +143,8 @@ export class HyperionBriefDialogComponent {
 
     private createDraft(metadata: HyperionMetadataSuggestion, mayRetryNameConflict: boolean): void {
         this.programmingExerciseService
-            .automaticSetup(this.buildExercise(metadata), true)
+            // Only Java uses emptyRepositories. Other languages start from the standard template and replace the sample when the verified draft is saved.
+            .automaticSetup(this.buildExercise(metadata), this.runLanguage === ProgrammingLanguage.JAVA)
             .pipe(takeUntilDestroyed(this.destroyRef))
             .subscribe({
                 next: ({ body: created }) => {
@@ -234,6 +275,7 @@ export class HyperionBriefDialogComponent {
     }
 
     reset(): void {
+        this.language.set(this.languages()?.[0]);
         this.brief.set('');
         this.briefTouched.set(false);
         this.provisioning.set(false);
@@ -269,16 +311,22 @@ export class HyperionBriefDialogComponent {
         const exercise = new ProgrammingExercise(course, undefined);
         exercise.title = metadata.title;
         exercise.shortName = metadata.shortName;
-        exercise.packageName = metadata.packageName;
+        exercise.packageName = this.runLanguage === ProgrammingLanguage.JAVA ? metadata.packageName : undefined;
         exercise.maxPoints = metadata.maxPoints;
         exercise.difficulty = DifficultyLevel[metadata.difficulty];
         exercise.problemStatement = '';
         // The draft is created empty and filled by the run, so it must stay invisible to students until the instructor reviews it and schedules the real release.
         exercise.releaseDate = dayjs().add(1, 'year');
         exercise.assessmentType = AssessmentType.AUTOMATIC;
-        exercise.programmingLanguage = ProgrammingLanguage.JAVA;
-        // Gradle student and test projects match the qualified worker harness.
-        exercise.projectType = ProjectType.GRADLE_GRADLE;
+        exercise.programmingLanguage = this.runLanguage;
+        exercise.projectType = undefined;
+        if (this.runLanguage === ProgrammingLanguage.JAVA) {
+            exercise.projectType = ProjectType.GRADLE_GRADLE;
+        } else if (this.runLanguage === ProgrammingLanguage.C) {
+            exercise.projectType = ProjectType.GCC;
+        } else if (this.runLanguage === ProgrammingLanguage.OCAML && exercise.buildConfig) {
+            exercise.buildConfig.checkoutSolutionRepository = true;
+        }
         exercise.allowOnlineEditor = true;
         exercise.allowOfflineIde = true;
         return exercise;

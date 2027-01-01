@@ -83,7 +83,7 @@ class ExamDtoWireContractIntegrationTest extends AbstractSpringIntegrationIndepe
         exam.setCourseName("Wire course");
         exam.setExamWithAttendanceCheck(true);
         exam.setRandomizeExerciseOrder(true);
-        exam.setExamArchivePath("exam-archive.zip");
+        examRepository.updateExamArchivePath(exam.getId(), "exam-archive.zip");
         exam = examRepository.save(exam);
         // a channel name that must not leak into the detailed response
         var channel = examUtilService.addExamChannel(exam, "wire channel");
@@ -105,7 +105,7 @@ class ExamDtoWireContractIntegrationTest extends AbstractSpringIntegrationIndepe
                 studentExam.setSubmissionDate(ZonedDateTime.now());
                 studentExam.setSubmitted(true);
             }
-            studentExamRepository.save(studentExam);
+            studentExamRepository.saveWithStartAndHandIn(studentExam);
         }
         examUtilService.setupTestRunForExamWithExerciseGroupsForInstructor(exam, instructor, exam.getExerciseGroups());
     }
