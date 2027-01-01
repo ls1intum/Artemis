@@ -71,6 +71,7 @@ import de.tum.cit.aet.artemis.hyperion.service.exercisegeneration.persistence.Ge
 import de.tum.cit.aet.artemis.hyperion.service.exercisegeneration.persistence.GenerationIncompleteException;
 import de.tum.cit.aet.artemis.hyperion.service.exercisegeneration.persistence.GenerationPersistenceService;
 import de.tum.cit.aet.artemis.hyperion.service.exercisegeneration.persistence.GenerationReviewService;
+import de.tum.cit.aet.artemis.hyperion.service.exercisegeneration.profile.GenerationRequestService;
 import de.tum.cit.aet.artemis.hyperion.service.exercisegeneration.variant.GenerationVariantService;
 import de.tum.cit.aet.artemis.hyperion.service.exercisegeneration.worker.GenerationSeedService.Seed;
 import de.tum.cit.aet.artemis.hyperion.service.websocket.HyperionWebsocketService;
@@ -85,6 +86,9 @@ class GenerationTaskServiceTest {
 
     private final de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseBuildConfigRepository buildConfigRepository = org.mockito.Mockito
             .mock(de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseBuildConfigRepository.class);
+
+    private final GenerationRequestService requests = new GenerationRequestService(buildConfigRepository, org.mockito.Mockito.mock(), org.mockito.Mockito.mock(),
+            org.mockito.Mockito.mock());
 
     private static final long EXERCISE_ID = 55L;
 
@@ -140,7 +144,7 @@ class GenerationTaskServiceTest {
         org.mockito.Mockito.doReturn(scheduledFuture).when(taskScheduler).schedule(any(Runnable.class), any(java.time.Instant.class));
         org.mockito.Mockito.doReturn(scheduledFuture).when(taskScheduler).scheduleWithFixedDelay(any(Runnable.class), any(java.time.Duration.class));
 
-        taskService = new GenerationTaskService(buildConfigRepository, orchestrator, persistenceService, reviewService, websocket, jobService, programmingExerciseRepository,
+        taskService = new GenerationTaskService(requests, orchestrator, persistenceService, reviewService, websocket, jobService, programmingExerciseRepository,
                 auxiliaryRepositoryRepository, generationBudgetService, journal, taskScheduler, ObservationRegistry.NOOP, java.time.Duration.ofMinutes(30), 250_000,
                 java.time.Duration.ofSeconds(15));
 
@@ -167,7 +171,7 @@ class GenerationTaskServiceTest {
     }
 
     private GenerationTaskService variantTask(GenerationVariantService variants) {
-        return new GenerationTaskService(buildConfigRepository, orchestrator, persistenceService, reviewService, websocket, jobService, programmingExerciseRepository,
+        return new GenerationTaskService(requests, orchestrator, persistenceService, reviewService, websocket, jobService, programmingExerciseRepository,
                 auxiliaryRepositoryRepository, generationBudgetService, journal, taskScheduler, ObservationRegistry.NOOP, java.time.Duration.ofMinutes(30), 250_000,
                 java.time.Duration.ofSeconds(15), new GenerationShutdownGuard(), HyperionAgentProperties.DEFAULT_CACHED_INPUT_TOKEN_WEIGHT, variants);
     }
@@ -1107,7 +1111,7 @@ class GenerationTaskServiceTest {
     @Test
     void tokenBudgetExceeded_mechanicallyVerifiedCandidate_isSavedInsteadOfDiscarded() {
         // The budget stops further model calls, but saving a candidate that already passed verification consumes no provider tokens.
-        taskService = new GenerationTaskService(buildConfigRepository, orchestrator, persistenceService, reviewService, websocket, jobService, programmingExerciseRepository,
+        taskService = new GenerationTaskService(requests, orchestrator, persistenceService, reviewService, websocket, jobService, programmingExerciseRepository,
                 auxiliaryRepositoryRepository, generationBudgetService, journal, taskScheduler, ObservationRegistry.NOOP, java.time.Duration.ofMinutes(30), 10,
                 java.time.Duration.ofSeconds(15));
         when(orchestrator.generate(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any())).thenAnswer((Answer<GenerationOutcome>) invocation -> {
@@ -1177,7 +1181,7 @@ class GenerationTaskServiceTest {
     @Test
     void liveSpendOnAStreamedEvent_isTheSameBillableTotalTheBudgetGuardCharges() {
         // One number, two consumers: the bar the instructor watches and the guard that stops the run must be the same total, cached input discounted alike.
-        taskService = new GenerationTaskService(buildConfigRepository, orchestrator, persistenceService, reviewService, websocket, jobService, programmingExerciseRepository,
+        taskService = new GenerationTaskService(requests, orchestrator, persistenceService, reviewService, websocket, jobService, programmingExerciseRepository,
                 auxiliaryRepositoryRepository, generationBudgetService, journal, taskScheduler, ObservationRegistry.NOOP, java.time.Duration.ofMinutes(30), 700,
                 java.time.Duration.ofSeconds(15));
         when(jobService.tokenUsageSink(any(), any(), any(), any(), any())).thenAnswer(invocation -> {
@@ -1217,7 +1221,7 @@ class GenerationTaskServiceTest {
 
     @Test
     void tokenBudgetExceeded_withoutAVerifiedCandidate_endsCancelledWithoutPersisting() {
-        taskService = new GenerationTaskService(buildConfigRepository, orchestrator, persistenceService, reviewService, websocket, jobService, programmingExerciseRepository,
+        taskService = new GenerationTaskService(requests, orchestrator, persistenceService, reviewService, websocket, jobService, programmingExerciseRepository,
                 auxiliaryRepositoryRepository, generationBudgetService, journal, taskScheduler, ObservationRegistry.NOOP, java.time.Duration.ofMinutes(30), 10,
                 java.time.Duration.ofSeconds(15));
         when(orchestrator.generate(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any())).thenAnswer((Answer<GenerationOutcome>) invocation -> {
@@ -1507,7 +1511,7 @@ class GenerationTaskServiceTest {
     @Test
     void tokenBudget_isTheRunsOwnBoundRatherThanTheDeploymentDefault() {
         // Admission reserved the run's own bound; spending the deployment default would overshoot the reservation other jobs are admitted against.
-        taskService = new GenerationTaskService(buildConfigRepository, orchestrator, persistenceService, reviewService, websocket, jobService, programmingExerciseRepository,
+        taskService = new GenerationTaskService(requests, orchestrator, persistenceService, reviewService, websocket, jobService, programmingExerciseRepository,
                 auxiliaryRepositoryRepository, generationBudgetService, journal, taskScheduler, ObservationRegistry.NOOP, java.time.Duration.ofMinutes(30), 1_000_000,
                 java.time.Duration.ofSeconds(15));
         when(orchestrator.generate(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any())).thenAnswer((Answer<GenerationOutcome>) invocation -> {

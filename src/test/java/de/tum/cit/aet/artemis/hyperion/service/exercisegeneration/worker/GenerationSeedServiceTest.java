@@ -161,6 +161,38 @@ class GenerationSeedServiceTest {
     }
 
     @Test
+    void structuredVariantsRequireVisibleBindableActiveTests() {
+        var test = new de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseTestCase().testName("test_hours").active(true);
+        when(testCases.findByExerciseId(42L)).thenReturn(java.util.Set.of(test));
+        assertThat(service.hasIncompatibleVariantTests(exercise)).isFalse();
+        test.setVisibility(de.tum.cit.aet.artemis.assessment.domain.Visibility.NEVER);
+        assertThat(service.hasIncompatibleVariantTests(exercise)).isTrue();
+        test.setVisibility(de.tum.cit.aet.artemis.assessment.domain.Visibility.AFTER_DUE_DATE);
+        assertThat(service.hasIncompatibleVariantTests(exercise)).isTrue();
+        test.setVisibility(de.tum.cit.aet.artemis.assessment.domain.Visibility.ALWAYS);
+        test.setTestName("Other:0:hours");
+        assertThat(service.hasIncompatibleVariantTests(exercise)).isTrue();
+        test.setActive(false);
+        assertThat(service.hasIncompatibleVariantTests(exercise)).isFalse();
+    }
+
+    @Test
+    void onlyExampleBasedRunnersLimitTheNumberOfGradedTests() {
+        var cases = java.util.stream.IntStream.rangeClosed(1, 65)
+                .mapToObj(index -> new de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseTestCase().testName("test_" + index).active(true).weight(1.0))
+                .collect(java.util.stream.Collectors.toSet());
+        when(testCases.findByExerciseId(42L)).thenReturn(cases);
+        when(exercise.getProgrammingLanguage()).thenReturn(ProgrammingLanguage.PYTHON);
+        assertThat(service.hasIncompatibleVariantTests(exercise)).isFalse();
+        when(exercise.getProgrammingLanguage()).thenReturn(ProgrammingLanguage.C);
+        assertThat(service.hasIncompatibleVariantTests(exercise)).isTrue();
+        when(exercise.getProgrammingLanguage()).thenReturn(ProgrammingLanguage.OCAML);
+        assertThat(service.hasIncompatibleVariantTests(exercise)).isTrue();
+        cases.iterator().next().setWeight(0.0);
+        assertThat(service.hasIncompatibleVariantTests(exercise)).isFalse();
+    }
+
+    @Test
     void missingGradingReadFailsClosedRatherThanInventingAnEmptyAdaptationBaseline() {
         when(testCases.findByExerciseId(42L)).thenThrow(new IllegalStateException("unavailable"));
         assertThatThrownBy(() -> service.capture(exercise)).isInstanceOf(IllegalStateException.class).hasMessage("unavailable");

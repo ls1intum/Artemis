@@ -123,7 +123,7 @@
                             <fa-icon [icon]="faShieldHalved" /><span jhiTranslate="artemisApp.sandbox.title"></span>
                         </a>
                     }
-                    <jhi-create-variant-with-ai-button [exercise]="exercise" styleClass="min-w-0 flex-1 [&>tumaet-ui-button]:w-full" />
+                    <jhi-create-variant-with-ai-button [exercise]="exercise" styleClass="shrink-0 [&_button>span]:hidden @2xl:[&_button>span]:inline" />
                 }
             </ng-container>
             <ng-container detailMoreActions>

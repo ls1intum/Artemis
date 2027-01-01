@@ -1,4 +1,4 @@
-package de.tum.cit.aet.artemis.hyperion.service.worker.toolchain.javagradle;
+package de.tum.cit.aet.artemis.hyperion.service.worker.toolchain;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;

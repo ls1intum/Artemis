@@ -1,4 +1,4 @@
-package de.tum.cit.aet.artemis.hyperion.service.worker.toolchain.javagradle;
+package de.tum.cit.aet.artemis.hyperion.service.worker.toolchain;
 
 import java.util.LinkedHashSet;
 import java.util.List;
