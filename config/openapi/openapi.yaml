@@ -3654,16 +3654,6 @@ paths:
             is archived.'}
         '404': {description: The course or the answer does not exist.}
   /api/calendar/subscription-token:
-    get:
-      tags: [calendar]
-      operationId: Calendar_getCalendarEventSubscriptionToken
-      responses:
-        '200':
-          description: OK
-          content:
-            text/plain:
-              schema: {type: string}
-      deprecated: true
     put:
       tags: [calendar]
       operationId: Calendar_getOrCreateCalendarEventSubscriptionToken

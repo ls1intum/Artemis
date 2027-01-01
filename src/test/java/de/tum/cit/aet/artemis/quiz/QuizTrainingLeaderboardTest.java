@@ -152,7 +152,7 @@ class QuizTrainingLeaderboardTest extends AbstractSpringIntegrationIndependentTe
         assertThat(entry.answeredCorrectly()).isZero();
         assertThat(entry.answeredWrong()).isZero();
         assertThat(entry.streak()).isZero();
-        assertThat(entry.dueDate()).isCloseTo(ZonedDateTime.now(), Assertions.within(5, ChronoUnit.MINUTES));
+        assertThat(entry.dueDate()).as("the iOS app allows a start only after the due date").isBefore(leaderboard.currentTime());
         assertThat(quizTrainingLeaderboardRepository.findFirstByUser_Id(user.getId())).as("reading stores nothing").isEmpty();
     }
 

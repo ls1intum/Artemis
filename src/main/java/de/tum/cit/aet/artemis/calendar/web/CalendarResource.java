@@ -106,20 +106,6 @@ public class CalendarResource {
     }
 
     /**
-     * GET api/calendar/subscription-token : does the same as {@link #getOrCreateCalendarEventSubscriptionToken()}.
-     *
-     * @return {@code 200 (OK)} with the token.
-     * @throws AccessForbiddenException {@code 403 (Forbidden)} if the user is not at least a student
-     * @deprecated a GET request must not create the token. Only the iOS app still uses it; remove it as soon as the app sends the PUT request.
-     */
-    @Deprecated
-    @GetMapping(value = "subscription-token", produces = "text/plain")
-    @EnforceAtLeastStudent
-    public ResponseEntity<String> getCalendarEventSubscriptionToken() {
-        return getOrCreateCalendarEventSubscriptionToken();
-    }
-
-    /**
      * PUT api/calendar/subscription-token : retrieves the subscription token associated to the logged-in user or creates one if not already present.
      * The token is a unique, shared secret between the user and the server and is embedded into the URLs of the iCalendar subscriptions to enable
      * authentication and authorization.
