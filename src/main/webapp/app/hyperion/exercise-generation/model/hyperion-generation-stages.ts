@@ -18,7 +18,7 @@ export const HYPERION_STAGES: readonly { readonly key: HyperionStageKey; readonl
     // A repair is the agent editing again, so the spinner returns to the authoring rung rather than staying on review.
     { key: 'design', phases: ['DESIGNING', 'REPAIRING'] },
     { key: 'build', phases: ['VERIFYING'] },
-    { key: 'review', phases: ['REVIEWING'] },
+    { key: 'review', phases: ['REVIEWING', 'AWAITING_APPROVAL'] },
     { key: 'save', phases: ['SAVING'] },
 ];
 

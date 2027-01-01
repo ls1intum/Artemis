@@ -5995,6 +5995,50 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/IrisMessageResponse'}
+  /api/hyperion/programming-exercises/{exerciseId}/refinements/{scope}:
+    post:
+      tags: [hyperion-exercise-generation]
+      operationId: HyperionExerciseGeneration_refineExercise
+      parameters:
+      - name: exerciseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: scope
+        in: path
+        required: true
+        schema: {$ref: '#/components/schemas/ExerciseRefinementScope'}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ExerciseGenerationRequest'}
+        required: true
+      responses:
+        '202':
+          description: Accepted the scoped adaptation for verification.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ExerciseGenerationJobStart'}
+  /api/hyperion/programming-exercises/{exerciseId}/refinements/jobs/{jobId}/approve/{digest}:
+    post:
+      tags: [hyperion-exercise-generation]
+      operationId: HyperionExerciseGeneration_approveRefinement
+      parameters:
+      - name: exerciseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: jobId
+        in: path
+        required: true
+        schema: {type: string}
+      - name: digest
+        in: path
+        required: true
+        schema: {type: string}
+      responses:
+        '202': {description: Approval accepted for the guarded save.}
+        '409': {description: The specified proposal is no longer available for approval.}
   /api/hyperion/programming-exercises/{exerciseId}/generation/variants:
     post:
       tags: [hyperion-programming-variant]
@@ -11785,6 +11829,26 @@ paths:
         schema: {type: string}
       responses:
         '200': {description: OK}
+  /api/hyperion/programming-exercises/{exerciseId}/refinements/jobs/{jobId}/preview:
+    get:
+      tags: [hyperion-exercise-generation]
+      operationId: HyperionExerciseGeneration_getRefinementPreview
+      parameters:
+      - name: exerciseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: jobId
+        in: path
+        required: true
+        schema: {type: string}
+      responses:
+        '200':
+          description: The pending proposal for this instructor.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ExerciseRefinementPreview'}
+        '404': {description: No pending proposal is available to this instructor.}
   /api/hyperion/programming-exercises/{exerciseId}/generation/runs/{runId}:
     get:
       tags: [hyperion-authoring-run]
@@ -22645,6 +22709,33 @@ components:
         hintText: {type: string}
         level: {type: string}
         clientMessageId: {type: string}
+    ExerciseRefinementScope:
+      type: string
+      enum: [STATEMENT, TESTS, EXERCISE]
+    ExerciseGenerationRequest:
+      type: object
+      properties:
+        mode: {$ref: '#/components/schemas/GenerationMode'}
+        prompt: {type: string, maxLength: 8000, minLength: 0}
+        selectedFeedbackThreadIds:
+          type: array
+          items: {type: integer, format: int64}
+          maxItems: 25
+          minItems: 0
+        effortProfile: {type: string, maxLength: 64, minLength: 0}
+        maxTokens: {type: integer, format: int64, exclusiveMinimum: 0}
+        maxJobDuration: {type: string, format: duration}
+      required: [mode]
+    GenerationMode:
+      type: string
+      enum: [GENERATE, ADAPT]
+    ExerciseGenerationJobStart:
+      type: object
+      properties:
+        jobId: {type: string}
+        exerciseId: {type: integer, format: int64}
+        sourceExerciseId: {type: integer, format: int64}
+      required: [jobId]
     CreateExerciseVariantGroup:
       type: object
       properties:
@@ -22676,13 +22767,6 @@ components:
         type: {$ref: '#/components/schemas/PlacementType'}
         existingGroupId: {type: integer, format: int64}
         newGroup: {$ref: '#/components/schemas/CreateExerciseVariantGroup'}
-    ExerciseGenerationJobStart:
-      type: object
-      properties:
-        jobId: {type: string}
-        exerciseId: {type: integer, format: int64}
-        sourceExerciseId: {type: integer, format: int64}
-      required: [jobId]
     ExerciseGenerationRevertResult:
       type: object
       description: Result of reverting the last Hyperion generation or adaptation
@@ -22696,23 +22780,6 @@ components:
         completedAt: {type: string, format: date-time, description: Server time after
             the revert completed}
       required: [completedAt, fullyReverted, revertedRepositories]
-    ExerciseGenerationRequest:
-      type: object
-      properties:
-        mode: {$ref: '#/components/schemas/GenerationMode'}
-        prompt: {type: string, maxLength: 8000, minLength: 0}
-        selectedFeedbackThreadIds:
-          type: array
-          items: {type: integer, format: int64}
-          maxItems: 25
-          minItems: 0
-        effortProfile: {type: string, maxLength: 64, minLength: 0}
-        maxTokens: {type: integer, format: int64, exclusiveMinimum: 0}
-        maxJobDuration: {type: string, format: duration}
-      required: [mode]
-    GenerationMode:
-      type: string
-      enum: [GENERATE, ADAPT]
     CodeGenerationRequest:
       type: object
       properties:
@@ -26140,6 +26207,26 @@ components:
             type: array
             items: {$ref: '#/components/schemas/StepOutput'}
         request: {$ref: '#/components/schemas/VariantGenerationRequest'}
+    ExerciseRefinementChange:
+      type: object
+      properties:
+        path: {type: string}
+        before: {type: string}
+        after: {type: string}
+      required: [path]
+    ExerciseRefinementPreview:
+      type: object
+      properties:
+        jobId: {type: string}
+        digest: {type: string}
+        scope: {$ref: '#/components/schemas/ExerciseRefinementScope'}
+        expiresAt: {type: string, format: date-time}
+        testCount: {type: integer, format: int32}
+        reviewFindings: {type: integer, format: int32}
+        changes:
+          type: array
+          items: {$ref: '#/components/schemas/ExerciseRefinementChange'}
+      required: [changes, digest, expiresAt, jobId, reviewFindings, scope, testCount]
     AuthoringRun:
       type: object
       properties:
@@ -26377,7 +26464,8 @@ components:
       enum: [CREATE, ADAPT, VARIANT]
     Phase:
       type: string
-      enum: [PREPARING, DESIGNING, VERIFYING, REVIEWING, REPAIRING, SAVING]
+      enum: [PREPARING, DESIGNING, VERIFYING, REVIEWING, REPAIRING, AWAITING_APPROVAL,
+        SAVING]
     Status:
       type: string
       enum: [QUEUED, SAVED, NEEDS_REVIEW, PARTIAL, ERROR, CANCELLED, UNKNOWN]

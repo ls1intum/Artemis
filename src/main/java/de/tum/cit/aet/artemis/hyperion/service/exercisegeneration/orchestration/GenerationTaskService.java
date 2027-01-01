@@ -42,6 +42,7 @@ import de.tum.cit.aet.artemis.hyperion.dto.ExerciseGenerationEventDTO.Phase;
 import de.tum.cit.aet.artemis.hyperion.dto.ExerciseGenerationEventDTO.TerminationReason;
 import de.tum.cit.aet.artemis.hyperion.dto.ExerciseGenerationRetainedArtifactsDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.ExerciseGenerationVerdictDTO;
+import de.tum.cit.aet.artemis.hyperion.dto.ExerciseRefinementPreviewDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.GenerationMode;
 import de.tum.cit.aet.artemis.hyperion.protocol.VerificationResult;
 import de.tum.cit.aet.artemis.hyperion.runtime.agent.ProviderUsageSink;
@@ -357,6 +358,9 @@ public class GenerationTaskService {
                                     .withTerminationReason(terminationReason));
                             break;
                         }
+                        if (!refinementApproved(event, outcome, emitter, heartbeatLost)) {
+                            return;
+                        }
                         // Register before claiming the non-cancellable slot so shutdown cannot interrupt an admitted save.
                         shutdownGuard.enterPointOfNoReturn();
                         if (!jobService.enterNonCancellablePhase(exerciseId, jobId)) {
@@ -566,6 +570,30 @@ public class GenerationTaskService {
                 clearJobAndReleaseBudget(exerciseId, jobId, event, tokenAccountingFailed.get(), recoveryRequired.get());
             }
         }
+    }
+
+    /** A scoped adaptation must have a complete, approved comparison before the normal save checks. */
+    private boolean refinementApproved(GenerationStartedEvent event, GenerationOutcome outcome, GenerationProgressEmitter emitter, AtomicBoolean heartbeatLost) {
+        if (event.refinementScope() == null) {
+            return true;
+        }
+        var deadline = effectiveDeadlineAt(event.deadlineAt());
+        if (deadline != null && Instant.now().isBefore(deadline)) {
+            ExerciseRefinementPreviewDTO proposal;
+            try {
+                proposal = outcome.preview(event.jobId(), event.refinementScope(), deadline);
+            }
+            catch (IllegalArgumentException rejected) {
+                emitter.milestone(ExerciseGenerationEventDTO.of(ExerciseGenerationEventDTO.Type.ERROR, rejected.getMessage() + " Nothing was saved."));
+                return false;
+            }
+            if (jobService.awaitApproval(event, proposal, () -> emitter.phase(Phase.AWAITING_APPROVAL, "Check the proposed changes before saving."),
+                    () -> heartbeatLost.get() || jobService.isCancelled(event.jobId()))) {
+                return true;
+            }
+        }
+        emitter.milestone(ExerciseGenerationEventDTO.of(ExerciseGenerationEventDTO.Type.CANCELLED, "The revision was not approved before the run ended. Nothing was saved."));
+        return false;
     }
 
     /** Retains unsaved output as bounded, owner-only evidence; does not modify the exercise. */

@@ -666,7 +666,7 @@ export class CodeEditorInstructorAndEditorContainerComponent extends CodeEditorI
         if (result.selectedFeedbackThreadIds !== undefined) {
             this.exerciseReviewCommentService.selectedFeedbackThreadIds.set(result.selectedFeedbackThreadIds);
         }
-        this.startAdaptation(result.instructions);
+        this.startAdaptation(result);
     }
 
     /** Runs for every dismissal — the cancel button, Escape, the backdrop, and the close icon alike. */
@@ -674,7 +674,7 @@ export class CodeEditorInstructorAndEditorContainerComponent extends CodeEditorI
         this.pendingAdaptDialog = undefined;
     }
 
-    private startAdaptation(instructions?: string): void {
+    private startAdaptation({ instructions, scope }: ReviewAdaptExerciseDialogResult): void {
         const exerciseId = this.exercise()?.id;
         if (exerciseId === undefined || this.isExerciseGenerationActionBlocked()) {
             return;
@@ -688,11 +688,15 @@ export class CodeEditorInstructorAndEditorContainerComponent extends CodeEditorI
         this.adaptSubmissionError.set(undefined);
         this.generationStartPending.set(true);
         this.generationService
-            .generate(exerciseId, {
-                mode: 'ADAPT',
-                prompt: instructions,
-                selectedFeedbackThreadIds: selectedFeedbackThreadIds.length > 0 ? selectedFeedbackThreadIds : undefined,
-            })
+            .generate(
+                exerciseId,
+                {
+                    mode: 'ADAPT',
+                    prompt: instructions,
+                    selectedFeedbackThreadIds: selectedFeedbackThreadIds.length > 0 ? selectedFeedbackThreadIds : undefined,
+                },
+                scope,
+            )
             .pipe(
                 take(1),
                 takeUntil(this.exerciseChanged),
@@ -721,7 +725,10 @@ export class CodeEditorInstructorAndEditorContainerComponent extends CodeEditorI
                 error: (error: unknown) => {
                     if (requestSequence === this.generationStartSequence && this.exercise()?.id === exerciseId) {
                         const body = error instanceof HttpErrorResponse ? (error.error as { errorKey?: string } | undefined) : undefined;
-                        const knownError = body?.errorKey === 'generationCapacityUnavailable' || body?.errorKey === 'exerciseGenerationRunning';
+                        const knownError =
+                            body?.errorKey === 'generationCapacityUnavailable' ||
+                            body?.errorKey === 'exerciseGenerationRunning' ||
+                            body?.errorKey === 'generationTokenBudgetExceeded';
                         this.adaptSubmissionError.set(knownError ? 'error.' + body.errorKey : 'artemisApp.review.adaptExercise.startFailed');
                         if (!this.adaptDialogVisible()) {
                             this.alertService.error('artemisApp.hyperion.generationActivity.adaptStartFailed');

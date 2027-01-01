@@ -37,6 +37,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.mockito.Mockito;
@@ -50,9 +51,11 @@ import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.assessment.domain.Visibility;
 import de.tum.cit.aet.artemis.hyperion.config.GenerationShutdownGuard;
 import de.tum.cit.aet.artemis.hyperion.config.HyperionAgentProperties;
+import de.tum.cit.aet.artemis.hyperion.domain.ExerciseRefinementScope;
 import de.tum.cit.aet.artemis.hyperion.dto.ExerciseGenerationEventDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.ExerciseGenerationFileChangeDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.ExerciseGenerationRetainedArtifactsDTO;
+import de.tum.cit.aet.artemis.hyperion.dto.ExerciseRefinementPreviewDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.GenerationMode;
 import de.tum.cit.aet.artemis.hyperion.protocol.GenerationActivity;
 import de.tum.cit.aet.artemis.hyperion.protocol.GenerationOutput;
@@ -298,6 +301,27 @@ class GenerationTaskServiceTest {
     private void run(GenerationMode mode, GenerationOutcome outcome) {
         when(orchestrator.generate(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any())).thenReturn(outcome);
         taskService.runAsync(new GenerationStartedEvent(JOB_ID, user, exercise, "make it", mode));
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = { true, false })
+    void refinementMustBeApprovedBeforeTheOriginalJobCanClaimTheSave(boolean approved) {
+        var event = new GenerationStartedEvent(JOB_ID, user, exercise, "Simplify the text", GenerationMode.ADAPT, exercise.getProblemStatement(), exercise.getTitle(),
+                Instant.now().plusSeconds(60), null, null, null, null, ExerciseRefinementScope.STATEMENT);
+        var outcome = outcomeWith(AgentLoopResult.Status.COMPLETED, new VerificationResult(true, true, true, 3, List.of()), SpecFidelityReport.empty(), Map.of(), "Revised", "");
+        when(orchestrator.generate(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any())).thenReturn(outcome);
+        when(jobService.awaitApproval(eq(event), any(), any(), any())).thenAnswer(invocation -> {
+            var proposal = invocation.getArgument(1, ExerciseRefinementPreviewDTO.class);
+            assertThat(proposal.changes()).singleElement().satisfies(change -> assertThat(change.after()).isEqualTo("Revised"));
+            invocation.getArgument(2, Runnable.class).run();
+            verify(jobService, never()).enterNonCancellablePhase(EXERCISE_ID, JOB_ID);
+            return approved;
+        });
+        taskService.runAsync(event);
+        verify(jobService).awaitApproval(eq(event), any(), any(), any());
+        verify(persistenceService, times(approved ? 1 : 0)).persist(any(), eq(user), eq(outcome), any(), any(), eq(JOB_ID), eq(GenerationMode.ADAPT), any(), any());
+        assertThat(sentEvents()).anyMatch(sent -> sent.phase() == ExerciseGenerationEventDTO.Phase.AWAITING_APPROVAL);
+        assertThat(sentEvents().getLast().type()).isEqualTo(approved ? ExerciseGenerationEventDTO.Type.DONE : ExerciseGenerationEventDTO.Type.CANCELLED);
     }
 
     @Test

@@ -93,7 +93,7 @@ public class GenerationOrchestrationService {
             GenerationProgressSink progress, Consumer<GenerationFileUpdate> files, Consumer<ChatResponse> usage, @Nullable String sourceBrief, Instant deadline,
             @Nullable HyperionGenerationSettings settings) {
         HyperionGenerationSettings resolved = settings == null ? profiles.resolve(null) : settings;
-        var capturedSeed = seeds.capture(exercise);
+        var capturedSeed = seeds.capture(exercise, mode);
         var toolchain = LanguageGenerationProfile.toolchainFor(exercise);
         var authoringMode = ExerciseBrief.Mode.valueOf(mode.name());
         // Only Java clears authored source trees here. Other adapters must be able to reject an incompatible repository layout.

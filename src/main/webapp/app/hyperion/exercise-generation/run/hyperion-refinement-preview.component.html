@@ -1,0 +1,68 @@
+<section aria-labelledby="refinement-heading" class="flex flex-col gap-3 rounded-lg border border-border p-4" data-testid="refinement-preview">
+    <h2 class="m-0" id="refinement-heading" jhiTranslate="artemisApp.review.refinement.title"></h2>
+    @if (state() === 'accepted') {
+        <output jhiTranslate="artemisApp.review.refinement.accepted"></output>
+    } @else if (state() === 'failed') {
+        <p role="alert" class="m-0 text-state-danger" jhiTranslate="artemisApp.review.refinement.failed"></p>
+    } @else if (response.isLoading()) {
+        <output jhiTranslate="artemisApp.review.refinement.loading"></output>
+    } @else if (proposal(); as preview) {
+        <p
+            class="m-0"
+            jhiTranslate="artemisApp.review.refinement.summary"
+            [translateValues]="{ count: preview.changes.length, tests: preview.testCount, until: preview.expiresAt | date: 'mediumTime' }"
+        ></p>
+        @if (preview.reviewFindings) {
+            <p class="m-0 text-state-warning" jhiTranslate="artemisApp.review.refinement.findings" [translateValues]="{ count: preview.reviewFindings }"></p>
+        }
+        <div class="grid min-w-0 gap-3 md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
+            <div class="flex max-h-60 flex-col gap-1 overflow-y-auto md:max-h-96">
+                @for (file of preview.changes; track file.path) {
+                    <button
+                        type="button"
+                        class="cursor-pointer rounded-lg border-0 px-2 text-start wrap-anywhere"
+                        [class]="selection() === $index ? 'bg-(--primary-bg)' : 'bg-transparent hover:bg-(--raised-bg)'"
+                        [attr.aria-pressed]="selection() === $index"
+                        (click)="selection.set($index)"
+                    >
+                        <span
+                            class="text-sm text-muted-color"
+                            [jhiTranslate]="'artemisApp.review.refinement.' + ((file.before ?? null) === null ? 'added' : (file.after ?? null) === null ? 'deleted' : 'edited')"
+                        ></span>
+                        <span class="block">{{ file.path }}</span>
+                    </button>
+                }
+            </div>
+            <div class="min-w-0">
+                <p class="mt-0 text-sm wrap-anywhere">
+                    <strong>{{ current()?.path }}</strong>
+                </p>
+                <div class="mb-2 flex gap-2 text-sm">
+                    <del class="bg-state-danger/10 text-state-danger" jhiTranslate="artemisApp.review.refinement.removed"></del>
+                    <ins class="bg-state-success/10 text-state-success" jhiTranslate="artemisApp.review.refinement.inserted"></ins>
+                </div>
+                <pre
+                    tabindex="0"
+                    data-testid="refinement-diff"
+                    class="m-0 max-h-96 overflow-auto rounded-lg border border-border p-3 whitespace-pre-wrap wrap-anywhere"
+                >@for (edit of changes(); track $index) {@switch (edit[0]) {@case (operation.DIFF_DELETE) {<del class="bg-state-danger/10 text-state-danger">{{ edit[1] }}</del>} @case (operation.DIFF_INSERT) {<ins class="bg-state-success/10 text-state-success">{{ edit[1] }}</ins>} @default {{{ edit[1] }}}}}</pre>
+            </div>
+        </div>
+        <div class="flex flex-wrap justify-end gap-2">
+            <tumaet-ui-button
+                data-testid="refinement-discard"
+                variant="outlined"
+                severity="secondary"
+                [disabled]="state() !== 'idle'"
+                (clicked)="cancelled.emit({ exerciseId: exerciseId(), jobId: preview.jobId })"
+            >
+                {{ 'artemisApp.review.refinement.discard' | artemisTranslate }}
+            </tumaet-ui-button>
+            <tumaet-ui-button data-testid="refinement-approve" severity="success" [loading]="state() === 'pending'" [disabled]="state() !== 'idle'" (clicked)="approve()">
+                {{ 'artemisApp.review.refinement.approve' | artemisTranslate }}
+            </tumaet-ui-button>
+        </div>
+    } @else {
+        <output jhiTranslate="artemisApp.review.refinement.unavailable"></output>
+    }
+</section>

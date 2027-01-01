@@ -11,11 +11,14 @@ import java.util.stream.Collectors;
 
 import org.jspecify.annotations.Nullable;
 
+import de.tum.cit.aet.artemis.hyperion.domain.ExerciseRefinementScope;
 import de.tum.cit.aet.artemis.hyperion.dto.ExerciseGenerationEventDTO.TerminationReason;
+import de.tum.cit.aet.artemis.hyperion.dto.ExerciseRefinementPreviewDTO;
 import de.tum.cit.aet.artemis.hyperion.protocol.GenerationOutput;
 import de.tum.cit.aet.artemis.hyperion.protocol.SpecFidelityReport;
 import de.tum.cit.aet.artemis.hyperion.protocol.VerificationResult;
 import de.tum.cit.aet.artemis.hyperion.protocol.WorkspaceFile;
+import de.tum.cit.aet.artemis.hyperion.protocol.WorkspaceSnapshot;
 import de.tum.cit.aet.artemis.hyperion.runtime.agent.AgentLoopResult;
 import de.tum.cit.aet.artemis.hyperion.runtime.workspace.BinaryContent;
 import de.tum.cit.aet.artemis.hyperion.service.exercisegeneration.worker.GenerationSeedService.Seed;
@@ -23,6 +26,8 @@ import de.tum.cit.aet.artemis.programming.domain.RepositoryType;
 
 /** Frozen worker output adapted to core persistence. It never contains a live sandbox or an executable callback. */
 public final class GenerationOutcome {
+
+    private final WorkspaceSnapshot baseline;
 
     private final AgentLoopResult loopResult;
 
@@ -36,6 +41,7 @@ public final class GenerationOutcome {
     private final Map<String, String> documents;
 
     private GenerationOutcome(AgentLoopResult.Status status, @Nullable GenerationOutput output, Seed seed, String message) {
+        this.baseline = seed.snapshot();
         this.output = output;
         this.loopResult = AgentLoopResult.outsideSession(status, message);
         this.heads = seed.heads();
@@ -85,7 +91,15 @@ public final class GenerationOutcome {
         this.documents = Map.copyOf(rootFiles);
     }
 
-    private static String text(WorkspaceFile file) {
+    ExerciseRefinementPreviewDTO preview(String jobId, ExerciseRefinementScope scope, java.time.Instant deadline) {
+        if (!isMechanicallyVerified() || output == null) {
+            throw new IllegalArgumentException("Only a verified revision can be previewed.");
+        }
+        var changes = GenerationRefinements.compare(baseline, output.candidate(), scope);
+        return new ExerciseRefinementPreviewDTO(jobId, output.verifiedDigest(), scope, deadline, verification().testCount(), specFidelityReport().findings().size(), changes);
+    }
+
+    static String text(WorkspaceFile file) {
         try {
             return StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(file.content())).toString();
         }

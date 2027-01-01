@@ -140,7 +140,7 @@ export function activityView(
         .slice(-RECENT_ACTIVITY_LIMIT)
         .reverse()
         .map<HyperionActivityMessage>((event, index) => ({ key: `${event.timestamp}|${index}`, time: formatClockTime(event.timestamp), message: event.message! }));
-    const liveness = ended ? undefined : livenessOf(events);
+    const liveness = ended || events.findLast((event) => !!event.phase)?.phase === 'AWAITING_APPROVAL' ? undefined : livenessOf(events);
     // A finished run's files are listed in full elsewhere; singling one out would only claim it is still being written.
     const newestFile = ended ? undefined : newestFileChange(files.filter((file) => !isExerciseDesignChange(file)));
     const latestFile = newestFile ? displayFileChangePath(newestFile) : undefined;

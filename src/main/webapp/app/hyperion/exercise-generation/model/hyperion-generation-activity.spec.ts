@@ -37,6 +37,11 @@ describe('hyperion generation activity view', () => {
     });
 
     describe('liveness', () => {
+        it('never warns about a stalled model when the instructor is reviewing the comparison', () => {
+            const events = [event({ type: 'PROGRESS', phase: 'AWAITING_APPROVAL' }), event({ type: 'PROGRESS', message: 'Ready to review' })];
+            expect(view(events).liveness).toBeUndefined();
+        });
+
         it('counts from the event that announced the model call while the agent is waiting on it', () => {
             const waiting = event({ type: 'PROGRESS', message: 'Asking the model', activity: activity({ waitingOnModel: true }) });
             const events = [event({ type: 'STARTED' }), waiting];

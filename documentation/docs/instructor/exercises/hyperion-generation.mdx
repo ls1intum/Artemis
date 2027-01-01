@@ -228,10 +228,23 @@ Adapt exercise**. To include feedback, first choose **Select for AI adaptation**
 instructor review comment or an automated review finding; the **Artemis Intelligence**
 button shows how many comments are selected. The same menu holds **Create variant**,
 **Refine problem statement**, **Check consistency** and, while a run needs attention,
-**View AI progress**. Save or discard local edits first. Inspect the selected
-feedback and add instructions before confirming. The **Adapt exercise** page shows those instructions and a snapshot
-of the selected comments, even if the review threads later change. Adaptation
-goes through the same verification and guarded persistence checks as generation.
+**View AI progress**. Save or discard local edits first. Choose what may change.
+
+- **Wording** restricts the revision to the problem statement.
+- **Tests** allows changes to tests, their grading plan and the statement. Check the task links carefully.
+- **Exercise** can also change the starter and reference solution.
+
+Choose a suggestion and edit it, write your own request or use the selected
+feedback. Choose **Prepare preview**. Artemis verifies the proposed exercise
+and shows the changed files. Open each file to compare the previous text
+with the proposed changes. Check the tests and any review notes.
+
+Choose **Approve and save** before the displayed deadline or **Discard changes**.
+Only the instructor who started the revision can review and approve it.
+Closing the panel leaves the proposal available in **AI activity** until the
+run expires. An expired or discarded proposal leaves the exercise unchanged.
+After approval, Artemis checks that the original exercise is still current
+before applying the changes. Wait for the save result before editing again.
 
 **Undo generation** or **Undo adaptation** restores the destination's state from
 its complete before/after exercise versions, including repositories, grading,
@@ -248,8 +261,7 @@ Undoing a variant restores its destination to the imported starting point; it
 does not delete that exercise or undo changes to the source's group membership.
 If undo only partly completes, the exercise remains guarded, including after a
 complete server restart. Retry the same undo
-or ask an administrator to reconcile it before releasing the guard. There is no
-separate approval step before a verified candidate is saved.
+or ask an administrator to reconcile it before releasing the guard. Initial generation and variant creation still save verified candidates automatically.
 
 ## Before release
 

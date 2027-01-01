@@ -46,7 +46,7 @@ public record ExerciseGenerationEventDTO(@Schema(description = "The event kind",
 
     @JsonFormat(shape = JsonFormat.Shape.STRING)
     public enum Phase {
-        PREPARING, DESIGNING, VERIFYING, REVIEWING, REPAIRING, SAVING
+        PREPARING, DESIGNING, VERIFYING, REVIEWING, REPAIRING, AWAITING_APPROVAL, SAVING
     }
 
     @JsonFormat(shape = JsonFormat.Shape.STRING)

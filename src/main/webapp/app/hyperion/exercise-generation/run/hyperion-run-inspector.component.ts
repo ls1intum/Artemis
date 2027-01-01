@@ -1,4 +1,5 @@
 import { HyperionStatusState } from 'app/hyperion/shared/status/hyperion-status.component';
+import { HyperionRefinementPreviewComponent } from './hyperion-refinement-preview.component';
 import { HyperionRunInputComponent } from './hyperion-run-input.component';
 import { EMPTY, catchError, filter, merge, of, switchMap } from 'rxjs';
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
@@ -86,6 +87,7 @@ const OUTCOME_COPY: Record<HyperionRunOutcome, string> = {
         TranslateDirective,
         HyperionArtifactsComponent,
         HyperionRunInputComponent,
+        HyperionRefinementPreviewComponent,
         HyperionRunHeaderComponent,
         HyperionRunOutcomeComponent,
         HyperionRunProgressComponent,
@@ -215,6 +217,9 @@ export class HyperionRunInspectorComponent {
     protected readonly idleTitleKey = computed(() => `artemisApp.hyperion.generation.run.${this.historyExpired() ? 'historyExpiredTitle' : 'notStartedTitle'}`);
     protected readonly idleHintKey = computed(() => `artemisApp.hyperion.generation.run.${this.historyExpired() ? 'historyExpiredHint' : 'notStartedHint'}`);
 
+    protected readonly awaitingApproval = computed(
+        () => this.cancelAvailable() && !this.cancelRequested() && this.events().findLast((event) => !!event.phase)?.phase === 'AWAITING_APPROVAL',
+    );
     protected readonly cancelAvailable = computed(() => !this.terminal() && this.running() && this.ownedByCaller() && this.facade.cancellable());
     /** How long a finished run took, for the folded stage strip. Static: a terminal run has no clock left to tick. */
     protected readonly runDuration = computed(() => {
