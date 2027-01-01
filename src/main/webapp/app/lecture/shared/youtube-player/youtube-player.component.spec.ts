@@ -46,6 +46,32 @@ describe('YouTubePlayerComponent', () => {
         return { getCurrentTime: vi.fn(() => currentTime), getDuration: vi.fn(() => duration), seekTo, pauseVideo };
     }
 
+    it('starts a new lecture video after the wrapper cues it, only once', async () => {
+        fixture.componentRef.setInput('autoPlay', true);
+        await render();
+        const player = { ...fakePlayer(), playVideo: vi.fn() };
+        vi.spyOn(component, 'playerComponent').mockReturnValue(player as unknown as ReturnType<typeof component.playerComponent>);
+        component.onPlayerReady({});
+        expect(player.playVideo).not.toHaveBeenCalled();
+        await Promise.resolve();
+        expect(player.playVideo).toHaveBeenCalledOnce();
+        component.onStateChange({ data: 2 });
+        fixture.componentRef.setInput('transcriptSegments', []);
+        await render();
+        expect(player.playVideo).toHaveBeenCalledOnce();
+    });
+
+    it('handles a resume request after an expanded player is already ready', async () => {
+        await render();
+        const player = { ...fakePlayer(), playVideo: vi.fn() };
+        vi.spyOn(component, 'playerComponent').mockReturnValue(player as unknown as ReturnType<typeof component.playerComponent>);
+        component.onPlayerReady({});
+        expect(player.playVideo).not.toHaveBeenCalled();
+        fixture.componentRef.setInput('autoPlay', true);
+        await render();
+        expect(player.playVideo).toHaveBeenCalledOnce();
+    });
+
     it('starts polling on PLAYING state', () => {
         vi.useFakeTimers();
         const spy = vi.spyOn<any, any>(component, 'updateCurrentSegment');

@@ -216,8 +216,13 @@ export class YouTubePlayerComponent implements AfterViewInit, OnDestroy {
         // Use the Angular wrapper when available so seek calls can be queued reliably.
         this.youtubePlayer = this.playerComponent() ?? this.youtubePlayer ?? event?.target ?? null;
         this.refreshSeekability();
+        // The Angular wrapper cues the video after emitting ready. Playing synchronously would leave it paused.
         if (this.autoPlay()) {
-            this.playerComponent()?.playVideo();
+            queueMicrotask(() => {
+                if (!this.destroyed && this.autoPlay()) {
+                    this.playerComponent()?.playVideo();
+                }
+            });
         }
         const initial = this.startSeconds();
         if (initial !== undefined && this.youtubePlayer) {
