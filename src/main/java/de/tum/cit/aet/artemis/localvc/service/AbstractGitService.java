@@ -18,6 +18,7 @@ import org.apache.commons.io.FileUtils;
 import org.eclipse.jgit.api.CloneCommand;
 import org.eclipse.jgit.api.Git;
 import org.eclipse.jgit.api.LsRemoteCommand;
+import org.eclipse.jgit.api.MergeCommand;
 import org.eclipse.jgit.api.ResetCommand;
 import org.eclipse.jgit.api.Status;
 import org.eclipse.jgit.api.errors.GitAPIException;
@@ -47,6 +48,7 @@ import org.springframework.beans.factory.annotation.Value;
 
 import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.programming.domain.Repository;
+import de.tum.cit.aet.artemis.programming.exception.GitException;
 
 public abstract class AbstractGitService {
 
@@ -686,6 +688,27 @@ public abstract class AbstractGitService {
      */
     public PersonIdent getPlaceholderIdentity() {
         return new PersonIdent(artemisGitName, artemisGitEmail);
+    }
+
+    /**
+     * Refreshes the editor after a final push before archiving. Only fast-forward the same branch to preserve local edits.
+     *
+     * @param repository the existing working copy
+     * @throws GitAPIException if fetching or updating the working copy fails
+     */
+    protected void pullFromArchivedOrigin(Repository repository) throws GitAPIException {
+        String branch = fetchFromArchivedOrigin(repository);
+        try (Git git = new Git(repository)) {
+            if (branch != null && branch.equals(repository.getBranch())) {
+                Ref tip = repository.exactRef(Constants.R_REMOTES + REMOTE_NAME + "/" + branch);
+                if (!git.merge().include(tip).setFastForward(MergeCommand.FastForwardMode.FF_ONLY).call().getMergeStatus().isSuccessful()) {
+                    throw new GitException("Cannot fast-forward the working copy to the archived submission");
+                }
+            }
+        }
+        catch (IOException e) {
+            throw new GitException(e);
+        }
     }
 
     /**

@@ -28,7 +28,6 @@ import org.eclipse.jgit.api.CommitCommand;
 import org.eclipse.jgit.api.FetchCommand;
 import org.eclipse.jgit.api.Git;
 import org.eclipse.jgit.api.LsRemoteCommand;
-import org.eclipse.jgit.api.MergeCommand;
 import org.eclipse.jgit.api.PullCommand;
 import org.eclipse.jgit.api.PushCommand;
 import org.eclipse.jgit.api.ResetCommand;
@@ -291,19 +290,7 @@ public class GitService extends AbstractGitService {
         // the exception will then delete the folder, so that the next attempt would be successful.
         if (repository != null) {
             if (pullOnGet && isArchived(sourceRepoUri)) {
-                // A student may have pushed after the last editor visit. Fast-forward without discarding local edits.
-                String branch = fetchFromArchivedOrigin(repository);
-                try (Git git = new Git(repository)) {
-                    if (branch != null && branch.equals(repository.getBranch())) {
-                        Ref tip = repository.exactRef(Constants.R_REMOTES + REMOTE_NAME + "/" + branch);
-                        if (!git.merge().include(tip).setFastForward(MergeCommand.FastForwardMode.FF_ONLY).call().getMergeStatus().isSuccessful()) {
-                            throw new GitException("Cannot fast-forward the working copy to the archived submission");
-                        }
-                    }
-                }
-                catch (IOException e) {
-                    throw new GitException(e);
-                }
+                pullFromArchivedOrigin(repository);
             }
             else if (pullOnGet) {
                 try {
