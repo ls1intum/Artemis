@@ -71,11 +71,13 @@ public class AttachmentVideoUnitService {
 
     private final FileUploadService fileUploadService;
 
+    private final LecturePlaybackService playbackService;
+
     public AttachmentVideoUnitService(SlideSplitterService slideSplitterService, AttachmentVideoUnitRepository attachmentVideoUnitRepository,
             AttachmentRepository attachmentRepository, Optional<CompetencyProgressApi> competencyProgressApi, LectureUnitService lectureUnitService,
             Optional<LectureContentProcessingService> contentProcessingService, AttachmentFileHashService attachmentFileHashService,
             LectureContentUpdateClassifierService lectureContentUpdateClassifierService, SlideRepository slideRepository, IrisLectureUnitSyncService irisLectureUnitSyncService,
-            AttachmentService attachmentService, TumLiveUploadService tumLiveUploadService, FileUploadService fileUploadService) {
+            AttachmentService attachmentService, TumLiveUploadService tumLiveUploadService, FileUploadService fileUploadService, LecturePlaybackService playbackService) {
         this.attachmentVideoUnitRepository = attachmentVideoUnitRepository;
         this.attachmentRepository = attachmentRepository;
         this.attachmentFileHashService = attachmentFileHashService;
@@ -89,6 +91,7 @@ public class AttachmentVideoUnitService {
         this.attachmentService = attachmentService;
         this.tumLiveUploadService = tumLiveUploadService;
         this.fileUploadService = fileUploadService;
+        this.playbackService = playbackService;
     }
 
     /**
@@ -208,7 +211,9 @@ public class AttachmentVideoUnitService {
         AttachmentVideoUnit savedAttachmentVideoUnit = attachmentVideoUnitRepository.save(existingAttachmentVideoUnit);
         // The save does not write the video URL (see AttachmentVideoUnit#videoSource).
         if (videoSourceEdited) {
-            if (attachmentVideoUnitRepository.updateVideoSourceIfUnchanged(savedAttachmentVideoUnit.getId(), formVideoSource, savedAttachmentVideoUnit.getVideoSource())) {
+            String newSource = savedAttachmentVideoUnit.getVideoSource();
+            boolean recordingChanged = !Objects.equals(playbackService.mediaRevision(formVideoSource), playbackService.mediaRevision(newSource));
+            if (attachmentVideoUnitRepository.updateVideoSourceIfUnchanged(savedAttachmentVideoUnit.getId(), formVideoSource, newSource, recordingChanged)) {
                 // A link to another video ends what Artemis uploaded to TUM.Live for the unit; deleting the unit no longer offers to delete it there.
                 tumLiveUploadService.forgetUploadUnlessShown(savedAttachmentVideoUnit.getId(), savedAttachmentVideoUnit.getVideoSource());
             }

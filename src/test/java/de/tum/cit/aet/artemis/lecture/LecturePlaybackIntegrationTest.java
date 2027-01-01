@@ -208,6 +208,18 @@ class LecturePlaybackIntegrationTest extends AbstractSpringIntegrationIndependen
     }
 
     @Test
+    void removeHistoryOnlyWhenTheRecordingIsActuallyReplaced() throws Exception {
+        String revision = playback().units().getFirst().mediaRevision();
+        save(checkpoint(revision, 0, 25, 0, 25));
+        assertThat(videos.updateVideoSourceIfUnchanged(video.getId(), "stale", null, true)).isFalse();
+        assertThat(videos.updateVideoSourceIfUnchanged(video.getId(), VIDEO, VIDEO + "?t=12", false)).isTrue();
+        assertThat(playback().units().getFirst().progress().position()).isEqualTo(25);
+
+        assertThat(videos.updateVideoSourceIfUnchanged(video.getId(), VIDEO + "?t=12", "https://example.org/iframe", true)).isTrue();
+        assertThat(progress.findForUser(userId, lecture.getId())).isEmpty();
+    }
+
+    @Test
     void replacingTheRecordingHidesThePriorProgressAndRejectsLateWrites() throws Exception {
         String revision = playback().units().getFirst().mediaRevision();
         var saved = save(checkpoint(revision, 0, 25, 0, 25));

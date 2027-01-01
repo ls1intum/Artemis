@@ -173,7 +173,8 @@ public class LecturePlaybackService {
     }
 
     // Only the stored recording identity matters. A signed playlist, a slide edit or a different YouTube start time cannot invalidate progress.
-    private @Nullable String mediaRevision(@Nullable String videoSource) {
+    @Nullable
+    String mediaRevision(@Nullable String videoSource) {
         if (!videoSourceResolver.isSupportedSource(videoSource)) {
             return null;
         }

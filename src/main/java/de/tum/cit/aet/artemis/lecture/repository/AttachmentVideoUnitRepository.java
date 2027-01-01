@@ -265,6 +265,13 @@ public interface AttachmentVideoUnitRepository extends ArtemisJpaRepository<Atta
             """)
     void updateVideoSource(@Param("attachmentVideoUnitId") long attachmentVideoUnitId, @Param("videoSource") String videoSource);
 
+    @Modifying
+    @Query("""
+            DELETE FROM LectureUnitProgress p
+            WHERE p.lectureUnitId = :lectureUnitId
+            """)
+    void deleteRecordingHistory(long lectureUnitId);
+
     /**
      * Changes the video URL of a unit if it is still the one an edit loaded, so the edit does not overwrite a video a TUM.Live upload attached meanwhile. The URLs
      * are compared exactly in Java, as the database may ignore their letter case.
@@ -272,10 +279,11 @@ public interface AttachmentVideoUnitRepository extends ArtemisJpaRepository<Atta
      * @param attachmentVideoUnitId the unit
      * @param expectedVideoSource   the URL the edit loaded, or null if it loaded none; a blank URL, which older saves stored for a removed link, counts as none
      * @param videoSource           the new URL, or null
+     * @param recordingChanged      whether the edit replaces or removes the recording itself
      * @return whether it was written
      */
     @Transactional // ok because the unit is locked while its URL is compared and written
-    default boolean updateVideoSourceIfUnchanged(long attachmentVideoUnitId, String expectedVideoSource, String videoSource) {
+    default boolean updateVideoSourceIfUnchanged(long attachmentVideoUnitId, String expectedVideoSource, String videoSource, boolean recordingChanged) {
         Optional<AttachmentVideoUnit> unit = findForUpdateById(attachmentVideoUnitId);
         if (unit.isEmpty()) {
             return false;
@@ -284,6 +292,9 @@ public interface AttachmentVideoUnitRepository extends ArtemisJpaRepository<Atta
         boolean unchanged = expectedVideoSource == null ? current == null || current.isBlank() : expectedVideoSource.equals(current);
         if (unchanged) {
             updateVideoSource(attachmentVideoUnitId, videoSource);
+            if (recordingChanged) {
+                deleteRecordingHistory(attachmentVideoUnitId);
+            }
         }
         return unchanged;
     }
