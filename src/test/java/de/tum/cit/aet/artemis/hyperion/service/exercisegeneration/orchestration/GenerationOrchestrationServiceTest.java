@@ -38,6 +38,7 @@ import de.tum.cit.aet.artemis.hyperion.dto.ExerciseGenerationStatusDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.ExerciseGenerationUsageDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.GenerationMode;
 import de.tum.cit.aet.artemis.hyperion.protocol.ExecutionIdentity;
+import de.tum.cit.aet.artemis.hyperion.protocol.GenerationBuildTool;
 import de.tum.cit.aet.artemis.hyperion.protocol.GenerationOutput;
 import de.tum.cit.aet.artemis.hyperion.protocol.GenerationProgress;
 import de.tum.cit.aet.artemis.hyperion.protocol.GenerationToolchain;
@@ -115,6 +116,27 @@ class GenerationOrchestrationServiceTest {
             callback.accept(deliveries.remove());
             return null;
         }).when(client).receive(eq(claim), any());
+    }
+
+    @Test
+    void pythonDispatchIncludesTheAssignmentCheckoutAndNeverUsesTheJavaClaim() {
+        exercise.setProgrammingLanguage(de.tum.cit.aet.artemis.programming.domain.ProgrammingLanguage.PYTHON);
+        exercise.setProjectType(null);
+        exercise.setPackageName(null);
+        var python = new GenerationWorkerRegistryService.Claim(claim.identity(), "sha256:" + "b".repeat(64), GenerationToolchain.PYTHON_PYTEST);
+        when(workers.claim("job", 42, GenerationToolchain.PYTHON_PYTEST)).thenReturn(python);
+        when(workers.renew(python)).thenReturn(false);
+        run(() -> false);
+        var commands = ArgumentCaptor.forClass(WorkerCommand.class);
+        verify(client, times(2)).send(commands.capture());
+        var assignment = commands.getAllValues().getFirst().assignment();
+        assertThat(assignment.brief().namespace()).isEqualTo("assignment");
+        assertThat(assignment.brief().toolchain()).isEqualTo(GenerationToolchain.PYTHON_PYTEST);
+        assertThat(assignment.brief().resolvedBuildTool()).isEqualTo(GenerationBuildTool.PYTEST);
+        assertThat(assignment.imageDigest()).isEqualTo(python.imageDigest());
+        assertThat(assignment.seed()).isSameAs(snapshot);
+        verify(workers, never()).claim("job", 42, GenerationToolchain.JAVA_GRADLE);
+        verify(workers).release(python);
     }
 
     @Test
@@ -197,7 +219,7 @@ class GenerationOrchestrationServiceTest {
         deliveries.add(checkpoint);
         deliveries.add(event(2, WorkerEvent.Type.FINISHED, output(true, "draft")));
         assertThat(run(() -> false).isMechanicallyVerified()).isTrue();
-        verify(jobs).retainUnsavedArtifacts(eq(42L), eq("job"), eq("editor"), any());
+        verify(jobs).retainArtifacts(eq(42L), eq("job"), eq("editor"), any());
         verify(progress, times(2)).accept("progress");
     }
 
@@ -215,7 +237,7 @@ class GenerationOrchestrationServiceTest {
     void unverifiedCheckpointCannotBecomeFallbackAfterDisconnect() {
         deliveries.add(event(1, WorkerEvent.Type.CHECKPOINT, output(false, "draft")));
         assertThat(run(() -> false).isMechanicallyVerified()).isFalse();
-        verify(jobs, never()).retainUnsavedArtifacts(eq(42L), eq("job"), eq("editor"), any());
+        verify(jobs, never()).retainArtifacts(eq(42L), eq("job"), eq("editor"), any());
         verify(workers).release(claim);
     }
 
@@ -241,7 +263,7 @@ class GenerationOrchestrationServiceTest {
     void mismatchedEffortAttestationIsRejectedBeforeRetention() {
         deliveries.add(event(1, WorkerEvent.Type.FINISHED, output(true, "unassigned")));
         assertThat(run(() -> false).isMechanicallyVerified()).isFalse();
-        verify(jobs, never()).retainUnsavedArtifacts(org.mockito.ArgumentMatchers.anyLong(), any(), any(), any());
+        verify(jobs, never()).retainArtifacts(org.mockito.ArgumentMatchers.anyLong(), any(), any(), any());
         verify(workers).release(claim);
     }
 
@@ -352,7 +374,7 @@ class GenerationOrchestrationServiceTest {
         assertThat(outcome.hasCapturedArtifacts()).isFalse();
         assertThat(outcome.errorMessage()).contains("rejected");
         verify(usage, never()).markUncertain();
-        verify(jobs, never()).retainUnsavedArtifacts(org.mockito.ArgumentMatchers.anyLong(), any(), any(), any());
+        verify(jobs, never()).retainArtifacts(org.mockito.ArgumentMatchers.anyLong(), any(), any(), any());
         verify(workers).release(claim);
     }
 

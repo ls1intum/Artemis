@@ -8,6 +8,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 
 import de.tum.cit.aet.artemis.core.domain.Language;
 import de.tum.cit.aet.artemis.core.dto.CourseMemberCountsDTO;
+import de.tum.cit.aet.artemis.core.util.ServedFileUrl;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.course.domain.CourseConfiguration;
 import de.tum.cit.aet.artemis.course.domain.CourseInformationSharingConfiguration;
@@ -79,6 +80,26 @@ public record CourseManagementDTO(long id, String title, String shortName, @Null
         @Nullable Boolean presentationAssessmentsEnabled, @Nullable Boolean hasTeachingMaterial, @Nullable Long numberOfStudents, @Nullable Long numberOfTeachingAssistants,
         @Nullable Long numberOfEditors, @Nullable Long numberOfInstructors, @Nullable OnlineCourseConfigurationResponseDTO onlineCourseConfiguration,
         @Nullable TutorialGroupsConfigurationResponseDTO tutorialGroupsConfiguration, @Nullable CourseConfigurationResponseDTO courseConfiguration) {
+
+    /**
+     * Creates the response from the columns of a course, without its configurations and member counts. The parameters are the columns in the order in which
+     * CourseRepository.findCoursesForAtLeastTutor selects them.
+     */
+    public CourseManagementDTO(long id, String title, String shortName, @Nullable String description, @Nullable String semester, @Nullable ZonedDateTime startDate,
+            @Nullable ZonedDateTime endDate, @Nullable ZonedDateTime enrollmentStartDate, @Nullable ZonedDateTime enrollmentEndDate, @Nullable ZonedDateTime unenrollmentEndDate,
+            boolean testCourse, @Nullable Language language, @Nullable ProgrammingLanguage defaultProgrammingLanguage, @Nullable String timeZone, @Nullable String color,
+            @Nullable String courseIcon, @Nullable String courseArchivePath, @Nullable Boolean enrollmentEnabled, boolean unenrollmentEnabled,
+            @Nullable String enrollmentConfirmationMessage, boolean onboardingDone, @Nullable Boolean onlineCourse,
+            @Nullable CourseInformationSharingConfiguration courseInformationSharingConfiguration, @Nullable String courseInformationSharingMessagingCodeOfConduct,
+            @Nullable Integer maxComplaints, @Nullable Integer maxTeamComplaints, int maxComplaintTimeDays, int maxRequestMoreFeedbackTimeDays, int maxComplaintTextLimit,
+            int maxComplaintResponseTextLimit, @Nullable Integer presentationScore, @Nullable Integer maxPoints, @Nullable Integer accuracyOfScores, boolean learningPathsEnabled) {
+        this(id, title, shortName, description, semester, startDate, endDate, enrollmentStartDate, enrollmentEndDate, unenrollmentEndDate, testCourse, language,
+                defaultProgrammingLanguage, timeZone, color, ServedFileUrl.courseIcon(id, courseIcon), courseArchivePath, enrollmentEnabled, unenrollmentEnabled,
+                enrollmentConfirmationMessage, onboardingDone, Boolean.TRUE.equals(onlineCourse), courseInformationSharingConfiguration,
+                courseInformationSharingMessagingCodeOfConduct, maxComplaints, maxTeamComplaints, maxComplaintTimeDays, maxRequestMoreFeedbackTimeDays, maxComplaintTextLimit,
+                maxComplaintResponseTextLimit, presentationScore, maxPoints, accuracyOfScores, maxComplaintTimeDays > 0, maxRequestMoreFeedbackTimeDays > 0, null, null,
+                learningPathsEnabled, null, null, null, null, null, null, null, null, null);
+    }
 
     /**
      * Maps a course without traversing any collection, and without its configurations and member counts, which a course

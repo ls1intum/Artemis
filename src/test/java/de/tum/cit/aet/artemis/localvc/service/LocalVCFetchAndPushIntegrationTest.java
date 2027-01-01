@@ -1899,9 +1899,9 @@ class LocalVCFetchAndPushIntegrationTest extends AbstractProgrammingIntegrationL
 
             // Set started date for the student exams (simulating that students have started the exam)
             studentExam1.setStartedAndStartDate(now.minusMinutes(30));
-            studentExamRepository.save(studentExam1);
+            studentExamRepository.saveWithStartAndHandIn(studentExam1);
             studentExam2.setStartedAndStartDate(now.minusMinutes(30));
-            studentExamRepository.save(studentExam2);
+            studentExamRepository.saveWithStartAndHandIn(studentExam2);
 
             // Start exercises to create student participation repositories and wait for completion
             ExamPrepareExercisesTestUtil.prepareExerciseStart(request, exam, course);
@@ -2023,7 +2023,7 @@ class LocalVCFetchAndPushIntegrationTest extends AbstractProgrammingIntegrationL
 
             // Update student exam
             studentExam1.setSubmitted(true);
-            studentExamRepository.save(studentExam1);
+            studentExamRepository.saveWithStartAndHandIn(studentExam1);
 
             // Participation was created in setup by start-exercises
             String student1RepoSlug = examProjectKey.toLowerCase(Locale.ROOT) + "-" + student1.getLogin();
@@ -2060,7 +2060,7 @@ class LocalVCFetchAndPushIntegrationTest extends AbstractProgrammingIntegrationL
 
             // Update student exam to reflect the exam hasn't started
             studentExam1.setStartedAndStartDate(null);
-            studentExamRepository.save(studentExam1);
+            studentExamRepository.saveWithStartAndHandIn(studentExam1);
 
             // Participation was created in setup by start-exercises
             String student1RepoSlug = examProjectKey.toLowerCase(Locale.ROOT) + "-" + student1.getLogin();
@@ -2110,7 +2110,7 @@ class LocalVCFetchAndPushIntegrationTest extends AbstractProgrammingIntegrationL
             studentExam1.setWorkingTime(7500); // 125 minutes (extends 5 minutes beyond now)
             studentExam1.setStartedAndStartDate(now.minusHours(2)); // Started when exam started
             studentExam1.setSubmitted(false);
-            studentExamRepository.save(studentExam1);
+            studentExamRepository.saveWithStartAndHandIn(studentExam1);
 
             // Participation was created in setup by start-exercises
             String student1RepoSlug = examProjectKey.toLowerCase(Locale.ROOT) + "-" + student1.getLogin();
@@ -2153,7 +2153,7 @@ class LocalVCFetchAndPushIntegrationTest extends AbstractProgrammingIntegrationL
             // Update student exam - submitted
             studentExam1.setStartedAndStartDate(now.minusHours(2));
             studentExam1.setSubmitted(true);
-            studentExamRepository.save(studentExam1);
+            studentExamRepository.saveWithStartAndHandIn(studentExam1);
 
             // Participation was created in setup by start-exercises
             String student1RepoSlug = examProjectKey.toLowerCase(Locale.ROOT) + "-" + student1.getLogin();
@@ -2197,8 +2197,8 @@ class LocalVCFetchAndPushIntegrationTest extends AbstractProgrammingIntegrationL
 
             // Start the test run via conduction endpoint.
             userUtilService.changeUser(instructor1.getLogin());
-            request.get("/api/exam/courses/" + course.getId() + "/exams/" + exam.getId() + "/test-runs/" + instructorTestRunExam.id() + "/conduction", HttpStatus.OK,
-                    StudentExamForConductionDTO.class);
+            request.postWithResponseBody("/api/exam/courses/" + course.getId() + "/exams/" + exam.getId() + "/test-runs/" + instructorTestRunExam.id() + "/conduction", null,
+                    StudentExamForConductionDTO.class, HttpStatus.OK);
 
             // Wait for participation to be created
             await().until(
@@ -2265,8 +2265,7 @@ class LocalVCFetchAndPushIntegrationTest extends AbstractProgrammingIntegrationL
 
             // Create a participation VCS access token for student1
             localVCLocalCITestService.createStudentGitToken(student1, participation.id());
-            var participationToken = localVCLocalCITestService.getStudentGitToken(student1, participation.id());
-            String token = participationToken.getToken();
+            String token = localVCLocalCITestService.getStudentGitToken(student1, participation.id());
 
             // Clone using the participation VCS token — exercises the team mode token auth path
             String tokenRepoUri = buildRepositoryUriWithToken(student1.getLogin(), token, projectKey, teamRepoSlug);
@@ -2301,7 +2300,7 @@ class LocalVCFetchAndPushIntegrationTest extends AbstractProgrammingIntegrationL
             String practiceRepoSlug = projectKey.toLowerCase(Locale.ROOT) + "-practice-" + student1.getLogin();
 
             // the token of the practice participation is the one that authenticates for the practice repository, not the one of the team
-            String token = localVCLocalCITestService.getStudentGitToken(student1, practiceParticipation.id()).getToken();
+            String token = localVCLocalCITestService.getStudentGitToken(student1, practiceParticipation.id());
 
             String tokenRepoUri = buildRepositoryUriWithToken(student1.getLogin(), token, projectKey, practiceRepoSlug);
             Path clonePath = tempFileUtilService.createTempDirectory(tempPath, "localvc-team-practice-token-clone-");
@@ -2331,14 +2330,14 @@ class LocalVCFetchAndPushIntegrationTest extends AbstractProgrammingIntegrationL
             Team team = teamRepository.findOneByExerciseIdAndUserId(exercise.getId(), student1.getId()).orElseThrow();
             var teamParticipation = participationUtilService.addTeamParticipationForProgrammingExercise(exercise, team);
             localVCLocalCITestService.createStudentGitToken(student1, teamParticipation.getId());
-            String teamToken = localVCLocalCITestService.getStudentGitToken(student1, teamParticipation.getId()).getToken();
+            String teamToken = localVCLocalCITestService.getStudentGitToken(student1, teamParticipation.getId());
 
             userUtilService.changeUser(TEST_PREFIX + "student1");
             mockDockerClientForStudentBuild();
             var practiceParticipation = request.postWithResponseBody("/api/exercise/exercises/" + exercise.getId() + "/participations/practice", null,
                     StudentParticipationDTO.class, HttpStatus.CREATED);
             String practiceRepoSlug = projectKey.toLowerCase(Locale.ROOT) + "-practice-" + student1.getLogin();
-            String practiceToken = localVCLocalCITestService.getStudentGitToken(student1, practiceParticipation.id()).getToken();
+            String practiceToken = localVCLocalCITestService.getStudentGitToken(student1, practiceParticipation.id());
             assertThat(teamToken).isNotEqualTo(practiceToken);
 
             // positive control: the token of the practice participation opens the practice repository
@@ -2370,14 +2369,14 @@ class LocalVCFetchAndPushIntegrationTest extends AbstractProgrammingIntegrationL
             Team team = teamRepository.findOneByExerciseIdAndUserId(exercise.getId(), student1.getId()).orElseThrow();
             var teamParticipation = participationUtilService.addTeamParticipationForProgrammingExercise(exercise, team);
             localVCLocalCITestService.createStudentGitToken(student1, teamParticipation.getId());
-            String teamToken = localVCLocalCITestService.getStudentGitToken(student1, teamParticipation.getId()).getToken();
+            String teamToken = localVCLocalCITestService.getStudentGitToken(student1, teamParticipation.getId());
             String teamRepoSlug = projectKey.toLowerCase(Locale.ROOT) + "-" + team.getShortName();
 
             userUtilService.changeUser(TEST_PREFIX + "student1");
             mockDockerClientForStudentBuild();
             var practiceParticipation = request.postWithResponseBody("/api/exercise/exercises/" + exercise.getId() + "/participations/practice", null,
                     StudentParticipationDTO.class, HttpStatus.CREATED);
-            String practiceToken = localVCLocalCITestService.getStudentGitToken(student1, practiceParticipation.id()).getToken();
+            String practiceToken = localVCLocalCITestService.getStudentGitToken(student1, practiceParticipation.id());
 
             // positive control: the token of the team's participation opens the team repository
             String teamUri = buildRepositoryUriWithToken(student1.getLogin(), teamToken, projectKey, teamRepoSlug);
@@ -2413,8 +2412,7 @@ class LocalVCFetchAndPushIntegrationTest extends AbstractProgrammingIntegrationL
                     HttpStatus.CREATED);
 
             // Get the auto-created participation VCS access token for student1
-            var participationToken = localVCLocalCITestService.getStudentGitToken(student1, participation.id());
-            String token = participationToken.getToken();
+            String token = localVCLocalCITestService.getStudentGitToken(student1, participation.id());
 
             // Clone using the token
             String tokenRepoUri = buildRepositoryUriWithToken(student1.getLogin(), token, projectKey, studentRepoSlug);

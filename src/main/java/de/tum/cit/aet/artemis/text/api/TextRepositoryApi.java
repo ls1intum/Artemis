@@ -1,6 +1,5 @@
 package de.tum.cit.aet.artemis.text.api;
 
-import java.util.List;
 import java.util.Optional;
 
 import org.springframework.context.annotation.Conditional;
@@ -25,10 +24,6 @@ public class TextRepositoryApi extends AbstractTextApi {
     public TextRepositoryApi(TextExerciseRepository textExerciseRepository, TextBlockRepository textBlockRepository) {
         this.textExerciseRepository = textExerciseRepository;
         this.textBlockRepository = textBlockRepository;
-    }
-
-    public List<TextExercise> findAllWithCategoriesByCourseId(Long courseId) {
-        return textExerciseRepository.findAllWithCategoriesByCourseId(courseId);
     }
 
     public TextExercise findWithGradingCriteriaByIdElseThrow(long exerciseId) {

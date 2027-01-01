@@ -26,13 +26,13 @@ import tools.jackson.databind.json.JsonMapper;
 
 import de.tum.cit.aet.artemis.aiworker.api.LlmChatOptions;
 import de.tum.cit.aet.artemis.aiworker.api.SandboxApi;
-import de.tum.cit.aet.artemis.aiworker.api.WorkloadApi;
 import de.tum.cit.aet.artemis.core.service.PlantUmlClientService;
 import de.tum.cit.aet.artemis.core.service.llm.LlmClientService;
 import de.tum.cit.aet.artemis.hyperion.protocol.ExecutionIdentity;
 import de.tum.cit.aet.artemis.hyperion.protocol.ExerciseBrief;
 import de.tum.cit.aet.artemis.hyperion.protocol.GenerationActivity;
 import de.tum.cit.aet.artemis.hyperion.protocol.GenerationAssignment;
+import de.tum.cit.aet.artemis.hyperion.protocol.GenerationBuildTool;
 import de.tum.cit.aet.artemis.hyperion.protocol.GenerationOutput;
 import de.tum.cit.aet.artemis.hyperion.protocol.GenerationParameters;
 import de.tum.cit.aet.artemis.hyperion.protocol.GenerationProgress;
@@ -41,14 +41,14 @@ import de.tum.cit.aet.artemis.hyperion.runtime.agent.AgentLoopRunner;
 import de.tum.cit.aet.artemis.hyperion.runtime.agent.GenerationActivityTracker;
 import de.tum.cit.aet.artemis.hyperion.runtime.agent.HarmonyScrubbingChatModel;
 import de.tum.cit.aet.artemis.hyperion.runtime.agent.HyperionGenerationSettings;
-import de.tum.cit.aet.artemis.hyperion.runtime.agent.ProviderFailureCooldown;
 import de.tum.cit.aet.artemis.hyperion.runtime.agent.RepairModel;
 import de.tum.cit.aet.artemis.hyperion.service.worker.GenerationObserver;
 import de.tum.cit.aet.artemis.hyperion.service.worker.ToolchainGenerationAdapter;
+import de.tum.cit.aet.artemis.hyperion.service.worker.toolchain.WorkerGenerationPolicy;
+import de.tum.cit.aet.artemis.hyperion.service.worker.toolchain.WorkerUsageRecorder;
 import de.tum.cit.aet.artemis.hyperion.service.worker.toolchain.javagradle.GenerationInput;
 import de.tum.cit.aet.artemis.hyperion.service.worker.toolchain.javagradle.GenerationResources;
 import de.tum.cit.aet.artemis.hyperion.service.worker.toolchain.javagradle.PromptTemplates;
-import de.tum.cit.aet.artemis.hyperion.service.worker.toolchain.javagradle.WorkerUsageRecorder;
 import de.tum.cit.aet.artemis.hyperion.service.worker.toolchain.javagradle.agent.AgentSystemPrompt;
 import de.tum.cit.aet.artemis.hyperion.service.worker.toolchain.javagradle.agent.AgentTranscriptWriter;
 import de.tum.cit.aet.artemis.hyperion.service.worker.toolchain.javagradle.critic.SpecFidelityCritic;
@@ -74,7 +74,7 @@ public class JavaGradleGenerationAdapterService implements ToolchainGenerationAd
 
     private final SandboxApi sandbox;
 
-    private final LlmClientService llmClientService;
+    private final WorkerGenerationPolicy policy;
 
     private final PlantUmlClientService plantUmlClientService;
 
@@ -83,23 +83,6 @@ public class JavaGradleGenerationAdapterService implements ToolchainGenerationAd
     private final AgentTranscriptWriter transcripts;
 
     private final Map<ExecutionIdentity, GenerationOrchestrator> active = new ConcurrentHashMap<>();
-
-    private final ProviderFailureCooldown cooldown = new ProviderFailureCooldown() {
-
-        private final Map<String, Instant> deadlines = new ConcurrentHashMap<>();
-
-        @Override
-        public @Nullable Instant cooldownUntil(String key) {
-            Instant deadline = deadlines.get(key);
-            return deadline != null && deadline.isAfter(Instant.now()) ? deadline : null;
-        }
-
-        @Override
-        public void startCooldown(String key, Instant until) {
-            deadlines.entrySet().removeIf(entry -> !entry.getValue().isAfter(Instant.now()));
-            deadlines.put(key, until);
-        }
-    };
 
     public JavaGradleGenerationAdapterService(SandboxApi sandbox, LlmClientService llmClientService, PlantUmlClientService plantUmlClientService, JsonMapper mapper,
             ObservationRegistry observations, @Value("${artemis.hyperion.agent.max-semantic-repairs:6}") int maxSemanticRepairs,
@@ -110,28 +93,14 @@ public class JavaGradleGenerationAdapterService implements ToolchainGenerationAd
         this.observations = observations;
         this.mapper = mapper;
         this.sandbox = sandbox;
-        this.llmClientService = llmClientService;
+        this.policy = new WorkerGenerationPolicy(llmClientService);
         this.plantUmlClientService = plantUmlClientService;
         this.maxSemanticRepairs = maxSemanticRepairs;
         this.transcripts = new AgentTranscriptWriter(transcriptDirectory);
     }
 
-    /**
-     * Resolves the preset core assigned to this run in the worker's own configuration. Core and workers must carry the same {@code artemis.llm} block; a
-     * worker without the preset, or with transport retries for it, fails the run at its start instead of producing unaccounted calls.
-     */
     ChatModel workerModel(String llmPreset) {
-        try {
-            llmClientService.preset(llmPreset);
-        }
-        catch (IllegalArgumentException e) {
-            throw new IllegalStateException(
-                    "This AI worker has no LLM preset '" + llmPreset + "' under artemis.llm.presets; configure the same artemis.llm block on core and workers", e);
-        }
-        if (llmClientService.effectiveMaxRetries(llmPreset) != 0) {
-            throw new IllegalStateException("The LLM preset '" + llmPreset + "' enables transport retries; exercise generation needs max-retries 0 on the preset or its endpoint");
-        }
-        return llmClientService.chatModel(llmPreset);
+        return policy.workerModel(llmPreset);
     }
 
     @Override
@@ -141,7 +110,8 @@ public class JavaGradleGenerationAdapterService implements ToolchainGenerationAd
 
     @Override
     public GenerationOutput generate(GenerationAssignment assignment, BooleanSupplier cancelled, GenerationObserver observer, Consumer<GenerationOutput> checkpoint) {
-        if (!toolchain().equals(assignment.brief().toolchain()) || !SourceVersion.isName(assignment.brief().namespace())) {
+        if (!toolchain().equals(assignment.brief().toolchain()) || !Set.of(GenerationBuildTool.GRADLE, GenerationBuildTool.MAVEN).contains(assignment.brief().resolvedBuildTool())
+                || !SourceVersion.isName(assignment.brief().namespace())) {
             throw new IllegalArgumentException("The Java Gradle adapter requires its own toolchain and a valid Java package name");
         }
         var identity = assignment.identity();
@@ -158,18 +128,19 @@ public class JavaGradleGenerationAdapterService implements ToolchainGenerationAd
         // Presets of exercise generation never retry in the transport (checked above), so every provider call is accounted for.
         var usage = new WorkerUsageRecorder(parameters.maxTokens(), parameters.cachedInputTokenWeight(),
                 event -> observer.progress("Provider usage recorded.", new GenerationProgress(null, null, null, event)));
-        BooleanSupplier stopAuthoring = stopAuthoring(cancelled, usage, assignment.authoringDeadline());
+        BooleanSupplier stopAuthoring = WorkerGenerationPolicy.stopAuthoring(cancelled, usage, assignment.authoringDeadline());
         var progress = progressSink(observer);
         var resources = new GenerationResources();
         var commands = new SandboxBuildCommands(resources);
         var workspace = new GenerationWorkspace(resources);
         var approvedSpecs = new ApprovedSpecRegistry();
-        var verifier = new DifferentialVerifier(commands, approvedSpecs, stopVerification(cancelled, assignment.authoringDeadline()), plantUmlClientService::isValid);
+        var verifier = new DifferentialVerifier(commands, approvedSpecs, WorkerGenerationPolicy.stopVerification(cancelled, assignment.authoringDeadline()),
+                plantUmlClientService::isValid);
         var stageChecks = new StageChecks(verifier, approvedSpecs);
         var prompt = new AgentSystemPrompt(commands);
-        var runner = new AgentLoopRunner(List.of(model), parameters.contextWindowTokens(), Duration.ofMinutes(5), cooldown).withRepairModel(repairModel(parameters));
+        var runner = new AgentLoopRunner(List.of(model), parameters.contextWindowTokens(), Duration.ofMinutes(5), policy.cooldown()).withRepairModel(repairModel(parameters));
         var critic = new SpecFidelityCritic(ChatClient.create(new HarmonyScrubbingChatModel(model)), mapper, new PromptTemplates(), model.getOptions().getModel(),
-                Duration.ofMinutes(5), cooldown, parameters.contextWindowTokens(), List.of(model));
+                Duration.ofMinutes(5), policy.cooldown(), parameters.contextWindowTokens(), List.of(model));
         var stages = new StagedGenerationRunner(runner, prompt, stageChecks, transcripts, approvedSpecs, critic, new ExerciseConceptSelector(runner, critic),
                 parameters.stagedContext(), parameters.maxDuration(), parameters.maxTurns());
         var orchestrator = new GenerationOrchestrator(sandbox.forExecution(assignment.identity().executionId()), workspace, runner, verifier, prompt,
@@ -194,17 +165,6 @@ public class JavaGradleGenerationAdapterService implements ToolchainGenerationAd
         }
     }
 
-    static BooleanSupplier stopVerification(BooleanSupplier stopping, Instant authoringDeadline) {
-        BooleanSupplier cancelled = stopping instanceof WorkloadApi.StopSignal signal ? signal.cancelled() : stopping;
-        Instant drainDeadline = authoringDeadline.isAfter(Instant.MAX.minus(GenerationAssignment.AUTHORING_DRAIN_WINDOW)) ? Instant.MAX
-                : authoringDeadline.plus(GenerationAssignment.AUTHORING_DRAIN_WINDOW);
-        return () -> cancelled.getAsBoolean() || !Instant.now().isBefore(drainDeadline);
-    }
-
-    static BooleanSupplier stopAuthoring(BooleanSupplier cancelled, WorkerUsageRecorder usage, Instant authoringDeadline) {
-        return () -> cancelled.getAsBoolean() || usage.shouldStopAuthoring() || !Instant.now().isBefore(authoringDeadline);
-    }
-
     @Override
     public boolean requestCancel(ExecutionIdentity identity) {
         GenerationOrchestrator orchestrator = active.get(identity);
@@ -215,18 +175,9 @@ public class JavaGradleGenerationAdapterService implements ToolchainGenerationAd
         return true;
     }
 
-    /**
-     * Resolves the run's repair preset like its primary preset, so a worker without it fails the run at its start rather than at the handoff. A repair preset equal to the
-     * primary one would hand the repair to the same model, so it disables the handoff.
-     */
     @Nullable
     RepairModel repairModel(GenerationParameters parameters) {
-        String repairPreset = parameters.repairLlmPreset();
-        if (repairPreset == null || repairPreset.equals(parameters.llmPreset())) {
-            return null;
-        }
-        ChatModel repair = workerModel(repairPreset);
-        return new RepairModel(repairPreset, repair, repair.getOptions());
+        return policy.repairModel(parameters);
     }
 
     HyperionGenerationSettings settings(GenerationParameters parameters, ChatModel model) {

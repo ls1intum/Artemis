@@ -92,9 +92,9 @@ import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
 import de.tum.cit.aet.artemis.core.service.messaging.InstanceMessageSendService;
 import de.tum.cit.aet.artemis.core.util.HeaderUtil;
 import de.tum.cit.aet.artemis.core.util.TimeLogUtil;
+import de.tum.cit.aet.artemis.core.web.annotation.QueryMapping;
 import de.tum.cit.aet.artemis.core.web.util.PaginationUtil;
 import de.tum.cit.aet.artemis.course.domain.Course;
-import de.tum.cit.aet.artemis.course.dto.CourseWithIdDTO;
 import de.tum.cit.aet.artemis.course.repository.CourseRepository;
 import de.tum.cit.aet.artemis.exam.config.ExamEnabled;
 import de.tum.cit.aet.artemis.exam.domain.Exam;
@@ -124,7 +124,6 @@ import de.tum.cit.aet.artemis.exam.dto.ExamSidebarDataDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamUpdateDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamUserDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamWithExerciseGroupsDTO;
-import de.tum.cit.aet.artemis.exam.dto.ExamWithIdAndCourseDTO;
 import de.tum.cit.aet.artemis.exam.dto.LockedExamSubmissionDTO;
 import de.tum.cit.aet.artemis.exam.dto.StudentExamDTO;
 import de.tum.cit.aet.artemis.exam.dto.StudentExamForConductionDTO;
@@ -145,12 +144,9 @@ import de.tum.cit.aet.artemis.exam.service.ExamSessionService;
 import de.tum.cit.aet.artemis.exam.service.StudentExamService;
 import de.tum.cit.aet.artemis.exam.util.ExamDateUtil;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
-import de.tum.cit.aet.artemis.exercise.domain.Submission;
 import de.tum.cit.aet.artemis.exercise.dto.EntityDeletionProgressDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ExerciseForPlagiarismCasesOverviewDTO;
-import de.tum.cit.aet.artemis.exercise.dto.ExerciseGroupWithIdAndExamDTO;
 import de.tum.cit.aet.artemis.exercise.repository.ExerciseRepository;
-import de.tum.cit.aet.artemis.exercise.repository.StudentParticipationRepository;
 import de.tum.cit.aet.artemis.exercise.service.SubmissionService;
 import de.tum.cit.aet.artemis.globalsearch.dto.searchableentity.ExamSearchableEntityDTO;
 import de.tum.cit.aet.artemis.globalsearch.service.SearchableEntityWeaviateService;
@@ -188,8 +184,6 @@ public class ExamResource {
     private String examArchivesDirPath;
 
     private final UserRepository userRepository;
-
-    private final StudentParticipationRepository studentParticipationRepository;
 
     private final CourseRepository courseRepository;
 
@@ -243,8 +237,8 @@ public class ExamResource {
             ExamRegistrationService examRegistrationService, ExamImportService examImportService, CustomAuditEventRepository auditEventRepository, ChannelService channelService,
             ChannelRepository channelRepository, ExerciseRepository exerciseRepository, ExamSessionService examSessionRepository, ExamLiveEventsService examLiveEventsService,
             StudentExamService studentExamService, Optional<AutomaticAfterDueDateService> automaticAfterDueDateService,
-            Optional<SearchableEntityWeaviateService> searchableEntityWeaviateServiceOptional, StudentParticipationRepository studentParticipationRepository,
-            ExamDeletionSummaryService examDeletionSummaryService, ScorePageService scorePageService) {
+            Optional<SearchableEntityWeaviateService> searchableEntityWeaviateServiceOptional, ExamDeletionSummaryService examDeletionSummaryService,
+            ScorePageService scorePageService) {
         this.scorePageService = scorePageService;
         this.userRepository = userRepository;
         this.courseRepository = courseRepository;
@@ -270,7 +264,6 @@ public class ExamResource {
         this.studentExamService = studentExamService;
         this.automaticAfterDueDateService = automaticAfterDueDateService;
         this.searchableEntityWeaviateService = searchableEntityWeaviateServiceOptional;
-        this.studentParticipationRepository = studentParticipationRepository;
     }
 
     /**
@@ -447,6 +440,7 @@ public class ExamResource {
         Exam exam = examRepository.findOneWithEagerExercisesGroupsAndStudentExams(examId);
         var originalExamDuration = exam.getDuration();
         int originalWorkingTime = exam.getWorkingTime();
+        ZonedDateTime originalEndDate = exam.getEndDate();
         final ZonedDateTime originalLatestExamEndDateWithGrace = automaticAfterDueDateService.map(service -> service.getLatestExamEndDateWithGrace(exam)).orElse(null);
 
         // Validate before mutating, using long arithmetic so extreme deltas cannot wrap around.
@@ -490,7 +484,14 @@ public class ExamResource {
         // date. Safe to validate after mutating: the exam is detached here, and throwing skips the save below.
         checkExamSummaryPublicationDateAfterIndividualEndDatesElseThrow(exam, originalExamDuration, exam.getExampleSolutionPublicationDate());
         checkExamForWorkingTimeConflictsElseThrow(exam);
-        examRepository.save(exam);
+        // The student exams are rescaled relative to their stored working times, so only one of two overlapping changes of the same duration may continue.
+        // A student who got more time since the exam was loaded was not part of the checks above, so the change is refused before anything is stored.
+        // Like in these checks, test runs do not count.
+        int longestStudentWorkingTime = exam.getStudentExams().stream().filter(studentExam -> !studentExam.isTestRun()).mapToInt(StudentExam::getWorkingTime).max()
+                .orElse(originalRegularWorkingTime);
+        if (examRepository.updateEndDateAndWorkingTime(examId, exam.getEndDate(), exam.getWorkingTime(), originalEndDate, originalWorkingTime, longestStudentWorkingTime) == 0) {
+            throw new ConflictException("The working time of the exam or of a student was changed by another request.", ENTITY_NAME, "examWorkingTimeChanged");
+        }
 
         // 2. Re-calculate the working times of all student exams
         examService.updateStudentExamsAndRescheduleExercises(exam, originalRegularWorkingTime, workingTimeChange);
@@ -499,10 +500,8 @@ public class ExamResource {
                     .forEach(instanceMessageSendService::sendProgrammingExerciseSchedule);
         }
 
-        // 3. Update Weaviate exercise metadata since the exam end date changed
+        // 3. Update the Weaviate metadata of the exam and its exercises since the exam end date changed
         examService.syncExamExercisesMetadata(exam);
-
-        searchableEntityWeaviateService.ifPresent(service -> service.upsertExamAsync(ExamSearchableEntityDTO.fromExam(exam)));
 
         return ResponseEntity.ok(ExamDTO.of(exam));
     }
@@ -1025,8 +1024,7 @@ public class ExamResource {
      * @return the matching rows and, on a fresh calculation, statistics for the complete roster
      */
     @FeatureUsage(UserFeature.EXAM_SCORES)
-    @UsageInteraction(FeatureInteraction.VIEW)
-    @PostMapping("courses/{courseId}/exams/{examId}/scores/page")
+    @QueryMapping("courses/{courseId}/exams/{examId}/scores/page")
     @EnforceAtLeastStudent
     @ManualConfig
     public ResponseEntity<ScorePageDTO<StudentResultDTO, ExamScoreSummaryDTO>> getExamScorePage(@PathVariable Long courseId, @PathVariable Long examId,
@@ -1442,7 +1440,7 @@ public class ExamResource {
     }
 
     /**
-     * GET /courses/{courseId}/exams/{examId}/own-student-exam: Get the own student exam for the exam
+     * PUT /courses/{courseId}/exams/{examId}/own-student-exam: Get the own student exam for the exam, and create it first for a practice exam
      * Real Exams: StudentExam needs to be generated by an instructor
      * Test Exam: StudentExam can be self-created by the user
      * Note: The Access control is performed in the {@link ExamAccessService#getOrCreateStudentExamElseThrow(Long, Long)} to limit the DB-calls
@@ -1452,9 +1450,9 @@ public class ExamResource {
      * @return the ResponseEntity with status 200 (OK) and with the found student exam (without exercises) as body
      */
     @FeatureUsage(UserFeature.EXAM_TAKE)
-    @GetMapping("courses/{courseId}/exams/{examId}/own-student-exam")
+    @PutMapping("courses/{courseId}/exams/{examId}/own-student-exam")
     @EnforceAtLeastStudent
-    public ResponseEntity<StudentExamForConductionDTO> getOwnStudentExam(@PathVariable Long courseId, @PathVariable Long examId) {
+    public ResponseEntity<StudentExamForConductionDTO> getOrCreateOwnStudentExam(@PathVariable Long courseId, @PathVariable Long examId) {
         log.debug("REST request to get exam {} for conduction", examId);
         StudentExam exam = examAccessService.getOrCreateStudentExamElseThrow(courseId, examId);
         return ResponseEntity.ok(StudentExamForConductionDTO.of(exam));
@@ -1585,13 +1583,8 @@ public class ExamResource {
         // The locked submissions are loaded by exam id alone, so authorizing the course on its own would let an
         // instructor pair a course they manage with another course's exam and read that exam's submissions.
         examAccessService.checkCourseAndExamAccessForInstructorElseThrow(courseId, examId);
-        User user = userRepository.getUserWithAuthorities();
 
-        List<Submission> submissions = submissionService.getLockedSubmissions(examRepository.findExerciseIdsByExamId(examId), user);
-        // one batched query for the submission counts the assessment-locks table renders; never one query per row
-        List<Long> participationIds = submissions.stream().map(submission -> submission.getParticipation().getId()).distinct().toList();
-        Map<Long, Integer> submissionCounts = studentParticipationRepository.countSubmissionsPerParticipationByIdsAsMap(participationIds);
-        List<LockedExamSubmissionDTO> lockedSubmissions = submissions.stream().map(submission -> LockedExamSubmissionDTO.of(submission, submissionCounts)).toList();
+        List<LockedExamSubmissionDTO> lockedSubmissions = LockedExamSubmissionDTO.of(submissionService.getLockedSubmissions(examRepository.findExerciseIdsByExamId(examId)));
 
         long end = System.currentTimeMillis();
         log.debug("Finished /courses/{}/submissions call in {}ms", courseId, end - start);
@@ -1680,15 +1673,7 @@ public class ExamResource {
     public ResponseEntity<List<ExerciseForPlagiarismCasesOverviewDTO>> getAllExercisesWithPotentialPlagiarismForExam(@PathVariable long courseId, @PathVariable long examId) {
         log.debug("REST request to get all exercises with potential plagiarism cases for exam : {}", examId);
         examAccessService.checkExamBelongsToCourseElseThrow(courseId, examId);
-        Set<Exercise> exercises = exerciseRepository.findAllExercisesWithPotentialPlagiarismByExamId(examId);
-        return ResponseEntity.ok(exercises.stream().map(this::convertToDto).toList());
-    }
-
-    private ExerciseForPlagiarismCasesOverviewDTO convertToDto(Exercise exercise) {
-        var courseDTO = new CourseWithIdDTO(exercise.getExerciseGroup().getExam().getCourse().getId());
-        var examDTO = new ExamWithIdAndCourseDTO(exercise.getExerciseGroup().getExam().getId(), courseDTO);
-        var exerciseGroupDTO = new ExerciseGroupWithIdAndExamDTO(exercise.getExerciseGroup().getId(), examDTO);
-        return new ExerciseForPlagiarismCasesOverviewDTO(exercise.getId(), exercise.getTitle(), exercise.getType(), exerciseGroupDTO);
+        return ResponseEntity.ok(exerciseRepository.findAllExercisesWithPotentialPlagiarismByExamId(examId));
     }
 
     /**

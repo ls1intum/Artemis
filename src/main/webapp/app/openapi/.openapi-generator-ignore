@@ -30,25 +30,31 @@
 
 # The following entries are pre-populated based on the input obtained via
 # the option `openapiGeneratorIgnoreList` (--openapi-generator-ignore-list in CLI for example).
+api/gocast-integration-resources.ts
 api/hyperion-quiz-question-generation-resources.ts
 api/quiz-submission-resources.ts
 api/plagiarism-answer-post-resources.ts
 api/tutorial-group-session-resources.ts
 api/quiz-exercise-evaluation-resources.ts
 api/tutor-participation-resources.ts
+api/participation-update-resources.ts
 api/hyperion-programming-variant-resources.ts
 api/user-course-notification-status-resources.ts
 api/hyperion-problem-statement-resources.ts
 api/quiz-exercise-deletion-resources.ts
 api/iris-global-search-resources.ts
 api/group-chat-resources.ts
+api/course-learner-profile-resources.ts
 api/push-notification-resources.ts
 api/quiz-assessment-resources.ts
 api/quiz-exercise-batch-resources.ts
+api/student-exam-conduction-resources.ts
 api/one-to-one-chat-resources.ts
 api/hyperion-assessment-criteria-generation-resources.ts
 api/apollon-conversion-resources.ts
+api/participation-deletion-resources.ts
 api/reaction-resources.ts
+api/participation-resources.ts
 api/iris-struggle-intervention-resources.ts
 api/hyperion-faq-resources.ts
 api/iris-tutor-suggestion-session-resources.ts

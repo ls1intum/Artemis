@@ -143,8 +143,7 @@ test.describe('Programming Exercise Management', { tag: '@fast' }, () => {
     });
 
     test('Keeps detail buttons compact and editing actions readable at every screen width', async ({ cleanup, login, page, exerciseAPIRequests }) => {
-        // The layout must also hold when a deployment exposes generation. This exercises the visible,
-        // configuration-disabled C variant action without requiring a generation worker or changing server settings.
+        // Keep the C variant action visible even on a server without a worker, where the capability lookup can offer a retry.
         await showModuleFeatures(page, 'hyperion', 'hyperion-exercise-generation');
         await login(admin);
         const exercise = await exerciseAPIRequests.createProgrammingExercise({
@@ -200,10 +199,12 @@ test.describe('Programming Exercise Management', { tag: '@fast' }, () => {
                     .toBe(1);
             };
             await forEachViewport(page, checkDetails);
-            await test.step('390px phone with the management sidebar', async () => {
-                await page.setViewportSize({ width: 390, height: 844 });
-                await checkDetails();
-            });
+            for (const width of [540, 390, 360]) {
+                await test.step(`${width}px phone with the management sidebar`, async () => {
+                    await page.setViewportSize({ width, height: 844 });
+                    await checkDetails();
+                });
+            }
         } finally {
             cleanup.deleteExercise(ExerciseType.PROGRAMMING, exercise.id);
         }

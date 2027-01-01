@@ -83,7 +83,7 @@ import de.tum.cit.aet.artemis.modeling.domain.ModelingExercise;
 import de.tum.cit.aet.artemis.modeling.domain.ModelingSubmission;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismCase;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismVerdict;
-import de.tum.cit.aet.artemis.plagiarism.repository.PlagiarismCaseRepository;
+import de.tum.cit.aet.artemis.plagiarism.test_repository.PlagiarismCaseTestRepository;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingSubmission;
 import de.tum.cit.aet.artemis.programming.util.ProgrammingExerciseTestService;
@@ -150,7 +150,7 @@ class ExamParticipationIntegrationTest extends AbstractSpringIntegrationJenkinsL
     private BonusRepository bonusRepository;
 
     @Autowired
-    private PlagiarismCaseRepository plagiarismCaseRepository;
+    private PlagiarismCaseTestRepository plagiarismCaseRepository;
 
     @Autowired
     private ProgrammingExerciseTestService programmingExerciseTestService;
@@ -561,7 +561,7 @@ class ExamParticipationIntegrationTest extends AbstractSpringIntegrationJenkinsL
             studentExam.setSubmitted(true);
             studentExam.setSubmissionDate(ZonedDateTime.now().minusMinutes(1));
         });
-        studentExamRepository.saveAll(managedStudentExams);
+        managedStudentExams.forEach(studentExamRepository::saveWithStartAndHandIn);
 
         log.debug("testGetStatsForExamAssessmentDashboard: step 5 done");
 
@@ -876,7 +876,7 @@ class ExamParticipationIntegrationTest extends AbstractSpringIntegrationJenkinsL
             studentExam.setSubmitted(true);
             studentExam.setSubmissionDate(ZonedDateTime.now().minusMinutes(1));
         });
-        studentExamRepository.saveAll(savedStudentExams);
+        savedStudentExams.forEach(studentExamRepository::saveWithStartAndHandIn);
 
         // Fetch the created participations and assign them to the exercises
         int participationCounter = 0;
@@ -1264,7 +1264,7 @@ class ExamParticipationIntegrationTest extends AbstractSpringIntegrationJenkinsL
     }
 
     private void verifyExamScorePages(String url, ExamScoresDTO scores) throws Exception {
-        var page = request.postWithResponseBody(url, new ScorePageRequestDTO(0, 1, "login", true, null, null, null, null, null), ExamPage.class, HttpStatus.OK, null);
+        var page = request.queryWithResponseBody(url, new ScorePageRequestDTO(0, 1, "login", true, null, null, null, null, null), ExamPage.class, HttpStatus.OK);
         assertThat(page.rows()).hasSize(1);
         assertThat(page.total()).isEqualTo(scores.studentResults().size());
         assertThat(page.summary().buckets().stream().mapToInt(ExamScoreSummaryDTO.ExamScoreBucketDTO::count).sum()).isEqualTo(page.total());
@@ -1274,15 +1274,15 @@ class ExamParticipationIntegrationTest extends AbstractSpringIntegrationJenkinsL
         assertThat(scores.studentResults()).contains(row);
         String sort = "exerciseGroupIdToExerciseResult." + scores.exerciseGroups().getFirst().id() + ".achievedPoints";
         queryInterceptor.startQueryCount();
-        var filtered = request.postWithResponseBody(url, new ScorePageRequestDTO(0, 10, sort, false, row.login(), null, null, row.submitted(), page.snapshot()), ExamPage.class,
-                HttpStatus.OK, null);
+        var filtered = request.queryWithResponseBody(url, new ScorePageRequestDTO(0, 10, sort, false, row.login(), null, null, row.submitted(), page.snapshot()), ExamPage.class,
+                HttpStatus.OK);
         assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.startsWith("select ") && !sql.contains(" from lti_platform_configuration ")).singleElement()
                 .satisfies(sql -> assertThat(sql).contains("user_course_role", "join exam").doesNotContain("password_hash"));
         assertThat(filtered.rows()).contains(row);
         assertThat(filtered.summary()).isNull();
         assertThat(filtered.snapshot()).isEqualTo(page.snapshot());
-        var opposite = request.postWithResponseBody(url, new ScorePageRequestDTO(0, 10, "name", true, row.login(), null, null, !row.submitted(), page.snapshot()), ExamPage.class,
-                HttpStatus.OK, null);
+        var opposite = request.queryWithResponseBody(url, new ScorePageRequestDTO(0, 10, "name", true, row.login(), null, null, !row.submitted(), page.snapshot()), ExamPage.class,
+                HttpStatus.OK);
         assertThat(opposite.rows()).isNullOrEmpty();
     }
 

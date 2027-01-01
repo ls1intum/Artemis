@@ -66,10 +66,26 @@ def headerComponentTemplates = [
 // typescript:S4624 asks to avoid nested template literals. The generated OpenAPI client appends the query string of a request with one, and
 // `src/main/webapp/app/openapi/` is regenerated rather than edited by hand, so the finding cannot be fixed there.
 def generatedClientFiles = "src/main/webapp/app/openapi/api/**/*.ts"
+// java:S6856 wants each @PathVariable to match a placeholder of the mapping. It knows only the mapping annotations of Spring and not our @QueryMapping and
+// @QueryOrPostMapping, so it reports every path variable of such an endpoint. Spring itself rejects a path variable without a placeholder when the endpoint is called.
+def queryEndpointFiles = [
+    "src/main/java/de/tum/cit/aet/artemis/assessment/web/ParticipantScoreResource.java",
+    "src/main/java/de/tum/cit/aet/artemis/exam/web/ExamResource.java",
+    "src/main/java/de/tum/cit/aet/artemis/exercise/web/ProblemStatementRenderingResource.java",
+    "src/main/java/de/tum/cit/aet/artemis/fileupload/web/FileUploadExerciseResource.java",
+    "src/main/java/de/tum/cit/aet/artemis/modeling/web/ModelingExerciseResource.java",
+    "src/main/java/de/tum/cit/aet/artemis/programming/web/ProgrammingExerciseExportImportResource.java",
+    "src/main/java/de/tum/cit/aet/artemis/programming/web/ProgrammingExerciseParticipationResource.java",
+    "src/main/java/de/tum/cit/aet/artemis/quiz/web/QuizSubmissionResource.java",
+    "src/main/java/de/tum/cit/aet/artemis/quiz/web/QuizTrainingResource.java",
+    "src/main/java/de/tum/cit/aet/artemis/sandbox/web/SandboxPolicyResource.java",
+    "src/main/java/de/tum/cit/aet/artemis/text/web/TextExerciseExportImportResource.java",
+]
 def issueIgnores = []
 pointerOnlyWrapperTemplates.each { issueIgnores << ["Web:MouseEventWithoutKeyboardEquivalentCheck", it] }
 headerComponentTemplates.each { issueIgnores << ["Web:S5256", it] }
 issueIgnores << ["typescript:S4624", generatedClientFiles]
+queryEndpointFiles.each { issueIgnores << ["java:S6856", it] }
 
 sonar {
     properties {

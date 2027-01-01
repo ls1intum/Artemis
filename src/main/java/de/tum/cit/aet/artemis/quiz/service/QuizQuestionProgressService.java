@@ -19,7 +19,6 @@ import de.tum.cit.aet.artemis.quiz.domain.QuizQuestionProgress;
 import de.tum.cit.aet.artemis.quiz.domain.QuizQuestionProgressData;
 import de.tum.cit.aet.artemis.quiz.domain.SubmittedAnswer;
 import de.tum.cit.aet.artemis.quiz.dto.question.QuizQuestionTrainingDTO;
-import de.tum.cit.aet.artemis.quiz.dto.question.QuizQuestionWithSolutionDTO;
 import de.tum.cit.aet.artemis.quiz.repository.QuizQuestionProgressRepository;
 
 @Profile(PROFILE_CORE)
@@ -123,21 +122,13 @@ public class QuizQuestionProgressService {
     }
 
     private Slice<QuizQuestionTrainingDTO> loadDueQuestions(Set<Long> questionIds, Long courseId, Pageable pageable, boolean isNewSession) {
-        Slice<QuizQuestion> questionPage = quizQuestionApi.findAllQuizQuestionsByCourseIdAvailableForPracticeNotIn(questionIds, courseId, pageable);
-
-        return questionPage.map(question -> {
-            QuizQuestionWithSolutionDTO dto = QuizQuestionWithSolutionDTO.of(question);
-            return new QuizQuestionTrainingDTO(dto, true, questionIds, isNewSession);
-        });
+        return quizQuestionApi.findAllQuizQuestionsByCourseIdAvailableForPracticeNotIn(questionIds, courseId, pageable)
+                .map(question -> new QuizQuestionTrainingDTO(question, true, questionIds, isNewSession));
     }
 
     private Slice<QuizQuestionTrainingDTO> loadAllPracticeQuestions(Long courseId, Pageable pageable, boolean isNewSession) {
-        Slice<QuizQuestion> questionPage = quizQuestionApi.findAllQuizQuestionsByCourseIdAvailableForPractice(courseId, pageable);
-
-        return questionPage.map(question -> {
-            QuizQuestionWithSolutionDTO dto = QuizQuestionWithSolutionDTO.of(question);
-            return new QuizQuestionTrainingDTO(dto, false, null, isNewSession);
-        });
+        return quizQuestionApi.findAllQuizQuestionsByCourseIdAvailableForPractice(courseId, pageable)
+                .map(question -> new QuizQuestionTrainingDTO(question, false, null, isNewSession));
     }
 
     /**

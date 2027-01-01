@@ -28,6 +28,17 @@ public record CourseForStudentExamDTO(@Schema(requiredMode = Schema.RequiredMode
         int maxComplaintResponseTextLimit, @Nullable Boolean athenaFormativeFeedbackEnabled) {
 
     /**
+     * Used by queries, which cannot read the Athena setting together with the course.
+     */
+    public CourseForStudentExamDTO(long id, Integer accuracyOfScores, int maxComplaintTextLimit, int maxComplaintResponseTextLimit) {
+        this(id, accuracyOfScores, maxComplaintTextLimit, maxComplaintResponseTextLimit, null);
+    }
+
+    public CourseForStudentExamDTO withAthenaFormativeFeedbackEnabled(boolean enabled) {
+        return new CourseForStudentExamDTO(id, accuracyOfScores, maxComplaintTextLimit, maxComplaintResponseTextLimit, enabled);
+    }
+
+    /**
      * Converts a Course into a CourseForStudentExamDTO, for a response that does not report the Athena setting.
      *
      * @param course the course to convert

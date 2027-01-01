@@ -59,7 +59,7 @@ public class PlagiarismCase extends AbstractAuditingEntity {
     @Column(name = "verdict_point_deduction")
     private int verdictPointDeduction;
 
-    @Column(name = "created_by_continuous_plagiarism_control")
+    @Column(name = "created_by_continuous_plagiarism_control", nullable = false)
     private boolean createdByContinuousPlagiarismControl;
 
     public Exercise getExercise() {

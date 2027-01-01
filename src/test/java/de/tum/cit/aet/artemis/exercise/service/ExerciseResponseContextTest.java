@@ -9,6 +9,8 @@ import org.junit.jupiter.api.Test;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.exam.domain.Exam;
 import de.tum.cit.aet.artemis.exam.domain.ExerciseGroup;
+import de.tum.cit.aet.artemis.exercise.dto.ExerciseDataDTO;
+import de.tum.cit.aet.artemis.exercise.dto.ExerciseGroupContextDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ExerciseResponseContextDTO;
 import de.tum.cit.aet.artemis.text.domain.TextExercise;
 
@@ -21,8 +23,9 @@ class ExerciseResponseContextTest {
         course.setAccuracyOfScores(2);
         course.setPresentationScore(3);
         var exercise = new TextExercise();
+        exercise.setId(1L);
         exercise.setCourse(course);
-        var context = ExerciseResponseContextDTO.of(exercise, null, (group, athenaConfig) -> "unexpected");
+        var context = ExerciseResponseContextDTO.of(ExerciseDataDTO.of(exercise, null), group -> "unexpected");
         assertThat(context.courseId()).isEqualTo(12L);
         assertThat(context.courseAccuracyOfScores()).isEqualTo(2.0);
         assertThat(context.course().id()).isEqualTo(12L);
@@ -41,8 +44,9 @@ class ExerciseResponseContextTest {
         group.setId(56L);
         group.setExam(exam);
         var exercise = new TextExercise();
+        exercise.setId(1L);
         exercise.setExerciseGroup(group);
-        var context = ExerciseResponseContextDTO.of(exercise, null, (exerciseGroup, athenaConfig) -> exerciseGroup.getId());
+        var context = ExerciseResponseContextDTO.of(ExerciseDataDTO.of(exercise, null), ExerciseGroupContextDTO::id);
         assertThat(context.exerciseGroup()).isEqualTo(56L);
         assertThat(context.exerciseGroupId()).isEqualTo(56L);
         assertThat(context.examId()).isEqualTo(34L);

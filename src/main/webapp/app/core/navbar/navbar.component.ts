@@ -31,7 +31,7 @@ import { LoginService } from 'app/core/login/login.service';
 import { ActivatedRoute, Event, NavigationEnd, Router, RouterLink, RouterLinkActive } from '@angular/router';
 import { ExamParticipationService } from 'app/exam/overview/services/exam-participation.service';
 import { ArtemisServerDateService } from 'app/foundation/service/server-date.service';
-import { HttpErrorResponse, HttpResponse } from '@angular/common/http';
+import { HttpErrorResponse } from '@angular/common/http';
 import { ExerciseService } from 'app/exercise/services/exercise.service';
 import { IS_AT_LEAST_ADMIN, IS_AT_LEAST_EDITOR, IS_AT_LEAST_TUTOR } from 'app/foundation/constants/authority.constants';
 import { TranslateService } from '@ngx-translate/core';
@@ -45,7 +45,7 @@ import { faLock } from '@fortawesome/free-solid-svg-icons/faLock';
 import { faSignOutAlt } from '@fortawesome/free-solid-svg-icons/faSignOutAlt';
 import { faUser } from '@fortawesome/free-solid-svg-icons/faUser';
 import { faUserShield } from '@fortawesome/free-solid-svg-icons/faUserShield';
-import { Exercise, ExerciseType } from 'app/exercise/shared/entities/exercise/exercise.model';
+import { ExerciseType } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { onError } from 'app/foundation/util/global.utils';
 import { StudentExam } from 'app/exam/shared/entities/student-exam.model';
 import { Title } from '@angular/platform-browser';
@@ -730,13 +730,13 @@ export class NavbarComponent implements OnInit, OnDestroy {
                 : this.exerciseService.findForStaff(exerciseId)
             : this.exerciseService.find(exerciseId);
         exerciseSource.subscribe({
-            next: (response: HttpResponse<Exercise>) => {
+            next: (exercise) => {
                 // If the response doesn't contain the needed data, remove the breadcrumb as we can not successfully link to it
-                if (!response?.body?.title || !response?.body?.type) {
+                if (!exercise.title || !exercise.type) {
                     this.removeBreadcrumb(crumb);
                 } else {
                     // If all data is there, overwrite the breadcrumb with the correct link
-                    this.setBreadcrumb(currentPath.replace('/exercises/', `/${response.body.type}-exercises/`), response.body.title, false, this.breadcrumbs().indexOf(crumb));
+                    this.setBreadcrumb(currentPath.replace('/exercises/', `/${exercise.type}-exercises/`), exercise.title, false, this.breadcrumbs().indexOf(crumb));
                 }
             },
             // Same as if data isn't available

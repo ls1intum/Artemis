@@ -36,7 +36,7 @@ public interface LectureHomeRepository extends ArtemisJpaRepository<Lecture, Lon
                 LEFT JOIN av.attachment a
             WHERE l.course.id=:courseId
                 AND (TYPE(u) <> ExerciseUnit OR (e.course.id=:courseId AND e.exerciseGroup IS NULL
-                    AND (COALESCE(l.course.onlineCourse,FALSE)=FALSE OR EXISTS(SELECT launch.id FROM LtiResourceLaunch launch WHERE launch.exercise=e AND launch.user.id=:userId))
+                    AND (l.course.onlineCourse=FALSE OR EXISTS(SELECT launch.id FROM LtiResourceLaunch launch WHERE launch.exercise=e AND launch.user.id=:userId))
                     AND (e.mode=de.tum.cit.aet.artemis.exercise.domain.ExerciseMode.INDIVIDUAL OR EXISTS(SELECT t.id FROM Team t JOIN t.students m WHERE t.exercise=e AND m.id=:userId))))
             """;
 

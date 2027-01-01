@@ -36,6 +36,7 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseStudentParti
 import de.tum.cit.aet.artemis.programming.domain.Repository;
 import de.tum.cit.aet.artemis.programming.domain.RepositoryType;
 import de.tum.cit.aet.artemis.programming.domain.VcsRepositoryUri;
+import de.tum.cit.aet.artemis.programming.dto.StudentRepositoryExportDTO;
 
 /**
  * Service for exporting Git repositories, read straight from the bare repository on disk.
@@ -89,16 +90,15 @@ public class GitRepositoryExportService {
      * with {@link #exportRepositoryToDirectory} - and never produces a working copy to copy from.
      *
      * @param repo            checked-out repository
+     * @param exercise        the programming exercise the participation belongs to
      * @param participation   participation whose repository is exported
      * @param repositoryDir   path where the copy should be placed
      * @param hideStudentName option to hide the student name in the directory name
      * @return path to the copied directory.
      * @throws IOException if the copying process failed.
      */
-    public Path getRepositoryWithParticipation(Repository repo, ProgrammingExerciseStudentParticipation participation, String repositoryDir, boolean hideStudentName)
-            throws IOException {
-        var exercise = participation.getProgrammingExerciseElseThrow();
-
+    public Path getRepositoryWithParticipation(Repository repo, ProgrammingExercise exercise, StudentRepositoryExportDTO participation, String repositoryDir,
+            boolean hideStudentName) throws IOException {
         Path targetDir = Path.of(repositoryDir, getStudentRepositoryName(exercise, participation, hideStudentName));
         FileUtils.copyDirectory(repo.getLocalPath().toFile(), targetDir.toFile());
         return targetDir;
@@ -309,7 +309,7 @@ public class GitRepositoryExportService {
         }
 
         try {
-            String repoName = getStudentRepositoryName(programmingExercise, participation, hideStudentName);
+            String repoName = getStudentRepositoryName(programmingExercise, StudentRepositoryExportDTO.of(participation), hideStudentName);
             // For student repositories, we use snapshot export to exclude .git directory for privacy
             return exportRepositorySnapshot(participation.getVcsRepositoryUri(), repoName);
         }
@@ -330,17 +330,17 @@ public class GitRepositoryExportService {
      * @param hideStudentName whether the participant must not be identifiable from the name, e.g. for a double-blind export
      * @return the name for the exported repository, without a file extension
      */
-    public String getStudentRepositoryName(ProgrammingExercise exercise, ProgrammingExerciseStudentParticipation participation, boolean hideStudentName) {
+    public String getStudentRepositoryName(ProgrammingExercise exercise, StudentRepositoryExportDTO participation, boolean hideStudentName) {
         String courseShortName = exercise.getCourseViaExerciseGroupOrCourseMemberElseThrow().getShortName();
-        String repositoryName = FileUtil.sanitizeFilename(courseShortName + "-" + exercise.getTitle() + "-" + participation.getId());
+        String repositoryName = FileUtil.sanitizeFilename(courseShortName + "-" + exercise.getTitle() + "-" + participation.participationId());
         if (hideStudentName) {
             repositoryName += "-student-submission.git";
         }
         else {
             // The name is either the student login, the team short name or some default string.
-            repositoryName += "-" + Objects.requireNonNullElse(participation.getParticipantIdentifier(), "student-submission" + participation.getId());
+            repositoryName += "-" + Objects.requireNonNullElse(participation.participantIdentifier(), "student-submission" + participation.participationId());
         }
-        return participation.addPracticePrefixIfTestRun(repositoryName);
+        return participation.addPracticePrefix(repositoryName);
     }
 
     /**

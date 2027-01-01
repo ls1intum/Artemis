@@ -1452,7 +1452,7 @@ public class ExamUtilService {
         studentExam.setStartedAndStartDate(ZonedDateTime.now().minusHours(2));
         studentExam.setSubmissionDate(ZonedDateTime.now().minusHours(1).minusMinutes(30));
         studentExam.addExercise(programmingExercise);
-        return studentExamRepository.save(studentExam);
+        return studentExamRepository.saveWithStartAndHandIn(studentExam);
     }
 
 }

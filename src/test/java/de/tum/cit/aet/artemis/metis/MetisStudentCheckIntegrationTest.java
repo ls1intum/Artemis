@@ -221,6 +221,14 @@ class MetisStudentCheckIntegrationTest extends AbstractProgrammingIntegrationInd
     class PresentedStatus {
 
         @Test
+        void shouldRefuseAUserOutsideTheCourse() throws Exception {
+            userUtilService.addUsers("outsidemetischeck", 1, 0, 0, 0);
+            userUtilService.changeUser("outsidemetischeckstudent1");
+
+            request.postWithResponseBody(refreshPath(), null, MetisStudentCheckDTO.class, HttpStatus.FORBIDDEN);
+        }
+
+        @Test
         @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
         void shouldPresentTheCheckAsNotEnabledWithTheCountsOfTheConfiguration() throws Exception {
             // The row the exercise got when it was stored holds the defaults, switched off
@@ -1769,7 +1777,7 @@ class MetisStudentCheckIntegrationTest extends AbstractProgrammingIntegrationInd
                 question.setRegenerationCount(2);
             });
 
-            String json = request.get(checkPath(), HttpStatus.OK, String.class);
+            String json = request.postWithResponseBodyString(refreshPath(), null, HttpStatus.OK);
 
             assertThat(json).contains(check.first().getQuestionText()).doesNotContain(check.second().getQuestionText()).doesNotContain(check.third().getQuestionText())
                     .doesNotContain("approvedAt").doesNotContain(COMMIT_HASH).doesNotContain(MetisUtilService.TEST_LLM_MODEL).contains("\"regenerationCount\":0");
@@ -1919,7 +1927,7 @@ class MetisStudentCheckIntegrationTest extends AbstractProgrammingIntegrationInd
     }
 
     private MetisStudentCheckDTO getOwnCheck() throws Exception {
-        return request.get(checkPath(), HttpStatus.OK, MetisStudentCheckDTO.class);
+        return request.postWithResponseBody(refreshPath(), null, MetisStudentCheckDTO.class, HttpStatus.OK);
     }
 
     private MetisStudentCheckDTO start(HttpStatus expectedStatus) throws Exception {
@@ -1951,6 +1959,10 @@ class MetisStudentCheckIntegrationTest extends AbstractProgrammingIntegrationInd
 
     private String checkPath() {
         return "/api/metis/exercises/" + exerciseId + "/check";
+    }
+
+    private String refreshPath() {
+        return checkPath() + "/refresh";
     }
 
     private String startPath() {

@@ -69,7 +69,7 @@ class IrisGlobalSearchIntegrationTest extends AbstractIrisIntegrationTest {
         User user = userUtilService.createAndSaveUser(TEST_PREFIX + "nooptin");
         userUtilService.setAiSelectionDecision(user, AiSelectionDecision.NO_AI);
 
-        request.postListWithResponseBody("/api/iris/lecture-search", new GlobalSearchLectureRequestDTO("machine learning", 5, null, null), PyrisLectureSearchResultDTO.class,
+        request.queryListWithResponseBody("/api/iris/lecture-search", new GlobalSearchLectureRequestDTO("machine learning", 5, null, null), PyrisLectureSearchResultDTO.class,
                 HttpStatus.FORBIDDEN);
     }
 
@@ -87,7 +87,7 @@ class IrisGlobalSearchIntegrationTest extends AbstractIrisIntegrationTest {
         irisRequestMockProvider.mockSearchLectures(results);
 
         var requestDTO = new GlobalSearchLectureRequestDTO("machine learning", 5, null, null);
-        List<PyrisLectureSearchResultDTO> response = request.postListWithResponseBody("/api/iris/lecture-search", requestDTO, PyrisLectureSearchResultDTO.class, HttpStatus.OK);
+        List<PyrisLectureSearchResultDTO> response = request.queryListWithResponseBody("/api/iris/lecture-search", requestDTO, PyrisLectureSearchResultDTO.class, HttpStatus.OK);
 
         assertThat(response).hasSize(2);
         assertThat(response.get(0).lectureUnit().id()).isEqualTo(1L);
@@ -104,7 +104,7 @@ class IrisGlobalSearchIntegrationTest extends AbstractIrisIntegrationTest {
         enrollStudent1(courseUtilService.createCourse());
         irisRequestMockProvider.mockSearchLecturesUnreachable();
 
-        request.postListWithResponseBody("/api/iris/lecture-search", new GlobalSearchLectureRequestDTO("machine learning", 5, null, null), PyrisLectureSearchResultDTO.class,
+        request.queryListWithResponseBody("/api/iris/lecture-search", new GlobalSearchLectureRequestDTO("machine learning", 5, null, null), PyrisLectureSearchResultDTO.class,
                 HttpStatus.SERVICE_UNAVAILABLE);
     }
 
@@ -117,7 +117,7 @@ class IrisGlobalSearchIntegrationTest extends AbstractIrisIntegrationTest {
         enrollStudent1(courseUtilService.createCourse());
         irisRequestMockProvider.mockSearchLecturesBodyTimesOut();
 
-        request.postListWithResponseBody("/api/iris/lecture-search", new GlobalSearchLectureRequestDTO("machine learning", 5, null, null), PyrisLectureSearchResultDTO.class,
+        request.queryListWithResponseBody("/api/iris/lecture-search", new GlobalSearchLectureRequestDTO("machine learning", 5, null, null), PyrisLectureSearchResultDTO.class,
                 HttpStatus.SERVICE_UNAVAILABLE);
     }
 
@@ -130,7 +130,7 @@ class IrisGlobalSearchIntegrationTest extends AbstractIrisIntegrationTest {
         enrollStudent1(courseUtilService.createCourse());
         irisRequestMockProvider.mockSearchLecturesUnreadableAnswer();
 
-        request.postListWithResponseBody("/api/iris/lecture-search", new GlobalSearchLectureRequestDTO("machine learning", 5, null, null), PyrisLectureSearchResultDTO.class,
+        request.queryListWithResponseBody("/api/iris/lecture-search", new GlobalSearchLectureRequestDTO("machine learning", 5, null, null), PyrisLectureSearchResultDTO.class,
                 HttpStatus.INTERNAL_SERVER_ERROR);
     }
 
@@ -141,7 +141,7 @@ class IrisGlobalSearchIntegrationTest extends AbstractIrisIntegrationTest {
         irisRequestMockProvider.mockSearchLectures(List.of());
 
         var requestDTO = new GlobalSearchLectureRequestDTO("nonexistent topic", 5, null, null);
-        List<PyrisLectureSearchResultDTO> response = request.postListWithResponseBody("/api/iris/lecture-search", requestDTO, PyrisLectureSearchResultDTO.class, HttpStatus.OK);
+        List<PyrisLectureSearchResultDTO> response = request.queryListWithResponseBody("/api/iris/lecture-search", requestDTO, PyrisLectureSearchResultDTO.class, HttpStatus.OK);
 
         assertThat(response).isEmpty();
     }
@@ -154,7 +154,7 @@ class IrisGlobalSearchIntegrationTest extends AbstractIrisIntegrationTest {
         var sent = new AtomicReference<PyrisLectureSearchRequestDTO>();
         irisRequestMockProvider.mockSearchLectures(List.of(), sent::set);
 
-        request.postListWithResponseBody("/api/iris/lecture-search", new GlobalSearchLectureRequestDTO("machine learning", 5, null, null), PyrisLectureSearchResultDTO.class,
+        request.queryListWithResponseBody("/api/iris/lecture-search", new GlobalSearchLectureRequestDTO("machine learning", 5, null, null), PyrisLectureSearchResultDTO.class,
                 HttpStatus.OK);
 
         assertThat(sent.get().selection()).isEqualTo(AiSelectionDecision.LOCAL_AI);
@@ -167,7 +167,7 @@ class IrisGlobalSearchIntegrationTest extends AbstractIrisIntegrationTest {
         AtomicReference<PyrisLectureSearchRequestDTO> sent = new AtomicReference<>();
         irisRequestMockProvider.mockSearchLectures(List.of(), sent::set);
 
-        request.postListWithResponseBody("/api/iris/lecture-search", new GlobalSearchLectureRequestDTO("machine learning", 5, null, null), PyrisLectureSearchResultDTO.class,
+        request.queryListWithResponseBody("/api/iris/lecture-search", new GlobalSearchLectureRequestDTO("machine learning", 5, null, null), PyrisLectureSearchResultDTO.class,
                 HttpStatus.OK);
 
         assertThat(sent.get().artemisBaseUrl()).isEqualTo(artemisBaseUrl);
@@ -188,7 +188,7 @@ class IrisGlobalSearchIntegrationTest extends AbstractIrisIntegrationTest {
         irisRequestMockProvider.mockSearchLectures(List.of(), List.of(enabledCourse.getId(), disabledCourse.getId()));
 
         var requestDTO = new GlobalSearchLectureRequestDTO("machine learning", 5, List.of(enabledCourse.getId(), disabledCourse.getId()), null);
-        List<PyrisLectureSearchResultDTO> response = request.postListWithResponseBody("/api/iris/lecture-search", requestDTO, PyrisLectureSearchResultDTO.class, HttpStatus.OK);
+        List<PyrisLectureSearchResultDTO> response = request.queryListWithResponseBody("/api/iris/lecture-search", requestDTO, PyrisLectureSearchResultDTO.class, HttpStatus.OK);
 
         assertThat(response).isEmpty();
         irisRequestMockProvider.verify();
@@ -210,7 +210,7 @@ class IrisGlobalSearchIntegrationTest extends AbstractIrisIntegrationTest {
         irisRequestMockProvider.mockSearchLectures(List.of(), dto -> forwardedCourseIds.set(dto.courseIds()));
 
         var requestDTO = new GlobalSearchLectureRequestDTO("machine learning", 5, null, null);
-        request.postListWithResponseBody("/api/iris/lecture-search", requestDTO, PyrisLectureSearchResultDTO.class, HttpStatus.OK);
+        request.queryListWithResponseBody("/api/iris/lecture-search", requestDTO, PyrisLectureSearchResultDTO.class, HttpStatus.OK);
 
         assertThat(forwardedCourseIds.get()).contains(firstDisabledCourse.getId(), secondDisabledCourse.getId());
     }
@@ -271,7 +271,7 @@ class IrisGlobalSearchIntegrationTest extends AbstractIrisIntegrationTest {
         irisRequestMockProvider.mockSearchLectures(List.of(), sent::set);
 
         var requestDTO = new GlobalSearchLectureRequestDTO("machine learning", 5, List.of(searchedCourse.getId(), hiddenCourse.getId()), List.of(hiddenCourse.getId()));
-        request.postListWithResponseBody("/api/iris/lecture-search", requestDTO, PyrisLectureSearchResultDTO.class, HttpStatus.OK);
+        request.queryListWithResponseBody("/api/iris/lecture-search", requestDTO, PyrisLectureSearchResultDTO.class, HttpStatus.OK);
 
         assertThat(sent.get().courseIds()).containsExactly(searchedCourse.getId());
         assertThat(sent.get().excludeCourseIds()).as("a caller with a ceiling has its exclusions applied here, not by Pyris").isNull();
@@ -296,7 +296,7 @@ class IrisGlobalSearchIntegrationTest extends AbstractIrisIntegrationTest {
         irisRequestMockProvider.mockSearchLectures(List.of(), dto -> forwardedCourseIds.set(dto.courseIds()));
 
         var requestDTO = new GlobalSearchLectureRequestDTO("machine learning", 5, null, List.of(hiddenCourse.getId()));
-        request.postListWithResponseBody("/api/iris/lecture-search", requestDTO, PyrisLectureSearchResultDTO.class, HttpStatus.OK);
+        request.queryListWithResponseBody("/api/iris/lecture-search", requestDTO, PyrisLectureSearchResultDTO.class, HttpStatus.OK);
 
         assertThat(forwardedCourseIds.get()).contains(searchedCourse.getId()).doesNotContain(hiddenCourse.getId());
     }
@@ -312,7 +312,7 @@ class IrisGlobalSearchIntegrationTest extends AbstractIrisIntegrationTest {
         enrollStudent1(hiddenCourse);
 
         var requestDTO = new GlobalSearchLectureRequestDTO("machine learning", 5, List.of(hiddenCourse.getId()), List.of(hiddenCourse.getId()));
-        List<PyrisLectureSearchResultDTO> response = request.postListWithResponseBody("/api/iris/lecture-search", requestDTO, PyrisLectureSearchResultDTO.class, HttpStatus.OK);
+        List<PyrisLectureSearchResultDTO> response = request.queryListWithResponseBody("/api/iris/lecture-search", requestDTO, PyrisLectureSearchResultDTO.class, HttpStatus.OK);
 
         assertThat(response).isEmpty();
     }
@@ -331,7 +331,7 @@ class IrisGlobalSearchIntegrationTest extends AbstractIrisIntegrationTest {
         irisRequestMockProvider.mockSearchLectures(List.of(), sent::set);
 
         var requestDTO = new GlobalSearchLectureRequestDTO("machine learning", 5, null, List.of(hiddenCourse.getId()));
-        request.postListWithResponseBody("/api/iris/lecture-search", requestDTO, PyrisLectureSearchResultDTO.class, HttpStatus.OK);
+        request.queryListWithResponseBody("/api/iris/lecture-search", requestDTO, PyrisLectureSearchResultDTO.class, HttpStatus.OK);
 
         assertThat(sent.get().courseIds()).as("an unrestricted caller keeps its no-ceiling search").isNull();
         assertThat(sent.get().excludeCourseIds()).containsExactly(hiddenCourse.getId());
@@ -370,7 +370,7 @@ class IrisGlobalSearchIntegrationTest extends AbstractIrisIntegrationTest {
         AtomicReference<PyrisLectureSearchRequestDTO> sent = new AtomicReference<>();
         irisRequestMockProvider.mockSearchLectures(List.of(), sent::set);
 
-        request.postListWithResponseBody("/api/iris/lecture-search", new GlobalSearchLectureRequestDTO("machine learning", 5, null, null), PyrisLectureSearchResultDTO.class,
+        request.queryListWithResponseBody("/api/iris/lecture-search", new GlobalSearchLectureRequestDTO("machine learning", 5, null, null), PyrisLectureSearchResultDTO.class,
                 HttpStatus.OK);
 
         assertThat(sent.get().excludeCourseIds()).isNullOrEmpty();
@@ -388,7 +388,7 @@ class IrisGlobalSearchIntegrationTest extends AbstractIrisIntegrationTest {
         irisRequestMockProvider.mockSearchLectures(List.of(), List.of(course.getId()));
 
         var requestDTO = new GlobalSearchLectureRequestDTO("machine learning", 5, List.of(course.getId()), null);
-        request.postListWithResponseBody("/api/iris/lecture-search", requestDTO, PyrisLectureSearchResultDTO.class, HttpStatus.OK);
+        request.queryListWithResponseBody("/api/iris/lecture-search", requestDTO, PyrisLectureSearchResultDTO.class, HttpStatus.OK);
 
         irisRequestMockProvider.verify();
     }
@@ -402,9 +402,9 @@ class IrisGlobalSearchIntegrationTest extends AbstractIrisIntegrationTest {
     void search_withMoreCourseIdsThanAllowed_shouldReturnBadRequest() throws Exception {
         var tooManyCourseIds = LongStream.rangeClosed(1, GlobalSearchLectureRequestDTO.MAX_COURSE_ID_FILTERS + 1).boxed().toList();
 
-        request.postListWithResponseBody("/api/iris/lecture-search", new GlobalSearchLectureRequestDTO("machine learning", 5, tooManyCourseIds, null),
+        request.queryListWithResponseBody("/api/iris/lecture-search", new GlobalSearchLectureRequestDTO("machine learning", 5, tooManyCourseIds, null),
                 PyrisLectureSearchResultDTO.class, HttpStatus.BAD_REQUEST);
-        request.postListWithResponseBody("/api/iris/lecture-search", new GlobalSearchLectureRequestDTO("machine learning", 5, null, tooManyCourseIds),
+        request.queryListWithResponseBody("/api/iris/lecture-search", new GlobalSearchLectureRequestDTO("machine learning", 5, null, tooManyCourseIds),
                 PyrisLectureSearchResultDTO.class, HttpStatus.BAD_REQUEST);
     }
 
@@ -415,13 +415,13 @@ class IrisGlobalSearchIntegrationTest extends AbstractIrisIntegrationTest {
         irisRequestMockProvider.mockSearchLecturesError(HttpStatus.INTERNAL_SERVER_ERROR);
 
         var requestDTO = new GlobalSearchLectureRequestDTO("machine learning", 5, null, null);
-        request.postListWithResponseBody("/api/iris/lecture-search", requestDTO, PyrisLectureSearchResultDTO.class, HttpStatus.INTERNAL_SERVER_ERROR);
+        request.queryListWithResponseBody("/api/iris/lecture-search", requestDTO, PyrisLectureSearchResultDTO.class, HttpStatus.INTERNAL_SERVER_ERROR);
     }
 
     @Test
     void search_asUnauthenticated_shouldReturnUnauthorized() throws Exception {
         var requestDTO = new GlobalSearchLectureRequestDTO("machine learning", 5, null, null);
-        request.postListWithResponseBody("/api/iris/lecture-search", requestDTO, PyrisLectureSearchResultDTO.class, HttpStatus.UNAUTHORIZED);
+        request.queryListWithResponseBody("/api/iris/lecture-search", requestDTO, PyrisLectureSearchResultDTO.class, HttpStatus.UNAUTHORIZED);
     }
 
     @Test
@@ -437,7 +437,7 @@ class IrisGlobalSearchIntegrationTest extends AbstractIrisIntegrationTest {
         irisRequestMockProvider.mockSearchLectures(results, List.of(filteredCourseId));
 
         var requestDTO = new GlobalSearchLectureRequestDTO("filtered query", 5, List.of(filteredCourseId), null);
-        List<PyrisLectureSearchResultDTO> response = request.postListWithResponseBody("/api/iris/lecture-search", requestDTO, PyrisLectureSearchResultDTO.class, HttpStatus.OK);
+        List<PyrisLectureSearchResultDTO> response = request.queryListWithResponseBody("/api/iris/lecture-search", requestDTO, PyrisLectureSearchResultDTO.class, HttpStatus.OK);
 
         assertThat(response).hasSize(1);
         assertThat(response.getFirst().course().id()).isEqualTo(filteredCourseId);
@@ -459,7 +459,7 @@ class IrisGlobalSearchIntegrationTest extends AbstractIrisIntegrationTest {
         irisRequestMockProvider.mockSearchLectures(List.of(), sent::set);
 
         var requestDTO = new GlobalSearchLectureRequestDTO("machine learning", 5, List.of(accessibleCourse.getId(), inaccessibleCourse.getId()), null);
-        request.postListWithResponseBody("/api/iris/lecture-search", requestDTO, PyrisLectureSearchResultDTO.class, HttpStatus.OK);
+        request.queryListWithResponseBody("/api/iris/lecture-search", requestDTO, PyrisLectureSearchResultDTO.class, HttpStatus.OK);
 
         assertThat(sent.get().courseIds()).containsExactly(accessibleCourse.getId());
     }
@@ -476,7 +476,7 @@ class IrisGlobalSearchIntegrationTest extends AbstractIrisIntegrationTest {
         enrollStudent1(accessibleCourse);
 
         var requestDTO = new GlobalSearchLectureRequestDTO("machine learning", 5, List.of(inaccessibleCourse.getId()), null);
-        List<PyrisLectureSearchResultDTO> response = request.postListWithResponseBody("/api/iris/lecture-search", requestDTO, PyrisLectureSearchResultDTO.class, HttpStatus.OK);
+        List<PyrisLectureSearchResultDTO> response = request.queryListWithResponseBody("/api/iris/lecture-search", requestDTO, PyrisLectureSearchResultDTO.class, HttpStatus.OK);
 
         assertThat(response).isEmpty();
     }
@@ -490,7 +490,7 @@ class IrisGlobalSearchIntegrationTest extends AbstractIrisIntegrationTest {
     void search_whenUnscopedAndTheCallerHasNoCourse_shouldNotReachPyris() throws Exception {
         courseUtilService.createCourse();
 
-        List<PyrisLectureSearchResultDTO> response = request.postListWithResponseBody("/api/iris/lecture-search",
+        List<PyrisLectureSearchResultDTO> response = request.queryListWithResponseBody("/api/iris/lecture-search",
                 new GlobalSearchLectureRequestDTO("machine learning", 5, null, null), PyrisLectureSearchResultDTO.class, HttpStatus.OK);
 
         assertThat(response).isEmpty();
@@ -504,9 +504,9 @@ class IrisGlobalSearchIntegrationTest extends AbstractIrisIntegrationTest {
     void search_withANullCourseId_shouldReturnBadRequest() throws Exception {
         var courseIdsWithNull = Arrays.asList(1L, null);
 
-        request.postListWithResponseBody("/api/iris/lecture-search", new GlobalSearchLectureRequestDTO("machine learning", 5, courseIdsWithNull, null),
+        request.queryListWithResponseBody("/api/iris/lecture-search", new GlobalSearchLectureRequestDTO("machine learning", 5, courseIdsWithNull, null),
                 PyrisLectureSearchResultDTO.class, HttpStatus.BAD_REQUEST);
-        request.postListWithResponseBody("/api/iris/lecture-search", new GlobalSearchLectureRequestDTO("machine learning", 5, null, courseIdsWithNull),
+        request.queryListWithResponseBody("/api/iris/lecture-search", new GlobalSearchLectureRequestDTO("machine learning", 5, null, courseIdsWithNull),
                 PyrisLectureSearchResultDTO.class, HttpStatus.BAD_REQUEST);
     }
 
@@ -518,7 +518,7 @@ class IrisGlobalSearchIntegrationTest extends AbstractIrisIntegrationTest {
     void search_whenARequestedCourseDoesNotExist_shouldNotReachPyris() throws Exception {
         var requestDTO = new GlobalSearchLectureRequestDTO("machine learning", 5, List.of(Long.MAX_VALUE), null);
 
-        List<PyrisLectureSearchResultDTO> response = request.postListWithResponseBody("/api/iris/lecture-search", requestDTO, PyrisLectureSearchResultDTO.class, HttpStatus.OK);
+        List<PyrisLectureSearchResultDTO> response = request.queryListWithResponseBody("/api/iris/lecture-search", requestDTO, PyrisLectureSearchResultDTO.class, HttpStatus.OK);
 
         assertThat(response).isEmpty();
     }
@@ -537,7 +537,7 @@ class IrisGlobalSearchIntegrationTest extends AbstractIrisIntegrationTest {
         irisRequestMockProvider.mockSearchLectures(List.of(), List.of(taCourse.getId(), instructorCourse.getId()));
 
         var requestDTO = new GlobalSearchLectureRequestDTO("machine learning", 5, List.of(taCourse.getId(), instructorCourse.getId()), null);
-        request.postListWithResponseBody("/api/iris/lecture-search", requestDTO, PyrisLectureSearchResultDTO.class, HttpStatus.OK);
+        request.queryListWithResponseBody("/api/iris/lecture-search", requestDTO, PyrisLectureSearchResultDTO.class, HttpStatus.OK);
 
         irisRequestMockProvider.verify();
     }
@@ -554,7 +554,7 @@ class IrisGlobalSearchIntegrationTest extends AbstractIrisIntegrationTest {
         irisRequestMockProvider.mockSearchLectures(List.of(), List.of(firstCourse.getId(), secondCourse.getId()));
 
         var requestDTO = new GlobalSearchLectureRequestDTO("machine learning", 5, List.of(firstCourse.getId(), secondCourse.getId()), null);
-        request.postListWithResponseBody("/api/iris/lecture-search", requestDTO, PyrisLectureSearchResultDTO.class, HttpStatus.OK);
+        request.queryListWithResponseBody("/api/iris/lecture-search", requestDTO, PyrisLectureSearchResultDTO.class, HttpStatus.OK);
 
         irisRequestMockProvider.verify();
     }
@@ -796,7 +796,7 @@ class IrisGlobalSearchIntegrationTest extends AbstractIrisIntegrationTest {
         irisRequestMockProvider.mockSearchLectures(List.of(), dto -> sent.set(dto.accessContext()));
 
         var requestDTO = new GlobalSearchLectureRequestDTO("machine learning", 5, null, null);
-        request.postListWithResponseBody("/api/iris/lecture-search", requestDTO, PyrisLectureSearchResultDTO.class, HttpStatus.OK);
+        request.queryListWithResponseBody("/api/iris/lecture-search", requestDTO, PyrisLectureSearchResultDTO.class, HttpStatus.OK);
 
         PyrisAccessContextDTO context = sent.get();
         assertThat(context).isNotNull();
@@ -833,7 +833,7 @@ class IrisGlobalSearchIntegrationTest extends AbstractIrisIntegrationTest {
         irisRequestMockProvider.mockSearchLectures(List.of(), dto -> sent.set(dto.accessContext()));
 
         var requestDTO = new GlobalSearchLectureRequestDTO("machine learning", 5, null, null);
-        request.postListWithResponseBody("/api/iris/lecture-search", requestDTO, PyrisLectureSearchResultDTO.class, HttpStatus.OK);
+        request.queryListWithResponseBody("/api/iris/lecture-search", requestDTO, PyrisLectureSearchResultDTO.class, HttpStatus.OK);
 
         PyrisAccessContextDTO context = sent.get();
         assertThat(context).isNotNull();
@@ -857,7 +857,7 @@ class IrisGlobalSearchIntegrationTest extends AbstractIrisIntegrationTest {
         irisRequestMockProvider.mockSearchLectures(List.of(), dto -> fromLectureSearch.set(dto.accessContext()));
         irisRequestMockProvider.mockGlobalSearchIrisAnswer(dto -> fromAnswer.set(dto.accessContext()));
 
-        request.postListWithResponseBody("/api/iris/lecture-search", new GlobalSearchLectureRequestDTO("backpropagation", 5, null, null), PyrisLectureSearchResultDTO.class,
+        request.queryListWithResponseBody("/api/iris/lecture-search", new GlobalSearchLectureRequestDTO("backpropagation", 5, null, null), PyrisLectureSearchResultDTO.class,
                 HttpStatus.OK);
         request.postWithoutResponseBody("/api/iris/search-answer", new GlobalSearchAskRequestDTO("backpropagation", 5, UUID.randomUUID()), HttpStatus.ACCEPTED);
 

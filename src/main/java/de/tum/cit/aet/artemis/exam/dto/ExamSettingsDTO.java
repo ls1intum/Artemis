@@ -78,7 +78,7 @@ public interface ExamSettingsDTO {
         exam.setConfirmationStartText(confirmationStartText());
         exam.setConfirmationEndText(confirmationEndText());
         exam.setExamMaxPoints(examMaxPoints());
-        exam.setRandomizeExerciseOrder(randomizeExerciseOrder());
+        exam.setRandomizeExerciseOrder(Boolean.TRUE.equals(randomizeExerciseOrder()));
         exam.setNumberOfExercisesInExam(numberOfExercisesInExam());
         exam.setNumberOfCorrectionRoundsInExam(numberOfCorrectionRoundsInExam());
         exam.setExaminer(examiner());

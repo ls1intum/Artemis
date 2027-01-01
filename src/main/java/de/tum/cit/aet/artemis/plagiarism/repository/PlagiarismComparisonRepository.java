@@ -1,15 +1,11 @@
 package de.tum.cit.aet.artemis.plagiarism.repository;
 
-import static org.springframework.data.jpa.repository.EntityGraph.EntityGraphType.LOAD;
-
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
-import java.util.Set;
 
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Lazy;
-import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -20,6 +16,9 @@ import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 import de.tum.cit.aet.artemis.plagiarism.config.PlagiarismEnabled;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismComparison;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismStatus;
+import de.tum.cit.aet.artemis.plagiarism.dto.ComparedSubmissionDTO;
+import de.tum.cit.aet.artemis.plagiarism.dto.PlagiarismComparisonRowDTO;
+import de.tum.cit.aet.artemis.plagiarism.dto.PlagiarismMatchRowDTO;
 
 /**
  * Spring Data JPA repository for the PlagiarismComparison entity.
@@ -73,9 +72,6 @@ public interface PlagiarismComparisonRepository extends ArtemisJpaRepository<Pla
         return getArbitraryValueElseThrow(findCourseIdById(comparisonId), String.valueOf(comparisonId));
     }
 
-    @EntityGraph(type = LOAD, attributePaths = { "submissions", "submissions.plagiarismCase" })
-    Optional<Set<PlagiarismComparison>> findByPlagiarismResultExerciseIdAndSubmissions_SubmissionId(long exerciseId, long submissions_submissionId);
-
     @Modifying
     @Transactional // ok because of delete
     void deletePlagiarismComparisonsByPlagiarismResultIdAndStatus(Long plagiarismResultId, PlagiarismStatus plagiarismStatus);
@@ -91,9 +87,6 @@ public interface PlagiarismComparisonRepository extends ArtemisJpaRepository<Pla
             WHERE plagiarismComparison.id = :plagiarismComparisonId
             """)
     void updatePlagiarismComparisonStatus(@Param("plagiarismComparisonId") Long plagiarismComparisonId, @Param("status") PlagiarismStatus status);
-
-    @EntityGraph(type = LOAD, attributePaths = "submissions")
-    Set<PlagiarismComparison> findAllByPlagiarismResultId(long plagiarismResultId);
 
     @Query("""
             SELECT comparison
@@ -148,4 +141,42 @@ public interface PlagiarismComparisonRepository extends ArtemisJpaRepository<Pla
         return existsByPlagiarismResultId(plagiarismResultId);
     }
 
+    /**
+     * The submissions of all comparisons of the exercise that involve the given submission, including that submission itself.
+     *
+     * @param exerciseId   the exercise of the comparisons
+     * @param submissionId the submission that has to be on one side of the comparison
+     * @return the submissions on both sides
+     */
+    @Query("""
+            SELECT submission.submissionId, submission.studentLogin, comparison.status, post.id IS NOT NULL, plagiarismCase.verdict
+            FROM PlagiarismComparison comparison
+                JOIN comparison.submissions submission
+                LEFT JOIN submission.plagiarismCase plagiarismCase
+                LEFT JOIN plagiarismCase.post post
+            WHERE comparison.plagiarismResult.exercise.id = :exerciseId
+                AND EXISTS (
+                    SELECT compared.id
+                    FROM PlagiarismSubmission compared
+                    WHERE compared.plagiarismComparison.id = comparison.id AND compared.submissionId = :submissionId
+                )
+            ORDER BY submission.id
+            """)
+    List<ComparedSubmissionDTO> findComparedSubmissions(@Param("exerciseId") long exerciseId, @Param("submissionId") long submissionId);
+
+    @Query("""
+            SELECT comparison.id, comparison.similarity, comparison.status
+            FROM PlagiarismComparison comparison
+            WHERE comparison.plagiarismResult.id = :plagiarismResultId
+            ORDER BY comparison.id
+            """)
+    List<PlagiarismComparisonRowDTO> findRowsByResultId(@Param("plagiarismResultId") long plagiarismResultId);
+
+    @Query("""
+            SELECT comparison.id, match.startA, match.startB, match.length
+            FROM PlagiarismComparison comparison
+                JOIN comparison.matches match
+            WHERE comparison.plagiarismResult.id = :plagiarismResultId
+            """)
+    List<PlagiarismMatchRowDTO> findMatchesByResultId(@Param("plagiarismResultId") long plagiarismResultId);
 }

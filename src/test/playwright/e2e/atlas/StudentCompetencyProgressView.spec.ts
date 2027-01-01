@@ -90,7 +90,7 @@ test.describe('Student Competency Progress View', { tag: '@fast' }, () => {
             await expect
                 .poll(
                     async () => {
-                        const progressResponse = await page.request.get(`api/atlas/courses/${course.id}/course-competencies/${competency.id}/student-progress?refresh=true`);
+                        const progressResponse = await page.request.put(`api/atlas/courses/${course.id}/course-competencies/${competency.id}/student-progress`);
                         if (!progressResponse.ok()) {
                             return 0;
                         }

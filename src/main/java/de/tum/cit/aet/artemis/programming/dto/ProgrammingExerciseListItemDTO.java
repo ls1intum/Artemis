@@ -10,7 +10,6 @@ import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
 import de.tum.cit.aet.artemis.exercise.domain.ExerciseMode;
 import de.tum.cit.aet.artemis.exercise.domain.IncludedInOverallScore;
 import de.tum.cit.aet.artemis.exercise.dto.ExerciseVariantGroupReferenceDTO;
-import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingLanguage;
 
 /**
@@ -58,42 +57,4 @@ public record ProgrammingExerciseListItemDTO(Long id, String type, String title,
         Boolean allowOnlineEditor, Boolean allowOnlineIde, String projectKey, ProgrammingExerciseCourseDTO course, ProgrammingExerciseExamGroupDTO exerciseGroup,
         TemplateSolutionParticipationDTO templateParticipation, TemplateSolutionParticipationDTO solutionParticipation, ExerciseVariantGroupReferenceDTO exerciseVariantGroup)
         implements Serializable {
-
-    /**
-     * Creates a {@link ProgrammingExerciseListItemDTO} from the given exercise. Every lazy slot is guarded, so
-     * uninitialized relations map to {@code null} instead of throwing.
-     *
-     * @param exercise the exercise to convert (may be {@code null})
-     * @return the corresponding DTO, or {@code null} if the input was {@code null}
-     */
-    public static ProgrammingExerciseListItemDTO of(ProgrammingExercise exercise) {
-        if (exercise == null) {
-            return null;
-        }
-
-        return of(exercise, ProgrammingExerciseCourseDTO.ofCourseExercise(exercise), TemplateSolutionParticipationDTO.ofTemplate(exercise.getLoadedTemplateParticipation()),
-                TemplateSolutionParticipationDTO.ofSolution(exercise.getLoadedSolutionParticipation()));
-    }
-
-    /**
-     * Map the list item with the course and participations selected by the caller.
-     *
-     * @param exercise the exercise to display
-     * @param course   the course summary, omitted for a known course
-     * @param template the template participation if present
-     * @param solution the solution participation if present
-     * @return the exercise list entry
-     */
-    public static ProgrammingExerciseListItemDTO of(ProgrammingExercise exercise, ProgrammingExerciseCourseDTO course, TemplateSolutionParticipationDTO template,
-            TemplateSolutionParticipationDTO solution) {
-        ProgrammingExerciseExamGroupDTO exerciseGroup = ProgrammingExerciseExamGroupDTO.ofExamExercise(exercise);
-        Set<String> categories = ProgrammingExerciseResponseDTO.copyCategories(exercise);
-
-        return new ProgrammingExerciseListItemDTO(exercise.getId(), ProgrammingExerciseResponseDTO.TYPE, exercise.getTitle(), exercise.getShortName(),
-                exercise.getProgrammingLanguage(), categories, exercise.getReleaseDate(), exercise.getStartDate(), exercise.getDueDate(), exercise.getAssessmentDueDate(),
-                exercise.getExampleSolutionPublicationDate(), exercise.getBuildAndTestStudentSubmissionsAfterDueDate(), exercise.getAssessmentType(), exercise.getMaxPoints(),
-                exercise.getBonusPoints(), exercise.getIncludedInOverallScore(), exercise.getPresentationScoreEnabled(), exercise.getMode(), exercise.isTeamMode(),
-                exercise.getTestCasesChanged(), exercise.isAllowOfflineIde(), exercise.isAllowOnlineEditor(), exercise.isAllowOnlineIde(), exercise.getProjectKey(), course,
-                exerciseGroup, template, solution, ExerciseVariantGroupReferenceDTO.ofNullable(exercise.getExerciseVariantGroup()));
-    }
 }

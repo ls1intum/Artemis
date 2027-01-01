@@ -1,11 +1,11 @@
 import { Observable, of } from 'rxjs';
-import { HttpResponse } from '@angular/common/http';
 import { ITeamService } from 'app/exercise/team/team.service';
 import { Exercise } from 'app/exercise/shared/entities/exercise/exercise.model';
-import { Team, TeamImportStrategyType } from 'app/exercise/shared/entities/team/team.model';
+import { Team } from 'app/exercise/shared/entities/team/team.model';
 import { StudentWithTeam } from 'app/exercise/shared/entities/team/team.model';
 import { Course } from 'app/course/shared/entities/course.model';
-import { TeamSearchUser } from 'app/exercise/shared/entities/team/team-search-user.model';
+import { TeamImportStrategyType } from 'app/openapi/model/team-import-strategy-type';
+import { TeamSearchUser } from 'app/openapi/model/team-search-user';
 import { User } from 'app/account/user/user.model';
 import { ProgrammingExercise } from 'app/programming/shared/entities/programming-exercise.model';
 import { TeamAssignmentConfig } from 'app/exercise/shared/entities/team/team-assignment-config.model';
@@ -84,11 +84,6 @@ export const mockSourceTeams = [
     { id: 3, name: 'Team 6', shortName: 'team6', students: [], owner: { id: 1 } as User, createdBy: 'tutor1', createdDate: dayjs() } as Team,
 ];
 
-export const mockShortNames = {
-    existing: 'team1',
-    nonExisting: 'team2',
-};
-
 export const mockFileStudents = [
     { firstName: 'Jack', lastName: 'Doe', username: 'jack_doe', teamName: 'File Team 1' } as StudentWithTeam,
     { firstName: 'Jackie', lastName: 'Doen', username: 'jackie_doen', teamName: 'File Team 1' } as StudentWithTeam,
@@ -124,49 +119,32 @@ export const mockTeamSearchUsers = [...mockTeamStudents, ...mockNonTeamStudents]
 
 export class MockTeamService implements ITeamService {
     create(exercise: Exercise, team: Team) {
-        return MockTeamService.response({ ...team, id: 1 });
+        return of({ ...team, id: 1 });
     }
 
     update(exercise: Exercise, team: Team) {
-        return MockTeamService.response(team);
+        return of(team);
     }
 
     find(exercise: Exercise, teamId: number) {
-        return MockTeamService.response(mockTeam);
+        return of(mockTeam);
     }
 
     findAllByExerciseId(exerciseId: number, teamOwnerId?: number) {
-        return MockTeamService.response(mockTeams);
-    }
-
-    delete(exercise: Exercise, teamId: number) {
-        return of(new HttpResponse<void>());
-    }
-
-    existsByShortName(course: Course, shortName: string) {
-        return MockTeamService.response(shortName === mockShortNames.existing);
-    }
-
-    searchInCourseForExerciseTeam(course: Course, exercise: Exercise, loginOrName: string) {
-        return MockTeamService.response(mockTeamSearchUsers);
+        return of(mockTeams);
     }
 
     importTeamsFromSourceExercise(exercise: Exercise, sourceExercise: Exercise, importStrategy: TeamImportStrategyType) {
-        return MockTeamService.response(mockTeams);
+        return of(mockTeams);
     }
 
     importTeams(exercise: Exercise, teams: Team[], importStrategyType: TeamImportStrategyType) {
-        return MockTeamService.response(mockTeams);
+        return of(mockTeams);
     }
 
-    findCourseWithExercisesAndParticipationsForTeam(course: Course, team: Team): Observable<HttpResponse<Course>> {
-        return MockTeamService.response({ ...mockCourse, exercises: [{ ...(mockExercise as Exercise), teams: [mockTeam] }] } as Course);
+    findCourseWithExercisesAndParticipationsForTeam(course: Course, team: Team): Observable<Course> {
+        return of({ ...mockCourse, exercises: [{ ...(mockExercise as Exercise), teams: [mockTeam] }] } as Course);
     }
 
     exportTeams(teams: Team[]) {}
-
-    // helper method
-    private static response<T>(entity: T) {
-        return of({ body: entity }) as Observable<HttpResponse<T>>;
-    }
 }

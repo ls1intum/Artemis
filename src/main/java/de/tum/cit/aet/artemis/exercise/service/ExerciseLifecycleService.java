@@ -45,8 +45,22 @@ public class ExerciseLifecycleService {
      * @return The {@code ScheduledFuture<?>} allows to later cancel the task or check whether it has been executed.
      */
     public ScheduledFuture<?> scheduleTask(Exercise exercise, ZonedDateTime lifecycleDate, ExerciseLifecycle lifecycle, Runnable task) {
+        return scheduleTask(exercise.getId(), exercise.getTitle(), lifecycleDate, lifecycle, task);
+    }
+
+    /**
+     * Schedules a task like {@link #scheduleTask(Exercise, ZonedDateTime, ExerciseLifecycle, Runnable)} for an exercise of which only the id and the title are known.
+     *
+     * @param exerciseId    The id of the exercise for which the task is scheduled
+     * @param exerciseTitle The title of the exercise
+     * @param lifecycleDate The date at which the task should be executed
+     * @param lifecycle     The lifecycle event that triggers the task
+     * @param task          The task to be executed
+     * @return The {@code ScheduledFuture<?>} allows to later cancel the task or check whether it has been executed.
+     */
+    public ScheduledFuture<?> scheduleTask(Long exerciseId, String exerciseTitle, ZonedDateTime lifecycleDate, ExerciseLifecycle lifecycle, Runnable task) {
         final ScheduledFuture<?> future = scheduler.schedule(task, lifecycleDate.toInstant());
-        log.debug("Scheduled Task for Exercise \"{}\" (#{}) to trigger on {} - {}", exercise.getTitle(), exercise.getId(), lifecycle, lifecycleDate);
+        log.debug("Scheduled Task for Exercise \"{}\" (#{}) to trigger on {} - {}", exerciseTitle, exerciseId, lifecycle, lifecycleDate);
         return future;
     }
 

@@ -40,7 +40,7 @@ export class TextExercisePlagiarismApi {
         const queryString = queryParams.toString();
         const query = queryString ? '?' + queryString : '';
         const url = `${this.basePath}/api/text/text-exercises/${exerciseId}/check-plagiarism${query}`;
-        return this.http.get<PlagiarismResult>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
+        return this.http.post<PlagiarismResult>(url, null, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 
     /**
@@ -49,9 +49,9 @@ export class TextExercisePlagiarismApi {
      * @param exerciseId
      * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
      */
-    getPlagiarismResult(exerciseId: number, options?: import('./request-options').RequestOptions): Observable<PlagiarismResult> {
+    getPlagiarismResult(exerciseId: number, options?: import('./request-options').RequestOptions): Observable<(PlagiarismResult) | null> {
         const url = `${this.basePath}/api/text/text-exercises/${exerciseId}/plagiarism-result`;
-        return this.http.get<PlagiarismResult>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
+        return this.http.get<(PlagiarismResult) | null>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 
 }

@@ -1,5 +1,5 @@
 import { Service, inject } from '@angular/core';
-import { Observable, map } from 'rxjs';
+import { Observable, map, switchMap } from 'rxjs';
 
 import { PageableResult, toPageableResult } from 'app/foundation/pagination/pageable-table';
 import { IngestionBrowserApi } from 'app/openapi/api/ingestion-browser-api';
@@ -51,12 +51,23 @@ export class CourseIngestionDashboardService {
     /**
      * GET the stored per-course coverage projection (cross-course views), paginated and sorted on the projection columns
      * (e.g. `coverageGapScore`, `releaseDate`, `lastIngestedAt`) and optionally filtered by status, by whether the course
-     * is active, and by a case-insensitive title search.
+     * is active, and by a case-insensitive title search. The projection is first recomputed if it is stale; the request
+     * fails if that is not possible.
      */
     getStoredCoverage(request: StoredCoverageRequest = {}): Observable<PageableResult<IngestionCoverage>> {
-        return this.ingestionCoverageApi
-            .getStoredCoverage(request.status, request.active, request.search || undefined, request.page, request.size, request.sort ? [request.sort] : undefined)
-            .pipe(map(toPageableResult));
+        return this.ingestionCoverageApi.refreshCoverage(true).pipe(
+            switchMap(() =>
+                this.ingestionCoverageApi.getStoredCoverage(
+                    request.status,
+                    request.active,
+                    request.search || undefined,
+                    request.page,
+                    request.size,
+                    request.sort ? [request.sort] : undefined,
+                ),
+            ),
+            map(toPageableResult),
+        );
     }
 
     /**
@@ -70,14 +81,14 @@ export class CourseIngestionDashboardService {
     }
 
     /**
-     * GET everything the content browser needs to open a course: the stored entities, which units hold content per Iris
-     * collection, the entities the index is missing, and the per-unit content gaps.
+     * POST to open a course in the content browser. Returns the stored entities, which units hold content per Iris
+     * collection, the entities the index is missing, and the per-unit content gaps, and stores the coverage of the course.
      *
      * One request rather than four, because all of it derives from the same two id-sets on the server and asking
      * separately made each request reload them.
      */
     getCourseBrowserData(courseId: number): Observable<CourseBrowserData> {
-        return this.ingestionBrowserApi.getCourseBrowserData(courseId);
+        return this.ingestionBrowserApi.openCourseBrowser(courseId);
     }
 
     /**

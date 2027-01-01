@@ -74,11 +74,17 @@ func (agent *Agent) record(job model.Job, err error) {
 	case model.Successful:
 		details.SuccessfulBuilds++
 		details.ConsecutiveBuildFailures = 0
+		clear(agent.timedOut)
 	case model.Cancelled:
 		details.CancelledBuilds++
 	case model.Timeout:
 		details.TimedOutBuild++
-		details.ConsecutiveBuildFailures++
+		// Each participation counts only once, so that a student with an endless loop
+		// cannot pause the agent.
+		if !agent.timedOut[job.ParticipationID] {
+			agent.timedOut[job.ParticipationID] = true
+			details.ConsecutiveBuildFailures++
+		}
 	case model.Failed:
 		details.FailedBuilds++
 		// A wrong image or network is a mistake in the exercise. It says nothing

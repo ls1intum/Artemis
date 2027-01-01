@@ -24,7 +24,18 @@ public interface IrisCourseSettingsRepository extends ArtemisJpaRepository<IrisC
 
     Optional<IrisCourseSettingsEntity> findByCourseId(Long courseId);
 
-    List<IrisCourseSettingsEntity> findAllByCourseIdIn(Collection<Long> courseIds);
+    /**
+     * The Iris settings of one course.
+     *
+     * @param courseId the id of the course
+     * @param settings the settings of the course
+     */
+    record CourseSettingsRow(Long courseId, IrisCourseSettings settings) {
+    }
+
+    List<CourseSettingsRow> findAllByCourseIdIn(Collection<Long> courseIds);
+
+    List<CourseSettingsRow> findAllBy();
 
     /**
      * Updates the payload of the permanent settings row created with the course.

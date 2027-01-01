@@ -250,7 +250,8 @@ class DemoExamSeedingIntegrationTest extends AbstractSpringIntegrationIndependen
         // The requests of the exam page of the client: opening the exam generates the attempt of the student, starting it sets up their participations.
         var attempt = StudentExamTestUtil.openOwnStudentExam(request, courseId, exam.getId());
         assertThat(attempt.submitted()).as("the attempt is open").isFalse();
-        StudentExamForConductionDTO startedAttempt = request.get(examUrl + "/student-exams/" + attempt.id() + "/conduction", HttpStatus.OK, StudentExamForConductionDTO.class);
+        StudentExamForConductionDTO startedAttempt = request.postWithResponseBody(examUrl + "/student-exams/" + attempt.id() + "/conduction", null,
+                StudentExamForConductionDTO.class, HttpStatus.OK);
 
         assertThat(startedAttempt.started()).as("the attempt has started").isTrue();
         assertThat(startedAttempt.workingTime()).as("the attempt has the working time of the exam").isEqualTo(exam.getWorkingTime());

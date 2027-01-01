@@ -294,7 +294,7 @@ describe('AdminUserService', () => {
         it('should load a combined impact for multiple users', () => {
             adminService.getBulkDeletionImpact(['user1', 'user2']).subscribe();
 
-            const req = httpMock.expectOne({ method: 'POST', url: `${resourceUrl}/deletion-impact` });
+            const req = httpMock.expectOne({ method: 'QUERY', url: `${resourceUrl}/deletion-impact` });
             expect(req.request.body).toEqual({ logins: ['user1', 'user2'] });
             req.flush({ users: [], categories: [], totalAffectedObjects: 0 });
         });

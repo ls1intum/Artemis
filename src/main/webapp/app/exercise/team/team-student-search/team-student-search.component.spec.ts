@@ -1,34 +1,31 @@
-import { HttpResponse } from '@angular/common/http';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { TranslateService } from '@ngx-translate/core';
 import { User } from 'app/account/user/user.model';
-import { TeamSearchUser } from 'app/exercise/shared/entities/team/team-search-user.model';
+import { TeamSearchUser } from 'app/openapi/model/team-search-user';
 import { TeamStudentSearchComponent } from 'app/exercise/team/team-student-search/team-student-search.component';
-import { TeamService } from 'app/exercise/team/team.service';
+import { TeamApi } from 'app/openapi/api/team-api';
+import { MockProvider } from 'ng-mocks';
 import { firstValueFrom, of, throwError } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { MockTeamService, mockExercise, mockNonTeamStudents, mockTeam, mockTeamSearchUsers, mockTeamStudents } from 'test/helpers/mocks/service/mock-team.service';
+import { mockExercise, mockNonTeamStudents, mockSourceExercise, mockTeam, mockTeamSearchUsers, mockTeamStudents } from 'test/helpers/mocks/service/mock-team.service';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 
 describe('TeamStudentSearchComponent', () => {
     let component: TeamStudentSearchComponent;
     let fixture: ComponentFixture<TeamStudentSearchComponent>;
-    let teamService: TeamService;
+    let teamApi: TeamApi;
 
     beforeEach(async () => {
         vi.useFakeTimers();
 
         await TestBed.configureTestingModule({
             imports: [TeamStudentSearchComponent],
-            providers: [
-                { provide: TeamService, useClass: MockTeamService },
-                { provide: TranslateService, useClass: MockTranslateService },
-            ],
+            providers: [MockProvider(TeamApi), { provide: TranslateService, useClass: MockTranslateService }],
         }).compileComponents();
 
         fixture = TestBed.createComponent(TeamStudentSearchComponent);
         component = fixture.componentInstance;
-        teamService = TestBed.inject(TeamService);
+        teamApi = TestBed.inject(TeamApi);
 
         fixture.componentRef.setInput('course', mockExercise.course);
         fixture.componentRef.setInput('exercise', mockExercise);
@@ -79,12 +76,12 @@ describe('TeamStudentSearchComponent', () => {
         const searchFailedSpy = vi.spyOn(component.searchFailed, 'emit');
         const searchNoResultsSpy = vi.spyOn(component.searchNoResults, 'emit');
         const searchingSpy = vi.spyOn(component.searching, 'emit');
-        const teamServiceSpy = vi.spyOn(teamService, 'searchInCourseForExerciseTeam');
+        const searchSpy = vi.spyOn(teamApi, 'searchTeamInExercise');
 
         const result = await runSearch('ab');
 
         expect(result).toEqual([]);
-        expect(teamServiceSpy).not.toHaveBeenCalled();
+        expect(searchSpy).not.toHaveBeenCalled();
         expect(searchQueryTooShortSpy).toHaveBeenNthCalledWith(1, false);
         expect(searchQueryTooShortSpy).toHaveBeenNthCalledWith(2, true);
         expect(searchFailedSpy).toHaveBeenCalledOnce();
@@ -97,16 +94,18 @@ describe('TeamStudentSearchComponent', () => {
 
     it('should search in the course for matching exercise team students and return them', async () => {
         const users = mockTeamSearchUsers.slice(0, 2);
-        const teamServiceSpy = vi.spyOn(teamService, 'searchInCourseForExerciseTeam').mockReturnValue(of(new HttpResponse({ body: users })));
+        const searchSpy = vi.spyOn(teamApi, 'searchTeamInExercise').mockReturnValue(of(users));
         const searchQueryTooShortSpy = vi.spyOn(component.searchQueryTooShort, 'emit');
         const searchFailedSpy = vi.spyOn(component.searchFailed, 'emit');
         const searchNoResultsSpy = vi.spyOn(component.searchNoResults, 'emit');
         const searchingSpy = vi.spyOn(component.searching, 'emit');
 
+        fixture.componentRef.setInput('exercise', mockSourceExercise);
+
         const result = await runSearch('ga12abc');
 
-        expect(teamServiceSpy).toHaveBeenCalledOnce();
-        expect(teamServiceSpy).toHaveBeenCalledWith(mockExercise.course, mockExercise, 'ga12abc');
+        expect(searchSpy).toHaveBeenCalledOnce();
+        expect(searchSpy).toHaveBeenCalledWith(mockExercise.course!.id, mockSourceExercise.id, 'ga12abc');
         expect(result).toEqual(users);
         expect(searchQueryTooShortSpy).toHaveBeenCalledOnce();
         expect(searchQueryTooShortSpy).toHaveBeenCalledWith(false);
@@ -119,7 +118,7 @@ describe('TeamStudentSearchComponent', () => {
     });
 
     it('should emit search-no-results when the search succeeds without matches', async () => {
-        vi.spyOn(teamService, 'searchInCourseForExerciseTeam').mockReturnValue(of(new HttpResponse({ body: [] })));
+        vi.spyOn(teamApi, 'searchTeamInExercise').mockReturnValue(of([]));
         const searchNoResultsSpy = vi.spyOn(component.searchNoResults, 'emit');
 
         const result = await runSearch('nomatch');
@@ -130,7 +129,7 @@ describe('TeamStudentSearchComponent', () => {
     });
 
     it('should emit search-failed and return an empty result when the service errors', async () => {
-        vi.spyOn(teamService, 'searchInCourseForExerciseTeam').mockReturnValue(throwError(() => new Error('search failed')));
+        vi.spyOn(teamApi, 'searchTeamInExercise').mockReturnValue(throwError(() => new Error('search failed')));
         const searchFailedSpy = vi.spyOn(component.searchFailed, 'emit');
         const searchNoResultsSpy = vi.spyOn(component.searchNoResults, 'emit');
 
@@ -163,7 +162,7 @@ describe('TeamStudentSearchComponent', () => {
             assignedTeamId: mockTeam.id,
         } as TeamSearchUser;
         const users = [pendingStudent, assignedToOtherTeamStudent, sameTeamStudent];
-        vi.spyOn(teamService, 'searchInCourseForExerciseTeam').mockReturnValue(of(new HttpResponse({ body: users })));
+        vi.spyOn(teamApi, 'searchTeamInExercise').mockReturnValue(of(users));
         fixture.componentRef.setInput('studentsFromPendingTeam', [pendingStudent as User]);
 
         component.requestSearch('ga12abc');

@@ -44,7 +44,7 @@ public final class FinishedBuildJobMapper {
      */
     public static FinishedBuildJobDTO fromRow(FinishedJobRow row) {
         if (row.resultId() == null) {
-            return of(row.job(), null);
+            return of(row, null);
         }
         var course = row.courseId() == null ? null : new CourseDTO(row.courseId(), row.accuracyOfScores());
         // The scalar projection bypasses ProgrammingExercise.getAssessmentType().
@@ -59,7 +59,7 @@ public final class FinishedBuildJobMapper {
                         participation, "programming", false, null, null);
         var result = new ResultDTO(row.resultId(), row.completionDate(), row.successful(), row.score(), Boolean.TRUE.equals(row.rated()), participation, submission,
                 row.assessmentType(), row.testCaseCount(), row.passedTestCaseCount(), row.codeIssueCount());
-        return of(row.job(), result);
+        return of(row, result);
     }
 
     /**
@@ -70,6 +70,12 @@ public final class FinishedBuildJobMapper {
      */
     public static FinishedBuildJobDTO of(BuildJob buildJob) {
         return of(buildJob, buildJob.getResult() == null ? null : result(buildJob.getResult()));
+    }
+
+    private static FinishedBuildJobDTO of(FinishedJobRow row, ResultDTO resultDTO) {
+        return new FinishedBuildJobDTO(row.jobBuildJobId(), row.jobName(), row.jobBuildAgentAddress(), row.jobParticipationId(), row.jobCourseId(), row.jobExerciseId(),
+                row.jobBuildStatus(), row.jobRepositoryType(), row.jobRepositoryName(), row.jobTriggeredByPushTo(), row.jobBuildSubmissionDate(), row.jobBuildStartDate(),
+                row.jobBuildCompletionDate(), row.jobCommitHash(), resultDTO, row.jobBuildAgentDisplayName());
     }
 
     private static FinishedBuildJobDTO of(BuildJob buildJob, ResultDTO resultDTO) {

@@ -45,9 +45,9 @@ import de.tum.cit.aet.artemis.programming.domain.StaffGitToken;
 import de.tum.cit.aet.artemis.programming.dto.GitRepositoryAccessDTO;
 import de.tum.cit.aet.artemis.programming.dto.GitTokenOverviewDTO;
 import de.tum.cit.aet.artemis.programming.repository.StaffGitTokenRepository;
-import de.tum.cit.aet.artemis.programming.repository.StudentGitTokenRepository;
 import de.tum.cit.aet.artemis.programming.service.ProgrammingExerciseDeletionService;
 import de.tum.cit.aet.artemis.programming.service.RepositoryAccessService;
+import de.tum.cit.aet.artemis.programming.test_repository.StudentGitTokenTestRepository;
 import de.tum.cit.aet.artemis.programming.web.repository.RepositoryActionType;
 
 class StaffGitTokenIntegrationTest extends AbstractProgrammingIntegrationIndependentTest {
@@ -64,7 +64,7 @@ class StaffGitTokenIntegrationTest extends AbstractProgrammingIntegrationIndepen
     private StaffGitTokenRepository staffGitTokenRepository;
 
     @Autowired
-    private StudentGitTokenRepository studentGitTokenRepository;
+    private StudentGitTokenTestRepository studentGitTokenRepository;
 
     @Autowired
     private ProgrammingExerciseDeletionService programmingExerciseDeletionService;
@@ -713,7 +713,7 @@ class StaffGitTokenIntegrationTest extends AbstractProgrammingIntegrationIndepen
     void revokeGitToken_removesOwnStudentGitToken() throws Exception {
         User student = userUtilService.getUserByLogin(TEST_PREFIX + "student1");
         ProgrammingExerciseStudentParticipation participation = participationUtilService.addStudentParticipationForProgrammingExercise(exercise, student.getLogin());
-        var token = studentGitTokenService.findByUserAndParticipationIdOrElseThrow(student, participation.getId());
+        var token = studentGitTokenRepository.findByUserIdAndParticipationId(student.getId(), participation.getId()).orElseThrow();
 
         request.delete("/api/programming/git-tokens/" + token.getId() + "?tokenType=STUDENT", HttpStatus.NO_CONTENT);
 

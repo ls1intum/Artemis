@@ -11,9 +11,15 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 
 import de.tum.cit.aet.artemis.assessment.dto.ResultDTO;
 import de.tum.cit.aet.artemis.core.domain.Language;
+import de.tum.cit.aet.artemis.exercise.domain.ExerciseType;
 import de.tum.cit.aet.artemis.exercise.domain.SubmissionType;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
+import de.tum.cit.aet.artemis.exercise.dto.ParticipationDTO;
 import de.tum.cit.aet.artemis.exercise.dto.StudentParticipationDTO;
+import de.tum.cit.aet.artemis.exercise.dto.SubmissionDTO;
+import de.tum.cit.aet.artemis.exercise.dto.SubmissionResultRowDTO;
+import de.tum.cit.aet.artemis.exercise.dto.SubmissionRowDTO;
+import de.tum.cit.aet.artemis.exercise.dto.SubmissionWithResultsRowDTO;
 import de.tum.cit.aet.artemis.text.domain.TextSubmission;
 import io.swagger.v3.oas.annotations.media.Schema;
 
@@ -91,5 +97,51 @@ public record TextSubmissionResponseDTO(@Schema(requiredMode = Schema.RequiredMo
 
         return new TextSubmissionResponseDTO(submission.getId(), submission.getSubmissionExerciseType(), submission.getText(), submission.getLanguage(), submission.isSubmitted(),
                 submission.getSubmissionDate(), submission.getType(), participation, results, blocks);
+    }
+
+    /**
+     * Maps a submission of a submission list. The list reports neither the exercise nor the text blocks.
+     *
+     * @param row                the submission with its participation and results
+     * @param includeParticipant whether the student or team should be included
+     * @param assessedByMe       whether the list shows only the assessments of the requesting user
+     * @return the submission as the list reports it
+     */
+    public static TextSubmissionResponseDTO ofForList(SubmissionWithResultsRowDTO row, boolean includeParticipant, boolean assessedByMe) {
+        SubmissionRowDTO submission = row.submission();
+        return new TextSubmissionResponseDTO(submission.id(), submission.exerciseType().getValue(), submission.text(), submission.language(), submission.submitted(),
+                submission.submissionDate(), submission.type(), StudentParticipationDTO.of(row.participation(), includeParticipant), ResultDTO.of(row, assessedByMe), null);
+    }
+
+    /**
+     * Maps a submission for a student who looks at a plagiarism case. It reports neither the participation nor the results or the submission date.
+     *
+     * @param submission the submission
+     * @return the anonymous submission
+     */
+    public static TextSubmissionResponseDTO ofAnonymous(TextSubmissionRowDTO submission) {
+        return new TextSubmissionResponseDTO(submission.id(), ExerciseType.TEXT.getValue(), submission.text(), submission.language(), submission.submitted(), null,
+                submission.type(), null, null, null);
+    }
+
+    /**
+     * Maps a submission with its participation and results. Each result repeats the submission and the participation without their content.
+     *
+     * @param submission    the submission
+     * @param participation the participation as the viewer may see it, with its exercise
+     * @param results       the results of the submission
+     * @return the submission
+     */
+    public static TextSubmissionResponseDTO of(TextSubmissionRowDTO submission, StudentParticipationDTO participation, List<SubmissionResultRowDTO> results) {
+        var resultParticipation = new ParticipationDTO(participation.id(), participation.testRun(), participation.type(), participation.initializationState(), null,
+                participation.exercise());
+        var resultSubmission = new SubmissionDTO(submission.id(), submission.submitted(), submission.type(), submission.submissionDate(), null, null, resultParticipation,
+                ExerciseType.TEXT.getValue(), false, null, null);
+        List<ResultDTO> resultDTOs = results
+                .stream().map(result -> new ResultDTO(result.id(), result.completionDate(), result.successful(), result.score(), result.rated(), resultSubmission,
+                        resultParticipation, null, result.assessmentType(), result.correctionRound(), result.hasComplaint(), result.assessor(), null, result.exerciseId()))
+                .toList();
+        return new TextSubmissionResponseDTO(submission.id(), ExerciseType.TEXT.getValue(), submission.text(), submission.language(), submission.submitted(),
+                submission.submissionDate(), submission.type(), participation, resultDTOs, null);
     }
 }

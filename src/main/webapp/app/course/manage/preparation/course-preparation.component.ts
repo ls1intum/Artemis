@@ -15,10 +15,11 @@ import { CopyToClipboardButtonComponent } from 'app/shared-ui/components/buttons
 import { AccountService } from 'app/core/auth/account.service';
 import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
 import { Course } from 'app/course/shared/entities/course.model';
-import { ExerciseTitle } from 'app/exercise/shared/entities/exercise/exercise-title.model';
 import { LectureForOverview } from 'app/lecture/shared/entities/lecture-for-overview.model';
 import { PDF_UPLOAD_CONFIRMATION_STATE_KEY, PdfUploadConfirmation } from 'app/lecture/manage/lecture-update/pdf-upload-confirmation.model';
 import { ExerciseService } from 'app/exercise/services/exercise.service';
+import { ExerciseApi } from 'app/openapi/api/exercise-api';
+import { ExerciseTitle } from 'app/openapi/model/exercise-title';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { ArtemisDatePipe } from 'app/foundation/pipes/artemis-date.pipe';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
@@ -101,6 +102,7 @@ export class CoursePreparationComponent {
     private readonly storage = inject(LocalStorageService);
     private readonly profile = inject(ProfileService);
     private readonly exercises = inject(ExerciseService);
+    private readonly exerciseApi = inject(ExerciseApi);
     private readonly lectures = inject(LectureService);
     private readonly route = inject(ActivatedRoute);
     private readonly router = inject(Router);
@@ -183,7 +185,7 @@ export class CoursePreparationComponent {
         },
         stream: ({ params: { id, completed } }) =>
             forkJoin({
-                exercises: this.exercises.getTitlesForCourseForStaff(id),
+                exercises: this.exerciseApi.getExerciseTitlesForStaff(id),
                 lectures: this.lectureEnabled ? this.lectures.findAllByCourseIdForOverview(id) : of([]),
             }).pipe(
                 tap((entries) => {
@@ -208,16 +210,13 @@ export class CoursePreparationComponent {
             const base = ['/course-management', this.courseId()];
             if (exercise) {
                 return this.exercises.findForStaff(exercise.id).pipe(
-                    map(({ body }): PreparationItem => {
-                        if (!body) throw new Error('Missing course exercise');
-                        return {
-                            title: body.title,
-                            releaseDate: body.releaseDate,
-                            variant: !!body.exerciseVariantGroup,
-                            hidden: !body.releaseDate && 'visibleToStudents' in body && body.visibleToStudents === false,
-                            link: [...base, exercise.type + '-exercises', exercise.id],
-                        };
-                    }),
+                    map((details): PreparationItem => ({
+                        title: details.title,
+                        releaseDate: details.releaseDate,
+                        variant: !!details.exerciseVariantGroup,
+                        hidden: !details.releaseDate && 'visibleToStudents' in details && details.visibleToStudents === false,
+                        link: [...base, exercise.type + '-exercises', exercise.id],
+                    })),
                 );
             }
             if (!lecture) return of<PreparationItem | undefined>(undefined);

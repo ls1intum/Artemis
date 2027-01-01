@@ -69,7 +69,9 @@ import { TranslateService } from '@ngx-translate/core';
 import { ArtemisIntelligenceService } from 'app/hyperion/editor/artemis-intelligence/artemis-intelligence.service';
 import { FileUploadResponse, FileUploaderService } from 'app/foundation/service/file-uploader.service';
 import { facArtemisIntelligence } from 'app/foundation/icons/icons';
-import { CommentThread, CommentThreadLocationType, ReviewThreadLocation } from 'app/exercise/shared/entities/review/comment-thread.model';
+import { ReviewThreadLocation } from 'app/exercise/shared/entities/review/review-thread-location.model';
+import { CommentThread } from 'app/openapi/model/comment-thread';
+import { CommentThreadLocationType } from 'app/openapi/model/comment-thread-location-type';
 import { ReviewCommentWidgetManager } from 'app/exercise/review/review-comment-widget-manager';
 import { ExerciseReviewCommentService } from 'app/exercise/review/exercise-review-comment.service';
 import { EditorSelectionWithPosition, InstructionSelectionPosition } from 'app/hyperion/problem-statement/problem-statement.utils';
@@ -1075,7 +1077,7 @@ export class MarkdownEditorMonacoComponent implements AfterContentInit, AfterVie
                 canSubmit: () => this.inEditMode() && !this.showLocationWarning(),
                 getDraftFileName: () => PROBLEM_STATEMENT_FILE_PATH,
                 getDraftContext: () => ({
-                    targetType: CommentThreadLocationType.PROBLEM_STATEMENT,
+                    targetType: CommentThreadLocationType.ProblemStatement,
                 }),
                 getThreads: () => this.exerciseReviewCommentService.threads(),
                 filterThread: (thread) => this.isProblemStatementThread(thread),
@@ -1090,7 +1092,7 @@ export class MarkdownEditorMonacoComponent implements AfterContentInit, AfterVie
     }
 
     private isProblemStatementThread(thread: CommentThread): boolean {
-        return thread.targetType === CommentThreadLocationType.PROBLEM_STATEMENT;
+        return thread.targetType === CommentThreadLocationType.ProblemStatement;
     }
 
     private getProblemStatementThreadLine(thread: CommentThread): number {

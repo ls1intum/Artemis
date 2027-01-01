@@ -61,7 +61,6 @@ import de.tum.cit.aet.artemis.exercise.domain.SubmissionType;
 import de.tum.cit.aet.artemis.exercise.repository.StudentParticipationRepository;
 import de.tum.cit.aet.artemis.localvc.service.BareGitRepositoryService;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseParticipation;
-import de.tum.cit.aet.artemis.programming.domain.ProgrammingSubmission;
 import de.tum.cit.aet.artemis.programming.domain.Repository;
 import de.tum.cit.aet.artemis.programming.dto.ProgrammingSubmissionCommitHashDTO;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseRepository;
@@ -504,7 +503,7 @@ public class DeimosAnalysisService {
             throw new DeimosSnapshotHistoryException("Participation " + participationId + " has no repository URI");
         }
 
-        List<ProgrammingSubmission> submissions = programmingSubmissionRepository.findByParticipationIdOrderBySubmissionDateAsc(participationId);
+        List<ProgrammingSubmissionCommitHashDTO> submissions = programmingSubmissionRepository.findByParticipationIdOrderBySubmissionDateAsc(participationId);
         if (submissions.isEmpty()) {
             return new SnapshotHistory("", 0);
         }
@@ -648,18 +647,18 @@ public class DeimosAnalysisService {
             this.previousOtherFiles = template.otherFiles();
         }
 
-        private void add(ProgrammingSubmission submission) throws IOException {
-            var snapshot = new SnapshotRef(submission.getId(), snapshotLabel(submission));
-            if (submission.getCommitHash() == null || submission.getCommitHash().isBlank()) {
+        private void add(ProgrammingSubmissionCommitHashDTO submission) throws IOException {
+            var snapshot = new SnapshotRef(submission.id(), snapshotLabel(submission));
+            if (submission.commitHash() == null || submission.commitHash().isBlank()) {
                 // A submission without a commit hash cannot be examined. Record it rather than skipping silently,
                 // so it cannot masquerade as a participation that simply never changed anything.
-                log.warn("Submission {} of participation {} has no commit hash, skipping snapshot", submission.getId(), participationId);
+                log.warn("Submission {} of participation {} has no commit hash, skipping snapshot", submission.id(), participationId);
                 unexaminableSubmissions++;
                 evidence.addOmission(new RecordedOmission(DeimosOmissionReason.MISSING_COMMIT_HASH, null, snapshot));
                 return;
             }
 
-            TextSnapshot current = readSnapshot(repository, submission.getCommitHash());
+            TextSnapshot current = readSnapshot(repository, submission.commitHash());
             // Scanned on the full contents before any limit applies, so padding cannot push a forged marker out of
             // sight of this check, even when it pushes it out of the payload.
             markerScan.scan(previousFiles, previousOtherFiles.keySet(), current, snapshot.label());
@@ -690,7 +689,7 @@ public class DeimosAnalysisService {
          * @param submissions the submissions of the participation, oldest first
          * @throws IOException if a snapshot could not be diffed
          */
-        private void addAll(List<ProgrammingSubmission> submissions) throws IOException {
+        private void addAll(List<ProgrammingSubmissionCommitHashDTO> submissions) throws IOException {
             for (int index = 0; index < submissions.size(); index++) {
                 try {
                     add(submissions.get(index));
@@ -712,17 +711,17 @@ public class DeimosAnalysisService {
          * @param submissions the submissions after the one whose snapshot could not be processed
          * @param failure     the failure that stopped the history, which keeps any unexpected scan failure as suppressed
          */
-        private void scanForMarkers(List<ProgrammingSubmission> submissions, Exception failure) {
-            for (ProgrammingSubmission submission : submissions) {
-                if (submission.getCommitHash() == null || submission.getCommitHash().isBlank()) {
+        private void scanForMarkers(List<ProgrammingSubmissionCommitHashDTO> submissions, Exception failure) {
+            for (ProgrammingSubmissionCommitHashDTO submission : submissions) {
+                if (submission.commitHash() == null || submission.commitHash().isBlank()) {
                     continue;
                 }
                 try {
-                    TextSnapshot current = readSnapshot(repository, submission.getCommitHash());
+                    TextSnapshot current = readSnapshot(repository, submission.commitHash());
                     markerScan.scan(template.textFiles(), template.otherFiles().keySet(), current, snapshotLabel(submission));
                 }
                 catch (DeimosSnapshotHistoryException ex) {
-                    log.debug("Snapshot of submission {} of participation {} could not be scanned for markers either", submission.getId(), participationId, ex);
+                    log.debug("Snapshot of submission {} of participation {} could not be scanned for markers either", submission.id(), participationId, ex);
                 }
                 catch (RuntimeException ex) {
                     failure.addSuppressed(ex);
@@ -974,10 +973,10 @@ public class DeimosAnalysisService {
      * @param submission the submission
      * @return the abbreviated commit hash and the submission date, escaped
      */
-    private static String snapshotLabel(ProgrammingSubmission submission) {
-        String commitHash = submission.getCommitHash();
+    private static String snapshotLabel(ProgrammingSubmissionCommitHashDTO submission) {
+        String commitHash = submission.commitHash();
         String commit = commitHash == null || commitHash.isBlank() ? "no commit hash" : shortHash(commitHash);
-        String submissionDate = submission.getSubmissionDate() != null ? submission.getSubmissionDate().toString() : "unknown";
+        String submissionDate = submission.submissionDate() != null ? submission.submissionDate().toString() : "unknown";
         return escapeMetadata(commit) + ", " + escapeMetadata(submissionDate);
     }
 

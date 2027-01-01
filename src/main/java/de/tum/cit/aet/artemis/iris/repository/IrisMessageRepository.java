@@ -1,11 +1,15 @@
 package de.tum.cit.aet.artemis.iris.repository;
 
 import java.time.ZonedDateTime;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 import jakarta.persistence.LockModeType;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.data.jpa.repository.Lock;
@@ -18,7 +22,12 @@ import org.springframework.transaction.annotation.Transactional;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 import de.tum.cit.aet.artemis.iris.config.IrisEnabled;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisMessage;
+import de.tum.cit.aet.artemis.iris.domain.message.IrisMessageOrigin;
+import de.tum.cit.aet.artemis.iris.domain.message.IrisMessageSender;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisProactiveOutcome;
+import de.tum.cit.aet.artemis.iris.dto.IrisMessageContentResponseDTO;
+import de.tum.cit.aet.artemis.iris.dto.IrisMessageResponseDTO;
+import de.tum.cit.aet.artemis.iris.service.pyris.dto.status.PyrisActivityDTO;
 
 /**
  * Spring Data repository for the IrisMessage entity.
@@ -28,7 +37,56 @@ import de.tum.cit.aet.artemis.iris.domain.message.IrisProactiveOutcome;
 @Conditional(IrisEnabled.class)
 public interface IrisMessageRepository extends ArtemisJpaRepository<IrisMessage, Long> {
 
-    List<IrisMessage> findAllBySessionIdOrderBySentAtAscIdAsc(long sessionId);
+    /**
+     * The values of a chat message that clients display, without its contents.
+     */
+    record DisplayedMessageRow(Long id, @Nullable ZonedDateTime sentAt, @Nullable Boolean helpful, IrisMessageSender sender, @Nullable IrisMessageOrigin origin,
+            @Nullable IrisProactiveOutcome proactiveOutcome, @Nullable String proactiveEpisodeId, @Nullable List<PyrisActivityDTO> toolActivity, @Nullable Boolean intermediate) {
+    }
+
+    /**
+     * One content of a chat message. Exactly the JSON contents have a {@code jsonContent}, all others are text contents.
+     */
+    record MessageContentRow(Long messageId, Long id, @Nullable String textContent, @Nullable String jsonContent) {
+    }
+
+    @Query("""
+            SELECT m.id, m.sentAt, m.helpful, m.sender, m.origin, m.proactiveOutcome, m.proactiveEpisodeId, m.toolActivity, m.intermediate
+            FROM IrisMessage m
+            WHERE m.session.id = :sessionId
+                AND (m.sender IS NULL OR m.sender <> de.tum.cit.aet.artemis.iris.domain.message.IrisMessageSender.SUMMARY)
+            ORDER BY m.sentAt ASC, m.id ASC
+            """)
+    List<DisplayedMessageRow> findDisplayedMessageRowsBySessionId(@Param("sessionId") long sessionId);
+
+    @Query("""
+            SELECT content.message.id, content.id, text.textContent, json.jsonContent
+            FROM IrisMessageContent content
+                LEFT JOIN IrisTextMessageContent text ON text.id = content.id
+                LEFT JOIN IrisJsonMessageContent json ON json.id = content.id
+            WHERE content.message.session.id = :sessionId
+            ORDER BY content.sortOrder ASC, content.id ASC
+            """)
+    List<MessageContentRow> findContentRowsBySessionId(@Param("sessionId") long sessionId);
+
+    /**
+     * Finds the messages of a session that clients display, with their contents. {@link IrisMessageSender#SUMMARY SUMMARY} messages are left out: a summary only replaces
+     * older messages in the history Iris reads; clients show every original message instead.
+     *
+     * @param sessionId the id of the session
+     * @return the displayed messages, oldest first
+     */
+    default List<IrisMessageResponseDTO> findDisplayedBySessionId(long sessionId) {
+        List<DisplayedMessageRow> messages = findDisplayedMessageRowsBySessionId(sessionId);
+        if (messages.isEmpty()) {
+            return List.of();
+        }
+        Map<Long, List<IrisMessageContentResponseDTO>> contents = findContentRowsBySessionId(sessionId).stream().collect(Collectors.groupingBy(MessageContentRow::messageId,
+                Collectors.mapping(row -> IrisMessageContentResponseDTO.of(row.id(), row.textContent(), row.jsonContent()), Collectors.toCollection(ArrayList::new))));
+        return messages.stream().map(message -> IrisMessageResponseDTO.of(message.id(), message.sentAt(), message.helpful(), message.sender(), message.origin(),
+                message.proactiveOutcome(), message.proactiveEpisodeId(), contents.getOrDefault(message.id(), List.of()), message.toolActivity(), message.intermediate(), null))
+                .toList();
+    }
 
     /**
      * Counts the messages that users and Iris exchanged in the chat sessions of the given courses: the questions of the users and the final answers of Iris.

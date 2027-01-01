@@ -83,7 +83,7 @@ class TextSubmissionLockConcurrencyTest extends AbstractSpringIntegrationIndepen
             resultRepository.save(newManualResult(submission, 0));
         }
         long otherTutorId = userUtilService.getUserByLogin(TEST_PREFIX + "tutor1").getId();
-        String url = "/api/text/text-submissions/" + submission.getId() + "/for-assessment";
+        String url = "/api/text/text-submissions/" + submission.getId() + "/lock";
         String databaseProductName = jdbcTemplate.execute((ConnectionCallback<String>) connection -> connection.getMetaData().getDatabaseProductName());
 
         // one worker for the request, one for the observer that waits until the request is blocked on the held lock
@@ -103,7 +103,7 @@ class TextSubmissionLockConcurrencyTest extends AbstractSpringIntegrationIndepen
                 var opened = CompletableFuture.runAsync(() -> {
                     userUtilService.changeUser(TEST_PREFIX + "tutor2");
                     try {
-                        request.get(url, HttpStatus.LOCKED, TextParticipationDTO.class);
+                        request.postWithoutBody(url, HttpStatus.LOCKED, TextParticipationDTO.class);
                     }
                     catch (Exception exception) {
                         throw new IllegalStateException(exception);
@@ -133,7 +133,7 @@ class TextSubmissionLockConcurrencyTest extends AbstractSpringIntegrationIndepen
         Result draft = resultRepository.save(newManualResult(submission, 0));
         long tutorId = userUtilService.getUserByLogin(TEST_PREFIX + "tutor2").getId();
 
-        var response = request.get("/api/text/text-submissions/" + submission.getId() + "/for-assessment", HttpStatus.OK, TextParticipationDTO.class);
+        var response = request.postWithoutBody("/api/text/text-submissions/" + submission.getId() + "/lock", HttpStatus.OK, TextParticipationDTO.class);
 
         assertThat(response).isNotNull();
         assertThat(countResultsOfRound(submission.getId(), 0)).isEqualTo(1);

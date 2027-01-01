@@ -168,8 +168,8 @@ public class RepositoryParticipationService {
      * individual due date must not see the code of another student before the own submission period is over.
      */
     private boolean isOwnSubmissionPeriodOpen(Exercise exercise, User student) {
-        return studentParticipationRepository.findByExerciseIdAndStudentId(exercise.getId(), student.getId()).stream()
-                .anyMatch(ownParticipation -> !ownParticipation.isTestRun() && !exerciseDateService.isAfterDueDate(ownParticipation, exercise));
+        return studentParticipationRepository.findLatestSubmitTargetsByExerciseIdAndStudentId(exercise.getId(), student.getId(), Pageable.unpaged()).stream()
+                .anyMatch(ownParticipation -> !ownParticipation.testRun() && !exerciseDateService.isAfterDueDate(exercise, ownParticipation, student));
     }
 
     /**

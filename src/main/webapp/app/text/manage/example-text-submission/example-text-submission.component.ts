@@ -8,14 +8,12 @@ import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
 import { TumAetUiMessageComponent } from '@tumaet/ui-angular/message';
 import { TumAetUiSelectButtonComponent } from '@tumaet/ui-angular/select-button';
 import { ActivatedRoute, Router } from '@angular/router';
-import { HttpResponse } from '@angular/common/http';
 import { ExampleSubmissionApi } from 'app/openapi/api/example-submission-api';
 import { UnreferencedFeedbackComponent } from 'app/exercise/unreferenced-feedback/unreferenced-feedback.component';
 import { TextAssessmentService } from 'app/text/manage/assess/service/text-assessment.service';
 import { ExampleSubmission, ExampleSubmissionMode } from 'app/assessment/shared/entities/example-submission.model';
 import { Feedback, FeedbackCorrectionError, FeedbackCorrectionStatus, FeedbackType } from 'app/assessment/shared/entities/feedback.model';
 import { ExerciseService } from 'app/exercise/services/exercise.service';
-import { TextExercise } from 'app/text/shared/entities/text-exercise.model';
 import { TextSubmission } from 'app/text/shared/entities/text-submission.model';
 import { Result } from 'app/exercise/shared/entities/result/result.model';
 import { setLatestSubmissionResult } from 'app/exercise/shared/entities/submission/submission.model';
@@ -182,8 +180,8 @@ export class ExampleTextSubmissionComponent extends TextAssessmentBaseComponent 
                 ? this.exerciseService.findForExamAssessment(this.exerciseId)
                 : this.exerciseService.findForExamManagement(this.exerciseId)
             : this.exerciseService.findForStaff(this.exerciseId);
-        exerciseSource.subscribe((exerciseResponse: HttpResponse<TextExercise>) => {
-            this.exercise = exerciseResponse.body!;
+        exerciseSource.subscribe((exercise) => {
+            this.exercise = exercise;
             // The feedback can arrive first. Apply the exercise's point limits once they are available.
             if (this.result()) {
                 this.validateFeedback();

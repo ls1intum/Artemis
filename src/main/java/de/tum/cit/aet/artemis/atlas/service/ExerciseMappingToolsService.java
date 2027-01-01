@@ -26,6 +26,7 @@ import de.tum.cit.aet.artemis.account.repository.UserRepository;
 import de.tum.cit.aet.artemis.atlas.config.AtlasLLMEnabled;
 import de.tum.cit.aet.artemis.atlas.domain.competency.CompetencyExerciseLink;
 import de.tum.cit.aet.artemis.atlas.domain.competency.CourseCompetency;
+import de.tum.cit.aet.artemis.atlas.dto.CompetencyTitleDTO;
 import de.tum.cit.aet.artemis.atlas.dto.atlasAgent.ExerciseCompetencyMappingDTO;
 import de.tum.cit.aet.artemis.atlas.repository.CompetencyExerciseLinkRepository;
 import de.tum.cit.aet.artemis.atlas.repository.CourseCompetencyRepository;
@@ -196,15 +197,9 @@ public class ExerciseMappingToolsService {
             return toJson(new ErrorResponse("Course not found with ID: " + courseId));
         }
 
-        List<CourseCompetency> competencies = courseCompetencyRepository.findByCourseIdOrderById(courseId);
-
-        record CompetencyInfo(Long id, String title) {
+        record Response(Long courseId, List<CompetencyTitleDTO> competencies) {
         }
-        List<CompetencyInfo> competencyList = competencies.stream().map(c -> new CompetencyInfo(c.getId(), c.getTitle())).toList();
-
-        record Response(Long courseId, List<CompetencyInfo> competencies) {
-        }
-        return toJson(new Response(courseId, competencyList));
+        return toJson(new Response(courseId, courseCompetencyRepository.findTitlesByCourseId(courseId)));
     }
 
     /**

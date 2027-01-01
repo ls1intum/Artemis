@@ -10,9 +10,9 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
-import de.tum.cit.aet.artemis.core.domain.FileUpload;
 import de.tum.cit.aet.artemis.core.domain.FileUploadEntityType;
 import de.tum.cit.aet.artemis.core.repository.FileUploadRepository;
+import de.tum.cit.aet.artemis.core.repository.FileUploadRepository.FileUploadRow;
 
 @Lazy
 @Service
@@ -53,7 +53,7 @@ public class FileUploadScheduleService {
         fileUploadService.deleteFileUploads(fileUploadsToDelete);
     }
 
-    private List<FileUpload> findByEntity(FileUploadEntityType entityType) {
+    private List<FileUploadRow> findByEntity(FileUploadEntityType entityType) {
         if (entityType == FileUploadEntityType.CONVERSATION) {
             return fileUploadRepository.findOrphanedConversationReferences();
         }

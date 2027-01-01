@@ -95,9 +95,24 @@ public record PostResponseDTO(@Schema(requiredMode = Schema.RequiredMode.REQUIRE
                 answers);
     }
 
+    /**
+     * @param post         the projected post
+     * @param conversation the conversation of the post, or null for a post of a plagiarism case
+     * @param authorRole   the role of the author in the course, or null if it was not determined
+     * @param reactions    the reactions on the post
+     * @param answers      the answers in the order to show
+     * @return the response without a bookmark
+     */
+    public static PostResponseDTO of(PostRowDTO post, @Nullable ConversationRefDTO conversation, @Nullable UserRole authorRole, Set<ReactionResponseDTO> reactions,
+            List<AnswerPostResponseDTO> answers) {
+        var plagiarismCase = post.plagiarismCaseId() == null ? null : new PlagiarismCaseRefDTO(post.plagiarismCaseId());
+        return new PostResponseDTO(post.id(), post.author().toSummary(), authorRole, post.creationDate(), post.updatedDate(), post.content(), post.title(),
+                post.visibleForStudents(), post.displayPriority(), conversation, plagiarismCase, post.resolved(), false, post.hasForwardedMessages(), reactions, answers);
+    }
+
     /** Returns the intentionally shared message without private conversation metadata, reactions, or thread contents. */
-    public static PostResponseDTO fromForwardedSource(Post post) {
-        return new PostResponseDTO(post.getId(), UserSummaryDTO.from(post.getAuthor()), null, post.getCreationDate(), post.getUpdatedDate(), post.getContent(), post.getTitle(),
-                null, null, null, null, false, false, false, Set.of(), List.of());
+    public static PostResponseDTO fromForwardedSource(PostRowDTO post) {
+        return new PostResponseDTO(post.id(), post.author().toSummary(), null, post.creationDate(), post.updatedDate(), post.content(), post.title(), null, null, null, null, false,
+                false, false, Set.of(), List.of());
     }
 }

@@ -15,6 +15,7 @@ import org.springframework.stereotype.Repository;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 import de.tum.cit.aet.artemis.programming.domain.RepositoryType;
 import de.tum.cit.aet.artemis.programming.domain.VcsStaffRepositoryAccessLog;
+import de.tum.cit.aet.artemis.programming.dto.VcsAccessLogEntryDTO;
 
 /**
  * Spring Data JPA repository for the access log of the tests and auxiliary repositories of programming exercises, see {@link VcsStaffRepositoryAccessLog}.
@@ -25,36 +26,36 @@ import de.tum.cit.aet.artemis.programming.domain.VcsStaffRepositoryAccessLog;
 public interface VcsStaffRepositoryAccessLogRepository extends ArtemisJpaRepository<VcsStaffRepositoryAccessLog, Long> {
 
     /**
-     * The entries of a repository of an exercise that has no participation, oldest first. The user is fetched with them, because the log is read after the query.
+     * The entries of a repository of an exercise that has no participation, oldest first.
      *
      * @param exerciseId     the exercise the repository belongs to
      * @param repositoryType the tests or the auxiliary repositories
      * @return the entries, ordered by id
      */
     @Query("""
-            SELECT entry
+            SELECT new de.tum.cit.aet.artemis.programming.dto.VcsAccessLogEntryDTO(entry.id, entry.user.id, entry.name, entry.email, entry.repositoryActionType,
+                entry.authenticationMechanism, entry.commitHash, entry.ipAddress, entry.timestamp)
             FROM VcsStaffRepositoryAccessLog entry
-                LEFT JOIN FETCH entry.user
             WHERE entry.exercise.id = :exerciseId
                 AND entry.repositoryType = :repositoryType
             ORDER BY entry.id ASC
             """)
-    List<VcsStaffRepositoryAccessLog> findAllByExerciseIdAndRepositoryType(@Param("exerciseId") long exerciseId, @Param("repositoryType") RepositoryType repositoryType);
+    List<VcsAccessLogEntryDTO> findAllByExerciseIdAndRepositoryType(@Param("exerciseId") long exerciseId, @Param("repositoryType") RepositoryType repositoryType);
 
     /**
-     * The entries of an auxiliary repository, oldest first. The user is fetched with them, because the log is read after the query.
+     * The entries of an auxiliary repository, oldest first.
      *
      * @param auxiliaryRepositoryId the auxiliary repository
      * @return the entries, ordered by id
      */
     @Query("""
-            SELECT entry
+            SELECT new de.tum.cit.aet.artemis.programming.dto.VcsAccessLogEntryDTO(entry.id, entry.user.id, entry.name, entry.email, entry.repositoryActionType,
+                entry.authenticationMechanism, entry.commitHash, entry.ipAddress, entry.timestamp)
             FROM VcsStaffRepositoryAccessLog entry
-                LEFT JOIN FETCH entry.user
             WHERE entry.auxiliaryRepository.id = :auxiliaryRepositoryId
             ORDER BY entry.id ASC
             """)
-    List<VcsStaffRepositoryAccessLog> findAllByAuxiliaryRepositoryId(@Param("auxiliaryRepositoryId") long auxiliaryRepositoryId);
+    List<VcsAccessLogEntryDTO> findAllByAuxiliaryRepositoryId(@Param("auxiliaryRepositoryId") long auxiliaryRepositoryId);
 
     /**
      * The ids of the entries older than a date, for the cleanup.

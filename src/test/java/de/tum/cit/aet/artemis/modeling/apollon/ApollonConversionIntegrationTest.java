@@ -60,7 +60,7 @@ class ApollonConversionIntegrationTest extends AbstractSpringIntegrationIndepend
         apollonRequestMockProvider.mockConvertModel(true, mockResource);
 
         final var apollonModel = new ApollonModelDTO("model");
-        String response = request.postWithResponseBodyString("/api/modeling/apollon/convert-to-pdf", apollonModel, HttpStatus.OK);
+        String response = request.queryWithResponseBodyString("/api/modeling/apollon/convert-to-pdf", apollonModel, HttpStatus.OK);
         assertThat(response).isEqualTo(mockPdf);
     }
 
@@ -71,17 +71,17 @@ class ApollonConversionIntegrationTest extends AbstractSpringIntegrationIndepend
         apollonRequestMockProvider.mockConvertModel(true, resourceOf("pdf"));
         RateLimitTestUtil.withRateLimits(requestLimitAspect, properties -> properties.setApollonConversionRequestsPerMinute(1), () -> {
             var apollonModel = new ApollonModelDTO("model");
-            request.postWithResponseBodyString("/api/modeling/apollon/convert-to-pdf", apollonModel, HttpStatus.OK);
+            request.queryWithResponseBodyString("/api/modeling/apollon/convert-to-pdf", apollonModel, HttpStatus.OK);
             var originalAuthentication = SecurityContextHolder.getContext().getAuthentication();
             try {
                 TestSecurityContextHolder
                         .setAuthentication(UsernamePasswordAuthenticationToken.authenticated("instructor2", "", List.of(new SimpleGrantedAuthority(Role.STUDENT.getAuthority()))));
-                request.postWithResponseBodyString("/api/modeling/apollon/convert-to-pdf", apollonModel, HttpStatus.OK);
+                request.queryWithResponseBodyString("/api/modeling/apollon/convert-to-pdf", apollonModel, HttpStatus.OK);
             }
             finally {
                 TestSecurityContextHolder.setAuthentication(originalAuthentication);
             }
-            request.postWithResponseBodyString("/api/modeling/apollon/convert-to-pdf", apollonModel, HttpStatus.TOO_MANY_REQUESTS);
+            request.queryWithResponseBodyString("/api/modeling/apollon/convert-to-pdf", apollonModel, HttpStatus.TOO_MANY_REQUESTS);
         });
     }
 
@@ -96,6 +96,6 @@ class ApollonConversionIntegrationTest extends AbstractSpringIntegrationIndepend
     @WithMockUser(username = "instructor1", roles = "USER")
     void testConvertingModelWithInvalidSizeIsRejected(int length) throws Exception {
         final var apollonModel = new ApollonModelDTO("a".repeat(length));
-        request.postWithResponseBodyString("/api/modeling/apollon/convert-to-pdf", apollonModel, HttpStatus.BAD_REQUEST);
+        request.queryWithResponseBodyString("/api/modeling/apollon/convert-to-pdf", apollonModel, HttpStatus.BAD_REQUEST);
     }
 }

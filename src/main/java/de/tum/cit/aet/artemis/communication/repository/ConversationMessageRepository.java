@@ -10,6 +10,7 @@ import static de.tum.cit.aet.artemis.communication.repository.MessageSpecs.getUn
 import static de.tum.cit.aet.artemis.communication.repository.MessageSpecs.getUnverifiedIrisAnswersSpecification;
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -129,7 +130,7 @@ public interface ConversationMessageRepository extends ArtemisJpaRepository<Post
         // Fetch sibling collections separately so each post reaction is not repeated for every answer and answer reaction.
         List<Post> posts = findWithAnswersByIdIn(postIds.getContent());
         var reactions = findPostReactions(postIds.getContent()).stream()
-                .collect(Collectors.groupingBy(PostReactionDTO::postId, Collectors.mapping(PostReactionDTO::toResponse, Collectors.toUnmodifiableSet())));
+                .collect(Collectors.groupingBy(PostReactionDTO::postingId, Collectors.mapping(PostReactionDTO::toResponse, Collectors.toUnmodifiableSet())));
         // Make sure to sort the posts in the same order as the postIds
         Map<Long, Post> postMap = posts.stream().collect(Collectors.toMap(Post::getId, post -> post));
         var rows = postIds.stream().map(id -> new MessageRow(postMap.get(id), reactions.getOrDefault(id, Set.of()))).toList();
@@ -146,12 +147,16 @@ public interface ConversationMessageRepository extends ArtemisJpaRepository<Post
     }
 
     @Query("""
-            SELECT r.post.id, r.id, u.id, u.firstName, u.lastName, u.login, r.emojiId, r.creationDate
+            SELECT NEW de.tum.cit.aet.artemis.communication.dto.PostReactionDTO(
+                r.post.id, r.id,
+                NEW de.tum.cit.aet.artemis.communication.dto.PostingAuthorRowDTO(u.id, u.firstName, u.lastName, u.login, u.imageUrl),
+                r.emojiId, r.creationDate)
             FROM Reaction r
                 LEFT JOIN r.user u
             WHERE r.post.id IN :postIds
+            ORDER BY r.id
             """)
-    List<PostReactionDTO> findPostReactions(List<Long> postIds);
+    List<PostReactionDTO> findPostReactions(Collection<Long> postIds);
 
     // The broadcast needs both sets of reactions. Loading the parent separately avoids a cross product with its replies.
     @EntityGraph(attributePaths = { "author", "conversation.course", "conversation.creator", "reactions.user" })

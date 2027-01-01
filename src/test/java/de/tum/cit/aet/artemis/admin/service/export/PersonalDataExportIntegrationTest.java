@@ -38,7 +38,7 @@ import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.notification.domain.GlobalNotificationType;
 import de.tum.cit.aet.artemis.notification.service.GlobalNotificationSettingService;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismCase;
-import de.tum.cit.aet.artemis.plagiarism.repository.PlagiarismCaseRepository;
+import de.tum.cit.aet.artemis.plagiarism.test_repository.PlagiarismCaseTestRepository;
 import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentBatchTest;
 import de.tum.cit.aet.artemis.text.util.TextExerciseUtilService;
 
@@ -72,7 +72,7 @@ class PersonalDataExportIntegrationTest extends AbstractSpringIntegrationIndepen
     private TextExerciseUtilService textExercises;
 
     @Autowired
-    private PlagiarismCaseRepository cases;
+    private PlagiarismCaseTestRepository cases;
 
     @Autowired
     private PostTestRepository posts;

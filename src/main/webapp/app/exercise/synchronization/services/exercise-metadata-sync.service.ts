@@ -1,6 +1,5 @@
 import { TranslateService } from '@ngx-translate/core';
 import { Service, inject, signal } from '@angular/core';
-import { HttpClient } from '@angular/common/http';
 import { Subscription, firstValueFrom } from 'rxjs';
 import { TumAetUiDialogService } from '@tumaet/ui-angular/dialog';
 import dayjs from 'dayjs/esm';
@@ -22,7 +21,8 @@ import {
     ExerciseMetadataConflictModalData,
     ExerciseMetadataConflictModalResult,
 } from 'app/exercise/synchronization/metadata/exercise-metadata-conflict-modal.component';
-import { ExerciseSnapshotDTO } from 'app/exercise/synchronization/metadata/exercise-metadata-snapshot.dto';
+import { ExerciseVersionApi } from 'app/openapi/api/exercise-version-api';
+import { ExerciseSnapshot } from 'app/openapi/model/exercise-snapshot';
 
 /**
  * Context required to apply metadata synchronization to a live exercise editor.
@@ -178,7 +178,7 @@ export const metadataValuesEqual = (value: unknown, otherValue: unknown): boolea
 @Service()
 export class ExerciseMetadataSyncService {
     private readonly exerciseEditorSyncService = inject(ExerciseEditorSyncService);
-    private readonly http = inject(HttpClient);
+    private readonly exerciseVersionApi = inject(ExerciseVersionApi);
     private readonly dialogService = inject(TumAetUiDialogService);
     private readonly translateService = inject(TranslateService);
     private readonly alertService = inject(AlertService);
@@ -358,9 +358,9 @@ export class ExerciseMetadataSyncService {
      * @param versionId the version id
      * @returns the snapshot or undefined if the request fails
      */
-    private async fetchSnapshot(exerciseId: number, versionId: number): Promise<ExerciseSnapshotDTO | undefined> {
+    private async fetchSnapshot(exerciseId: number, versionId: number): Promise<ExerciseSnapshot | undefined> {
         try {
-            return await firstValueFrom(this.http.get<ExerciseSnapshotDTO>(`api/exercise/exercises/${exerciseId}/versions/${versionId}`));
+            return await firstValueFrom(this.exerciseVersionApi.getExerciseSnapshot(exerciseId, versionId));
         } catch {
             this.alertService.warning('artemisApp.exercise.metadataSync.snapshotFetchFailed');
             return undefined;
@@ -377,7 +377,7 @@ export class ExerciseMetadataSyncService {
      */
     private collectConflicts<T extends Exercise>(
         context: ExerciseMetadataSyncContext<T>,
-        snapshot: ExerciseSnapshotDTO,
+        snapshot: ExerciseSnapshot,
         handlers: ExerciseMetadataFieldHandler<T>[],
     ): ConflictCandidate[] {
         const currentExercise = context.getCurrentExercise();
@@ -415,7 +415,7 @@ export class ExerciseMetadataSyncService {
      */
     private applyNonConflictingChanges<T extends Exercise>(
         context: ExerciseMetadataSyncContext<T>,
-        snapshot: ExerciseSnapshotDTO,
+        snapshot: ExerciseSnapshot,
         handlers: ExerciseMetadataFieldHandler<T>[],
         conflicts: ConflictCandidate[],
     ): void {
@@ -453,7 +453,7 @@ export class ExerciseMetadataSyncService {
      */
     private applySnapshotToBaseline<T extends Exercise>(
         context: ExerciseMetadataSyncContext<T>,
-        snapshot: ExerciseSnapshotDTO,
+        snapshot: ExerciseSnapshot,
         handlers: ExerciseMetadataFieldHandler<T>[],
         changedFields: string[],
     ): void {
@@ -519,7 +519,7 @@ export class ExerciseMetadataSyncService {
      */
     private applyConflictResolution(
         context: ExerciseMetadataSyncContext<Exercise>,
-        snapshot: ExerciseSnapshotDTO,
+        snapshot: ExerciseSnapshot,
         resolution: ExerciseMetadataConflictModalResult,
         handlers: ExerciseMetadataFieldHandler<Exercise>[],
     ): void {

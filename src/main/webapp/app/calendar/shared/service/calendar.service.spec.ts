@@ -20,7 +20,7 @@ describe('CalendarService', () => {
 
     let calendarApiService: {
         getCalendarEventsOverlappingMonths: ReturnType<typeof vi.fn>;
-        getCalendarEventSubscriptionToken: ReturnType<typeof vi.fn>;
+        getOrCreateCalendarEventSubscriptionToken: ReturnType<typeof vi.fn>;
         rotateCalendarEventSubscriptionToken: ReturnType<typeof vi.fn>;
     };
 
@@ -79,11 +79,11 @@ describe('CalendarService', () => {
     beforeEach(() => {
         calendarApiService = {
             getCalendarEventsOverlappingMonths: vi.fn(),
-            getCalendarEventSubscriptionToken: vi.fn(),
+            getOrCreateCalendarEventSubscriptionToken: vi.fn(),
             rotateCalendarEventSubscriptionToken: vi.fn(),
         };
 
-        calendarApiService.getCalendarEventSubscriptionToken.mockReturnValue(of(testToken));
+        calendarApiService.getOrCreateCalendarEventSubscriptionToken.mockReturnValue(of(testToken));
 
         TestBed.configureTestingModule({
             providers: [
@@ -99,7 +99,7 @@ describe('CalendarService', () => {
     });
 
     it('should load events and create unfiltered event map', async () => {
-        expect(calendarApiService.getCalendarEventSubscriptionToken).toHaveBeenCalledOnce();
+        expect(calendarApiService.getOrCreateCalendarEventSubscriptionToken).toHaveBeenCalledOnce();
 
         service.includedEventFilterOptions.set([
             CalendarEventFilterOption.LectureEvents,
@@ -158,7 +158,7 @@ describe('CalendarService', () => {
     });
 
     it('should load events and create filtered event map', async () => {
-        expect(calendarApiService.getCalendarEventSubscriptionToken).toHaveBeenCalledOnce();
+        expect(calendarApiService.getOrCreateCalendarEventSubscriptionToken).toHaveBeenCalledOnce();
 
         service.includedEventFilterOptions.set([CalendarEventFilterOption.LectureEvents, CalendarEventFilterOption.ExamEvents]);
 
@@ -199,7 +199,7 @@ describe('CalendarService', () => {
     });
 
     it('should return filtered map when toggling options', async () => {
-        expect(calendarApiService.getCalendarEventSubscriptionToken).toHaveBeenCalledOnce();
+        expect(calendarApiService.getOrCreateCalendarEventSubscriptionToken).toHaveBeenCalledOnce();
 
         service.includedEventFilterOptions.set([CalendarEventFilterOption.ExamEvents]);
 
@@ -238,7 +238,7 @@ describe('CalendarService', () => {
     });
 
     it('should load subscription token and set token property', async () => {
-        expect(calendarApiService.getCalendarEventSubscriptionToken).toHaveBeenCalledOnce();
+        expect(calendarApiService.getOrCreateCalendarEventSubscriptionToken).toHaveBeenCalledOnce();
         // Allow microtasks to complete
         await Promise.resolve();
         expect(service.subscriptionToken()).toBe(testToken);
@@ -285,11 +285,11 @@ describe('CalendarService', () => {
         await Promise.resolve();
         // the server stored a new token, but the response of the replacement was lost
         calendarApiService.rotateCalendarEventSubscriptionToken.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 0 })));
-        calendarApiService.getCalendarEventSubscriptionToken.mockReturnValue(of('tokenStoredByTheServer'));
+        calendarApiService.getOrCreateCalendarEventSubscriptionToken.mockReturnValue(of('tokenStoredByTheServer'));
 
         await expect(firstValueFrom(service.rotateSubscriptionToken())).rejects.toBeInstanceOf(HttpErrorResponse);
 
-        expect(calendarApiService.getCalendarEventSubscriptionToken).toHaveBeenCalledTimes(2);
+        expect(calendarApiService.getOrCreateCalendarEventSubscriptionToken).toHaveBeenCalledTimes(2);
         expect(service.subscriptionToken()).toBe('tokenStoredByTheServer');
     });
 
@@ -297,7 +297,7 @@ describe('CalendarService', () => {
         await Promise.resolve();
         calendarApiService.rotateCalendarEventSubscriptionToken.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 503 })));
         const pendingRead = new Subject<string>();
-        calendarApiService.getCalendarEventSubscriptionToken.mockReturnValue(pendingRead);
+        calendarApiService.getOrCreateCalendarEventSubscriptionToken.mockReturnValue(pendingRead);
         const failures: unknown[] = [];
         service.rotateSubscriptionToken().subscribe({ error: (error) => failures.push(error) });
 
@@ -325,7 +325,7 @@ describe('CalendarService', () => {
     it('should report the failed replacement and offer a retry when the token cannot be read again either', async () => {
         await Promise.resolve();
         calendarApiService.rotateCalendarEventSubscriptionToken.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 0 })));
-        calendarApiService.getCalendarEventSubscriptionToken.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 0 })));
+        calendarApiService.getOrCreateCalendarEventSubscriptionToken.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 0 })));
 
         await expect(firstValueFrom(service.rotateSubscriptionToken())).rejects.toBeInstanceOf(HttpErrorResponse);
 
@@ -333,7 +333,7 @@ describe('CalendarService', () => {
         expect(service.subscriptionTokenLoadFailed()).toBe(true);
         expect(service.subscriptionTokenRotating()).toBe(false);
 
-        calendarApiService.getCalendarEventSubscriptionToken.mockReturnValue(of('tokenAfterRetry'));
+        calendarApiService.getOrCreateCalendarEventSubscriptionToken.mockReturnValue(of('tokenAfterRetry'));
         service.reloadSubscriptionToken();
 
         expect(service.subscriptionToken()).toBe('tokenAfterRetry');
@@ -342,11 +342,11 @@ describe('CalendarService', () => {
 
     it('should not read the token again while it is known', async () => {
         await Promise.resolve();
-        const reads = calendarApiService.getCalendarEventSubscriptionToken.mock.calls.length;
+        const reads = calendarApiService.getOrCreateCalendarEventSubscriptionToken.mock.calls.length;
 
         service.reloadSubscriptionToken();
 
-        expect(calendarApiService.getCalendarEventSubscriptionToken).toHaveBeenCalledTimes(reads);
+        expect(calendarApiService.getOrCreateCalendarEventSubscriptionToken).toHaveBeenCalledTimes(reads);
     });
 
     it('should keep the token after a rejection that cannot have replaced it', async () => {
@@ -355,7 +355,7 @@ describe('CalendarService', () => {
 
         await expect(firstValueFrom(service.rotateSubscriptionToken())).rejects.toBeInstanceOf(HttpErrorResponse);
 
-        expect(calendarApiService.getCalendarEventSubscriptionToken).toHaveBeenCalledOnce();
+        expect(calendarApiService.getOrCreateCalendarEventSubscriptionToken).toHaveBeenCalledOnce();
         expect(service.subscriptionToken()).toBe(testToken);
     });
 
@@ -405,7 +405,7 @@ describe('CalendarService', () => {
     });
 
     it('should refresh', async () => {
-        expect(calendarApiService.getCalendarEventSubscriptionToken).toHaveBeenCalledOnce();
+        expect(calendarApiService.getOrCreateCalendarEventSubscriptionToken).toHaveBeenCalledOnce();
         await Promise.resolve();
 
         service.includedEventFilterOptions.set([CalendarEventFilterOption.LectureEvents, CalendarEventFilterOption.ExamEvents]);
@@ -438,7 +438,7 @@ describe('CalendarService - authentication state changes', () => {
 
     let calendarApiService: {
         getCalendarEventsOverlappingMonths: ReturnType<typeof vi.fn>;
-        getCalendarEventSubscriptionToken: ReturnType<typeof vi.fn>;
+        getOrCreateCalendarEventSubscriptionToken: ReturnType<typeof vi.fn>;
         rotateCalendarEventSubscriptionToken: ReturnType<typeof vi.fn>;
     };
 
@@ -450,11 +450,11 @@ describe('CalendarService - authentication state changes', () => {
 
         calendarApiService = {
             getCalendarEventsOverlappingMonths: vi.fn(),
-            getCalendarEventSubscriptionToken: vi.fn(),
+            getOrCreateCalendarEventSubscriptionToken: vi.fn(),
             rotateCalendarEventSubscriptionToken: vi.fn(),
         };
 
-        calendarApiService.getCalendarEventSubscriptionToken.mockReturnValue(of(testToken));
+        calendarApiService.getOrCreateCalendarEventSubscriptionToken.mockReturnValue(of(testToken));
 
         TestBed.configureTestingModule({
             providers: [
@@ -467,7 +467,7 @@ describe('CalendarService - authentication state changes', () => {
         });
 
         scoped = TestBed.inject(CalendarService);
-        expect(calendarApiService.getCalendarEventSubscriptionToken).toHaveBeenCalledOnce();
+        expect(calendarApiService.getOrCreateCalendarEventSubscriptionToken).toHaveBeenCalledOnce();
     });
 
     afterEach(() => {
@@ -487,10 +487,10 @@ describe('CalendarService - authentication state changes', () => {
         expect(scoped.eventMap().size).toBe(0);
         expect(scoped.subscriptionToken()).toBeUndefined();
 
-        calendarApiService.getCalendarEventSubscriptionToken.mockReturnValue(of('newToken'));
+        calendarApiService.getOrCreateCalendarEventSubscriptionToken.mockReturnValue(of('newToken'));
 
         authState.next({ id: 42 } as User);
-        expect(calendarApiService.getCalendarEventSubscriptionToken).toHaveBeenCalledTimes(2);
+        expect(calendarApiService.getOrCreateCalendarEventSubscriptionToken).toHaveBeenCalledTimes(2);
         expect(scoped.subscriptionToken()).toBe('newToken');
     });
 

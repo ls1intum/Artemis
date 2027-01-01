@@ -650,7 +650,7 @@ class LocalVCAccessLogRecorderServiceTest {
 
     @Test
     void theParticipationIsThePreferredTargetAndTheStaffRepositoryTheFallback() {
-        var participationTarget = accessLogRecorder.targetOf(Optional.of(testParticipation), 1L, new LocalVCRepositoryUri("https://example.test/git/ABC/abc-tests.git"));
+        var participationTarget = accessLogRecorder.targetOf(Optional.of(testParticipation.getId()), 1L, new LocalVCRepositoryUri("https://example.test/git/ABC/abc-tests.git"));
         var staffTarget = accessLogRecorder.targetOf(Optional.empty(), 1L, new LocalVCRepositoryUri("https://example.test/git/ABC/abc-tests.git"));
 
         assertThat(participationTarget).contains(new AccessLogTarget.OfParticipation(testParticipation.getId()));

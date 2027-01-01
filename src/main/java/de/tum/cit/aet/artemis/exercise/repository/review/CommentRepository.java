@@ -16,6 +16,7 @@ import org.springframework.stereotype.Repository;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 import de.tum.cit.aet.artemis.exercise.domain.review.Comment;
 import de.tum.cit.aet.artemis.exercise.domain.review.CommentType;
+import de.tum.cit.aet.artemis.exercise.dto.review.CommentDTO;
 
 /**
  * Spring Data repository for the Comment entity.
@@ -49,6 +50,22 @@ public interface CommentRepository extends ArtemisJpaRepository<Comment, Long> {
                 AND c.type = :type
             """)
     List<Comment> findByThreadIdsAndType(@Param("threadIds") Collection<Long> threadIds, @Param("type") CommentType type);
+
+    /**
+     * Find the comments of all threads of an exercise.
+     *
+     * @param exerciseId the exercise id
+     * @return the comments, ordered by creation date and id
+     */
+    @Query("""
+            SELECT new de.tum.cit.aet.artemis.exercise.dto.review.CommentDTO(c.id, c.thread.id, author.firstName, author.lastName, author.login, c.type, c.content,
+                c.initialVersion.id, c.initialCommitSha, c.createdDate, c.lastModifiedDate)
+            FROM Comment c
+                LEFT JOIN c.author author
+            WHERE c.thread.exercise.id = :exerciseId
+            ORDER BY c.createdDate, c.id
+            """)
+    List<CommentDTO> findDTOsByExerciseId(@Param("exerciseId") long exerciseId);
 
     /**
      * Count the number of comments belonging to a given thread.

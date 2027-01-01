@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 
+import java.util.List;
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -82,6 +84,18 @@ class IrisSettingsServiceTest extends AbstractIrisIntegrationTest {
 
         assertThat(irisSettingsService.isEnabledForCourse(course)).isFalse();
         assertThat(irisSettingsService.isEnabledForCourse(course.getId())).isFalse();
+    }
+
+    @Test
+    void courseLists_reflectDisabledCoursesAndTreatAMissingRowAsEnabled() {
+        var enabledCourse = courseUtilService.createCourse();
+        var courseWithoutSettings = courseUtilService.createCourse();
+        irisCourseSettingsRepository.deleteByCourseId(courseWithoutSettings.getId());
+        disableIrisFor(course);
+
+        assertThat(irisSettingsService.filterCourseIdsWithIrisEnabled(List.of(courseWithoutSettings.getId(), course.getId(), enabledCourse.getId())))
+                .containsExactly(courseWithoutSettings.getId(), enabledCourse.getId());
+        assertThat(irisSettingsService.findCourseIdsWithIrisDisabled()).contains(course.getId()).doesNotContain(enabledCourse.getId(), courseWithoutSettings.getId());
     }
 
     @Test

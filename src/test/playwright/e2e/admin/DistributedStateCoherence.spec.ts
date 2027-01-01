@@ -116,7 +116,7 @@ test.describe('Distributed state coherence', { tag: '@multi-node' }, () => {
             let refusal: string | undefined;
             let lastOutcome = '';
             for (let attempt = 1; attempt <= 5 && refusal === undefined; attempt++) {
-                const [first, second] = await Promise.all([startingNode.get(checkUrl, { timeout: 120_000 }), competingNode.get(checkUrl, { timeout: 120_000 })]);
+                const [first, second] = await Promise.all([startingNode.post(checkUrl, { timeout: 120_000 }), competingNode.post(checkUrl, { timeout: 120_000 })]);
                 const outcomes = [
                     { node: NODE_URLS[0], status: first.status(), body: await bodyOf(first) },
                     { node: NODE_URLS[1], status: second.status(), body: await bodyOf(second) },
@@ -207,7 +207,7 @@ test.describe('Distributed state coherence', { tag: '@multi-node' }, () => {
                 .not.toContain('PlagiarismChecks');
 
             // The other node must not only know about the toggle, it must also act on it.
-            const refused = await otherNode.get('api/text/text-exercises/0/check-plagiarism?similarityThreshold=0&minimumScore=0&minimumSize=0');
+            const refused = await otherNode.post('api/text/text-exercises/0/check-plagiarism?similarityThreshold=0&minimumScore=0&minimumSize=0');
             expect(refused.status(), `${NODE_URLS[1]} should refuse a disabled feature: ${await bodyOf(refused)}`).toBe(403);
         } finally {
             const restore = await adminNode.put('api/admin/feature-toggle', { data: { PlagiarismChecks: true } });

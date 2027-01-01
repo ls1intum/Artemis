@@ -111,12 +111,12 @@ public class User extends AbstractAuditingEntity implements Participant {
      * account to be <b>internal</b> ({@link #isInternal()}). That is what
      * {@link de.tum.cit.aet.artemis.account.service.user.UserCreationService#createUser} checks. An externally managed
      * account authenticates against the external identity provider, so Artemis has no activation step to offer it: the
-     * recovery key is redeemable only through {@code GET /activate}, which never sends an external account there.
+     * recovery key is redeemable only through {@code POST /activate}, which never sends an external account there.
      * Creating an external account unactivated therefore produces an account that <em>nothing</em> can ever activate. This
      * really happened: the student import created LDAP users unactivated, and they lost repository access as soon as git
      * authentication began enforcing this flag.
      * <p>
-     * Being internal is necessary but not by itself sufficient for the key to be redeemable: {@code GET /activate} and the
+     * Being internal is necessary but not by itself sufficient for the key to be redeemable: {@code POST /activate} and the
      * mail carrying the key are both gated behind {@code artemis.user-management.registration.enabled}, so on an instance
      * with self-registration disabled even an internal account has no way to redeem one. Creation is deliberately
      * <em>not</em> narrowed to match, because the LTI launch also creates an internal account through the factory. Whether

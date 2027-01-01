@@ -26,8 +26,9 @@ import { By } from '@angular/platform-browser';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 import { TranslateService } from '@ngx-translate/core';
 import { IKeyboardEvent, editor } from 'monaco-editor';
-import { CommentThread, CommentThreadLocationType } from 'app/exercise/shared/entities/review/comment-thread.model';
-import { CommentType } from 'app/exercise/shared/entities/review/comment.model';
+import { CommentThread } from 'app/openapi/model/comment-thread';
+import { CommentThreadLocationType } from 'app/openapi/model/comment-thread-location-type';
+import { CommentType } from 'app/openapi/model/comment-type';
 import { ReviewCommentWidgetManager } from 'app/exercise/review/review-comment-widget-manager';
 import { ExerciseReviewCommentService } from 'app/exercise/review/exercise-review-comment.service';
 
@@ -1838,7 +1839,7 @@ describe('CodeEditorMonacoComponent', () => {
         fixture.componentRef.setInput('selectedRepository', RepositoryType.AUXILIARY);
         fixture.changeDetectorRef.detectChanges();
         expect(config.getDraftContext({ lineNumber: 2, fileName: 'src/Foo.java' })).toEqual({
-            targetType: CommentThreadLocationType.AUXILIARY_REPO,
+            targetType: CommentThreadLocationType.AuxiliaryRepo,
             filePath: 'src/Foo.java',
             auxiliaryRepositoryId: 7,
         });
@@ -1846,7 +1847,7 @@ describe('CodeEditorMonacoComponent', () => {
         const thread = {
             id: 11,
             exerciseId: 1,
-            targetType: CommentThreadLocationType.AUXILIARY_REPO,
+            targetType: CommentThreadLocationType.AuxiliaryRepo,
             auxiliaryRepositoryId: 7,
             filePath: 'src/Foo.java',
             initialLineNumber: 1,
@@ -1890,7 +1891,7 @@ describe('CodeEditorMonacoComponent', () => {
             comments: [
                 {
                     id: 42,
-                    type: CommentType.CONSISTENCY_CHECK,
+                    type: CommentType.ConsistencyCheck,
                     createdDate: '2026-01-01T00:00:00Z',
                 },
             ],
@@ -1917,7 +1918,7 @@ describe('CodeEditorMonacoComponent', () => {
         const onSavedFilesSpy = vi.fn();
         comp.onSavedFiles.subscribe(onSavedFilesSpy);
         const thread = {
-            comments: [{ id: 42, type: CommentType.CONSISTENCY_CHECK, createdDate: '2026-01-01T00:00:00Z' }],
+            comments: [{ id: 42, type: CommentType.ConsistencyCheck, createdDate: '2026-01-01T00:00:00Z' }],
         } as any;
 
         internals(comp).persistInlineFixApplication(thread);

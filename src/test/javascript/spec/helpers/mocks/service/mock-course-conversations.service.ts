@@ -54,6 +54,10 @@ export class MockCourseConversationsService {
 
     messagesLoaded(conversationId: number, request: ConversationReadRequest): void {}
 
+    isMarkedAsUnreadSince(conversationId: number, request: ConversationReadRequest): boolean {
+        return false;
+    }
+
     setUpConversationService = (course: Course): Observable<never> => {
         return EMPTY;
     };

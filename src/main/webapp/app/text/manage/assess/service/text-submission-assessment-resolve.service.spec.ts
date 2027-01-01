@@ -42,7 +42,7 @@ describe('Text submission assessment resolvers', () => {
 
             resolver.resolve(routeSnapshot({ 'correction-round': '1' }, { exerciseId: '7' })).subscribe();
 
-            expect(spy).toHaveBeenCalledExactlyOnceWith(7, 'lock', 1);
+            expect(spy).toHaveBeenCalledExactlyOnceWith(7, true, 1);
         });
 
         it.each([
@@ -57,7 +57,7 @@ describe('Text submission assessment resolvers', () => {
 
             resolver.resolve(routeSnapshot(param === undefined ? {} : { 'correction-round': param }, { exerciseId: '7' })).subscribe();
 
-            expect(spy).toHaveBeenCalledExactlyOnceWith(7, 'lock', 0);
+            expect(spy).toHaveBeenCalledExactlyOnceWith(7, true, 0);
         });
 
         it.each([

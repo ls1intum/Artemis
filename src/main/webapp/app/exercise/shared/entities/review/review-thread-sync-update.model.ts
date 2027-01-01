@@ -1,5 +1,5 @@
-import { Comment } from 'app/exercise/shared/entities/review/comment.model';
-import { CommentThread } from 'app/exercise/shared/entities/review/comment-thread.model';
+import { Comment } from 'app/openapi/model/comment';
+import { CommentThread } from 'app/openapi/model/comment-thread';
 
 export enum ReviewThreadSyncAction {
     THREAD_CREATED = 'THREAD_CREATED',

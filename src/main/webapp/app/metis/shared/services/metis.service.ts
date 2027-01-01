@@ -398,11 +398,11 @@ export class MetisService {
     }
 
     /**
-     * The current student's own check of an exercise; the server resolves the participation from the login.
+     * Brings the current student's own check of an exercise up to date and returns it; the server resolves the participation from the login.
      * @param exerciseId the exercise the student opened
      */
     studentCheck(exerciseId: number): Observable<MetisStudentCheckDTO> {
-        return this.studentCheckApi.getOwnCheck(exerciseId).pipe(map(toStudentCheck));
+        return this.studentCheckApi.refreshOwnCheck(exerciseId).pipe(map(toStudentCheck));
     }
 
     /**

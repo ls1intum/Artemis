@@ -130,10 +130,10 @@ async function createManualAssessment(client, exercise, exerciseType, assessorLo
     let lockUrl;
     switch (exerciseType) {
         case 'modeling':
-            lockUrl = `/api/modeling/exercises/${exercise.id}/modeling-submission-without-assessment?lock=true&correction-round=0`;
+            lockUrl = `/api/modeling/exercises/${exercise.id}/modeling-submission-without-assessment/lock?correction-round=0`;
             break;
         case 'text':
-            lockUrl = `/api/text/exercises/${exercise.id}/text-submission-without-assessment?lock=true&correction-round=0`;
+            lockUrl = `/api/text/exercises/${exercise.id}/text-submission-without-assessment/lock?correction-round=0`;
             break;
         default:
             return false;
@@ -142,7 +142,7 @@ async function createManualAssessment(client, exercise, exerciseType, assessorLo
     // Lock a submission for assessment
     let lockResponse;
     try {
-        lockResponse = await client.get(lockUrl);
+        lockResponse = await client.post(lockUrl);
     } catch (lockError) {
         const status = lockError.response?.status;
         if (status === 403) {

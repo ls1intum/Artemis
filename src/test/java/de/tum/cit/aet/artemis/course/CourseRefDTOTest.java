@@ -11,7 +11,7 @@ class CourseRefDTOTest {
 
     @Test
     void fromReturnsNullForNullInput() {
-        assertThat(CourseRefDTO.from(null)).isNull();
+        assertThat(CourseRefDTO.from((Course) null)).isNull();
     }
 
     @Test
