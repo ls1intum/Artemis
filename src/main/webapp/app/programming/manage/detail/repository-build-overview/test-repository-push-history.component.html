@@ -35,7 +35,9 @@
                     <div class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-(--tumaet-ui-border-color) pt-2">
                         <span class="font-medium">{{ prefix + build.target | artemisTranslate }}</span>
                         @if (build.buildJobId; as jobId) {
-                            <span>{{ prefix + 'job' | artemisTranslate }} <code class="break-all">{{ jobId }}</code></span>
+                            <span
+                                >{{ prefix + 'job' | artemisTranslate }} <code class="break-all">{{ jobId }}</code></span
+                            >
                         }
                         <time [attr.datetime]="build.requestedAt">{{ build.requestedAt | artemisDate: 'time' : true }}</time>
                         @if ((!build.status || build.status === 'QUEUED') && build.dispatch && build.dispatch !== 'SUBMITTED') {

@@ -53,7 +53,6 @@ import de.tum.cit.aet.artemis.localvc.service.LocalVCRepositoryUri;
 import de.tum.cit.aet.artemis.programming.domain.FileType;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseParticipation;
-import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseTestCase;
 import de.tum.cit.aet.artemis.programming.domain.Repository;
 import de.tum.cit.aet.artemis.programming.domain.RepositoryType;
 import de.tum.cit.aet.artemis.programming.domain.TestRepositoryPush;
@@ -101,8 +100,6 @@ public class GenerationPersistenceService {
     private final ProgrammingSubmissionService programmingSubmissionService;
 
     private final ExerciseVersionService exerciseVersionService;
-
-    private final ProgrammingExerciseTestCaseRepository testCaseRepository;
 
     private final ResultRepository resultRepository;
 
@@ -158,7 +155,6 @@ public class GenerationPersistenceService {
         this.testPushService = testPushService;
         this.programmingSubmissionService = programmingSubmissionService;
         this.exerciseVersionService = exerciseVersionService;
-        this.testCaseRepository = testCaseRepository;
         this.resultRepository = resultRepository;
         this.programmingExerciseRepository = programmingExerciseRepository;
         this.programmingExerciseTaskService = programmingExerciseTaskService;
@@ -486,7 +482,7 @@ public class GenerationPersistenceService {
         finalizationGuard.run();
         if (testsBuildSignal != null) {
             testsBuildSignal = triggerTestsBuild(exercise, testsBuildSignal);
-            awaitTestCaseSynchronization(exercise.getId(), testsBuildSignal, failOnFinalizationFailure);
+            testsBuildSignal.awaitSynchronization(exercise.getId(), liveSaves, programmingSubmissionService, testCaseSyncTimeout, testCaseSyncPoll, failOnFinalizationFailure);
         }
         // Grading-only changes still need the finalization guard, even without a new tests commit.
         finalizationGuard.run();
@@ -981,39 +977,4 @@ public class GenerationPersistenceService {
             throw new IllegalStateException("Unexpected error triggering the test-case-syncing build for exercise " + exercise.getId() + ": " + e.getMessage(), e);
         }
     }
-
-    private void awaitTestCaseSynchronization(long exerciseId, TestsBuildSignal signal, boolean failOnError) {
-        try {
-            awaitBuildProcessedTestCaseSet(exerciseId, signal, failOnError);
-        }
-        catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            if (failOnError) {
-                throw new IllegalStateException("Interrupted while waiting for generated exercise test-case synchronization", e);
-            }
-        }
-        catch (RuntimeException e) {
-            if (failOnError) {
-                throw e;
-            }
-            log.warn("Could not await test-case synchronization for generated exercise {}: {}", exerciseId, e.getMessage());
-        }
-    }
-
-    private Set<ProgrammingExerciseTestCase> awaitBuildProcessedTestCaseSet(long exerciseId, TestsBuildSignal signal, boolean failOnTimeout) throws InterruptedException {
-        long deadline = System.nanoTime() + testCaseSyncTimeout.toNanos();
-        while (System.nanoTime() < deadline) {
-            if (liveSaves.testCaseSynchronizationCompleted(exerciseId, signal.solutionCommitHash(), signal.testsCommitHash()) && programmingSubmissionService
-                    .existsNewerSuccessfulTestResultForParticipationAndCommitHash(signal.solutionParticipationId(), signal.testsCommitHash(), signal.baselineLatestResultId())) {
-                return testCaseRepository.findByExerciseId(exerciseId);
-            }
-            Thread.sleep(testCaseSyncPoll.toMillis());
-        }
-        if (failOnTimeout) {
-            throw new IllegalStateException("Timed out waiting for the tests-build result of generated exercise " + exerciseId);
-        }
-        log.warn("Timed out waiting for the tests-build result of reverted exercise {}", exerciseId);
-        return testCaseRepository.findByExerciseId(exerciseId);
-    }
-
 }
