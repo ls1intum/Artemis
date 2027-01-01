@@ -24,6 +24,8 @@ api/admin-standardized-competency-api.ts
 api/admin-standardized-competency-resources.ts
 api/admin-system-notification-api.ts
 api/admin-system-notification-resources.ts
+api/agent-token-api.ts
+api/agent-token-resources.ts
 api/answer-message-api.ts
 api/answer-message-resources.ts
 api/apollon-conversion-api.ts
@@ -186,6 +188,8 @@ api/participation-deletion-api.ts
 api/participation-retrieval-api.ts
 api/participation-retrieval-resources.ts
 api/participation-update-api.ts
+api/passkey-api.ts
+api/passkey-resources.ts
 api/plagiarism-answer-post-api.ts
 api/plagiarism-api.ts
 api/plagiarism-case-api.ts
@@ -261,6 +265,7 @@ api/text-submission-api.ts
 api/text-submission-resources.ts
 api/text-unit-api.ts
 api/text-unit-resources.ts
+api/token-api.ts
 api/tum-live-upload-api.ts
 api/tum-live-upload-resources.ts
 api/tutor-participation-api.ts
@@ -275,11 +280,14 @@ api/user-api.ts
 api/user-course-notification-setting-api.ts
 api/user-course-notification-setting-resources.ts
 api/user-course-notification-status-api.ts
+api/user-session-api.ts
+api/user-session-resources.ts
 model/action-type.ts
 model/active-exam.ts
 model/active-generation.ts
 model/added-to-channel-course-notification.ts
 model/added-to-channel-payload.ts
+model/agent-token.ts
 model/ai-selection-decision.ts
 model/answer-counter.ts
 model/answer-message.ts
@@ -454,6 +462,7 @@ model/course-score-summary.ts
 model/course-with-id.ts
 model/course-with-team-exercises.ts
 model/course.ts
+model/create-agent-token.ts
 model/create-announcement.ts
 model/create-answer-post.ts
 model/create-comment-thread-group.ts
@@ -465,6 +474,8 @@ model/create-or-update-tutorial-group-session-request.ts
 model/create-post-conversation.ts
 model/create-post.ts
 model/create-test-run.ts
+model/created-agent-token.ts
+model/credential-revocation-choice.ts
 model/deep-linking-target.ts
 model/deep-linking-type.ts
 model/deregistered-from-tutorial-group-course-notification.ts
@@ -935,6 +946,8 @@ model/participation-submission.ts
 model/participation-update.ts
 model/participation-with-exercise.ts
 model/participation.ts
+model/passkey.ts
+model/password-change.ts
 model/pending-email-change.ts
 model/phase.ts
 model/placement-type.ts
@@ -1342,6 +1355,7 @@ model/text-submission-without-assessment.ts
 model/text-unit.ts
 model/timing.ts
 model/tokens.ts
+model/tool-token-type.ts
 model/transcription-status.ts
 model/tum-live-upload-availability.ts
 model/tum-live-upload-start.ts
@@ -1407,6 +1421,7 @@ model/user-name-ref.ts
 model/user-name.ts
 model/user-public-info.ts
 model/user-role.ts
+model/user-session.ts
 model/user-summary.ts
 model/user-with-id-and-login.ts
 model/user.ts

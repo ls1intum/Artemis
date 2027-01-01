@@ -14,7 +14,9 @@
  * @generated from OpenAPI specification
  */
 import { httpResource, HttpResourceRef } from '@angular/common/http';
+import { Signal } from '@angular/core';
 import { PendingEmailChange } from '../model/pending-email-change';
+import { appendQueryParam } from './query-params';
 
 const BASE_PATH = '';
 
@@ -26,5 +28,29 @@ const BASE_PATH = '';
 export function getPendingEmailChangeResource(): HttpResourceRef<(PendingEmailChange) | null | undefined> {
     return httpResource<(PendingEmailChange) | null>(() => {
         return `${BASE_PATH}/api/account/pending-email-change`;
+    });
+}
+
+/**
+ * Query parameters for getStudentGitToken
+ */
+export interface GetStudentGitTokenParams {
+    participationId: number;
+}
+
+/**
+ * Get the own Git token for a participation
+ *
+ * Creates a reactive HTTP resource that automatically refetches when signals change.
+ * @param params Optional signal containing query parameters
+ */
+export function getStudentGitTokenResource(params: Signal<GetStudentGitTokenParams>): HttpResourceRef<string | undefined> {
+    return httpResource.text(() => {
+        const queryParams = params();
+        const searchParams = new URLSearchParams();
+        appendQueryParam(searchParams, 'participationId', queryParams.participationId);
+        const queryString = searchParams.toString();
+        const query = queryString ? '?' + queryString : '';
+        return `${BASE_PATH}/api/account/student-git-token${query}`;
     });
 }

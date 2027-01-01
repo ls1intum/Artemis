@@ -40,6 +40,7 @@ api/tutor-participation-resources.ts
 api/participation-update-resources.ts
 api/hyperion-programming-variant-resources.ts
 api/user-course-notification-status-resources.ts
+api/token-resources.ts
 api/hyperion-problem-statement-resources.ts
 api/quiz-exercise-deletion-resources.ts
 api/iris-global-search-resources.ts
