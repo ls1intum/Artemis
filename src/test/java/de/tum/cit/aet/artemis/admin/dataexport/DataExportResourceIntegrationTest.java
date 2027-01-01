@@ -35,6 +35,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.io.Resource;
 import org.springframework.data.auditing.AuditingHandler;
 import org.springframework.http.HttpStatus;
+import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.util.LinkedMultiValueMap;
 
@@ -188,7 +189,9 @@ class DataExportResourceIntegrationTest extends AbstractSpringIntegrationIndepen
         // The file passes the readability check but is gone when it is opened, which is possible between the two calls.
         try (MockedStatic<Files> files = mockStatic(Files.class, Mockito.CALLS_REAL_METHODS)) {
             files.when(() -> Files.newInputStream(eq(filePath))).thenThrow(new IOException("file vanished"));
-            assertThatThrownBy(() -> dataExportService.downloadDataExport(dataExport)).isInstanceOf(InternalServerErrorException.class);
+            var response = new MockHttpServletResponse();
+            assertThatThrownBy(() -> dataExportService.downloadDataExport(dataExport, response)).isInstanceOf(InternalServerErrorException.class);
+            assertThat(response.getCookies()).isEmpty();
         }
     }
 

@@ -132,13 +132,11 @@ public class AdminDataExportResource {
         DataExport dataExport = findDataExportWithFileElseThrow(dataExportId);
         dataExportService.checkDataExportCanBeDownloadedElseThrow(dataExport);
 
-        Resource resource = dataExportService.downloadDataExport(dataExport);
+        Resource resource = dataExportService.downloadDataExport(dataExport, response);
         File finalZipFile = Path.of(dataExport.getFilePath()).toFile();
         ContentDisposition contentDisposition = ContentDisposition.builder("attachment").filename(finalZipFile.getName()).build();
         HttpHeaders headers = new HttpHeaders();
         headers.setContentDisposition(contentDisposition);
-        // not part of the headers above, because these replace a renewed login cookie
-        response.addHeader(HttpHeaders.SET_COOKIE, dataExportService.buildDownloadStartedCookie(dataExport).toString());
         return ResponseEntity.ok().contentLength(finalZipFile.length()).headers(headers).contentType(MediaType.APPLICATION_OCTET_STREAM).header("filename", finalZipFile.getName())
                 .body(resource);
     }

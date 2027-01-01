@@ -9,6 +9,8 @@ import java.time.Duration;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 
+import jakarta.servlet.http.HttpServletResponse;
+
 import org.jspecify.annotations.NonNull;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -17,6 +19,7 @@ import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
 import org.springframework.core.io.InputStreamResource;
 import org.springframework.core.io.Resource;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseCookie;
 import org.springframework.stereotype.Service;
 
@@ -98,15 +101,18 @@ public class DataExportService {
      * Opens the file of the data export for the download. {@link #recordDownload} stores that the user downloaded it.
      *
      * @param dataExport the data export to download
+     * @param response   the response that gets the cookie with which the client notices the start of the download
      * @return the resource that streams the data export file
      * @throws EntityNotFoundException      if the file of the data export does not exist on this instance, either because it is gone or because it was written to
      *                                          a folder that the instances do not share
      * @throws InternalServerErrorException if the file exists but could not be opened
      */
-    public Resource downloadDataExport(DataExport dataExport) {
+    public Resource downloadDataExport(DataExport dataExport, HttpServletResponse response) {
         var filePath = checkFileIsReadableElseThrow(dataExport);
         try {
-            return new InputStreamResource(Files.newInputStream(filePath));
+            var file = new InputStreamResource(Files.newInputStream(filePath));
+            addDownloadStartedCookie(dataExport, response);
+            return file;
         }
         catch (IOException e) {
             log.error("Could not open data export file", e);
@@ -115,15 +121,15 @@ public class DataExportService {
     }
 
     /**
-     * Builds the cookie that tells the client that the server sends the file. The browser handles the download itself, so the client cannot see the response otherwise, and the
-     * request for the file must not write into the database. The client calls the endpoint that uses {@link #recordDownload} after it finds the cookie.
-     *
-     * @param dataExport the data export whose file is sent
-     * @return the cookie for the response with the file
+     * Tells the client that the server sends the file. The browser handles the download itself, so the client cannot see the response otherwise, and the request for the file must
+     * not write into the database. The client calls the endpoint that uses {@link #recordDownload} after it finds the cookie.
      */
-    public ResponseCookie buildDownloadStartedCookie(DataExport dataExport) {
-        return ResponseCookie.from("data-export-" + dataExport.getId() + "-download-started", "true").httpOnly(false) // the client reads it
+    private void addDownloadStartedCookie(DataExport dataExport, HttpServletResponse response) {
+        String name = "data-export-" + dataExport.getId() + "-download-started";
+        var cookie = ResponseCookie.from(name, "true").httpOnly(false) // NOSONAR java:S3330 - reviewed, the client reads this cookie and it contains nothing secret
                 .sameSite("Strict").secure(jwtCookieService.isSecureCookie()).path("/").maxAge(Duration.ofMinutes(1)).build();
+        // not through the headers of the ResponseEntity, because these replace a renewed login cookie
+        response.addHeader(HttpHeaders.SET_COOKIE, cookie.toString());
     }
 
     /**
