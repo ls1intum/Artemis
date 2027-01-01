@@ -278,9 +278,6 @@ class FeatureUsageAnnotationTest extends AbstractArchitectureTest {
                 [Feature Usage Analysis](/developer/feature-usage) for how the tracking works.
 
                 """);
-        long modules = endpoints.stream().map(Endpoint::module).distinct().count();
-        document.append("Currently %d product areas, %d features, %d REST endpoints in %d modules, and %d interaction overrides.%n%n".formatted(ProductArea.values().length,
-                UserFeature.values().length, endpoints.size(), modules, endpoints.stream().filter(endpoint -> endpoint.override() != null).count()));
 
         for (ProductArea area : ProductArea.values()) {
             document.append("## %s%n%n".formatted(names.path("area").path(area.name()).asString(area.name())));

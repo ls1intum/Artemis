@@ -45,4 +45,7 @@ export interface CourseSummaryDTO {
     numberOfLectures: number;
     numberOfFaqs: number;
     numberOfTutorialGroups: number;
+
+    /** Titles of the exams in other courses that use the grades of this course as a bonus, missing if there are none. */
+    examsLosingBonus?: string[];
 }

@@ -14,6 +14,7 @@ import org.springframework.stereotype.Service;
 
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
 import de.tum.cit.aet.artemis.admin.repository.LLMTokenUsageTraceRepository;
+import de.tum.cit.aet.artemis.assessment.repository.BonusRepository;
 import de.tum.cit.aet.artemis.assessment.repository.ResultRepository;
 import de.tum.cit.aet.artemis.atlas.api.CompetencyApi;
 import de.tum.cit.aet.artemis.atlas.api.CompetencyProgressApi;
@@ -83,12 +84,14 @@ public class CourseAdminService {
 
     private final Optional<CompetencyApi> competencyApi;
 
+    private final BonusRepository bonusRepository;
+
     public CourseAdminService(BuildJobRepository buildJobRepository, PostRepository postRepository, AnswerPostRepository answerPostRepository,
             Optional<LectureRepositoryApi> lectureRepositoryApi, Optional<ExamMetricsApi> examMetricsApi, ExerciseRepository exerciseRepository, UserRepository userRepository,
             CourseRepository courseRepository, ParticipationRepository participationRepository, SubmissionRepository submissionRepository, ResultRepository resultRepository,
             LLMTokenUsageTraceRepository llmTokenUsageTraceRepository, Optional<CompetencyProgressApi> competencyProgressApi, Optional<LearnerProfileApi> learnerProfileApi,
             Optional<IrisSettingsApi> irisSettingsApi, FaqRepository faqRepository, ConversationRepository conversationRepository, Optional<TutorialGroupApi> tutorialGroupApi,
-            Optional<CompetencyApi> competencyApi) {
+            Optional<CompetencyApi> competencyApi, BonusRepository bonusRepository) {
         this.buildJobRepository = buildJobRepository;
         this.postRepository = postRepository;
         this.answerPostRepository = answerPostRepository;
@@ -108,6 +111,7 @@ public class CourseAdminService {
         this.conversationRepository = conversationRepository;
         this.tutorialGroupApi = tutorialGroupApi;
         this.competencyApi = competencyApi;
+        this.bonusRepository = bonusRepository;
     }
 
     /**
@@ -167,7 +171,8 @@ public class CourseAdminService {
         return new CourseSummaryDTO(memberCounts.students(), memberCounts.teachingAssistants(), memberCounts.editors(), memberCounts.instructors(), numberOfParticipations,
                 numberOfSubmissions, numberOfResults, numberOfConversations, numberOfPosts, numberOfAnswerPosts, numberOfCompetencies, numberOfCompetencyProgress,
                 numberOfLearnerProfiles, numberOfIrisChatSessions, numberOfLLMTraces, numberOfBuilds, numberOfExams, numberOfExercises, numberOfProgrammingExercises,
-                numberOfTextExercises, numberOfModelingExercises, numberOfQuizExercises, numberOfFileUploadExercises, numberOfLectures, numberOfFaqs, numberOfTutorialGroups);
+                numberOfTextExercises, numberOfModelingExercises, numberOfQuizExercises, numberOfFileUploadExercises, numberOfLectures, numberOfFaqs, numberOfTutorialGroups,
+                bonusRepository.findTitlesOfExamsInOtherCoursesWithBonusFromCourse(courseId));
     }
 
     /**

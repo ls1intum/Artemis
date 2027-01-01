@@ -16,6 +16,7 @@ import org.springframework.stereotype.Service;
 
 import de.tum.cit.aet.artemis.admin.repository.LLMTokenUsageRequestRepository;
 import de.tum.cit.aet.artemis.admin.repository.LLMTokenUsageTraceRepository;
+import de.tum.cit.aet.artemis.assessment.repository.BonusRepository;
 import de.tum.cit.aet.artemis.assessment.repository.PresentationAssessmentInstanceRepository;
 import de.tum.cit.aet.artemis.atlas.api.CompetencyProgressApi;
 import de.tum.cit.aet.artemis.atlas.api.LearnerProfileApi;
@@ -158,6 +159,8 @@ public class CourseResetService {
 
     private final CourseHomeVisitRepository homeVisitRepository;
 
+    private final BonusRepository bonusRepository;
+
     public CourseResetService(ExerciseDeletionService exerciseDeletionService, ExerciseRepository exerciseRepository, Optional<ExamDeletionApi> examDeletionApi,
             Optional<ExamRepositoryApi> examRepositoryApi, Optional<CompetencyProgressApi> competencyProgressApi, Optional<LearnerProfileApi> learnerProfileApi,
             Optional<IrisSettingsApi> irisSettingsApi, Optional<TutorialGroupApi> tutorialGroupApi, ConversationDataCleanupService conversationDataCleanupService,
@@ -166,8 +169,9 @@ public class CourseResetService {
             LLMTokenUsageRequestRepository llmTokenUsageRequestRepository, LLMTokenUsageTraceRepository llmTokenUsageTraceRepository,
             PresentationAssessmentInstanceRepository presentationAssessmentInstanceRepository, CourseOperationProgressService progressService,
             CourseAdminService courseAdminService, ParticipationRepository participationRepository, SubmissionRepository submissionRepository,
-            UserCourseRoleRepository userCourseRoleRepository, CourseHomeVisitRepository homeVisitRepository) {
+            UserCourseRoleRepository userCourseRoleRepository, CourseHomeVisitRepository homeVisitRepository, BonusRepository bonusRepository) {
         this.homeVisitRepository = homeVisitRepository;
+        this.bonusRepository = bonusRepository;
         this.exerciseDeletionService = exerciseDeletionService;
         this.exerciseRepository = exerciseRepository;
         this.examDeletionApi = examDeletionApi;
@@ -225,6 +229,9 @@ public class CourseResetService {
             double presentationAssessmentInstanceWeight = presentationAssessmentInstanceCount * CourseOperationWeights.getWeightPerPresentationAssessmentInstance();
 
             totalWeight = CourseOperationWeights.calculateResetTotalWeight(summary, actualExamWeight) + presentationAssessmentInstanceWeight;
+
+            // Exams of other courses would otherwise calculate their bonus from the missing results. Exams of this course are reset as well and keep their bonus settings.
+            bonusRepository.deleteAllOfOtherCoursesFromCourse(courseId);
 
             // Step 1: Reset exercises (with per-exercise progress updates)
             completedWeight = resetExercisesWithWeightedProgress(courseId, stepsCompleted, operationClaim, completedWeight, totalWeight, failedItems);

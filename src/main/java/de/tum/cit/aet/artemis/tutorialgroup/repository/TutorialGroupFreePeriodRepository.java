@@ -20,36 +20,33 @@ import de.tum.cit.aet.artemis.tutorialgroup.domain.TutorialGroupFreePeriod;
 @Repository
 public interface TutorialGroupFreePeriodRepository extends ArtemisJpaRepository<TutorialGroupFreePeriod, Long> {
 
+    /**
+     * Finds the free periods that overlap with the given time span. A free period that only touches the span, for example because it ends when the span starts, does not overlap.
+     *
+     * @param course the course of the free periods
+     * @param start  the start of the time span
+     * @param end    the end of the time span
+     * @return the overlapping free periods
+     */
     @Query("""
             SELECT period
             FROM TutorialGroupFreePeriod period
-            WHERE period.start <= :toInclusive
-                AND period.end >= :fromInclusive
+            WHERE period.start < :end
+                AND period.end > :start
                 AND period.tutorialGroupsConfiguration.course = :course
             """)
-    Set<TutorialGroupFreePeriod> findOverlappingInSameCourse(@Param("course") Course course, @Param("fromInclusive") ZonedDateTime fromInclusive,
-            @Param("toInclusive") ZonedDateTime toInclusive);
-
-    @Query("""
-            SELECT period
-            FROM TutorialGroupFreePeriod period
-            WHERE period.start < :toExclusive
-                AND period.end > :fromExclusive
-                AND period.tutorialGroupsConfiguration.course = :course
-            """)
-    Set<TutorialGroupFreePeriod> findOverlappingInSameCourseExclusive(@Param("course") Course course, @Param("fromExclusive") ZonedDateTime fromExclusive,
-            @Param("toExclusive") ZonedDateTime toExclusive);
+    Set<TutorialGroupFreePeriod> findOverlappingInSameCourse(@Param("course") Course course, @Param("start") ZonedDateTime start, @Param("end") ZonedDateTime end);
 
     /**
-     * Finds the first overlapping tutorial group free period in the same course.
+     * Finds the first free period that overlaps with the given time span, see {@link #findOverlappingInSameCourse}.
      *
-     * @param course        The course to check for overlapping periods. * @param fromInclusive The start date and time of the period to check.
-     * @param fromInclusive The start date and time of the period to check.
-     * @param toInclusive   The end date and time of the period to check.
-     * @return An Optional containing the first overlapping TutorialGroupFreePeriod, if any.
+     * @param course the course of the free periods
+     * @param start  the start of the time span
+     * @param end    the end of the time span
+     * @return the first overlapping free period, if there is one
      */
-    default Optional<TutorialGroupFreePeriod> findFirstOverlappingInSameCourse(Course course, ZonedDateTime fromInclusive, ZonedDateTime toInclusive) {
-        return findOverlappingInSameCourse(course, fromInclusive, toInclusive).stream().findFirst();
+    default Optional<TutorialGroupFreePeriod> findFirstOverlappingInSameCourse(Course course, ZonedDateTime start, ZonedDateTime end) {
+        return findOverlappingInSameCourse(course, start, end).stream().findFirst();
     }
 
     Set<TutorialGroupFreePeriod> findAllByTutorialGroupsConfigurationCourseId(Long courseId);

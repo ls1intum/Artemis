@@ -62,6 +62,7 @@ import de.tum.cit.aet.artemis.account.repository.UserRepository;
 import de.tum.cit.aet.artemis.admin.repository.CustomAuditEventRepository;
 import de.tum.cit.aet.artemis.assessment.dto.score.ScorePageDTO;
 import de.tum.cit.aet.artemis.assessment.dto.score.ScorePageRequestDTO;
+import de.tum.cit.aet.artemis.assessment.repository.BonusRepository;
 import de.tum.cit.aet.artemis.assessment.service.AssessmentDashboardService;
 import de.tum.cit.aet.artemis.assessment.service.ScorePageService;
 import de.tum.cit.aet.artemis.communication.domain.conversation.Channel;
@@ -198,6 +199,8 @@ public class ExamResource {
 
     private final ExamDeletionSummaryService examDeletionSummaryService;
 
+    private final BonusRepository bonusRepository;
+
     private final ExamDateService examDateService;
 
     private final ExamRegistrationService examRegistrationService;
@@ -239,7 +242,7 @@ public class ExamResource {
             ChannelRepository channelRepository, ExerciseRepository exerciseRepository, ExamSessionService examSessionRepository, ExamLiveEventsService examLiveEventsService,
             StudentExamService studentExamService, Optional<AutomaticAfterDueDateService> automaticAfterDueDateService,
             Optional<SearchableEntityWeaviateService> searchableEntityWeaviateServiceOptional, ExamDeletionSummaryService examDeletionSummaryService,
-            ScorePageService scorePageService) {
+            BonusRepository bonusRepository, ScorePageService scorePageService) {
         this.scorePageService = scorePageService;
         this.userRepository = userRepository;
         this.courseRepository = courseRepository;
@@ -247,6 +250,7 @@ public class ExamResource {
         this.examArchiveService = examArchiveService;
         this.examDeletionService = examDeletionService;
         this.examDeletionSummaryService = examDeletionSummaryService;
+        this.bonusRepository = bonusRepository;
         this.submissionService = submissionService;
         this.examDateService = examDateService;
         this.examRegistrationService = examRegistrationService;
@@ -1219,7 +1223,7 @@ public class ExamResource {
     /**
      * DELETE /courses/{courseId}/exams/{examId}/reset : Reset the exam with the given id.
      * The reset operation deletes all studentExams, participations, submissions and feedback and unregisters all students from the exam.
-     * The exam itself, its exercise groups and exercises are kept, and so are the students in the course.
+     * The exam itself, its exercise groups and exercises are kept, and so are the students in the course. Exams that use the grades of this exam as a bonus lose it.
      *
      * @param courseId the course to which the exam belongs
      * @param examId   the id of the exam to reset
@@ -1235,6 +1239,7 @@ public class ExamResource {
         var exam = examRepository.findByIdElseThrow(examId);
         examAccessService.checkCourseAndExamAccessForInstructorElseThrow(courseId, examId);
 
+        bonusRepository.deleteAllFromExam(examId);
         examDeletionService.reset(exam.getId());
         Exam returnExam = examService.findByIdWithExerciseGroupsAndExercisesElseThrow(examId, false);
 

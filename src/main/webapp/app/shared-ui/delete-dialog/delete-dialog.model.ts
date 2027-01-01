@@ -41,6 +41,8 @@ export interface EntitySummaryItem {
 export interface EntitySummaryCategory {
     titleKey: string;
     items: EntitySummaryItem[];
+    // makes the category a warning that is shown above the others: its title is the warning, followed by these lines
+    warningLines?: string[];
 }
 
 export type DeleteDialogDeleteHandler = EventEmitter<{ [key: string]: boolean }> | ((additionalChecksValues: { [key: string]: boolean }) => void);

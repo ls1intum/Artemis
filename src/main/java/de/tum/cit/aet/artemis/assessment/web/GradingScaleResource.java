@@ -30,6 +30,7 @@ import de.tum.cit.aet.artemis.assessment.domain.GradingScale;
 import de.tum.cit.aet.artemis.assessment.dto.GradingScaleDTO;
 import de.tum.cit.aet.artemis.assessment.dto.GradingScaleUpdateDTO;
 import de.tum.cit.aet.artemis.assessment.repository.GradingScaleRepository;
+import de.tum.cit.aet.artemis.assessment.service.BonusService;
 import de.tum.cit.aet.artemis.assessment.service.GradingScaleService;
 import de.tum.cit.aet.artemis.core.config.openapi.NullableSuccessBody;
 import de.tum.cit.aet.artemis.core.dto.SearchResultPageDTO;
@@ -74,6 +75,8 @@ public class GradingScaleResource {
 
     private final GradingScaleRepository gradingScaleRepository;
 
+    private final BonusService bonusService;
+
     private final CourseRepository courseRepository;
 
     private final Optional<ExamRepositoryApi> examRepositoryApi;
@@ -81,7 +84,8 @@ public class GradingScaleResource {
     private final UserRepository userRepository;
 
     public GradingScaleResource(GradingScaleService gradingScaleService, GradingScaleRepository gradingScaleRepository, CourseRepository courseRepository,
-            Optional<ExamRepositoryApi> examRepositoryApi, UserRepository userRepository) {
+            Optional<ExamRepositoryApi> examRepositoryApi, UserRepository userRepository, BonusService bonusService) {
+        this.bonusService = bonusService;
         this.gradingScaleService = gradingScaleService;
         this.gradingScaleRepository = gradingScaleRepository;
         this.courseRepository = courseRepository;
@@ -290,6 +294,7 @@ public class GradingScaleResource {
     public ResponseEntity<Void> deleteGradingScaleForCourse(@PathVariable Long courseId) {
         log.debug("REST request to delete the grading scale for course: {}", courseId);
         GradingScale gradingScale = gradingScaleRepository.findByCourseIdOrElseThrow(courseId);
+        bonusService.checkCourseIsNoBonusSource(courseId);
         gradingScaleRepository.delete(gradingScale);
         return ResponseEntity.ok().headers(HeaderUtil.createEntityDeletionAlert(applicationName, true, ENTITY_NAME, "")).build();
     }
@@ -307,6 +312,7 @@ public class GradingScaleResource {
         log.debug("REST request to delete the grading scale for exam: {}", examId);
         checkExamBelongsToCourseElseThrow(courseId, examId);
         GradingScale gradingScale = gradingScaleRepository.findByExamIdOrElseThrow(examId);
+        bonusService.checkExamIsNoBonusSource(examId);
         gradingScaleRepository.delete(gradingScale);
         return ResponseEntity.ok().headers(HeaderUtil.createEntityDeletionAlert(applicationName, true, ENTITY_NAME, "")).build();
     }
