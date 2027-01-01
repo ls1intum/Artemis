@@ -7,8 +7,10 @@ import { of } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ExampleSolutionComponent } from 'app/exercise/example-solution/example-solution.component';
-import { ExampleSolutionInfo, ExerciseService } from 'app/exercise/services/exercise.service';
+import { ExerciseService } from 'app/exercise/services/exercise.service';
 import { ArtemisMarkdownService } from 'app/foundation/service/markdown.service';
+import { FileUploadExercise } from 'app/fileupload/shared/entities/file-upload-exercise.model';
+import { ModelingExercise } from 'app/modeling/shared/entities/modeling-exercise.model';
 import { TextExercise } from 'app/text/shared/entities/text-exercise.model';
 import { MockActivatedRoute } from 'test/helpers/mocks/activated-route/mock-activated-route';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
@@ -18,11 +20,6 @@ describe('Example Solution Component', () => {
     let fixture: ComponentFixture<ExampleSolutionComponent>;
     let exerciseService: ExerciseService;
     let artemisMarkdownService: ArtemisMarkdownService;
-
-    const exercise = {
-        id: 10,
-        exampleSolution: 'Example Solution',
-    } as TextExercise;
 
     beforeEach(async () => {
         await TestBed.configureTestingModule({
@@ -48,18 +45,29 @@ describe('Example Solution Component', () => {
         vi.restoreAllMocks();
     });
 
-    it('should initialize', () => {
-        const exerciseServiceSpy = vi.spyOn(exerciseService, 'getExerciseForExampleSolution').mockReturnValue(of(exercise));
-        const exampleSolutionInfo = { programmingExercise: { id: 1, exampleSolutionPublicationDate: dayjs().subtract(1, 'm') } } as ExampleSolutionInfo;
+    it.each([new TextExercise(undefined, undefined), new FileUploadExercise(undefined, undefined)])(
+        'renders a server-authorized $type solution before student publication',
+        (exercise) => {
+            exercise.exampleSolution = 'Example solution';
+            exercise.exampleSolutionPublicationDate = dayjs().add(1, 'day');
+            const load = vi.spyOn(exerciseService, 'getExerciseForExampleSolution').mockReturnValue(of(exercise));
+            vi.spyOn(artemisMarkdownService, 'safeHtmlForMarkdown').mockReturnValue('Rendered solution');
 
-        const extractExampleSolutionInfoSpy = vi.spyOn(ExerciseService, 'extractExampleSolutionInfo').mockReturnValue(exampleSolutionInfo);
+            fixture.detectChanges();
+
+            expect(load).toHaveBeenCalledExactlyOnceWith(10);
+            expect(comp.exampleSolutionInfo()?.exampleSolution).toBe('Rendered solution');
+            expect(comp.exampleSolutionInfo()?.exampleSolutionPublished).toBe(false);
+        },
+    );
+
+    it('renders a server-authorized diagram without a student publication date', () => {
+        const exercise = new ModelingExercise(undefined, undefined, undefined);
+        exercise.exampleSolutionModel = JSON.stringify({ elements: {} });
+        vi.spyOn(exerciseService, 'getExerciseForExampleSolution').mockReturnValue(of(exercise));
+
         fixture.detectChanges();
-        expect(exerciseServiceSpy).toHaveBeenCalledOnce();
-        expect(exerciseServiceSpy).toHaveBeenCalledWith(exercise.id);
 
-        expect(extractExampleSolutionInfoSpy).toHaveBeenCalledOnce();
-        expect(extractExampleSolutionInfoSpy).toHaveBeenCalledWith(exercise, artemisMarkdownService);
-
-        expect(comp.exampleSolutionInfo()).toEqual(exampleSolutionInfo);
+        expect(comp.exampleSolutionInfo()?.exampleSolutionUML).toEqual({ elements: {} });
     });
 });

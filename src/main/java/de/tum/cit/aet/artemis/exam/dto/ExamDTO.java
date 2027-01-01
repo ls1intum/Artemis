@@ -88,7 +88,7 @@ public record ExamDTO(long id, @Nullable String title, ExamMode examMode, boolea
                 exam.getPublishResultsDate(), exam.getExamStudentReviewStart(), exam.getExamStudentReviewEnd(), exam.getGracePeriod(), exam.getWorkingTime(), exam.getStartText(),
                 exam.getEndText(), exam.getConfirmationStartText(), exam.getConfirmationEndText(), exam.getExamMaxPoints(), exam.getRandomizeExerciseOrder(),
                 exam.getNumberOfExercisesInExam(), exam.getNumberOfCorrectionRoundsInExam(), exam.getExaminer(), exam.getModuleNumber(), exam.getCourseName(),
-                exam.getExampleSolutionPublicationDate(), exam.getExamSummaryPublicationDate(), CourseForExamDTO.of(exam.getCourse()), channelName,
-                exam.getExamArchivePath(), exam.isExampleSolutionsVisibleToTutors());
+                exam.getExampleSolutionPublicationDate(), exam.getExamSummaryPublicationDate(), CourseForExamDTO.of(exam.getCourse()), channelName, exam.getExamArchivePath(),
+                exam.isExampleSolutionsVisibleToTutors());
     }
 }

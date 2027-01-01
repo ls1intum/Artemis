@@ -46,7 +46,7 @@ export class ExampleSolutionComponent implements OnInit {
         this.exercise.set(undefined);
         this.exerciseService.getExerciseForExampleSolution(this.displayedExerciseId!).subscribe((newExercise) => {
             this.exercise.set(newExercise);
-            this.exampleSolutionInfo.set(ExerciseService.extractExampleSolutionInfo(newExercise, this.artemisMarkdown));
+            this.exampleSolutionInfo.set(ExerciseService.extractExampleSolutionInfo(newExercise, this.artemisMarkdown, 'example-solution'));
         });
     }
 }
