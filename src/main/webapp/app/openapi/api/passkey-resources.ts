@@ -14,9 +14,21 @@
  * @generated from OpenAPI specification
  */
 import { httpResource, HttpResourceRef } from '@angular/common/http';
+import { PasskeyAdmin } from '../model/passkey-admin';
 import { Passkey } from '../model/passkey';
 
 const BASE_PATH = '';
+
+/**
+ * List the passkeys of the accounts with the administrator role
+ *
+ * Creates a reactive HTTP resource that automatically refetches when signals change.
+ */
+export function getAllPasskeysForAdminResource(): HttpResourceRef<Array<PasskeyAdmin> | undefined> {
+    return httpResource<Array<PasskeyAdmin>>(() => {
+        return `${BASE_PATH}/api/account/passkeys/admin`;
+    });
+}
 
 /**
  * List the passkeys of the own account
