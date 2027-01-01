@@ -754,6 +754,7 @@ Also recorded outside REST by `LocalVCUsageTrackingService`.
 | Module | Resource | Actions | Views | Automatic | System |
 |--------|----------|--------:|------:|----------:|-------:|
 | lecture | `AttachmentVideoUnitPlaylistResource` | 0 | 1 | 0 | 0 |
+| lecture | `LecturePlaybackResource` | 1 | 0 | 2 | 0 |
 | lecture | `LectureTranscriptionResource` | 0 | 1 | 0 | 0 |
 | lecture | `TumLiveUploadResource` | 2 | 0 | 4 | 0 |
 
@@ -766,6 +767,7 @@ Also recorded outside REST by `LocalVCUsageTrackingService`.
 | core | `FileResource` | 0 | 1 | 0 | 0 |
 | lecture | `AttachmentVideoUnitResource` | 2 | 1 | 0 | 0 |
 | lecture | `ExerciseUnitResource` | 1 | 1 | 0 | 0 |
+| lecture | `LecturePlaybackResource` | 1 | 0 | 0 | 0 |
 | lecture | `LectureResource` | 5 | 2 | 0 | 0 |
 | lecture | `LectureUnitResource` | 2 | 1 | 0 | 0 |
 | lecture | `OnlineUnitResource` | 2 | 2 | 0 | 0 |
@@ -1585,6 +1587,7 @@ The endpoints whose calls do not count the way their HTTP verb suggests, grouped
 * `GET api/lecture/courses/{courseId}/tumlive-upload-availability` (`LECTURE_VIDEO`)
 * `GET api/lecture/courses/{courseId}/tumlive-uploads` (`LECTURE_VIDEO`)
 * `GET api/lecture/lecture-units/{lectureUnitId}/tumlive-upload` (`LECTURE_VIDEO`)
+* `GET api/lecture/lectures/{lectureId}/playback` (`LECTURE_VIDEO`)
 * `GET api/lecture/lectures/{lectureId}/title` (`LECTURE_PAGES`)
 * `GET api/localci/queued-jobs/queue-duration-estimation` (`PROGRAMMING_RESULTS`)
 * `GET api/metis/courses/{courseId}/tutorial-groups` (`METIS_CHECK_MANAGEMENT`)
@@ -1607,6 +1610,7 @@ The endpoints whose calls do not count the way their HTTP verb suggests, grouped
 * `PUT api/admin/data-exports/{dataExportId}/mark-as-downloaded` (`ADMIN_DATA_EXPORTS`)
 * `PUT api/core/data-exports/{dataExportId}/mark-as-downloaded` (`PERSONAL_DATA_EXPORT`)
 * `PUT api/core/files/attachments/lectures/{lectureId}/merge-pdf/completion` (`LECTURE_UNITS`)
+* `PUT api/lecture/lectures/{lectureId}/lecture-units/{lectureUnitId}/progress` (`LECTURE_VIDEO`)
 * `PUT api/notification/courses/{courseId}/seen` (`COURSE_NOTIFICATIONS`)
 * `QUERY api/core/public/email-allowed` (`REGISTRATION_PASSWORD`)
 

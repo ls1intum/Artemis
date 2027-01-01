@@ -48,6 +48,10 @@ public abstract class LectureUnit extends DomainObject implements LearningObject
     @Column(name = "release_date")
     protected ZonedDateTime releaseDate;
 
+    // Only the explicit announcement endpoint can publish a date. An ordinary edit or import must not opt in.
+    @Column(name = "announce_release_date", nullable = false, updatable = false, insertable = false)
+    private boolean announceReleaseDate;
+
     // internal order field, NOT exposed in public API
     @Column(name = "lecture_unit_order", nullable = false)
     private int lectureUnitOrder;   // package-private, no getter/setter

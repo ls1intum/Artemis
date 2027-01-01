@@ -79,6 +79,11 @@ If competency-based learning is enabled:
 - Confidence levels
 - Last modification timestamps
 
+### Lecture playback (`lecture_unit_progress.csv`)
+For each recording with saved progress, this file lists the unit ID, recording revision, playback position, duration, and last update.
+The watched ranges use seconds from the beginning of the recording. A range of 10–20 covers ten seconds. Replaying a range counts it once.
+Clearing watch history for a recording removes its saved progress without changing lecture completion or grades.
+
 ### Science Events (`science_events.csv`)
 If science/analytics tracking is enabled:
 - Learning events (opening lectures, exercises, etc.)

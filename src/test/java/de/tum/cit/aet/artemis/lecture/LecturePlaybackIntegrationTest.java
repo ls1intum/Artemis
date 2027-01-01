@@ -1,0 +1,386 @@
+package de.tum.cit.aet.artemis.lecture;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.ZonedDateTime;
+import java.time.temporal.ChronoUnit;
+import java.util.Collections;
+import java.util.List;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.test.context.support.WithMockUser;
+
+import de.tum.cit.aet.artemis.admin.service.export.DataExportLectureProgressService;
+import de.tum.cit.aet.artemis.course.domain.Course;
+import de.tum.cit.aet.artemis.lecture.domain.AttachmentVideoUnit;
+import de.tum.cit.aet.artemis.lecture.domain.Lecture;
+import de.tum.cit.aet.artemis.lecture.dto.LecturePlaybackDTO;
+import de.tum.cit.aet.artemis.lecture.dto.LecturePlaybackDTO.LecturePlaybackUnitDTO;
+import de.tum.cit.aet.artemis.lecture.dto.LectureUnitProgressDTO;
+import de.tum.cit.aet.artemis.lecture.dto.LectureUnitProgressUpdateDTO;
+import de.tum.cit.aet.artemis.lecture.dto.LectureUnitProgressUpdateDTO.LecturePlaybackRangeDTO;
+import de.tum.cit.aet.artemis.lecture.repository.AttachmentRepository;
+import de.tum.cit.aet.artemis.lecture.repository.LectureUnitProgressRepository;
+import de.tum.cit.aet.artemis.lecture.service.LecturePlaybackService;
+import de.tum.cit.aet.artemis.lecture.test_repository.AttachmentVideoUnitTestRepository;
+import de.tum.cit.aet.artemis.lecture.test_repository.LectureTestRepository;
+import de.tum.cit.aet.artemis.lecture.test_repository.LectureUnitCompletionTestRepository;
+import de.tum.cit.aet.artemis.lecture.util.LectureFactory;
+import de.tum.cit.aet.artemis.lecture.util.LectureUtilService;
+import de.tum.cit.aet.artemis.lti.domain.LtiResourceLaunch;
+import de.tum.cit.aet.artemis.lti.dto.Lti13LaunchRequest;
+import de.tum.cit.aet.artemis.lti.repository.Lti13ResourceLaunchRepository;
+import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentTest;
+import de.tum.cit.aet.artemis.text.util.TextExerciseUtilService;
+
+@WithMockUser(username = "lectureplaybackstudent1", roles = "USER")
+class LecturePlaybackIntegrationTest extends AbstractSpringIntegrationIndependentTest {
+
+    private static final String PREFIX = "lectureplayback";
+
+    private static final String LECTURES = "/api/lecture/lectures/";
+
+    private static final String VIDEO = "https://youtu.be/abcd1234XYZ";
+
+    private final ZonedDateTime now = ZonedDateTime.now().truncatedTo(ChronoUnit.SECONDS);
+
+    @Autowired
+    private LectureTestRepository lectures;
+
+    @Autowired
+    private AttachmentVideoUnitTestRepository videos;
+
+    @Autowired
+    private AttachmentRepository attachments;
+
+    @Autowired
+    private LectureUtilService lectureUtilService;
+
+    @Autowired
+    private TextExerciseUtilService textExerciseUtilService;
+
+    @Autowired
+    private Lti13ResourceLaunchRepository launches;
+
+    @Autowired
+    private LectureUnitCompletionTestRepository completions;
+
+    @Autowired
+    private LectureUnitProgressRepository progress;
+
+    @Autowired
+    private LecturePlaybackService playbackService;
+
+    @Autowired
+    private DataExportLectureProgressService export;
+
+    private Course course;
+
+    private Lecture lecture;
+
+    private AttachmentVideoUnit video;
+
+    private long userId;
+
+    @BeforeEach
+    void prepareLecture() {
+        userUtilService.addUsers(PREFIX, 2, 1, 1, 0);
+        course = courseUtilService.addEnrolledEmptyCourse(PREFIX);
+        userId = userUtilService.getUserByLogin(PREFIX + "student1").getId();
+        lecture = LectureFactory.generateLecture("Sequence", null, now, null, course);
+        video = new AttachmentVideoUnit();
+        video.setVideoSource(VIDEO);
+        lecture.addLectureUnit(video);
+        lectures.save(lecture);
+    }
+
+    private LecturePlaybackDTO playback() throws Exception {
+        return request.get(LECTURES + lecture.getId() + "/playback", HttpStatus.OK, LecturePlaybackDTO.class);
+    }
+
+    private String progressPath() {
+        return LECTURES + lecture.getId() + "/lecture-units/" + video.getId() + "/progress";
+    }
+
+    private static String announcement(Lecture parent, long unitId) {
+        return LECTURES + parent.getId() + "/lecture-units/" + unitId + "/announce-release?announce=";
+    }
+
+    private static LectureUnitProgressUpdateDTO checkpoint(String revision, long version, double position, double start, double end) {
+        return new LectureUnitProgressUpdateDTO(revision, position, 120.0, version, List.of(new LecturePlaybackRangeDTO(start, end)));
+    }
+
+    private LectureUnitProgressDTO save(LectureUnitProgressUpdateDTO update) throws Exception {
+        return request.putWithResponseBody(progressPath(), update, LectureUnitProgressDTO.class, HttpStatus.OK);
+    }
+
+    @Test
+    void replayAndSeekCountOnlyDistinctSecondsAndAnOlderTabCannotMoveTheCursor() throws Exception {
+        String revision = playback().units().getFirst().mediaRevision();
+        var first = save(checkpoint(revision, 0, 40, 0, 40));
+        assertThat(first.version()).isPositive();
+        assertThat(first.watchedSeconds()).isEqualTo(40);
+        var second = save(checkpoint(revision, first.version(), 25.25, 10, 25.25));
+        assertThat(second.version()).isGreaterThan(first.version());
+        assertThat(second.watchedSeconds()).isEqualTo(40);
+        var stale = save(checkpoint(revision, first.version(), 95, 80, 95));
+        assertThat(stale.version()).isEqualTo(second.version());
+        assertThat(stale.position()).isEqualTo(25.25);
+        assertThat(stale.watchedSeconds()).isEqualTo(55);
+
+        var stored = playback().units().getFirst().progress();
+        assertThat(stored.position()).isEqualTo(stale.position());
+        assertThat(stored.watchedSeconds()).isEqualTo(55);
+        assertThat(stored.updatedAt()).isNotNull();
+        assertThat(completions.existsByLectureUnit_IdAndUser_Id(video.getId(), userId)).isFalse();
+    }
+
+    @Test
+    void simultaneousFirstCheckpointsShareOneCursorAndKeepBothRanges() throws Exception {
+        String revision = playback().units().getFirst().mediaRevision();
+        var barrier = new CyclicBarrier(2);
+        try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            var a = executor.submit(() -> {
+                barrier.await(10, TimeUnit.SECONDS);
+                return playbackService.saveProgress(lecture.getId(), video.getId(), userId, checkpoint(revision, 0, 30, 0, 30));
+            });
+            var b = executor.submit(() -> {
+                barrier.await(10, TimeUnit.SECONDS);
+                return playbackService.saveProgress(lecture.getId(), video.getId(), userId, checkpoint(revision, 0, 60, 25, 60));
+            });
+            assertThat(a.get(15, TimeUnit.SECONDS).position()).isEqualTo(b.get(15, TimeUnit.SECONDS).position());
+        }
+        var result = playback().units().getFirst().progress();
+        assertThat(result.version()).isPositive();
+        assertThat(result.position()).isIn(30.0, 60.0);
+        assertThat(result.watchedSeconds()).isEqualTo(60);
+    }
+
+    @Test
+    void historyIsPrivateAndClearingDoesNotChangeCompletion() throws Exception {
+        String revision = playback().units().getFirst().mediaRevision();
+        completions.completeIfAbsent(video.getId(), userId, now);
+        var saved = save(checkpoint(revision, 0, 12, 0, 12));
+        userUtilService.changeUser(PREFIX + "student2");
+        assertThat(playback().units().getFirst().progress()).isNull();
+        request.delete(progressPath(), HttpStatus.NO_CONTENT);
+        userUtilService.changeUser(PREFIX + "editor1");
+        assertThat(playback().units().getFirst().progress()).isNull();
+        userUtilService.changeUser(PREFIX + "student1");
+        assertThat(playback().units().getFirst().progress().position()).isEqualTo(12);
+        request.delete(progressPath(), HttpStatus.NO_CONTENT);
+        request.put(progressPath(), checkpoint(revision, saved.version(), 14, 12, 14), HttpStatus.CONFLICT);
+        assertThat(playback().units().getFirst().progress()).isNull();
+        var resumed = save(checkpoint(revision, 0, 60, 55, 60));
+        request.put(progressPath(), checkpoint(revision, saved.version(), 14, 12, 14), HttpStatus.CONFLICT);
+        var stored = playback().units().getFirst().progress();
+        assertThat(stored.position()).isEqualTo(60);
+        assertThat(stored.version()).isEqualTo(resumed.version());
+        assertThat(stored.watchedSeconds()).isEqualTo(5);
+        assertThat(progress.findForUser(userId, lecture.getId()).getFirst().playedRanges()).isEqualTo("55-60");
+        assertThat(completions.existsByLectureUnit_IdAndUser_Id(video.getId(), userId)).isTrue();
+    }
+
+    @Test
+    void exportContainsOnlyPersonalCoverageAndRemovingTheUnitRemovesHistory(@TempDir Path directory) throws Exception {
+        var update = checkpoint(playback().units().getFirst().mediaRevision(), 0, 23, 3, 23);
+        save(update);
+        export.createLectureProgressExport(userUtilService.getUserByLogin(PREFIX + "student2").getId(), directory);
+        Path file = directory.resolve("lecture_unit_progress.csv");
+        assertThat(file).doesNotExist();
+        export.createLectureProgressExport(userId, directory);
+        assertThat(Files.readString(file)).contains(update.mediaRevision(), "3-23").doesNotContain(VIDEO);
+        videos.deleteById(video.getId());
+        assertThat(progress.findForUser(userId, lecture.getId())).isEmpty();
+    }
+
+    @Test
+    void replacingTheRecordingHidesThePriorProgressAndRejectsLateWrites() throws Exception {
+        String revision = playback().units().getFirst().mediaRevision();
+        var saved = save(checkpoint(revision, 0, 25, 0, 25));
+        videos.overwriteVideoSource(video.getId(), "https://www.youtube.com/watch?v=abcd1234XYZ&t=12");
+        assertThat(playback().units().getFirst().progress().position()).isEqualTo(25);
+        videos.overwriteVideoSource(video.getId(), "https://youtu.be/abcd1234XYY");
+        var replacement = playback().units().getFirst();
+        assertThat(replacement.progress()).isNull();
+        assertThat(replacement.mediaRevision()).isNotEqualTo(revision);
+        request.put(progressPath(), checkpoint(revision, saved.version(), 50, 25, 50), HttpStatus.CONFLICT);
+        assertThat(save(checkpoint(replacement.mediaRevision(), 0, 5, 0, 5)).watchedSeconds()).isEqualTo(5);
+    }
+
+    @Test
+    void tumLiveIdentityDoesNotResolveOrDependOnSignedUrlsAndIframesHaveNoHistory() throws Exception {
+        String page = "https://live.rbg.tum.de/w/algo/42";
+        when(tumLiveService.isTumLiveUrl(page)).thenReturn(true);
+        when(tumLiveService.isTumLiveUrl(page + "?t=30")).thenReturn(true);
+        videos.overwriteVideoSource(video.getId(), page);
+        String revision = playback().units().getFirst().mediaRevision();
+        var saved = save(checkpoint(revision, 0, 25, 0, 25));
+        videos.overwriteVideoSource(video.getId(), page + "?t=30");
+        assertThat(playback().units().getFirst().progress().position()).isEqualTo(25);
+        verify(tumLiveService, never()).lookUpPlaylist(anyString());
+
+        videos.overwriteVideoSource(video.getId(), "https://example.org/iframe");
+        var iframe = playback().units().getFirst();
+        assertThat(iframe.mediaRevision()).isNull();
+        assertThat(iframe.progress()).isNull();
+        request.put(progressPath(), checkpoint(revision, saved.version(), 50, 25, 50), HttpStatus.CONFLICT);
+    }
+
+    @Test
+    void storesTheLastSecondOfTheLongestRecordingWithoutCountingTheSeek() throws Exception {
+        String revision = playback().units().getFirst().mediaRevision();
+        var ranges = List.of(new LecturePlaybackRangeDTO(0.0, 1.0), new LecturePlaybackRangeDTO(86_399.0, 86_400.0));
+        save(new LectureUnitProgressUpdateDTO(revision, 86_400.0, 86_400.0, 0L, ranges));
+        assertThat(playback().units().getFirst().progress().watchedSeconds()).isEqualTo(2);
+    }
+
+    @Test
+    void rejectsMalformedPositionsDurationsAndIntervals() throws Exception {
+        String revision = playback().units().getFirst().mediaRevision();
+        request.put(progressPath(), checkpoint(revision, 0, 121, 10, 20), HttpStatus.BAD_REQUEST);
+        request.put(progressPath(), checkpoint(revision, 0, 10, 10, 9), HttpStatus.BAD_REQUEST);
+        request.put(progressPath(), checkpoint(revision, 0, 10, -1, 9), HttpStatus.BAD_REQUEST);
+        request.put(progressPath(), checkpoint(revision, 0, 10, 80, 125), HttpStatus.BAD_REQUEST);
+        request.put(progressPath(), new LectureUnitProgressUpdateDTO(revision, 0.0, 86401.0, 0L, List.of()), HttpStatus.BAD_REQUEST);
+        request.put(progressPath(), new LectureUnitProgressUpdateDTO(revision, 0.0, 20.0, 0L, Collections.nCopies(257, new LecturePlaybackRangeDTO(0.0, 1.0))),
+                HttpStatus.BAD_REQUEST);
+        assertThat(playback().units().getFirst().progress()).isNull();
+    }
+
+    @Test
+    void checksCourseAndUnitAssociationBeforeEachOperation() throws Exception {
+        String revision = playback().units().getFirst().mediaRevision();
+        var other = lectureUtilService.createLecture(course);
+        var wrongPath = LECTURES + other.getId() + "/lecture-units/" + video.getId() + "/progress";
+        request.put(wrongPath, checkpoint(revision, 0, 22, 1, 22), HttpStatus.NOT_FOUND);
+        request.delete(wrongPath, HttpStatus.NOT_FOUND);
+        request.put(announcement(lecture, video.getId()) + true, null, HttpStatus.FORBIDDEN);
+        userUtilService.changeUser(PREFIX + "editor1");
+        request.put(announcement(other, video.getId()) + true, null, HttpStatus.NOT_FOUND);
+
+        userUtilService.createAndSaveUser(PREFIX + "outsider");
+        userUtilService.changeUser(PREFIX + "outsider");
+        request.get(LECTURES + lecture.getId() + "/playback", HttpStatus.FORBIDDEN, String.class);
+        request.put(progressPath(), checkpoint(revision, 0, 22, 1, 22), HttpStatus.FORBIDDEN);
+        request.delete(progressPath(), HttpStatus.FORBIDDEN);
+    }
+
+    @Test
+    void attachmentReleaseAppliesToBothPlaybackAndProgressWhenUnitHasNoDate() throws Exception {
+        String revision = playback().units().getFirst().mediaRevision();
+        var attachment = LectureFactory.generateAttachment(now.plusDays(2));
+        attachment.setAttachmentVideoUnit(video);
+        attachments.save(attachment);
+        assertThat(playback().units()).isEmpty();
+        request.put(progressPath(), checkpoint(revision, 0, 22, 1, 22), HttpStatus.FORBIDDEN);
+        request.delete(progressPath(), HttpStatus.FORBIDDEN);
+    }
+
+    @Test
+    void instructorOrderAndFirstAnnouncedGapSurviveHiddenUnits() throws Exception {
+        var hidden = LectureFactory.generateTextUnit("Private draft", "Secret");
+        hidden.setReleaseDate(now.plusDays(2));
+        var announced = LectureFactory.generateTextUnit("Unpublished", "Secret");
+        announced.setReleaseDate(now.plusDays(1));
+        var after = LectureFactory.generateTextUnit("Released notes", "Available");
+        var before = LectureFactory.generateTextUnit("Introduction", "Read first");
+        lecture.addLectureUnit(hidden);
+        lecture.addLectureUnit(announced);
+        lecture.addLectureUnit(after);
+        lecture.addLectureUnit(before);
+        lecture = lectures.save(lecture);
+        var ids = lecture.getLectureUnits().stream().map(unit -> unit.getId()).toList();
+        lecture.reorderLectureUnits(List.of(ids.get(4), video.getId(), ids.get(1), ids.get(2), ids.get(3)));
+        lectures.save(lecture);
+        assertThat(playback().units()).extracting(LecturePlaybackUnitDTO::nextReleaseDate).containsOnlyNulls();
+
+        userUtilService.changeUser(PREFIX + "editor1");
+        String path = announcement(lecture, ids.get(2));
+        request.put(path + true, null, HttpStatus.NO_CONTENT);
+        assertThat(playback().announcedUnitIds()).containsExactly(ids.get(2));
+        userUtilService.changeUser(PREFIX + "student1");
+        queryInterceptor.startQueryCount();
+        var result = playback();
+        assertThat(result.announcedUnitIds()).isNull();
+        assertThat(result.units()).extracting(LecturePlaybackUnitDTO::unitId).containsExactly(ids.get(4), video.getId(), ids.get(3));
+        assertThat(result.units().get(1).nextReleaseDate().toInstant()).isEqualTo(announced.getReleaseDate().toInstant());
+        assertThat(queryInterceptor.getStatements()).filteredOn(statement -> statement.contains(" from lecture_unit_progress ")).hasSize(1);
+        assertThat(queryInterceptor.getStatements()).noneMatch(statement -> statement.contains(" from lecture_unit_user "));
+
+        userUtilService.changeUser(PREFIX + "editor1");
+        request.put(path + false, null, HttpStatus.NO_CONTENT);
+        assertThat(playback().units()).extracting(LecturePlaybackUnitDTO::nextReleaseDate).containsOnlyNulls();
+    }
+
+    @Test
+    void onlyDatedRegularLecturesCanBeDestinationsAndOnlyReleasedOnesHaveIdentifiers() throws Exception {
+        var tutorial = LectureFactory.generateLecture("Tutorial", null, now.plusDays(1), null, course);
+        tutorial.setIsTutorialLecture(true);
+        lectures.save(tutorial);
+        var undated = lectureUtilService.createLecture(course);
+        var next = LectureFactory.generateLecture("Next lecture", null, null, now.plusDays(2), course);
+        var future = LectureFactory.generateTextUnit("Private name", "Hidden");
+        future.setReleaseDate(now.plusDays(4));
+        next.addLectureUnit(future);
+        lectures.save(next);
+        var tied = lectureUtilService.createLecture(course, now.plusDays(2), null);
+        lectureUtilService.createTextUnit(tied);
+        assertThat(playback().nextLecture()).isNull();
+
+        userUtilService.changeUser(PREFIX + "editor1");
+        request.put(announcement(next, future.getId()) + true, null, HttpStatus.NO_CONTENT);
+        userUtilService.changeUser(PREFIX + "student1");
+        var announced = playback().nextLecture();
+        assertThat(announced.releaseDate().toInstant()).isEqualTo(future.getReleaseDate().toInstant());
+        assertThat(announced.lectureId()).isNull();
+        assertThat(announced.title()).isNull();
+        assertThat(announced.unitId()).isNull();
+
+        var notes = lectureUtilService.createTextUnit(next);
+        var destination = playback().nextLecture();
+        assertThat(destination.lectureId()).isEqualTo(next.getId());
+        assertThat(destination.title()).isEqualTo(next.getTitle());
+        assertThat(destination.unitId()).isEqualTo(notes.getId());
+        assertThat(destination.releaseDate()).isNull();
+        assertThat(request.get(LECTURES + tutorial.getId() + "/playback", HttpStatus.OK, LecturePlaybackDTO.class).nextLecture()).isNull();
+        assertThat(request.get(LECTURES + undated.getId() + "/playback", HttpStatus.OK, LecturePlaybackDTO.class).nextLecture()).isNull();
+        assertThat(request.get(LECTURES + next.getId() + "/playback", HttpStatus.OK, LecturePlaybackDTO.class).nextLecture().lectureId()).isEqualTo(tied.getId());
+        assertThat(request.get(LECTURES + tied.getId() + "/playback", HttpStatus.OK, LecturePlaybackDTO.class).nextLecture()).isNull();
+    }
+
+    @Test
+    void exerciseNeedsTheCorrectCourseReleaseAndPersonalLtiLaunch() throws Exception {
+        var exercise = textExerciseUtilService.createIndividualTextExercise(course, now.minusDays(1), now.plusDays(1), now.plusDays(2));
+        var unit = lectureUtilService.createExerciseUnit(exercise, lecture);
+        var foreign = textExerciseUtilService.createIndividualTextExercise(courseUtilService.addEmptyCourse(), now.minusDays(1), now.plusDays(1), now.plusDays(2));
+        lectureUtilService.createExerciseUnit(foreign, lecture);
+        var hidden = textExerciseUtilService.createIndividualTextExercise(course, now.plusDays(2), now.plusDays(3), now.plusDays(4));
+        lectureUtilService.createExerciseUnit(hidden, lecture);
+        assertThat(playback().units()).extracting(LecturePlaybackUnitDTO::unitId).containsExactly(video.getId(), unit.getId());
+
+        course.setOnlineCourse(true);
+        courseRepository.save(course);
+        assertThat(playback().units()).extracting(LecturePlaybackUnitDTO::unitId).containsExactly(video.getId());
+        var launch = LtiResourceLaunch.from(new Lti13LaunchRequest("issuer", "student", "deployment", "resource-" + exercise.getId(), "target", null, "client"));
+        launch.setExercise(exercise);
+        launch.setUser(userUtilService.getUserByLogin(PREFIX + "student1"));
+        launches.save(launch);
+        assertThat(playback().units()).extracting(LecturePlaybackUnitDTO::unitId).containsExactly(video.getId(), unit.getId());
+        userUtilService.changeUser(PREFIX + "student2");
+        assertThat(playback().units()).extracting(LecturePlaybackUnitDTO::unitId).containsExactly(video.getId());
+    }
+}

@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <changeSet id="20270101191515-01-announce-unit-release" author="krusche">
+        <comment>Keep all existing and imported units private before release unless an editor announces the date.</comment>
+        <addColumn tableName="lecture_unit">
+            <column name="announce_release_date" type="boolean" defaultValueBoolean="false">
+                <constraints nullable="false"/>
+            </column>
+        </addColumn>
+        <rollback>
+            <dropColumn tableName="lecture_unit" columnName="announce_release_date"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="20270101191515-02-lecture-unit-progress" author="krusche">
+        <comment>One private recording summary per learner and unit, independent of lecture_unit_user completion.</comment>
+        <createTable tableName="lecture_unit_progress">
+            <column name="id" type="bigint" autoIncrement="true">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="user_id" type="bigint">
+                <constraints nullable="false"/>
+            </column>
+            <column name="lecture_unit_id" type="bigint">
+                <constraints nullable="false"/>
+            </column>
+            <column name="media_revision" type="varchar(64)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="position_seconds" type="double">
+                <constraints nullable="false"/>
+            </column>
+            <column name="duration_seconds" type="double">
+                <constraints nullable="false"/>
+            </column>
+            <column name="cursor_version" type="bigint">
+                <constraints nullable="false"/>
+            </column>
+            <column name="coverage" type="varbinary(10800)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="updated_at" type="datetime(3)">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <addUniqueConstraint tableName="lecture_unit_progress" columnNames="user_id, lecture_unit_id" constraintName="ux_lecture_unit_progress_user_unit"/>
+        <createIndex tableName="lecture_unit_progress" indexName="idx_lecture_unit_progress_unit">
+            <column name="lecture_unit_id"/>
+        </createIndex>
+        <addForeignKeyConstraint baseTableName="lecture_unit_progress" baseColumnNames="lecture_unit_id" referencedTableName="lecture_unit"
+                                 referencedColumnNames="id" constraintName="fk_lecture_unit_progress_unit" onDelete="CASCADE"/>
+        <addForeignKeyConstraint baseTableName="lecture_unit_progress" baseColumnNames="user_id" referencedTableName="jhi_user"
+                                 referencedColumnNames="id" constraintName="fk_lecture_unit_progress_user" onDelete="CASCADE"/>
+        <rollback>
+            <dropTable tableName="lecture_unit_progress"/>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

@@ -18,8 +18,10 @@ import de.tum.cit.aet.artemis.lecture.config.LectureEnabled;
 import de.tum.cit.aet.artemis.lecture.domain.LectureUnit;
 import de.tum.cit.aet.artemis.lecture.dto.LectureUnitCitationDTO;
 import de.tum.cit.aet.artemis.lecture.dto.LectureUnitIngestedVersionsDTO;
+import de.tum.cit.aet.artemis.lecture.dto.LectureUnitProgressRowDTO;
 import de.tum.cit.aet.artemis.lecture.dto.LectureUnitTitleDTO;
 import de.tum.cit.aet.artemis.lecture.repository.LectureUnitCompletionRepository;
+import de.tum.cit.aet.artemis.lecture.repository.LectureUnitProgressRepository;
 import de.tum.cit.aet.artemis.lecture.repository.LectureUnitRepository;
 
 /**
@@ -34,9 +36,21 @@ public class LectureUnitRepositoryApi extends AbstractLectureApi {
 
     private final LectureUnitCompletionRepository lectureUnitCompletionRepository;
 
-    public LectureUnitRepositoryApi(LectureUnitRepository lectureUnitRepository, LectureUnitCompletionRepository lectureUnitCompletionRepository) {
+    private final LectureUnitProgressRepository lectureUnitProgressRepository;
+
+    public LectureUnitRepositoryApi(LectureUnitRepository lectureUnitRepository, LectureUnitCompletionRepository lectureUnitCompletionRepository,
+            LectureUnitProgressRepository lectureUnitProgressRepository) {
         this.lectureUnitRepository = lectureUnitRepository;
         this.lectureUnitCompletionRepository = lectureUnitCompletionRepository;
+        this.lectureUnitProgressRepository = lectureUnitProgressRepository;
+    }
+
+    /**
+     * @param userId the user whose data is being exported
+     * @return all private recording summaries for this user's personal data export
+     */
+    public List<LectureUnitProgressRowDTO> findPlaybackForExport(long userId) {
+        return lectureUnitProgressRepository.findForUser(userId, null);
     }
 
     public Set<User> findCompletedUsersForLectureUnit(LectureUnit lectureUnit) {

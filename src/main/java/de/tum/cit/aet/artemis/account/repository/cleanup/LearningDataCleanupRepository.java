@@ -91,6 +91,22 @@ public interface LearningDataCleanupRepository extends ArtemisJpaRepository<Quiz
     int deleteLectureUnitCompletions(@Param("userId") long userId);
 
     @Query("""
+            SELECT progress.userId AS userId, COUNT(progress) AS count
+            FROM LectureUnitProgress progress
+            WHERE progress.userId IN :userIds
+            GROUP BY progress.userId
+            """)
+    List<UserReferenceCount> countLecturePlayback(Collection<Long> userIds);
+
+    @Modifying
+    @Transactional // ok because of delete
+    @Query("""
+            DELETE FROM LectureUnitProgress progress
+            WHERE progress.userId = :userId
+            """)
+    int deleteLecturePlayback(long userId);
+
+    @Query("""
             SELECT path.user.id AS userId, COUNT(path) AS count
             FROM LearningPath path
             WHERE path.user.id IN :userIds
