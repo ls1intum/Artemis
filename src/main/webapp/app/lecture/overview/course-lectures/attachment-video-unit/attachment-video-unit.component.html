@@ -47,6 +47,13 @@
         }
     }
 
+    @if (inPlayback() && !hasPdf() && hasDownloadableFile()) {
+        <button type="button" tumAetUiButton size="small" variant="outlined" data-testid="playback-download" (click)="handleDownload()">
+            <fa-icon [icon]="faDownload" />
+            {{ 'artemisApp.attachmentVideoUnit.download' | artemisTranslate }} {{ getFileName() }}
+        </button>
+    }
+
     <!-- Video block: rendered as the top panel (split) or inline within the main content (no split). -->
     <ng-template #videoBlock>
         @if (!!rawVideoSource() || !!youtubeVideoId()) {
@@ -167,7 +174,7 @@
                 <ng-container [ngTemplateOutlet]="videoBlock" />
                 @if (inPlayback() && slidesVisible() && synchronizationAvailable()) {
                     <label class="flex items-center gap-2" for="playback-sync">
-                        <span jhiTranslate="artemisApp.attachmentVideoUnit.videoSlideSync.toggle"></span>
+                        {{ 'artemisApp.attachmentVideoUnit.videoSlideSync.toggle' | artemisTranslate }}
                         <tumaet-ui-toggle-switch inputId="playback-sync" [ngModel]="synchronizeVideoAndSlides()" (ngModelChange)="onSynchronizationToggleChange($event)" />
                     </label>
                 }

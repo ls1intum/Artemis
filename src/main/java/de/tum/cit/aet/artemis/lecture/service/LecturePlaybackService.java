@@ -104,12 +104,13 @@ public class LecturePlaybackService {
                     var previous = units.removeLast();
                     units.add(new LecturePlaybackUnitDTO(previous.unitId(), previous.mediaRevision(), previous.progress(), row.releaseDate()));
                 }
-                continue;
             }
-            var revision = mediaRevision(row.videoSource());
-            var saved = history.get(row.unitId());
-            var progress = saved != null && saved.mediaRevision().equals(revision) ? saved.summary() : null;
-            units.add(new LecturePlaybackUnitDTO(row.unitId(), revision, progress, null));
+            else {
+                var revision = mediaRevision(row.videoSource());
+                var saved = history.get(row.unitId());
+                var progress = saved != null && saved.mediaRevision().equals(revision) ? saved.summary() : null;
+                units.add(new LecturePlaybackUnitDTO(row.unitId(), revision, progress, null));
+            }
         }
         return units;
     }
@@ -140,10 +141,7 @@ public class LecturePlaybackService {
      * @return the cursor and distinct watched time after merging this checkpoint
      */
     public LectureUnitProgressDTO saveProgress(long lectureId, long unitId, long userId, LectureUnitProgressUpdateDTO checkpoint) {
-        String source = releasedSource(lectureId, unitId);
-        if (!checkpoint.mediaRevision().equals(mediaRevision(source))) {
-            throw new ConflictException("The recording changed", "lectureUnit", "playbackChanged");
-        }
+        String source = releasedSource(lectureId, unitId, checkpoint.mediaRevision());
         return progressRepository.recordCheckpoint(userId, lectureId, unitId, source, checkpoint, checkpoint.playedSeconds());
     }
 
@@ -153,19 +151,23 @@ public class LecturePlaybackService {
      * @param lectureId the lecture the learner opened
      * @param unitId    the unit whose recording history to clear
      * @param userId    the signed-in learner
+     * @param revision  the recording the student selected
      */
-    public void clearProgress(long lectureId, long unitId, long userId) {
-        releasedSource(lectureId, unitId);
-        progressRepository.clearProgress(userId, unitId);
+    public void clearProgress(long lectureId, long unitId, long userId, String revision) {
+        releasedSource(lectureId, unitId, revision);
+        progressRepository.clearProgress(userId, unitId, revision);
     }
 
-    private String releasedSource(long lectureId, long unitId) {
+    private String releasedSource(long lectureId, long unitId, String revision) {
         var unit = playbackRepository.findRecording(lectureId, unitId).orElseThrow(() -> new EntityNotFoundException("AttachmentVideoUnit", unitId));
         if (!unit.released()) {
             throw new AccessForbiddenException("AttachmentVideoUnit", unitId);
         }
         if (unit.videoSource() == null || unit.videoSource().isBlank()) {
             throw new EntityNotFoundException("Recording", unitId);
+        }
+        if (!revision.equals(mediaRevision(unit.videoSource()))) {
+            throw new ConflictException("The recording changed", "lectureUnit", "playbackChanged");
         }
         return unit.videoSource();
     }

@@ -1,5 +1,6 @@
 package de.tum.cit.aet.artemis.lecture.repository;
 
+import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
 import java.util.BitSet;
 import java.util.List;
@@ -55,14 +56,14 @@ public interface LectureUnitProgressRepository extends ArtemisJpaRepository<Lect
      */
     @Transactional // ok because the checkpoint's timestamp, coverage and cursor are one modifying operation
     default LectureUnitProgressDTO recordCheckpoint(long userId, long lectureId, long unitId, String videoSource, LectureUnitProgressUpdateDTO checkpoint, BitSet played) {
-        var now = ZonedDateTime.now();
+        var now = ZonedDateTime.now(ZoneOffset.UTC);
         touchProgress(userId, unitId, checkpoint.mediaRevision(), checkpoint.duration(), new byte[0], now);
         var previous = findCurrentRecording(userId, lectureId, unitId, videoSource, now);
         if (previous.isEmpty()) {
             throw new ConflictException("The recording changed", "lectureUnit", "playbackChanged");
         }
         var merged = previous.get().merge(checkpoint, played);
-        writeProgress(userId, unitId, merged.mediaRevision(), merged.position(), merged.duration(), merged.version(), merged.coverage());
+        writeProgress(userId, unitId, merged.mediaRevision(), merged.position(), merged.duration(), merged.version(), merged.coverage().toByteArray());
         return merged.summary();
     }
 
@@ -103,6 +104,7 @@ public interface LectureUnitProgressRepository extends ArtemisJpaRepository<Lect
             DELETE FROM LectureUnitProgress p
             WHERE p.userId = :userId
                 AND p.lectureUnitId = :unitId
+                AND p.mediaRevision = :revision
             """)
-    void clearProgress(long userId, long unitId);
+    void clearProgress(long userId, long unitId, String revision);
 }

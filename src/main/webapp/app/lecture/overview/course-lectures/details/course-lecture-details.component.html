@@ -84,7 +84,7 @@
                         </div>
                     }
                 }
-                @for (lectureUnit of displayedUnits(); track lectureUnit.id) {
+                @for (lectureUnit of displayedUnits(); track unitKey(lectureUnit)) {
                     <div class="flex flex-wrap m-0" [class]="focused() ? 'h-full' : 'mt-4!'" [attr.data-unit-id]="lectureUnit.id">
                         <div class="min-w-0 flex-1 p-0" [class.h-full]="!!focused()">
                             @switch (lectureUnit.type) {

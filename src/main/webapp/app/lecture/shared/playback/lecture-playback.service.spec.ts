@@ -87,7 +87,7 @@ describe('LecturePlaybackService', () => {
         expect(playback.seconds()).toBeUndefined();
     });
 
-    it('waits for explicit action across lecture boundaries and blocks scheduled content', async () => {
+    it('stops at a scheduled unit and waits across lectures with Auto-next off', async () => {
         const scheduled = '2030-01-01T09:00:00Z';
         get.mockReturnValue(
             of({ courseId: 1, units: [{ unitId: 10, nextReleaseDate: scheduled }, { unitId: 30 }], nextLecture: { lectureId: 8, unitId: 15, title: 'Recursion' } }),
@@ -98,6 +98,7 @@ describe('LecturePlaybackService', () => {
         expect(playback.releaseDate()).toBe(scheduled);
         expect(playback.next()).toBeUndefined();
         expect(playback.nextLecture()).toBeUndefined();
+        playback.autoplay.set(false);
         playback.start(30);
         playback.finish(30);
         await vi.advanceTimersByTimeAsync(10000);
@@ -108,6 +109,55 @@ describe('LecturePlaybackService', () => {
         get.mockReturnValue(of({ courseId: 1, units: [{ unitId: 15 }] }));
         await playback.load({ id: 8, lectureUnits: [{ id: 15 }] }, 1);
         expect(playback.current()?.id).toBe(15);
+    });
+
+    it('counts down across lectures and enters the first released unit without starting a quiz', async () => {
+        get.mockReturnValue(of({ courseId: 1, units: [{ unitId: 30 }], nextLecture: { lectureId: 8, unitId: 20, title: 'Search' } }));
+        await playback.load(lecture, 1);
+        playback.start(30);
+        playback.finish(30);
+        await vi.advanceTimersByTimeAsync(7000);
+        expect(playback.seconds()).toBe(1);
+        expect(navigate).not.toHaveBeenCalled();
+        await vi.advanceTimersByTimeAsync(1000);
+        expect(navigate).toHaveBeenCalledExactlyOnceWith(['/courses', 1, 'lectures', 8]);
+        route('/courses/1/lectures/8');
+        get.mockReturnValue(of({ courseId: 1, units: [{ unitId: 20 }] }));
+        await playback.load({ id: 8, lectureUnits: [exercise] }, 1);
+        expect(navigate).toHaveBeenLastCalledWith(['/courses', 1, 'exercises', 9], { queryParams: { lecturePlayback: true } });
+    });
+
+    it('respects Stay here and does not substitute a different next lecture at expiry', async () => {
+        const last = { courseId: 1, units: [{ unitId: 30 }] };
+        get.mockReturnValue(of({ ...last, nextLecture: { lectureId: 8, unitId: 50 } }));
+        await playback.load(lecture, 1);
+        playback.start(30);
+        playback.finish(30);
+        expect(playback.seconds()).toBe(8);
+        playback.stay();
+        await vi.advanceTimersByTimeAsync(9000);
+        expect(navigate).not.toHaveBeenCalled();
+        playback.replaying();
+        playback.finish(30);
+        get.mockReturnValue(of({ ...last, nextLecture: { lectureId: 9, unitId: 51 } }));
+        await vi.advanceTimersByTimeAsync(8000);
+        expect(navigate).not.toHaveBeenCalled();
+        expect(playback.changed()).toBe(true);
+        expect(playback.nextLecture()?.lectureId).toBe(9);
+    });
+
+    it('shows an announced lecture date and waits for a new action after release', async () => {
+        const releaseDate = '2030-01-01T10:00:00Z';
+        get.mockReturnValue(of({ courseId: 1, units: [{ unitId: 30 }], nextLecture: { releaseDate } }));
+        await playback.load(lecture, 1);
+        playback.start(30);
+        playback.finish(30);
+        expect(playback.seconds()).toBeUndefined();
+        expect(playback.releaseDate()).toBe(releaseDate);
+        get.mockReturnValue(of({ courseId: 1, units: [{ unitId: 30 }], nextLecture: { lectureId: 8, unitId: 50 } }));
+        await playback.advance();
+        expect(playback.nextLecture()?.lectureId).toBe(8);
+        expect(navigate).not.toHaveBeenCalled();
     });
 
     it('uses the bare details route, keeps quiz redirects, and restores the previous reading', async () => {

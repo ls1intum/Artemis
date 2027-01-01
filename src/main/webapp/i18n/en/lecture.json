@@ -17,7 +17,7 @@
                 "stay": "Stay here",
                 "next": "Next unit",
                 "countdown": "Next in {{seconds}}s",
-                "nextLecture": "Start next lecture · {{title}}",
+                "nextLecture": "Next lecture · {{title}}",
                 "last": "Last unit",
                 "start": "Start lecture",
                 "open": "Open in lecture",

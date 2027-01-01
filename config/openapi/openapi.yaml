@@ -2020,6 +2020,10 @@ paths:
         in: path
         required: true
         schema: {type: integer, format: int64}
+      - name: mediaRevision
+        in: query
+        required: true
+        schema: {type: string}
       responses:
         '204': {description: Watch history cleared}
   /api/lecture/lectures/{lectureId}/lecture-units/{lectureUnitId}/announce-release:

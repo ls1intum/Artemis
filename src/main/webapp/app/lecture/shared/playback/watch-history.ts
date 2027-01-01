@@ -25,6 +25,7 @@ export class WatchHistory {
     private pending: LecturePlaybackRange[] = [];
     private cursor?: { position: number; duration: number };
     private writing?: Promise<void>;
+    private saving?: { position: number; duration: number };
     private lastCheckpoint = 0;
     private played = false;
 
@@ -47,7 +48,7 @@ export class WatchHistory {
 
     /** The cursor may move backwards on replay. A finished recording starts again at the beginning. */
     resumeAt(): number | undefined {
-        const value = this.cursor ?? this.progress();
+        const value = this.cursor ?? this.saving ?? this.progress();
         return value?.position && value.duration && value.position < value.duration - 1 ? value.position : undefined;
     }
 
@@ -71,13 +72,7 @@ export class WatchHistory {
             // YouTube does not report every seek. Reject jumps faster than the actual playback speed.
             if (delta > 0 && delta <= ((time - this.previous.time) / 1000) * rate + 0.5) {
                 this.played = true;
-                const last = this.pending.at(-1);
-                if (last && last.end === this.previous.position) {
-                    last.end = Math.min(position, duration);
-                } else if (this.pending.length < MAX_RANGES) {
-                    this.pending.push({ start: this.previous.position, end: Math.min(position, duration) });
-                }
-                this.cursor = { position: Math.min(position, duration), duration };
+                this.recordInterval(this.previous.position, position, duration);
             } else if (delta !== 0) {
                 this.played = false;
             }
@@ -95,6 +90,17 @@ export class WatchHistory {
         return ended;
     }
 
+    private recordInterval(start: number, position: number, duration: number): void {
+        const end = Math.min(position, duration);
+        const last = this.pending.at(-1);
+        if (last?.end === start) {
+            last.end = end;
+        } else if (start < end && this.pending.length < MAX_RANGES) {
+            this.pending.push({ start, end });
+        }
+        this.cursor = { position: end, duration };
+    }
+
     /** Serialize saves so each checkpoint carries the server version returned for the preceding one. */
     flush(): void {
         if (!this.cursor || this.clearing() || this.writing) {
@@ -104,6 +110,7 @@ export class WatchHistory {
         const cursor = this.cursor;
         this.pending = [];
         this.cursor = undefined;
+        this.saving = cursor;
         this.writing = firstValueFrom(
             this.api.saveLectureUnitProgress(
                 this.lectureId,
@@ -129,6 +136,7 @@ export class WatchHistory {
             })
             .finally(() => {
                 this.writing = undefined;
+                this.saving = undefined;
                 if (!this.failed() && !this.previous) {
                     this.flush();
                 }
@@ -142,7 +150,7 @@ export class WatchHistory {
         this.clearing.set(true);
         try {
             await this.writing;
-            await firstValueFrom(this.api.clearLectureUnitProgress(this.lectureId, this.unitId));
+            await firstValueFrom(this.api.clearLectureUnitProgress(this.lectureId, this.unitId, this.mediaRevision));
             this.previous = undefined;
             this.pending = [];
             this.cursor = undefined;

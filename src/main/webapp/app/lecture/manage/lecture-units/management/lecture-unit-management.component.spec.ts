@@ -10,6 +10,7 @@ import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { MockRouter } from 'test/helpers/mocks/mock-router';
 import { ActivatedRoute, Router, RouterLink, convertToParamMap } from '@angular/router';
 import { LectureUnitService, ProcessingPhase } from 'app/lecture/manage/lecture-units/services/lecture-unit.service';
+import { LecturePlaybackApi } from 'app/openapi/api/lecture-playback-api';
 import { LectureUnitApi } from 'app/openapi/api/lecture-unit-api';
 import type { LectureUnitCombinedStatus } from 'app/openapi/model/lecture-unit-combined-status';
 import { LectureService } from 'app/lecture/manage/services/lecture.service';
@@ -117,6 +118,7 @@ describe('LectureUnitManagementComponent', () => {
             providers: [
                 MockProvider(LectureUnitService),
                 MockProvider(LectureUnitApi),
+                MockProvider(LecturePlaybackApi),
                 MockProvider(LectureService),
                 MockProvider(AlertService),
                 MockProvider(AttachmentVideoUnitService),
@@ -173,6 +175,32 @@ describe('LectureUnitManagementComponent', () => {
 
     afterEach(() => {
         vi.restoreAllMocks();
+    });
+
+    it('shows editors the saved announcement and only changes the toggle after the server confirms the update', () => {
+        const api = TestBed.inject(LecturePlaybackApi);
+        vi.spyOn(api, 'getLecturePlayback').mockReturnValue(of({ courseId: 99, units: [], announcedUnitIds: [3] }));
+        const response = new Subject<void>();
+        const change = vi.spyOn(api, 'setLectureUnitReleaseAnnouncement').mockReturnValueOnce(response).mockReturnValue(of(undefined));
+        attachmentVideoUnit.releaseDate = dayjs().add(1, 'day');
+        findLectureWithDetailsSpy.mockReturnValue(of({ ...lecture, isAtLeastEditor: true }));
+        lectureUnitManagementComponent.loadData();
+        const fixture = lectureUnitManagementComponentFixture;
+        fixture.detectChanges();
+        const button = fixture.nativeElement.querySelector('[data-testid="playback-announce"]') as HTMLButtonElement;
+        expect(button.getAttribute('aria-pressed')).toBe('true');
+        button.click();
+        fixture.detectChanges();
+        expect(button.disabled).toBe(true);
+        expect(change).toHaveBeenCalledWith(1, 3, false);
+        response.next();
+        response.complete();
+        fixture.detectChanges();
+        expect(button.getAttribute('aria-pressed')).toBe('false');
+        button.click();
+        fixture.detectChanges();
+        expect(change).toHaveBeenCalledWith(1, 3, true);
+        expect(button.getAttribute('aria-pressed')).toBe('true');
     });
 
     it('should reorder', () => {

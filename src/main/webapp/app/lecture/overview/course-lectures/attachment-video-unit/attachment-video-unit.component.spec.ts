@@ -125,6 +125,39 @@ describe('AttachmentVideoUnitComponent', () => {
         vi.restoreAllMocks();
     });
 
+    it('enters playback on inline play, starts without slides and finishes only after a real end', () => {
+        const active = signal(false);
+        const history = { sample: vi.fn().mockReturnValue(false), resumeAt: () => 37 };
+        const playback = {
+            active,
+            current: () => ({ id: 1 }),
+            entry: () => ({ history }),
+            slides: signal(false),
+            startFromBeginning: signal(false),
+            playOnLoad: signal(false),
+            start: vi.fn(() => active.set(true)),
+            finish: vi.fn(),
+            replaying: vi.fn(),
+        };
+        fixture.componentRef.setInput('lectureUnit', { ...attachmentVideoUnit, videoSource: 'https://tum.live/w/course/123' });
+        fixture.componentRef.setInput('playback', playback);
+        expect(component.videoInitialTimestamp()).toBe(37);
+        const sample = { position: 37, duration: 62, rate: 1 };
+        component['onPlaybackSample']({ ...sample, state: 'play' });
+        expect(playback.start).toHaveBeenCalledExactlyOnceWith(1, false, false);
+        expect(component.slidesVisible()).toBe(false);
+        playback.slides.set(true);
+        expect(component.slidesVisible()).toBe(true);
+        playback.startFromBeginning.set(true);
+        expect(component.videoInitialTimestamp()).toBe(0);
+        component['onPlaybackSample']({ ...sample, state: 'seek' });
+        expect(playback.replaying).toHaveBeenCalledTimes(2);
+        expect(playback.finish).not.toHaveBeenCalled();
+        history.sample.mockReturnValue(true);
+        component['onPlaybackSample']({ ...sample, state: 'end', position: 62 });
+        expect(playback.finish).toHaveBeenCalledExactlyOnceWith(1);
+    });
+
     it('should initialize', () => {
         expect(component).toBeTruthy();
     });

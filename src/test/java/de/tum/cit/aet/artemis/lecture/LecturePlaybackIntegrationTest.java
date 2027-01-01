@@ -176,12 +176,12 @@ class LecturePlaybackIntegrationTest extends AbstractSpringIntegrationIndependen
         var saved = save(checkpoint(revision, 0, 12, 0, 12));
         userUtilService.changeUser(PREFIX + "student2");
         assertThat(playback().units().getFirst().progress()).isNull();
-        request.delete(progressPath(), HttpStatus.NO_CONTENT);
+        request.delete(progressPath() + "?mediaRevision=" + revision, HttpStatus.NO_CONTENT);
         userUtilService.changeUser(PREFIX + "editor1");
         assertThat(playback().units().getFirst().progress()).isNull();
         userUtilService.changeUser(PREFIX + "student1");
         assertThat(playback().units().getFirst().progress().position()).isEqualTo(12);
-        request.delete(progressPath(), HttpStatus.NO_CONTENT);
+        request.delete(progressPath() + "?mediaRevision=" + revision, HttpStatus.NO_CONTENT);
         request.put(progressPath(), checkpoint(revision, saved.version(), 14, 12, 14), HttpStatus.CONFLICT);
         assertThat(playback().units().getFirst().progress()).isNull();
         var resumed = save(checkpoint(revision, 0, 60, 55, 60));
@@ -219,6 +219,8 @@ class LecturePlaybackIntegrationTest extends AbstractSpringIntegrationIndependen
         assertThat(replacement.mediaRevision()).isNotEqualTo(revision);
         request.put(progressPath(), checkpoint(revision, saved.version(), 50, 25, 50), HttpStatus.CONFLICT);
         assertThat(save(checkpoint(replacement.mediaRevision(), 0, 5, 0, 5)).watchedSeconds()).isEqualTo(5);
+        request.delete(progressPath() + "?mediaRevision=" + revision, HttpStatus.CONFLICT);
+        assertThat(playback().units().getFirst().progress().position()).isEqualTo(5);
     }
 
     @Test
@@ -249,6 +251,16 @@ class LecturePlaybackIntegrationTest extends AbstractSpringIntegrationIndependen
     }
 
     @Test
+    void countsTheFractionalLastSecondOnlyOnce() throws Exception {
+        String revision = playback().units().getFirst().mediaRevision();
+        var saved = save(new LectureUnitProgressUpdateDTO(revision, 0.0, 12.25, 0L, List.of(new LecturePlaybackRangeDTO(10.0, 12.25))));
+        assertThat(saved.watchedSeconds()).isEqualTo(2.25);
+        var completed = save(new LectureUnitProgressUpdateDTO(revision, 12.25, 12.25, saved.version(), List.of(new LecturePlaybackRangeDTO(0.0, 12.25))));
+        assertThat(completed.watchedSeconds()).isEqualTo(completed.duration());
+        assertThat(progress.findForUser(userId, lecture.getId()).getFirst().playedRanges()).isEqualTo("0-12.25");
+    }
+
+    @Test
     void rejectsMalformedPositionsDurationsAndIntervals() throws Exception {
         String revision = playback().units().getFirst().mediaRevision();
         request.put(progressPath(), checkpoint(revision, 0, 121, 10, 20), HttpStatus.BAD_REQUEST);
@@ -267,7 +279,7 @@ class LecturePlaybackIntegrationTest extends AbstractSpringIntegrationIndependen
         var other = lectureUtilService.createLecture(course);
         var wrongPath = LECTURES + other.getId() + "/lecture-units/" + video.getId() + "/progress";
         request.put(wrongPath, checkpoint(revision, 0, 22, 1, 22), HttpStatus.NOT_FOUND);
-        request.delete(wrongPath, HttpStatus.NOT_FOUND);
+        request.delete(wrongPath + "?mediaRevision=" + revision, HttpStatus.NOT_FOUND);
         request.put(announcement(lecture, video.getId()) + true, null, HttpStatus.FORBIDDEN);
         userUtilService.changeUser(PREFIX + "editor1");
         request.put(announcement(other, video.getId()) + true, null, HttpStatus.NOT_FOUND);
@@ -276,7 +288,7 @@ class LecturePlaybackIntegrationTest extends AbstractSpringIntegrationIndependen
         userUtilService.changeUser(PREFIX + "outsider");
         request.get(LECTURES + lecture.getId() + "/playback", HttpStatus.FORBIDDEN, String.class);
         request.put(progressPath(), checkpoint(revision, 0, 22, 1, 22), HttpStatus.FORBIDDEN);
-        request.delete(progressPath(), HttpStatus.FORBIDDEN);
+        request.delete(progressPath() + "?mediaRevision=" + revision, HttpStatus.FORBIDDEN);
     }
 
     @Test
@@ -287,7 +299,7 @@ class LecturePlaybackIntegrationTest extends AbstractSpringIntegrationIndependen
         attachments.save(attachment);
         assertThat(playback().units()).isEmpty();
         request.put(progressPath(), checkpoint(revision, 0, 22, 1, 22), HttpStatus.FORBIDDEN);
-        request.delete(progressPath(), HttpStatus.FORBIDDEN);
+        request.delete(progressPath() + "?mediaRevision=" + revision, HttpStatus.FORBIDDEN);
     }
 
     @Test

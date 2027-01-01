@@ -226,8 +226,7 @@ export class CodeEditorStudentContainerComponent implements OnInit, OnDestroy, E
         const submission = result?.submission;
         // The socket replays its last value to new subscribers. A cached result or another mode's build must never advance a lecture.
         if (
-            !entry ||
-            !entry.exerciseId ||
+            !entry?.exerciseId ||
             entry.exerciseId !== this.exercise()?.id ||
             this.exercise().exerciseGroup ||
             this.fullPage() ||

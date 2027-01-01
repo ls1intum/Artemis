@@ -30,10 +30,15 @@ export class LecturePlaybackApi {
      *
      * @param lectureId
      * @param lectureUnitId
+     * @param mediaRevision
      * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
      */
-    clearLectureUnitProgress(lectureId: number, lectureUnitId: number, options?: import('./request-options').RequestOptions): Observable<void> {
-        const url = `${this.basePath}/api/lecture/lectures/${lectureId}/lecture-units/${lectureUnitId}/progress`;
+    clearLectureUnitProgress(lectureId: number, lectureUnitId: number, mediaRevision: string, options?: import('./request-options').RequestOptions): Observable<void> {
+        const queryParams = new URLSearchParams();
+        appendQueryParam(queryParams, 'mediaRevision', mediaRevision);
+        const queryString = queryParams.toString();
+        const query = queryString ? '?' + queryString : '';
+        const url = `${this.basePath}/api/lecture/lectures/${lectureId}/lecture-units/${lectureUnitId}/progress${query}`;
         return this.http.delete<void>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 

@@ -51,6 +51,7 @@ describe('WatchHistory', () => {
         sample('time', 19, 19000);
         expect(save).not.toHaveBeenCalled();
         sample('time', 20, 20000);
+        expect(history.resumeAt()).toBe(20);
         sample('pause', 21, 21000);
         expect(save).toHaveBeenCalledOnce();
         response.next(saved);
@@ -100,7 +101,7 @@ describe('WatchHistory', () => {
         expect(history.resumeAt()).toBe(18);
         await history.clear();
         history.flush();
-        expect(clear).toHaveBeenCalledExactlyOnceWith(42, 17);
+        expect(clear).toHaveBeenCalledExactlyOnceWith(42, 17, 'revision');
         expect(history.resumeAt()).toBeUndefined();
         expect(history.failed()).toBe(false);
         expect(save).toHaveBeenCalledOnce();

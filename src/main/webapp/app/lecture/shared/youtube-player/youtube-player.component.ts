@@ -259,7 +259,11 @@ export class YouTubePlayerComponent implements AfterViewInit, OnDestroy {
             this.startPolling();
         } else if (event.data === YT_STATE_PAUSED || event.data === YT_STATE_ENDED || event.data === YT_STATE_BUFFERING) {
             this.clearPolling();
-            this.reportPlayback(event.data === YT_STATE_ENDED ? 'end' : event.data === YT_STATE_PAUSED ? 'pause' : 'seek');
+            if (event.data === YT_STATE_ENDED) {
+                this.reportPlayback('end');
+            } else {
+                this.reportPlayback(event.data === YT_STATE_PAUSED ? 'pause' : 'seek');
+            }
             this.updateCurrentSegment(this.youtubePlayer.getCurrentTime());
         }
     }

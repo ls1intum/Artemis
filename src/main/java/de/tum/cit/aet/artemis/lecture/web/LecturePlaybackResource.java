@@ -79,13 +79,14 @@ public class LecturePlaybackResource {
     /**
      * @param lectureId     the lecture the learner opened
      * @param lectureUnitId the recording whose history to clear
+     * @param mediaRevision the recording the student selected
      * @return 204 after clearing only the signed-in user's recording history
      */
     @DeleteMapping("lectures/{lectureId}/lecture-units/{lectureUnitId}/progress")
     @EnforceAtLeastStudentInLecture
     @ApiResponse(responseCode = "204", description = "Watch history cleared")
-    public ResponseEntity<Void> clearLectureUnitProgress(@PathVariable long lectureId, @PathVariable long lectureUnitId) {
-        playbackService.clearProgress(lectureId, lectureUnitId, userRepository.getUserIdElseThrow());
+    public ResponseEntity<Void> clearLectureUnitProgress(@PathVariable long lectureId, @PathVariable long lectureUnitId, @RequestParam String mediaRevision) {
+        playbackService.clearProgress(lectureId, lectureUnitId, userRepository.getUserIdElseThrow(), mediaRevision);
         return ResponseEntity.noContent().build();
     }
 

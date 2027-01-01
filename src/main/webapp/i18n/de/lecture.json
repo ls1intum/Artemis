@@ -17,7 +17,7 @@
                 "stay": "Hier bleiben",
                 "next": "Nächste Einheit",
                 "countdown": "Weiter in {{seconds}} s",
-                "nextLecture": "Nächste Vorlesung starten · {{title}}",
+                "nextLecture": "Nächste Vorlesung · {{title}}",
                 "last": "Letzte Einheit",
                 "start": "Vorlesung starten",
                 "open": "In Vorlesung öffnen",

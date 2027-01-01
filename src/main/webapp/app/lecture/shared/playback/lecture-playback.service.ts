@@ -3,7 +3,6 @@ import { DestroyRef, Injectable, Injector, computed, inject, signal } from '@ang
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { NavigationEnd, NavigationStart, Router } from '@angular/router';
 import { TranslateService } from '@ngx-translate/core';
-import { LectureService } from 'app/lecture/manage/services/lecture.service';
 import { firstValueFrom } from 'rxjs';
 import { SKIP_HTTP_ERROR_ALERT } from 'app/core/interceptor/errorhandler.interceptor';
 import { LtiService } from 'app/foundation/service/lti.service';
@@ -264,7 +263,7 @@ export class LecturePlaybackService {
             return;
         }
         this.finished.set(true);
-        if (!this.next() || !this.autoplay() || this.interrupted()) {
+        if (!this.destination(1) || !this.autoplay() || this.interrupted()) {
             return;
         }
         this.seconds.set(8);
@@ -290,16 +289,27 @@ export class LecturePlaybackService {
         this.finished.set(false);
     }
 
+    private destination(direction: -1 | 1): Destination | undefined {
+        const unit = direction === -1 ? this.entries()[this.index() - 1] : this.next();
+        if (unit) {
+            return { lectureId: this.lecture!.id!, unitId: unit.id, exerciseId: unit.exerciseId };
+        }
+        const lecture = this.nextLecture();
+        if (direction === 1 && lecture?.lectureId && lecture.unitId && !lecture.releaseDate) {
+            return { lectureId: lecture.lectureId, unitId: lecture.unitId };
+        }
+        return undefined;
+    }
+
     /** Re-check visibility and order immediately before leaving a unit, including during countdown expiry. */
     async advance(direction: -1 | 1 = 1, safeToLeave?: () => boolean): Promise<void> {
-        if (!this.current() || this.transitioning()) {
+        const before = this.current();
+        if (!before || this.transitioning()) {
             return;
         }
         this.stay();
         const generation = this.countdownGeneration;
-        const before = this.current();
-        const nextId = direction === -1 ? this.entries()[this.index() - 1]?.id : this.next()?.id;
-        const lecture = this.nextLecture();
+        const expected = this.destination(direction);
         this.transitioning.set(true);
         try {
             const data = await this.fetch(this.lecture!.id!);
@@ -310,55 +320,63 @@ export class LecturePlaybackService {
                 this.changed.set(true);
                 return;
             }
-            // A replacement can keep the same unit id. Keep the mounted player on its original history until the details refresh.
-            const revisions = new Map(data.units.map(({ unitId, mediaRevision }) => [unitId, mediaRevision ?? undefined]));
-            const mediaChanged = this.entries().some(({ id, history }) => revisions.has(id) && revisions.get(id) !== history?.mediaRevision);
-            if (!mediaChanged) {
-                this.update(data);
-            }
-            if (!revisions.has(before.id)) {
-                this.stop();
-                this.reloadLecture.update((value) => value + 1);
+            if (!this.refreshSequence(data, before)) {
+                if (before.exerciseId && this.active()) {
+                    await this.refreshWhileEditing(data, generation);
+                }
                 return;
             }
-            if (mediaChanged || this.entries().length !== data.units.length) {
-                if (before.exerciseId) {
-                    // The lecture component is not mounted while an exercise is open. Refresh without leaving the editor.
-                    const refreshed = await firstValueFrom(this.injector.get(LectureService).findWithDetails(this.lecture!.id!)).catch(() => undefined);
-                    if (generation !== this.countdownGeneration) {
-                        return;
-                    }
-                    if (refreshed && refreshed.id === this.lecture?.id) {
-                        this.lecture = refreshed;
-                        this.update(data);
-                    }
-                } else {
-                    this.reloadLecture.update((value) => value + 1);
-                }
+            const target = this.destination(direction);
+            // Refreshing a release date must never send a student to a newly visible destination.
+            if (!expected || !target || expected.lectureId !== target.lectureId || expected.unitId !== target.unitId || expected.exerciseId !== target.exerciseId) {
                 this.changed.set(true);
                 return;
             }
-            const target = direction === -1 ? this.entries()[this.index() - 1] : this.next();
-            if (target && nextId === target.id && before.id !== target.id) {
-                if (safeToLeave || this.mayLeaveExercise()) {
-                    await this.open(target);
-                }
-            } else if (
-                direction === 1 &&
-                !safeToLeave &&
-                lecture?.lectureId &&
-                lecture.unitId &&
-                lecture.lectureId === this.nextLecture()?.lectureId &&
-                lecture.unitId === this.nextLecture()?.unitId
-            ) {
-                if (this.mayLeaveExercise()) {
-                    await this.navigate({ lectureId: lecture.lectureId, unitId: lecture.unitId });
-                }
+            if (!safeToLeave && !this.mayLeaveExercise()) {
+                return;
+            }
+            if (target.lectureId === this.lecture?.id) {
+                await this.open(this.entry(target.unitId)!);
             } else {
-                this.changed.set(true);
+                await this.navigate(target);
             }
         } finally {
             this.transitioning.set(false);
+        }
+    }
+
+    private refreshSequence(data: LecturePlayback, before: Entry): boolean {
+        const revisions = new Map(data.units.map(({ unitId, mediaRevision }) => [unitId, mediaRevision ?? undefined]));
+        if (!revisions.has(before.id)) {
+            this.stop();
+            this.reloadLecture.update((value) => value + 1);
+            return false;
+        }
+        // Keep mounted players on their original history until the recording details refresh.
+        const mediaChanged = this.entries().some(({ id, history }) => revisions.has(id) && revisions.get(id) !== history?.mediaRevision);
+        if (!mediaChanged) {
+            this.update(data);
+        }
+        if (!mediaChanged && this.entries().length === data.units.length) {
+            return true;
+        }
+        if (!before.exerciseId) {
+            this.reloadLecture.update((value) => value + 1);
+        }
+        this.changed.set(true);
+        return false;
+    }
+
+    /** Lecture details are not mounted while an exercise is open. Refresh without leaving the editor. */
+    private async refreshWhileEditing(data: LecturePlayback, generation: number): Promise<void> {
+        const { LectureService } = await import('app/lecture/manage/services/lecture.service');
+        if (generation !== this.countdownGeneration) {
+            return;
+        }
+        const refreshed = await firstValueFrom(this.injector.get(LectureService).findWithDetails(this.lecture!.id!)).catch(() => undefined);
+        if (generation === this.countdownGeneration && refreshed && refreshed.id === this.lecture?.id) {
+            this.lecture = refreshed;
+            this.update(data);
         }
     }
 

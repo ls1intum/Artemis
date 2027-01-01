@@ -147,6 +147,7 @@ const quizExerciseUnreleased: QuizExercise = {
 
 describe('QuizParticipationComponent - live mode', () => {
     const finish = vi.fn();
+    const guardExercise = vi.fn();
     let fixture: ComponentFixture<QuizParticipationComponent>;
     let component: QuizParticipationComponent;
     let participationSpy: MockInstance;
@@ -169,7 +170,7 @@ describe('QuizParticipationComponent - live mode', () => {
                 MockComponent(ButtonComponent),
             ],
             providers: [
-                { provide: LecturePlaybackService, useValue: { current: () => ({ id: 8, exerciseId: 1 }), finish, replaying: vi.fn(), guardExercise: vi.fn() } },
+                { provide: LecturePlaybackService, useValue: { current: () => ({ id: 8, exerciseId: 1 }), finish, replaying: vi.fn(), guardExercise } },
                 provideHttpClient(),
                 provideHttpClientTesting(),
                 QuizParticipationApi,
@@ -330,11 +331,14 @@ describe('QuizParticipationComponent - live mode', () => {
         participationSpy.mockReturnValueOnce(of(asGeneratedParticipation({ exercise: waitingQuiz })));
         fixture.detectChanges();
         expect(component.waitingForQuizStart()).toBe(true);
+        const canLeave = guardExercise.mock.lastCall![1];
+        expect(canLeave()).toBe(true);
         const websocket = TestBed.inject(WebsocketService) as WebsocketService & Pick<MockWebsocketService, 'emit'>;
         const started = { ...quizExercise, quizMode: QuizMode.BATCHED, quizBatches: [{ id: 9, started: true, startTime: now }], quizStarted: true };
         websocket.emit('/topic/courses/1/quizExercises/9', started);
         expect(component.waitingForQuizStart()).toBe(false);
         expect(component.quizExercise().quizQuestions).toHaveLength(3);
+        expect(canLeave()).toBe(false);
         const received: StudentParticipation[] = [];
         component.liveQuizResultParticipation.subscribe((participation) => received.push(participation));
         websocket.emit('/user/topic/exercise/1/participation', {
@@ -347,6 +351,7 @@ describe('QuizParticipationComponent - live mode', () => {
         expect(received[0].submissions?.[0].id).toBe(7);
         expect(finish).toHaveBeenCalledExactlyOnceWith(8, expect.any(Function));
         expect(finish.mock.calls[0][1]()).toBe(true);
+        expect(canLeave()).toBe(true);
     });
 
     it.each([false, true])('joins a password-protected batch and starts only when ready=%s', (started) => {

@@ -40,7 +40,9 @@ public record LectureUnitProgressUpdateDTO(@NotBlank @Size(max = 64) @Schema(req
             if (!Double.isFinite(range.start()) || !Double.isFinite(range.end()) || range.start() >= range.end() || range.end() > duration) {
                 throw new BadRequestAlertException("Invalid playback range", "lectureUnit", "invalidPlaybackRange");
             }
-            played.set((int) Math.round(range.start()), (int) Math.round(range.end()));
+            // Include a shorter final second when the recording runs to the end.
+            int end = range.end().equals(duration) ? (int) Math.ceil(duration) : (int) Math.round(range.end());
+            played.set((int) Math.round(range.start()), end);
         }
         return played;
     }

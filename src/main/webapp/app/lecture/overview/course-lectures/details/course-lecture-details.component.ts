@@ -154,6 +154,15 @@ export class CourseLectureDetailsComponent implements OnInit, OnDestroy {
     readonly lectureUnits = signal<LectureUnit[]>([]);
     private readonly panels = viewChild(ResizablePanelsComponent);
     protected readonly focused = computed(() => this.playback?.current()?.id);
+    /** Recreate the media player when a recording is replaced, even if its lecture unit keeps the same id. */
+    protected unitKey(unit: LectureUnit): string | number | undefined {
+        if (unit.type !== LectureUnitType.ATTACHMENT_VIDEO) {
+            return unit.id;
+        }
+        const video = unit as AttachmentVideoUnit;
+        return `${unit.id}:${video.youtubeVideoId ?? ''}:${video.videoSource ?? ''}`;
+    }
+
     protected readonly displayedUnits = computed(() => (this.focused() ? this.lectureUnits().filter((unit) => unit.id === this.focused()) : this.lectureUnits()));
     readonly hasPdfLectureUnit = signal(false);
     readonly irisSettings = signal<IrisCourseSettingsWithRateLimitDTO | undefined>(undefined);
