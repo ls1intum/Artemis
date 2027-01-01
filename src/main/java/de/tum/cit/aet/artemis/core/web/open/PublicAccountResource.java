@@ -176,7 +176,7 @@ public class PublicAccountResource {
     @LimitRequestsPerMinute(type = RateLimitType.ACCOUNT_MANAGEMENT)
     @Operation(summary = "Register an account", description = "Sends the activation link to the email address of the account.")
     @ApiResponse(responseCode = "201", description = "The account is registered.", content = @Content)
-    @ApiResponse(responseCode = "400", description = "The account cannot be registered with these values.", content = @Content)
+    @ApiResponse(responseCode = "400", description = "The account cannot be registered with these values, for example because the password is missing.", content = @Content)
     @ApiResponse(responseCode = "403", description = "Registration is switched off.", content = @Content)
     @ApiResponse(responseCode = "429", description = "There were too many requests.", content = @Content)
     public ResponseEntity<Void> registerAccount(@Valid @RequestBody ManagedUserVM managedUserVM) throws URISyntaxException {
