@@ -8,6 +8,9 @@ import static org.mockito.Mockito.anyInt;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verify;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.cookie;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -109,11 +112,19 @@ class DataExportResourceIntegrationTest extends AbstractSpringIntegrationIndepen
         dataExport = dataExportRepository.save(dataExport);
         var dataExportFile = request.getFile("/api/core/data-exports/" + dataExport.getId(), HttpStatus.OK, new LinkedMultiValueMap<>());
         assertThat(dataExportFile).isNotNull();
+        assertResponseContainsDownloadStartedCookie("/api/core/data-exports/" + dataExport.getId(), dataExport);
         assertExportNotMarkedAsDownloaded(dataExport);
 
         request.put("/api/core/data-exports/" + dataExport.getId() + "/mark-as-downloaded", null, HttpStatus.OK);
 
         assertExportMarkedAsDownloaded(dataExport);
+    }
+
+    /** The client waits until it can read this cookie before it stores that the export was downloaded. */
+    private void assertResponseContainsDownloadStartedCookie(String url, DataExport dataExport) throws Exception {
+        String name = "data-export-" + dataExport.getId() + "-download-started";
+        request.performMvcRequest(get(url)).andExpect(status().isOk()).andExpect(cookie().value(name, "true")).andExpect(cookie().httpOnly(name, false))
+                .andExpect(cookie().path(name, "/"));
     }
 
     private void assertExportMarkedAsDownloaded(DataExport dataExport) {
@@ -161,7 +172,8 @@ class DataExportResourceIntegrationTest extends AbstractSpringIntegrationIndepen
     void testDataExportDownload_fileDoesntExist_notFoundAndExportUntouched() throws Exception {
         var dataExport = initDataExportWithMissingFile();
 
-        request.get("/api/core/data-exports/" + dataExport.getId(), HttpStatus.NOT_FOUND, Resource.class);
+        request.performMvcRequest(get("/api/core/data-exports/" + dataExport.getId())).andExpect(status().isNotFound())
+                .andExpect(cookie().doesNotExist("data-export-" + dataExport.getId() + "-download-started"));
         request.put("/api/core/data-exports/" + dataExport.getId() + "/mark-as-downloaded", null, HttpStatus.NOT_FOUND);
 
         assertExportNotMarkedAsDownloaded(dataExport);
@@ -490,7 +502,7 @@ class DataExportResourceIntegrationTest extends AbstractSpringIntegrationIndepen
 
         var dataExportFile = request.getFile("/api/admin/data-exports/" + dataExport.getId() + "/download", HttpStatus.OK, new LinkedMultiValueMap<>());
         assertThat(dataExportFile).isNotNull();
-
+        assertResponseContainsDownloadStartedCookie("/api/admin/data-exports/" + dataExport.getId() + "/download", dataExport);
         assertExportNotMarkedAsDownloaded(dataExport);
 
         request.put("/api/admin/data-exports/" + dataExport.getId() + "/mark-as-downloaded", null, HttpStatus.OK);

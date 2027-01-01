@@ -8,6 +8,8 @@ import java.time.Duration;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 
+import jakarta.servlet.http.HttpServletResponse;
+
 import org.jspecify.annotations.NonNull;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Lazy;
@@ -111,11 +113,12 @@ public class DataExportResource {
      * The client records the download with {@link #markDataExportAsDownloaded(long)}.
      *
      * @param dataExportId the id of the data export to download
+     * @param response     the response that gets the cookie with which the client notices the start of the download
      * @return the ResponseEntity with status 200 (OK) and with body the resource containing the data export zip file
      */
     @GetMapping("data-exports/{dataExportId}")
     @EnforceAtLeastStudent
-    public ResponseEntity<Resource> downloadDataExport(@PathVariable long dataExportId) {
+    public ResponseEntity<Resource> downloadDataExport(@PathVariable long dataExportId, HttpServletResponse response) {
         DataExport dataExport = dataExportRepository.findByIdElseThrow(dataExportId);
         currentlyLoggedInUserIsOwnerOfDataExportElseThrow(dataExport);
         dataExportService.checkDataExportCanBeDownloadedElseThrow(dataExport);
@@ -124,6 +127,8 @@ public class DataExportResource {
         ContentDisposition contentDisposition = ContentDisposition.builder("attachment").filename(finalZipFile.getName()).build();
         HttpHeaders headers = new HttpHeaders();
         headers.setContentDisposition(contentDisposition);
+        // not part of the headers above, because these replace a renewed login cookie
+        response.addHeader(HttpHeaders.SET_COOKIE, dataExportService.buildDownloadStartedCookie(dataExport).toString());
         return ResponseEntity.ok().contentLength(finalZipFile.length()).headers(headers).contentType(MediaType.APPLICATION_OCTET_STREAM).header("filename", finalZipFile.getName())
                 .body(resource);
     }

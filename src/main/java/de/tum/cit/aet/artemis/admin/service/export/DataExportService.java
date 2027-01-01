@@ -5,6 +5,7 @@ import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 
@@ -16,6 +17,7 @@ import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
 import org.springframework.core.io.InputStreamResource;
 import org.springframework.core.io.Resource;
+import org.springframework.http.ResponseCookie;
 import org.springframework.stereotype.Service;
 
 import de.tum.cit.aet.artemis.account.domain.User;
@@ -28,6 +30,7 @@ import de.tum.cit.aet.artemis.admin.repository.DataExportRepository;
 import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.core.exception.InternalServerErrorException;
+import de.tum.cit.aet.artemis.core.security.jwt.JWTCookieService;
 import de.tum.cit.aet.artemis.core.service.FileService;
 
 /**
@@ -48,14 +51,17 @@ public class DataExportService {
 
     private final FileService fileService;
 
+    private final JWTCookieService jwtCookieService;
+
     private static final Logger log = LoggerFactory.getLogger(DataExportService.class);
 
     public DataExportService(@Value("${artemis.data-export.days-between-data-exports:14}") int daysBetweenDataExports, UserRepository userRepository,
-            DataExportRepository dataExportRepository, FileService fileService) {
+            DataExportRepository dataExportRepository, FileService fileService, JWTCookieService jwtCookieService) {
         this.DAYS_BETWEEN_DATA_EXPORTS = daysBetweenDataExports;
         this.userRepository = userRepository;
         this.dataExportRepository = dataExportRepository;
         this.fileService = fileService;
+        this.jwtCookieService = jwtCookieService;
     }
 
     /**
@@ -106,6 +112,18 @@ public class DataExportService {
             log.error("Could not open data export file", e);
             throw new InternalServerErrorException("Could not find data export file");
         }
+    }
+
+    /**
+     * Builds the cookie that tells the client that the server sends the file. The browser handles the download itself, so the client cannot see the response otherwise, and the
+     * request for the file must not write into the database. The client calls the endpoint that uses {@link #recordDownload} after it finds the cookie.
+     *
+     * @param dataExport the data export whose file is sent
+     * @return the cookie for the response with the file
+     */
+    public ResponseCookie buildDownloadStartedCookie(DataExport dataExport) {
+        return ResponseCookie.from("data-export-" + dataExport.getId() + "-download-started", "true").httpOnly(false) // the client reads it
+                .sameSite("Strict").secure(jwtCookieService.isSecureCookie()).path("/").maxAge(Duration.ofMinutes(1)).build();
     }
 
     /**

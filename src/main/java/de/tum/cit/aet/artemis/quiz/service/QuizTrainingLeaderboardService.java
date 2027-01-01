@@ -5,7 +5,6 @@ import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 import java.time.LocalDate;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 
@@ -61,8 +60,8 @@ public class QuizTrainingLeaderboardService {
     }
 
     /**
-     * Retrieves the leaderboard entries for a given user and course. A user without an entry in this course sees the default values. The entry
-     * itself is only created by the first rated answer or by choosing the visibility.
+     * Retrieves the leaderboard entries for a given user and course. A user without an entry in this course sees the default values, but is not part
+     * of the ranking, which is the same for all users. The entry itself is only created by the first rated answer or by choosing the visibility.
      *
      * @param user     the user
      * @param courseId the id of the course
@@ -82,11 +81,7 @@ public class QuizTrainingLeaderboardService {
                 user.getLastName(), user.getImageUrl(), BRONZE_LEAGUE, 0, 0, 0, currentTime.minusDays(1), 0, visibility.orElse(false)));
         int league = currentUserRow.league();
 
-        List<QuizTrainingLeaderboardRowDTO> rows = new ArrayList<>(quizTrainingLeaderboardRepository.findVisibleRowsByLeagueAndCourseId(league, courseId));
-        if (storedRow.isEmpty() && currentUserRow.showInLeaderboard()) {
-            rows.add(currentUserRow);
-            rows.sort(Comparator.comparingInt(QuizTrainingLeaderboardRowDTO::score).reversed().thenComparing(QuizTrainingLeaderboardRowDTO::userId));
-        }
+        List<QuizTrainingLeaderboardRowDTO> rows = quizTrainingLeaderboardRepository.findVisibleRowsByLeagueAndCourseId(league, courseId);
         return new LeaderboardWithCurrentUserEntryDTO(getLeaderboardEntryDTOS(rows, league, totalQuestions), visibility.isPresent(),
                 LeaderboardEntryDTO.of(currentUserRow, DEFAULT_LEAGUE, league, totalQuestions), currentTime);
     }
@@ -233,29 +228,31 @@ public class QuizTrainingLeaderboardService {
     }
 
     /**
-     * Stores whether the user is shown in the leaderboards. A user who has no entry yet gets one in the given course.
+     * Stores whether the user is shown in the leaderboards. A user who has no entry in the given course yet gets one.
      *
      * @param userId            the id of the user
      * @param courseId          the id of the course in which the user chose the visibility
      * @param showInLeaderboard whether the user is shown in the leaderboards
      */
     public void initializeOrUpdateLeaderboardEntry(long userId, long courseId, boolean showInLeaderboard) {
-        if (quizTrainingLeaderboardRepository.updateShowInLeaderboard(userId, showInLeaderboard) == 0) {
+        if (quizTrainingLeaderboardRepository.findRowByUserIdAndCourseId(userId, courseId).isEmpty()) {
             createEntryIfMissing(userId, courseId, showInLeaderboard);
         }
+        // last, so that all entries have the same value after simultaneous requests
+        quizTrainingLeaderboardRepository.updateShowInLeaderboard(userId, showInLeaderboard);
     }
 
     /**
-     * Stores whether the user is shown in the leaderboards. The setting is part of the leaderboard entries, so a user who has none yet gets one in
-     * every own course with quiz training; otherwise the first choice would be lost.
+     * Stores whether the user is shown in the leaderboards. The setting is part of the leaderboard entries, so the user gets one in every own
+     * course with quiz training that has none yet.
      *
      * @param userId            the id of the user
      * @param showInLeaderboard whether the user is shown in the leaderboards
      */
     public void updateShowInLeaderboard(long userId, boolean showInLeaderboard) {
-        if (quizTrainingLeaderboardRepository.updateShowInLeaderboard(userId, showInLeaderboard) == 0) {
-            quizTrainingLeaderboardRepository.findCourseIdsWithQuizTrainingByUserId(userId, ZonedDateTime.now())
-                    .forEach(courseId -> createEntryIfMissing(userId, courseId, showInLeaderboard));
-        }
+        quizTrainingLeaderboardRepository.findCourseIdsWithQuizTrainingWithoutEntryByUserId(userId, ZonedDateTime.now())
+                .forEach(courseId -> createEntryIfMissing(userId, courseId, showInLeaderboard));
+        // last, so that all entries have the same value after simultaneous requests
+        quizTrainingLeaderboardRepository.updateShowInLeaderboard(userId, showInLeaderboard);
     }
 }

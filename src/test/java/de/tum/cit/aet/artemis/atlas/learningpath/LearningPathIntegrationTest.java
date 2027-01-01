@@ -1260,6 +1260,29 @@ class LearningPathIntegrationTest extends AbstractAtlasIntegrationTest {
         assertThat(learningObjects.stream().skip(4)).allMatch(object -> object.type() == LearningPathNavigationObjectDTO.LearningObjectType.EXERCISE && !object.completed());
     }
 
+    @Test
+    @WithMockUser(username = STUDENT1_OF_COURSE, roles = "USER")
+    void learningObjectsOfACompetency_withoutStoredPreferences_haveTheSameOrderAsInTheNavigation() throws Exception {
+        course = learningPathUtilService.enableAndGenerateLearningPathsForCourse(course);
+        var student = userTestRepository.findOneByLogin(STUDENT1_OF_COURSE).orElseThrow();
+        var competency = competencyUtilService.updateMasteryThreshold(competencies[4], 80);
+        courseLearnerProfileRepository.delete(courseLearnerProfileRepository.findByUserIdAndCourseId(student.getId(), course.getId()).orElseThrow());
+        competencyProgressUtilService.createCompetencyProgress(competency, student, 10, 0.6);
+        createLinkedExercise(competency, "Easy", DifficultyLevel.EASY, IncludedInOverallScore.INCLUDED_COMPLETELY, 1);
+        createLinkedExercise(competency, "Easy bonus", DifficultyLevel.EASY, IncludedInOverallScore.INCLUDED_AS_BONUS, 0.5);
+        createLinkedExercise(competency, "Hard", DifficultyLevel.HARD, IncludedInOverallScore.INCLUDED_COMPLETELY, 0.5);
+        String url = "/api/atlas/learning-paths/" + learningPathRepository.findByCourseIdAndUserIdElseThrow(course.getId(), student.getId()).getId();
+
+        var navigation = request.get(url + "/navigation-overview", HttpStatus.OK, LearningPathNavigationOverviewDTO.class).learningObjects().stream()
+                .filter(object -> object.competencyId() == competency.getId()).map(LearningPathNavigationObjectDTO::name).toList();
+        var expandedCompetency = request.getList(url + "/competencies/" + competency.getId() + "/learning-objects", HttpStatus.OK, LearningPathNavigationObjectDTO.class).stream()
+                .map(LearningPathNavigationObjectDTO::name).toList();
+
+        assertThat(navigation).contains("Easy bonus", "Hard");
+        assertThat(expandedCompetency).isEqualTo(navigation);
+        assertThat(courseLearnerProfileRepository.findByUserIdAndCourseId(student.getId(), course.getId())).as("reading stores nothing").isEmpty();
+    }
+
     private TextExercise createLinkedExercise(Competency competency, String title, @Nullable DifficultyLevel difficulty, IncludedInOverallScore includedInOverallScore,
             double weight) {
         var exercise = textExerciseUtilService.createIndividualTextExercise(course, past(1), future(1), future(2));
