@@ -11,6 +11,7 @@ import { TranslateService } from '@ngx-translate/core';
 import dayjs from 'dayjs/esm';
 
 import { HasAnyAuthorityDirective } from 'app/foundation/auth/has-any-authority.directive';
+import { Authority } from 'app/foundation/constants/authority.constants';
 
 import { Exercise } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { Exam } from 'app/exam/shared/entities/exam.model';
@@ -530,6 +531,18 @@ describe('CourseManagementContainerComponent', () => {
         expect(communicationCategory?.items.find((i: any) => i.labelKey === 'artemisApp.course.delete.summary.numberOfPosts')?.value).toBe(20);
     });
 
+    it('should warn in the delete and the reset dialog about exams that lose their bonus', () => {
+        component.course.set(course1);
+        getCourseSummarySpy.mockReturnValue(of(new HttpResponse({ body: { numberOfStudents: 1, examsLosingBonus: ['Final Exam (Databases)'] } })));
+        const warning = { titleKey: 'entity.delete.summary.lostBonusWarning', items: [], warningLines: ['Final Exam (Databases)'] };
+        const firstCategories: unknown[] = [];
+
+        component.fetchCourseDeletionSummary().subscribe((categories) => firstCategories.push(categories[0]));
+        component.fetchCourseResetSummary().subscribe((categories) => firstCategories.push(categories[0]));
+
+        expect(firstCategories).toEqual([warning, warning]);
+    });
+
     it('should return empty array if course id is undefined when fetching deletion summary', () => {
         component.course.set({});
 
@@ -1031,6 +1044,18 @@ describe('CourseManagementContainerComponent', () => {
         component.resetCourse(1);
         expect(message).toHaveBeenCalledWith(expect.stringContaining('403'));
         expect(broadcast).not.toHaveBeenCalled();
+    });
+
+    it.each([Authority.ADMIN, Authority.SUPER_ADMIN])('should offer to reset and to delete the course in the settings for %s', async (authority) => {
+        vi.spyOn(TestBed.inject(AccountService), 'hasAnyAuthorityDirect').mockImplementation((authorities) => authorities.includes(authority));
+        component.course.set(course1);
+        fixture.detectChanges();
+        await fixture.whenStable();
+        component.isSettingsPage.set(true);
+        fixture.detectChanges();
+
+        expect(fixture.nativeElement.querySelector('#reset-course')).not.toBeNull();
+        expect(fixture.nativeElement.querySelector('#delete-course')).not.toBeNull();
     });
 
     describe('course body fill', () => {

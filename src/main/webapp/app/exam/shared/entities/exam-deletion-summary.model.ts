@@ -25,4 +25,6 @@ export interface ExamDeletionSummaryDTO {
     numberOfTestRuns?: number;
     numberOfExamSessions?: number;
     numberOfExamLiveEvents?: number;
+    /** Titles of the exams that use the grades of this exam as a bonus, missing if there are none. */
+    examsLosingBonus?: string[];
 }

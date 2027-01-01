@@ -385,6 +385,16 @@ describe('ExamDetailComponent', () => {
         expect(summary).toEqual(categories);
     });
 
+    it('should hand only the warnings of the deletion summary to the reset dialog', () => {
+        const warning: EntitySummaryCategory = { titleKey: 'warning.key', items: [], warningLines: ['Final Exam (Databases)'] };
+        vi.spyOn(service, 'getDeletionSummary').mockReturnValue(of([warning, { titleKey: 'category.structure', items: [{ labelKey: 'label', value: 2 }] }]));
+        let warnings: EntitySummaryCategory[] | undefined;
+
+        component.examResetWarnings().subscribe((value) => (warnings = value));
+
+        expect(warnings).toEqual([warning]);
+    });
+
     it('should start the background deletion with the target of the exam', () => {
         const deletionService = TestBed.inject(EntityDeletionService) as unknown as MockEntityDeletionService;
         vi.spyOn(examApi, 'deleteExam').mockReturnValue(of(undefined));

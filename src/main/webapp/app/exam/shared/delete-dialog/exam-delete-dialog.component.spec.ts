@@ -112,6 +112,30 @@ describe('ExamDeleteDialogComponent', () => {
         expect(fixture.nativeElement.ownerDocument.querySelector('[data-testid="delete-dialog-large-count-warning"]')).not.toBeNull();
     });
 
+    it('should show a warning above the counts and not as one of them', () => {
+        fixture.componentRef.setInput(
+            'fetchCategorizedEntitySummary',
+            of([
+                { titleKey: 'warning.key', items: [], warningLines: ['Final Exam (Databases)'] },
+                { titleKey: 'category.work', items: [{ labelKey: 'summary.participations', value: 5 }] },
+            ]),
+        );
+        open();
+
+        const overlay = fixture.nativeElement.ownerDocument;
+        expect(overlay.querySelector('[data-testid="delete-dialog-warning"]')!.textContent).toContain('Final Exam (Databases)');
+        expect(overlay.querySelector('[data-testid="delete-dialog-summary"]')!.textContent).not.toContain('warning.key');
+    });
+
+    it('should show only the warning when there are no counts', () => {
+        fixture.componentRef.setInput('fetchCategorizedEntitySummary', of([{ titleKey: 'warning.key', items: [], warningLines: ['Final Exam (Databases)'] }]));
+        open();
+
+        const overlay = fixture.nativeElement.ownerDocument;
+        expect(overlay.querySelector('[data-testid="delete-dialog-warning"]')).not.toBeNull();
+        expect(overlay.querySelector('[data-testid="delete-dialog-summary"]')).toBeNull();
+    });
+
     it('should not warn when a categorized summary lists only small amounts', () => {
         fixture.componentRef.setInput(
             'fetchCategorizedEntitySummary',

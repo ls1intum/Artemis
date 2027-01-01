@@ -18,6 +18,7 @@ import org.springframework.stereotype.Service;
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.admin.repository.LLMTokenUsageRequestRepository;
 import de.tum.cit.aet.artemis.admin.repository.LLMTokenUsageTraceRepository;
+import de.tum.cit.aet.artemis.assessment.repository.BonusRepository;
 import de.tum.cit.aet.artemis.assessment.repository.GradingScaleRepository;
 import de.tum.cit.aet.artemis.atlas.api.CompetencyProgressApi;
 import de.tum.cit.aet.artemis.atlas.api.CompetencyRelationApi;
@@ -80,6 +81,8 @@ public class CourseDeletionService {
 
     private final GradingScaleRepository gradingScaleRepository;
 
+    private final BonusRepository bonusRepository;
+
     private final Optional<CompetencyRelationApi> competencyRelationApi;
 
     private final Optional<PrerequisitesApi> prerequisitesApi;
@@ -130,8 +133,8 @@ public class CourseDeletionService {
 
     public CourseDeletionService(ExerciseDeletionService exerciseDeletionService, ExerciseRepository exerciseRepository, Optional<LectureApi> lectureApi,
             Optional<TutorialGroupApi> tutorialGroupApi, Optional<ExamDeletionApi> examDeletionApi, Optional<ExamRepositoryApi> examRepositoryApi,
-            GradingScaleRepository gradingScaleRepository, Optional<CompetencyRelationApi> competencyRelationApi, Optional<PrerequisitesApi> prerequisitesApi,
-            Optional<LearnerProfileApi> learnerProfileApi, Optional<IrisSettingsApi> irisSettingsApi, FaqService faqService,
+            GradingScaleRepository gradingScaleRepository, BonusRepository bonusRepository, Optional<CompetencyRelationApi> competencyRelationApi,
+            Optional<PrerequisitesApi> prerequisitesApi, Optional<LearnerProfileApi> learnerProfileApi, Optional<IrisSettingsApi> irisSettingsApi, FaqService faqService,
             Optional<TutorialGroupChannelManagementApi> tutorialGroupChannelManagementApi, CourseNotificationRepository courseNotificationRepository,
             ConversationRepository conversationRepository, FaqRepository faqRepository, CourseRepository courseRepository, Optional<CompetencyProgressApi> competencyProgressApi,
             UserCourseNotificationSettingPresetRepository userCourseNotificationSettingPresetRepository,
@@ -148,6 +151,7 @@ public class CourseDeletionService {
         this.examDeletionApi = examDeletionApi;
         this.examRepositoryApi = examRepositoryApi;
         this.gradingScaleRepository = gradingScaleRepository;
+        this.bonusRepository = bonusRepository;
         this.competencyRelationApi = competencyRelationApi;
         this.prerequisitesApi = prerequisitesApi;
         this.learnerProfileApi = learnerProfileApi;
@@ -510,6 +514,8 @@ public class CourseDeletionService {
      * @param courseId the ID of the course whose grading scale should be deleted
      */
     private void deleteGradingScaleOfCourse(long courseId) {
+        // exams of other courses can use the grades as their bonus, and the admin was told that they lose it
+        bonusRepository.deleteAllFromCourse(courseId);
         gradingScaleRepository.deleteByCourseId(courseId);
     }
 
