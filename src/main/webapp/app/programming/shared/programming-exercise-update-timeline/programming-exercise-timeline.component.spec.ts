@@ -398,7 +398,7 @@ describe('ProgrammingExerciseUpdateTimelineComponent', () => {
         createTestComponent();
 
         const req = httpTestingController.expectOne('api/localci/programming-exercises/timeline/automatic-after-due-date-preview');
-        expect(req.request.method).toBe('POST');
+        expect(req.request.method).toBe('QUERY');
         expect(req.request.body.programmingExerciseId).toBe(42);
         expect(req.request.body.dueDate).toBeTruthy();
 

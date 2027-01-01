@@ -1,8 +1,9 @@
-import { CommentThreadLocationType } from 'app/exercise/shared/entities/review/comment-thread.model';
+import { CommentThreadLocationType } from 'app/openapi/model/comment-thread-location-type';
+import { CommentType } from 'app/openapi/model/comment-type';
+import { ConsistencyIssueCommentContentContentTypeEnum } from 'app/openapi/model/consistency-issue-comment-content';
+import { UserCommentContentContentTypeEnum } from 'app/openapi/model/user-comment-content';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ReviewCommentThreadWidgetComponent } from 'app/exercise/review/review-comment-thread-widget/review-comment-thread-widget.component';
-import { CommentType } from 'app/exercise/shared/entities/review/comment.model';
-import { CommentContentType } from 'app/exercise/shared/entities/review/comment-content.model';
 import { TranslateService } from '@ngx-translate/core';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -54,7 +55,7 @@ describe('ReviewCommentThreadWidgetComponent', () => {
         fixture.componentRef.setInput('thread', {
             id: 1,
             resolved: false,
-            comments: [{ id: 3, type: CommentType.USER, content: { contentType: CommentContentType.USER, text: 'Review this instruction.' } }],
+            comments: [{ id: 3, type: CommentType.User, content: { contentType: UserCommentContentContentTypeEnum.User, text: 'Review this instruction.' } }],
         });
         fixture.detectChanges();
         const trigger = fixture.nativeElement.querySelector('.monaco-review-comment-menu-trigger') as HTMLButtonElement;
@@ -79,7 +80,7 @@ describe('ReviewCommentThreadWidgetComponent', () => {
         fixture.componentRef.setInput('thread', {
             id: 1,
             resolved: false,
-            comments: [{ id: 3, type: CommentType.USER, content: { contentType: CommentContentType.USER, text: 'Review this instruction.' } }],
+            comments: [{ id: 3, type: CommentType.User, content: { contentType: UserCommentContentContentTypeEnum.User, text: 'Review this instruction.' } }],
         });
         fixture.detectChanges();
         const trigger = fixture.nativeElement.querySelector('.monaco-review-comment-menu-trigger') as HTMLButtonElement;
@@ -109,7 +110,7 @@ describe('ReviewCommentThreadWidgetComponent', () => {
 
     it('does not offer AI selection for auxiliary repositories', () => {
         reviewCommentService.adaptationOffered.set(true);
-        fixture.componentRef.setInput('thread', { id: 1, targetType: CommentThreadLocationType.AUXILIARY_REPO, resolved: false, comments: [] });
+        fixture.componentRef.setInput('thread', { id: 1, targetType: CommentThreadLocationType.AuxiliaryRepo, resolved: false, comments: [] });
         fixture.detectChanges();
         expect(fixture.nativeElement.querySelector('[data-testid="review-feedback-selection"]')).toBeNull();
     });
@@ -160,18 +161,18 @@ describe('ReviewCommentThreadWidgetComponent', () => {
     it('should update comment on saveEditing and clear editing state', () => {
         reviewCommentService.updateCommentInContext.mockImplementation((_id: number, _content: any, onSuccess?: () => void) => onSuccess?.());
         comp.editingCommentId.set(7);
-        comp.editingCommentType.set(CommentType.USER);
+        comp.editingCommentType.set(CommentType.User);
         comp.editText.set('  updated  ');
         comp.saveEditing();
 
-        expect(reviewCommentService.updateCommentInContext).toHaveBeenCalledWith(7, { contentType: CommentContentType.USER, text: 'updated' }, expect.any(Function));
+        expect(reviewCommentService.updateCommentInContext).toHaveBeenCalledWith(7, { contentType: UserCommentContentContentTypeEnum.User, text: 'updated' }, expect.any(Function));
         expect(comp.editingCommentId()).toBeUndefined();
         expect(comp.editText()).toBe('');
     });
 
     it('should not emit update when edit text is empty', () => {
         comp.editingCommentId.set(4);
-        comp.editingCommentType.set(CommentType.USER);
+        comp.editingCommentType.set(CommentType.User);
         comp.editText.set('   ');
         comp.saveEditing();
 
@@ -180,7 +181,7 @@ describe('ReviewCommentThreadWidgetComponent', () => {
 
     it('should not emit update when editing comment type is not USER', () => {
         comp.editingCommentId.set(4);
-        comp.editingCommentType.set(CommentType.CONSISTENCY_CHECK);
+        comp.editingCommentType.set(CommentType.ConsistencyCheck);
         comp.editText.set('updated');
         comp.saveEditing();
 
@@ -192,7 +193,7 @@ describe('ReviewCommentThreadWidgetComponent', () => {
         comp.replyText.set('  reply  ');
         comp.submitReply();
 
-        expect(reviewCommentService.createReplyInContext).toHaveBeenCalledWith(1, { contentType: CommentContentType.USER, text: 'reply' }, expect.any(Function));
+        expect(reviewCommentService.createReplyInContext).toHaveBeenCalledWith(1, { contentType: UserCommentContentContentTypeEnum.User, text: 'reply' }, expect.any(Function));
         expect(comp.replyText()).toBe('');
     });
 
@@ -205,12 +206,12 @@ describe('ReviewCommentThreadWidgetComponent', () => {
 
     it('should keep edit text when update is not confirmed', () => {
         comp.editingCommentId.set(7);
-        comp.editingCommentType.set(CommentType.USER);
+        comp.editingCommentType.set(CommentType.User);
         comp.editText.set('updated');
 
         comp.saveEditing();
 
-        expect(reviewCommentService.updateCommentInContext).toHaveBeenCalledWith(7, { contentType: CommentContentType.USER, text: 'updated' }, expect.any(Function));
+        expect(reviewCommentService.updateCommentInContext).toHaveBeenCalledWith(7, { contentType: UserCommentContentContentTypeEnum.User, text: 'updated' }, expect.any(Function));
         expect(comp.editingCommentId()).toBe(7);
         expect(comp.editText()).toBe('updated');
     });
@@ -220,7 +221,7 @@ describe('ReviewCommentThreadWidgetComponent', () => {
 
         comp.submitReply();
 
-        expect(reviewCommentService.createReplyInContext).toHaveBeenCalledWith(1, { contentType: CommentContentType.USER, text: 'reply' }, expect.any(Function));
+        expect(reviewCommentService.createReplyInContext).toHaveBeenCalledWith(1, { contentType: UserCommentContentContentTypeEnum.User, text: 'reply' }, expect.any(Function));
         expect(comp.replyText()).toBe('reply');
     });
 
@@ -371,11 +372,11 @@ describe('ReviewCommentThreadWidgetComponent', () => {
 
     it('should format user and non-user comment content', () => {
         const userComment = {
-            content: { contentType: CommentContentType.USER, text: 'hello' },
+            content: { contentType: UserCommentContentContentTypeEnum.User, text: 'hello' },
         } as any;
         const nonUserComment = {
             content: {
-                contentType: CommentContentType.CONSISTENCY_CHECK,
+                contentType: ConsistencyIssueCommentContentContentTypeEnum.ConsistencyCheck,
                 severity: 'HIGH',
                 category: 'METHOD_PARAMETER_MISMATCH',
                 text: 'msg',
@@ -393,10 +394,10 @@ describe('ReviewCommentThreadWidgetComponent', () => {
             comments: [
                 {
                     id: 3,
-                    type: CommentType.CONSISTENCY_CHECK,
+                    type: CommentType.ConsistencyCheck,
                     createdDate: '2024-01-01T00:00:00Z',
                     content: {
-                        contentType: CommentContentType.CONSISTENCY_CHECK,
+                        contentType: ConsistencyIssueCommentContentContentTypeEnum.ConsistencyCheck,
                         severity: 'HIGH',
                         category: 'METHOD_PARAMETER_MISMATCH',
                         text: 'issue',
@@ -404,9 +405,9 @@ describe('ReviewCommentThreadWidgetComponent', () => {
                 },
                 {
                     id: 4,
-                    type: CommentType.USER,
+                    type: CommentType.User,
                     createdDate: '2024-01-02T00:00:00Z',
-                    content: { contentType: CommentContentType.USER, text: 'reply' },
+                    content: { contentType: UserCommentContentContentTypeEnum.User, text: 'reply' },
                 },
             ],
         } as any);
@@ -418,8 +419,8 @@ describe('ReviewCommentThreadWidgetComponent', () => {
     it('should set edit text when starting editing', () => {
         const comment = {
             id: 1,
-            type: CommentType.USER,
-            content: { contentType: CommentContentType.USER, text: 'note' },
+            type: CommentType.User,
+            content: { contentType: UserCommentContentContentTypeEnum.User, text: 'note' },
         } as any;
 
         comp.startEditing(comment);
@@ -430,9 +431,9 @@ describe('ReviewCommentThreadWidgetComponent', () => {
     it('should ignore startEditing for non-user comments', () => {
         const comment = {
             id: 2,
-            type: CommentType.CONSISTENCY_CHECK,
+            type: CommentType.ConsistencyCheck,
             content: {
-                contentType: CommentContentType.CONSISTENCY_CHECK,
+                contentType: ConsistencyIssueCommentContentContentTypeEnum.ConsistencyCheck,
                 severity: 'LOW',
                 category: 'IDENTIFIER_NAMING_INCONSISTENCY',
                 text: 'system note',
@@ -458,10 +459,10 @@ describe('ReviewCommentThreadWidgetComponent', () => {
             comments: [
                 {
                     id: 3,
-                    type: CommentType.CONSISTENCY_CHECK,
+                    type: CommentType.ConsistencyCheck,
                     createdDate: '2024-01-01T00:00:00Z',
                     content: {
-                        contentType: CommentContentType.CONSISTENCY_CHECK,
+                        contentType: ConsistencyIssueCommentContentContentTypeEnum.ConsistencyCheck,
                         severity: 'HIGH',
                         category: 'METHOD_PARAMETER_MISMATCH',
                         text: 'issue',
@@ -483,10 +484,10 @@ describe('ReviewCommentThreadWidgetComponent', () => {
             comments: [
                 {
                     id: 3,
-                    type: CommentType.CONSISTENCY_CHECK,
+                    type: CommentType.ConsistencyCheck,
                     createdDate: '2024-01-01T00:00:00Z',
                     content: {
-                        contentType: CommentContentType.CONSISTENCY_CHECK,
+                        contentType: ConsistencyIssueCommentContentContentTypeEnum.ConsistencyCheck,
                         severity: 'HIGH',
                         category: 'METHOD_PARAMETER_MISMATCH',
                         text: 'issue',
@@ -520,10 +521,10 @@ describe('ReviewCommentThreadWidgetComponent', () => {
             comments: [
                 {
                     id: 3,
-                    type: CommentType.CONSISTENCY_CHECK,
+                    type: CommentType.ConsistencyCheck,
                     createdDate: '2024-01-01T00:00:00Z',
                     content: {
-                        contentType: CommentContentType.CONSISTENCY_CHECK,
+                        contentType: ConsistencyIssueCommentContentContentTypeEnum.ConsistencyCheck,
                         severity: 'HIGH',
                         category: 'METHOD_PARAMETER_MISMATCH',
                         text: 'issue',
@@ -556,10 +557,10 @@ describe('ReviewCommentThreadWidgetComponent', () => {
             comments: [
                 {
                     id: 3,
-                    type: CommentType.CONSISTENCY_CHECK,
+                    type: CommentType.ConsistencyCheck,
                     createdDate: '2024-01-01T00:00:00Z',
                     content: {
-                        contentType: CommentContentType.CONSISTENCY_CHECK,
+                        contentType: ConsistencyIssueCommentContentContentTypeEnum.ConsistencyCheck,
                         severity: 'HIGH',
                         category: 'METHOD_PARAMETER_MISMATCH',
                         text: 'issue',

@@ -16,8 +16,8 @@ import de.tum.cit.aet.artemis.iris.domain.message.IrisMessageOrigin;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisMessageSender;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisTextMessageContent;
 import de.tum.cit.aet.artemis.iris.domain.session.IrisChatSession;
-import de.tum.cit.aet.artemis.iris.repository.IrisMessageRepository;
 import de.tum.cit.aet.artemis.iris.service.IrisMessageService;
+import de.tum.cit.aet.artemis.iris.test_repository.IrisMessageTestRepository;
 import de.tum.cit.aet.artemis.iris.util.IrisChatSessionUtilService;
 
 class IrisRateLimitProactiveCountingTest extends AbstractIrisIntegrationTest {
@@ -25,7 +25,7 @@ class IrisRateLimitProactiveCountingTest extends AbstractIrisIntegrationTest {
     private static final String TEST_PREFIX = "struggleratelimit";
 
     @Autowired
-    private IrisMessageRepository irisMessageRepository;
+    private IrisMessageTestRepository irisMessageRepository;
 
     @Autowired
     private IrisMessageService irisMessageService;

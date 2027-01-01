@@ -3,7 +3,7 @@
  * Verifies the component's behavior for creating, editing, and assessing example text submissions.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { HttpErrorResponse, HttpResponse, provideHttpClient } from '@angular/common/http';
+import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { FormsModule } from '@angular/forms';
 import { By } from '@angular/platform-browser';
@@ -170,9 +170,9 @@ describe('ExampleTextSubmissionComponent', () => {
             vi.spyOn(exampleSubmissionService, 'getExampleSubmission').mockImplementation(() => of(detailOf(exampleSubmission)));
             const getResult = vi.spyOn(assessmentsService, 'getExampleResult').mockReturnValue(of(result));
             await comp['initializeExampleTextSubmissionComponent']();
-            const request = TestBed.inject(HttpTestingController).expectOne((r) => r.url.startsWith('api/exercise/exercises/'));
+            const request = TestBed.inject(HttpTestingController).expectOne((r) => r.url.startsWith('/api/exercise/exercises/'));
             request.flush({ id: EXERCISE_ID, type: 'text', course: { id: 7 } });
-            expect(request.request.url).toBe(`api/exercise/exercises/${EXERCISE_ID}/${suffix}`);
+            expect(request.request.url).toBe(`/api/exercise/exercises/${EXERCISE_ID}/${suffix}`);
             expect(getResult).toHaveBeenCalledWith(EXERCISE_ID, SUBMISSION_ID, purpose);
         },
     );
@@ -184,7 +184,7 @@ describe('ExampleTextSubmissionComponent', () => {
             exerciseId: EXERCISE_ID,
             exampleSubmissionId: EXAMPLE_SUBMISSION_ID,
         };
-        vi.spyOn(exerciseService, 'findForStaff').mockReturnValue(httpResponse(exercise));
+        vi.spyOn(exerciseService, 'findForStaff').mockReturnValue(of(exercise));
         vi.spyOn(exampleSubmissionService, 'getExampleSubmission').mockImplementation(() => of(detailOf(exampleSubmission)));
         vi.spyOn(assessmentsService, 'getExampleResult').mockReturnValue(of(result));
 
@@ -207,7 +207,7 @@ describe('ExampleTextSubmissionComponent', () => {
         };
         // @ts-ignore
         activatedRouteSnapshot.queryParamMap.params = { toComplete: true };
-        vi.spyOn(exerciseService, 'findForStaff').mockReturnValue(httpResponse(exercise));
+        vi.spyOn(exerciseService, 'findForStaff').mockReturnValue(of(exercise));
         vi.spyOn(exampleSubmissionService, 'getExampleSubmission').mockImplementation(() => of(detailOf(exampleSubmission)));
         const textBlock1 = new TextBlock();
         textBlock1.startIndex = 0;
@@ -239,7 +239,7 @@ describe('ExampleTextSubmissionComponent', () => {
         activatedRouteSnapshot.paramMap.params = { exerciseId: EXERCISE_ID, exampleSubmissionId: EXAMPLE_SUBMISSION_ID };
         // @ts-ignore
         activatedRouteSnapshot.queryParamMap.params = { toComplete: true };
-        vi.spyOn(exerciseService, 'findForStaff').mockReturnValue(httpResponse(exercise));
+        vi.spyOn(exerciseService, 'findForStaff').mockReturnValue(of(exercise));
         vi.spyOn(exampleSubmissionService, 'getExampleSubmission').mockImplementation(() => of(detailOf(exampleSubmission)));
         result.id = undefined;
         result.feedbacks = [];
@@ -284,7 +284,7 @@ describe('ExampleTextSubmissionComponent', () => {
         // GIVEN
         // @ts-ignore
         activatedRouteSnapshot.paramMap.params = { exerciseId: EXERCISE_ID, exampleSubmissionId: 'new' };
-        vi.spyOn(exerciseService, 'findForStaff').mockReturnValue(httpResponse(exercise));
+        vi.spyOn(exerciseService, 'findForStaff').mockReturnValue(of(exercise));
         vi.spyOn(exampleSubmissionService, 'getExampleSubmission').mockImplementation(() => of(detailOf(exampleSubmission)));
         vi.spyOn(assessmentsService, 'getExampleResult').mockReturnValue(of(result));
 
@@ -300,7 +300,7 @@ describe('ExampleTextSubmissionComponent', () => {
 
     it('shows the example score with the course precision even when the exercise loads after the feedback', async () => {
         vi.spyOn(comp, 'ngOnInit').mockImplementation(() => {});
-        const exerciseResponse = new Subject<HttpResponse<TextExercise>>();
+        const exerciseResponse = new Subject<TextExercise>();
         vi.spyOn(exerciseService, 'findForStaff').mockReturnValue(exerciseResponse);
         vi.spyOn(exampleSubmissionService, 'getExampleSubmission').mockImplementation(() => of(detailOf(exampleSubmission)));
         result.id = 4;
@@ -314,7 +314,7 @@ describe('ExampleTextSubmissionComponent', () => {
 
         exercise.course = { id: 7, accuracyOfScores: 2 };
         exercise.maxPoints = 5;
-        exerciseResponse.next(new HttpResponse({ body: exercise }));
+        exerciseResponse.next(exercise);
         exerciseResponse.complete();
         fixture.detectChanges();
 
@@ -460,7 +460,7 @@ describe('ExampleTextSubmissionComponent', () => {
         };
         // @ts-ignore
         activatedRouteSnapshot.queryParamMap.params = { toComplete: true };
-        vi.spyOn(exerciseService, 'findForStaff').mockReturnValue(httpResponse(exercise));
+        vi.spyOn(exerciseService, 'findForStaff').mockReturnValue(of(exercise));
         vi.spyOn(exampleSubmissionService, 'getExampleSubmission').mockImplementation(() => of(detailOf(exampleSubmission)));
         const textBlock1 = new TextBlock();
         textBlock1.startIndex = 0;
@@ -739,6 +739,4 @@ describe('ExampleTextSubmissionComponent', () => {
             blocks: (example.submission as TextSubmission).blocks?.map(({ id, text, startIndex, endIndex, type }) => ({ id, text, startIndex, endIndex, type })),
         },
     });
-
-    const httpResponse = (body: any) => of(new HttpResponse({ body }));
 });

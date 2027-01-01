@@ -141,12 +141,12 @@ export class CourseLearnerProfileComponent implements OnInit {
     }
 
     /**
-     * Loads all course learner profiles for the current user.
+     * Loads all course learner profiles for the current user. The server creates the missing ones, because an update needs their ids.
      * Handles any errors that occur during the loading process.
      */
     private async loadProfiles(): Promise<void> {
         try {
-            const profiles = await firstValueFrom(this.courseLearnerProfileApi.getCourseLearnerProfiles());
+            const profiles = await firstValueFrom(this.courseLearnerProfileApi.createMissingCourseLearnerProfiles());
             this.courseLearnerProfiles.set(profiles);
             if (profiles.length > 0) {
                 this.courseChanged(profiles[0].courseId);

@@ -168,7 +168,7 @@ describe('ProgrammingExerciseParticipation Service', () => {
             });
 
             const expectedURL = `${resourceUrl}123/files-content-commit-details/selected?commitId=commitId&participationId=42`;
-            const req = httpMock.expectOne({ method: 'POST', url: expectedURL });
+            const req = httpMock.expectOne({ method: 'QUERY', url: expectedURL });
             expect(req.request.body).toEqual(filePaths);
             req.flush({ 'src/Main.java': 'content' });
         });

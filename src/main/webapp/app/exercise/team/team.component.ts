@@ -86,13 +86,12 @@ export class TeamComponent implements OnInit {
             next: (params) => {
                 this.setLoadingState(true);
                 (this.overviewPurpose === 'staff' ? this.exerciseService.findForStaff(params['exerciseId']) : this.exerciseService.find(params['exerciseId'])).subscribe({
-                    next: (exerciseResponse) => {
-                        const exercise = exerciseResponse.body!;
+                    next: (exercise) => {
                         this.exercise.set(exercise);
                         this.storeExercise(exercise, Number(params['courseId']));
                         this.teamService.find(this.exercise()!, params['teamId']).subscribe({
-                            next: (teamResponse) => {
-                                this.team.set(teamResponse.body!);
+                            next: (team) => {
+                                this.team.set(team);
                                 this.setLoadingState(false);
                             },
                             error: this.onLoadError,

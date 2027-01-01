@@ -13,6 +13,7 @@ import org.springframework.stereotype.Repository;
 
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 import de.tum.cit.aet.artemis.programming.domain.AuxiliaryRepository;
+import de.tum.cit.aet.artemis.programming.dto.AuxiliaryRepositoryDTO;
 
 /**
  * Spring Data repository for the AuxiliaryRepository entity.
@@ -40,9 +41,10 @@ public interface AuxiliaryRepositoryRepository extends ArtemisJpaRepository<Auxi
     String findBranchByRepoId(@Param("auxiliaryRepositoryId") long auxiliaryRepositoryId);
 
     @Query("""
-            SELECT a
+            SELECT new de.tum.cit.aet.artemis.programming.dto.AuxiliaryRepositoryDTO(a.id, a.name, a.repositoryUri, a.checkoutDirectory, a.description)
             FROM AuxiliaryRepository a
-            WHERE a.exercise.id = :programmingExerciseId
+            WHERE a.exercise.id = :exerciseId
+            ORDER BY a.id
             """)
-    List<AuxiliaryRepository> findByProgrammingExerciseId(@Param("programmingExerciseId") long programmingExerciseId);
+    List<AuxiliaryRepositoryDTO> findDetailsByExerciseId(@Param("exerciseId") long exerciseId);
 }

@@ -507,10 +507,10 @@ def global_test_guards(sources, graph):
 
 
 JAVA_STRING = re.compile(r'"(?:\\.|[^"\\])*"')
-HTTP_MAPPING = re.compile(r"@(?:[\w.]+\.)?(?:RequestMapping|GetMapping|PostMapping|PutMapping|PatchMapping|DeleteMapping|HeadMapping|OptionsMapping)\b")
+HTTP_MAPPING = re.compile(r"@(?:[\w.]+\.)?(?:RequestMapping|GetMapping|PostMapping|PutMapping|PatchMapping|DeleteMapping|QueryMapping|QueryOrPostMapping|HeadMapping|OptionsMapping)\b")
 HTTP_CALL = re.compile(
     r"\b(?P<receiver>request|mockMvc|mvc|restTemplate|webTestClient|MockMvcRequestBuilders)\s*\.\s*"
-    r"(?P<method>get\w*|post\w*|put\w*|delete\w*|patch\w*|head\w*|options\w*|perform\w*|exchange|execute|multipart)\s*\("
+    r"(?P<method>get\w*|post\w*|put\w*|delete\w*|patch\w*|query\w*|head\w*|options\w*|perform\w*|exchange|execute|multipart)\s*\("
 )
 # This transport receives its URL from callers; it owns no application routes.
 # Route-owning test helpers below are followed transitively to their callers.
@@ -611,7 +611,7 @@ def http_route_owners(sources):
 
 
 
-HTTP_VERBS = {"get", "post", "put", "delete", "patch", "head", "options", "multipart", "request"}
+HTTP_VERBS = {"get", "post", "put", "delete", "patch", "query", "head", "options", "multipart", "request"}
 
 
 def transport_http_methods(sources):

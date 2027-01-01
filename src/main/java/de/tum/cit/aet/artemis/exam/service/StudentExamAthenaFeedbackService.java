@@ -94,7 +94,7 @@ public class StudentExamAthenaFeedbackService {
      *                                      Athena formative feedback enabled
      */
     public void requestAthenaFeedback(StudentExam studentExam, User currentUser) {
-        if (!Boolean.TRUE.equals(studentExam.isSubmitted())) {
+        if (!studentExam.isSubmitted()) {
             throw new BadRequestAlertException("Student exam must be submitted before requesting feedback", "StudentExam", "studentExamNotSubmitted");
         }
         // Test runs are an instructor's own rehearsal of a real exam, so they get the same formative feedback as a
@@ -124,7 +124,7 @@ public class StudentExamAthenaFeedbackService {
             throw new BadRequestAlertException("No exam exercises with course-level Athena formative feedback enabled", "StudentExam", "noCourseLevelAthenaFormativeEnabled", true);
         }
 
-        List<StudentParticipation> participations = studentParticipationRepository.findByStudentExamWithEagerLatestSubmissionResult(studentExam, false);
+        List<StudentParticipation> participations = studentParticipationRepository.findByStudentExamWithEagerLatestSubmissionResult(studentExam);
         // Exclude participations whose latest submission is empty or already has an Athena result: the feedback
         // generators below skip both cases silently, so including them here would consume a cap slot without ever
         // generating new feedback.

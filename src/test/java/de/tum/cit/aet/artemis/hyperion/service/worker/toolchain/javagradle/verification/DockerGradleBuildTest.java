@@ -380,7 +380,7 @@ class DockerGradleBuildTest {
 
     // Both build tools must report the seeded dynamic check by its display name; surefire names flat dynamic tests genericApi()[n].
     @ParameterizedTest
-    @EnumSource(GenerationBuildTool.class)
+    @EnumSource(value = GenerationBuildTool.class, names = { "GRADLE", "MAVEN" })
     void specificationDerivedGenericGraderRejectsErasedApiAndAcceptsRenamedTypeParameter(GenerationBuildTool buildTool) throws IOException {
         boolean maven = buildTool == GenerationBuildTool.MAVEN;
         var input = maven ? new GenerationInput(1, "de.tum.cit.aet.reference", "Count passing scores.", false, Set.of(), Set.of(), buildTool) : exercise;

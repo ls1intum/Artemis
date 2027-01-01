@@ -75,8 +75,7 @@ class IngestionCoverageResourceIntegrationTest extends AbstractSpringIntegration
         course = courseUtilService.createCourse();
         course.setTitle(TEST_PREFIX + "-course-" + course.getId());
         course = courseRepository.save(course);
-        // Certify the projection as freshly recomputed, so a stored-coverage read returns the rows a test seeds instead
-        // of recomputing them from the database first.
+        // Certify the projection as freshly recomputed, so a refresh that only runs when it is stale keeps the rows a test seeds.
         successfulFullRecomputes().put("projection", Boolean.TRUE);
     }
 
@@ -271,6 +270,23 @@ class IngestionCoverageResourceIntegrationTest extends AbstractSpringIntegration
     }
 
     @Test
+    @WithMockUser(username = "admin", roles = "ADMIN")
+    void onlyTheRefreshRecomputesAStaleProjection() throws Exception {
+        var seededCount = new IngestionTypeCountDTO("exercise", 5, 4, 1, 0);
+        ingestionCoverageRepository.save(storedEntry(IngestionCoverageStatus.INCOMPLETE));
+
+        request.performMvcRequest(post(BASE + "coverage/refresh").param("onlyIfStale", "true")).andExpect(status().isOk());
+        assertThat(ingestionCoverageRepository.findByCourseId(course.getId()).orElseThrow().getTypeCounts()).as("a fresh projection is kept").containsExactly(seededCount);
+
+        successfulFullRecomputes().clear();
+        request.getList(BASE + "coverage?size=2000", HttpStatus.OK, IngestionCoverageDTO.class);
+        assertThat(ingestionCoverageRepository.findByCourseId(course.getId()).orElseThrow().getTypeCounts()).as("reading does not recompute").containsExactly(seededCount);
+
+        request.performMvcRequest(post(BASE + "coverage/refresh").param("onlyIfStale", "true")).andExpect(status().isOk());
+        assertThat(ingestionCoverageRepository.findByCourseId(course.getId()).orElseThrow().getTypeCounts()).as("a stale projection is recomputed").doesNotContain(seededCount);
+    }
+
+    @Test
     @WithAnonymousUser
     void anonymousCannotRefreshOrChangeTheProjection() throws Exception {
         var stored = ingestionCoverageRepository.save(storedEntry(IngestionCoverageStatus.INCOMPLETE));
@@ -354,8 +370,7 @@ class IngestionCoverageResourceIntegrationTest extends AbstractSpringIntegration
     }
 
     /**
-     * A projection row for the test course. The success marker set in {@link #setUp()} keeps the endpoint's
-     * stale-while-revalidate trigger a no-op, so the stored-coverage tests read back exactly what they wrote.
+     * A projection row for the test course.
      */
     private IngestionCoverageEntry storedEntry(IngestionCoverageStatus status) {
         IngestionCoverageEntry entry = new IngestionCoverageEntry();

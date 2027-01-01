@@ -5,7 +5,9 @@ import { provideHttpClient } from '@angular/common/http';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ExerciseReviewCommentService } from 'app/exercise/review/exercise-review-comment.service';
 import { AlertService } from 'app/foundation/service/alert.service';
-import { CommentThreadLocationType } from 'app/exercise/shared/entities/review/comment-thread.model';
+import { CommentThreadLocationType } from 'app/openapi/model/comment-thread-location-type';
+import { ConsistencyIssueCommentContentContentTypeEnum } from 'app/openapi/model/consistency-issue-comment-content';
+import { UserCommentContentContentTypeEnum } from 'app/openapi/model/user-comment-content';
 import { Subject } from 'rxjs';
 import { ReviewThreadSyncAction, ReviewThreadSyncUpdate } from 'app/exercise/shared/entities/review/review-thread-sync-update.model';
 import {
@@ -15,7 +17,6 @@ import {
     ExerciseEditorSyncTarget,
     ReviewThreadSyncUpdateEvent,
 } from 'app/exercise/synchronization/services/exercise-editor-sync.service';
-import { CommentContentType } from 'app/exercise/shared/entities/review/comment-content.model';
 import { RepositoryType } from 'app/programming/shared/code-editor/model/code-editor.model';
 
 describe('ExerciseReviewCommentService', () => {
@@ -114,12 +115,22 @@ describe('ExerciseReviewCommentService', () => {
 
         service.reloadThreads();
 
-        const req = httpMock.expectOne('api/exercise/exercises/2/review-threads');
+        const req = httpMock.expectOne('/api/exercise/exercises/2/review-threads');
         expect(req.request.method).toBe('GET');
         req.flush([{ id: 11 }]);
 
         expect(service.threads()).toEqual([{ id: 11 } as any]);
         expect(syncServiceMock.subscribeToUpdates).toHaveBeenCalledTimes(1);
+    });
+
+    it('should append a reply to a thread that was loaded without comments', () => {
+        service.setExercise(2);
+        service.reloadThreads();
+        httpMock.expectOne('/api/exercise/exercises/2/review-threads').flush([{ id: 11 }]);
+
+        syncSubject.next(createReviewSyncEvent({ action: ReviewThreadSyncAction.COMMENT_CREATED, exerciseId: 2, comment: { id: 5, threadId: 11 } as any }));
+
+        expect(service.threads()).toEqual([{ id: 11, comments: [{ id: 5, threadId: 11 }] }] as any);
     });
 
     it('reloadThreads should retain feedback after a failed reload until an authoritative response', () => {
@@ -129,16 +140,16 @@ describe('ExerciseReviewCommentService', () => {
 
         service.reloadThreads();
 
-        const req = httpMock.expectOne('api/exercise/exercises/2/review-threads');
+        const req = httpMock.expectOne('/api/exercise/exercises/2/review-threads');
         req.flush('failed', { status: 500, statusText: 'Server Error' });
 
         expect(service.threads()).toEqual([]);
         expect(service.selectedFeedbackThreadIds()).toEqual([99]);
         service.reloadThreads();
-        httpMock.expectOne('api/exercise/exercises/2/review-threads').flush([{ id: 99 }]);
+        httpMock.expectOne('/api/exercise/exercises/2/review-threads').flush([{ id: 99 }]);
         expect(service.selectedFeedbackThreadIds()).toEqual([99]);
         service.reloadThreads();
-        httpMock.expectOne('api/exercise/exercises/2/review-threads').flush([]);
+        httpMock.expectOne('/api/exercise/exercises/2/review-threads').flush([]);
         expect(service.selectedFeedbackThreadIds()).toEqual([]);
         expect(alertServiceMock.error).toHaveBeenCalledWith('artemisApp.review.loadFailed');
         expect(syncServiceMock.subscribeToUpdates).toHaveBeenCalledTimes(1);
@@ -148,7 +159,7 @@ describe('ExerciseReviewCommentService', () => {
         service.setExercise(1);
 
         service.reloadThreads();
-        const req = httpMock.expectOne('api/exercise/exercises/1/review-threads');
+        const req = httpMock.expectOne('/api/exercise/exercises/1/review-threads');
 
         service.setExercise(2);
         req.flush([{ id: 11 }]);
@@ -160,7 +171,7 @@ describe('ExerciseReviewCommentService', () => {
         service.setExercise(1);
 
         service.reloadThreads();
-        const req = httpMock.expectOne('api/exercise/exercises/1/review-threads');
+        const req = httpMock.expectOne('/api/exercise/exercises/1/review-threads');
 
         service.setExercise(2);
         req.flush('failed', { status: 500, statusText: 'Server Error' });
@@ -187,10 +198,10 @@ describe('ExerciseReviewCommentService', () => {
         service.setExercise(4);
 
         service.reloadThreads();
-        httpMock.expectOne('api/exercise/exercises/4/review-threads').flush([{ id: 1, comments: [] }]);
+        httpMock.expectOne('/api/exercise/exercises/4/review-threads').flush([{ id: 1, comments: [] }]);
 
         service.reloadThreads();
-        const req = httpMock.expectOne('api/exercise/exercises/4/review-threads');
+        const req = httpMock.expectOne('/api/exercise/exercises/4/review-threads');
 
         syncSubject.next(
             createReviewSyncEvent({
@@ -212,10 +223,10 @@ describe('ExerciseReviewCommentService', () => {
         service.setExercise(4);
 
         service.reloadThreads();
-        httpMock.expectOne('api/exercise/exercises/4/review-threads').flush([{ id: 1, comments: [{ id: 9 }] }]);
+        httpMock.expectOne('/api/exercise/exercises/4/review-threads').flush([{ id: 1, comments: [{ id: 9 }] }]);
 
         service.reloadThreads();
-        const req = httpMock.expectOne('api/exercise/exercises/4/review-threads');
+        const req = httpMock.expectOne('/api/exercise/exercises/4/review-threads');
 
         syncSubject.next(
             createReviewSyncEvent({
@@ -232,10 +243,10 @@ describe('ExerciseReviewCommentService', () => {
 
     it('createThreadInContext should be ignored without active exercise', () => {
         service.createThreadInContext({
-            targetType: CommentThreadLocationType.TEMPLATE_REPO,
+            targetType: CommentThreadLocationType.TemplateRepo,
             initialLineNumber: 1,
             initialFilePath: 'file.java',
-            initialComment: { contentType: CommentContentType.USER, text: 'hi' },
+            initialComment: { contentType: UserCommentContentContentTypeEnum.User, text: 'hi' },
         } as any);
 
         expect(httpMock.match(() => true)).toHaveLength(0);
@@ -245,15 +256,15 @@ describe('ExerciseReviewCommentService', () => {
         service.setExercise(1);
         service.threads.set([{ id: 1, comments: [] } as any]);
         const payload = {
-            targetType: CommentThreadLocationType.TEMPLATE_REPO,
+            targetType: CommentThreadLocationType.TemplateRepo,
             initialLineNumber: 1,
             initialFilePath: 'file.java',
-            initialComment: { contentType: CommentContentType.USER, text: 'hi' },
+            initialComment: { contentType: UserCommentContentContentTypeEnum.User, text: 'hi' },
         } as any;
 
         service.createThreadInContext(payload);
 
-        const req = httpMock.expectOne('api/exercise/exercises/1/review-threads');
+        const req = httpMock.expectOne('/api/exercise/exercises/1/review-threads');
         expect(req.request.method).toBe('POST');
         expect(req.request.body).toEqual(payload);
         req.flush({ id: 2, comments: [] });
@@ -268,16 +279,16 @@ describe('ExerciseReviewCommentService', () => {
         service.setExercise(1);
         const onSuccess = vi.fn();
         const payload = {
-            targetType: CommentThreadLocationType.TEMPLATE_REPO,
+            targetType: CommentThreadLocationType.TemplateRepo,
             initialLineNumber: 1,
             initialFilePath: 'file.java',
-            initialComment: { contentType: CommentContentType.USER, text: 'hi' },
+            initialComment: { contentType: UserCommentContentContentTypeEnum.User, text: 'hi' },
         } as any;
 
         service.createThreadInContext(payload, onSuccess);
         expect(onSuccess).not.toHaveBeenCalled();
 
-        const req = httpMock.expectOne('api/exercise/exercises/1/review-threads');
+        const req = httpMock.expectOne('/api/exercise/exercises/1/review-threads');
         req.flush({ id: 2, comments: [] });
 
         expect(onSuccess).toHaveBeenCalledOnce();
@@ -287,15 +298,15 @@ describe('ExerciseReviewCommentService', () => {
         service.setExercise(1);
         const onSuccess = vi.fn();
         const payload = {
-            targetType: CommentThreadLocationType.TEMPLATE_REPO,
+            targetType: CommentThreadLocationType.TemplateRepo,
             initialLineNumber: 1,
             initialFilePath: 'file.java',
-            initialComment: { contentType: CommentContentType.USER, text: 'hi' },
+            initialComment: { contentType: UserCommentContentContentTypeEnum.User, text: 'hi' },
         } as any;
 
         service.createThreadInContext(payload, onSuccess);
 
-        const req = httpMock.expectOne('api/exercise/exercises/1/review-threads');
+        const req = httpMock.expectOne('/api/exercise/exercises/1/review-threads');
         req.flush('failed', { status: 500, statusText: 'Server Error' });
 
         expect(onSuccess).not.toHaveBeenCalled();
@@ -305,14 +316,14 @@ describe('ExerciseReviewCommentService', () => {
         service.setExercise(1);
         const onSuccess = vi.fn();
         const payload = {
-            targetType: CommentThreadLocationType.TEMPLATE_REPO,
+            targetType: CommentThreadLocationType.TemplateRepo,
             initialLineNumber: 1,
             initialFilePath: 'file.java',
-            initialComment: { contentType: CommentContentType.USER, text: 'hi' },
+            initialComment: { contentType: UserCommentContentContentTypeEnum.User, text: 'hi' },
         } as any;
 
         service.createThreadInContext(payload, onSuccess);
-        const req = httpMock.expectOne('api/exercise/exercises/1/review-threads');
+        const req = httpMock.expectOne('/api/exercise/exercises/1/review-threads');
 
         service.setExercise(2);
         req.flush({ id: 2, comments: [] });
@@ -330,7 +341,7 @@ describe('ExerciseReviewCommentService', () => {
 
         service.deleteCommentInContext(7);
 
-        const req = httpMock.expectOne('api/exercise/exercises/1/review-comments/7');
+        const req = httpMock.expectOne('/api/exercise/exercises/1/review-comments/7');
         expect(req.request.method).toBe('DELETE');
         req.flush({});
 
@@ -341,10 +352,11 @@ describe('ExerciseReviewCommentService', () => {
         service.setExercise(3);
         service.threads.set([{ id: 5, comments: [] }] as any);
 
-        service.createReplyInContext(5, { contentType: CommentContentType.USER, text: 'reply' } as any);
+        service.createReplyInContext(5, { contentType: UserCommentContentContentTypeEnum.User, text: 'reply' } as any);
 
-        const req = httpMock.expectOne('api/exercise/exercises/3/review-threads/5/comments');
+        const req = httpMock.expectOne('/api/exercise/exercises/3/review-threads/5/comments');
         expect(req.request.method).toBe('POST');
+        expect(req.request.body).toEqual({ contentType: 'USER', text: 'reply' });
         req.flush({ id: 10, threadId: 5 });
 
         expect(service.threads()).toEqual([{ id: 5, comments: [{ id: 10, threadId: 5 }] }] as any);
@@ -354,10 +366,10 @@ describe('ExerciseReviewCommentService', () => {
         service.setExercise(3);
         const onSuccess = vi.fn();
 
-        service.createReplyInContext(5, { contentType: CommentContentType.USER, text: 'reply' } as any, onSuccess);
+        service.createReplyInContext(5, { contentType: UserCommentContentContentTypeEnum.User, text: 'reply' } as any, onSuccess);
         expect(onSuccess).not.toHaveBeenCalled();
 
-        const req = httpMock.expectOne('api/exercise/exercises/3/review-threads/5/comments');
+        const req = httpMock.expectOne('/api/exercise/exercises/3/review-threads/5/comments');
         req.flush({ id: 10, threadId: 5 });
 
         expect(onSuccess).toHaveBeenCalledOnce();
@@ -366,11 +378,11 @@ describe('ExerciseReviewCommentService', () => {
     it('updateCommentInContext should replace comment content in-place', () => {
         service.setExercise(3);
         service.threads.set([{ id: 5, comments: [{ id: 10, threadId: 5, content: { text: 'old' } }] }] as any);
-        const content = { contentType: CommentContentType.USER, text: 'new' } as any;
+        const content = { contentType: UserCommentContentContentTypeEnum.User, text: 'new' } as any;
 
         service.updateCommentInContext(10, content);
 
-        const req = httpMock.expectOne('api/exercise/exercises/3/review-comments/10');
+        const req = httpMock.expectOne('/api/exercise/exercises/3/review-comments/10');
         expect(req.request.method).toBe('PUT');
         expect(req.request.body).toEqual(content);
         req.flush({ id: 10, threadId: 5, content: { text: 'new' } });
@@ -380,13 +392,13 @@ describe('ExerciseReviewCommentService', () => {
 
     it('updateCommentInContext should invoke success callback only after persistence', () => {
         service.setExercise(3);
-        const content = { contentType: CommentContentType.USER, text: 'new' } as any;
+        const content = { contentType: UserCommentContentContentTypeEnum.User, text: 'new' } as any;
         const onSuccess = vi.fn();
 
         service.updateCommentInContext(10, content, onSuccess);
         expect(onSuccess).not.toHaveBeenCalled();
 
-        const req = httpMock.expectOne('api/exercise/exercises/3/review-comments/10');
+        const req = httpMock.expectOne('/api/exercise/exercises/3/review-comments/10');
         req.flush({ id: 10, threadId: 5, content: { text: 'new' } });
 
         expect(onSuccess).toHaveBeenCalledOnce();
@@ -399,7 +411,7 @@ describe('ExerciseReviewCommentService', () => {
 
         service.toggleResolvedInContext(7, true);
 
-        const req = httpMock.expectOne('api/exercise/exercises/3/review-threads/7/resolved');
+        const req = httpMock.expectOne('/api/exercise/exercises/3/review-threads/7/resolved');
         expect(req.request.method).toBe('PUT');
         expect(req.request.body).toEqual({ resolved: true });
         req.flush({ id: 7, resolved: true });
@@ -445,8 +457,8 @@ describe('ExerciseReviewCommentService', () => {
 
     it('selectedFeedbackThreads should resolve selected ids against loaded threads in selection order and drop unloaded ones', () => {
         service.threads.set([
-            { id: 3, targetType: CommentThreadLocationType.SOLUTION_REPO },
-            { id: 1, targetType: CommentThreadLocationType.TEMPLATE_REPO },
+            { id: 3, targetType: CommentThreadLocationType.SolutionRepo },
+            { id: 1, targetType: CommentThreadLocationType.TemplateRepo },
         ] as any);
         // 2 is selected but not loaded, so it is dropped; 3 and 1 resolve in selection order.
         service.selectedFeedbackThreadIds.set([3, 2, 1]);
@@ -456,9 +468,9 @@ describe('ExerciseReviewCommentService', () => {
 
     it('getSelectedFeedbackThreadIdsForRepository should keep only active matching threads in selection order', () => {
         service.threads.set([
-            { id: 3, targetType: CommentThreadLocationType.SOLUTION_REPO, resolved: false, outdated: false },
-            { id: 1, targetType: CommentThreadLocationType.TEMPLATE_REPO, resolved: false, outdated: false },
-            { id: 2, targetType: CommentThreadLocationType.TEMPLATE_REPO, resolved: true, outdated: false },
+            { id: 3, targetType: CommentThreadLocationType.SolutionRepo, resolved: false, outdated: false },
+            { id: 1, targetType: CommentThreadLocationType.TemplateRepo, resolved: false, outdated: false },
+            { id: 2, targetType: CommentThreadLocationType.TemplateRepo, resolved: true, outdated: false },
         ] as any);
         service.selectedFeedbackThreadIds.set([2, 1, 3]);
 
@@ -477,7 +489,7 @@ describe('ExerciseReviewCommentService', () => {
 
         service.toggleGroupResolvedInContext(50, true);
 
-        const req = httpMock.expectOne('api/exercise/exercises/3/review-thread-groups/50/resolved');
+        const req = httpMock.expectOne('/api/exercise/exercises/3/review-thread-groups/50/resolved');
         expect(req.request.method).toBe('PUT');
         expect(req.request.body).toEqual({ resolved: true });
         req.flush([
@@ -502,7 +514,7 @@ describe('ExerciseReviewCommentService', () => {
                         id: 12,
                         threadId: 7,
                         content: {
-                            contentType: CommentContentType.CONSISTENCY_CHECK,
+                            contentType: ConsistencyIssueCommentContentContentTypeEnum.ConsistencyCheck,
                             text: 'issue',
                             suggestedFix: { applied: false },
                         },
@@ -513,100 +525,20 @@ describe('ExerciseReviewCommentService', () => {
 
         service.markInlineFixAppliedInContext(12);
 
-        const req = httpMock.expectOne('api/exercise/exercises/3/review-comments/12/inline-fix/applied');
+        const req = httpMock.expectOne('/api/exercise/exercises/3/review-comments/12/inline-fix/applied');
         expect(req.request.method).toBe('PUT');
+        expect(req.request.body).toBeNull();
         req.flush({
             id: 12,
             threadId: 7,
             content: {
-                contentType: CommentContentType.CONSISTENCY_CHECK,
+                contentType: ConsistencyIssueCommentContentContentTypeEnum.ConsistencyCheck,
                 text: 'issue',
                 suggestedFix: { applied: true },
             },
         });
 
         expect((service.threads() as any)[0].comments[0].content.suggestedFix.applied).toBe(true);
-    });
-
-    it('createThread should send POST request', () => {
-        const payload = {
-            targetType: CommentThreadLocationType.TEMPLATE_REPO,
-            initialLineNumber: 1,
-            initialFilePath: 'file.java',
-            initialComment: { contentType: CommentContentType.USER, text: 'hi' },
-        } as any;
-
-        service.createThread(1, payload).subscribe();
-
-        const req = httpMock.expectOne('api/exercise/exercises/1/review-threads');
-        expect(req.request.method).toBe('POST');
-        expect(req.request.body).toEqual(payload);
-        req.flush({});
-    });
-
-    it('getThreads should send GET request', () => {
-        service.getThreads(2).subscribe();
-
-        const req = httpMock.expectOne('api/exercise/exercises/2/review-threads');
-        expect(req.request.method).toBe('GET');
-        req.flush([]);
-    });
-
-    it('createUserComment should send POST request', () => {
-        const payload = { contentType: CommentContentType.USER, text: 'reply' } as any;
-
-        service.createUserComment(3, 5, payload).subscribe();
-
-        const req = httpMock.expectOne('api/exercise/exercises/3/review-threads/5/comments');
-        expect(req.request.method).toBe('POST');
-        expect(req.request.body).toEqual(payload);
-        req.flush({});
-    });
-
-    it('updateThreadResolvedState should send PUT request', () => {
-        service.updateThreadResolvedState(4, 7, true).subscribe();
-
-        const req = httpMock.expectOne('api/exercise/exercises/4/review-threads/7/resolved');
-        expect(req.request.method).toBe('PUT');
-        expect(req.request.body).toEqual({ resolved: true });
-        req.flush({});
-    });
-
-    it('updateThreadGroupResolvedState should send PUT request', () => {
-        service.updateThreadGroupResolvedState(4, 15, true).subscribe();
-
-        const req = httpMock.expectOne('api/exercise/exercises/4/review-thread-groups/15/resolved');
-        expect(req.request.method).toBe('PUT');
-        expect(req.request.body).toEqual({ resolved: true });
-        req.flush([]);
-    });
-
-    it('updateUserCommentContent should send PUT request', () => {
-        const payload = { contentType: CommentContentType.USER, text: 'update' } as any;
-
-        service.updateUserCommentContent(8, 9, payload).subscribe();
-
-        const req = httpMock.expectOne('api/exercise/exercises/8/review-comments/9');
-        expect(req.request.method).toBe('PUT');
-        expect(req.request.body).toEqual(payload);
-        req.flush({});
-    });
-
-    it('markConsistencyInlineFixApplied should send PUT request', () => {
-        service.markConsistencyInlineFixApplied(8, 9).subscribe();
-
-        const req = httpMock.expectOne('api/exercise/exercises/8/review-comments/9/inline-fix/applied');
-        expect(req.request.method).toBe('PUT');
-        expect(req.request.body).toEqual({});
-        req.flush({});
-    });
-
-    it('deleteComment should send DELETE request', () => {
-        service.deleteComment(10, 11).subscribe();
-
-        const req = httpMock.expectOne('api/exercise/exercises/10/review-comments/11');
-        expect(req.request.method).toBe('DELETE');
-        req.flush({});
     });
 
     it('removeCommentFromThreads should remove comment and drop empty threads', () => {
@@ -684,7 +616,7 @@ describe('ExerciseReviewCommentService', () => {
     it('should apply THREAD_CREATED synchronization update idempotently', () => {
         service.setExercise(4);
         service.reloadThreads();
-        httpMock.expectOne('api/exercise/exercises/4/review-threads').flush([]);
+        httpMock.expectOne('/api/exercise/exercises/4/review-threads').flush([]);
         service.threads.set([{ id: 1, comments: [] }] as any);
 
         syncSubject.next(createReviewSyncEvent({ action: ReviewThreadSyncAction.THREAD_CREATED, exerciseId: 4, thread: { id: 2, comments: [] } as any }));
@@ -699,7 +631,7 @@ describe('ExerciseReviewCommentService', () => {
     it('should apply COMMENT_CREATED synchronization update idempotently', () => {
         service.setExercise(4);
         service.reloadThreads();
-        httpMock.expectOne('api/exercise/exercises/4/review-threads').flush([]);
+        httpMock.expectOne('/api/exercise/exercises/4/review-threads').flush([]);
         service.threads.set([{ id: 1, comments: [] }] as any);
 
         const comment = { id: 9, threadId: 1, content: { text: 'Hello' } } as any;
@@ -712,7 +644,7 @@ describe('ExerciseReviewCommentService', () => {
     it('should apply COMMENT_UPDATED synchronization update', () => {
         service.setExercise(4);
         service.reloadThreads();
-        httpMock.expectOne('api/exercise/exercises/4/review-threads').flush([]);
+        httpMock.expectOne('/api/exercise/exercises/4/review-threads').flush([]);
         service.threads.set([{ id: 1, comments: [{ id: 9, threadId: 1, content: { text: 'Old' } }] }] as any);
 
         syncSubject.next(
@@ -729,7 +661,7 @@ describe('ExerciseReviewCommentService', () => {
     it('should preserve local comments when THREAD_UPDATED synchronization payload is stale', () => {
         service.setExercise(4);
         service.reloadThreads();
-        httpMock.expectOne('api/exercise/exercises/4/review-threads').flush([]);
+        httpMock.expectOne('/api/exercise/exercises/4/review-threads').flush([]);
         service.threads.set([
             { id: 1, resolved: false, comments: [{ id: 11, threadId: 1, content: { text: 'new comment' }, lastModifiedDate: '2026-01-01T10:00:00.000Z' }] },
         ] as any);
@@ -750,7 +682,7 @@ describe('ExerciseReviewCommentService', () => {
     it('should keep the most recent comment version when THREAD_UPDATED contains duplicates', () => {
         service.setExercise(4);
         service.reloadThreads();
-        httpMock.expectOne('api/exercise/exercises/4/review-threads').flush([]);
+        httpMock.expectOne('/api/exercise/exercises/4/review-threads').flush([]);
         service.threads.set([
             {
                 id: 1,
@@ -780,7 +712,7 @@ describe('ExerciseReviewCommentService', () => {
     it('should apply COMMENT_DELETED synchronization update and drop empty thread', () => {
         service.setExercise(4);
         service.reloadThreads();
-        httpMock.expectOne('api/exercise/exercises/4/review-threads').flush([]);
+        httpMock.expectOne('/api/exercise/exercises/4/review-threads').flush([]);
         service.threads.set([{ id: 1, comments: [{ id: 9 }] }] as any);
 
         syncSubject.next(
@@ -797,7 +729,7 @@ describe('ExerciseReviewCommentService', () => {
     it('should apply GROUP_UPDATED synchronization update', () => {
         service.setExercise(4);
         service.reloadThreads();
-        httpMock.expectOne('api/exercise/exercises/4/review-threads').flush([]);
+        httpMock.expectOne('/api/exercise/exercises/4/review-threads').flush([]);
         service.threads.set([
             { id: 1, groupId: undefined },
             { id: 2, groupId: undefined },
@@ -823,7 +755,7 @@ describe('ExerciseReviewCommentService', () => {
     it('should ignore synchronization events from other exercises', () => {
         service.setExercise(4);
         service.reloadThreads();
-        httpMock.expectOne('api/exercise/exercises/4/review-threads').flush([]);
+        httpMock.expectOne('/api/exercise/exercises/4/review-threads').flush([]);
         service.threads.set([{ id: 1, comments: [] }] as any);
 
         syncSubject.next(

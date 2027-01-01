@@ -74,8 +74,8 @@ class StudentExamAccessServiceTest extends AbstractSpringIntegrationIndependentT
         assertThatExceptionOfType(AccessForbiddenException.class)
                 .isThrownBy(() -> studentExamAccessService.checkStudentExamAccessElseThrow(course2.getId(), exam2.getId(), studentExam1.getId()));
 
-        assertThatExceptionOfType(AccessForbiddenException.class)
-                .isThrownBy(() -> studentExamAccessService.checkStudentExamAccessElseThrow(course2.getId(), exam2.getId(), studentExam1, student1));
+        assertThatExceptionOfType(AccessForbiddenException.class).isThrownBy(() -> studentExamAccessService.checkStudentExamAccessElseThrow(course2.getId(), exam2.getId(),
+                studentExamRepository.findAccessById(studentExam1.getId()).orElseThrow(), student1));
     }
 
     @Test
@@ -87,8 +87,8 @@ class StudentExamAccessServiceTest extends AbstractSpringIntegrationIndependentT
         assertThatExceptionOfType(EntityNotFoundException.class)
                 .isThrownBy(() -> studentExamAccessService.checkStudentExamAccessElseThrow(course1.getId(), -1L, studentExam1.getId()));
 
-        assertThatExceptionOfType(EntityNotFoundException.class)
-                .isThrownBy(() -> studentExamAccessService.checkStudentExamAccessElseThrow(course1.getId(), -1L, studentExam1, student1));
+        assertThatExceptionOfType(EntityNotFoundException.class).isThrownBy(() -> studentExamAccessService.checkStudentExamAccessElseThrow(course1.getId(), -1L,
+                studentExamRepository.findAccessById(studentExam1.getId()).orElseThrow(), student1));
     }
 
     @Test
@@ -100,8 +100,8 @@ class StudentExamAccessServiceTest extends AbstractSpringIntegrationIndependentT
         assertThatExceptionOfType(ConflictException.class)
                 .isThrownBy(() -> studentExamAccessService.checkStudentExamAccessElseThrow(course1.getId(), exam2.getId(), studentExam1.getId()));
 
-        assertThatExceptionOfType(ConflictException.class)
-                .isThrownBy(() -> studentExamAccessService.checkStudentExamAccessElseThrow(course1.getId(), exam2.getId(), studentExam1, student1));
+        assertThatExceptionOfType(ConflictException.class).isThrownBy(() -> studentExamAccessService.checkStudentExamAccessElseThrow(course1.getId(), exam2.getId(),
+                studentExamRepository.findAccessById(studentExam1.getId()).orElseThrow(), student1));
     }
 
     @Test
@@ -116,8 +116,8 @@ class StudentExamAccessServiceTest extends AbstractSpringIntegrationIndependentT
         assertThatExceptionOfType(AccessForbiddenException.class)
                 .isThrownBy(() -> studentExamAccessService.checkStudentExamAccessElseThrow(course1.getId(), examNotStarted.getId(), studentExam1.getId()));
 
-        assertThatExceptionOfType(AccessForbiddenException.class)
-                .isThrownBy(() -> studentExamAccessService.checkStudentExamAccessElseThrow(course1.getId(), examNotStarted.getId(), studentExam1, student1));
+        assertThatExceptionOfType(AccessForbiddenException.class).isThrownBy(() -> studentExamAccessService.checkStudentExamAccessElseThrow(course1.getId(), examNotStarted.getId(),
+                studentExamRepository.findAccessById(studentExam1.getId()).orElseThrow(), student1));
 
         // Exam has ended. After exam has ended, it should still be retrievable by the students to see their participation
         Exam examEnded = examUtilService.addExamWithUser(course1, student1, false, ZonedDateTime.now().minusHours(4), ZonedDateTime.now().minusHours(3),
@@ -130,7 +130,8 @@ class StudentExamAccessServiceTest extends AbstractSpringIntegrationIndependentT
         // does not throw
         studentExamAccessService.checkStudentExamAccessElseThrow(course1.getId(), examEnded.getId(), studentExamEnded.getId());
         // does not throw
-        studentExamAccessService.checkStudentExamAccessElseThrow(course1.getId(), examEnded.getId(), studentExamEnded, student1);
+        studentExamAccessService.checkStudentExamAccessElseThrow(course1.getId(), examEnded.getId(), studentExamRepository.findAccessById(studentExamEnded.getId()).orElseThrow(),
+                student1);
 
     }
 
@@ -146,8 +147,8 @@ class StudentExamAccessServiceTest extends AbstractSpringIntegrationIndependentT
         assertThatExceptionOfType(ConflictException.class)
                 .isThrownBy(() -> studentExamAccessService.checkStudentExamAccessElseThrow(course1.getId(), examNotRegistered.getId(), studentExam1.getId()));
 
-        assertThatExceptionOfType(ConflictException.class)
-                .isThrownBy(() -> studentExamAccessService.checkStudentExamAccessElseThrow(course1.getId(), examNotRegistered.getId(), studentExam1, student1));
+        assertThatExceptionOfType(ConflictException.class).isThrownBy(() -> studentExamAccessService.checkStudentExamAccessElseThrow(course1.getId(), examNotRegistered.getId(),
+                studentExamRepository.findAccessById(studentExam1.getId()).orElseThrow(), student1));
     }
 
     @Test
@@ -161,8 +162,8 @@ class StudentExamAccessServiceTest extends AbstractSpringIntegrationIndependentT
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void practiceExamIdEqualsExamOfStudentExam() {
         StudentExam studentExamNotRelatedToExam1 = examUtilService.addStudentExam(exam2);
-        assertThatExceptionOfType(ConflictException.class)
-                .isThrownBy(() -> studentExamAccessService.checkStudentExamAccessElseThrow(course1.getId(), exam1.getId(), studentExamNotRelatedToExam1, student1));
+        assertThatExceptionOfType(ConflictException.class).isThrownBy(() -> studentExamAccessService.checkStudentExamAccessElseThrow(course1.getId(), exam1.getId(),
+                studentExamRepository.findAccessById(studentExamNotRelatedToExam1.getId()).orElseThrow(), student1));
 
         assertThatExceptionOfType(ConflictException.class)
                 .isThrownBy(() -> studentExamAccessService.checkStudentExamAccessElseThrow(course1.getId(), exam1.getId(), studentExamNotRelatedToExam1.getId()));
@@ -176,8 +177,8 @@ class StudentExamAccessServiceTest extends AbstractSpringIntegrationIndependentT
         studentExamWithOtherUser.setUser(student2);
         studentExamRepository.save(studentExamWithOtherUser);
 
-        assertThatExceptionOfType(AccessForbiddenException.class)
-                .isThrownBy(() -> studentExamAccessService.checkStudentExamAccessElseThrow(course1.getId(), exam1.getId(), studentExamWithOtherUser, student1));
+        assertThatExceptionOfType(AccessForbiddenException.class).isThrownBy(() -> studentExamAccessService.checkStudentExamAccessElseThrow(course1.getId(), exam1.getId(),
+                studentExamRepository.findAccessById(studentExamWithOtherUser.getId()).orElseThrow(), student1));
 
         assertThatExceptionOfType(AccessForbiddenException.class)
                 .isThrownBy(() -> studentExamAccessService.checkStudentExamAccessElseThrow(course1.getId(), exam1.getId(), studentExamWithOtherUser.getId()));

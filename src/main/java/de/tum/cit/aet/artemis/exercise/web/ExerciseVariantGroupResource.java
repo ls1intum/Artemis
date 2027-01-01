@@ -43,6 +43,9 @@ import de.tum.cit.aet.artemis.exercise.repository.ExerciseVariantGroupRepository
 import de.tum.cit.aet.artemis.exercise.service.ExerciseVariantGroupService;
 import de.tum.cit.aet.artemis.quiz.domain.QuizExercise;
 import de.tum.cit.aet.artemis.quiz.domain.QuizMode;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 
 /**
  * REST controller for managing {@link ExerciseVariantGroup}s, the course-owned groupings of interchangeable exercise
@@ -90,6 +93,11 @@ public class ExerciseVariantGroupResource {
      * @return the ResponseEntity with status 201 (Created) and the created group in the body
      * @throws URISyntaxException if the Location URI syntax is incorrect
      */
+    @Operation(summary = "Create a variant group")
+    @ApiResponse(responseCode = "201", description = "The created group")
+    @ApiResponse(responseCode = "400", description = "The title is missing or too long, the maximum points are negative, or the dates are not in order.", content = @Content)
+    @ApiResponse(responseCode = "403", description = "The caller is not at least an editor in the course.", content = @Content)
+    @ApiResponse(responseCode = "404", description = "The course does not exist.", content = @Content)
     @PostMapping("courses/{courseId}/exercise-variant-groups")
     @EnforceAtLeastEditorInCourse
     public ResponseEntity<ExerciseVariantGroupDTO> createExerciseVariantGroup(@Valid @RequestBody CreateExerciseVariantGroupDTO createDTO, @PathVariable Long courseId)
@@ -109,6 +117,12 @@ public class ExerciseVariantGroupResource {
      * @param courseId  the id of the course the group belongs to
      * @return the ResponseEntity with status 200 (OK) and the updated group in the body
      */
+    @Operation(summary = "Update a variant group", description = "Replaces all settings of the group and copies its dates to its exercises. A date that is left out is removed.")
+    @ApiResponse(responseCode = "200", description = "The updated group")
+    @ApiResponse(responseCode = "400", description = "The IDs in the path and the body differ, a setting is invalid, the dates do not suit an exercise of the group, or they change while a quiz of the group has started or has ended.", content = @Content)
+    @ApiResponse(responseCode = "403", description = "The caller is not at least an editor in the course.", content = @Content)
+    @ApiResponse(responseCode = "404", description = "The course has no group with this ID.", content = @Content)
+    @ApiResponse(responseCode = "409", description = "A programming exercise of the group is being saved or copied right now.", content = @Content)
     @PutMapping("courses/{courseId}/exercise-variant-groups/{groupId}")
     @EnforceAtLeastEditorInCourse
     public ResponseEntity<ExerciseVariantGroupDTO> updateExerciseVariantGroup(@Valid @RequestBody UpdateExerciseVariantGroupDTO updateDTO, @PathVariable Long groupId,
@@ -132,6 +146,9 @@ public class ExerciseVariantGroupResource {
      * @param courseId the id of the course
      * @return the ResponseEntity with status 200 (OK) and the list of groups in the body
      */
+    @Operation(summary = "List the variant groups of a course")
+    @ApiResponse(responseCode = "200", description = "The groups with the IDs of their exercises")
+    @ApiResponse(responseCode = "403", description = "The caller is not at least an editor in the course.", content = @Content)
     @GetMapping("courses/{courseId}/exercise-variant-groups")
     @EnforceAtLeastEditorInCourse
     public ResponseEntity<List<ExerciseVariantGroupDTO>> getExerciseVariantGroupsForCourse(@PathVariable Long courseId) {
@@ -147,6 +164,10 @@ public class ExerciseVariantGroupResource {
      * @param courseId the id of the course the group belongs to
      * @return the ResponseEntity with status 200 (OK) and the group in the body
      */
+    @Operation(summary = "Get a variant group")
+    @ApiResponse(responseCode = "200", description = "The group with the IDs of its exercises")
+    @ApiResponse(responseCode = "403", description = "The caller is not at least an editor in the course.", content = @Content)
+    @ApiResponse(responseCode = "404", description = "The course has no group with this ID.", content = @Content)
     @GetMapping("courses/{courseId}/exercise-variant-groups/{groupId}")
     @EnforceAtLeastEditorInCourse
     public ResponseEntity<ExerciseVariantGroupDTO> getExerciseVariantGroup(@PathVariable Long groupId, @PathVariable Long courseId) {
@@ -163,6 +184,11 @@ public class ExerciseVariantGroupResource {
      * @param courseId the id of the course the group belongs to
      * @return the ResponseEntity with status 200 (OK)
      */
+    @Operation(summary = "Delete a variant group", description = "The exercises of the group remain and belong to no group afterwards.")
+    @ApiResponse(responseCode = "200", description = "The group is deleted.")
+    @ApiResponse(responseCode = "403", description = "The caller is not an instructor in the course.", content = @Content)
+    @ApiResponse(responseCode = "404", description = "The course has no group with this ID.", content = @Content)
+    @ApiResponse(responseCode = "409", description = "A programming exercise of the group is being saved or copied right now.", content = @Content)
     @DeleteMapping("courses/{courseId}/exercise-variant-groups/{groupId}")
     @EnforceAtLeastInstructorInCourse
     public ResponseEntity<Void> deleteExerciseVariantGroup(@PathVariable Long groupId, @PathVariable Long courseId) {
@@ -186,6 +212,12 @@ public class ExerciseVariantGroupResource {
      * @param courseId      the id of the course the exercise (and the target group) belongs to
      * @return the ResponseEntity with status 200 (OK)
      */
+    @Operation(summary = "Put an exercise into a variant group or take it out", description = "The exercise takes over the dates of the group and loses those that the group does not have. A group without exercises first fills its missing dates from the exercise, as far as they are in order with its own. Without a group ID the exercise leaves its group and keeps its dates, even if it is a quiz that has started or has ended.")
+    @ApiResponse(responseCode = "200", description = "The exercise belongs to the group, or to none.")
+    @ApiResponse(responseCode = "400", description = "The exercise belongs to an exam or to another course, or it cannot join the group: it is a quiz that has started, has ended or is not in individual mode, or the dates of the group do not suit it.", content = @Content)
+    @ApiResponse(responseCode = "403", description = "The caller is not at least an editor in the course.", content = @Content)
+    @ApiResponse(responseCode = "404", description = "The exercise does not exist, or the course has no group with this ID.", content = @Content)
+    @ApiResponse(responseCode = "409", description = "The programming exercise is being saved or copied right now.", content = @Content)
     @PutMapping("courses/{courseId}/exercises/{exerciseId}/variant-group")
     @EnforceAtLeastEditorInCourse
     public ResponseEntity<Void> setExerciseVariantGroup(@RequestBody ExerciseVariantGroupAssignmentDTO assignmentDTO, @PathVariable Long exerciseId, @PathVariable Long courseId) {

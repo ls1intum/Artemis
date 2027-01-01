@@ -58,7 +58,7 @@ describe('Submission Export Service', () => {
                 participantIdentifierList: 'participant1,participant2,participant3',
             })
             .subscribe((resp) => (expectedResult = resp.ok));
-        const req = httpMock.expectOne({ method: 'POST', url: 'api/text/text-exercises/1/export-submissions' });
+        const req = httpMock.expectOne({ method: 'QUERY', url: 'api/text/text-exercises/1/export-submissions' });
         expect(req.request.body.filterLateSubmissionsDate).toBeNull();
         req.flush(new Blob());
         expect(expectedResult).toBe(true);
@@ -75,7 +75,7 @@ describe('Submission Export Service', () => {
             })
             .subscribe((resp) => (response = resp));
 
-        const req = httpMock.expectOne({ method: 'POST', url: '/api/fileupload/file-upload-exercises/1/export-submissions' });
+        const req = httpMock.expectOne({ method: 'QUERY', url: '/api/fileupload/file-upload-exercises/1/export-submissions' });
         expect(req.request.responseType).toBe('blob');
         expect(req.request.body).toEqual({
             exportAllParticipants: false,
@@ -98,7 +98,7 @@ describe('Submission Export Service', () => {
             })
             .subscribe();
 
-        const req = httpMock.expectOne({ method: 'POST', url: '/api/fileupload/file-upload-exercises/1/export-submissions' });
+        const req = httpMock.expectOne({ method: 'QUERY', url: '/api/fileupload/file-upload-exercises/1/export-submissions' });
         expect(req.request.body.filterLateSubmissionsDate).toBeUndefined();
         req.flush(new Blob());
     });

@@ -25,7 +25,7 @@ public interface CourseHomeCommunicationRepository extends ArtemisJpaRepository<
             WHERE c.course.id=:courseId AND (c.isCourseWide=TRUE OR cp.id IS NOT NULL)
                 AND (linkedExercise.id IS NULL OR linkedExercise.releaseDate IS NULL OR linkedExercise.releaseDate<=:asOf)
                 AND (linkedExam.id IS NULL OR linkedExam.visibleDate<=:asOf)
-                AND (p.visibleForStudents IS NULL OR p.visibleForStudents=TRUE) AND p.creationDate<=:asOf
+                AND p.visibleForStudents = TRUE AND p.creationDate<=:asOf
             """;
 
     interface Question {

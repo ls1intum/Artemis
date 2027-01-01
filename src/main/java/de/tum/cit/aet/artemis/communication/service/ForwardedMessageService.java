@@ -20,6 +20,7 @@ import de.tum.cit.aet.artemis.communication.domain.Posting;
 import de.tum.cit.aet.artemis.communication.domain.PostingType;
 import de.tum.cit.aet.artemis.communication.domain.conversation.Channel;
 import de.tum.cit.aet.artemis.communication.domain.conversation.Conversation;
+import de.tum.cit.aet.artemis.communication.dto.PostingAccessDTO;
 import de.tum.cit.aet.artemis.communication.repository.AnswerPostRepository;
 import de.tum.cit.aet.artemis.communication.repository.ForwardedMessageRepository;
 import de.tum.cit.aet.artemis.communication.repository.PostRepository;
@@ -64,14 +65,14 @@ public class ForwardedMessageService {
      * @param viewer  the authorized viewer
      * @return the IDs whose original conversation the viewer can access
      */
-    public Set<Long> findDirectlyAccessibleIds(Collection<? extends Posting> sources, PostingType type, CourseViewerDTO viewer) {
+    public Set<Long> findDirectlyAccessibleIds(Collection<PostingAccessDTO> sources, PostingType type, CourseViewerDTO viewer) {
         return findDirectlyAccessibleIds(sources, type, viewer.userId(), viewer.staff());
     }
 
-    private Set<Long> findDirectlyAccessibleIds(Collection<? extends Posting> sources, PostingType type, long userId, boolean isTutor) {
-        Set<Long> ids = sources.stream().map(Posting::getId).collect(Collectors.toSet());
+    private Set<Long> findDirectlyAccessibleIds(Collection<PostingAccessDTO> sources, PostingType type, long userId, boolean isTutor) {
+        Set<Long> ids = sources.stream().map(PostingAccessDTO::id).collect(Collectors.toSet());
         Set<Long> accessible = type == PostingType.POST ? postRepository.findAccessiblePostIds(ids, userId) : answerPostRepository.findAccessibleAnswerPostIds(ids, userId);
-        return sources.stream().filter(source -> accessible.contains(source.getId()) && isVisible(source, isTutor)).map(Posting::getId).collect(Collectors.toSet());
+        return sources.stream().filter(source -> accessible.contains(source.id()) && (isTutor || source.visibleToStudents())).map(PostingAccessDTO::id).collect(Collectors.toSet());
     }
 
     /**
@@ -123,9 +124,8 @@ public class ForwardedMessageService {
         PostingType destinationType = destination instanceof Post ? PostingType.POST : PostingType.ANSWER;
         var sharingConfiguration = course.getCourseInformationSharingConfiguration();
         boolean destinationEnabled = destinationConversation instanceof Channel ? sharingConfiguration.isAnyCommunicationEnabled() : sharingConfiguration.isMessagingEnabled();
-        if (!destination.getAuthor().getId().equals(user.getId()) || !destinationEnabled
-                || !findDirectlyAccessibleIds(List.of(destination), destinationType, user.getId(), authorizationCheckService.isAtLeastTeachingAssistantInCourse(courseId, user))
-                        .contains(destination.getId())) {
+        if (!destination.getAuthor().getId().equals(user.getId()) || !destinationEnabled || !findDirectlyAccessibleIds(List.of(accessOf(destination)), destinationType,
+                user.getId(), authorizationCheckService.isAtLeastTeachingAssistantInCourse(courseId, user)).contains(destination.getId())) {
             throw new AccessForbiddenException("You may only attach a forwarded message to your own accessible message.");
         }
         if (destinationConversation instanceof Channel channel) {
@@ -143,7 +143,7 @@ public class ForwardedMessageService {
         if (source instanceof AnswerPost answer && answer.isUnverifiedIrisReply() && !sourceStaff) {
             throw new AccessForbiddenException("The source reply has not been published.");
         }
-        if (!findDirectlyAccessibleIds(List.of(source), forward.getSourceType(), user.getId(), sourceStaff).contains(source.getId())
+        if (!findDirectlyAccessibleIds(List.of(accessOf(source)), forward.getSourceType(), user.getId(), sourceStaff).contains(source.getId())
                 && !findAccessibleSourceIds(Set.of(source.getId()), forward.getSourceType(), sourceCourseId, user.getId(), sourceStaff).contains(source.getId())) {
             throw new AccessForbiddenException("You do not have access to the source message.");
         }
@@ -160,14 +160,10 @@ public class ForwardedMessageService {
         return forwardedMessageRepository.save(forward);
     }
 
-    private boolean isVisible(Posting posting, boolean isTutor) {
-        if (isTutor) {
-            return true;
-        }
-        if (posting instanceof AnswerPost answer && answer.isUnverifiedIrisReply()) {
-            return false;
-        }
-        return !(conversationOf(posting) instanceof Channel channel) || channel.isVisibleToStudents();
+    private PostingAccessDTO accessOf(Posting posting) {
+        boolean pendingIrisReply = posting instanceof AnswerPost answer && answer.isUnverifiedIrisReply();
+        boolean hiddenChannel = conversationOf(posting) instanceof Channel channel && !channel.isVisibleToStudents();
+        return new PostingAccessDTO(posting.getId(), !pendingIrisReply && !hiddenChannel);
     }
 
     private Conversation conversationOf(Posting posting) {

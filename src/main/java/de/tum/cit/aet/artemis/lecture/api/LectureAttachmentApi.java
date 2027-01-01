@@ -12,10 +12,10 @@ import org.springframework.stereotype.Controller;
 
 import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.lecture.config.LectureEnabled;
-import de.tum.cit.aet.artemis.lecture.domain.Attachment;
 import de.tum.cit.aet.artemis.lecture.domain.AttachmentType;
 import de.tum.cit.aet.artemis.lecture.domain.AttachmentVideoUnit;
 import de.tum.cit.aet.artemis.lecture.dto.AttachmentFileLocationDTO;
+import de.tum.cit.aet.artemis.lecture.dto.AttachmentVideoUnitFileDTO;
 import de.tum.cit.aet.artemis.lecture.repository.AttachmentRepository;
 import de.tum.cit.aet.artemis.lecture.repository.AttachmentVideoUnitRepository;
 import de.tum.cit.aet.artemis.lecture.repository.SlideRepository;
@@ -40,16 +40,22 @@ public class LectureAttachmentApi extends AbstractLectureApi {
         this.slideRepository = slideRepository;
     }
 
-    public AttachmentVideoUnit findAttachmentVideoUnitByIdElseThrow(long id) {
-        return attachmentVideoUnitRepository.findByIdElseThrow(id);
+    /**
+     * @param attachmentVideoUnitId the id of the attachment video unit
+     * @return the file of the unit and what decides who may read it
+     * @throws EntityNotFoundException if there is no such unit or it has no attachment
+     */
+    public AttachmentVideoUnitFileDTO findFileOfAttachmentVideoUnitElseThrow(long attachmentVideoUnitId) {
+        return attachmentRepository.findFileOfAttachmentVideoUnit(attachmentVideoUnitId)
+                .orElseThrow(() -> new EntityNotFoundException("AttachmentVideoUnit", attachmentVideoUnitId));
     }
 
     public List<AttachmentVideoUnit> findAllByLectureIdAndAttachmentTypeElseThrow(long lectureId, AttachmentType type) {
         return attachmentVideoUnitRepository.findAllByLectureIdAndAttachmentTypeElseThrow(lectureId, type);
     }
 
-    public List<Attachment> findAllInLecture(long lectureId) {
-        return attachmentRepository.findAllInLecture(lectureId);
+    public List<AttachmentVideoUnitFileDTO> findFilesInLecture(long lectureId) {
+        return attachmentRepository.findFilesInLecture(lectureId);
     }
 
     public List<AttachmentFileLocationDTO> findAttachmentFileLocationsAfter(long minimumAttachmentId, int limit) {

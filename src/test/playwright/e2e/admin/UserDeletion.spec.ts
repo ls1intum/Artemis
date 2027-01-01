@@ -310,7 +310,7 @@ test.describe('Retention-aware user deletion', { tag: '@fast' }, () => {
         await requestOk(page, 'post', `api/lecture/lectures/${lecture.id}/lecture-units/${lectureUnit.id}/completion?completed=true`);
         await requestOk(page, 'put', 'api/notification/global-notification-settings/NEW_LOGIN', { data: { enabled: false } });
         await requestOk(page, 'put', `api/notification/courses/${course.id}/setting-preset`, { data: 2 });
-        await requestOk(page, 'get', 'api/calendar/subscription-token');
+        await requestOk(page, 'put', 'api/calendar/subscription-token');
         await requestOk(page, 'post', 'api/core/data-exports');
         await requestOk(page, 'post', 'api/programming/ssh-settings/public-keys', {
             data: {
@@ -391,7 +391,9 @@ test.describe('Retention-aware user deletion', { tag: '@fast' }, () => {
 
         await login(admin);
         expect((await page.request.get(`/api/account/admin/users/${bystanderLogin}`)).status()).toBe(200);
-        const surviving: { categories: { category: string }[] } = await request(page, 'post', '/api/account/admin/users/deletion-impact', { data: { logins: [bystanderLogin] } });
+        const survivingResponse = await page.request.fetch('/api/account/admin/users/deletion-impact', { method: 'QUERY', data: { logins: [bystanderLogin] } });
+        expect(survivingResponse.status()).toBe(200);
+        const surviving: { categories: { category: string }[] } = await survivingResponse.json();
         expect(surviving.categories.map((entry) => entry.category)).toEqual(
             expect.arrayContaining(['ACCOUNT', 'COURSE_MEMBERSHIP', 'COMMUNICATION', 'PARTICIPATION', 'EXAM', 'TUTORIAL_GROUP']),
         );
@@ -424,7 +426,7 @@ test.describe('Retention-aware user deletion', { tag: '@fast' }, () => {
             .waitForResponse((response) => response.url().endsWith('/api/account/admin/users') && response.request().method() === 'DELETE' && response.status() === 200)
             .then((response) => readResponseJson<DeletionResult[]>(response));
         const refreshedImpactResponse = page.waitForResponse(
-            (response) => response.url().endsWith('/api/account/admin/users/deletion-impact') && response.request().method() === 'POST' && response.status() === 200,
+            (response) => response.url().endsWith('/api/account/admin/users/deletion-impact') && response.request().method() === 'QUERY' && response.status() === 200,
         );
         await dialog.getByTestId('confirm-delete-users').getByRole('button').click();
         const [deletionResults, refreshedImpact] = await Promise.all([deletionResultsPromise, refreshedImpactResponse]);

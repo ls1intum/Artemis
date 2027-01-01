@@ -62,7 +62,7 @@ import de.tum.cit.aet.artemis.lecture.util.LectureUtilService;
 import de.tum.cit.aet.artemis.modeling.domain.ModelingSubmission;
 import de.tum.cit.aet.artemis.modeling.util.ModelingExerciseUtilService;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismCase;
-import de.tum.cit.aet.artemis.plagiarism.repository.PlagiarismCaseRepository;
+import de.tum.cit.aet.artemis.plagiarism.test_repository.PlagiarismCaseTestRepository;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseStudentParticipation;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingSubmission;
@@ -179,7 +179,7 @@ class CourseOverviewLoadProfileTest extends AbstractSpringIntegrationIndependent
     private TeamUtilService teamUtilService;
 
     @Autowired
-    private PlagiarismCaseRepository plagiarismCaseRepository;
+    private PlagiarismCaseTestRepository plagiarismCaseRepository;
 
     @Autowired
     private SubmissionTestRepository submissionTestRepository;

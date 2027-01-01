@@ -1,6 +1,5 @@
 package de.tum.cit.aet.artemis.hyperion.service;
 
-import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -297,9 +296,8 @@ public class HyperionQuizQuestionPoolPlanService {
 
     /**
      * Computes the pool a build would plan with the course's stored settings, without creating items. Excluded lecture units get no cells; a
-     * change of a unit's material is only detected when a build reconciles the unit. The slides of a unit come from its record; a recorded
-     * unit without a count gets its slides counted and stored, and a unit without a record is counted on every call until a build records
-     * it, since a record created here could collide with the one a build creates for the unit at the same time.
+     * change of a unit's material is only detected when a build reconciles the unit. The slides of a unit come from its record; a unit without
+     * a recorded count is counted on every call until a build records it, since planning only reads.
      *
      * @param course    the course
      * @param batchSize the questions one generation call asks for at most
@@ -329,7 +327,7 @@ public class HyperionQuizQuestionPoolPlanService {
             for (LectureUnit unit : units) {
                 QuizQuestionPoolLectureUnitSummaryDTO unitRecord = summaries.get(unit.getId());
                 if (unitRecord == null || !unitRecord.excluded()) {
-                    slidesByUnit.computeIfAbsent(unit.getId(), unitId -> recordedSlidesOf(course, unit, unitRecord));
+                    slidesByUnit.computeIfAbsent(unit.getId(), unitId -> recordedSlidesOf(unit, unitRecord));
                 }
             }
         }
@@ -337,19 +335,14 @@ public class HyperionQuizQuestionPoolPlanService {
     }
 
     /**
-     * The slides of a unit as its record holds them; counted from the unit's material when the record holds none, and then stored on the record
-     * while the record names the material they were counted from, so that a count of material a build reconciled since never lands beside the
-     * fingerprint of the newer material.
+     * The slides of a unit as its record holds them; counted from the unit's material when the record holds none. The count is not stored here:
+     * planning only reads, and the next build stores it.
      */
-    private int recordedSlidesOf(Course course, LectureUnit unit, @Nullable QuizQuestionPoolLectureUnitSummaryDTO unitRecord) {
+    private int recordedSlidesOf(LectureUnit unit, @Nullable QuizQuestionPoolLectureUnitSummaryDTO unitRecord) {
         if (unitRecord != null && hasSlides(unitRecord.slideCount())) {
             return unitRecord.slideCount();
         }
-        SlideCount counted = materialService.slideCount(unit);
-        if (unitRecord != null) {
-            lectureUnitRepository.updateSlideCount(course.getId(), unit.getId(), counted.fingerprint(), counted.slides(), ZonedDateTime.now(ZoneId.systemDefault()));
-        }
-        return counted.slides();
+        return materialService.slideCount(unit).slides();
     }
 
     /** The count to store beside the given fingerprint: the counted slides when they were counted from that material, otherwise none. */

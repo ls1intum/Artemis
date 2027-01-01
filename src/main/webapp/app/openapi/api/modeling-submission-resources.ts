@@ -105,9 +105,7 @@ export function getModelingSubmissionResource(submissionId: Signal<number | unde
  * Query parameters for getModelingSubmissionForAssessment
  */
 export interface GetModelingSubmissionForAssessmentParams {
-    correctionRound?: number;
-    resultId?: number;
-    withoutResults?: boolean;
+    resultId: number;
 }
 
 /**
@@ -117,17 +115,15 @@ export interface GetModelingSubmissionForAssessmentParams {
  * @param submissionId
  * @param params Optional signal containing query parameters
  */
-export function getModelingSubmissionForAssessmentResource(submissionId: Signal<number | undefined> | number, params?: Signal<GetModelingSubmissionForAssessmentParams>): HttpResourceRef<ModelingSubmissionResponse | undefined> {
+export function getModelingSubmissionForAssessmentResource(submissionId: Signal<number | undefined> | number, params: Signal<GetModelingSubmissionForAssessmentParams>): HttpResourceRef<ModelingSubmissionResponse | undefined> {
     return httpResource<ModelingSubmissionResponse>(() => {
         const submissionIdValue = typeof submissionId === 'function' ? submissionId() : submissionId;
         if (submissionIdValue === undefined) {
             return undefined;
         }
-        const queryParams = params?.() ?? {};
+        const queryParams = params();
         const searchParams = new URLSearchParams();
-        appendQueryParam(searchParams, 'correction-round', queryParams.correctionRound);
         appendQueryParam(searchParams, 'resultId', queryParams.resultId);
-        appendQueryParam(searchParams, 'withoutResults', queryParams.withoutResults);
         const queryString = searchParams.toString();
         const query = queryString ? '?' + queryString : '';
         return `${BASE_PATH}/api/modeling/modeling-submissions/${submissionIdValue}/for-assessment${query}`;
@@ -138,7 +134,6 @@ export function getModelingSubmissionForAssessmentResource(submissionId: Signal<
  * Query parameters for getModelingSubmissionWithoutAssessment
  */
 export interface GetModelingSubmissionWithoutAssessmentParams {
-    lock?: boolean;
     correctionRound?: number;
 }
 
@@ -149,15 +144,14 @@ export interface GetModelingSubmissionWithoutAssessmentParams {
  * @param exerciseId
  * @param params Optional signal containing query parameters
  */
-export function getModelingSubmissionWithoutAssessmentResource(exerciseId: Signal<number | undefined> | number, params?: Signal<GetModelingSubmissionWithoutAssessmentParams>): HttpResourceRef<ModelingSubmissionResponse | undefined> {
-    return httpResource<ModelingSubmissionResponse>(() => {
+export function getModelingSubmissionWithoutAssessmentResource(exerciseId: Signal<number | undefined> | number, params?: Signal<GetModelingSubmissionWithoutAssessmentParams>): HttpResourceRef<(ModelingSubmissionResponse) | null | undefined> {
+    return httpResource<(ModelingSubmissionResponse) | null>(() => {
         const exerciseIdValue = typeof exerciseId === 'function' ? exerciseId() : exerciseId;
         if (exerciseIdValue === undefined) {
             return undefined;
         }
         const queryParams = params?.() ?? {};
         const searchParams = new URLSearchParams();
-        appendQueryParam(searchParams, 'lock', queryParams.lock);
         appendQueryParam(searchParams, 'correction-round', queryParams.correctionRound);
         const queryString = searchParams.toString();
         const query = queryString ? '?' + queryString : '';

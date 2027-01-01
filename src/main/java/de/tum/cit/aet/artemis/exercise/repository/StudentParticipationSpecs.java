@@ -332,13 +332,13 @@ public class StudentParticipationSpecs {
     }
 
     /**
-     * Matches participations that are not in practice mode (testRun is null or false).
+     * Matches participations that are not in practice mode.
      *
      * @return specification matching participations not in practice mode
      */
     @NonNull
     public static Specification<StudentParticipation> isNotPracticeMode() {
-        return (root, query, cb) -> cb.or(cb.isNull(root.get(Participation_.TEST_RUN)), cb.equal(root.get(Participation_.TEST_RUN), false));
+        return (root, query, cb) -> cb.isFalse(root.get(Participation_.TEST_RUN));
     }
 
     /**

@@ -995,6 +995,16 @@ describe('CourseConversationsService', () => {
             view.unsubscribe();
         });
 
+        it('reports an explicit unread mark that was set after a messages request', () => {
+            const request = courseConversationsService.messagesRequested(channel.id!);
+            expect(courseConversationsService.isMarkedAsUnreadSince(channel.id!, request)).toBe(false);
+
+            courseConversationsService.updateConversationUnreadState(channel.id, undefined, 1);
+
+            expect(courseConversationsService.isMarkedAsUnreadSince(channel.id!, request)).toBe(true);
+            expect(courseConversationsService.isMarkedAsUnreadSince(channel.id!, courseConversationsService.messagesRequested(channel.id!))).toBe(false);
+        });
+
         it('batches sequential read completions without postponing the fixed window', () => {
             courseConversationsService.setUpConversationService(course).subscribe();
             courseConversationsService.setActiveConversation(channel);

@@ -32,7 +32,8 @@ import { ComponentCanDeactivate } from 'app/foundation/guard/can-deactivate.mode
 import { editor } from 'monaco-editor';
 import { ExerciseReviewCommentService } from 'app/exercise/review/exercise-review-comment.service';
 import { matchesSelectedRepository } from 'app/exercise/review/review-comment-utils';
-import { CommentThreadLocationType, ReviewThreadLocation } from 'app/exercise/shared/entities/review/comment-thread.model';
+import { ReviewThreadLocation } from 'app/exercise/shared/entities/review/review-thread-location.model';
+import { CommentThreadLocationType } from 'app/openapi/model/comment-thread-location-type';
 import { CodeEditorFileSyncService } from 'app/exercise/synchronization/services/code-editor-file-sync.service';
 import { Subscription } from 'rxjs';
 import { ExerciseEditorSyncEventType, FileCreatedEvent, FileDeletedEvent, FileRenamedEvent } from 'app/exercise/synchronization/services/exercise-editor-sync.service';
@@ -264,7 +265,7 @@ export class CodeEditorContainerComponent implements ComponentCanDeactivate, OnD
             if (thread.resolved || thread.outdated) {
                 continue;
             }
-            if (thread.targetType === CommentThreadLocationType.PROBLEM_STATEMENT) {
+            if (thread.targetType === CommentThreadLocationType.ProblemStatement) {
                 this.addBadgeCount(fileBadgesByType, PROBLEM_STATEMENT_IDENTIFIER, FileBadgeType.REVIEW_COMMENT, 1);
                 continue;
             }

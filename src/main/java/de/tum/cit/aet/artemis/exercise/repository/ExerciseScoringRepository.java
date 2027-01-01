@@ -4,6 +4,7 @@ import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 
 import java.time.ZonedDateTime;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 
 import org.springframework.context.annotation.Lazy;
@@ -92,4 +93,21 @@ public interface ExerciseScoringRepository extends Repository<Exercise, Long> {
                 AND (e.course.id IN :staffCourseIds OR e.releaseDate IS NULL OR e.releaseDate <= :now)
             """)
     List<DashboardExerciseRowDTO> findDashboardExercises(Set<Long> courseIds, Set<Long> staffCourseIds, ZonedDateTime now);
+
+    @Query("""
+            SELECT NEW de.tum.cit.aet.artemis.exercise.dto.DashboardExerciseRowDTO(
+                COALESCE(e.course.id, exam.course.id),
+                NEW de.tum.cit.aet.artemis.exercise.dto.ExerciseForCourseOverviewDTO(
+                    TYPE(e), e.id, e.title, e.maxPoints, e.bonusPoints, e.releaseDate, e.startDate, e.dueDate,
+                    e.assessmentDueDate, e.assessmentType, e.difficulty, e.mode, e.includedInOverallScore,
+                    e.presentationScoreEnabled, FALSE, p.allowOnlineEditor, p.allowOfflineIde, p.staticCodeAnalysisEnabled,
+                    p.buildAndTestStudentSubmissionsAfterDueDate),
+                p.allowOnlineIde, p.programmingLanguage, p.showTestNamesToStudents, p.maxStaticCodeAnalysisPenalty)
+            FROM Exercise e
+                LEFT JOIN e.exerciseGroup exerciseGroup
+                LEFT JOIN exerciseGroup.exam exam
+                LEFT JOIN ProgrammingExercise p ON p.id = e.id
+            WHERE e.id = :exerciseId
+            """)
+    Optional<DashboardExerciseRowDTO> findLectureExercise(long exerciseId);
 }

@@ -39,6 +39,7 @@ import de.tum.cit.aet.artemis.core.security.annotations.ManualConfig;
 import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;
 import de.tum.cit.aet.artemis.core.service.featureusage.UsageInteraction;
 import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
+import de.tum.cit.aet.artemis.core.web.annotation.QueryMapping;
 import de.tum.cit.aet.artemis.core.web.util.ResponseUtil;
 import de.tum.cit.aet.artemis.programming.dto.ImportProgrammingExerciseRequestDTO;
 import de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseResponseDTO;
@@ -188,7 +189,7 @@ public class ExerciseSharingResource {
     }
 
     /**
-     * POST {@code api/programming/sharing/import/basket/exercise-details}
+     * QUERY {@code api/programming/sharing/import/basket/exercise-details}
      * <p>
      * Returns detailed information for a single exercise referenced by its position in a basket.
      * The request must be signed using the shared checksum mechanism contained in {@link SharingInfoDTO}.
@@ -199,8 +200,7 @@ public class ExerciseSharingResource {
      *         on checksum failure; {@code 404 Not Found} if the exercise cannot be resolved
      */
     // TODO: we should NOT use a POST request for a GET Operation
-    @UsageInteraction(FeatureInteraction.VIEW)
-    @PostMapping("import/basket/exercise-details")
+    @QueryMapping("import/basket/exercise-details")
     @EnforceAtLeastStudent
     public ResponseEntity<ImportProgrammingExerciseRequestDTO> getExerciseDetails(@RequestBody SharingInfoDTO sharingInfo) {
         if (!isSharingInfoValid(sharingInfo)) {

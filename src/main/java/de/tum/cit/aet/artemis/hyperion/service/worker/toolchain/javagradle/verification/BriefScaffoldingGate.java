@@ -18,6 +18,7 @@ import com.thoughtworks.qdox.model.JavaClass;
 import de.tum.cit.aet.artemis.hyperion.protocol.SpecFidelityReport;
 import de.tum.cit.aet.artemis.hyperion.service.worker.toolchain.javagradle.critic.BriefLearningGoals;
 import de.tum.cit.aet.artemis.hyperion.service.worker.toolchain.javagradle.critic.BriefLearningGoals.ConstructorBaseline;
+import de.tum.cit.aet.artemis.hyperion.service.worker.toolchain.javagradle.critic.BriefLearningGoals.SuppliedDeclaration;
 
 /** Checks source-owned starting-state requirements against declarations rather than a candidate's coverage claims. */
 public final class BriefScaffoldingGate {
@@ -44,12 +45,12 @@ public final class BriefScaffoldingGate {
     /**
      * @param goals         the immutable requirements extracted from the brief alone
      * @param specification the proposed specification
-     * @return whether the proposed starter preserves the explicit initial constructor state
+     * @return whether the proposed starter preserves the explicit starting state
      */
     public static Check checkSpecification(BriefLearningGoals goals, String specification) {
         List<BriefLearningGoals.Goal> required = constructorGoals(goals);
         boolean learnerTestsRequired = goals.goals().stream().anyMatch(goal -> goal.learnerArtifact() == BriefLearningGoals.LearnerArtifact.TEST_SUITE);
-        if (required.isEmpty() && !learnerTestsRequired) {
+        if (required.isEmpty() && !learnerTestsRequired && goals.suppliedDeclarations().isEmpty()) {
             return new Check(true, List.of());
         }
         List<StageChecks.DesignRow> rows = StageChecks.designTableRows(specification);
@@ -60,6 +61,10 @@ public final class BriefScaffoldingGate {
         }
         Set<String> starterTypes = rows.stream().filter(row -> "given".equals(row.status()) || "stubbed".equals(row.status())).map(StageChecks.DesignRow::type)
                 .collect(Collectors.toSet());
+        List<String> conflicts = suppliedDeclarationConflicts(goals, parsed.contract(), starterTypes);
+        if (!conflicts.isEmpty()) {
+            return new Check(true, conflicts);
+        }
         Set<String> learnerOwners = rows.stream().filter(row -> "stubbed".equals(row.status()) || parsed.contract().studentCreatedMemberOwners().contains(row.type()))
                 .map(StageChecks.DesignRow::type).filter(starterTypes::contains).collect(Collectors.toSet());
         List<String> findings = new ArrayList<>();
@@ -87,6 +92,50 @@ public final class BriefScaffoldingGate {
     }
 
     /**
+     * Recheck the exact draft eligible for approval, including after an inconclusive review or exhausted refinements. Only explicit
+     * supplied declarations can block approval here. The other learning-fit findings remain advisory.
+     *
+     * @param goals         brief-only evidence retained for this run
+     * @param specification a specification that passed the mechanical gate
+     * @return declarations the proposed starter would omit
+     */
+    public static List<String> suppliedDeclarationConflicts(@Nullable BriefLearningGoals goals, String specification) {
+        if (goals == null || goals.suppliedDeclarations().isEmpty()) {
+            return List.of();
+        }
+        Set<String> types = StageChecks.designTableRows(specification).stream().map(StageChecks.DesignRow::type).collect(Collectors.toSet());
+        Set<String> omitted = Set.copyOf(StageChecks.specStudentCreatedTypes(specification));
+        ApprovedStructuralContract.ParseResult parsed = ApprovedStructuralContract.parse(specification, types, omitted);
+        types.removeAll(omitted);
+        return suppliedDeclarationConflicts(goals, parsed.contract(), types);
+    }
+
+    private static List<String> suppliedDeclarationConflicts(BriefLearningGoals goals, ApprovedStructuralContract contract, Set<String> starterTypes) {
+        List<String> findings = new ArrayList<>();
+        Set<String> markedOwners = contract.studentCreatedMemberOwners();
+        for (SuppliedDeclaration declaration : goals.suppliedDeclarations()) {
+            String owner = declaration.owner();
+            Set<String> targets = owner == null ? contract.typeNames() : Set.of(owner);
+            boolean present = switch (declaration.scope()) {
+                case TYPE -> starterTypes.contains(owner);
+                case MEMBER -> targets.stream().filter(starterTypes::contains).anyMatch(type -> contract.suppliesMember(type, declaration.member(), declaration.quote()));
+                case PUBLIC_API -> starterTypes.containsAll(targets) && targets.stream().noneMatch(markedOwners::contains);
+            };
+            if (!present) {
+                String target = switch (declaration.scope()) {
+                    case TYPE -> owner;
+                    case MEMBER -> (owner == null ? "" : owner + ".") + declaration.member();
+                    case PUBLIC_API -> "public declarations in " + targets.stream().filter(type -> !starterTypes.contains(type) || markedOwners.contains(type)).sorted().toList();
+                };
+                findings.add("The brief requires \"" + declaration.quote() + "\". The starter would omit " + target
+                        + ". Supply the requested declaration in the Public API and starter. Use a stubbed owner for unfinished bodies and remove @studentCreates "
+                        + "from supplied signatures. Preserve the learner's implementation and design choices.");
+            }
+        }
+        return List.copyOf(findings);
+    }
+
+    /**
      * @param goals         the retained source requirements, when available
      * @param specification the frozen specification
      * @param template      the exact generated starter sources
@@ -95,7 +144,7 @@ public final class BriefScaffoldingGate {
      */
     public static List<SpecFidelityReport.Finding> artifactFindings(@Nullable BriefLearningGoals goals, @Nullable String specification, Map<String, String> template,
             Map<String, String> solution) {
-        if (goals == null || goals.goals().stream()
+        if (goals == null || goals.suppliedDeclarations().isEmpty() && goals.goals().stream()
                 .allMatch(goal -> goal.constructorBaseline() == ConstructorBaseline.UNSPECIFIED && goal.learnerArtifact() != BriefLearningGoals.LearnerArtifact.TEST_SUITE)) {
             return List.of();
         }

@@ -5,10 +5,11 @@ import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.security.Principal;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -29,9 +30,11 @@ import de.tum.cit.aet.artemis.assessment.domain.ComplaintType;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.assessment.dto.ComplaintDTO;
 import de.tum.cit.aet.artemis.assessment.dto.ComplaintRequestDTO;
+import de.tum.cit.aet.artemis.assessment.dto.ComplaintRowDTO;
 import de.tum.cit.aet.artemis.assessment.repository.ComplaintRepository;
 import de.tum.cit.aet.artemis.assessment.repository.ResultRepository;
 import de.tum.cit.aet.artemis.assessment.service.ComplaintService;
+import de.tum.cit.aet.artemis.core.config.openapi.NullableSuccessBody;
 import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
@@ -48,10 +51,9 @@ import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
 import de.tum.cit.aet.artemis.core.util.HeaderUtil;
 import de.tum.cit.aet.artemis.exam.api.ExamAccessApi;
 import de.tum.cit.aet.artemis.exam.config.ExamApiNotPresentException;
-import de.tum.cit.aet.artemis.exercise.domain.Exercise;
-import de.tum.cit.aet.artemis.exercise.domain.Team;
-import de.tum.cit.aet.artemis.exercise.domain.participation.Participation;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
+import de.tum.cit.aet.artemis.exercise.dto.SubmissionStaffAccessDTO;
+import de.tum.cit.aet.artemis.exercise.repository.StudentParticipationRepository;
 import de.tum.cit.aet.artemis.exercise.repository.SubmissionRepository;
 
 /**
@@ -85,16 +87,20 @@ public class ComplaintResource {
 
     private final ComplaintRepository complaintRepository;
 
+    private final StudentParticipationRepository studentParticipationRepository;
+
     private final Optional<ExamAccessApi> examAccessApi;
 
     public ComplaintResource(AuthorizationCheckService authCheckService, SubmissionRepository submissionRepository, UserRepository userRepository,
-            ResultRepository resultRepository, ComplaintService complaintService, ComplaintRepository complaintRepository, Optional<ExamAccessApi> examAccessApi) {
+            ResultRepository resultRepository, ComplaintService complaintService, ComplaintRepository complaintRepository,
+            StudentParticipationRepository studentParticipationRepository, Optional<ExamAccessApi> examAccessApi) {
         this.authCheckService = authCheckService;
         this.submissionRepository = submissionRepository;
         this.userRepository = userRepository;
         this.resultRepository = resultRepository;
         this.complaintService = complaintService;
         this.complaintRepository = complaintRepository;
+        this.studentParticipationRepository = studentParticipationRepository;
         this.examAccessApi = examAccessApi;
     }
 
@@ -161,24 +167,18 @@ public class ComplaintResource {
 
     @GetMapping(value = "complaints", params = { "submissionId" })
     @EnforceAtLeastStudent
+    @NullableSuccessBody
     public ResponseEntity<ComplaintDTO> getComplaintBySubmissionId(@RequestParam Long submissionId) {
         log.debug("REST request to get latest Complaint associated with a result of submission : {}", submissionId);
 
-        Optional<Complaint> optionalComplaint = complaintRepository.findByResultSubmissionId(submissionId);
-        if (optionalComplaint.isEmpty()) {
+        Optional<ComplaintRowDTO> complaint = complaintRepository.findRowBySubmissionId(submissionId);
+        if (complaint.isEmpty()) {
             return ResponseEntity.ok().build();
         }
-        Complaint complaint = optionalComplaint.get();
-        StudentParticipation participation = (StudentParticipation) complaint.getResult().getSubmission().getParticipation();
-        if (!authCheckService.isOwnerOfParticipation(participation, userRepository.getUserWithAuthorities())) {
+        if (!studentParticipationRepository.existsByIdAndParticipatingStudentLogin(complaint.get().participationId(), userRepository.getCurrentUserLogin())) {
             throw new AccessForbiddenException();
         }
-        complaint.getResult().filterSensitiveInformation();
-        if (complaint.getComplaintResponse() != null) {
-            complaint.getComplaintResponse().setReviewer(null);
-        }
-        complaint.filterSensitiveInformation();
-        return complaintDetailResponse(complaint);
+        return ResponseEntity.ok(complaint.get().toComplaint().withoutParticipation().withoutStaff().withoutParticipant());
     }
 
     /**
@@ -190,34 +190,26 @@ public class ComplaintResource {
     @GetMapping(value = "complaints/for-assessment", params = { "submissionId" })
     @EnforceAtLeastStudent
     @ManualConfig
+    @NullableSuccessBody
     public ResponseEntity<ComplaintDTO> getComplaintBySubmissionIdForAssessment(@RequestParam Long submissionId) {
-        Optional<Complaint> optionalComplaint = complaintRepository.findByResultSubmissionId(submissionId);
-        var submission = optionalComplaint.map(complaint -> complaint.getResult().getSubmission()).orElseGet(() -> submissionRepository.findByIdElseThrow(submissionId));
-        Participation participation = submission.getParticipation();
-        if (participation == null || participation.getExercise() == null || participation.getExercise().getCourseViaExerciseGroupOrCourseMember() == null) {
+        SubmissionStaffAccessDTO access = submissionRepository.findStaffAccessById(submissionId)
+                .orElseThrow(() -> new EntityNotFoundException("Submission", String.valueOf(submissionId)));
+        Long courseId = access.courseId();
+        if (courseId == null) {
             throw new EntityNotFoundException("Course", "of submission " + submissionId);
         }
-        Exercise exercise = participation.getExercise();
         User user = userRepository.getUserWithAuthorities();
-        authCheckService.checkHasAtLeastRoleForExerciseElseThrow(Role.TEACHING_ASSISTANT, exercise, user);
-        if (optionalComplaint.isEmpty()) {
+        if (!authCheckService.isAtLeastTeachingAssistantInCourse(courseId, user)) {
+            throw new AccessForbiddenException("Course", courseId);
+        }
+        Optional<ComplaintRowDTO> complaint = complaintRepository.findRowBySubmissionId(submissionId);
+        if (complaint.isEmpty()) {
             return ResponseEntity.ok().build();
         }
-        Complaint complaint = optionalComplaint.get();
-        StudentParticipation studentParticipation = (StudentParticipation) participation;
-        boolean isAtLeastInstructor = authCheckService.isAtLeastInstructorForExercise(exercise, user);
-        boolean isTeamParticipation = studentParticipation.getParticipant() instanceof Team;
-        boolean isTutorOfTeam = user.getLogin().equals(studentParticipation.getTeam().map(team -> team.getOwner() != null ? team.getOwner().getLogin() : null).orElse(null));
-        if (!isAtLeastInstructor && (!isTeamParticipation || !isTutorOfTeam)) {
-            complaint.filterSensitiveInformation();
-        }
-        return complaintDetailResponse(complaint);
-    }
-
-    private ResponseEntity<ComplaintDTO> complaintDetailResponse(Complaint complaint) {
         // Hide participation + exercise + course which might include sensitive information.
-        complaint.getResult().getSubmission().setParticipation(null);
-        return ResponseEntity.ok(ComplaintDTO.of(complaint));
+        ComplaintDTO complaintDTO = complaint.get().toComplaint().withoutParticipation();
+        boolean mayReadParticipant = user.getLogin().equals(access.teamOwnerLogin()) || authCheckService.isAtLeastInstructorInCourse(courseId, user);
+        return ResponseEntity.ok(mayReadParticipant ? complaintDTO : complaintDTO.withoutParticipant());
     }
 
     /**
@@ -226,15 +218,14 @@ public class ComplaintResource {
      * exercises
      *
      * @param exerciseId the id of the exercise we are interested in
-     * @param principal  the user that wants to get complaints
      * @return the ResponseEntity with status 200 (OK) and a list of complaints or a list of more feedback requests. The list can be empty
      */
     @GetMapping(value = "complaints", params = { "exerciseId", "!complaintType", "!courseId", "!submissionId" })
     @EnforceAtLeastInstructorInExercise
-    public ResponseEntity<List<ComplaintDTO>> getComplaintsForTestRunDashboard(Principal principal, @RequestParam Long exerciseId) {
-        List<Complaint> responseComplaints = complaintRepository.getAllComplaintsByExerciseIdAndComplaintType(exerciseId, ComplaintType.COMPLAINT);
-        responseComplaints = buildComplaintsListForAssessor(responseComplaints, principal, true, true, true);
-        return ResponseEntity.ok(responseComplaints.stream().map(ComplaintDTO::of).toList());
+    public ResponseEntity<List<ComplaintDTO>> getComplaintsForTestRunDashboard(@RequestParam Long exerciseId) {
+        // In a test run, the instructor who worked on the exam also assesses it.
+        return ResponseEntity.ok(complaintRepository.findRowsByExerciseIds(Set.of(exerciseId), ComplaintType.COMPLAINT, null).stream().filter(ComplaintRowDTO::isAssessedByStudent)
+                .map(complaint -> complaint.toComplaint().withoutParticipant().withoutExercise()).toList());
     }
 
     /**
@@ -299,25 +290,34 @@ public class ComplaintResource {
         return exerciseComplaintResponse(exerciseId, complaintType, userRepository.getUserIdElseThrow(), Boolean.TRUE.equals(allComplaintsForTutor), true);
     }
 
-    private ResponseEntity<List<ComplaintDTO>> courseComplaintResponse(Long courseId, ComplaintType complaintType, Long tutorId, boolean allComplaintsForTutor,
+    private ResponseEntity<List<ComplaintDTO>> courseComplaintResponse(Long courseId, ComplaintType complaintType, @Nullable Long tutorId, boolean allComplaintsForTutor,
             boolean tutorProjection) {
-        List<Complaint> complaints = tutorId == null || allComplaintsForTutor ? complaintService.getAllComplaintsByCourseId(courseId)
-                : complaintService.getAllComplaintsByCourseIdAndTutorId(courseId, tutorId);
-        return complaintListResponse(complaints, complaintType, tutorId != null && allComplaintsForTutor, tutorProjection);
+        var complaints = complaintService.getComplaintsByCourseId(courseId, complaintType, allComplaintsForTutor ? null : tutorId);
+        return complaintListResponse(complaints, tutorId != null && allComplaintsForTutor, tutorProjection);
     }
 
-    private ResponseEntity<List<ComplaintDTO>> exerciseComplaintResponse(Long exerciseId, ComplaintType complaintType, Long tutorId, boolean allComplaintsForTutor,
+    private ResponseEntity<List<ComplaintDTO>> exerciseComplaintResponse(Long exerciseId, ComplaintType complaintType, @Nullable Long tutorId, boolean allComplaintsForTutor,
             boolean tutorProjection) {
-        List<Complaint> complaints = tutorId == null || allComplaintsForTutor ? complaintService.getAllComplaintsByExerciseId(exerciseId)
-                : complaintService.getAllComplaintsByExerciseIdAndTutorId(exerciseId, tutorId);
-        return complaintListResponse(complaints, complaintType, tutorId != null && allComplaintsForTutor, tutorProjection);
+        var complaints = complaintRepository.findRowsByExerciseIds(Set.of(exerciseId), complaintType, allComplaintsForTutor ? null : tutorId);
+        return complaintListResponse(complaints, tutorId != null && allComplaintsForTutor, tutorProjection);
     }
 
-    private ResponseEntity<List<ComplaintDTO>> complaintListResponse(List<Complaint> complaints, ComplaintType complaintType, boolean redactForeignAssessors,
-            boolean tutorProjection) {
-        filterStudentInformationFromComplaints(complaints, tutorProjection);
-        return ResponseEntity.ok(redactForeignAssessors ? getComplaintsByComplaintTypeForTutorOverview(complaints, complaintType, userRepository.getUser())
-                : getComplaintsByComplaintType(complaints, complaintType));
+    /**
+     * Builds the response for a list of complaints.
+     *
+     * @param complaints             the complaints
+     * @param redactForeignAssessors whether to hide the profiles of assessors other than the current user. The privacy-safe key and label of the assessor stay for grouping.
+     * @param tutorProjection        whether to hide the student or team who complained
+     */
+    private ResponseEntity<List<ComplaintDTO>> complaintListResponse(List<ComplaintRowDTO> complaints, boolean redactForeignAssessors, boolean tutorProjection) {
+        Long callerId = redactForeignAssessors ? userRepository.getUserIdElseThrow() : null;
+        return ResponseEntity.ok(complaints.stream().map(complaint -> {
+            ComplaintDTO dto = complaint.toComplaint();
+            if (tutorProjection) {
+                dto = dto.withoutParticipant();
+            }
+            return redactForeignAssessors && !callerId.equals(complaint.assessorId()) ? dto.withoutResultAssessor() : dto;
+        }).toList());
     }
 
     /**
@@ -333,85 +333,6 @@ public class ComplaintResource {
         // checks the instructor role in the course and that the exam belongs to the course
         ExamAccessApi api = examAccessApi.orElseThrow(() -> new ExamApiNotPresentException(ExamAccessApi.class));
         api.checkCourseAndExamAccessForInstructorElseThrow(courseId, examId);
-        List<Complaint> complaints = complaintService.getAllComplaintsByExamId(examId);
-        filterStudentInformationFromComplaints(complaints, false);
-
-        return ResponseEntity.ok(getComplaintsByComplaintType(complaints, ComplaintType.COMPLAINT));
-    }
-
-    /**
-     * Filter out all complaints that are not of a specified type.
-     *
-     * @param complaints    list of complaints
-     * @param complaintType the type of complaints we want to get
-     * @return an unmodifiable list of the complaints
-     */
-    private List<ComplaintDTO> getComplaintsByComplaintType(List<Complaint> complaints, ComplaintType complaintType) {
-        return complaints.stream().filter(complaint -> complaint.getComplaintType() == complaintType).map(ComplaintDTO::of).toList();
-    }
-
-    /**
-     * Like {@link #getComplaintsByComplaintType}, but for the tutor "All" overview: keeps {@code assessorKey}/{@code assessorLabel}
-     * while clearing {@code result.assessor} for complaints assessed by someone other than the caller.
-     */
-    private List<ComplaintDTO> getComplaintsByComplaintTypeForTutorOverview(List<Complaint> complaints, ComplaintType complaintType, User caller) {
-        return complaints.stream().filter(complaint -> complaint.getComplaintType() == complaintType).map(complaint -> {
-            ComplaintDTO dto = ComplaintDTO.of(complaint);
-            User assessor = complaint.getResult() != null ? complaint.getResult().getAssessor() : null;
-            if (assessor != null && !caller.equals(assessor)) {
-                return dto.withoutResultAssessor();
-            }
-            return dto;
-        }).toList();
-    }
-
-    private void filterOutStudentFromComplaint(Complaint complaint) {
-        complaint.setParticipant(null);
-
-        if (complaint.getResult() != null && complaint.getResult().getSubmission().getParticipation() != null) {
-            StudentParticipation studentParticipation = (StudentParticipation) complaint.getResult().getSubmission().getParticipation();
-            studentParticipation.setParticipant(null);
-        }
-    }
-
-    /**
-     * Removes the participant (i.e. student or team) information from the given complaints when the caller is not allowed to see it.
-     * The remaining reduction of the object graph (exercise, submission, participation) is handled by {@link ComplaintDTO#of}, which only exposes a minimal set of fields.
-     *
-     * @param complaints                     the complaints to filter
-     * @param filterOutStudentFromComplaints whether the participant information should be removed
-     */
-    private void filterStudentInformationFromComplaints(List<Complaint> complaints, boolean filterOutStudentFromComplaints) {
-        if (filterOutStudentFromComplaints) {
-            complaints.forEach(this::filterOutStudentFromComplaint);
-        }
-    }
-
-    private List<Complaint> buildComplaintsListForAssessor(List<Complaint> complaints, Principal principal, boolean assessorSameAsCaller, boolean isTestRun,
-            boolean isAtLeastInstructor) {
-        List<Complaint> responseComplaints = new ArrayList<>();
-
-        if (complaints.isEmpty()) {
-            return responseComplaints;
-        }
-
-        complaints.forEach(complaint -> {
-            String submissorName = principal.getName();
-            User assessor = complaint.getResult().getAssessor();
-            User student = complaint.getStudent();
-
-            if (assessor != null && (assessor.getLogin().equals(submissorName) == assessorSameAsCaller || isAtLeastInstructor)
-                    && (student != null && assessor.getLogin().equals(student.getLogin())) == isTestRun) {
-                // Remove data about the student
-                StudentParticipation studentParticipation = (StudentParticipation) complaint.getResult().getSubmission().getParticipation();
-                studentParticipation.setParticipant(null);
-                studentParticipation.setExercise(null);
-                complaint.setParticipant(null);
-
-                responseComplaints.add(complaint);
-            }
-        });
-
-        return responseComplaints;
+        return ResponseEntity.ok(complaintService.getComplaintsByExamId(examId, ComplaintType.COMPLAINT).stream().map(ComplaintRowDTO::toComplaint).toList());
     }
 }

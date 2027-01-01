@@ -6,8 +6,8 @@ import static de.tum.cit.aet.artemis.core.config.StartupDelayConfig.ATHENA_SCHED
 import java.time.Instant;
 import java.time.ZonedDateTime;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.concurrent.ScheduledFuture;
 
 import jakarta.annotation.PostConstruct;
@@ -23,6 +23,7 @@ import org.springframework.scheduling.TaskScheduler;
 import org.springframework.stereotype.Service;
 
 import de.tum.cit.aet.artemis.athena.config.AthenaEnabled;
+import de.tum.cit.aet.artemis.athena.dto.AthenaExerciseDTO;
 import de.tum.cit.aet.artemis.core.security.SecurityUtils;
 import de.tum.cit.aet.artemis.core.service.ProfileService;
 import de.tum.cit.aet.artemis.course.dto.CourseAthenaConfigDTO;
@@ -85,7 +86,7 @@ public class AthenaScheduleService {
             // NOTE: if you want to test this locally, please comment it out, but do not commit the changes
             return;
         }
-        final Set<Exercise> runningExercises = exerciseRepository.findAllFeedbackSuggestionsEnabledExercisesWithFutureDueDate();
+        final List<AthenaExerciseDTO> runningExercises = exerciseRepository.findAllFeedbackSuggestionsEnabledExercisesWithFutureDueDate();
         runningExercises.forEach(this::scheduleExerciseForAthenaIfRequired);
         log.info("Scheduled Athena for {} exercises with future due dates.", runningExercises.size());
     }
@@ -95,33 +96,34 @@ public class AthenaScheduleService {
      *
      * @param exercise exercise to schedule Athena for
      */
-    public void scheduleExerciseForAthenaIfRequired(Exercise exercise) {
-        CourseAthenaConfigDTO athenaConfig = courseAthenaConfigRepository.findConfigForExercise(exercise);
-        if (!exercise.areFeedbackSuggestionsEnabled(athenaConfig)) {
-            cancelScheduledAthena(exercise.getId());
+    public void scheduleExerciseForAthenaIfRequired(AthenaExerciseDTO exercise) {
+        CourseAthenaConfigDTO athenaConfig = courseAthenaConfigRepository.findConfigForExerciseOfCourse(exercise.courseId());
+        if (!Exercise.areFeedbackSuggestionsEnabled(exercise.type(), exercise.assessmentType(), athenaConfig)) {
+            cancelScheduledAthena(exercise.id());
             return;
         }
         // ToDo Needs to be adapted for exam exercises (@Jan Philip Bernius)
-        if (exercise.getDueDate() == null || exercise.getDueDate().compareTo(ZonedDateTime.now()) < 0) {
+        if (exercise.dueDate() == null || exercise.dueDate().compareTo(ZonedDateTime.now()) < 0) {
             return;
         }
 
         scheduleExerciseForAthena(exercise, athenaConfig);
     }
 
-    private void scheduleExerciseForAthena(Exercise exercise, CourseAthenaConfigDTO athenaConfig) {
+    private void scheduleExerciseForAthena(AthenaExerciseDTO exercise, CourseAthenaConfigDTO athenaConfig) {
         // check if already scheduled for exercise. if so, cancel.
         // no exercise should be scheduled for Athena more than once.
-        cancelScheduledAthena(exercise.getId());
+        cancelScheduledAthena(exercise.id());
 
-        final ScheduledFuture<?> future = exerciseLifecycleService.scheduleTask(exercise, ExerciseLifecycle.DUE, athenaRunnableForExercise(exercise, athenaConfig));
+        final ScheduledFuture<?> future = exerciseLifecycleService.scheduleTask(exercise.id(), exercise.title(), exercise.dueDate(), ExerciseLifecycle.DUE,
+                athenaRunnableForExercise(exercise, athenaConfig));
 
-        scheduledAthenaTasks.put(exercise.getId(), future);
-        log.debug("Scheduled Athena for Exercise '{}' (#{}) for {}.", exercise.getTitle(), exercise.getId(), exercise.getDueDate());
+        scheduledAthenaTasks.put(exercise.id(), future);
+        log.debug("Scheduled Athena for Exercise '{}' (#{}) for {}.", exercise.title(), exercise.id(), exercise.dueDate());
     }
 
     @NonNull
-    private Runnable athenaRunnableForExercise(Exercise exercise, CourseAthenaConfigDTO athenaConfig) {
+    private Runnable athenaRunnableForExercise(AthenaExerciseDTO exercise, CourseAthenaConfigDTO athenaConfig) {
         // Handed to a scheduler, so this lambda is its own entry point on a pooled thread.
         return () -> SecurityUtils.runAsSystem(() -> athenaSubmissionSendingService.sendSubmissions(exercise, athenaConfig));
     }

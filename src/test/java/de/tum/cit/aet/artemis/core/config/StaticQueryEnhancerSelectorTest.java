@@ -99,7 +99,7 @@ class StaticQueryEnhancerSelectorTest {
 
     @Test
     void delegatesQueriesWithPageableAndUnknownOrNativeQueries() {
-        var pageable = Arrays.stream(UserRepository.class.getDeclaredMethods()).filter(m -> m.getName().equals("searchAllByLoginOrName")).findFirst().orElseThrow();
+        var pageable = Arrays.stream(UserRepository.class.getDeclaredMethods()).filter(m -> m.getName().equals("searchAccountRowsByLoginOrName")).findFirst().orElseThrow();
         var queries = List.of(PreprocessedQuery.parse(DeclaredQuery.jpqlQuery(pageable.getAnnotation(Query.class).value())),
                 DeclaredQuery.jpqlQuery("SELECT account FROM User account ORDER BY account.id DESC"), DeclaredQuery.nativeQuery("SELECT id FROM jhi_user"));
         for (var query : queries) {

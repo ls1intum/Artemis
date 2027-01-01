@@ -8,7 +8,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 import java.util.stream.Collectors;
 
 import org.jspecify.annotations.Nullable;
@@ -40,7 +39,7 @@ import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.domain.Submission;
 import de.tum.cit.aet.artemis.exercise.domain.SubmissionType;
 import de.tum.cit.aet.artemis.exercise.domain.participation.Participation;
-import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
+import de.tum.cit.aet.artemis.exercise.dto.SubmissionResultRowDTO;
 import de.tum.cit.aet.artemis.exercise.repository.ParticipationRepository;
 import de.tum.cit.aet.artemis.exercise.repository.StudentParticipationRepository;
 import de.tum.cit.aet.artemis.exercise.repository.SubmissionRepository;
@@ -438,44 +437,21 @@ public class ProgrammingSubmissionService extends SubmissionService {
     }
 
     /**
-     * Given an exercise id and a tutor id, it returns all the programming submissions where the tutor has assessed a result
-     * <p>
-     * Exam mode:
-     * The query that returns the participations returns the contained submissions in a particular way:
-     * Due to hibernate, the result list has null values at all places where a result was assessed by another tutor.
-     * At the beginning of the list remain all the automatic results without assessor.
-     * Then filtering out all submissions which have no result at the place of the correction round leaves us with the submissions we are interested in.
-     * Before returning the submissions we strip away all automatic results, to be able to correctly display them in the client.
-     * <p>
-     * Not exam mode (i.e. course exercise):
-     * In this case the query that returns the participations returns the contained submissions in a different way:
-     * Here hibernate sets all automatic results to null, therefore we must filter all those out. This way the client can access the submissions'
-     * single result.
+     * Lists the programming submissions a tutor has assessed, without their automatic results, so that the client can display them.
      *
-     * @param exerciseId      - the id of the exercise we are looking for
-     * @param correctionRound - the correctionRound for which the submissions should be fetched for
-     * @param tutor           - the tutor we are interested in
-     * @param examMode        - flag should be set to ignore the test run submissions
+     * @param exerciseId      the id of the exercise we are looking for
+     * @param correctionRound the correctionRound for which the submissions should be fetched for
+     * @param tutorId         the id of the tutor we are interested in
+     * @param examMode        flag should be set to ignore the test run submissions
      * @return an unmodifiable list of programming submissions
      */
-    public List<ProgrammingSubmissionForAssessmentDTO> getAllProgrammingSubmissionsAssessedByTutorForCorrectionRoundAndExercise(long exerciseId, User tutor, boolean examMode,
+    public List<ProgrammingSubmissionForAssessmentDTO> getAllProgrammingSubmissionsAssessedByTutorForCorrectionRoundAndExercise(long exerciseId, long tutorId, boolean examMode,
             int correctionRound) {
-        if (examMode) {
-            var participations = studentParticipationRepository.findAllByParticipationExerciseIdAndResultAssessorAndCorrectionRoundIgnoreTestRuns(exerciseId, tutor);
-            // Latest submission might be illegal
-            return participations.stream().flatMap(participation -> participation.findLatestSubmission().stream()
-                    // filter out the submissions that don't have a result (but a null value) for the correctionRound
-                    .filter(submission -> submission.hasResultForCorrectionRound(correctionRound))
-                    .map(submission -> withoutAutomaticResults(submission, participation.getSubmissions().size()))).toList();
-        }
-        // These submissions are loaded without the other submissions of their participation, so their number is not known here.
-        List<Submission> submissions = submissionRepository.findAllByParticipationExerciseIdAndResultAssessorIgnoreTestRuns(exerciseId, tutor);
-        return submissions.stream().map(submission -> withoutAutomaticResults(submission, null)).toList();
-    }
-
-    private static ProgrammingSubmissionForAssessmentDTO withoutAutomaticResults(Submission submission, @Nullable Integer submissionCount) {
-        submission.removeAutomaticResults();
-        return ProgrammingSubmissionForAssessmentDTO.ofWithLoadedResults((ProgrammingSubmission) submission, submissionCount);
+        // The exam list considers only the latest submission of a participation and counts just that one. The course list reports no count.
+        Integer submissionCount = examMode ? 1 : null;
+        return getAllSubmissionsAssessedByTutorForCorrectionRoundAndExerciseIgnoreTestRuns(exerciseId, tutorId, examMode, correctionRound).stream()
+                .map(submission -> submission.withResults(SubmissionResultRowDTO::isCorrectionRoundResult))
+                .map(submission -> ProgrammingSubmissionForAssessmentDTO.of(submission, submissionCount)).toList();
     }
 
     /**
@@ -487,11 +463,8 @@ public class ProgrammingSubmissionService extends SubmissionService {
      * @return a list of programming submissions for the given exercise id
      */
     public List<ProgrammingSubmissionForAssessmentDTO> getProgrammingSubmissions(long exerciseId, boolean submittedOnly) {
-        Set<StudentParticipation> participations = studentParticipationRepository.findAllWithEagerSubmissionsAndEagerResultsAndEagerAssessorByExerciseIdIgnoreTestRuns(exerciseId);
-        return participations.stream().flatMap(participation -> participation.findLatestSubmission().stream()
-                // filter out non submitted submissions if the flag is set to true
-                .filter(submission -> !submittedOnly || submission.isSubmitted())
-                .map(submission -> ProgrammingSubmissionForAssessmentDTO.ofWithLoadedResults((ProgrammingSubmission) submission, participation.getSubmissions().size()))).toList();
+        return getAllSubmissionsForExercise(exerciseId, submittedOnly, true).stream()
+                .map(submission -> ProgrammingSubmissionForAssessmentDTO.of(submission, submission.submissionCount())).toList();
     }
 
     /**

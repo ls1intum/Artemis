@@ -1,8 +1,8 @@
 import { ChangeDetectionStrategy, Component, OnDestroy, computed, effect, inject, input, signal } from '@angular/core';
 import { SafeHtml } from '@angular/platform-browser';
 import { TranslateService } from '@ngx-translate/core';
-import { IncludedInOverallScore } from 'app/exercise/shared/entities/exercise/exercise.model';
-import { ExerciseSnapshotDTO } from 'app/exercise/synchronization/metadata/exercise-metadata-snapshot.dto';
+import { ExerciseSnapshot } from 'app/openapi/model/exercise-snapshot';
+import { IncludedInOverallScore } from 'app/openapi/model/included-in-overall-score';
 import { ProgrammingExercisePlantUmlExtensionWrapper } from 'app/programming/shared/instructions-render/extensions/programming-exercise-plant-uml.extension';
 import { ProgrammingExerciseTaskExtensionWrapper } from 'app/programming/shared/instructions-render/extensions/programming-exercise-task.extension';
 import { ExerciseStatementStylesDirective } from 'app/foundation/directives/exercise-statement-styles.directive';
@@ -55,7 +55,7 @@ export class ExerciseVersionSharedSnapshotMetadataComponent implements OnDestroy
     private plantUmlTimeoutId?: ReturnType<typeof setTimeout>;
 
     /** The full exercise snapshot to render. Triggers markdown re-rendering on change. */
-    readonly snapshot = input.required<ExerciseSnapshotDTO>();
+    readonly snapshot = input.required<ExerciseSnapshot>();
 
     /** Rendered problem statement HTML (sanitized via DOMPurify). */
     readonly problemStatement = signal<SafeHtml | undefined>(undefined);
@@ -134,7 +134,7 @@ export class ExerciseVersionSharedSnapshotMetadataComponent implements OnDestroy
      * prevent cross-contamination between snapshots. PlantUML injectable
      * elements are activated on the next microtask.
      */
-    private renderMarkdownSections(snapshot: ExerciseSnapshotDTO): void {
+    private renderMarkdownSections(snapshot: ExerciseSnapshot): void {
         if (this.plantUmlTimeoutId !== undefined) {
             clearTimeout(this.plantUmlTimeoutId);
         }
@@ -187,11 +187,11 @@ export class ExerciseVersionSharedSnapshotMetadataComponent implements OnDestroy
         }
 
         switch (value) {
-            case IncludedInOverallScore.INCLUDED_COMPLETELY:
+            case IncludedInOverallScore.IncludedCompletely:
                 return this.translateService.instant('artemisApp.exercise.yes');
-            case IncludedInOverallScore.NOT_INCLUDED:
+            case IncludedInOverallScore.NotIncluded:
                 return this.translateService.instant('artemisApp.exercise.no');
-            case IncludedInOverallScore.INCLUDED_AS_BONUS:
+            case IncludedInOverallScore.IncludedAsBonus:
                 return this.translateService.instant('artemisApp.exercise.bonus');
             default:
                 return this.humanizeEnum(value);

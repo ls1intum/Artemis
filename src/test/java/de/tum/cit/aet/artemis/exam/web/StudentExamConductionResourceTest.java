@@ -59,8 +59,7 @@ class StudentExamConductionResourceTest {
         when(studentExamRepository.findByIdWithExercisesElseThrow(3L)).thenReturn(attempt);
         doThrow(new IllegalStateException("save failed")).when(studentExamRepository).startStudentExam(eq(3L), any());
 
-        assertThatThrownBy(() -> resource.getStudentExamForConduction(1L, 2L, 3L, new MockHttpServletRequest())).isInstanceOf(IllegalStateException.class)
-                .hasMessage("save failed");
+        assertThatThrownBy(() -> resource.startStudentExamConduction(1L, 2L, 3L, new MockHttpServletRequest())).isInstanceOf(IllegalStateException.class).hasMessage("save failed");
         verifyNoInteractions(websocketMessagingService);
     }
 }

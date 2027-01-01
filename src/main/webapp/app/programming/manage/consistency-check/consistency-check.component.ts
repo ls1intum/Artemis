@@ -1,6 +1,5 @@
 import { ChangeDetectionStrategy, Component, effect, inject, input, model, signal, untracked } from '@angular/core';
 import { AlertService } from 'app/foundation/service/alert.service';
-import { ConsistencyCheckError } from 'app/programming/shared/entities/consistency-check-result.model';
 import { ProgrammingExercise } from 'app/programming/shared/entities/programming-exercise.model';
 import { getCourseId } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { faCheck } from '@fortawesome/free-solid-svg-icons/faCheck';
@@ -13,7 +12,13 @@ import { TumAetUiDialogComponent } from '@tumaet/ui-angular/dialog';
 import { TumAetUiProgressSpinnerComponent } from '@tumaet/ui-angular/progress-spinner';
 import { TumAetUiTableDirective } from '@tumaet/ui-angular/table-directive';
 import { TumAetUiTableLayoutComponent } from '@tumaet/ui-angular/table-layout';
-import { ConsistencyCheckService } from 'app/programming/manage/consistency-check/consistency-check.service';
+import { ConsistencyCheckApi } from 'app/openapi/api/consistency-check-api';
+import { ConsistencyError } from 'app/openapi/model/consistency-error';
+
+/** An inconsistency with the course that its table row links to. */
+interface Inconsistency extends ConsistencyError {
+    programmingExerciseCourseId?: number;
+}
 
 @Component({
     selector: 'jhi-consistency-check',
@@ -31,15 +36,15 @@ import { ConsistencyCheckService } from 'app/programming/manage/consistency-chec
     changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class ConsistencyCheckComponent {
-    private consistencyCheckService = inject(ConsistencyCheckService);
-    private alertService = inject(AlertService);
+    private readonly consistencyCheckApi = inject(ConsistencyCheckApi);
+    private readonly alertService = inject(AlertService);
 
     /** Two-way visibility, driven by the parent. */
     readonly visible = model<boolean>(false);
     /** The programming exercises whose consistency should be checked. */
     readonly exercisesToCheck = input<ProgrammingExercise[]>([]);
 
-    readonly inconsistencies = signal<ConsistencyCheckError[]>([]);
+    readonly inconsistencies = signal<Inconsistency[]>([]);
     readonly isLoading = signal(true);
 
     // Icons
@@ -66,7 +71,7 @@ export class ConsistencyCheckComponent {
         let exercisesRemaining = exercisesToCheck.length;
         exercisesToCheck.forEach((exercise) => {
             const course = getCourseId(exercise);
-            this.consistencyCheckService.checkConsistencyForProgrammingExercise(exercise.id!).subscribe({
+            this.consistencyCheckApi.checkConsistencyOfProgrammingExercise(exercise.id!).subscribe({
                 next: (inconsistencies) => {
                     const updatedInconsistencies = this.inconsistencies().concat(inconsistencies);
                     updatedInconsistencies.forEach((inconsistency) => (inconsistency.programmingExerciseCourseId = course || undefined));

@@ -288,7 +288,9 @@ test.describe('Course overview tabs', { tag: '@fast' }, () => {
     });
 
     test('Calendar tab loads its events and refreshes without changing the month in view', async ({ page, login, courseManagementAPIRequests }) => {
-        const lecture = await courseManagementAPIRequests.createLecture(course, 'TabCal ' + generateUUID(), dayjs().add(1, 'hour'), dayjs().add(2, 'hour'));
+        // The month view leaves the days of other months empty, so the lecture must be in the current month even in the last hour of the month
+        const startDate = dayjs().date(15).hour(12);
+        const lecture = await courseManagementAPIRequests.createLecture(course, 'TabCal ' + generateUUID(), startDate, startDate.add(1, 'hour'));
 
         await login(studentOne);
         const calendarRequests = recordRequests(page, new RegExp(`api/calendar/courses/${course.id}/calendar-events`));

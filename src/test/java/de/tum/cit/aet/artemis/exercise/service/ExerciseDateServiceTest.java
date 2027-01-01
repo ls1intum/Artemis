@@ -308,7 +308,7 @@ class ExerciseDateServiceTest extends AbstractSpringIntegrationIndependentBatchT
         void testPracticeExamExerciseDueDate_afterSubmittingOwnExam() {
             StudentExam studentExam = examUtilService.addStudentExamWithUser(practiceExam, TEST_PREFIX + "student1");
             studentExam.setSubmitted(true);
-            studentExamRepository.save(studentExam);
+            studentExamRepository.saveWithStartAndHandIn(studentExam);
             Participation participation = participationUtilService.createAndSaveParticipationForExercise(exercise, TEST_PREFIX + "student1");
 
             boolean result = exerciseDateService.isAfterDueDate(participation);

@@ -202,10 +202,30 @@ describe('ExerciseActionsComponent', () => {
             expect(warning).not.toHaveBeenCalled();
         });
 
+        it.each([
+            [ProgrammingLanguage.PYTHON, undefined],
+            [ProgrammingLanguage.C, ProjectType.GCC],
+            [ProgrammingLanguage.OCAML, undefined],
+        ] as const)('offers %s variants to editors without a capability request on render', (language, projectType) => {
+            const exercise = programming();
+            exercise.programmingLanguage = language;
+            exercise.projectType = projectType;
+            fixture.componentRef.setInput('exercise', exercise);
+            expect(action()).toBeDefined();
+            expect(requests.describe).not.toHaveBeenCalled();
+            action()!.onClick!();
+            expect(requests.describe).toHaveBeenCalledExactlyOnceWith(exercise.id);
+        });
+
         it('keeps authorization and project prefilters without capability requests', () => {
-            fixture.componentRef.setInput('exercise', { ...programming(), isAtLeastEditor: false });
+            const unauthorized = programming();
+            unauthorized.isAtLeastEditor = false;
+            fixture.componentRef.setInput('exercise', unauthorized);
             expect(action()).toBeUndefined();
-            fixture.componentRef.setInput('exercise', { ...programming(), programmingLanguage: ProgrammingLanguage.PYTHON });
+            const unsupported = programming();
+            unsupported.programmingLanguage = ProgrammingLanguage.C;
+            unsupported.projectType = ProjectType.FACT;
+            fixture.componentRef.setInput('exercise', unsupported);
             expect(action()).toBeUndefined();
             expect(requests.describe).not.toHaveBeenCalled();
         });

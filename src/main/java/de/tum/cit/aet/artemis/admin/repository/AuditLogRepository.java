@@ -1,0 +1,208 @@
+package de.tum.cit.aet.artemis.admin.repository;
+
+import java.time.Instant;
+import java.util.Collection;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Optional;
+
+import org.jspecify.annotations.NonNull;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.NoRepositoryBean;
+import org.springframework.data.repository.query.Param;
+
+import de.tum.cit.aet.artemis.admin.domain.AbstractPersistedAuditEvent;
+import de.tum.cit.aet.artemis.admin.dto.AuditLogEventDTO;
+import de.tum.cit.aet.artemis.admin.dto.AuditLogEventRowDTO;
+import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
+
+/**
+ * The queries that the general, the security and the application audit log share. Each log has its own table and its own repository.
+ * <p>
+ * The paging methods read the ids first and then the rows with their {@code data}, because a query that joins a collection cannot be paged in SQL.
+ *
+ * @param <T> the entity of the audit log
+ */
+@NoRepositoryBean
+public interface AuditLogRepository<T extends AbstractPersistedAuditEvent> extends ArtemisJpaRepository<T, Long> {
+
+    /**
+     * Finds a bounded page of expired event ids, oldest first, so pruning can run in batches. A first run may have to clear a backlog of years, and deleting all of it in
+     * one transaction would hold locks for a long time.
+     *
+     * @param before   only events strictly older than this are returned
+     * @param pageable bounds the batch size
+     * @return ids of expired events, oldest first
+     */
+    @Query("""
+            SELECT event.id
+            FROM #{#entityName} event
+            WHERE event.auditEventDate < :before
+            ORDER BY event.auditEventDate ASC
+            """)
+    List<Long> findExpiredIds(@Param("before") Instant before, Pageable pageable);
+
+    @Query("""
+            SELECT event.id
+            FROM #{#entityName} event
+            WHERE event.auditEventDate BETWEEN :fromDate AND :toDate
+            """)
+    List<Long> findIdsByAuditEventDateBetween(@Param("fromDate") Instant fromDate, @Param("toDate") Instant toDate, Pageable pageable);
+
+    @Query("""
+            SELECT event.id, event.auditEventDate, event.principal, event.auditEventType, KEY(dataEntry), dataEntry
+            FROM #{#entityName} event
+                LEFT JOIN event.data dataEntry
+            WHERE event.principal = :principal
+                AND event.auditEventDate > :after
+                AND event.auditEventType = :type
+            """)
+    List<AuditLogEventRowDTO> findRowsByPrincipalAndAuditEventDateAfterAndAuditEventType(@Param("principal") String principal, @Param("after") Instant after,
+            @Param("type") String type);
+
+    default List<AuditLogEventDTO> findByPrincipalAndAuditEventDateAfterAndAuditEventType(String principal, Instant after, String type) {
+        return AuditLogEventDTO.of(findRowsByPrincipalAndAuditEventDateAfterAndAuditEventType(principal, after, type));
+    }
+
+    @Query("""
+            SELECT event.id, event.auditEventDate, event.principal, event.auditEventType, KEY(dataEntry), dataEntry
+            FROM #{#entityName} event
+                LEFT JOIN event.data dataEntry
+            WHERE event.principal = :principal
+                AND event.auditEventDate > :after
+            """)
+    List<AuditLogEventRowDTO> findRowsByPrincipalAndAuditEventDateAfter(@Param("principal") String principal, @Param("after") Instant after);
+
+    default List<AuditLogEventDTO> findByPrincipalAndAuditEventDateAfter(String principal, Instant after) {
+        return AuditLogEventDTO.of(findRowsByPrincipalAndAuditEventDateAfter(principal, after));
+    }
+
+    @Query("""
+            SELECT event.id, event.auditEventDate, event.principal, event.auditEventType, KEY(dataEntry), dataEntry
+            FROM #{#entityName} event
+                LEFT JOIN event.data dataEntry
+            WHERE event.id IN :ids
+            """)
+    List<AuditLogEventRowDTO> findRowsByIdIn(@Param("ids") Collection<Long> ids);
+
+    /**
+     * Finds the given events with their data.
+     *
+     * @param ids the ids of the events
+     * @return the events in the order of the ids
+     */
+    default List<AuditLogEventDTO> findWithDataByIdIn(List<Long> ids) {
+        List<AuditLogEventDTO> events = AuditLogEventDTO.of(findRowsByIdIn(ids));
+        events.sort(Comparator.comparing(event -> ids.indexOf(event.id())));
+        return events;
+    }
+
+    long countByAuditEventDateBetween(Instant fromDate, Instant toDate);
+
+    @Query("""
+            SELECT event.id
+            FROM #{#entityName} event
+            """)
+    List<Long> findAllIds(Pageable pageable);
+
+    @Query("""
+            SELECT p.id
+            FROM #{#entityName} p
+            WHERE p.principal IN :principals
+                AND p.auditEventDate BETWEEN :fromDate AND :toDate
+            """)
+    List<Long> findIdsByPrincipalInAndAuditEventDateBetween(@Param("principals") Collection<String> principals, @Param("fromDate") Instant fromDate,
+            @Param("toDate") Instant toDate, Pageable pageable);
+
+    long countByPrincipalInAndAuditEventDateBetween(Collection<String> principals, Instant fromDate, Instant toDate);
+
+    /**
+     * Retrieves a page of the events of a principal whose date lies in the given range. The principal is matched exactly, so the query is served by the index on principal and
+     * date.
+     *
+     * @param principals the spellings of the principal (login) to read the events of
+     * @param fromDate   the start of the date range (inclusive)
+     * @param toDate     the end of the date range
+     * @param pageable   the pagination information
+     * @return a page of events with their data, or an empty page if there are none
+     */
+    default Page<AuditLogEventDTO> findAllWithDataByPrincipalInAndAuditEventDateBetween(Collection<String> principals, Instant fromDate, Instant toDate, Pageable pageable) {
+        List<Long> ids = findIdsByPrincipalInAndAuditEventDateBetween(principals, fromDate, toDate, pageable);
+        if (ids.isEmpty()) {
+            // a page after the last one is empty, but the total still counts the events before it
+            return pageable.isUnpaged() || pageable.getOffset() == 0 ? Page.empty(pageable)
+                    : new PageImpl<>(List.of(), pageable, countByPrincipalInAndAuditEventDateBetween(principals, fromDate, toDate));
+        }
+        return new PageImpl<>(findWithDataByIdIn(ids), pageable, countByPrincipalInAndAuditEventDateBetween(principals, fromDate, toDate));
+    }
+
+    @Query("""
+            SELECT p.id
+            FROM #{#entityName} p
+            WHERE p.principal IN :principals
+            """)
+    List<Long> findIdsByPrincipalIn(@Param("principals") Collection<String> principals, Pageable pageable);
+
+    long countByPrincipalIn(Collection<String> principals);
+
+    /**
+     * Retrieves a page of the events of a principal. The principal is matched exactly, so the query is served by the index on principal and date.
+     *
+     * @param principals the spellings of the principal (login) to read the events of
+     * @param pageable   the pagination information
+     * @return a page of events with their data, or an empty page if there are none
+     */
+    default Page<AuditLogEventDTO> findAllWithDataByPrincipalIn(Collection<String> principals, Pageable pageable) {
+        List<Long> ids = findIdsByPrincipalIn(principals, pageable);
+        if (ids.isEmpty()) {
+            // a page after the last one is empty, but the total still counts the events before it
+            return pageable.isUnpaged() || pageable.getOffset() == 0 ? Page.empty(pageable) : new PageImpl<>(List.of(), pageable, countByPrincipalIn(principals));
+        }
+        return new PageImpl<>(findWithDataByIdIn(ids), pageable, countByPrincipalIn(principals));
+    }
+
+    /**
+     * Finds one event with its data.
+     *
+     * @param auditEventId the id of the event
+     * @return the event, or empty if there is none with this id in this log
+     */
+    default Optional<AuditLogEventDTO> findWithDataById(long auditEventId) {
+        return findWithDataByIdIn(List.of(auditEventId)).stream().findFirst();
+    }
+
+    /**
+     * Retrieves a paginated list of events whose date lies in the given range, with their data eagerly loaded.
+     *
+     * @param fromDate the start of the range (inclusive)
+     * @param toDate   the end of the range (inclusive)
+     * @param pageable the pagination information
+     * @return a page of matching events, empty if none match
+     */
+    default Page<AuditLogEventDTO> findAllWithDataByAuditEventDateBetween(Instant fromDate, Instant toDate, Pageable pageable) {
+        List<Long> ids = findIdsByAuditEventDateBetween(fromDate, toDate, pageable);
+        if (ids.isEmpty()) {
+            // a page after the last one is empty, but the total still counts the events before it
+            return pageable.isUnpaged() || pageable.getOffset() == 0 ? Page.empty(pageable) : new PageImpl<>(List.of(), pageable, countByAuditEventDateBetween(fromDate, toDate));
+        }
+        return new PageImpl<>(findWithDataByIdIn(ids), pageable, countByAuditEventDateBetween(fromDate, toDate));
+    }
+
+    /**
+     * Retrieves a paginated list of events with their data eagerly loaded.
+     *
+     * @param pageable the pagination information
+     * @return a page of events, empty if none exist
+     */
+    default Page<AuditLogEventDTO> findAllWithData(@NonNull Pageable pageable) {
+        List<Long> ids = findAllIds(pageable);
+        if (ids.isEmpty()) {
+            // a page after the last one is empty, but the total still counts the events before it
+            return pageable.isUnpaged() || pageable.getOffset() == 0 ? Page.empty(pageable) : new PageImpl<>(List.of(), pageable, count());
+        }
+        return new PageImpl<>(findWithDataByIdIn(ids), pageable, count());
+    }
+}

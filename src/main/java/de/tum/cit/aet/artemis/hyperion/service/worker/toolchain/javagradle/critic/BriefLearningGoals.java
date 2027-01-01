@@ -2,16 +2,38 @@ package de.tum.cit.aet.artemis.hyperion.service.worker.toolchain.javagradle.crit
 
 import java.util.List;
 
+import org.jspecify.annotations.Nullable;
+
 /**
  * Learner goals extracted from the instructor brief without candidate artifacts, retained across specification revisions.
  *
- * @param sourceBrief the exact brief to which the inventory belongs
- * @param goals       source-grounded goals with server-assigned, prompt-local identities
+ * @param sourceBrief          the exact brief to which the inventory belongs
+ * @param goals                source-grounded goals with server-assigned, prompt-local identities
+ * @param suppliedDeclarations explicit starter requirements, separate from the work assigned to the learner
  */
-public record BriefLearningGoals(String sourceBrief, List<Goal> goals) {
+public record BriefLearningGoals(String sourceBrief, List<Goal> goals, List<SuppliedDeclaration> suppliedDeclarations) {
 
     public BriefLearningGoals {
         goals = List.copyOf(goals);
+        suppliedDeclarations = List.copyOf(suppliedDeclarations);
+    }
+
+    public BriefLearningGoals(String sourceBrief, List<Goal> goals) {
+        this(sourceBrief, goals, List.of());
+    }
+
+    /** A supplied type alone may still require learners to declare members. */
+    public enum DeclarationScope {
+        TYPE, MEMBER, PUBLIC_API
+    }
+
+    /**
+     * @param quote  the instructor's words requiring the declaration in the starter
+     * @param scope  the declaration or group of declarations to supply
+     * @param owner  the simple Java type name, or null when the brief leaves it open
+     * @param member the method or constructor name for MEMBER, otherwise null
+     */
+    public record SuppliedDeclaration(String quote, DeclarationScope scope, @Nullable String owner, @Nullable String member) {
     }
 
     /** An explicit starting-state requirement, extracted before the proposed design is available. */

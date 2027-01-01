@@ -46,8 +46,8 @@ public abstract class SubmissionPolicy extends DomainObject {
     @Column(name = "submission_limit")
     private Integer submissionLimit;
 
-    @Column(name = "active")
-    private Boolean active;
+    @Column(name = "active", nullable = false)
+    private boolean active;
 
     public Integer getSubmissionLimit() {
         return submissionLimit;
@@ -57,11 +57,11 @@ public abstract class SubmissionPolicy extends DomainObject {
         this.submissionLimit = submissionLimit;
     }
 
-    public Boolean isActive() {
+    public boolean isActive() {
         return active;
     }
 
-    public void setActive(Boolean active) {
+    public void setActive(boolean active) {
         this.active = active;
     }
 

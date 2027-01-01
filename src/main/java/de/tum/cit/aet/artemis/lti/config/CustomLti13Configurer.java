@@ -23,7 +23,7 @@ import org.springframework.security.web.authentication.logout.LogoutFilter;
 import org.springframework.stereotype.Component;
 
 import de.tum.cit.aet.artemis.core.security.jwt.JWTFilter;
-import de.tum.cit.aet.artemis.lti.domain.LtiPlatformConfiguration;
+import de.tum.cit.aet.artemis.lti.dto.LtiPlatformConfigurationDTO;
 import de.tum.cit.aet.artemis.lti.repository.LtiPlatformConfigurationRepository;
 import de.tum.cit.aet.artemis.lti.service.Lti13Service;
 import de.tum.cit.aet.artemis.lti.service.OnlineCourseConfigurationService;
@@ -161,11 +161,11 @@ public class CustomLti13Configurer extends Lti13Configurer {
         try {
             Set<String> origins = new LinkedHashSet<>();
             Set<String> platformsWithoutOrigin = new TreeSet<>();
-            for (LtiPlatformConfiguration platform : ltiPlatformConfigurationRepository.findAll()) {
-                String issuerOrigin = originOf(platform.getOriginalUrl());
-                String authorizationOrigin = originOf(platform.getAuthorizationUri());
+            for (LtiPlatformConfigurationDTO platform : ltiPlatformConfigurationRepository.findAllBy()) {
+                String issuerOrigin = originOf(platform.originalUrl());
+                String authorizationOrigin = originOf(platform.authorizationUri());
                 if (issuerOrigin == null && authorizationOrigin == null) {
-                    platformsWithoutOrigin.add(String.valueOf(platform.getRegistrationId()));
+                    platformsWithoutOrigin.add(String.valueOf(platform.registrationId()));
                 }
                 if (issuerOrigin != null) {
                     origins.add(issuerOrigin);

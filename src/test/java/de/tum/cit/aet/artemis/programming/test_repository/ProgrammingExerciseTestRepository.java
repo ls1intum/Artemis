@@ -16,6 +16,7 @@ import org.springframework.stereotype.Repository;
 
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
+import de.tum.cit.aet.artemis.programming.domain.SolutionProgrammingExerciseParticipation;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseRepository;
 
 @Lazy
@@ -116,4 +117,43 @@ public interface ProgrammingExerciseTestRepository extends ProgrammingExerciseRe
     default ProgrammingExercise findByIdWithTemplateParticipationElseThrow(long programmingExerciseId) {
         return getValueElseThrow(findWithTemplateParticipationById(programmingExerciseId), programmingExerciseId);
     }
+
+    /**
+     * Get a programmingExercise with template participation and the latest submission
+     *
+     * @param exerciseId the id of the exercise that should be fetched.
+     * @return the exercise with the given ID, if found.
+     */
+    @Query("""
+            SELECT DISTINCT pe
+            FROM ProgrammingExercise pe
+                LEFT JOIN FETCH pe.templateParticipations tp
+                LEFT JOIN FETCH tp.submissions s
+            WHERE pe.id = :exerciseId
+                AND (
+                    s.id = (
+                        SELECT MAX(s2.id)
+                        FROM Submission s2
+                        WHERE s2.participation.id = tp.id
+                    )
+                    OR s.id IS NULL
+                )
+            """)
+    Optional<ProgrammingExercise> findWithTemplateParticipationAndLatestSubmissionById(@Param("exerciseId") long exerciseId);
+
+    @Query("""
+            SELECT DISTINCT sp
+            FROM SolutionProgrammingExerciseParticipation sp
+                LEFT JOIN FETCH sp.submissions s
+            WHERE sp.exercise.id = :exerciseId
+                AND (
+                    s.id = (
+                        SELECT MAX(s2.id)
+                        FROM Submission s2
+                        WHERE s2.participation.id = sp.id
+                 )
+                    OR s.id IS NULL
+               )
+            """)
+    Optional<SolutionProgrammingExerciseParticipation> findSolutionParticipationWithLatestSubmissionByExerciseId(@Param("exerciseId") long exerciseId);
 }

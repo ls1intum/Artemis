@@ -67,6 +67,7 @@ import de.tum.cit.aet.artemis.exercise.dto.ExerciseResponseDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ExerciseTitleDTO;
 import de.tum.cit.aet.artemis.exercise.dto.UpcomingExerciseDTO;
 import de.tum.cit.aet.artemis.exercise.participation.util.ParticipationUtilService;
+import de.tum.cit.aet.artemis.exercise.repository.ExerciseDataRepository;
 import de.tum.cit.aet.artemis.exercise.service.ExerciseService;
 import de.tum.cit.aet.artemis.exercise.test_repository.ParticipationTestRepository;
 import de.tum.cit.aet.artemis.exercise.util.ExerciseUtilService;
@@ -90,6 +91,9 @@ import de.tum.cit.aet.artemis.tutorialgroup.domain.TutorParticipationStatus;
 class ExerciseIntegrationTest extends AbstractSpringIntegrationIndependentBatchTest {
 
     private static final String TEST_PREFIX = "exerciseintegration";
+
+    @Autowired
+    private ExerciseDataRepository exerciseDataRepository;
 
     @Autowired
     private ExamTestRepository examRepository;
@@ -252,7 +256,7 @@ class ExerciseIntegrationTest extends AbstractSpringIntegrationIndependentBatchT
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void testFilterOutExercisesThatUserShouldNotSee() throws Exception {
-        assertThatExceptionOfType(EntityNotFoundException.class).isThrownBy(() -> exerciseService.findOneWithDetailsForStudents(Long.MAX_VALUE));
+        assertThatExceptionOfType(EntityNotFoundException.class).isThrownBy(() -> exerciseDataRepository.findByIdElseThrow(Long.MAX_VALUE));
         var course = courseUtilService.createEnrolledCoursesWithExercisesAndLectures(TEST_PREFIX, false, NUMBER_OF_TUTORS).getFirst(); // the course with exercises
         var exercises = exerciseRepository.findByCourseIdWithCategories(course.getId());
         var student = userTestRepository.getUserWithAuthorities(TEST_PREFIX + "student1");
@@ -574,7 +578,7 @@ class ExerciseIntegrationTest extends AbstractSpringIntegrationIndependentBatchT
         exam.setExaminer("Prof. Krusche");
         exam.setModuleNumber("IN0001");
         exam.setCourseName("Introduction to Software Engineering");
-        exam.setExamArchivePath("Exam_archive.zip");
+        examRepository.updateExamArchivePath(exam.getId(), "Exam_archive.zip");
         // Fixed and distinct, in the order the exam expects them, so a swapped or off-by-one mapping shows up.
         exam.setPublishResultsDate(ZonedDateTime.parse("2023-10-01T11:18:00Z"));
         exam.setExamStudentReviewStart(ZonedDateTime.parse("2023-10-02T12:19:00Z"));

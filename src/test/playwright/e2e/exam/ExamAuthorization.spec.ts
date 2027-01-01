@@ -47,7 +47,7 @@ test.describe('Exam authorization', { tag: '@slow' }, () => {
         calls = {
             instructorOnly: [
                 { method: 'get', path: `${examBase}/statistics/for-instructor` },
-                { method: 'get', path: `${examBase}/student-exams/${ownStudentExamId}/conduction/for-instructor` },
+                { method: 'post', path: `${examBase}/student-exams/${ownStudentExamId}/conduction/for-instructor` },
                 { method: 'post', path: `${base}/exams`, data: examBody },
                 { method: 'put', path: `${base}/exams`, data: exam },
                 { method: 'patch', path: `${examBase}/working-time`, data: 60 },
@@ -176,7 +176,7 @@ test.describe('Exam authorization', { tag: '@slow' }, () => {
         const examBase = `api/exam/courses/${course.id}/exams/${exam.id}`;
         await login(studentTwo);
         const foreign = [
-            { method: 'get', path: `${examBase}/student-exams/${ownStudentExamId}/conduction` },
+            { method: 'post', path: `${examBase}/student-exams/${ownStudentExamId}/conduction` },
             { method: 'get', path: `${examBase}/student-exams/${ownStudentExamId}/summary` },
             { method: 'get', path: `${examBase}/student-exams/${ownStudentExamId}/grade-summary` },
         ] as Call[];

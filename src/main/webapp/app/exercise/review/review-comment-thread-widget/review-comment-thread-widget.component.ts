@@ -16,10 +16,16 @@ import { faEllipsisVertical } from '@fortawesome/free-solid-svg-icons/faEllipsis
 import { faPen } from '@fortawesome/free-solid-svg-icons/faPen';
 import { faTrash } from '@fortawesome/free-solid-svg-icons/faTrash';
 import { faTriangleExclamation } from '@fortawesome/free-solid-svg-icons/faTriangleExclamation';
-import { CommentThread, CommentThreadLocationType, ReviewThreadLocation } from 'app/exercise/shared/entities/review/comment-thread.model';
+import { ReviewThreadLocation } from 'app/exercise/shared/entities/review/review-thread-location.model';
+import { Comment } from 'app/openapi/model/comment';
+import { CommentContent } from 'app/openapi/model/comment-content';
+import { CommentThread } from 'app/openapi/model/comment-thread';
+import { CommentThreadLocationType } from 'app/openapi/model/comment-thread-location-type';
+import { CommentType } from 'app/openapi/model/comment-type';
+import { ConsistencyIssueCommentContentContentTypeEnum } from 'app/openapi/model/consistency-issue-comment-content';
+import { InlineCodeChange } from 'app/openapi/model/inline-code-change';
+import { UserCommentContentContentTypeEnum } from 'app/openapi/model/user-comment-content';
 
-import { Comment, CommentType } from 'app/exercise/shared/entities/review/comment.model';
-import { CommentContent, CommentContentType, InlineCodeChange } from 'app/exercise/shared/entities/review/comment-content.model';
 import { Subject } from 'rxjs';
 import { TranslateService } from '@ngx-translate/core';
 import { takeUntil } from 'rxjs/operators';
@@ -111,7 +117,7 @@ export class ReviewCommentThreadWidgetComponent implements OnInit, OnDestroy {
      * Whether this thread can feed an AI adaptation: the editor offers adaptation (see {@link ExerciseReviewCommentService.connectAdaptation}) and the thread sits in
      * a repository the adaptation writes to. Auxiliary repositories are outside what it changes.
      */
-    readonly showFeedbackAction = computed(() => this.reviewCommentService.feedbackSelectionOffered() && this.thread().targetType !== CommentThreadLocationType.AUXILIARY_REPO);
+    readonly showFeedbackAction = computed(() => this.reviewCommentService.feedbackSelectionOffered() && this.thread().targetType !== CommentThreadLocationType.AuxiliaryRepo);
     readonly firstComment = computed(() => this.orderedComments()[0]);
     readonly firstConsistencyIssueContent = computed(() => consistencyIssueContentOf(this.firstComment()));
     readonly isConsistencyIssueThread = computed(() => this.firstConsistencyIssueContent() !== undefined);
@@ -230,10 +236,10 @@ export class ReviewCommentThreadWidgetComponent implements OnInit, OnDestroy {
     saveEditing(): void {
         const id = this.editingCommentId();
         const trimmed = this.editText().trim();
-        if (id === undefined || !trimmed || this.editingCommentType() !== CommentType.USER) {
+        if (id === undefined || !trimmed || this.editingCommentType() !== CommentType.User) {
             return;
         }
-        this.reviewCommentService.updateCommentInContext(id, { contentType: CommentContentType.USER, text: trimmed }, () => this.cancelEditing());
+        this.reviewCommentService.updateCommentInContext(id, { contentType: UserCommentContentContentTypeEnum.User, text: trimmed }, () => this.cancelEditing());
     }
 
     /**
@@ -244,7 +250,7 @@ export class ReviewCommentThreadWidgetComponent implements OnInit, OnDestroy {
         if (!trimmed) {
             return;
         }
-        this.reviewCommentService.createReplyInContext(this.thread().id, { contentType: CommentContentType.USER, text: trimmed }, () => {
+        this.reviewCommentService.createReplyInContext(this.thread().id, { contentType: UserCommentContentContentTypeEnum.User, text: trimmed }, () => {
             this.replyText.set('');
         });
     }
@@ -364,7 +370,7 @@ export class ReviewCommentThreadWidgetComponent implements OnInit, OnDestroy {
         if (!content) {
             return '';
         }
-        if ('contentType' in content && content.contentType === CommentContentType.CONSISTENCY_CHECK) {
+        if ('contentType' in content && content.contentType === ConsistencyIssueCommentContentContentTypeEnum.ConsistencyCheck) {
             return content.text ?? '';
         }
         return content.text ?? '';
@@ -420,7 +426,7 @@ export class ReviewCommentThreadWidgetComponent implements OnInit, OnDestroy {
      * @returns True if it is a user comment.
      */
     isUserComment(comment: Comment): boolean {
-        return comment.type === CommentType.USER;
+        return comment.type === CommentType.User;
     }
 
     /**
@@ -430,7 +436,7 @@ export class ReviewCommentThreadWidgetComponent implements OnInit, OnDestroy {
      * @returns True if it is a consistency-check comment.
      */
     isConsistencyCheckComment(comment: Comment): boolean {
-        return comment.type === CommentType.CONSISTENCY_CHECK;
+        return comment.type === CommentType.ConsistencyCheck;
     }
 
     /**
@@ -489,7 +495,7 @@ export class ReviewCommentThreadWidgetComponent implements OnInit, OnDestroy {
     };
 
     private getInlineFixDiffFileName(thread: CommentThread): string {
-        if (thread.targetType === CommentThreadLocationType.PROBLEM_STATEMENT) {
+        if (thread.targetType === CommentThreadLocationType.ProblemStatement) {
             return 'problem_statement.md';
         }
 
@@ -497,7 +503,7 @@ export class ReviewCommentThreadWidgetComponent implements OnInit, OnDestroy {
     }
 
     private getInlineFixDiffLanguageId(thread: CommentThread): string | undefined {
-        if (thread.targetType === CommentThreadLocationType.PROBLEM_STATEMENT) {
+        if (thread.targetType === CommentThreadLocationType.ProblemStatement) {
             return CUSTOM_MARKDOWN_LANGUAGE_ID;
         }
 

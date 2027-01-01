@@ -32,6 +32,7 @@ import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
 import de.tum.cit.aet.artemis.assessment.domain.GradingCriterion;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
+import de.tum.cit.aet.artemis.assessment.dto.GradingCriterionDTO;
 import de.tum.cit.aet.artemis.assessment.repository.GradingCriterionRepository;
 import de.tum.cit.aet.artemis.assessment.service.GradingCriteriaMapper;
 import de.tum.cit.aet.artemis.atlas.api.CompetencyApi;
@@ -39,6 +40,7 @@ import de.tum.cit.aet.artemis.atlas.api.CompetencyProgressApi;
 import de.tum.cit.aet.artemis.atlas.dto.metrics.ExerciseProgressSnapshotDTO;
 import de.tum.cit.aet.artemis.communication.repository.conversation.ChannelRepository;
 import de.tum.cit.aet.artemis.communication.service.conversation.ChannelService;
+import de.tum.cit.aet.artemis.core.domain.FeatureInteraction;
 import de.tum.cit.aet.artemis.core.dto.SearchResultPageDTO;
 import de.tum.cit.aet.artemis.core.dto.pageablesearch.SearchTermPageableSearchDTO;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
@@ -58,8 +60,10 @@ import de.tum.cit.aet.artemis.core.service.AuthorizationCheckService;
 import de.tum.cit.aet.artemis.core.service.feature.Feature;
 import de.tum.cit.aet.artemis.core.service.feature.FeatureToggle;
 import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;
+import de.tum.cit.aet.artemis.core.service.featureusage.UsageInteraction;
 import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
 import de.tum.cit.aet.artemis.core.util.ResponseUtil;
+import de.tum.cit.aet.artemis.core.web.annotation.QueryMapping;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.course.repository.CourseRepository;
 import de.tum.cit.aet.artemis.course.service.CourseService;
@@ -67,8 +71,10 @@ import de.tum.cit.aet.artemis.exam.api.ExerciseGroupApi;
 import de.tum.cit.aet.artemis.exam.config.ExamApiNotPresentException;
 import de.tum.cit.aet.artemis.exam.domain.ExerciseGroup;
 import de.tum.cit.aet.artemis.exercise.dto.CourseExerciseListRowDTO;
+import de.tum.cit.aet.artemis.exercise.dto.ExerciseDataDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ExerciseSettingsDTO;
 import de.tum.cit.aet.artemis.exercise.dto.SubmissionExportOptionsDTO;
+import de.tum.cit.aet.artemis.exercise.repository.ExerciseDataRepository;
 import de.tum.cit.aet.artemis.exercise.repository.ParticipationRepository;
 import de.tum.cit.aet.artemis.exercise.repository.PlagiarismDetectionConfigRepository;
 import de.tum.cit.aet.artemis.exercise.repository.TeamAssignmentConfigRepository;
@@ -83,6 +89,7 @@ import de.tum.cit.aet.artemis.exercise.service.SubmissionExportService;
 import de.tum.cit.aet.artemis.lecture.api.SlideApi;
 import de.tum.cit.aet.artemis.modeling.config.ModelingEnabled;
 import de.tum.cit.aet.artemis.modeling.domain.ModelingExercise;
+import de.tum.cit.aet.artemis.modeling.dto.ModelingExampleSubmissionDTO;
 import de.tum.cit.aet.artemis.modeling.dto.ModelingExerciseListItemDTO;
 import de.tum.cit.aet.artemis.modeling.dto.ModelingExerciseResponseDTO;
 import de.tum.cit.aet.artemis.modeling.dto.UpdateModelingExerciseDTO;
@@ -113,6 +120,8 @@ public class ModelingExerciseResource {
     private static final String ENTITY_NAME = "modelingExercise";
 
     private final ModelingExerciseRepository modelingExerciseRepository;
+
+    private final ExerciseDataRepository exerciseDataRepository;
 
     private final TeamAssignmentConfigRepository teamAssignmentConfigRepository;
 
@@ -173,7 +182,8 @@ public class ModelingExerciseResource {
             Optional<CompetencyApi> competencyApi, CompetencyExerciseLinkService competencyExerciseLinkService, Optional<ExerciseGroupApi> exerciseGroupApi,
             ExerciseVariantGroupService exerciseVariantGroupService, TeamAssignmentConfigRepository teamAssignmentConfigRepository,
             PlagiarismDetectionConfigRepository plagiarismDetectionConfigRepository, ExerciseConfigurationService exerciseConfigurationService,
-            ModelingExerciseWithSubmissionsExportService modelingExerciseWithSubmissionsExportService) {
+            ModelingExerciseWithSubmissionsExportService modelingExerciseWithSubmissionsExportService, ExerciseDataRepository exerciseDataRepository) {
+        this.exerciseDataRepository = exerciseDataRepository;
         this.teamAssignmentConfigRepository = teamAssignmentConfigRepository;
         this.plagiarismDetectionConfigRepository = plagiarismDetectionConfigRepository;
         this.exerciseConfigurationService = exerciseConfigurationService;
@@ -294,8 +304,8 @@ public class ModelingExerciseResource {
     public ResponseEntity<SearchResultPageDTO<ModelingExerciseListItemDTO>> getModelingExercisesOnPage(@ParameterObject SearchTermPageableSearchDTO<String> search,
             @RequestParam(defaultValue = "true") boolean isCourseFilter, @RequestParam(defaultValue = "true") boolean isExamFilter) {
         final var user = userRepository.getUserWithAuthorities();
-        final SearchResultPageDTO<ModelingExercise> page = modelingExerciseService.getAllOnPageWithSize(search, isCourseFilter, isExamFilter, user);
-        final List<ModelingExerciseListItemDTO> resultsOnPage = page.getResultsOnPage().stream().map(ModelingExerciseListItemDTO::of).toList();
+        final SearchResultPageDTO<ExerciseDataDTO> page = modelingExerciseService.getAllOnPageWithSize(search, isCourseFilter, isExamFilter, user);
+        final List<ModelingExerciseListItemDTO> resultsOnPage = page.getResultsOnPage().stream().map(ModelingExerciseListItemDTO::forSearch).toList();
         return ResponseEntity.ok(new SearchResultPageDTO<>(resultsOnPage, page.getNumberOfPages()));
     }
 
@@ -421,24 +431,16 @@ public class ModelingExerciseResource {
     @Operation(summary = "Get a modeling exercise", description = "Returns all fields of a modeling exercise. Exercises of exams cannot be read with an agent token.")
     public ResponseEntity<ModelingExerciseResponseDTO> getModelingExercise(@PathVariable Long exerciseId) {
         log.debug("REST request to get ModelingExercise : {}", exerciseId);
-        var modelingExercise = modelingExerciseRepository.findWithEagerExampleSubmissionsAndCompetenciesByIdElseThrow(exerciseId);
+        ExerciseDataDTO modelingExercise = exerciseDataRepository.findByIdElseThrow(exerciseId, ModelingExercise.class);
         AgentDraftRules.rejectExamExercise(modelingExercise.isExamExercise());
         // The response reports these settings, which an exercise does not carry by itself.
         String channelName = modelingExercise.isCourseExercise() ? channelRepository.findChannelNameByExerciseId(exerciseId) : null;
-        ExerciseSettingsDTO settings = exerciseConfigurationService.loadConfigurations(modelingExercise).withChannelName(channelName);
+        ExerciseSettingsDTO settings = exerciseConfigurationService.loadConfigurations(exerciseId, modelingExercise.fields().mode()).withChannelName(channelName);
         Set<GradingCriterion> gradingCriteria = gradingCriterionRepository.findByExerciseIdWithEagerGradingCriteria(exerciseId);
-        modelingExercise.setGradingCriteria(gradingCriteria);
-
         boolean gradingInstructionFeedbackUsed = exerciseService.isGradingInstructionFeedbackUsed(gradingCriteria);
-
-        // The edit form locks its timeline pickers when the exercise belongs to a variant group, so the response has to
-        // carry the group. Resolved by exercise id rather than fetch-joined: a sixth path on the entity graph above
-        // would cross the query-quality over-fetch threshold.
-        exerciseVariantGroupService.findOwningGroup(exerciseId).ifPresent(modelingExercise::setExerciseVariantGroup);
-
-        // Guarantee exam.course is initialized before mapping, deterministically.
-        ensureExamCourseInitialized(modelingExercise);
-        return ResponseEntity.ok().body(ModelingExerciseResponseDTO.ofForManagement(modelingExercise, settings, gradingInstructionFeedbackUsed));
+        var exampleSubmissions = ModelingExampleSubmissionDTO.ofRows(modelingExerciseRepository.findExampleSubmissionRows(exerciseId), modelingExercise);
+        return ResponseEntity.ok().body(ModelingExerciseResponseDTO.ofForManagement(modelingExercise, settings, GradingCriterionDTO.ofAll(gradingCriteria),
+                exerciseDataRepository.findCompetencyLinksById(exerciseId), exampleSubmissions, gradingInstructionFeedbackUsed));
     }
 
     /**
@@ -515,14 +517,15 @@ public class ModelingExerciseResource {
     }
 
     /**
-     * POST modeling-exercises/:exerciseId/export-submissions : sends exercise
+     * QUERY modeling-exercises/:exerciseId/export-submissions : sends exercise
      * submissions as zip
      *
      * @param exerciseId              the id of the exercise to get the repos from
      * @param submissionExportOptions the options that should be used for the export
      * @return ResponseEntity with status
      */
-    @PostMapping("modeling-exercises/{exerciseId}/export-submissions")
+    @UsageInteraction(FeatureInteraction.ACTION)
+    @QueryMapping("modeling-exercises/{exerciseId}/export-submissions")
     @EnforceAtLeastInstructorInExercise
     @FeatureToggle(Feature.Exports)
     public ResponseEntity<Resource> exportSubmissions(@PathVariable long exerciseId, @RequestBody SubmissionExportOptionsDTO submissionExportOptions) {
@@ -540,9 +543,11 @@ public class ModelingExerciseResource {
     @EnforceAtLeastInstructorInExercise
     @FeatureToggle(Feature.Exports)
     public ResponseEntity<Resource> exportModelingExercise(@PathVariable long exerciseId) {
-        ModelingExercise modelingExercise = modelingExerciseRepository.findWithCategoriesAndGradingCriteriaByIdElseThrow(exerciseId);
+        ExerciseDataDTO modelingExercise = exerciseDataRepository.findByIdElseThrow(exerciseId, ModelingExercise.class);
+        var gradingCriteria = GradingCriterionDTO.ofAll(gradingCriterionRepository.findByExerciseIdWithEagerGradingCriteria(exerciseId));
         try {
-            return ResponseUtil.ok(modelingExerciseWithSubmissionsExportService.exportExerciseForDownload(modelingExercise));
+            return ResponseUtil.ok(modelingExerciseWithSubmissionsExportService.exportExerciseForDownload(modelingExercise,
+                    settings -> ModelingExerciseResponseDTO.forExport(modelingExercise, settings, gradingCriteria)));
         }
         catch (IOException e) {
             log.error("Error while exporting modeling exercise with id {} for instructor", exerciseId, e);

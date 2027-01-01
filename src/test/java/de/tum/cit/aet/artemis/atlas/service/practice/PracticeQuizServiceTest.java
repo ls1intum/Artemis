@@ -360,16 +360,8 @@ class PracticeQuizServiceTest {
 
     @Test
     void testGetPracticeSessionsForStudent() {
-        PracticeSession session = new PracticeSession();
-        session.setId(100L);
-        session.setUser(student);
-        session.setCourse(course);
-        session.setStartTime(ZonedDateTime.now());
-        session.setCompletedAt(ZonedDateTime.now());
-        session.setScore(8.0);
-        session.setMaxPoints(10.0);
-
-        when(practiceSessionRepository.findAllByUserIdAndCourseIdOrderByStartTimeDesc(student.getId(), course.getId())).thenReturn(List.of(session));
+        var session = new PracticeSessionSummaryDTO(100L, course.getId(), ZonedDateTime.now(), ZonedDateTime.now(), 8.0, 10.0, true);
+        when(practiceSessionRepository.findSummariesLatestFirst(student.getId(), course.getId())).thenReturn(List.of(session));
 
         List<PracticeSessionSummaryDTO> summaries = practiceQuizService.getPracticeSessionsForStudent(course.getId(), student);
 

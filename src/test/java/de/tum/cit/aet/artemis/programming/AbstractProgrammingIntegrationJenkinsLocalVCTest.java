@@ -25,7 +25,7 @@ import de.tum.cit.aet.artemis.jenkins.service.JenkinsInternalUrlService;
 import de.tum.cit.aet.artemis.jenkins.service.build_plan.JenkinsPipelineScriptCreator;
 import de.tum.cit.aet.artemis.jenkins.service.jobs.JenkinsJobService;
 import de.tum.cit.aet.artemis.modeling.util.ModelingExerciseUtilService;
-import de.tum.cit.aet.artemis.plagiarism.repository.PlagiarismCaseRepository;
+import de.tum.cit.aet.artemis.plagiarism.test_repository.PlagiarismCaseTestRepository;
 import de.tum.cit.aet.artemis.programming.repository.BuildPlanRepository;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseBuildConfigRepository;
 import de.tum.cit.aet.artemis.programming.test_repository.ProgrammingExerciseStudentParticipationTestRepository;
@@ -81,7 +81,7 @@ public abstract class AbstractProgrammingIntegrationJenkinsLocalVCTest extends A
     protected ExamTestRepository examRepository;
 
     @Autowired
-    protected PlagiarismCaseRepository plagiarismCaseRepository;
+    protected PlagiarismCaseTestRepository plagiarismCaseRepository;
 
     @Autowired
     protected PostTestRepository postRepository;

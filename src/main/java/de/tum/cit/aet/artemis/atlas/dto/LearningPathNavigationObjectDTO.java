@@ -2,10 +2,6 @@ package de.tum.cit.aet.artemis.atlas.dto;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 
-import de.tum.cit.aet.artemis.atlas.domain.LearningObject;
-import de.tum.cit.aet.artemis.atlas.domain.competency.CourseCompetency;
-import de.tum.cit.aet.artemis.exercise.domain.Exercise;
-import de.tum.cit.aet.artemis.lecture.domain.LectureUnit;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
@@ -22,33 +18,18 @@ public record LearningPathNavigationObjectDTO(@Schema(requiredMode = Schema.Requ
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean repeatedTest, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean unreleased) {
 
     /**
-     * Create a navigation object DTO from a learning object.
+     * Create a navigation object DTO from the displayed part of a learning object.
      *
      * @param learningObject the learning object
+     * @param repeatedTest   whether the learning object is part of a repeated test
      * @param completed      whether the learning object is completed by the user
-     * @return the navigation object DTO
+     * @param competencyId   the competency to which the learning object belongs in the navigation
+     * @return the navigation object DTO, without the name if the learning object is not released
      */
-    public static LearningPathNavigationObjectDTO of(LearningObject learningObject, boolean repeatedTest, boolean completed, long competencyId) {
-        long id = learningObject.getId();
-        String name;
-        LearningObjectType type;
-        boolean unreleased = !learningObject.isVisibleToStudents();
-
-        switch (learningObject) {
-            case LectureUnit lectureUnit -> {
-                name = lectureUnit.getName();
-                type = LearningObjectType.LECTURE;
-            }
-            case Exercise exercise -> {
-                name = exercise.getTitle();
-                type = LearningObjectType.EXERCISE;
-            }
-            default -> throw new IllegalArgumentException("Learning object must be either LectureUnit or Exercise");
-        }
-
-        name = unreleased ? "" : name;
-
-        return new LearningPathNavigationObjectDTO(id, completed, name, competencyId, type, repeatedTest, unreleased);
+    public static LearningPathNavigationObjectDTO of(LearningObjectDTO learningObject, boolean repeatedTest, boolean completed, long competencyId) {
+        boolean unreleased = !learningObject.visibleToStudents();
+        String name = unreleased ? "" : learningObject.name();
+        return new LearningPathNavigationObjectDTO(learningObject.id(), completed, name, competencyId, learningObject.type(), repeatedTest, unreleased);
     }
 
     public enum LearningObjectType {
@@ -56,21 +37,13 @@ public record LearningPathNavigationObjectDTO(@Schema(requiredMode = Schema.Requ
     }
 
     /**
-     * Check if the learning object represented by this dto is equal to the given learning object in the competency.
+     * Check if this dto represents the given learning object in the given competency.
      *
-     * @param learningObject the learning object to compare to
-     * @param competency     the competency to compare to
+     * @param learningObject    the learning object to compare to
+     * @param otherCompetencyId the competency to compare to
      * @return whether the learning object is equal
      */
-    public boolean equalsLearningObject(LearningObject learningObject, CourseCompetency competency) {
-        if (learningObject == null || id != learningObject.getId() || competencyId != competency.getId()) {
-            return false;
-        }
-
-        return switch (learningObject) {
-            case LectureUnit ignored -> type == LearningObjectType.LECTURE;
-            case Exercise ignored -> type == LearningObjectType.EXERCISE;
-            default -> false;
-        };
+    public boolean equalsLearningObject(LearningObjectDTO learningObject, long otherCompetencyId) {
+        return id == learningObject.id() && type == learningObject.type() && competencyId == otherCompetencyId;
     }
 }

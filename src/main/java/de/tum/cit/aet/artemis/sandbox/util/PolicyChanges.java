@@ -89,17 +89,20 @@ public final class PolicyChanges {
     }
 
     /**
-     * Renders a changed policy after checking that its file can be written: a new path must not take the place of another file, and a rewritten policy must
-     * be one the editor can rewrite without losing content.
+     * Renders a changed policy after checking that its file can be written: a new path must not take the place of another file, a rewritten policy must be
+     * one the editor can rewrite without losing content, and a policy may only start scanning the libraries students use if the build attaches the Ares
+     * agent, which Ares needs for it.
      *
-     * @param root      the root of the checkout
-     * @param policy    the changed policy
-     * @param existing  the policy files that active annotations point to, by their path
-     * @param deleted   the policy files the change deletes, which make room for the policy
-     * @param buildTool the build tool the tests repository is built with; null if it cannot be detected
+     * @param root              the root of the checkout
+     * @param policy            the changed policy
+     * @param existing          the policy files that active annotations point to, by their path
+     * @param deleted           the policy files the change deletes, which make room for the policy
+     * @param attachesAresAgent whether the build of the checkout attaches the Ares agent, see {@link AresAgentDetection#attachesAresAgent}
+     * @param buildTool         the build tool the tests repository is built with; null if it cannot be detected
      * @return the content of the policy file
      */
-    public static String render(Path root, SandboxPolicyChangeDTO.PolicyChangeDTO policy, Map<String, PolicyFile> existing, Set<String> deleted, @Nullable BuildTool buildTool) {
+    public static String render(Path root, SandboxPolicyChangeDTO.PolicyChangeDTO policy, Map<String, PolicyFile> existing, Set<String> deleted, boolean attachesAresAgent,
+            @Nullable BuildTool buildTool) {
         String path = PolicyChangeRules.requireValidPolicyPath(policy.document().policyPath());
         @Nullable
         String previousPath = policy.previousPolicyPath() == null ? null : PolicyChangeRules.requireValidPolicyPath(policy.previousPolicyPath());
@@ -114,8 +117,25 @@ public final class PolicyChanges {
         if (PolicyChangeRules.liesBelowAFile(root, path, deleted)) {
             throw PolicyChangeRules.invalidPath(path, "lies below a file of the tests repository.");
         }
+        requireAgentToStartScanning(path, policy.document().languageConfiguration(), previousLanguageConfiguration, attachesAresAgent);
         PolicyChangeRules.requireNoNewEntriesWithoutPermission(path, policy.document(), previous);
         return PolicyChangeRules.requireReadableSize(path, PolicyDocuments.render(policy.document(), previous));
+    }
+
+    /**
+     * A policy that already scans the libraries may keep doing so, so that the editor can still change it; only starting to scan needs the agent. The save and
+     * its preview check this alike, so the review never shows a change that the save refuses.
+     *
+     * @param path                          the validated path of the policy
+     * @param languageConfiguration         the language configuration the policy is saved with
+     * @param previousLanguageConfiguration the language configuration of the policy before; null for a new policy
+     * @param attachesAresAgent             whether the build attaches the Ares agent, see {@link AresAgentDetection#attachesAresAgent}
+     */
+    public static void requireAgentToStartScanning(String path, @Nullable String languageConfiguration, @Nullable String previousLanguageConfiguration, boolean attachesAresAgent) {
+        if (PolicyChangeRules.usesInstrumentation(languageConfiguration) && !attachesAresAgent && !PolicyChangeRules.usesInstrumentation(previousLanguageConfiguration)) {
+            throw PolicyChangeRules.refused("The build of the tests repository does not attach the Ares agent, which scanning the libraries students use needs.",
+                    "sandboxPolicyAgentMissing", Map.of("path", path));
+        }
     }
 
     /**
@@ -124,7 +144,7 @@ public final class PolicyChanges {
      * @param path     the validated path of the policy
      * @param content  the content of the policy file; null if it cannot be read
      * @param existing the policy files that active annotations point to, by their path, which include the policy
-     * @return the parsed policy, which the editor can rewrite
+     * @return the document of the policy as committed
      */
     public static SandboxPolicyDocumentDTO requireEditable(String path, @Nullable String content, Map<String, PolicyFile> existing) {
         SandboxPolicyDocumentDTO document = PolicyDocuments.parse(path, content, existing.get(path).problem()).document();

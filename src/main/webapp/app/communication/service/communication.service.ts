@@ -42,7 +42,7 @@ import { PlagiarismCase } from 'app/plagiarism/shared/entities/PlagiarismCase';
 import { WebsocketService } from 'app/foundation/service/websocket.service';
 import dayjs from 'dayjs/esm';
 import { BehaviorSubject, EMPTY, Observable, ReplaySubject, Subscription, catchError, finalize, forkJoin, map, of, switchMap, take, tap, throwError } from 'rxjs';
-import { CourseConversationsService } from 'app/communication/service/course-conversations.service';
+import { ConversationReadRequest, CourseConversationsService } from 'app/communication/service/course-conversations.service';
 import { onError } from 'app/foundation/util/global.utils';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { cloneWith, deepClone } from 'app/foundation/util/deep-clone.util';
@@ -250,11 +250,12 @@ export class CommunicationService implements OnDestroy {
             this.pendingPostUpdates = [];
             this.filteredPostsRequestFailed = false;
             let applied = false;
-            // Loading the messages of a single conversation resets its unread count on the server, unless a search is used.
+            // Loading the messages of a single conversation marks it as read, unless a search is used.
             const loadedConversationId = postContextFilter.conversationIds?.length === 1 && !postContextFilter.searchText ? postContextFilter.conversationIds[0] : undefined;
             const readRequest = loadedConversationId !== undefined ? this.courseConversationsService.messagesRequested(loadedConversationId) : undefined;
+            const courseId = this.courseId;
             this.postService
-                .getPosts(this.courseId, postContextFilter)
+                .getPosts(courseId, postContextFilter)
                 .pipe(
                     finalize(() => {
                         // A failed page is not cached. Ignore older failures after a newer request has taken ownership.
@@ -267,9 +268,9 @@ export class CommunicationService implements OnDestroy {
                     }),
                 )
                 .subscribe((res) => {
-                    // The server reset the count even when a newer request has taken over the cache.
+                    // The user has loaded the messages, even when a newer request has taken over the cache.
                     if (loadedConversationId !== undefined && readRequest) {
-                        this.courseConversationsService.messagesLoaded(loadedConversationId, readRequest);
+                        this.markLoadedConversationAsRead(courseId, loadedConversationId, readRequest);
                     }
                     // A newer request owns the shared cache, including its messages, total and subscription context.
                     if (requestId !== this.filteredPostsRequestId) {
@@ -324,6 +325,16 @@ export class CommunicationService implements OnDestroy {
             this.publishCachedPosts();
             requestCallbacks?.complete(true);
         }
+    }
+
+    /** Marks the conversation as read, unless the user marked a message as unread while the messages were loading. */
+    private markLoadedConversationAsRead(courseId: number, conversationId: number, readRequest: ConversationReadRequest): void {
+        if (this.courseConversationsService.isMarkedAsUnreadSince(conversationId, readRequest)) {
+            return;
+        }
+        const completeRead = () => this.courseConversationsService.messagesLoaded(conversationId, readRequest);
+        // A rejected read leaves the server count intact, and completing the read fetches that count.
+        this.conversationApi.markAsRead(courseId, conversationId).subscribe({ next: completeRead, error: completeRead });
     }
 
     /** Publishes live cache changes without issuing a request or consuming a pending failed-page retry. */

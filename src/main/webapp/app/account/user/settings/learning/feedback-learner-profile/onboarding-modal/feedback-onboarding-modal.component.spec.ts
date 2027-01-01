@@ -83,7 +83,7 @@ describe('FeedbackOnboardingModalComponent', () => {
             component.selected.set([1, 0]);
             const completedSpy = vi.fn();
             component.completed.subscribe(completedSpy);
-            const getSpy = vi.spyOn(learnerProfileApi, 'getOrCreateLearnerProfile').mockReturnValue(of({ id: 42, feedbackDetail: 2, feedbackFormality: 2 }));
+            const getSpy = vi.spyOn(learnerProfileApi, 'getLearnerProfile').mockReturnValue(of({ id: 42, feedbackDetail: 2, feedbackFormality: 2 }));
             const putSpy = vi
                 .spyOn(learnerProfileApi, 'updateLearnerProfile')
                 .mockReturnValue(of({ id: 42, feedbackDetail: 3, feedbackFormality: 1, hasSetupFeedbackPreferences: true }));
@@ -102,7 +102,7 @@ describe('FeedbackOnboardingModalComponent', () => {
 
         it('should handle non-HTTP error and close modal', async () => {
             component.selected.set([undefined, undefined]);
-            vi.spyOn(learnerProfileApi, 'getOrCreateLearnerProfile').mockReturnValue(of({ id: 42, feedbackDetail: 2, feedbackFormality: 2 }));
+            vi.spyOn(learnerProfileApi, 'getLearnerProfile').mockReturnValue(of({ id: 42, feedbackDetail: 2, feedbackFormality: 2 }));
             vi.spyOn(learnerProfileApi, 'updateLearnerProfile').mockReturnValue(throwError(() => new Error('fail')));
             component.visible.set(true);
             await component.finish();

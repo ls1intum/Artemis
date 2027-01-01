@@ -24,7 +24,25 @@ public record CommentThreadDTO(@Schema(description = "Thread identifier.") @NotN
         @Schema(description = "Current line number for repository-based threads.") @Min(1) Integer lineNumber,
         @Schema(description = "Initial line number captured at thread creation.") @NotNull @Min(1) Integer initialLineNumber,
         @Schema(description = "Whether the thread is outdated.") @NotNull Boolean outdated, @Schema(description = "Whether the thread is resolved.") @NotNull Boolean resolved,
-        @Schema(description = "Comments belonging to the thread.") @NotNull List<@NotNull CommentDTO> comments) {
+        @Schema(description = "Comments belonging to the thread.", requiredMode = Schema.RequiredMode.NOT_REQUIRED) @NotNull List<@NotNull CommentDTO> comments) {
+
+    /** Maps a row of the query for the threads of an exercise, whose comments are read separately. */
+    public CommentThreadDTO(Long id, Long groupId, Long exerciseId, CommentThreadLocationType targetType, Long auxiliaryRepositoryId, Long initialVersionId,
+            String initialCommitSha, String filePath, String initialFilePath, Integer lineNumber, Integer initialLineNumber, Boolean outdated, Boolean resolved) {
+        this(id, groupId, exerciseId, targetType, auxiliaryRepositoryId, initialVersionId, initialCommitSha, filePath, initialFilePath, lineNumber, initialLineNumber, outdated,
+                resolved, List.of());
+    }
+
+    /**
+     * Adds the comments to the thread.
+     *
+     * @param comments the comments of the thread
+     * @return the thread with the comments
+     */
+    public CommentThreadDTO withComments(List<CommentDTO> comments) {
+        return new CommentThreadDTO(id, groupId, exerciseId, targetType, auxiliaryRepositoryId, initialVersionId, initialCommitSha, filePath, initialFilePath, lineNumber,
+                initialLineNumber, outdated, resolved, comments);
+    }
 
     /**
      * Maps a CommentThread entity to a DTO.

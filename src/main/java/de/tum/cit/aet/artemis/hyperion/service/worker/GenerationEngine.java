@@ -1,5 +1,6 @@
 package de.tum.cit.aet.artemis.hyperion.service.worker;
 
+import java.util.Map;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 
@@ -9,6 +10,11 @@ import de.tum.cit.aet.artemis.hyperion.protocol.GenerationOutput;
 
 /** Local generation policy. No persistence or transport operations are exposed to model tools. */
 public interface GenerationEngine {
+
+    /** @return additional qualified toolchain profiles sharing the primary worker's slots */
+    default Map<String, String> additionalProfiles() {
+        return Map.of();
+    }
 
     /**
      * Runs one assignment; cancellation stops authoring, while the returned verified checkpoint may survive compute-budget exhaustion.

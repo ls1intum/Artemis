@@ -16,10 +16,9 @@ public record CourseWithContentDTO(@JsonUnwrapped CourseManagementDTO course, @J
         Set<LectureForCourseManagementDTO> lectures, Set<CourseCompetencyResponseDTO> competencies, Set<CoursePrerequisiteDTO> prerequisites) {
 
     /** Maps the explicitly fetched course content graph. */
-    public static CourseWithContentDTO of(Course course) {
+    public static CourseWithContentDTO of(Course course, Set<CoursePrerequisiteDTO> prerequisites) {
         return new CourseWithContentDTO(CourseManagementDTO.of(course), course.getExercises().stream().map(CourseManagementExerciseDTO::of).collect(Collectors.toSet()),
                 course.getLectures().stream().map(LectureForCourseManagementDTO::of).collect(Collectors.toSet()),
-                course.getCompetencies().stream().map(CourseCompetencyResponseDTO::of).collect(Collectors.toSet()),
-                course.getPrerequisites().stream().map(CoursePrerequisiteDTO::of).collect(Collectors.toSet()));
+                course.getCompetencies().stream().map(CourseCompetencyResponseDTO::of).collect(Collectors.toSet()), prerequisites);
     }
 }

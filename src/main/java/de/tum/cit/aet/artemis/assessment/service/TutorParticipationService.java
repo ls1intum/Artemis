@@ -273,7 +273,7 @@ public class TutorParticipationService {
         }
 
         // Check if it is a tutorial or not
-        boolean isTutorial = Boolean.TRUE.equals(originalExampleParticipation.isUsedForTutorial());
+        boolean isTutorial = originalExampleParticipation.isUsedForTutorial();
 
         // If it is a tutorial we check the assessment
         if (isTutorial) {

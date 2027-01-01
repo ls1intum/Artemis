@@ -1,16 +1,13 @@
 package de.tum.cit.aet.artemis.atlas.service;
 
+import static de.tum.cit.aet.artemis.atlas.learningpath.util.LearningObjectFactory.recommendableCompetency;
+import static de.tum.cit.aet.artemis.atlas.learningpath.util.LearningObjectFactory.recommendableExercise;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import java.time.ZonedDateTime;
-import java.util.Optional;
-import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -18,16 +15,11 @@ import org.springframework.security.test.context.support.WithMockUser;
 
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
-import de.tum.cit.aet.artemis.atlas.domain.LearningObject;
 import de.tum.cit.aet.artemis.atlas.domain.competency.Competency;
 import de.tum.cit.aet.artemis.atlas.domain.competency.CompetencyExerciseLink;
-import de.tum.cit.aet.artemis.atlas.domain.competency.CompetencyLearningObjectLink;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.exercise.domain.participation.Participation;
 import de.tum.cit.aet.artemis.exercise.participation.util.ParticipationUtilService;
-import de.tum.cit.aet.artemis.lecture.domain.TextUnit;
-import de.tum.cit.aet.artemis.lecture.repository.LectureUnitRepository;
-import de.tum.cit.aet.artemis.lecture.util.LectureUtilService;
 import de.tum.cit.aet.artemis.programming.util.ProgrammingExerciseUtilService;
 import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentBatchTest;
 import de.tum.cit.aet.artemis.text.util.TextExerciseFactory;
@@ -40,9 +32,6 @@ class LearningObjectServiceTest extends AbstractSpringIntegrationIndependentBatc
     private LearningObjectService learningObjectService;
 
     @Autowired
-    private LectureUtilService lectureUtilService;
-
-    @Autowired
     private ProgrammingExerciseUtilService programmingExerciseUtilService;
 
     @Autowired
@@ -51,9 +40,6 @@ class LearningObjectServiceTest extends AbstractSpringIntegrationIndependentBatc
     private User student;
 
     private Course course;
-
-    @Autowired
-    private LectureUnitRepository lectureUnitRepository;
 
     @BeforeEach
     void setup() {
@@ -67,6 +53,7 @@ class LearningObjectServiceTest extends AbstractSpringIntegrationIndependentBatc
     @WithMockUser(username = TEST_PREFIX + "student1")
     void batchProgressRoundsEachExerciseAndKeepsQueryCountBounded(int count) {
         var competency = new Competency();
+        competency.setId(1L);
         competency.setCourse(course);
         course.setAccuracyOfScores(1);
         var exercises = exerciseRepository.saveAll(IntStream.range(0, count).mapToObj(index -> {
@@ -81,7 +68,7 @@ class LearningObjectServiceTest extends AbstractSpringIntegrationIndependentBatc
             participationUtilService.createSubmissionAndResult(participation, 81, false);
         }
         queryInterceptor.startQueryCount();
-        var progress = learningObjectService.getExerciseProgress(competency, student);
+        var progress = learningObjectService.getExerciseProgress(recommendableCompetency(competency).learningObjects(), student.getId());
 
         // Each 2.43 rounds to 2.4 before summing, whereas 4.86 would round to 4.9.
         int scored = Math.min(2, count);
@@ -106,7 +93,7 @@ class LearningObjectServiceTest extends AbstractSpringIntegrationIndependentBatc
         }
         queryInterceptor.startQueryCount();
 
-        assertThat(learningObjectService.isCompletedByUser(programmingExercise, student)).isEqualTo(completed);
+        assertThat(learningObjectService.isCompletedByUser(recommendableExercise(programmingExercise), student.getId())).isEqualTo(completed);
         assertThat(queryInterceptor.getQueryCount()).isOne();
     }
 
@@ -125,48 +112,6 @@ class LearningObjectServiceTest extends AbstractSpringIntegrationIndependentBatc
             programmingExerciseUtilService.createProgrammingSubmission(participation, false);
         }
 
-        assertThat(learningObjectService.isCompletedByUser(programmingExercise, student)).isEqualTo(completed);
-    }
-
-    @ParameterizedTest(name = "{displayName} [{index}] {arguments}")
-    @ValueSource(booleans = { true, false })
-    void testIsCompletedByUserLectureUnit(boolean completed) {
-        var lecture = lectureUtilService.createCourseWithLecture(true);
-        var lectureUnit = new TextUnit();
-        lectureUnit.setLecture(lecture);
-        lectureUnit = lectureUnitRepository.save(lectureUnit);
-
-        if (completed) {
-            lectureUtilService.completeLectureUnitForUser(lectureUnit, student);
-        }
-
-        assertThat(learningObjectService.isCompletedByUser(lectureUnit, student)).isEqualTo(completed);
-    }
-
-    @Test
-    void testIsCompletedByUserInvalidLearningObject() {
-        LearningObject unexpectedSubclass = new LearningObject() {
-
-            @Override
-            public Optional<ZonedDateTime> getCompletionDate(User user) {
-                return Optional.empty();
-            }
-
-            @Override
-            public Long getId() {
-                return 0L;
-            }
-
-            @Override
-            public Set<CompetencyLearningObjectLink> getCompetencyLinks() {
-                return Set.of();
-            }
-
-            @Override
-            public boolean isVisibleToStudents() {
-                return false;
-            }
-        };
-        assertThatThrownBy(() -> learningObjectService.isCompletedByUser(unexpectedSubclass, student)).isInstanceOf(IllegalArgumentException.class);
+        assertThat(learningObjectService.isCompletedByUser(recommendableExercise(programmingExercise), student.getId())).isEqualTo(completed);
     }
 }

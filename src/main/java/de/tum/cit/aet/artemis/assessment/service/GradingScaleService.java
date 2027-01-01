@@ -4,8 +4,10 @@ import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
 import org.springframework.context.annotation.Lazy;
@@ -16,8 +18,11 @@ import org.springframework.stereotype.Service;
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.assessment.domain.GradeStep;
 import de.tum.cit.aet.artemis.assessment.domain.GradingScale;
+import de.tum.cit.aet.artemis.assessment.dto.GradeStepDTO;
 import de.tum.cit.aet.artemis.assessment.dto.GradingScaleDTO;
+import de.tum.cit.aet.artemis.assessment.dto.GradingScaleRowDTO;
 import de.tum.cit.aet.artemis.assessment.repository.GradingScaleRepository;
+import de.tum.cit.aet.artemis.assessment.repository.GradingScaleRepository.StepOfScale;
 import de.tum.cit.aet.artemis.core.dto.SearchResultPageDTO;
 import de.tum.cit.aet.artemis.core.dto.pageablesearch.SearchTermPageableSearchDTO;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
@@ -74,14 +79,18 @@ public class GradingScaleService {
     public SearchResultPageDTO<GradingScaleDTO> getAllOnPageWithSize(final SearchTermPageableSearchDTO<String> search, final User user) {
         final var pageable = PageUtil.createDefaultPageRequest(search, PageUtil.ColumnMapping.GRADING_SCALE);
         final var searchTerm = search.getSearchTerm();
-        final Page<GradingScale> gradingScalePage;
+        final Page<GradingScaleRowDTO> gradingScalePage;
         if (authCheckService.isCurrentUserAdminAccessEnabled()) {
             gradingScalePage = gradingScaleRepository.findWithBonusGradeTypeByTitleInCourseOrExamForAdmin(searchTerm, pageable);
         }
         else {
             gradingScalePage = gradingScaleRepository.findWithBonusGradeTypeByTitleInCourseOrExamAndUserHasAccessToCourse(searchTerm, user.getId(), pageable);
         }
-        List<GradingScaleDTO> dtoContent = gradingScalePage.getContent().stream().map(GradingScaleDTO::of).toList();
+        List<Long> ids = gradingScalePage.map(GradingScaleRowDTO::id).getContent();
+        Map<Long, Set<GradeStepDTO>> gradeSteps = ids.isEmpty() ? Map.of()
+                : gradingScaleRepository.findGradeStepsByGradingScaleIds(ids).stream()
+                        .collect(Collectors.groupingBy(StepOfScale::gradingScaleId, Collectors.mapping(StepOfScale::gradeStep, Collectors.toSet())));
+        List<GradingScaleDTO> dtoContent = gradingScalePage.getContent().stream().map(scale -> scale.toGradingScale(gradeSteps.getOrDefault(scale.id(), Set.of()))).toList();
         return new SearchResultPageDTO<>(dtoContent, gradingScalePage.getTotalPages());
     }
 

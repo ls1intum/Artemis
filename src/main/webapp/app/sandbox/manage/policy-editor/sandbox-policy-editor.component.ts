@@ -1,6 +1,7 @@
 import { HttpContext, HttpErrorResponse } from '@angular/common/http';
 import { Component, DestroyRef, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
+import { FormsModule } from '@angular/forms';
 import { merge } from 'rxjs';
 import { RouterLink } from '@angular/router';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
@@ -19,6 +20,7 @@ import { TumAetUiEmptyStateComponent } from '@tumaet/ui-angular/empty-state';
 import { TumAetUiMessageComponent } from '@tumaet/ui-angular/message';
 import { TumAetUiProgressSpinnerComponent } from '@tumaet/ui-angular/progress-spinner';
 import { TumAetUiTagComponent } from '@tumaet/ui-angular/tag';
+import { TumAetUiToggleSwitchComponent } from '@tumaet/ui-angular/toggle-switch';
 
 import { translationNotFoundMessage } from 'app/core/config/translation.config';
 import { AccountService } from 'app/core/auth/account.service';
@@ -36,7 +38,8 @@ import { SandboxTestStructure } from 'app/openapi/model/sandbox-test-structure';
 import { ProgrammingExercise } from 'app/programming/shared/entities/programming-exercise.model';
 import { RepositoryType } from 'app/programming/shared/code-editor/model/code-editor.model';
 import { SandboxConfirmDialogComponent, SandboxTranslatable } from 'app/sandbox/manage/policy-editor/sandbox-confirm-dialog.component';
-import { LoadedPolicies, toLoadedPolicies } from 'app/sandbox/manage/policy-editor/sandbox-policy-editor.model';
+import { isEqual } from 'lodash-es';
+import { LoadedPolicies, PolicyFile, toLoadedPolicies } from 'app/sandbox/manage/policy-editor/sandbox-policy-editor.model';
 import {
     EditorPolicy,
     PolicyChangeSummary,
@@ -54,27 +57,33 @@ import {
     normalizedPolicyPath,
     policyPathFor,
     rowsOf,
+    scansLibraries,
     summarizeChanges,
     testClassOf,
     withAssignment,
+    withScanning,
 } from 'app/sandbox/manage/policy-editor/sandbox-policy-editor.util';
 import { SandboxPolicyPanelComponent } from 'app/sandbox/manage/policy-editor/sandbox-policy-panel.component';
 import { AssignmentChange, ReviewAssignmentsState, SandboxReviewDialogComponent } from 'app/sandbox/manage/policy-editor/sandbox-review-dialog.component';
+import { SandboxScanDialogComponent } from 'app/sandbox/manage/policy-editor/sandbox-scan-dialog.component';
 
 const PREFIX = 'artemisApp.sandbox.editor';
 
 /** Separates the parts of a file's description in the review. */
 const REVIEW_SEPARATOR = ' · ';
 
+/** The switch of library scanning a save makes, which changes only the committed policies, so the unsaved changes stay. */
+type ScanSwitch = 'scanOn' | 'scanOff';
+
 /** The message above the policies that reports a save. */
 type Banner =
     | { kind: 'saving' }
-    | { kind: 'saved'; hash: string }
+    | { kind: 'saved'; hash: string; scan?: ScanSwitch }
     /**
      * A failed save keeps the unsaved changes; the action is what the instructor can do about it. With `resume`,
      * the change is pushed, but the builds it should start did not; Retry resumes them.
      */
-    | { kind: 'failed'; message: string; action: 'retry' | 'resume' }
+    | { kind: 'failed'; message: string; action?: 'retry' | 'resume' }
     /** The tests repository changed since the policies were loaded; the names tell who changed it, once they are read. */
     | { kind: 'conflict'; authorName?: string; hash?: string; reloadFailed?: boolean }
     | { kind: 'info'; text: string };
@@ -118,6 +127,9 @@ const CHANGE_KINDS: readonly (keyof ChangeParts)[] = ['restrictions', 'testCases
         SandboxPolicyPanelComponent,
         SandboxConfirmDialogComponent,
         SandboxReviewDialogComponent,
+        SandboxScanDialogComponent,
+        TumAetUiToggleSwitchComponent,
+        FormsModule,
     ],
 })
 export class SandboxPolicyEditorComponent {
@@ -316,6 +328,38 @@ export class SandboxPolicyEditorComponent {
     protected readonly noOtherTests = new Map<string, string>();
 
     readonly readOnlyPolicies = computed(() => this.policies().filter((policy) => !policy.working));
+    /** The committed policies, also those staged for deletion, which a switch of library scanning changes. */
+    private readonly committedPolicies = computed(() => [...this.policies(), ...this.deletedPolicies()].filter((policy) => !!policy.file));
+    /** Whether every, some or none of the committed policies scan the libraries students use. */
+    private readonly scanState = computed<'all' | 'some' | 'none'>(() => {
+        const scans = this.committedPolicies()
+            .filter((policy) => !!policy.base)
+            .map((policy) => scansLibraries(policy.base));
+        if (!scans.some(Boolean)) {
+            return 'none';
+        }
+        return scans.every(Boolean) ? 'all' : 'some';
+    });
+    /** Whether a committed policy scans the libraries; the switch is on then, and switching it off stops every one of them, which needs no agent. */
+    readonly scanning = computed(() => this.scanState() !== 'none');
+    /** Whether only some of the committed policies scan the libraries; the editor offers to scan with every policy. */
+    readonly partiallyScanning = computed(() => this.scanState() === 'some');
+    /** The state the scanning switch requests while it is confirmed or saved. */
+    readonly pendingScan = signal<boolean | undefined>(undefined);
+    readonly shownScanning = computed(() => this.pendingScan() ?? this.scanning());
+    /** Whether a committed policy is read-only: switching library scanning rewrites every policy, so it waits until the policy is fixed. */
+    readonly scanBlockedByReadOnly = computed(() => this.committedPolicies().some((policy) => !policy.base));
+    /** Starting to scan needs the Ares agent in the build; stopping it does not. */
+    readonly scanUnavailable = computed(() => !this.loaded()?.scanAvailable && !this.scanning());
+    readonly scanDisabled = computed(
+        () =>
+            this.editingDisabled() ||
+            this.scanBlockedByReadOnly() ||
+            this.scanUnavailable() ||
+            !this.committedPolicies().some((policy) => !!policy.base) ||
+            this.pendingScan() !== undefined,
+    );
+    readonly scanDialogOpen = signal(false);
     readonly deletingPolicy = computed(() => this.policies().find((policy) => policy.id === this.deletingPolicyId()));
 
     /** What keeps the changes from being saved, translated; empty if they can be saved. */
@@ -570,7 +614,12 @@ export class SandboxPolicyEditorComponent {
                     this.loading.set(false);
                     const latest = toLoadedPolicies(policies);
                     if (this.keepsChangesOn(latest)) {
-                        this.banner.set({ kind: 'info', text: this.translateService.instant(`${PREFIX}.banner.reloaded`, { hash: latest.baseCommitHash?.substring(0, 7) }) });
+                        // Without unsaved changes, e.g. after a refused switch of library scanning, there is nothing to say about them.
+                        this.banner.set(
+                            !this.totalChanges()
+                                ? undefined
+                                : { kind: 'info', text: this.translateService.instant(`${PREFIX}.banner.reloaded`, { hash: latest.baseCommitHash?.substring(0, 7) }) },
+                        );
                     } else {
                         this.discardOpen.set(true);
                     }
@@ -661,7 +710,9 @@ export class SandboxPolicyEditorComponent {
         };
         // Test cases moved to the new policy usually call the same helper classes as those of the existing policy, which Ares has to treat as test code as
         // well, so the new policy declares them, too; the instructor removes those its test cases do not need.
-        const policy = withAssignment(empty, [], templatePolicy?.extraClasses ?? []);
+        const withHelpers = withAssignment(empty, [], templatePolicy?.extraClasses ?? []);
+        // Without the agent a new policy cannot start scanning the libraries, so it starts without scanning, which it can save.
+        const policy = withHelpers.working && !this.loaded()?.scanAvailable ? cloneWith(withHelpers, { working: withScanning(withHelpers.working, false) }) : withHelpers;
         this.policies.update((policies) => [...policies, policy]);
         this.selectedPolicyId.set(policy.id);
         this.clearSettledBanner();
@@ -785,8 +836,8 @@ export class SandboxPolicyEditorComponent {
         this.runSave(this.buildChange(commitMessage));
     }
 
-    /** Saves a change; the policies of the new commit replace the unsaved changes. */
-    private runSave(change: SandboxPolicyChange): void {
+    /** Saves a change; the policies of the new commit replace the unsaved changes, which only a switch of library scanning keeps. */
+    private runSave(change: SandboxPolicyChange, scan?: ScanSwitch): void {
         const exerciseId = this.exerciseId();
         // While the policies load, the change may be based on a state the load is about to replace; while the card changes the repository, nothing is written.
         if (exerciseId === undefined || this.isSaving() || this.loading() || this.locked()) {
@@ -806,34 +857,43 @@ export class SandboxPolicyEditorComponent {
                     this.loadRequests++;
                     this.loading.set(false);
                     this.loadFailed.set(false);
-                    if (result.policies) {
+                    this.pendingScan.set(undefined);
+                    if (result.policies && scan) {
+                        this.showSwitched(toLoadedPolicies(result.policies), scan === 'scanOn');
+                    } else if (result.policies) {
                         this.apply(toLoadedPolicies(result.policies));
                     }
                     if (result.configuration) {
                         this.savedConfiguration = result.configuration;
                         this.configurationChange.emit(result.configuration);
                     }
-                    this.banner.set({ kind: 'saved', hash: (result.policies?.lastCommit?.hash ?? result.policies?.baseCommitHash ?? '').substring(0, 7) });
+                    this.banner.set({ kind: 'saved', hash: (result.policies?.lastCommit?.hash ?? result.policies?.baseCommitHash ?? '').substring(0, 7), scan });
                 },
                 error: (error: HttpErrorResponse) => {
                     this.setSaving(false);
+                    this.pendingScan.set(undefined);
                     const errorKey = errorKeyOf(error);
                     if (errorKey === 'error.sandboxProcessingFailed') {
-                        // The change is saved, only its builds did not start, so the saved policies replace the unsaved changes.
-                        this.dropChanges();
+                        // The change is saved, only its builds did not start, so the saved policies replace the unsaved changes. A switch of library scanning
+                        // saved none of them, so they are rebased onto the policies of its commit, like after a switch whose builds started.
+                        if (scan) {
+                            this.readSwitched(exerciseId, scan === 'scanOn');
+                        } else {
+                            this.dropChanges();
+                        }
                         this.reloadRequested.emit();
                         this.banner.set({ kind: 'failed', message: this.errorMessage(error), action: 'resume' });
                     } else {
-                        this.showFailure(exerciseId, error);
+                        this.showFailure(exerciseId, error, scan);
                     }
                 },
             });
     }
 
-    /** Reports a refused save or preview; the unsaved changes stay. */
-    private showFailure(exerciseId: number, error: HttpErrorResponse): void {
+    /** Reports a refused save or preview; the unsaved changes stay. A failed switch of library scanning is repeated with the switch itself, so it offers no Retry. */
+    private showFailure(exerciseId: number, error: HttpErrorResponse, scan?: ScanSwitch): void {
         if (error.status !== 409 || !errorKeyOf(error)?.startsWith('error.sandbox')) {
-            this.banner.set({ kind: 'failed', message: this.errorMessage(error), action: 'retry' });
+            this.banner.set({ kind: 'failed', message: this.errorMessage(error), action: scan ? undefined : 'retry' });
             return;
         }
         // The tests repository changed since the policies were loaded, also if an earlier save arrived although its answer was lost.
@@ -874,6 +934,108 @@ export class SandboxPolicyEditorComponent {
                     this.banner.set({ kind: 'failed', message: this.errorMessage(error), action: 'resume' });
                 },
             });
+    }
+
+    /** Asks before library scanning is switched. */
+    protected requestScan(on: boolean): void {
+        // Scanning with a policy that does not scan yet needs the Ares agent, also while others scan already.
+        if (this.scanDisabled() || (on && !this.loaded()?.scanAvailable)) {
+            return;
+        }
+        this.pendingScan.set(on);
+        this.scanDialogOpen.set(true);
+    }
+
+    protected cancelScan(): void {
+        this.pendingScan.set(undefined);
+    }
+
+    /** Saves the language configuration of the committed policies with library scanning switched; the unsaved changes stay unsaved. */
+    protected switchScanning(): void {
+        const on = this.pendingScan();
+        if (on === undefined) {
+            return;
+        }
+        // Only the policies whose scanning changes are saved.
+        const policies: SandboxPolicyChangeEntry[] = this.committedPolicies()
+            .filter((policy) => policy.base && scansLibraries(policy.base) !== on)
+            .map((policy) => ({ previousPolicyPath: policy.file!.policyPath, document: withScanning(policy.base!, on), assignedTests: [...policy.baseTests] }));
+        const scan: ScanSwitch = on ? 'scanOn' : 'scanOff';
+        if (policies.length) {
+            const commitMessage = this.translateService.instant(`${PREFIX}.${scan}.commitMessage`);
+            this.runSave({ baseCommitHash: this.loaded()?.baseCommitHash, commitMessage, policies, removedPolicyPaths: [] }, scan);
+        }
+        // A save that did not start, e.g. because the policies are loading, leaves the switch as it was.
+        if (!this.isSaving()) {
+            this.pendingScan.set(undefined);
+        }
+    }
+
+    /**
+     * Reads the policies of a switch of library scanning whose save returned none, because its builds did not start, and shows them with the unsaved changes.
+     * If they cannot be read, the unsaved changes keep their base, and their save reports the conflict.
+     */
+    private readSwitched(exerciseId: number, on: boolean): void {
+        const request = ++this.loadRequests;
+        this.loading.set(true);
+        this.policyApi
+            .getPolicies(exerciseId, ownErrors())
+            .pipe(takeUntilDestroyed(this.destroyRef))
+            .subscribe({
+                next: (policies) => {
+                    if (request === this.loadRequests) {
+                        this.showSwitched(toLoadedPolicies(policies), on);
+                        this.loading.set(false);
+                    }
+                },
+                error: () => {
+                    if (request === this.loadRequests) {
+                        this.loading.set(false);
+                    }
+                },
+            });
+    }
+
+    /** Shows the policies after a switch of library scanning, which changed only their language configuration, so the unsaved changes apply as before. */
+    private showSwitched(loaded: LoadedPolicies, on: boolean): void {
+        // Without unsaved changes, the policies of the commit are simply shown.
+        if (!this.totalChanges()) {
+            this.apply(loaded);
+            return;
+        }
+        const files = new Map((loaded.policies ?? []).map((file) => [file.policyPath, file]));
+        // The commit may also contain a change of another instructor, which the unsaved changes would overwrite if they took it as their base; they keep
+        // their base then, so that their save reports the conflict.
+        if (!this.onlySwitched(files, on)) {
+            this.outdated.set(true);
+            return;
+        }
+        const switched = (policy: EditorPolicy) =>
+            cloneWith(policy, {
+                file: policy.file && (files.get(policy.file.policyPath) ?? policy.file),
+                base: policy.base && withScanning(policy.base, on),
+                working: policy.working && withScanning(policy.working, on),
+            });
+        this.showLoaded(loaded);
+        this.policies.update((policies) => policies.map(switched));
+        this.deletedPolicies.update((policies) => policies.map(switched));
+    }
+
+    /** @returns whether the committed policies differ from those the unsaved changes are based on only by the switch of library scanning */
+    private onlySwitched(files: Map<string, PolicyFile>, on: boolean): boolean {
+        const committed = [...this.policies(), ...this.deletedPolicies()].filter((policy) => policy.file);
+        return (
+            committed.length === files.size &&
+            committed.every((policy) => {
+                const file = files.get(policy.file!.policyPath);
+                if (!file) {
+                    return false;
+                }
+                // Every field counts, also those the summary of changes leaves out, e.g. the timeouts.
+                const expected = policy.base ?? policy.file!.document;
+                return isEqual(file.document, expected && withScanning(expected, on)) && isEqual(file.assignedTests ?? [], policy.baseTests);
+            })
+        );
     }
 
     /** Renders the YAML of the selected policy with the unsaved changes; a policy without changes is shown as committed. */
@@ -933,7 +1095,7 @@ export class SandboxPolicyEditorComponent {
     /** A message about the last save no longer applies once the policies change again, unless it still offers something to do. */
     private clearSettledBanner(): void {
         const banner = this.banner();
-        if (banner?.kind === 'saved' || banner?.kind === 'info' || (banner?.kind === 'failed' && banner.action === 'retry')) {
+        if (banner?.kind === 'saved' || banner?.kind === 'info' || (banner?.kind === 'failed' && banner.action !== 'resume')) {
             this.dismissBanner();
         }
     }

@@ -82,8 +82,7 @@ public class IdeSettingsResource {
         // Only the id is needed to look the mappings up, and the login for a debug line is already in the security
         // context. Loading the user entity here read a row of roughly sixty columns to obtain one of them.
         long userId = userRepository.getUserIdElseThrow();
-        var ideMappings = userIdeMappingRepository.findAllByUserId(userId);
-        List<IdeMappingDTO> ideRecords = ideMappings.stream().map(ideMapping -> new IdeMappingDTO(ideMapping.getProgrammingLanguage(), ideMapping.getIde())).toList();
+        List<IdeMappingDTO> ideRecords = userIdeMappingRepository.findAllByUserId(userId);
         log.debug("Successfully queried IDEs of user {}", userRepository.getCurrentUserLogin());
 
         return ResponseEntity.ok(ideRecords);

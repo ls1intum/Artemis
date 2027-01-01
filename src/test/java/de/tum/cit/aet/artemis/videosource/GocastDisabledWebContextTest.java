@@ -43,7 +43,7 @@ class GocastDisabledWebContextTest {
 
             MockMvc mockMvc = MockMvcBuilders.webAppContextSetup(context).build();
 
-            mockMvc.perform(get("/api/videosource/courses/41/binding")).andExpect(status().isOk()).andExpect(jsonPath("$.available").value(false))
+            mockMvc.perform(post("/api/videosource/courses/41/binding/refresh")).andExpect(status().isOk()).andExpect(jsonPath("$.available").value(false))
                     .andExpect(jsonPath("$.status").value("UNLINKED"));
             mockMvc.perform(post("/api/videosource/courses/41/binding/approval")).andExpect(status().isServiceUnavailable());
             mockMvc.perform(delete("/api/videosource/courses/41/binding")).andExpect(status().isServiceUnavailable());

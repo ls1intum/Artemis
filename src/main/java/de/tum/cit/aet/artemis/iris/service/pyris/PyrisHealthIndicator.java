@@ -4,6 +4,7 @@ import java.net.URI;
 import java.util.HashMap;
 import java.util.Map;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.health.contributor.Health;
@@ -55,15 +56,15 @@ public class PyrisHealthIndicator implements HealthIndicator {
 
     private Health cachedHealth = null;
 
-    private final PyrisRestartWatchService restartWatchService;
+    @Nullable
+    private volatile String bootId;
 
-    public PyrisHealthIndicator(@Qualifier("shortTimeoutPyrisRestClient") RestClient restClient, PyrisRestartWatchService restartWatchService, JsonMapper objectMapper,
-            @Value("${artemis.iris.url}") URI irisUrl, @Value("${server.url}") String artemisBaseUrl) {
+    public PyrisHealthIndicator(@Qualifier("shortTimeoutPyrisRestClient") RestClient restClient, JsonMapper objectMapper, @Value("${artemis.iris.url}") URI irisUrl,
+            @Value("${server.url}") String artemisBaseUrl) {
         this.objectMapper = objectMapper;
         this.irisUrl = irisUrl;
         this.artemisBaseUrl = artemisBaseUrl;
         this.client = PyrisConnectorService.httpClient(restClient, irisUrl.toString());
-        this.restartWatchService = restartWatchService;
     }
 
     /**
@@ -91,6 +92,7 @@ public class PyrisHealthIndicator implements HealthIndicator {
         }
 
         ConnectorHealth connectorHealth;
+        String reportedBootId = null;
         var additionalInfo = new HashMap<String, Object>();
         additionalInfo.put(IRIS_URL_KEY, irisUrl);
         additionalInfo.put(HealthDetails.PRODUCT, "Pyris");
@@ -108,7 +110,7 @@ public class PyrisHealthIndicator implements HealthIndicator {
                     PyrisHealthStatusDTO body = objectMapper.readValue(json, PyrisHealthStatusDTO.class);
                     HealthDetails.versionFromJson(objectMapper, json).ifPresent(version -> additionalInfo.put(HealthDetails.VERSION, version));
                     flattenModulesInto(additionalInfo, body.modules());
-                    restartWatchService.observeBootId(body.bootId());
+                    reportedBootId = body.bootId();
                     connectorHealth = new ConnectorHealth(body.isHealthy(), additionalInfo, null);
                 }
                 catch (JacksonException e) {
@@ -129,8 +131,20 @@ public class PyrisHealthIndicator implements HealthIndicator {
 
         var newHealth = connectorHealth.asOptionalActuatorHealth();
         cachedHealth = newHealth;
+        bootId = reportedBootId;
         lastUpdated = System.currentTimeMillis();
         return newHealth;
+    }
+
+    /**
+     * The boot id Pyris reported in the last health response, which {@link PyrisRestartWatchScheduler} uses to detect restarts. A health check
+     * itself never reacts to it.
+     *
+     * @return the boot id, or null when the last request failed or Pyris reported none
+     */
+    @Nullable
+    public String getBootId() {
+        return bootId;
     }
 
     private static void flattenModulesInto(Map<String, Object> target, Map<String, PyrisHealthStatusDTO.ModuleStatusDTO> modules) {

@@ -1,9 +1,10 @@
 import { SearchFilterComponent } from 'app/shared-ui/search-filter/search-filter.component';
 import { CellTemplateRef, ColumnDef, TableViewComponent, TableViewLazyLoadEvent, TableViewOptions } from 'app/shared-ui/table-view/table-view';
 import { buildDbQueryFromLazyEvent } from 'app/shared-ui/table-view/request-builder';
-import { Component, OnDestroy, OnInit, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
+import { Component, DestroyRef, OnDestroy, OnInit, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
 import { PROFILE_LOCALCI } from 'app/app.constants';
-import { Subject, Subscription } from 'rxjs';
+import { EMPTY, Subject, Subscription, of, switchMap } from 'rxjs';
+import { RepositoryReopenService } from 'app/programming/shared/services/repository-reopen.service';
 import { WebsocketService } from 'app/foundation/service/websocket.service';
 import { ParticipationService } from './participation.service';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -37,7 +38,11 @@ import { faTimes } from '@fortawesome/free-solid-svg-icons/faTimes';
 import { faTrash } from '@fortawesome/free-solid-svg-icons/faTrash';
 import { faFileCode } from '@fortawesome/free-regular-svg-icons/faFileCode';
 import { GradeStepApi } from 'app/openapi/api/grade-step-api';
+import { ParticipationDeletionApi } from 'app/openapi/api/participation-deletion-api';
+import { ParticipationRetrievalApi } from 'app/openapi/api/participation-retrieval-api';
+import { ParticipationUpdateApi } from 'app/openapi/api/participation-update-api';
 import type { GradeSteps } from 'app/openapi/model/grade-steps';
+import { ParticipationDueDateUpdate } from 'app/openapi/model/participation-due-date-update';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { FormsModule } from '@angular/forms';
 import { ProgrammingExerciseInstructorSubmissionStateComponent } from 'app/programming/shared/actions/instructor-submission-state/programming-exercise-instructor-submission-state.component';
@@ -65,6 +70,7 @@ import { CourseTitleBarActionsDirective } from 'app/course/shared/directives/cou
 import { ParticipationPrivacyService } from 'app/exercise/participation/participation-privacy.service';
 import { ParticipationAccessNoticeComponent } from 'app/exercise/participation/participation-access-notice.component';
 import { csvTextField } from 'app/foundation/util/csv-download.util';
+import { convertDateFromClient } from 'app/foundation/util/date.utils';
 import { cloneWith } from 'app/foundation/util/deep-clone.util';
 import { getOnlineEditorLink } from 'app/foundation/util/navigation.utils';
 import { Course } from 'app/course/shared/entities/course.model';
@@ -146,6 +152,11 @@ export class ParticipationComponent implements OnInit, OnDestroy {
     private readonly resultService = inject(ResultService);
     private readonly privacyService = inject(ParticipationPrivacyService);
     private readonly participationService = inject(ParticipationService);
+    private readonly participationRetrievalApi = inject(ParticipationRetrievalApi);
+    private readonly participationUpdateApi = inject(ParticipationUpdateApi);
+    private readonly participationDeletionApi = inject(ParticipationDeletionApi);
+    private readonly repositoryReopenService = inject(RepositoryReopenService);
+    private readonly destroyRef = inject(DestroyRef);
     private readonly alertService = inject(AlertService);
     private readonly exerciseService = inject(ExerciseService);
     private readonly programmingSubmissionService = inject(ProgrammingSubmissionService);
@@ -442,8 +453,7 @@ export class ParticipationComponent implements OnInit, OnDestroy {
 
     private loadExercise(exerciseId: number, exam: boolean) {
         this.isLoading.set(true);
-        (exam ? this.exerciseService.findForExamManagement(exerciseId) : this.exerciseService.findForStaff(exerciseId)).subscribe((exerciseResponse) => {
-            const ex = exerciseResponse.body!;
+        (exam ? this.exerciseService.findForExamManagement(exerciseId) : this.exerciseService.findForStaff(exerciseId)).subscribe((ex) => {
             this.exercise.set(ex);
             this.newManualResultAllowed.set(areManualResultsAllowed(ex));
             this.loadGradingScale(ex.course?.id);
@@ -571,7 +581,7 @@ export class ParticipationComponent implements OnInit, OnDestroy {
     exportNames() {
         const ex = this.exercise();
         if (!ex?.id) return;
-        this.participationService.getParticipationNamesForExport(ex.id).subscribe({
+        this.participationRetrievalApi.getParticipationNamesForExport(ex.id).subscribe({
             next: (participations) => {
                 if (!participations.length) return;
                 const rows = ex.teamMode ? ['Team Name,Team Short Name,Students'] : [];
@@ -713,20 +723,14 @@ export class ParticipationComponent implements OnInit, OnDestroy {
         return p;
     }
 
-    private toStudentParticipation(dto: ParticipationManagementDTO): StudentParticipation {
-        const p = new StudentParticipation();
-        p.id = dto.participationId;
-        p.presentationScore = dto.presentationScore;
-        p.individualDueDate = dto.individualDueDate;
-        p.testRun = dto.testRun;
-        return p;
+    private updatePresentationScore(dto: ParticipationManagementDTO, presentationScore: number | undefined) {
+        const exerciseId = this.exercise()!.id!;
+        return this.participationUpdateApi.updateParticipation(exerciseId, { id: dto.participationId, exerciseId, presentationScore });
     }
 
     addBasicPresentation(dto: ParticipationManagementDTO) {
         if (!this.basicPresentationEnabled()) return;
-        const p = this.toStudentParticipation(dto);
-        p.presentationScore = 1;
-        this.participationService.update(this.exercise()!, p).subscribe({
+        this.updatePresentationScore(dto, 1).subscribe({
             next: () => this.loadPage(),
             error: () => this.alertService.error('artemisApp.participation.addPresentation.error'),
         });
@@ -734,7 +738,7 @@ export class ParticipationComponent implements OnInit, OnDestroy {
 
     addGradedPresentation(dto: ParticipationManagementDTO) {
         if (!this.gradedPresentationEnabled() || (dto.presentationScore ?? 0) > 100 || (dto.presentationScore ?? 0) < 0) return;
-        this.participationService.update(this.exercise()!, this.toStudentParticipation(dto)).subscribe({
+        this.updatePresentationScore(dto, dto.presentationScore).subscribe({
             error: (res: HttpErrorResponse) => {
                 const error = res.error;
                 if (error?.errorKey === 'invalid.presentations.maxNumberOfPresentationsExceeded') {
@@ -760,9 +764,7 @@ export class ParticipationComponent implements OnInit, OnDestroy {
 
     removePresentation(dto: ParticipationManagementDTO) {
         if (!this.basicPresentationEnabled() && !this.gradedPresentationEnabled()) return;
-        const p = this.toStudentParticipation(dto);
-        p.presentationScore = undefined;
-        this.participationService.update(this.exercise()!, p).subscribe({
+        this.updatePresentationScore(dto, undefined).subscribe({
             next: () => this.loadPage(),
             error: () => this.alertService.error('artemisApp.participation.removePresentation.error'),
         });
@@ -825,10 +827,14 @@ export class ParticipationComponent implements OnInit, OnDestroy {
     saveIndividualDueDate(dto: ParticipationManagementDTO) {
         const previousDueDate = dto.individualDueDate;
         const newDueDate = this.pendingDueDates.get(dto.participationId);
-        const participation = this.toStudentParticipation(dto);
-        participation.individualDueDate = newDueDate;
+        const exercise = this.exercise()!;
+        const exerciseId = exercise.id!;
+        const update: ParticipationDueDateUpdate = { id: dto.participationId, exerciseId, individualDueDate: convertDateFromClient(newDueDate) };
         this.isSaving.set(true);
-        this.participationService.updateIndividualDueDates(this.exercise()!, [participation]).subscribe({
+        // A later due date can make an archived repository writable again, so restore it before saving the date.
+        const needsRestore = newDueDate && exercise.type === ExerciseType.PROGRAMMING && !exercise.exerciseGroup;
+        const readyToSave = needsRestore ? this.repositoryReopenService.prepareIndividualDueDate(exerciseId, dto.participationId, newDueDate, this.destroyRef) : of(true);
+        readyToSave.pipe(switchMap((ready) => (ready ? this.participationUpdateApi.updateParticipationDueDates(exerciseId, [update]) : EMPTY))).subscribe({
             next: () => {
                 dto.individualDueDate = newDueDate;
                 this.pendingDueDates.delete(dto.participationId);
@@ -838,7 +844,6 @@ export class ParticipationComponent implements OnInit, OnDestroy {
                     next.delete(dto.participationId);
                     return next;
                 });
-                this.isSaving.set(false);
                 this.alertService.success('artemisApp.participation.updateDueDates.success', {
                     name: dto.participantName ?? dto.participantIdentifier ?? String(dto.participationId),
                 });
@@ -850,6 +855,8 @@ export class ParticipationComponent implements OnInit, OnDestroy {
                 this.alertService.error('artemisApp.participation.updateDueDates.error');
                 this.isSaving.set(false);
             },
+            // Declining the restore also completes the request without saving.
+            complete: () => this.isSaving.set(false),
         });
     }
 
@@ -858,7 +865,7 @@ export class ParticipationComponent implements OnInit, OnDestroy {
      * @param participationId the id of the participation that we want to delete
      */
     deleteParticipation(participationId: number) {
-        this.participationService.delete(participationId, { deleteBuildPlan: true, deleteRepository: true }).subscribe({
+        this.participationDeletionApi.deleteParticipation(participationId).subscribe({
             next: () => {
                 this.dialogErrorSource.next('');
                 this.pendingDueDates.delete(participationId);
@@ -880,7 +887,7 @@ export class ParticipationComponent implements OnInit, OnDestroy {
      * @param programmingExerciseParticipation the id of the participation that we want to delete
      */
     cleanupProgrammingExerciseParticipation(dto: ParticipationManagementDTO) {
-        this.participationService.cleanupBuildPlan(this.toStudentParticipation(dto)).subscribe({
+        this.participationDeletionApi.cleanupBuildPlan(dto.participationId).subscribe({
             next: () => {
                 this.dialogErrorSource.next('');
                 this.loadPage();

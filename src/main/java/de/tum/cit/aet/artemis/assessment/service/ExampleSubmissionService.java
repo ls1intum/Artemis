@@ -95,12 +95,9 @@ public class ExampleSubmissionService {
     }
 
     private static void applyMetadata(ExampleParticipation exampleParticipation, ExampleSubmissionRequestDTO request) {
-        // null means "keep the default"; on create there is nothing to keep, so it means "not used for tutorial".
+        // A missing value keeps the current one, which is "not used for tutorial" for a new example.
         if (request.usedForTutorial() != null) {
             exampleParticipation.setUsedForTutorial(request.usedForTutorial());
-        }
-        else if (exampleParticipation.getId() == null) {
-            exampleParticipation.setUsedForTutorial(Boolean.FALSE);
         }
         exampleParticipation.setTitle(request.title());
         exampleParticipation.setAssessmentExplanation(request.assessmentExplanation());

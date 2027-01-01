@@ -119,8 +119,6 @@ export function getTextSubmissionWithResultsResource(submissionId: Signal<number
  * Query parameters for getTextSubmissionWithoutAssessment
  */
 export interface GetTextSubmissionWithoutAssessmentParams {
-    head?: boolean;
-    lock?: boolean;
     correctionRound?: number;
 }
 
@@ -131,16 +129,14 @@ export interface GetTextSubmissionWithoutAssessmentParams {
  * @param exerciseId
  * @param params Optional signal containing query parameters
  */
-export function getTextSubmissionWithoutAssessmentResource(exerciseId: Signal<number | undefined> | number, params?: Signal<GetTextSubmissionWithoutAssessmentParams>): HttpResourceRef<TextSubmissionWithoutAssessment | undefined> {
-    return httpResource<TextSubmissionWithoutAssessment>(() => {
+export function getTextSubmissionWithoutAssessmentResource(exerciseId: Signal<number | undefined> | number, params?: Signal<GetTextSubmissionWithoutAssessmentParams>): HttpResourceRef<(TextSubmissionWithoutAssessment) | null | undefined> {
+    return httpResource<(TextSubmissionWithoutAssessment) | null>(() => {
         const exerciseIdValue = typeof exerciseId === 'function' ? exerciseId() : exerciseId;
         if (exerciseIdValue === undefined) {
             return undefined;
         }
         const queryParams = params?.() ?? {};
         const searchParams = new URLSearchParams();
-        appendQueryParam(searchParams, 'head', queryParams.head);
-        appendQueryParam(searchParams, 'lock', queryParams.lock);
         appendQueryParam(searchParams, 'correction-round', queryParams.correctionRound);
         const queryString = searchParams.toString();
         const query = queryString ? '?' + queryString : '';

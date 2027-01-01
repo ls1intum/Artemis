@@ -103,15 +103,15 @@ public class LocalVCAccessLogRecorderService {
     /**
      * The repository an entry is written for: the participation that owns it, or for the tests and auxiliary repositories, which have none, the exercise and the repository.
      *
-     * @param optionalParticipation the participation that owns the repository, if any
-     * @param exerciseId            the exercise the repository belongs to
-     * @param repositoryUri         the requested repository
+     * @param participationId the id of the participation that owns the repository, if any
+     * @param exerciseId      the exercise the repository belongs to
+     * @param repositoryUri   the requested repository
      * @return the target, empty for a repository that has neither a participation nor is the tests or an auxiliary repository, and if the auxiliary repository cannot be looked
      *         up: the operation is authorized already, and a failure to describe it for the log must not reject it
      */
-    public Optional<AccessLogTarget> targetOf(Optional<ProgrammingExerciseParticipation> optionalParticipation, long exerciseId, LocalVCRepositoryUri repositoryUri) {
-        if (optionalParticipation.isPresent()) {
-            return Optional.of(new AccessLogTarget.OfParticipation(optionalParticipation.get().getId()));
+    public Optional<AccessLogTarget> targetOf(Optional<Long> participationId, long exerciseId, LocalVCRepositoryUri repositoryUri) {
+        if (participationId.isPresent()) {
+            return Optional.of(new AccessLogTarget.OfParticipation(participationId.get()));
         }
         try {
             String repositoryTypeOrUserName = repositoryUri.getRepositoryTypeOrUserName();

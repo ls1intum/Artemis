@@ -40,7 +40,7 @@ import de.tum.cit.aet.artemis.exercise.test_repository.ParticipationTestReposito
 import de.tum.cit.aet.artemis.exercise.test_repository.StudentParticipationTestRepository;
 import de.tum.cit.aet.artemis.exercise.test_repository.SubmissionTestRepository;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismResult;
-import de.tum.cit.aet.artemis.plagiarism.repository.PlagiarismResultRepository;
+import de.tum.cit.aet.artemis.plagiarism.test_repository.PlagiarismResultTestRepository;
 import de.tum.cit.aet.artemis.text.domain.TextBlock;
 import de.tum.cit.aet.artemis.text.domain.TextExercise;
 import de.tum.cit.aet.artemis.text.domain.TextSubmission;
@@ -85,7 +85,7 @@ public class TextExerciseUtilService {
     private TextBlockRepository textBlockRepo;
 
     @Autowired
-    private PlagiarismResultRepository plagiarismResultRepo;
+    private PlagiarismResultTestRepository plagiarismResultRepo;
 
     @Autowired
     private ParticipationTestRepository participationRepository;

@@ -38,6 +38,7 @@ import de.tum.cit.aet.artemis.hyperion.protocol.GenerationParameters;
 import de.tum.cit.aet.artemis.hyperion.protocol.GradingContext;
 import de.tum.cit.aet.artemis.hyperion.protocol.WorkspaceSnapshot;
 import de.tum.cit.aet.artemis.hyperion.service.worker.GenerationObserver;
+import de.tum.cit.aet.artemis.hyperion.service.worker.toolchain.WorkerGenerationPolicy;
 import io.micrometer.observation.Observation;
 import io.micrometer.observation.ObservationHandler;
 import io.micrometer.observation.ObservationRegistry;
@@ -112,7 +113,7 @@ class JavaGradleGenerationAdapterTest {
     void cooperativeStopLetsVerificationDrainButCancellationStillStopsIt() {
         AtomicBoolean cancelled = new AtomicBoolean();
         var signal = new de.tum.cit.aet.artemis.aiworker.api.WorkloadApi.StopSignal(cancelled::get, () -> true);
-        var stopVerification = JavaGradleGenerationAdapterService.stopVerification(signal, Instant.now().minusSeconds(1));
+        var stopVerification = WorkerGenerationPolicy.stopVerification(signal, Instant.now().minusSeconds(1));
 
         assertThat(signal.getAsBoolean()).isTrue();
         assertThat(stopVerification.getAsBoolean()).isFalse();
@@ -123,9 +124,8 @@ class JavaGradleGenerationAdapterTest {
     @Test
     void verificationDrainCannotOutliveTheCoordinatorWindowOrIgnorePlainCancellation() {
         var softStop = new de.tum.cit.aet.artemis.aiworker.api.WorkloadApi.StopSignal(() -> false, () -> true);
-        assertThat(JavaGradleGenerationAdapterService.stopVerification(softStop, Instant.now().minus(GenerationAssignment.AUTHORING_DRAIN_WINDOW).minusSeconds(1)).getAsBoolean())
-                .isTrue();
-        assertThat(JavaGradleGenerationAdapterService.stopVerification(() -> true, Instant.now().plusSeconds(300)).getAsBoolean()).isTrue();
+        assertThat(WorkerGenerationPolicy.stopVerification(softStop, Instant.now().minus(GenerationAssignment.AUTHORING_DRAIN_WINDOW).minusSeconds(1)).getAsBoolean()).isTrue();
+        assertThat(WorkerGenerationPolicy.stopVerification(() -> true, Instant.now().plusSeconds(300)).getAsBoolean()).isTrue();
     }
 
     @Test

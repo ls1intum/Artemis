@@ -1,20 +1,22 @@
 package de.tum.cit.aet.artemis.assessment.service;
 
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
+import static de.tum.cit.aet.artemis.core.config.Constants.SIZE_OF_UNSIGNED_TINYINT;
 
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.BooleanSupplier;
 import java.util.function.Function;
+import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
 
 import org.apache.commons.lang3.StringUtils;
@@ -34,7 +36,6 @@ import de.tum.cit.aet.artemis.account.repository.UserRepository;
 import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
 import de.tum.cit.aet.artemis.assessment.domain.Feedback;
 import de.tum.cit.aet.artemis.assessment.domain.FeedbackType;
-import de.tum.cit.aet.artemis.assessment.domain.GradingCriterion;
 import de.tum.cit.aet.artemis.assessment.domain.GradingInstruction;
 import de.tum.cit.aet.artemis.assessment.domain.LongFeedbackText;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
@@ -43,7 +44,7 @@ import de.tum.cit.aet.artemis.assessment.dto.FeedbackAnalysisResponseDTO;
 import de.tum.cit.aet.artemis.assessment.dto.FeedbackDetailDTO;
 import de.tum.cit.aet.artemis.assessment.dto.FeedbackItemDTO;
 import de.tum.cit.aet.artemis.assessment.dto.FeedbackPageableDTO;
-import de.tum.cit.aet.artemis.assessment.dto.ResultWithPointsPerGradingCriterionDTO;
+import de.tum.cit.aet.artemis.assessment.dto.LatestVisibleResultRowDTO;
 import de.tum.cit.aet.artemis.assessment.repository.AssessmentNoteRepository;
 import de.tum.cit.aet.artemis.assessment.repository.ComplaintRepository;
 import de.tum.cit.aet.artemis.assessment.repository.ComplaintResponseRepository;
@@ -63,25 +64,21 @@ import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.core.service.AuthorizationCheckService;
 import de.tum.cit.aet.artemis.core.util.NameSimilarity;
 import de.tum.cit.aet.artemis.core.util.PageUtil;
-import de.tum.cit.aet.artemis.core.util.RoundingUtil;
-import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.exam.api.StudentExamApi;
 import de.tum.cit.aet.artemis.exam.config.ExamApiNotPresentException;
 import de.tum.cit.aet.artemis.exam.domain.Exam;
-import de.tum.cit.aet.artemis.exam.domain.StudentExam;
-import de.tum.cit.aet.artemis.exercise.domain.Exercise;
-import de.tum.cit.aet.artemis.exercise.domain.Submission;
 import de.tum.cit.aet.artemis.exercise.domain.participation.Participation;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
+import de.tum.cit.aet.artemis.exercise.dto.ParticipationVisibilityDTO;
 import de.tum.cit.aet.artemis.exercise.repository.StudentParticipationRepository;
 import de.tum.cit.aet.artemis.exercise.service.ExerciseDateService;
-import de.tum.cit.aet.artemis.exercise.service.SubmissionFilterService;
 import de.tum.cit.aet.artemis.localci.repository.BuildJobRepository;
 import de.tum.cit.aet.artemis.lti.api.LtiApi;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseStudentParticipation;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseTask;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseTestCase;
+import de.tum.cit.aet.artemis.programming.domain.SolutionProgrammingExerciseParticipation;
 import de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseNamesDTO;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseRepository;
 import de.tum.cit.aet.artemis.programming.service.BuildLogEntryService;
@@ -143,8 +140,6 @@ public class ResultService {
 
     private static final double SIMILARITY_THRESHOLD = 0.7;
 
-    private final SubmissionFilterService submissionFilterService;
-
     private final Optional<CompetencyProgressApi> competencyProgressApi;
 
     public ResultService(UserRepository userRepository, ResultRepository resultRepository, AssessmentNoteRepository assessmentNoteRepository, Optional<LtiApi> ltiApi,
@@ -152,9 +147,9 @@ public class ResultService {
             FeedbackRepository feedbackRepository, LongFeedbackTextRepository longFeedbackTextRepository, ComplaintRepository complaintRepository,
             AuthorizationCheckService authCheckService, ExerciseDateService exerciseDateService, Optional<StudentExamApi> studentExamApi, BuildJobRepository buildJobRepository,
             BuildLogEntryService buildLogEntryService, StudentParticipationRepository studentParticipationRepository, ProgrammingExerciseTaskService programmingExerciseTaskService,
-            ProgrammingExerciseRepository programmingExerciseRepository, SubmissionFilterService submissionFilterService, TestCaseFeedbackRepository testCaseFeedbackRepository,
-            ScaFeedbackRepository scaFeedbackRepository, ProgrammingFeedbackSynthesizerService programmingFeedbackSynthesizerService,
-            GradingInstructionRepository gradingInstructionRepository, Optional<CompetencyProgressApi> competencyProgressApi) {
+            ProgrammingExerciseRepository programmingExerciseRepository, TestCaseFeedbackRepository testCaseFeedbackRepository, ScaFeedbackRepository scaFeedbackRepository,
+            ProgrammingFeedbackSynthesizerService programmingFeedbackSynthesizerService, GradingInstructionRepository gradingInstructionRepository,
+            Optional<CompetencyProgressApi> competencyProgressApi) {
         this.competencyProgressApi = competencyProgressApi;
         this.userRepository = userRepository;
         this.resultRepository = resultRepository;
@@ -175,7 +170,6 @@ public class ResultService {
         this.studentParticipationRepository = studentParticipationRepository;
         this.programmingExerciseTaskService = programmingExerciseTaskService;
         this.programmingExerciseRepository = programmingExerciseRepository;
-        this.submissionFilterService = submissionFilterService;
         this.testCaseFeedbackRepository = testCaseFeedbackRepository;
         this.scaFeedbackRepository = scaFeedbackRepository;
         this.programmingFeedbackSynthesizerService = programmingFeedbackSynthesizerService;
@@ -364,10 +358,15 @@ public class ResultService {
     /**
      * The feedback of some results as a viewer may see it.
      *
-     * @param teachesExercise    whether the viewer may see staff content on the exercise, so that the response mapper can reuse the same decision
-     * @param feedbackByResultId the visible feedback items by result id; a result whose feedback was not loaded has no entry
+     * @param teachesExercise     whether the viewer may see staff content on the exercise, so that the response mapper can reuse the same decision
+     * @param feedbackByResultId  the visible feedback items by result id; a result whose feedback was not loaded has no entry
+     * @param testCountByResultId the number of visible tests by result id, only for programming results that are filtered for students: the stored numbers would reveal hidden
+     *                                tests
      */
-    public record VisibleFeedback(boolean teachesExercise, Map<Long, List<FeedbackItemDTO>> feedbackByResultId) {
+    public record VisibleFeedback(boolean teachesExercise, Map<Long, List<FeedbackItemDTO>> feedbackByResultId, Map<Long, VisibleTestCount> testCountByResultId) {
+
+        public record VisibleTestCount(int total, int passed) {
+        }
 
         /**
          * @param result one of the results
@@ -375,6 +374,20 @@ public class ResultService {
          */
         public @Nullable List<FeedbackItemDTO> forResult(Result result) {
             return feedbackByResultId.get(result.getId());
+        }
+    }
+
+    /**
+     * All loaded feedback of a result.
+     *
+     * @param resultId       the id of the result
+     * @param assessmentType how the result was created
+     * @param items          its feedback items
+     */
+    public record ResultFeedback(Long resultId, @Nullable AssessmentType assessmentType, List<FeedbackItemDTO> items) {
+
+        private ResultFeedback keep(UnaryOperator<List<FeedbackItemDTO>> filter) {
+            return new ResultFeedback(resultId, assessmentType, filter.apply(items));
         }
     }
 
@@ -404,6 +417,23 @@ public class ResultService {
     }
 
     /**
+     * Variant of {@link #loadVisibleFeedback(Participation, Collection, User)} for a caller that did not load the result.
+     *
+     * @param participation the participation the result belongs to
+     * @param resultRows    the result once per row of its stored feedback, not empty
+     * @param viewer        the viewer already authorized for this participation, or null to use the current user
+     * @return the feedback the viewer may see
+     */
+    public VisibleFeedback loadVisibleFeedback(Participation participation, List<LatestVisibleResultRowDTO> resultRows, @Nullable User viewer) {
+        var result = resultRows.getFirst().result();
+        var storedItems = resultRows.stream().map(row -> row.feedback().item()).filter(item -> item.id() != null).toList();
+        var items = participation.getExercise() instanceof ProgrammingExercise exercise ? programmingFeedbackSynthesizerService.addAutomaticFeedback(List.of(result.id()),
+                Map.of(result.id(), storedItems), exercise.getId(), exercise.getMaxPoints(), participation instanceof SolutionProgrammingExerciseParticipation).get(result.id())
+                : storedItems;
+        return filterFeedback(participation, List.of(new ResultFeedback(result.id(), result.assessmentType(), items)), viewer);
+    }
+
+    /**
      * Removes what the viewer must not see (yet). The assessor and the assessment note are removed from the results themselves. The feedback items are filtered into new lists.
      * Where the rules for students apply, the test counts of the results are set to the number of visible tests, because the real numbers would reveal hidden tests.
      *
@@ -416,20 +446,61 @@ public class ResultService {
     public VisibleFeedback filterSensitiveInformation(Participation participation, Collection<Result> results, Map<Long, List<FeedbackItemDTO>> feedbackByResultId,
             @Nullable User viewer) {
         results.forEach(Result::filterSensitiveInformation);
+        // only the results whose feedback was loaded
+        List<ResultFeedback> feedback = results.stream().filter(result -> feedbackByResultId.containsKey(result.getId()))
+                .map(result -> new ResultFeedback(result.getId(), result.getAssessmentType(), feedbackByResultId.get(result.getId()))).toList();
+        var visibleFeedback = filterFeedback(participation, feedback, viewer);
+        for (Result result : results) {
+            var testCount = visibleFeedback.testCountByResultId().get(result.getId());
+            if (testCount != null) {
+                result.setTestCaseCount(testCount.total());
+                result.setPassedTestCaseCount(testCount.passed());
+            }
+        }
+        return visibleFeedback;
+    }
+
+    private VisibleFeedback filterFeedback(Participation participation, List<ResultFeedback> feedback, @Nullable User viewer) {
         var exercise = participation.getExercise();
         boolean teachesExercise = viewer != null ? authCheckService.isAtLeastTeachingAssistantForExercise(exercise, viewer)
                 : authCheckService.isAtLeastTeachingAssistantInCourse(exercise.getCourseViaExerciseGroupOrCourseMemberElseThrow().getId());
 
-        // only the results whose feedback was loaded
-        Map<Result, List<FeedbackItemDTO>> feedback = new LinkedHashMap<>();
-        results.stream().filter(result -> feedbackByResultId.containsKey(result.getId())).forEach(result -> feedback.put(result, feedbackByResultId.get(result.getId())));
-        if (!feedback.isEmpty() && shouldFilterFeedback(participation, teachesExercise, viewer)) {
-            filterForStudents(participation, feedback);
+        if (feedback.isEmpty() || !shouldFilterFeedback(participation, teachesExercise, viewer)) {
+            return toVisibleFeedback(teachesExercise, false, feedback);
         }
+        return filterForStudents(ParticipationVisibilityDTO.of(participation), teachesExercise, feedback);
+    }
 
+    /**
+     * Form of {@link #filterSensitiveInformation} for callers that do not hold the participation and its results.
+     *
+     * @param participation   the participation the results belong to
+     * @param teachesExercise whether the viewer is at least a teaching assistant in the course
+     * @param ownedByViewer   whether the participation belongs to the viewer
+     * @param feedback        all feedback items of the results
+     * @return the feedback the viewer may see
+     */
+    public VisibleFeedback filterFeedback(ParticipationVisibilityDTO participation, boolean teachesExercise, boolean ownedByViewer, List<ResultFeedback> feedback) {
+        boolean examTestRun = participation.participation().practiceMode() && participation.isExamExercise();
+        if (feedback.isEmpty() || !shouldFilterFeedback(teachesExercise, examTestRun, () -> ownedByViewer)) {
+            return toVisibleFeedback(teachesExercise, false, feedback);
+        }
+        return filterForStudents(participation, teachesExercise, feedback);
+    }
+
+    private static VisibleFeedback toVisibleFeedback(boolean teachesExercise, boolean hidesTests, List<ResultFeedback> feedback) {
         Map<Long, List<FeedbackItemDTO>> visibleFeedback = new HashMap<>();
-        feedback.forEach((result, items) -> visibleFeedback.put(result.getId(), items.stream().map(FeedbackItemDTO::withoutGradingInstructionDetails).toList()));
-        return new VisibleFeedback(teachesExercise, visibleFeedback);
+        feedback.forEach(result -> visibleFeedback.put(result.resultId(), result.items().stream().map(FeedbackItemDTO::withoutGradingInstructionDetails).toList()));
+        Map<Long, VisibleFeedback.VisibleTestCount> testCounts = hidesTests
+                ? feedback.stream().collect(Collectors.toMap(ResultFeedback::resultId, result -> countVisibleTests(result.items())))
+                : Map.of();
+        return new VisibleFeedback(teachesExercise, visibleFeedback, testCounts);
+    }
+
+    private static VisibleFeedback.VisibleTestCount countVisibleTests(List<FeedbackItemDTO> items) {
+        List<FeedbackItemDTO> visibleTests = items.stream().filter(FeedbackItemDTO::isTestFeedback).toList();
+        long passed = visibleTests.stream().filter(item -> Boolean.TRUE.equals(item.positive())).count();
+        return new VisibleFeedback.VisibleTestCount(Math.min(visibleTests.size(), SIZE_OF_UNSIGNED_TINYINT), (int) Math.min(passed, SIZE_OF_UNSIGNED_TINYINT));
     }
 
     /**
@@ -442,11 +513,16 @@ public class ResultService {
      * @return whether student feedback visibility rules apply
      */
     public boolean shouldFilterFeedback(Participation participation, boolean teachesExercise, @Nullable User user) {
-        return !teachesExercise || (participation instanceof StudentParticipation studentParticipation && studentParticipation.isTestRun()
-                && participation.getExercise().isExamExercise() && authCheckService.isOwnerOfParticipation(studentParticipation, user));
+        boolean examTestRun = participation instanceof StudentParticipation studentParticipation && studentParticipation.isTestRun()
+                && participation.getExercise().isExamExercise();
+        return shouldFilterFeedback(teachesExercise, examTestRun, () -> authCheckService.isOwnerOfParticipation((StudentParticipation) participation, user));
     }
 
-    private void filterForStudents(Participation participation, Map<Result, List<FeedbackItemDTO>> feedback) {
+    private static boolean shouldFilterFeedback(boolean teachesExercise, boolean examTestRun, BooleanSupplier ownedByViewer) {
+        return !teachesExercise || (examTestRun && ownedByViewer.getAsBoolean());
+    }
+
+    private VisibleFeedback filterForStudents(ParticipationVisibilityDTO participation, boolean teachesExercise, List<ResultFeedback> feedback) {
         // The test cases marked as after_due_date should only be shown after all
         // students can no longer submit so that no unfair advantage is possible.
         //
@@ -455,128 +531,62 @@ public class ResultService {
         //
         // For exams, we filter sensitive results until the results are published.
         // For practice exam exercises, this is the case when the student submitted the practice exam.
-
-        Exercise exercise = participation.getExercise();
-        if (exercise.isExamExercise()) {
-            filterForStudentsInExamExercise(participation, feedback, exercise);
-        }
-        else {
-            filterForStudentsInCourseExercise(participation, feedback, exercise);
-        }
+        List<ResultFeedback> visibleFeedback = participation.isExamExercise() ? filterForStudentsInExamExercise(participation, feedback)
+                : filterForStudentsInCourseExercise(participation, feedback);
+        return toVisibleFeedback(teachesExercise, participation.programmingExercise(), visibleFeedback);
     }
 
-    private void filterForStudentsInCourseExercise(Participation participation, Map<Result, List<FeedbackItemDTO>> feedback, Exercise exercise) {
-        boolean beforeLatestDueDate = exerciseDateService.isBeforeLatestDueDate(exercise);
-        boolean participationBeforeDueDate = exerciseDateService.isBeforeDueDate(participation);
-        feedback.replaceAll((result, items) -> {
-            boolean isBeforeDueDateOrAutomaticAndBeforeLatestDueDate = participationBeforeDueDate
-                    || (AssessmentType.AUTOMATIC.equals(result.getAssessmentType()) && beforeLatestDueDate);
-            List<FeedbackItemDTO> visibleItems = filterForStudents(result, items, isBeforeDueDateOrAutomaticAndBeforeLatestDueDate, exercise);
+    private List<ResultFeedback> filterForStudentsInCourseExercise(ParticipationVisibilityDTO participation, List<ResultFeedback> feedback) {
+        boolean beforeLatestDueDate = exerciseDateService.isBeforeLatestDueDate(participation.exerciseId(), participation.dueDate());
+        boolean participationBeforeDueDate = ExerciseDateService.isBeforeCourseDueDate(participation);
+        return feedback.stream().map(result -> {
+            boolean isBeforeDueDateOrAutomaticAndBeforeLatestDueDate = participationBeforeDueDate || (AssessmentType.AUTOMATIC == result.assessmentType() && beforeLatestDueDate);
+            ResultFeedback visibleItems = result
+                    .keep(items -> FeedbackItemDTO.filterForStudents(items, isBeforeDueDateOrAutomaticAndBeforeLatestDueDate, participation.hidesTestNames()));
 
             // A tutor is allowed to access all feedback, but filter for a student the manual feedback if the assessment due date is not over yet
-            if (ExerciseDateService.isAssessorFeedbackHidden(exercise, result.getAssessmentType())) {
+            if (ExerciseDateService.isAssessorFeedbackHidden(participation.assessmentDueDate(), result.assessmentType())) {
                 // filter all non-automatic feedbacks
-                return visibleItems.stream().filter(item -> item.type() == FeedbackType.AUTOMATIC).toList();
+                return visibleItems.keep(items -> items.stream().filter(item -> item.type() == FeedbackType.AUTOMATIC).toList());
             }
             return visibleItems;
-        });
+        }).toList();
     }
 
-    private void filterForStudentsInExamExercise(Participation participation, Map<Result, List<FeedbackItemDTO>> feedback, Exercise exercise) {
-        boolean shouldResultsBePublished = areExamResultsPublished(participation, exercise);
+    private List<ResultFeedback> filterForStudentsInExamExercise(ParticipationVisibilityDTO participation, List<ResultFeedback> feedback) {
+        boolean shouldResultsBePublished = areExamResultsPublished(participation);
         // Feedback of the assessment is shown together with the published results only. A test run is the exception: its summary shows what a student sees after publication.
-        boolean holdBackAssessment = !shouldResultsBePublished && !(participation instanceof StudentParticipation studentParticipation && studentParticipation.isTestRun());
-        feedback.replaceAll((result, items) -> filterForStudents(result, items, !shouldResultsBePublished, exercise).stream()
-                .filter(item -> !holdBackAssessment || item.type() == null || item.type() == FeedbackType.AUTOMATIC).toList());
+        boolean holdBackAssessment = !shouldResultsBePublished && !participation.participation().practiceMode();
+        return feedback.stream().map(result -> result.keep(items -> FeedbackItemDTO.filterForStudents(items, !shouldResultsBePublished, participation.hidesTestNames()).stream()
+                .filter(item -> !holdBackAssessment || item.type() == null || item.type() == FeedbackType.AUTOMATIC).toList())).toList();
     }
 
-    private static List<FeedbackItemDTO> filterForStudents(Result result, List<FeedbackItemDTO> items, boolean hideAfterDueDate, Exercise exercise) {
-        List<FeedbackItemDTO> visibleItems = FeedbackItemDTO.filterForStudents(items, hideAfterDueDate, exercise);
-        if (exercise instanceof ProgrammingExercise) {
-            List<FeedbackItemDTO> visibleTests = visibleItems.stream().filter(FeedbackItemDTO::isTestFeedback).toList();
-            result.setTestCaseCount(visibleTests.size());
-            result.setPassedTestCaseCount((int) visibleTests.stream().filter(item -> Boolean.TRUE.equals(item.positive())).count());
-        }
-        return visibleItems;
-    }
-
-    private boolean areExamResultsPublished(Participation participation, Exercise exercise) {
+    private boolean areExamResultsPublished(ParticipationVisibilityDTO participation) {
         StudentExamApi api = studentExamApi.orElseThrow(() -> new ExamApiNotPresentException(StudentExamApi.class));
-        Exam exam = exercise.getExerciseGroup().getExam();
-        if (exam.resultsPublished()) {
+        if (Exam.resultsPublished(participation.examPublishResultDate())) {
             return true;
         }
-        if (!exam.getExamMode().isReal() && participation instanceof StudentParticipation) {
-            return api.findByExamIdAndParticipationId(exam.getId(), participation.getId()).map(StudentExam::areResultsPublishedYet).orElse(false);
-        }
-        return false;
+        // the results of a practice exam are published as soon as the student submitted it
+        return participation.isPracticeExamExercise() && participation.participation().studentParticipation()
+                && api.isSubmitted(participation.participation().participationId()).orElse(false);
     }
 
     /**
      * Decides whether feedback marked {@code AFTER_DUE_DATE} still has to be hidden from the owner of the given participation. This is the same predicate the
-     * filters for whole results apply ({@link #filterForStudents(Participation, Map)}) — callers that serve a single feedback item outside those filters (see
+     * filters for whole results apply ({@link #filterForStudents}) — callers that serve a single feedback item outside those filters (see
      * {@code LongFeedbackTextResource}) must use it so that an enumerable feedback id cannot expose what a full result would still hide.
      *
-     * @param participation  the participation the feedback belongs to; its exercise decides between the exam and the course rules
+     * @param participation  the values of the participation the feedback belongs to; its exercise decides between the exam and the course rules
      * @param assessmentType the assessment type of the result the feedback belongs to
      * @return true if 'after due date' feedback has to be withheld
      */
-    public boolean shouldHideAfterDueDateFeedback(Participation participation, AssessmentType assessmentType) {
-        Exercise exercise = participation.getExercise();
-        if (exercise.isExamExercise()) {
-            return !areExamResultsPublished(participation, exercise);
+    public boolean shouldHideAfterDueDateFeedback(ParticipationVisibilityDTO participation, @Nullable AssessmentType assessmentType) {
+        if (participation.isExamExercise()) {
+            return !areExamResultsPublished(participation);
         }
         // course exercises: hidden until this participation's own due date has passed, and for automatic results until the last student's individual due date has passed, so
         // that no one gains an unfair advantage
         return exerciseDateService.isAfterDueDateFeedbackHidden(participation, assessmentType);
-    }
-
-    /**
-     * Get the latest grade-relevant results for an exercise.
-     * <p>
-     * The returned results carry their stored feedback. The automatic feedback of programming results is loaded separately, see
-     * {@link ProgrammingFeedbackSynthesizerService#loadFeedbackItems(Collection)}.
-     *
-     * @param participations  the participations with references to the exercises for which the results should be returned
-     * @param withSubmissions true, if each result should also contain the submissions.
-     * @return a list of results as described above for the given exercise.
-     */
-    public List<Result> resultsForExercise(Set<StudentParticipation> participations, boolean withSubmissions) {
-        Map<Long, Submission> submissionsByResultId = new LinkedHashMap<>();
-        for (StudentParticipation participation : participations) {
-            if (participation.getParticipant() == null) {
-                continue;
-            }
-            submissionFilterService.getLatestResultForExport(participation.getSubmissions()).ifPresent(result -> submissionsByResultId.put(result.getId(), result.getSubmission()));
-        }
-
-        // Second pass: load feedbacks (and the assessor) for exactly the results selected above. The participations were loaded without feedbacks on purpose, because
-        // fetch-joining them for every result of the exercise multiplies the row count by the feedback fan-out and then discards most of it.
-        // The load has to select Result rather than Feedback: a @OneToMany collection is only marked initialized when the owning entity is fetched with the collection, and
-        // spring.jpa.open-in-view is disabled, so the entities returned here are detached. The assessor is included for the same reason - it is lazy but gets serialized.
-        final Set<Long> relevantResultIds = submissionsByResultId.keySet();
-        final Map<Long, Result> resultsWithFeedbacks = relevantResultIds.isEmpty() ? Map.of()
-                : resultRepository.findResultsWithFeedbacksAndAssessorByIdIn(relevantResultIds).stream().collect(Collectors.toMap(Result::getId, Function.identity()));
-
-        final List<Result> results = new ArrayList<>();
-        for (var entry : submissionsByResultId.entrySet()) {
-            // Skip results that disappeared between the two queries (e.g. a concurrent assessment deletion). The first-pass result must not be used as a fallback: it comes from
-            // a closed session with an uninitialized feedbacks collection, so reading it would throw a LazyInitializationException in the callers that sum up the feedbacks.
-            Result result = resultsWithFeedbacks.get(entry.getKey());
-            if (result == null) {
-                continue;
-            }
-            if (withSubmissions) {
-                result.setSubmission(entry.getValue());
-            }
-            results.add(result);
-        }
-
-        if (withSubmissions) {
-            results.removeIf(result -> result.getSubmission() == null || !result.getSubmission().isSubmitted());
-        }
-
-        return results;
     }
 
     /**
@@ -909,40 +919,4 @@ public class ResultService {
         List<Feedback> feedbacks = new ArrayList<>(feedbackList);
         result.updateAllFeedbackItems(feedbacks, true);
     }
-
-    /**
-     * Calculates the sum of points of all feedbacks. Additionally, computes the sum of points of feedbacks belonging to the same {@link GradingCriterion}.
-     * Points are rounded as defined by the course settings.
-     *
-     * @param result        for which the points should be summed up.
-     * @param feedbackItems all feedback items of the result, including the automatic feedback of a programming result
-     * @param course        with the exercise the result belongs to.
-     * @return the result together with the total points and the points per criterion.
-     */
-    public ResultWithPointsPerGradingCriterionDTO calculatePointsPerGradingCriterion(final Result result, final List<FeedbackItemDTO> feedbackItems, final Course course) {
-        final Map<Long, Double> pointsPerCriterion = new HashMap<>();
-        final Map<Long, Integer> gradingInstructionsUseCount = new HashMap<>();
-
-        // only stored feedback can be linked to a grading instruction, and the items do not carry its criterion
-        for (final Feedback feedback : result.getFeedbacks()) {
-            if (feedback.getGradingInstruction() != null) {
-                final double feedbackPoints = feedback.computeTotalScore(0, gradingInstructionsUseCount);
-                pointsPerCriterion.merge(feedback.getGradingInstruction().getGradingCriterion().getId(), feedbackPoints, Double::sum);
-            }
-        }
-        final double pointsWithoutCriterion = feedbackItems.stream().filter(item -> item.gradingInstruction() == null && item.credits() != null)
-                .mapToDouble(FeedbackItemDTO::credits).sum();
-
-        final double totalPoints = RoundingUtil
-                .roundScoreSpecifiedByCourseSettings(pointsWithoutCriterion + pointsPerCriterion.values().stream().mapToDouble(points -> points).sum(), course);
-
-        // round the point sums per criterion once at the end
-        pointsPerCriterion.entrySet().forEach(entry -> {
-            Double rounded = RoundingUtil.roundScoreSpecifiedByCourseSettings(entry.getValue(), course);
-            entry.setValue(rounded);
-        });
-
-        return new ResultWithPointsPerGradingCriterionDTO(ResultWithPointsPerGradingCriterionDTO.ResultForExportDTO.of(result, feedbackItems), totalPoints, pointsPerCriterion);
-    }
-
 }

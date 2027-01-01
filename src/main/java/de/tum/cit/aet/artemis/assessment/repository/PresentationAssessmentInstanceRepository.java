@@ -25,7 +25,6 @@ import de.tum.cit.aet.artemis.assessment.dto.PresentationAssessmentExportDTO;
 import de.tum.cit.aet.artemis.assessment.dto.PresentationAssessmentStatisticsDTO;
 import de.tum.cit.aet.artemis.assessment.dto.PresentationAssessmentStudentRowDTO;
 import de.tum.cit.aet.artemis.assessment.dto.StudentPresentationAssessmentDTO;
-import de.tum.cit.aet.artemis.core.domain.DomainObject_;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 
 /**
@@ -62,6 +61,10 @@ public interface PresentationAssessmentInstanceRepository
             """)
     Optional<Double> findHighestResultPointsByPresentationAssessmentId(@Param("assessmentId") long assessmentId);
 
+    /** The id of an instance. */
+    record InstanceId(long id) {
+    }
+
     /**
      * Returns a filtered and sorted page of instance IDs.
      *
@@ -78,7 +81,7 @@ public interface PresentationAssessmentInstanceRepository
                 .and(PresentationAssessmentInstanceSpecs.withAssessmentStatus(assessed)).and(PresentationAssessmentInstanceSpecs.linkedToExercise(linkedToExercise))
                 .and(PresentationAssessmentInstanceSpecs.matchesSearch(searchPattern));
 
-        return findBy(spec, query -> query.project(DomainObject_.ID).page(pageable)).map(PresentationAssessmentInstance::getId);
+        return findBy(spec, query -> query.as(InstanceId.class).page(pageable)).map(InstanceId::id);
     }
 
     /**

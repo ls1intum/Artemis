@@ -67,18 +67,13 @@ class LearnerProfileResourceTest extends AbstractAtlasIntegrationTest {
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
-    void testGetLearnerProfile_ProfileNotFound_CreatesNewProfile() throws Exception {
+    void testGetLearnerProfile_ProfileNotFound_ReturnsDefaultsWithoutStoring() throws Exception {
         // Delete the profile to simulate a user without a profile
         learnerProfileRepository.delete(testProfile);
 
         LearnerProfileDTO response = request.get("/api/atlas/learner-profile", HttpStatus.OK, LearnerProfileDTO.class);
-        assertThat(response).isNotNull();
-        // Optionally, check for default values or expected values
-        assertThat(response.feedbackDetail()).isNotNull();
-        assertThat(response.feedbackFormality()).isNotNull();
-        // Optionally, assert that the profile now exists in the database
-        LearnerProfile createdProfile = learnerProfileRepository.findByUserElseThrow(testUser);
-        assertThat(createdProfile).isNotNull();
+        assertThat(response).isEqualTo(LearnerProfileDTO.DEFAULT);
+        assertThat(learnerProfileRepository.findByUser(testUser)).isEmpty();
     }
 
     @Test
@@ -112,7 +107,7 @@ class LearnerProfileResourceTest extends AbstractAtlasIntegrationTest {
         assertThat(response.hasSetupFeedbackPreferences()).isTrue();
 
         // Verify the profile was actually updated in the database
-        LearnerProfile updatedProfile = learnerProfileRepository.findByUserElseThrow(testUser);
+        LearnerProfile updatedProfile = learnerProfileRepository.findByUser(testUser).orElseThrow();
         assertThat(updatedProfile.getFeedbackDetail()).isEqualTo(1);
         assertThat(updatedProfile.getFeedbackFormality()).isEqualTo(1);
         assertThat(updatedProfile.hasSetupFeedbackPreferences()).isTrue();
@@ -144,16 +139,18 @@ class LearnerProfileResourceTest extends AbstractAtlasIntegrationTest {
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
-    void testUpdateLearnerProfile_ProfileNotFound() throws Exception {
+    void testUpdateLearnerProfile_ProfileNotFound_CreatesProfile() throws Exception {
         // Delete the profile to simulate a user without a profile
         learnerProfileRepository.delete(testProfile);
 
-        LearnerProfileDTO updateDTO = new LearnerProfileDTO(999L, // Non-existent ID
-                1, // feedbackDetail
-                1, // feedbackFormality
-                true);
+        // The GET request returns id 0 for a user without a profile, and the client sends it back
+        LearnerProfileDTO updateDTO = new LearnerProfileDTO(0, 1, 3, true);
 
-        request.put("/api/atlas/learner-profile", updateDTO, HttpStatus.NOT_FOUND);
+        LearnerProfileDTO response = request.putWithResponseBody("/api/atlas/learner-profile", updateDTO, LearnerProfileDTO.class, HttpStatus.OK);
+
+        LearnerProfile createdProfile = learnerProfileRepository.findByUser(testUser).orElseThrow();
+        assertThat(response).isEqualTo(new LearnerProfileDTO(createdProfile.getId(), 1, 3, true));
+        assertThat(LearnerProfileDTO.of(createdProfile)).isEqualTo(response);
     }
 
     @Test
@@ -192,7 +189,7 @@ class LearnerProfileResourceTest extends AbstractAtlasIntegrationTest {
         assertThat(secondResponse.hasSetupFeedbackPreferences()).isTrue();
 
         // Verify final state in database
-        LearnerProfile finalProfile = learnerProfileRepository.findByUserElseThrow(testUser);
+        LearnerProfile finalProfile = learnerProfileRepository.findByUser(testUser).orElseThrow();
         assertThat(finalProfile.getFeedbackDetail()).isEqualTo(3);
         assertThat(finalProfile.getFeedbackFormality()).isEqualTo(3);
         assertThat(finalProfile.hasSetupFeedbackPreferences()).isTrue();

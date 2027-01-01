@@ -47,6 +47,19 @@ public record ExerciseForCourseOverviewDTO(ExerciseType type, Long id, String ti
     }
 
     /**
+     * JPQL constructor for a page that does not show the variant group of the exercise.
+     */
+    public ExerciseForCourseOverviewDTO(Class<? extends Exercise> type, Long id, String title, Double maxPoints, @Nullable Double bonusPoints, @Nullable ZonedDateTime releaseDate,
+            @Nullable ZonedDateTime startDate, @Nullable ZonedDateTime dueDate, @Nullable ZonedDateTime assessmentDueDate, AssessmentType assessmentType,
+            @Nullable DifficultyLevel difficulty, ExerciseMode mode, IncludedInOverallScore includedInOverallScore, @Nullable Boolean presentationScoreEnabled,
+            boolean allowFeedbackRequests, @Nullable Boolean allowOnlineEditor, @Nullable Boolean allowOfflineIde, @Nullable Boolean staticCodeAnalysisEnabled,
+            @Nullable ZonedDateTime buildAndTestStudentSubmissionsAfterDueDate) {
+        this(type, id, title, maxPoints, bonusPoints, releaseDate, startDate, dueDate, assessmentDueDate, assessmentType, difficulty, mode, includedInOverallScore,
+                presentationScoreEnabled, allowFeedbackRequests, allowOnlineEditor, allowOfflineIde, staticCodeAnalysisEnabled, buildAndTestStudentSubmissionsAfterDueDate, null,
+                null, null, null, null, null, null, null);
+    }
+
+    /**
      * Builds the wire DTO after its two collections and the user's team assignment have been loaded independently.
      */
     public ExerciseOverviewDTO toOverviewDTO(Set<String> categories, @Nullable Long studentAssignedTeamId, Set<ParticipationOverviewDTO> studentParticipations,

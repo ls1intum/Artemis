@@ -70,7 +70,7 @@ describe('CourseLearnerProfileComponent', () => {
             );
         });
 
-        vi.spyOn(courseLearnerProfileApi, 'getCourseLearnerProfiles').mockReturnValue(of(profiles));
+        vi.spyOn(courseLearnerProfileApi, 'createMissingCourseLearnerProfiles').mockReturnValue(of(profiles));
 
         updateCourseLearnerProfileSpy = vi.spyOn(courseLearnerProfileApi, 'updateCourseLearnerProfile');
 
@@ -227,7 +227,7 @@ describe('CourseLearnerProfileComponent', () => {
         it('should handle non-HTTP error when loading profiles', async () => {
             // Arrange
             const genericError = new Error('Network error');
-            vi.spyOn(courseLearnerProfileApi, 'getCourseLearnerProfiles').mockReturnValue(throwError(() => genericError));
+            vi.spyOn(courseLearnerProfileApi, 'createMissingCourseLearnerProfiles').mockReturnValue(throwError(() => genericError));
             const alertSpy = vi.spyOn(alertService, 'addAlert');
 
             // Act - Call ngOnInit which internally calls loadProfiles

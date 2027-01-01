@@ -198,7 +198,7 @@ describe('AccountSettingsDialogComponent', () => {
             await pause();
 
             const request = http.expectOne(EMAIL_ALLOWED_URL);
-            expect(request.request.method).toBe('POST');
+            expect(request.request.method).toBe('QUERY');
             expect(request.request.body).toEqual({ email: 'grace@example.com' });
             http.verify();
         });
