@@ -33,7 +33,6 @@ describe('AccountInformationComponent', () => {
         userIdentity: ReturnType<typeof signal<User | undefined>>;
         setImageUrl: ReturnType<typeof vi.fn>;
         identity: ReturnType<typeof vi.fn>;
-        getPendingEmailChange: ReturnType<typeof vi.fn>;
     };
     let profileServiceMock: { getProfileInfo: ReturnType<typeof vi.fn>; isModuleFeatureActive: ReturnType<typeof vi.fn> };
     let userSettingsServiceMock: { updateProfilePicture: ReturnType<typeof vi.fn> };
@@ -43,8 +42,8 @@ describe('AccountInformationComponent', () => {
         accountServiceMock = {
             userIdentity: signal<User | undefined>({ id: 99, internal: true } as User),
             setImageUrl: vi.fn(),
-            identity: vi.fn().mockResolvedValue({ id: 99, internal: true }),
-            getPendingEmailChange: vi.fn().mockReturnValue(of(undefined)),
+            // the pending email change is only loaded for an internal account, see the tests of it
+            identity: vi.fn().mockResolvedValue(undefined),
         };
         profileServiceMock = { getProfileInfo: vi.fn().mockReturnValue({ mailConfigured: true }), isModuleFeatureActive: vi.fn().mockReturnValue(false) };
         userSettingsServiceMock = {
@@ -198,8 +197,11 @@ describe('AccountInformationComponent', () => {
             newAddressConfirmed: false,
         };
 
-        async function render(): Promise<void> {
+        /** Renders the page; the server answers with the pending request, or 204 if there is none. */
+        async function render(pendingEmailChange?: PendingEmailChange): Promise<void> {
             fixture.detectChanges();
+            const request = await vi.waitFor(() => httpMock.expectOne({ method: 'GET', url: '/api/account/pending-email-change' }));
+            request.flush(pendingEmailChange ?? null, pendingEmailChange ? undefined : { status: 204, statusText: 'No Content' });
             await fixture.whenStable();
             fixture.detectChanges();
         }
@@ -210,11 +212,11 @@ describe('AccountInformationComponent', () => {
 
         beforeEach(() => {
             accountServiceMock.userIdentity.set({ id: 99, internal: true, email: 'john.doe@mail.com' } as User);
+            accountServiceMock.identity.mockResolvedValue({ id: 99, internal: true });
         });
 
         it('shows the pending request with the confirmation state of both addresses', async () => {
-            accountServiceMock.getPendingEmailChange.mockReturnValue(of(pending));
-            await render();
+            await render(pending);
 
             expect(byTestId('account-status-messages')).not.toBeNull();
             expect(byTestId('pending-email-change-new-email').nativeElement.textContent).toBe('new.email@mail.com');
@@ -227,6 +229,7 @@ describe('AccountInformationComponent', () => {
         it('shows no notice when no email change is pending', async () => {
             await render();
 
+            expect(comp.pendingEmailChange()).toBeUndefined();
             expect(byTestId('account-status-messages')).toBeNull();
         });
 
@@ -236,9 +239,11 @@ describe('AccountInformationComponent', () => {
         ])('does not load a pending request for $name', async ({ identity, saml2 }) => {
             accountServiceMock.identity.mockResolvedValue(identity);
             profileServiceMock.isModuleFeatureActive.mockReturnValue(saml2);
-            await render();
+            fixture.detectChanges();
+            await fixture.whenStable();
 
-            expect(accountServiceMock.getPendingEmailChange).not.toHaveBeenCalled();
+            expect(accountServiceMock.identity).toHaveBeenCalledOnce();
+            httpMock.expectNone('/api/account/pending-email-change');
         });
 
         it('announces the confirmation mails of a request created by the settings dialog', async () => {
@@ -253,8 +258,7 @@ describe('AccountInformationComponent', () => {
 
         it('resends the confirmation mails and shows the restarted request', async () => {
             const restarted = { ...pending, currentAddressConfirmed: false };
-            accountServiceMock.getPendingEmailChange.mockReturnValue(of(pending));
-            await render();
+            await render(pending);
 
             byTestId('resend-email-change-button').query(By.css('button')).nativeElement.click();
             const resend = httpMock.expectOne({ method: 'POST', url: '/api/account/pending-email-change/resend' });
@@ -267,8 +271,7 @@ describe('AccountInformationComponent', () => {
         });
 
         it('shows the message of a known error when resending too soon', async () => {
-            accountServiceMock.getPendingEmailChange.mockReturnValue(of(pending));
-            await render();
+            await render(pending);
 
             comp.resendConfirmationMails();
             httpMock
@@ -281,8 +284,7 @@ describe('AccountInformationComponent', () => {
         });
 
         it('cancels the pending request', async () => {
-            accountServiceMock.getPendingEmailChange.mockReturnValue(of(pending));
-            await render();
+            await render(pending);
 
             byTestId('cancel-email-change-button').query(By.css('button')).nativeElement.click();
             httpMock.expectOne({ method: 'DELETE', url: '/api/account/pending-email-change' }).flush(null);
@@ -293,8 +295,7 @@ describe('AccountInformationComponent', () => {
         });
 
         it('keeps the pending request and shows a generic message when cancelling fails', async () => {
-            accountServiceMock.getPendingEmailChange.mockReturnValue(of(pending));
-            await render();
+            await render(pending);
 
             comp.cancelEmailChange();
             httpMock.expectOne({ method: 'DELETE', url: '/api/account/pending-email-change' }).flush(null, { status: 500, statusText: 'Internal Server Error' });
@@ -305,10 +306,10 @@ describe('AccountInformationComponent', () => {
 
         it('disables resending when the server cannot send mails', async () => {
             profileServiceMock.getProfileInfo.mockReturnValue({ mailConfigured: false });
-            accountServiceMock.getPendingEmailChange.mockReturnValue(of(pending));
+            fixture.destroy();
             fixture = TestBed.createComponent(AccountInformationComponent);
             comp = fixture.componentInstance;
-            await render();
+            await render(pending);
 
             expect(byTestId('resend-email-change-button').query(By.css('button')).nativeElement.disabled).toBe(true);
         });

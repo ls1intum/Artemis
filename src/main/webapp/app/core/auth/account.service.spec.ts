@@ -1149,28 +1149,6 @@ describe('AccountService', () => {
         });
     });
 
-    describe('pending email change', () => {
-        const url = '/api/account/pending-email-change';
-
-        it('should load the pending email change', () => {
-            const next = vi.fn();
-
-            accountService.getPendingEmailChange().subscribe(next);
-
-            httpMock.expectOne({ method: 'GET', url }).flush(pendingEmailChange);
-            expect(next).toHaveBeenCalledExactlyOnceWith(pendingEmailChange);
-        });
-
-        it('should return undefined when no email change is pending', () => {
-            const next = vi.fn();
-
-            accountService.getPendingEmailChange().subscribe(next);
-
-            httpMock.expectOne({ method: 'GET', url }).flush(null, { status: 204, statusText: 'No Content' });
-            expect(next).toHaveBeenCalledExactlyOnceWith(undefined);
-        });
-    });
-
     describe('test setImageUrl', () => {
         it('should set image url when user identity exists', () => {
             accountService.userIdentity.set({ id: 1 } as User);

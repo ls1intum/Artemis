@@ -9,7 +9,6 @@ import { deepClone } from 'app/foundation/util/deep-clone.util';
 import { LLMSelectionDecision } from 'app/account/user/shared/dto/updateLLMSelectionDecision.dto';
 import { Authority } from 'app/foundation/constants/authority.constants';
 import { BasicInformationUpdateResult } from 'app/openapi/model/basic-information-update-result';
-import { PendingEmailChange } from 'app/openapi/model/pending-email-change';
 
 export class MockAccountService implements IAccountService {
     userIdentity = signal<User | undefined>(undefined);
@@ -49,7 +48,6 @@ export class MockAccountService implements IAccountService {
     readonly isAdmin = signal(true);
     readonly isSuperAdmin = signal(true);
     save = (account: any) => of<BasicInformationUpdateResult>({});
-    getPendingEmailChange = () => of(undefined as PendingEmailChange | undefined);
     setUserAcceptedExternalLLMUsage = (accepted: boolean) => of();
     // Both mirror the real service so specs can observe the cached decision (the Iris chatbot gates its
     // AI-selection modal on it). restore… keeps an absent timestamp absent, exactly like production.

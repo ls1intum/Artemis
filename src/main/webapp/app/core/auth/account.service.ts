@@ -20,7 +20,6 @@ import { SKIP_HTTP_ERROR_ALERT } from 'app/core/interceptor/errorhandler.interce
 import { AccountApi } from 'app/openapi/api/account-api';
 import { PublicAccountApi } from 'app/openapi/api/public-account-api';
 import { BasicInformationUpdateResult } from 'app/openapi/model/basic-information-update-result';
-import { PendingEmailChange } from 'app/openapi/model/pending-email-change';
 import { User as UserFromServer } from 'app/openapi/model/user';
 
 type CourseRole = 'STUDENT' | 'TEACHING_ASSISTANT' | 'EDITOR' | 'INSTRUCTOR';
@@ -149,14 +148,6 @@ export class AccountService implements IAccountService {
             { login: user.login!, firstName: user.firstName, lastName: user.lastName, email: user.email, langKey: user.langKey },
             { context: new HttpContext().set(SKIP_HTTP_ERROR_ALERT, true) },
         );
-    }
-
-    /**
-     * Loads the pending email change request of the signed-in account.
-     * @returns the pending request, or undefined when there is none (the server answers 204)
-     */
-    getPendingEmailChange(): Observable<PendingEmailChange | undefined> {
-        return this.accountApi.getPendingEmailChange().pipe(map((pendingEmailChange) => pendingEmailChange ?? undefined));
     }
 
     authenticate(identity?: User) {
