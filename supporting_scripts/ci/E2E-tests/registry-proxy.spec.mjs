@@ -6,6 +6,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const script = fileURLToPath(new URL('../pull-through-registry-proxy.sh', import.meta.url));
+const prePull = fileURLToPath(new URL('./prepull-exercise-images.sh', import.meta.url));
 const proxy = 'registry.example/hub-cache';
 const directories = [];
 afterEach(() => {
@@ -19,7 +20,7 @@ afterEach(() => {
  * @param options `present` lists images that already exist, `failing` lists references whose pull fails, `pullsWaitForEachOther` lets a pull end only once that
  *     many pulls have started
  */
-function run(images, { present = [], failing = [], refresh = false, proxyReachable = true, timeoutAvailable = true, pullsWaitForEachOther = 0, env = {} } = {}) {
+function run(images, { command = script, present = [], failing = [], refresh = false, proxyReachable = true, timeoutAvailable = true, pullsWaitForEachOther = 0, env = {} } = {}) {
     const directory = mkdtempSync(join(tmpdir(), 'artemis registry proxy '));
     directories.push(directory);
     const calls = join(directory, 'docker-calls');
@@ -47,7 +48,7 @@ exit 0
     // `timeout` is replaced by a pass-through, so the stub decides the outcome of a pull on every platform.
     if (timeoutAvailable) writeFileSync(join(directory, 'timeout'), '#!/bin/sh\nshift 2\nexec "$@"\n', { mode: 0o700 });
     // Without a timeout utility the PATH holds only the stubs, so neither `timeout` nor `gtimeout` can be found.
-    const result = spawnSync(timeoutAvailable ? 'bash' : '/bin/bash', [script, ...(refresh ? ['--refresh'] : []), ...images], {
+    const result = spawnSync(timeoutAvailable ? 'bash' : '/bin/bash', [command, ...(refresh ? ['--refresh'] : []), ...images], {
         encoding: 'utf8',
         env: { ...process.env, PATH: timeoutAvailable ? `${directory}:${process.env.PATH}` : directory, TEST_DOCKER_CALLS: calls, DOCKER_HUB_PROXY: proxy, ...env },
     });
@@ -55,6 +56,14 @@ exit 0
 }
 
 describe('pull-through-registry-proxy.sh', () => {
+    it('provisions the prepared Gradle image alongside the configured Java image', () => {
+        const { status, calls } = run([], { command: prePull });
+        expect(status).toBe(0);
+        const regular = calls.find((call) => call.startsWith(`pull --quiet ${proxy}/ls1tum/artemis-maven-template:`) && !call.endsWith('-gradle'));
+        expect(regular).toBeDefined();
+        expect(calls).toContain(`${regular}-gradle`);
+    });
+
     it('leaves an image alone that is already present', () => {
         const { status, calls } = run(['alpine:3'], { present: ['alpine:3'] });
         expect(status).toBe(0);
@@ -144,7 +153,7 @@ describe('pull-through-registry-proxy.sh', () => {
         const { status, calls, stdout } = run(['alpine:3', 'ghcr.io/ls1intum/artemis:latest'], { timeoutAvailable: false });
         expect(status).toBe(1);
         expect(calls.some((call) => call.startsWith('pull'))).toBe(false);
-        expect(stdout).toContain("::error title=Cannot bound the image pull::");
+        expect(stdout).toContain('::error title=Cannot bound the image pull::');
         expect(stdout).toContain("neither 'timeout' nor 'gtimeout' is available");
     });
 

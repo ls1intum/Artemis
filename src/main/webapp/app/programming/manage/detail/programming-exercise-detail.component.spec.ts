@@ -650,7 +650,9 @@ describe('ProgrammingExerciseDetailComponent', () => {
             data: { defaultDockerImage: Signal<string | undefined> };
         };
         expect(containersDetail.data.defaultDockerImage()).toBeUndefined();
-        const getTemplateStub = vi.spyOn(TestBed.inject(BuildPhasesTemplateService), 'getTemplate').mockReturnValue(of({ dockerImage: 'language-default:1', phases: [] }));
+        const getTemplateStub = vi
+            .spyOn(TestBed.inject(BuildPhasesTemplateService), 'getTemplate')
+            .mockReturnValue(of({ dockerImage: 'prepared:1', fallbackDockerImage: 'language-default:1', phases: [] }));
 
         comp.loadDefaultDockerImage(programmingExercise);
 

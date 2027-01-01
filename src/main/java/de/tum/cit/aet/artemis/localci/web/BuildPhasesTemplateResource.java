@@ -20,11 +20,11 @@ import org.springframework.web.bind.annotation.RestController;
 import de.tum.cit.aet.artemis.core.security.annotations.EnforceAtLeastStudent;
 import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;
 import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
+import de.tum.cit.aet.artemis.localci.dto.BuildPhasesTemplateDTO;
 import de.tum.cit.aet.artemis.localci.service.BuildPhasesTemplateService;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingLanguage;
 import de.tum.cit.aet.artemis.programming.domain.ProjectType;
 import de.tum.cit.aet.artemis.programming.dto.BuildPhaseDTO;
-import de.tum.cit.aet.artemis.programming.dto.BuildPlanPhasesDTO;
 
 /**
  * Service for retrieving build phases template files based on the programming language, project type, and
@@ -66,7 +66,7 @@ public class BuildPhasesTemplateResource {
      */
     @GetMapping({ "templates/{language}/{projectType}", "templates/{language}" })
     @EnforceAtLeastStudent
-    public ResponseEntity<BuildPlanPhasesDTO> getBuildPhasesTemplate(@PathVariable ProgrammingLanguage language, @PathVariable Optional<ProjectType> projectType,
+    public ResponseEntity<BuildPhasesTemplateDTO> getBuildPhasesTemplate(@PathVariable ProgrammingLanguage language, @PathVariable Optional<ProjectType> projectType,
             @RequestParam(value = "staticAnalysis", defaultValue = "false") boolean staticAnalysis,
             @RequestParam(value = "sequentialRuns", defaultValue = "false") boolean sequentialRuns, @RequestParam(value = "examMode") boolean examMode) {
         log.debug("REST request to get phases template for programming language {} and project type {}, static Analysis: {}, sequential Runs {}, exam mode {}", language,
@@ -88,7 +88,7 @@ public class BuildPhasesTemplateResource {
      * @param examMode            Whether the exercise is in exam mode
      * @return The requested build plan phases, or 404 if the phases don't exist
      */
-    private ResponseEntity<BuildPlanPhasesDTO> getBuildPhasesTemplateFileContentWithResponse(ProgrammingLanguage language, Optional<ProjectType> optionalProjectType,
+    private ResponseEntity<BuildPhasesTemplateDTO> getBuildPhasesTemplateFileContentWithResponse(ProgrammingLanguage language, Optional<ProjectType> optionalProjectType,
             boolean staticAnalysis, boolean sequentialRuns, boolean examMode) {
         try {
             List<BuildPhaseDTO> phases = buildPhasesTemplateService.getBuildPlanPhasesFor(language, optionalProjectType, staticAnalysis, sequentialRuns);
@@ -100,7 +100,7 @@ public class BuildPhasesTemplateResource {
             }
             final String image = buildPhasesTemplateService.getTemplateDockerImageFor(language, optionalProjectType, staticAnalysis, sequentialRuns);
 
-            return ResponseEntity.ok(new BuildPlanPhasesDTO(phases, image));
+            return ResponseEntity.ok(new BuildPhasesTemplateDTO(phases, image, buildPhasesTemplateService.getDefaultDockerImageFor(language, optionalProjectType)));
         }
         catch (IOException ex) {
             log.warn("Error when retrieving phases template file", ex);

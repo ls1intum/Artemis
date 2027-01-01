@@ -277,7 +277,7 @@ public class BuildPhasesTemplateService {
      * @param projectType         to get the image for
      * @return the string of the docker image
      */
-    private String getDefaultDockerImageFor(ProgrammingLanguage programmingLanguage, Optional<ProjectType> projectType) {
+    public String getDefaultDockerImageFor(ProgrammingLanguage programmingLanguage, Optional<ProjectType> projectType) {
         if (programmingLanguage.equals(ProgrammingLanguage.JAVA) && projectType.isEmpty()) {
             // to be backwards compatible, we assume that java exercises without project type are plain maven projects
             projectType = Optional.of(ProjectType.PLAIN_MAVEN);

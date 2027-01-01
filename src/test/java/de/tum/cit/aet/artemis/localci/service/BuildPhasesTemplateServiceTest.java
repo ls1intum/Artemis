@@ -85,6 +85,7 @@ class BuildPhasesTemplateServiceTest {
         ReflectionTestUtils.setField(mirrorService, "mirrorUrl", " https://reposilite.aet.cit.tum.de/releases ");
         assertThat(service.getTemplateDockerImageFor(exercise, config)).isEqualTo("java-gradle");
         assertThat(service.getTemplateDockerImageFor(ProgrammingLanguage.JAVA, project, false, false)).isEqualTo("java-gradle");
+        assertThat(service.getDefaultDockerImageFor(ProgrammingLanguage.JAVA, project)).as("fallback in the template response").isEqualTo("java");
         assertThat(service.getDefaultDockerImageFor(exercise)).as("fallback for a stored plan").isEqualTo("java");
 
         config.setSequentialTestRuns(true);

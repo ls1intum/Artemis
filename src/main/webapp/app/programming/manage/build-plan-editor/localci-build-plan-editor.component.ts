@@ -223,7 +223,7 @@ export class LocalCIBuildPlanEditorComponent implements OnInit, ComponentCanDeac
     }
 
     /**
-     * Requests the language default plan. Its image is the placeholder of every container without an image of its
+     * Requests the language default plan. Its fallback image is the placeholder of every container without an image of its
      * own; its phases seed one default container while the editor is still empty, as a null configuration builds with
      * them. A response for a previously opened exercise is ignored.
      */
@@ -246,9 +246,7 @@ export class LocalCIBuildPlanEditorComponent implements OnInit, ComponentCanDeac
                     if (this.programmingExercise()?.id !== exercise.id) {
                         return;
                     }
-                    if (template.dockerImage) {
-                        this.defaultDockerImage.set(template.dockerImage);
-                    }
+                    this.defaultDockerImage.set(template.fallbackDockerImage ?? template.dockerImage ?? '');
                     // checked on arrival: the instructor may have added a container while the request was in flight
                     if (template.phases?.length && this.containers().length === 0) {
                         const seeded = [{ name: DEFAULT_BUILD_CONTAINER_NAME, phases: template.phases }];
