@@ -343,6 +343,7 @@ export class PresentationAssessmentInstanceFormDialogComponent {
         });
         effect(() => {
             const instance = this.instance();
+            const presentationDate = instance ? instance.presentationDate : dayjs();
             this.dateTextValid.set(true);
             this.timeTextValid.set(true);
             this.assignedStudents.set([...this.initialAssignedStudents()]);
@@ -353,8 +354,8 @@ export class PresentationAssessmentInstanceFormDialogComponent {
                 ...(isSet(instance?.resultPoints) ? [Validators.required] : []),
             ]);
             this.editForm.reset({
-                presentationDate: instance?.presentationDate?.startOf('day'),
-                presentationTime: instance?.presentationDate,
+                presentationDate: presentationDate?.startOf('day'),
+                presentationTime: presentationDate,
                 resultPoints: instance?.resultPoints,
                 passed: instance?.passed ?? undefined,
                 maxPoints: this.presentationAssessment().maxPoints ?? 0,

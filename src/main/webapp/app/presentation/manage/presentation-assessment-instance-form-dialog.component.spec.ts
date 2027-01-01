@@ -69,6 +69,8 @@ describe('PresentationAssessmentInstanceFormDialogComponent', () => {
         fixture.detectChanges();
     });
 
+    afterEach(() => vi.useRealTimers());
+
     function query(selector: string): HTMLElement | null {
         return fixture.nativeElement.querySelector(selector);
     }
@@ -83,6 +85,20 @@ describe('PresentationAssessmentInstanceFormDialogComponent', () => {
         expect(component.editForm.controls.presentationDate.value?.hour()).toBe(0);
         expect(component.editForm.controls.presentationTime.value?.hour()).toBe(13);
         expect(component.editForm.controls.presentationTime.value?.minute()).toBe(26);
+    });
+
+    it('should preselect the current date and time for a new instance', () => {
+        vi.useFakeTimers({ toFake: ['Date'] });
+        vi.setSystemTime(new Date(2026, 7, 10, 14, 45, 30));
+        fixture.componentRef.setInput('instance', undefined);
+        fixture.detectChanges();
+
+        expect(component.editForm.controls.presentationDate.value?.format('YYYY-MM-DD HH:mm')).toBe('2026-08-10 00:00');
+        expect(component.editForm.controls.presentationTime.value?.format('HH:mm')).toBe('14:45');
+
+        component.save();
+
+        expect(saved).toHaveBeenCalledExactlyOnceWith({ kind: 'create', request: expect.objectContaining({ presentationDate: dayjs('2026-08-10T14:45:00') }) });
     });
 
     it('should obtain localized language option labels from the translation service', () => {
