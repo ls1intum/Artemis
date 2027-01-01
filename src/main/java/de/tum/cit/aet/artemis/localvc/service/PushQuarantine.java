@@ -12,6 +12,7 @@ import java.util.regex.Pattern;
 import org.apache.commons.io.FileUtils;
 import org.eclipse.jgit.internal.storage.file.FileRepository;
 import org.eclipse.jgit.lib.Repository;
+import org.eclipse.jgit.lib.RepositoryCache;
 import org.eclipse.jgit.storage.file.FileRepositoryBuilder;
 
 /**
@@ -170,6 +171,9 @@ public final class PushQuarantine implements AutoCloseable {
             return;
         }
         closed = true;
+        // JGit opens the real repository, whose objects can be read here as well, through its global cache. It would stay open there for an hour, and a network file system
+        // cannot delete the directory of a repository with open files.
+        RepositoryCache.unregister(repository);
         repository.close();
         FileUtils.deleteQuietly(directory.toFile());
     }
