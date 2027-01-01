@@ -12,7 +12,14 @@ import lectureOverviewCurrent from '../assets/lectures/lecture-overview-current.
 import lectureOverviewPast from '../assets/lectures/lecture-overview-past.png';
 import lectureDetails from '../assets/lectures/lecture-details.png';
 import lectureCombinedView from '../assets/lectures/lecture-combined-view.png';
+import lecturePlayer from '../assets/lectures/lecture-player.png';
+import lectureSlides from '../assets/lectures/lecture-slides.png';
+import lecturePlayerPhone from '../assets/lectures/lecture-player-phone.png';
+import lectureResume from '../assets/lectures/lecture-resume.png';
+import lectureLiveQuiz from '../assets/lectures/lecture-live-quiz.png';
+import lectureQuizResult from '../assets/lectures/lecture-quiz-result.png';
 import lectureResult from '../assets/lectures/lecture-result.png';
+import lectureNext from '../assets/lectures/lecture-next.png';
 import trailerStudent from './assets/trailer-student.mp4';
 
 ## Overview
@@ -73,24 +80,57 @@ Lectures can be divided into lecture units, which can be of the following types:
 Choose **Start lecture** to begin with the first available unit, or **Play** on a recording to start there.
 Artemis opens the lecture across the window, even if your browser blocks fullscreen. Use **Back to lecture** to return to the list.
 
-When a recording ends, **Next unit** opens the following item after eight seconds. Choose **Stay here** to review
+<Image src={lecturePlayer} alt="A programming recording with Slides off, the current transcript line highlighted below the video and Iris on the right."
+       size={ImageSize.large} caption="Select a line in the transcript to replay that part of the recording." />
+
+When a recording ends, **Auto-next** opens the following item after eight seconds. Choose **Stay here** to review
 the material, or turn off **Auto-next** to move at your own pace. For text, choose **Mark as read** when you finish.
 Use **Next unit** to move on without changing the checkmark. Links and downloads require your own action.
 
-When you reach a quiz, check the details before opening it. A new practice result or a finished live quiz can start
-the countdown. In the online programming editor, a new full-score result can start it once your changes are committed.
-You can stay to inspect feedback. At the end of the last unit, the same countdown takes you to the next available
-lecture. Choose **Stay here** to cancel, or **Start lecture** to continue immediately.
-If your instructor announced an upcoming item, the player shows its release time in your time zone.
+When you finish the last unit, the same countdown takes you to the next available lecture.
+Choose **Stay here** to cancel, or select the countdown to continue immediately. With **Auto-next** off,
+choose **Start lecture** when you are ready. If your instructor announced an upcoming item, the player
+shows its release time in your time zone.
+
+<Image src={lectureNext} alt="The final reading names Algorithms and Complexity as the next lecture and offers Stay here and Next in 8s."
+       size={ImageSize.large} caption="Check the name of the next lecture before continuing." />
+
+#### Quizzes and programming exercises
+
+You choose when to start a quiz. A new practice result or a finished live quiz can start the countdown.
+In the online programming editor, a new full-score result can start it once your changes are committed.
+Choose **Stay here** to review feedback. Editing your code also cancels the countdown.
+
+<details>
+<summary>Where do I see the quiz timer and the next release date?</summary>
+
+<Image src={lectureLiveQuiz} alt="A live quiz with 1 minute and 19 seconds remaining. The lecture bar shows that the next unit opens on January 8."
+       size={ImageSize.large} caption="Time left applies to your quiz. The date above it tells you when the next unit opens." />
+
+</details>
+
+<details>
+<summary>How do I review feedback before moving on?</summary>
+
+<Image src={lectureQuizResult} alt="The graded practice answers show a score of 100% and a countdown to the Java exercise."
+       size={ImageSize.large} caption="Choose Stay here to compare your answers with the solution." />
 
 <Image src={lectureResult} alt="The online code editor shows a full score and an eight-second countdown to the next reading."
        size={ImageSize.large} caption="Choose Stay here to review the code and test results before you continue." />
 
+</details>
+
 ### Resume a Recording
 
-For supported recordings, Artemis saves your position and which parts you watched. The percentage counts a replayed
-part once and skips the time you jumped over. Select **Resume** on any device or **Start over** to replay the recording.
-A link to a particular moment opens there. External players that do not report playback support manual navigation only.
+Artemis saves your position in supported recordings as you watch and when you pause. When you play the unit again,
+even on another device, the recording resumes automatically. This also works when **Auto-next** takes you there.
+**Resume** shows the saved time. Choose **Start over** to replay from the beginning.
+
+<Image src={lectureResume} alt="The recording shows 45% watched, Clear history, Start over and Resume at 0:27."
+       size={ImageSize.medium} caption="The time shows where you left off. The percentage counts each part you watched once." />
+
+Skipping ahead does not count the skipped section as watched. A link to a particular moment opens there.
+External players that do not report playback support manual navigation only.
 
 **Clear history** removes your saved position and watched percentage for that recording. Your watch history is private.
 It does not change your completion checkmarks, grades or competency progress.
@@ -119,8 +159,20 @@ between the hits and **Clear search** ending it.
 
 ### Combined View / Fullscreen
 
-During playback, switch on **Slides** to see a recording’s PDF. Iris appears on the right when available.
-On a narrow screen, use the tabs to switch between the lecture and Iris.
+Slides start hidden. Switch on **Slides** to see a recording’s PDF. Iris appears on the right when available.
+
+<Image src={lectureSlides} alt="The Slides switch is on. The PDF viewer sits between the video and Iris."
+       size={ImageSize.large} caption="Switch off Slides to give the video more room." />
+
+<details>
+<summary>How do I see slides and Iris on a phone?</summary>
+
+On a narrow screen, scroll below the transcript to read the slides. Use the tabs to switch between the lecture and Iris.
+
+<Image src={lecturePlayerPhone} alt="The phone layout stacks the video, transcript and PDF under the Lecture content and Iris tabs."
+       size={ImageSize.small} caption="Choose Lecture content to return to the recording." />
+
+</details>
 
 A citation can also open a combined view with the recording above the slides. In this view you can drag the divider
 to give either one more room. Iris receives the current slide page and, after you have played the video, its current moment with each question. This
