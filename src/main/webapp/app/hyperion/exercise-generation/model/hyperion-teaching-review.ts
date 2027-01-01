@@ -41,10 +41,10 @@ const STUDENT_INTENT =
 const PRIOR_KNOWLEDGE = /\b(?:can already|already (?:can|know|understand)|(?:können|wissen|kennen|beherrschen)\b.*?\b(?:schon|bereits))\b/i;
 const VERBS: [CompetencyTaxonomy, RegExp][] = [
     [CompetencyTaxonomy.CREATE, /\b(?:create|design|derive|entwerfen|entwickeln|erstellen|herleiten)\b/i],
-    [CompetencyTaxonomy.EVALUATE, /\b(?:evaluate|justify|defend|bewerten|evaluieren|begründen)\b/i],
-    [CompetencyTaxonomy.ANALYZE, /\b(?:analy[sz]e|compare|distinguish|debug|analysieren|vergleichen|unterscheiden)\b/i],
+    [CompetencyTaxonomy.EVALUATE, /\b(?:evaluate|justify|defend|bewerten?|evaluieren?|begründen?)\b/i],
+    [CompetencyTaxonomy.ANALYZE, /\b(?:analy[sz]e|compare|distinguish|debug|analysieren?|vergleichen?|unterscheiden?)\b/i],
     [CompetencyTaxonomy.APPLY, /\b(?:apply|implement|use|calculate|write|build|anwend(?:en)?|umsetzen|implementieren|berechnen|schreiben)\b/i],
-    [CompetencyTaxonomy.UNDERSTAND, /\b(?:understand|explain|describe|verstehen|erklären|beschreiben)\b/i],
+    [CompetencyTaxonomy.UNDERSTAND, /\b(?:understand|explain|describe|verstehen?|erklären?|beschreiben?)\b/i],
     [CompetencyTaxonomy.REMEMBER, /\b(?:remember|recall|name|list|erinnern|nennen|auflisten)\b/i],
 ];
 
@@ -222,7 +222,7 @@ const ACTIONS_REQUIRING_REASONING = new Set([CompetencyTaxonomy.ANALYZE, Compete
 function expression(line: string): string | undefined {
     const statement = line.trim().replace(/;$/, '');
     if (statement.length < 12 || !/[()+*/%<>=-]/.test(statement)) return undefined;
-    if (!/^(?:return\s|[a-zA-Z_]\w*\s*=(?!=)|(?:let\s+(?:rec\s+)?\w+\s+.+?=))/.test(statement)) return undefined;
+    if (!/^(?:return\s|(?:(?:final\s+|const\s+)?\w+\s+)?[a-zA-Z_]\w*\s*=(?!=)|let\s+(?:rec\s+)?\w+\s+.+?=)/.test(statement)) return undefined;
     return statement.replace(/\s+/g, ' ');
 }
 
@@ -256,11 +256,14 @@ function goalChecks(goals: GoalReview[], instructions: Map<Task, string>): Teach
             continue;
         }
         // A solver can return the right value without doing the reasoning the instructor asked for.
-        if (goal.level && ACTIONS_REQUIRING_REASONING.has(goal.level)) {
-            const pattern = VERBS.find(([level]) => level === goal.level)?.[1];
-            if (goal.tasks.every((task) => !pattern?.test(instructions.get(task) ?? ''))) {
-                findings.push({ check: 'reasoning', evidence: goal.text + ' → ' + goal.tasks.map((task) => task.title).join(', ') });
-            }
+        const missingReasoning = VERBS.some(
+            ([level, pattern]) =>
+                ACTIONS_REQUIRING_REASONING.has(level) &&
+                (goal.level === level || pattern.test(goal.text)) &&
+                goal.tasks.every((task) => !pattern.test(instructions.get(task) ?? '')),
+        );
+        if (missingReasoning) {
+            findings.push({ check: 'reasoning', evidence: goal.text + ' → ' + goal.tasks.map((task) => task.title).join(', ') });
         }
         if (goal.level === CompetencyTaxonomy.CREATE && goal.tasks.every((task) => task.work?.action === 'complete')) {
             findings.push({ check: 'designChoice', evidence: goal.text + ' → ' + goal.tasks.map((task) => task.work?.path).join(', ') });

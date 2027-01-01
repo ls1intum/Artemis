@@ -227,6 +227,9 @@ describe('instructor checks on the saved exercise', () => {
 
     it.each([
         ['fare.py', '# TODO: return min(12, 2 * stops)', 'return min(12, 2 * stops)'],
+        ['Stack.java', '// TODO: int capped = Math.min(12, fare);', 'int capped = Math.min(12, fare);'],
+        ['main.c', '// TODO int capped = fare < 12 ? fare : 12;', 'int capped = fare < 12 ? fare : 12;'],
+        ['assignment.ml', '(* TODO let capped = min 12 fare *)', 'let capped = min 12 fare'],
         ['main.c', '// TODO return total + extra;', 'return total + extra;'],
         ['Stack.java', '/* TODO: return size == limit; */', 'return size == limit;'],
         ['assignment.ml', '(* TODO let double n = 2 * n *)', 'let double n = 2 * n'],
@@ -272,6 +275,26 @@ describe('instructor checks on the saved exercise', () => {
         expect(goals.map((goal) => goal.tasks.length)).toEqual([1, 1, 0]);
         expect(evidence?.findings).toContainEqual({ check: 'reasoning', evidence: 'Explain why the fare is capped → Implement fare calculation' });
         expect(evidence?.findings).toContainEqual({ check: 'noTask', evidence: 'Design a vending machine' });
+    });
+
+    it.each([
+        ['Die Wahl der Datenstruktur begründen', 'Begründe die Wahl der Datenstruktur.'],
+        ['Einen begrenzten Stack erklären', 'Erkläre den begrenzten Stack anhand eines Beispiels.'],
+        ['Zwei begrenzte Stack-Implementierungen vergleichen', 'Vergleiche die beiden begrenzten Stack-Implementierungen.'],
+    ])('accepts a German imperative for %s', (goal, instruction) => {
+        const brief = 'Lernziele: ' + goal;
+        const problemStatement = '[task][Datenstruktur für einen begrenzten Stack](pushFull,reuse)\n' + instruction;
+        const result = teachingReview({ ...context, brief }, { ...snapshot, problemStatement });
+        expect(result.goals[0].tasks).toHaveLength(1);
+        expect(result.evidence?.findings).toEqual([]);
+    });
+
+    it('checks reasoning in combined goals independently of the displayed level', () => {
+        const brief = 'Learning goals: Implement capped bus fares and explain why they are capped';
+        const problemStatement = '[task][Implement capped bus fares](pushFull,reuse)';
+        const result = teachingReview({ ...context, brief }, { ...snapshot, problemStatement });
+        expect(result.evidence?.findings.map((finding) => finding.check)).toEqual(['reasoning']);
+        expect(teachingReview({ ...context, brief }, { ...snapshot, problemStatement: problemStatement + '\nExplain the cap.' }).evidence?.findings).toEqual([]);
     });
 
     it('compares the requested cognitive action with the task and the actual starter work', () => {
