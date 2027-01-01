@@ -149,11 +149,11 @@ function terms(text: string): Set<string> {
 }
 
 /** A numbered instruction can precede its checkbox. A new numbered item or section ends the preceding task's prose. */
-function taskInstructions(before: string, after: string): string {
+function taskInstructions(before: string, after: string, onlyTask: boolean): string {
     const boundary = /^[ \t]*(?:(\d+[.)][ \t]+)|#|```|@(?:start|end)uml)/gm;
     const previous = [...before.matchAll(boundary)].at(-1);
     const numbered = previous?.[1] ? before.slice(previous.index) : '';
-    return numbered + ' ' + after.split(boundary, 1)[0];
+    return numbered + ' ' + after.split(onlyTask ? /^[ \t]*(?:#|```|@(?:start|end)uml)/m : boundary, 1)[0];
 }
 
 function verifiedTasks(snapshot: ExerciseGenerationRetainedArtifacts) {
@@ -177,7 +177,8 @@ function verifiedTasks(snapshot: ExerciseGenerationRetainedArtifacts) {
         const previous = bindings[index - 1];
         const before = statement.slice(previous ? previous.index + previous[0].length : 0, binding.index);
         const after = statement.slice(binding.index + binding[0].length, bindings[index + 1]?.index);
-        const instruction = taskInstructions(before, after);
+        // Numbered rules in the only task still describe that task. A later heading starts a new section.
+        const instruction = taskInstructions(before, after, bindings.length === 1);
         const responsibility = row?.[2];
         return { task: { title, responsibility, tests, work }, instruction, vocabulary: terms([title, instruction, type, responsibility].join(' ')) };
     });
@@ -303,11 +304,14 @@ export function teachingReview(context: TeachingReviewContext, snapshot?: Exerci
         snapshot.completeness === 'COMPLETE' &&
         !!snapshot.problemStatement?.trim();
     const tasks = available ? verifiedTasks(snapshot) : [];
+    // For a single task the introduction often names the concept while the task itself names the operation.
+    // Require a shared term in both the goal and the actual task before considering the wider context.
+    const contextTerms = tasks.length === 1 ? terms(snapshot?.problemStatement?.split(taskRegex, 1)[0] ?? '') : new Set<string>();
     const goals: GoalReview[] = briefGoals(context.brief).map(({ text, source }) => {
         const words = terms(text);
         const matches = tasks.filter(({ vocabulary }) => {
             const shared = [...words].filter((word) => vocabulary.has(word));
-            return shared.length >= 2 || (words.size === 1 && shared.length === 1);
+            return shared.length >= 2 || (shared.length === 1 && (words.size === 1 || [...words].some((word) => word !== shared[0] && contextTerms.has(word))));
         });
         return { text, source, level: cognitiveLevel(text), tasks: matches.map(({ task }) => task) };
     });

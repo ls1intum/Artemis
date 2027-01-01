@@ -250,6 +250,16 @@ describe('instructor checks on the saved exercise', () => {
         expect(teachingReview(context, { ...snapshot, files }).evidence?.findings.map((item) => item.check)).toEqual(['oneTest']);
     });
 
+    it('uses the introduction only to support an existing single-task match and distinguishes explanation from implementation', () => {
+        const brief = 'Learning goals: Apply conditional logic to bus fares; Explain why the fare is capped; Design a vending machine';
+        const problemStatement =
+            'Use conditional logic to calculate a capped bus fare in a vending machine.\n1. [task][Implement fare calculation](mean)\nUse this logic:\n1. Reject negatives.\n2. Cap the fare.';
+        const { goals, evidence } = teachingReview({ ...context, brief }, { ...snapshot, problemStatement });
+        expect(goals.map((goal) => goal.tasks.length)).toEqual([1, 1, 0]);
+        expect(evidence?.findings).toContainEqual({ check: 'reasoning', evidence: 'Explain why the fare is capped → Implement fare calculation' });
+        expect(evidence?.findings).toContainEqual({ check: 'noTask', evidence: 'Design a vending machine' });
+    });
+
     it('compares the requested cognitive action with the task and the actual starter work', () => {
         const brief = 'Learning goals: Justify the bounded stack; Design a bounded stack; Graph traversal';
         const checks = teachingReview({ ...context, brief }, snapshot).evidence?.findings;
