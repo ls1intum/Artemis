@@ -306,6 +306,22 @@ describe('instructor checks on the saved exercise', () => {
         expect(teachingReview({ ...context, brief: 'Learning goals: Justify the bounded stack' }, { ...snapshot, problemStatement }).evidence?.findings).toEqual([]);
     });
 
+    it('includes explanation subsections and stops at an independent section', () => {
+        const brief = 'Learning goals: Explain stack overflow';
+        const question = 'Explain stack overflow with an example.';
+        const task = '[task][Stack overflow](pushFull,reuse)\n';
+        const checks = (heading: string) => teachingReview({ ...context, brief }, { ...snapshot, problemStatement: task + heading + '\n' + question }).evidence?.findings;
+        expect(checks('### Explanation')).toEqual([]);
+        expect(checks('## Extra reading')?.map((check) => check.check)).toEqual(['reasoning']);
+    });
+
+    it('distinguishes a placeholder from instructions about a TODO in the starter', () => {
+        const task = '[task][Stack operations](pushFull,reuse)\n';
+        const checks = (text: string) => teachingReview(context, { ...snapshot, problemStatement: task + text }).evidence?.findings;
+        expect(checks('TODO')).toContainEqual({ check: 'unclear', evidence: 'Stack operations' });
+        expect(checks('Complete the TODO in Stack.java.')?.map((check) => check.check)).not.toContain('unclear');
+    });
+
     it('flags placeholders but distinguishes a missing task list from an individual missing test', () => {
         const problemStatement = '[task][Stack operations](pushFull,reuse)\nTBD';
         expect(teachingReview(context, { ...snapshot, problemStatement }).evidence?.findings).toContainEqual({ check: 'unclear', evidence: 'Stack operations' });

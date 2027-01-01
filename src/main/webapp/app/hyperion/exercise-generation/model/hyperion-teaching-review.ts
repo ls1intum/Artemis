@@ -148,12 +148,18 @@ function terms(text: string): Set<string> {
     return new Set(words.filter((word) => word.length >= 3 && !COMMON.has(word) && !VERBS.some(([, pattern]) => pattern.test(word))));
 }
 
-/** A numbered instruction can precede its checkbox. A new numbered item or section ends the preceding task's prose. */
+/** Include task subsections while keeping the next numbered task and sibling sections separate. */
 function taskInstructions(before: string, after: string, onlyTask: boolean): string {
-    const boundary = /^[ \t]*(?:(\d+[.)][ \t]+)|#|```|@(?:start|end)uml)/gm;
-    const previous = [...before.matchAll(boundary)].at(-1);
+    const boundary = /^[ \t]*(?:(\d+[.)][ \t]+)|(#{1,6})[ \t]+|```|@(?:start|end)uml)/gm;
+    const preceding = [...before.matchAll(boundary)];
+    const previous = preceding.at(-1);
     const numbered = previous?.[1] ? before.slice(previous.index) : '';
-    return numbered + ' ' + after.split(onlyTask ? /^[ \t]*(?:#|```|@(?:start|end)uml)/m : boundary, 1)[0];
+    const sectionDepth = Math.max(2, preceding.findLast((match) => match[2])?.[2].length ?? 0);
+    for (const match of after.matchAll(boundary)) {
+        if ((onlyTask && match[1]) || (match[2] && match[2].length > sectionDepth)) continue;
+        return numbered + ' ' + after.slice(0, match.index);
+    }
+    return numbered + ' ' + after;
 }
 
 // Structured exercises have no Java design table. Attribute work only when there is one task
@@ -188,7 +194,6 @@ function verifiedTasks(snapshot: ExerciseGenerationRetainedArtifacts) {
         const previous = bindings[index - 1];
         const before = statement.slice(previous ? previous.index + previous[0].length : 0, binding.index);
         const after = statement.slice(binding.index + binding[0].length, bindings[index + 1]?.index);
-        // Numbered rules in the only task still describe that task. A later heading starts a new section.
         const instruction = taskInstructions(before, after, bindings.length === 1);
         const responsibility = row?.[2];
         return { task: { title, responsibility, tests, work }, instruction, vocabulary: terms([title, instruction, type, responsibility].join(' ')) };
@@ -276,7 +281,7 @@ function assessmentChecks(tasks: Task[], instructions: Map<Task, string>): Teach
     const findings: TeachingFinding[] = [];
     for (const task of tasks) {
         const instruction = instructions.get(task) ?? '';
-        if (/\b(?:TBD|FIXME|lorem ipsum|hier einfügen)\b/i.test(instruction) || !terms(instruction).size) {
+        if (/^\s*TODO[.:!]?\s*$/im.test(instruction) || /\b(?:TBD|FIXME|lorem ipsum|hier einfügen)\b/i.test(instruction) || !terms(instruction).size) {
             findings.push({ check: 'unclear', evidence: task.title });
         }
         if (!task.tests.length) findings.push({ check: 'missingEvidence', evidence: task.title });
@@ -290,7 +295,7 @@ function assessmentChecks(tasks: Task[], instructions: Map<Task, string>): Teach
 
 /** Observable workload and review questions for this version only. Never infer achievement or assign a grade. */
 function teachingEvidence(snapshot: ExerciseGenerationRetainedArtifacts, goals: GoalReview[], bindings: { task: Task; instruction: string }[]): TeachingEvidence {
-    const instructions = new Map(bindings.map(({ task, instruction }) => [task, task.title + ' ' + instruction]));
+    const instructions = new Map(bindings.map(({ task, instruction }) => [task, task.title + '\n' + instruction]));
     const tasks = bindings.map(({ task }) => task);
     const findings = starterHints(snapshot);
     if (!tasks.length) {
