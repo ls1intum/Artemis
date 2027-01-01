@@ -19,6 +19,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.chat.prompt.Prompt;
 
+import de.tum.cit.aet.artemis.aiworker.api.LlmChatOptions;
 import de.tum.cit.aet.artemis.hyperion.protocol.GenerationBuildTool;
 import de.tum.cit.aet.artemis.hyperion.protocol.GenerationOutput;
 import de.tum.cit.aet.artemis.hyperion.protocol.SpecFidelityReport;
@@ -108,6 +109,35 @@ class StructuredDraftReviewTest {
         var result = review();
         assertThat(result.terminationReason()).isEqualTo("REVIEW_UNAVAILABLE");
         assertThat(result.review().hasBlockingFindings()).isTrue();
+    }
+
+    @Test
+    void constrainsTheReviewAndFlagsAnUnrequestedGradedRequirement() throws IOException {
+        when(model.call(any(Prompt.class))).thenAnswer(call -> {
+            Prompt prompt = call.getArgument(0);
+            assertThat(((LlmChatOptions) prompt.getOptions()).getOutputSchema())
+                    .containsSubsequence("\"issues\"", "\"INVENTED\"", "\"path\"", "\"line\"", "\"replacement\"", "\"examples\"", "\"input\"", "\"expected\"")
+                    .doesNotContain("int32");
+            return PythonFixture.text("independent", PROBE.replace("[]", """
+                    [{"problem":"INVENTED","quote":"Raise ValueError","correction":"No exception was requested."}]"""));
+        });
+        when(verifier.review(any())).thenReturn(List.of()).thenReturn(DIFFERENT).thenReturn(List.of(new TestFailureEvidence("test_short_trip", "assert 9 == 6")));
+        var result = review();
+        assertThat(result.review().findings()).singleElement().satisfies(finding -> {
+            assertThat(finding.kind()).isEqualTo(Kind.INVENTED_REQUIREMENT);
+            assertThat(finding.requirement()).isEqualTo("Raise ValueError");
+        });
+        assertThat(result.usage().modelCalls()).isOne();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "tram fare", "Require a bicycle" })
+    void refusesToCallAnInstructorRequirementOrAnUnverifiableQuoteInvented(String quote) throws IOException {
+        when(model.call(any(Prompt.class))).thenReturn(PythonFixture.text("independent", PROBE.replace("[]", """
+                [{"problem":"INVENTED","quote":"%s","correction":"Remove the extra task."}]""".formatted(quote))));
+        when(verifier.review(any())).thenReturn(List.of()).thenReturn(DIFFERENT).thenReturn(List.of(new TestFailureEvidence("test_short_trip", "assert 9 == 6")));
+        var result = review();
+        assertThat(result.review().findings()).extracting(SpecFidelityReport.Finding::kind).containsExactly(Kind.EXECUTABLE_EVIDENCE_UNAVAILABLE);
     }
 
     @Test

@@ -10,6 +10,8 @@ import java.util.Set;
 import java.util.TreeSet;
 import java.util.regex.Pattern;
 
+import com.fasterxml.jackson.annotation.JsonPropertyOrder;
+
 import de.tum.cit.aet.artemis.hyperion.protocol.GenerationBuildTool;
 import de.tum.cit.aet.artemis.hyperion.protocol.GradingContext;
 import de.tum.cit.aet.artemis.hyperion.protocol.WorkspaceFile;
@@ -84,6 +86,7 @@ record ReviewProbe(List<Example> examples, String path, int line, String replace
         }
     }
 
+    @JsonPropertyOrder({ "input", "expected", "name" })
     record Example(String name, String input, String expected) {
 
         // Review snippets execute only in the sandbox. Never promote arbitrary model-authored expressions to grading code.

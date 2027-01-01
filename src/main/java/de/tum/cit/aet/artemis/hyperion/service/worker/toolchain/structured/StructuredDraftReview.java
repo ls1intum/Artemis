@@ -10,6 +10,9 @@ import java.util.function.BooleanSupplier;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.ai.converter.BeanOutputConverter;
+
+import com.fasterxml.jackson.annotation.JsonPropertyOrder;
 
 import tools.jackson.core.JacksonException;
 
@@ -25,6 +28,7 @@ import de.tum.cit.aet.artemis.hyperion.protocol.SpecFidelityReport.Kind;
 import de.tum.cit.aet.artemis.hyperion.protocol.VerificationResult;
 import de.tum.cit.aet.artemis.hyperion.runtime.agent.AgentLoopResult;
 import de.tum.cit.aet.artemis.hyperion.runtime.agent.AgentLoopRunner;
+import de.tum.cit.aet.artemis.hyperion.runtime.agent.ModelOutputSchema;
 import de.tum.cit.aet.artemis.hyperion.runtime.security.HyperionSecretMaterialPolicy;
 import de.tum.cit.aet.artemis.hyperion.service.worker.GenerationObserver;
 import de.tum.cit.aet.artemis.hyperion.service.worker.toolchain.WorkerUsageRecorder;
@@ -41,18 +45,24 @@ final class StructuredDraftReview {
             An implementation detail is not a requirement. Never insist on early returns or another approach when the result is correct.
             Compare the instructor's requirements, worked examples, learner instructions, public API, starter, solution and grading tests.
             For a variant judge the new domain against the requested changes. Report only concrete defects with a correction in the brief's language.
-            Default to issues=[] for a consistent exercise. Report only a definite contradiction, a missing explicit requirement or a leaked solution.
-            Do not report praise, optional improvements, absent inputs the instructor never required, or concerns about the proposed faulty copy.
-            Each issue must cite a short verbatim quote from the instructor brief or statement. Use only paths in the file headers.
-            Choose unused test_review_ names for the independent examples.
-            Derive one to three independent input/output examples from explicit rules. Cover a boundary and a normal
-            interior value not exercised by the tests. Prefer a likely student mistake missed by the tests. Propose ONE literal source edit
-            that implements that mistake and changes at least one of your examples. Use the printed solution line number. Replace that entire line, omitting the number.
-            The change must still compile, terminate and return a wrong answer. Read the supplied tests to check coverage. The faulty solution must never read or special-case the tests.
+            Default to issues=[] for a consistent exercise. Report only a definite contradiction, a missing explicit requirement,
+            a leaked solution or an extra graded obligation. Check the requested actions, input domain and number of tasks.
+            For INVENTED quote the extra task verbatim from the statement, such as a second required function or an exception
+            outside the specified domain. Allow ordinary implementation choices, worked examples and scaffolding.
+            For other issues cite a short verbatim quote from the instructor brief or statement. No praise or optional improvements.
+            Choose a plausible student mistake on a numbered solution line. Prefer a wrong return value, arithmetic operation,
+            or missing condition. Avoid equivalent edits such as changing a comparison when both branches give the same result at equality.
+            Do not report the proposed mistake as a defect in the draft. Pick an input that reaches the changed line and makes the
+            original and faulty answers differ. For expected, compute the CORRECT result from the brief, never the faulty result.
+            For example, if doubling was replaced by tripling, use input 4 with expected 8. Give this distinguishing input first.
+            Where possible include a second normal or boundary case. Use one to three distinct inputs and unused test_review_ names.
+            Use the exact solution path and printed line number. Replace that entire line, preserving indentation and omitting the number.
+            The faulty solution must compile, terminate and produce the wrong answer. It must never inspect or special-case the tests.
             No side effects, system access, shell commands, extra files, imports or hidden requirements. Never copy a solution into feedback.
             Return only a single JSON object using this shape, with the actual values for this exercise:
-            {"issues":[],"examples":[{"name":"test_review_boundary","input":"...","expected":"..."}],"path":"solution/...","line":3,"replacement":"..."}
-            If defects exist, list up to three in issues as {"problem":"OMISSION","quote":"...","correction":"..."}. Allowed problems are OMISSION, CONTRADICTION and STARTER.
+            {"issues":[],"path":"solution/...","line":3,"replacement":"...","examples":[
+              {"input":"...","expected":"...","name":"test_review_boundary"},{"input":"...","expected":"...","name":"test_review_normal"}]}
+            If defects exist, list up to three in issues as {"problem":"OMISSION","quote":"...","correction":"..."}. Use OMISSION, CONTRADICTION, STARTER or INVENTED.
             All values except the line number are strings in the examples and source edit. Escape embedded quotes and newlines.
             """;
 
@@ -64,6 +74,10 @@ final class StructuredDraftReview {
             Return only a JSON object with boolean approved and string expected and alongside (the existing test name):
             {"approved":false,"expected":"...","alongside":"test_..."}
             """;
+
+    private static final String REVIEW_SCHEMA = ModelOutputSchema.forEndpoint(new BeanOutputConverter<>(ReviewResponse.class));
+
+    private static final String CONFIRM_SCHEMA = ModelOutputSchema.forEndpoint(new BeanOutputConverter<>(Confirmation.class));
 
     private final AgentLoopRunner runner;
 
@@ -102,15 +116,16 @@ final class StructuredDraftReview {
                 var prompt = new StringBuilder(brief).append("\nGenerated draft:\n").append(statement(author));
                 StructuredGenerationAdapter.appendSources(prompt, author.candidate(), tool, true);
                 prompt.append("\nEnd of draft. Return the review as one JSON object. Include the examples and a changed solution line, even when issues is empty.");
-                String json = ask(REVIEW, prompt.toString(), tool);
+                String json = ask(REVIEW, REVIEW_SCHEMA, prompt.toString(), tool);
                 if (json != null) {
                     // Bind the contract first so that a malformed executable example cannot hide a valid correction.
                     var review = JsonObjectMapper.get().readValue(json, ContractReview.class);
                     if (review == null || review.issues() == null) {
                         throw new ReviewProbe.InvalidProbe("The reviewer did not report whether the draft meets the contract.");
                     }
-                    review.collectFindings(requirements + "\n" + statement(author), findings);
-                    var probe = JsonObjectMapper.get().readValue(json, ReviewProbe.class);
+                    review.collectFindings(requirements, statement(author), findings);
+                    var response = JsonObjectMapper.get().readValue(json, ReviewResponse.class);
+                    var probe = new ReviewProbe(response.examples(), response.path(), response.line(), response.replacement());
                     return evaluate(probe.resolve(author.draft(), tool), author, findings, tool);
                 }
             }
@@ -132,8 +147,8 @@ final class StructuredDraftReview {
     }
 
     @Nullable
-    private String ask(String instructions, String prompt, GenerationBuildTool tool) {
-        var result = runner.runTextSession(instructions + "\n" + format(tool), null, prompt, 1, stopped, usage, observer).result();
+    private String ask(String instructions, String schema, String prompt, GenerationBuildTool tool) {
+        var result = runner.withOutputSchema(schema).runTextSession(instructions + "\n" + format(tool), null, prompt, 1, stopped, usage, observer).result();
         if (result.status() != AgentLoopResult.Status.COMPLETED || stopped.getAsBoolean() || result.finalMessage().isBlank()) {
             return null;
         }
@@ -174,7 +189,7 @@ final class StructuredDraftReview {
 
     @Nullable
     private GenerationOutput strengthen(DraftAuthoringTools author, ReviewProbe probe, ReviewProbe.Example sample, GenerationBuildTool tool) throws IOException {
-        String json = ask(CONFIRM, confirmationPrompt(author, sample), tool);
+        String json = ask(CONFIRM, CONFIRM_SCHEMA, confirmationPrompt(author, sample), tool);
         var confirmation = json == null ? null : JsonObjectMapper.get().readValue(json, Confirmation.class);
         if (confirmation == null || !confirmation.approved() || !sample.expected().equals(confirmation.expected()) || confirmation.alongside() == null
                 || !author.draft().tests().contains(confirmation.alongside())) {
@@ -201,7 +216,7 @@ final class StructuredDraftReview {
 
     private static String format(GenerationBuildTool tool) {
         return switch (tool) {
-            case GCC -> "Use path solution/main.c and literal stdin and expected stdout strings without trailing whitespace.";
+            case GCC -> "Use solution/main.c. Give literal stdin such as \"2 4 7\" and expected stdout as strings without trailing whitespace. Never use arrays.";
             case DUNE -> "Use path solution/src/assignment.ml. Input is a pure call like Assignment.double (-2). Expected is a literal OCaml value.";
             case PYTEST -> "For a solution file solution/foo.py give exactly this path. Input is a pure call like assignment.foo.double(-2). Expected is a literal Python value.";
             default -> throw new IllegalArgumentException("Unsupported review language");
@@ -213,28 +228,42 @@ final class StructuredDraftReview {
                 parameters.effortProfile());
     }
 
+    // Schema generation defaults to alphabetical order. Let the reviewer see the edit before choosing examples, and each input before predicting its output.
+    @JsonPropertyOrder({ "issues", "path", "line", "replacement", "examples" })
+    private record ReviewResponse(List<ContractReview.Issue> issues, String path, int line, String replacement, List<ReviewProbe.Example> examples) {
+    }
+
     private record Confirmation(boolean approved, String expected, String alongside) {
     }
 
     private record ContractReview(List<Issue> issues) {
 
         enum Problem {
-            CONTRADICTION, OMISSION, STARTER
+            CONTRADICTION, OMISSION, STARTER, INVENTED
         }
 
+        @JsonPropertyOrder({ "problem", "quote", "correction" })
         record Issue(Problem problem, String quote, String correction) {
         }
 
-        private void collectFindings(String contract, List<Finding> findings) {
-            issues.stream().limit(3).forEach(issue -> add(issue, contract, findings));
+        private void collectFindings(String requirements, String statement, List<Finding> findings) {
+            issues.stream().limit(3).forEach(issue -> add(issue, requirements, statement, findings));
+            if (!issues.isEmpty() && findings.isEmpty()) {
+                findings.addAll(SpecFidelityReport.executableEvidenceUnavailable("The reviewer could not substantiate its concern with a quote.").findings());
+            }
         }
 
-        private static void add(Issue issue, String contract, List<Finding> findings) {
-            if (issue == null || issue.problem() == null || issue.quote() == null || issue.quote().isBlank() || issue.quote().length() > 250 || !contract.contains(issue.quote())
-                    || issue.correction() == null || issue.correction().isBlank() || issue.correction().length() > 1000) {
+        private static void add(Issue issue, String requirements, String statement, List<Finding> findings) {
+            if (issue == null || issue.problem() == null || issue.quote() == null || issue.quote().isBlank() || issue.quote().length() > 250 || issue.correction() == null
+                    || issue.correction().isBlank() || issue.correction().length() > 1000) {
+                return;
+            }
+            boolean inBrief = requirements.contains(issue.quote());
+            if (inBrief ? issue.problem() == Problem.INVENTED : !statement.contains(issue.quote())) {
                 return;
             }
             Kind kind = switch (issue.problem()) {
+                case INVENTED -> Kind.INVENTED_REQUIREMENT;
                 case CONTRADICTION -> Kind.SPECIFICATION_REVIEW_FINDING;
                 case OMISSION -> Kind.UNCOVERED_REQUIREMENT;
                 case STARTER -> Kind.TEMPLATE_QUALITY_GAP;

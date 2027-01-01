@@ -43,8 +43,12 @@ starter and solution in the `assignment.ml` file under `src` and the OUnit examp
 The worker builds both implementations with Dune and compares returned values
 using structural equality. Check the examples and coverage before release.
 
-For **Python, C and OCaml**, Hyperion also checks the brief against the draft and tries
-independent examples on both the solution and a deliberately faulty copy. If the grading tests
+For **Python, C and OCaml**, Hyperion compares the draft with your brief. When a review
+flags an extra requirement, check the quoted instruction. For example, an exercise about
+a single function could ask students to implement a second function you never requested.
+Decide whether to keep that requirement and check the corresponding tests before release.
+
+Hyperion also tries independent examples on both the solution and a deliberately faulty copy. If the grading tests
 miss a fault, Hyperion can add one example to an existing task after checking its expected
 answer independently and verifying the revised tests. A disagreement, an inconclusive check
 or an exhausted review budget leaves the verified draft available for instructor review.

@@ -172,7 +172,9 @@ between solution and starter builds. Python uses the LocalCI `compileall` and `p
 C uses the GCC template and a fixed runner that compiles a C11 console program and compares
 its output with the expected output for each input. OCaml uses the standard Dune
 project with solution checkout and OUnit tests. Independent examples and fault checks reuse
-the same sandbox and generation budget. Check the saved draft and findings before release.
+the same sandbox and generation budget. The model endpoint must support JSON Schema
+responses for the independent review. If the review cannot finish, the worker keeps the
+mechanically verified draft and flags it for instructor review.
 
 ### Deployment placement
 

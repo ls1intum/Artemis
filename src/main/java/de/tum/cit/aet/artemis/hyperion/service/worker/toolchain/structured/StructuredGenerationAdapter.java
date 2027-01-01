@@ -51,7 +51,12 @@ abstract class StructuredGenerationAdapter implements ToolchainGenerationAdapter
     StructuredGenerationAdapter(SandboxApi sandbox, LlmClientService llmClientService, String image, String language, GenerationBuildTool buildTool, String systemPrompt) {
         this.language = language;
         this.buildTool = buildTool;
-        this.systemPrompt = systemPrompt;
+        this.systemPrompt = systemPrompt + """
+                Keep the graded work within the instructor's brief. When a single behavior is requested, group its cases in one task.
+                Preserve every requested learner action, function signature and input domain. Do not invent extra graded functions,
+                output formats, or validation rules for unspecified inputs. A request to explain or justify a result belongs in the
+                learner instructions. Do not replace it with a new programming task.
+                """;
         this.image = image;
         this.sandbox = sandbox;
         this.policy = new WorkerGenerationPolicy(llmClientService);
