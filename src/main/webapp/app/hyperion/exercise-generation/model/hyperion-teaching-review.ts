@@ -1,3 +1,4 @@
+import MarkdownIt from 'markdown-it';
 import { CompetencyTaxonomy } from 'app/atlas/shared/entities/competency.model';
 import { ExerciseGenerationRetainedArtifacts } from 'app/openapi/model/exercise-generation-retained-artifacts';
 import { taskRegex } from 'app/programming/shared/instructions-render/extensions/programming-exercise-task.extension';
@@ -163,23 +164,18 @@ function terms(text: string): Set<string> {
     return new Set(topics.map((word) => (word.length < 5 ? word : word.replace(/ies$/, 'y').replace(/(?<![isu])s$/, ''))));
 }
 
-/** Ignore Markdown examples and diagrams before looking for task markers, headings or learner instructions. */
+// Use the same Markdown block boundaries as the instructions renderer, including lists and quotes.
+const statementMarkdown = new MarkdownIt().disable('inline');
+
 function statementProse(statement: string): string {
-    const prose: string[] = [];
-    let fence: string | undefined;
-    for (const line of statement.split('\n')) {
-        const text = line.trim();
-        const marker = text.match(/^(`{3,}|~{3,})/)?.[0];
-        if (fence) {
-            if (fence === '@enduml' ? /^@enduml\b/i.test(text) : marker === text && text.startsWith(fence)) {
-                fence = undefined;
-            }
-        } else {
-            fence = /^@startuml\b/i.test(text) ? '@enduml' : marker;
-            if (!fence) prose.push(line);
+    const lines = statement.split(/\r\n?|\n/);
+    for (const { type, map } of statementMarkdown.parse(statement, {})) {
+        if (map && (type === 'fence' || type === 'code_block')) {
+            lines.fill('', map[0], map[1]);
         }
     }
-    return prose.join('\n');
+    // PlantUML diagrams are handled separately by the programming exercise renderer.
+    return lines.join('\n').replace(/@startuml\b[^@]*@enduml\b/gi, '');
 }
 
 /** Include task subsections while keeping the next numbered task and sibling sections separate. */

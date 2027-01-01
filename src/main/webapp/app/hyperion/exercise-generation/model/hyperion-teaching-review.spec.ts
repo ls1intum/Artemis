@@ -380,6 +380,19 @@ describe('instructor checks on the saved exercise', () => {
         expect(check('## Extra reading\nExplain stack overflow.')?.findings).toEqual([{ check: 'reasoning', evidence: 'Explain stack overflow → Stack overflow' }]);
     });
 
+    it.each([
+        ['unordered list', '- ```java\n  int limit;\n  ```'],
+        ['ordered list', '1. ```java\n   int limit;\n   ```'],
+        ['quote', '> ~~~java\n> [task][Example](mean)\n> ~~~'],
+        ['indented block', '    [task][Example](mean)'],
+    ])('keeps the assessed task after a code example formatted as %s', (_, example) => {
+        const problemStatement = example + '\n\n[task][Implement a bounded stack](pushFull,reuse)';
+        const brief = 'Learning goals: Implement a bounded stack';
+        const review = teachingReview({ ...context, brief }, { ...snapshot, problemStatement });
+        expect(review.evidence).toEqual({ taskCount: 1, assessedCount: 1, testCount: 2, findings: [] });
+        expect(review.goals[0].tasks[0].title).toBe('Implement a bounded stack');
+    });
+
     it('matches a goal using the prose following a fenced example', () => {
         const brief = 'Learning goals: Explain threshold selection';
         const problemStatement = '[task][Check range](pushFull,reuse)\nCheck the range.\n```java\nint limit;\n```\nExplain your threshold selection.';
