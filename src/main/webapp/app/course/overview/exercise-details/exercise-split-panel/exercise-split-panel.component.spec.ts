@@ -238,6 +238,16 @@ describe('ExerciseSplitPanelComponent', () => {
         expect(navigateSpy).toHaveBeenCalledWith(['programming-exercises', 1, 'code-editor', 6], expect.anything());
     });
 
+    it('keeps the explicit start on reload when the lecture session is gone', () => {
+        const route = TestBed.inject(ActivatedRoute);
+        Object.defineProperty(route, 'snapshot', { value: { queryParamMap: convertToParamMap({ lecturePlayback: 'true' }) }, configurable: true });
+        fixture.componentRef.setInput('exercise', { id: 7, type: ExerciseType.QUIZ } as Exercise);
+        fixture.detectChanges();
+        expect(TestBed.inject(Router).navigate).not.toHaveBeenCalled();
+        expect(component.showEditorPanel()).toBe(false);
+        expect(component.canSubmit()).toBe(false);
+    });
+
     it('requires an explicit action before entering a live quiz from a lecture', () => {
         current.set({ exerciseId: 7 });
         fixture.componentRef.setInput('exercise', { id: 7, type: ExerciseType.QUIZ } as Exercise);

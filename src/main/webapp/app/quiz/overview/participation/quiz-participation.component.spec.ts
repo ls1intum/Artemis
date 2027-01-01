@@ -291,6 +291,7 @@ describe('QuizParticipationComponent - live mode', () => {
     });
 
     it('submits live answers and emits the confirmed submission once', () => {
+        finish.mockClear();
         fixture.detectChanges();
         component.remainingTimeSeconds.set(10);
         component.selectedAnswerOptions().set(2, [{ id: 1, invalid: false }]);
@@ -305,9 +306,26 @@ describe('QuizParticipationComponent - live mode', () => {
         expect(component.isSubmitting()).toBe(false);
         expect(component.unsavedChanges()).toBe(false);
         expect(emitted).toEqual([expect.objectContaining({ id: 7, submitted: true })]);
+        expect(finish).not.toHaveBeenCalled();
+    });
+
+    it('keeps an old live result open when entering a quiz after its end', () => {
+        finish.mockClear();
+        participationSpy.mockReturnValueOnce(
+            of(
+                asGeneratedParticipation({
+                    exercise: { ...quizExercise, quizEnded: true } as QuizExercise,
+                    submissions: [{ id: 7, submitted: true, results: [{ id: 8, score: 80 }] }],
+                }),
+            ),
+        );
+        fixture.detectChanges();
+        expect(component.showingResult()).toBe(true);
+        expect(finish).not.toHaveBeenCalled();
     });
 
     it('updates a waiting batch from websocket channels and displays its result', () => {
+        finish.mockClear();
         const waitingQuiz = { ...quizExercise, quizMode: QuizMode.BATCHED, quizQuestions: [], quizBatches: [{ id: 9, started: false }], quizStarted: false };
         participationSpy.mockReturnValueOnce(of(asGeneratedParticipation({ exercise: waitingQuiz })));
         fixture.detectChanges();
@@ -327,6 +345,8 @@ describe('QuizParticipationComponent - live mode', () => {
         expect(component.result()?.id).toBe(8);
         expect(received).toHaveLength(1);
         expect(received[0].submissions?.[0].id).toBe(7);
+        expect(finish).toHaveBeenCalledExactlyOnceWith(8, expect.any(Function));
+        expect(finish.mock.calls[0][1]()).toBe(true);
     });
 
     it.each([false, true])('joins a password-protected batch and starts only when ready=%s', (started) => {
