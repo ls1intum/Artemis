@@ -218,6 +218,9 @@ api/presentation-assessment-api.ts
 api/presentation-assessment-resources.ts
 api/problem-statement-rendering-api.ts
 api/problem-statement-rendering-resources.ts
+api/public-account-api.ts
+api/public-account-resources.ts
+api/public-email-change-api.ts
 api/public-imprint-api.ts
 api/public-imprint-resources.ts
 api/public-privacy-statement-api.ts
@@ -226,6 +229,7 @@ api/public-system-notification-api.ts
 api/public-system-notification-resources.ts
 api/public-usage-statistics-api.ts
 api/public-usage-statistics-resources.ts
+api/public-user-jwt-api.ts
 api/push-notification-api.ts
 api/query-params.ts
 api/quiz-assessment-api.ts
@@ -546,6 +550,11 @@ model/drop-location.ts
 model/due-date-stat.ts
 model/duplicate-test-case-course-notification.ts
 model/duplicate-test-case-payload.ts
+model/email-allowed-request.ts
+model/email-allowed.ts
+model/email-change-address.ts
+model/email-change-confirmation-result.ts
+model/email-change-key.ts
 model/entity-deletion-progress.ts
 model/entity-deletion-status.ts
 model/entity-deletion-type.ts
@@ -835,6 +844,7 @@ model/iris-status.ts
 model/iris-struggle-intervention-request.ts
 model/iris-support-level.ts
 model/iris-video-context.ts
+model/key-and-password.ts
 model/kind.ts
 model/knowledge-area-for-catalog.ts
 model/knowledge-area-request.ts
@@ -892,6 +902,9 @@ model/locked-submission-exercise-group.ts
 model/locked-submission-exercise.ts
 model/locked-submission-participation.ts
 model/locked-submission-result.ts
+model/login-method.ts
+model/login-options.ts
+model/login.ts
 model/lti-platform-configuration-update.ts
 model/lti-platform-configuration.ts
 model/lti13authentication-response.ts

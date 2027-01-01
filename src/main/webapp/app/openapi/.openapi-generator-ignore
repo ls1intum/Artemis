@@ -43,7 +43,9 @@ api/user-course-notification-status-resources.ts
 api/token-resources.ts
 api/hyperion-problem-statement-resources.ts
 api/quiz-exercise-deletion-resources.ts
+api/public-user-jwt-resources.ts
 api/iris-global-search-resources.ts
+api/public-email-change-resources.ts
 api/group-chat-resources.ts
 api/course-learner-profile-resources.ts
 api/push-notification-resources.ts

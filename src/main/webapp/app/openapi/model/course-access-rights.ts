@@ -11,6 +11,6 @@
 import type { CourseRole } from './course-role';
 
 export interface CourseAccessRights {
-    courseId?: number;
-    roles?: Array<CourseRole>;
+    courseId: number;
+    roles: Array<CourseRole>;
 }
