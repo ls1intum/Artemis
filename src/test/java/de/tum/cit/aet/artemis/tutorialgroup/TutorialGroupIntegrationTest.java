@@ -23,6 +23,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -43,7 +44,7 @@ import de.tum.cit.aet.artemis.core.dto.StudentDTO;
 import de.tum.cit.aet.artemis.core.security.jwt.TokenProvider;
 import de.tum.cit.aet.artemis.core.test_repository.UserCourseRoleTestRepository;
 import de.tum.cit.aet.artemis.course.domain.Course;
-import de.tum.cit.aet.artemis.notification.test_repository.CourseNotificationTestRepository;
+import de.tum.cit.aet.artemis.notification.service.CourseNotificationService;
 import de.tum.cit.aet.artemis.tutorialgroup.domain.TutorialGroup;
 import de.tum.cit.aet.artemis.tutorialgroup.domain.TutorialGroupRegistration;
 import de.tum.cit.aet.artemis.tutorialgroup.domain.TutorialGroupRegistrationType;
@@ -89,7 +90,7 @@ class TutorialGroupIntegrationTest extends AbstractTutorialGroupIntegrationTest 
     private TutorialGroupSession firstCourseTutorialGroupTwoSession;
 
     @Autowired
-    private CourseNotificationTestRepository courseNotificationRepository;
+    private CourseNotificationService courseNotificationService;
 
     @Autowired
     private OneToOneChatTestRepository oneToOneChatRepository;
@@ -1273,6 +1274,9 @@ class TutorialGroupIntegrationTest extends AbstractTutorialGroupIntegrationTest 
             assertThat(tutorialGroupScheduleTestRepository.findByTutorialGroupId(tutorialGroupId)).isEmpty();
             assertThat(tutorialGroupSessionRepository.findAllByTutorialGroupId(tutorialGroupId)).isEmpty();
             assertThat(tutorialGroupTestRepository.getTutorialGroupChannel(tutorialGroupId)).isEmpty();
+            assertThat(courseNotificationService.getCourseNotifications(Pageable.ofSize(20), exampleCourseId, firstCourseTutor1.getId()).content()).singleElement()
+                    .satisfies(notification -> assertThat(notification.notificationType()).isEqualTo("tutorialGroupDeletedNotification"));
+            assertThat(courseNotificationService.getCourseNotifications(Pageable.ofSize(20), exampleCourseId, firstCourseStudent1.getId()).content()).isEmpty();
         }
 
         @Test

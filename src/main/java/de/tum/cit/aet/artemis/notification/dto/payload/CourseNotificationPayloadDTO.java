@@ -22,5 +22,5 @@ public sealed interface CourseNotificationPayloadDTO extends Serializable permit
         ExerciseUpdatedPayloadDTO, IrisResponseNeedsReviewPayloadDTO, IrisResponsePayloadDTO, NewAnnouncementPayloadDTO, NewAnswerPayloadDTO, NewCpcPlagiarismCasePayloadDTO,
         NewExercisePayloadDTO, NewManualFeedbackRequestPayloadDTO, NewMentionPayloadDTO, NewPlagiarismCasePayloadDTO, NewPostPayloadDTO, PlagiarismCaseVerdictPayloadDTO,
         ProgrammingBuildRunUpdatePayloadDTO, ProgrammingTestCasesChangedPayloadDTO, QuizExerciseStartedPayloadDTO, RegisteredToTutorialGroupPayloadDTO,
-        RemovedFromChannelPayloadDTO, TutorialGroupAssignedPayloadDTO, TutorialGroupDeletedPayloadDTO, TutorialGroupUnassignedPayloadDTO {
+        RemovedFromChannelPayloadDTO, TutorialGroupAssignedPayloadDTO, TutorialGroupDeletedPayloadDTO, TutorialGroupSessionCancelledPayloadDTO, TutorialGroupUnassignedPayloadDTO {
 }

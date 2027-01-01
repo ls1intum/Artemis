@@ -18,6 +18,7 @@ import org.springframework.transaction.annotation.Transactional;
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 import de.tum.cit.aet.artemis.course.domain.Course;
+import de.tum.cit.aet.artemis.notification.dto.CourseNotificationRecipientDTO;
 import de.tum.cit.aet.artemis.tutorialgroup.config.TutorialGroupEnabled;
 import de.tum.cit.aet.artemis.tutorialgroup.domain.TutorialGroup;
 import de.tum.cit.aet.artemis.tutorialgroup.domain.TutorialGroupRegistration;
@@ -36,6 +37,19 @@ public interface TutorialGroupRegistrationRepository extends ArtemisJpaRepositor
     Set<TutorialGroupRegistration> findAllByTutorialGroupAndType(TutorialGroup tutorialGroup, TutorialGroupRegistrationType type);
 
     Set<TutorialGroupRegistration> findAllByTutorialGroup(TutorialGroup tutorialGroup);
+
+    /**
+     * @param tutorialGroupId the tutorial group to notify
+     * @return the delivery details of all registered students, each of them once
+     */
+    @Query("""
+            SELECT DISTINCT student.id, student.login, student.email, student.langKey, student.firstName, student.lastName, student.isTestUser
+            FROM TutorialGroupRegistration registration
+                JOIN registration.student student
+            WHERE registration.tutorialGroup.id = :tutorialGroupId
+                AND student.deleted = FALSE
+            """)
+    List<CourseNotificationRecipientDTO> findStudentNotificationRecipients(@Param("tutorialGroupId") long tutorialGroupId);
 
     /**
      * Reads one summary per group with registrations. Groups with no registrations have no row.

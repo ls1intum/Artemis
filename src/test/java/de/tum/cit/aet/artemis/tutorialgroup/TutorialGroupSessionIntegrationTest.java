@@ -10,12 +10,19 @@ import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.test.context.support.WithMockUser;
 
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.course.domain.Course;
+import de.tum.cit.aet.artemis.notification.dto.CourseNotificationDTO;
+import de.tum.cit.aet.artemis.notification.dto.payload.TutorialGroupSessionCancelledPayloadDTO;
+import de.tum.cit.aet.artemis.notification.service.CourseNotificationService;
 import de.tum.cit.aet.artemis.tutorialgroup.domain.TutorialGroup;
+import de.tum.cit.aet.artemis.tutorialgroup.domain.TutorialGroupRegistration;
+import de.tum.cit.aet.artemis.tutorialgroup.domain.TutorialGroupRegistrationType;
 import de.tum.cit.aet.artemis.tutorialgroup.domain.TutorialGroupSession;
 import de.tum.cit.aet.artemis.tutorialgroup.domain.TutorialGroupSessionStatus;
 import de.tum.cit.aet.artemis.tutorialgroup.dto.CreateOrUpdateTutorialGroupSessionRequestDTO;
@@ -35,6 +42,9 @@ class TutorialGroupSessionIntegrationTest extends AbstractTutorialGroupIntegrati
     private static final LocalTime SESSION_END_12_00 = LocalTime.of(12, 0);
 
     private static final String SESSION_LOCATION = "01.05.12";
+
+    @Autowired
+    private CourseNotificationService courseNotificationService;
 
     private TutorialGroup firstCourseTutorialGroup1;
 
@@ -540,6 +550,40 @@ class TutorialGroupSessionIntegrationTest extends AbstractTutorialGroupIntegrati
                     HttpStatus.NO_CONTENT);
             TutorialGroupSession updatedSession = tutorialGroupSessionRepository.findByIdElseThrow(session.getId());
             assertThat(updatedSession.getStatus()).isEqualTo(TutorialGroupSessionStatus.CANCELLED);
+            assertThat(notificationsOf(FIRST_COURSE_STUDENT1_LOGIN)).as("the session is already over").isEmpty();
+        }
+
+        @Test
+        @WithMockUser(username = FIRST_COURSE_TUTOR1_LOGIN, roles = "USER")
+        void cancelSession_inTheFuture_shouldNotifyAllRegisteredStudents() throws Exception {
+            User selfRegisteredStudent = userRepository.findOneByLogin("firstcoursestudent2").orElseThrow();
+            tutorialGroupRegistrationTestRepository
+                    .save(new TutorialGroupRegistration(selfRegisteredStudent, firstCourseTutorialGroup1, TutorialGroupRegistrationType.SELF_REGISTRATION));
+            var session = firstCourseTutorialGroup1Sessions.getFirst();
+            session.setStart(ZonedDateTime.of(2099, 1, 15, 10, 0, 0, 0, ZoneId.of(exampleTimeZone)));
+            session.setEnd(session.getStart().plusHours(2));
+            tutorialGroupSessionRepository.save(session);
+
+            request.patchWithoutResponseBody("/api/tutorialgroup/courses/" + exampleCourseId + "/tutorial-groups/" + firstCourseTutorialGroup1.getId() + "/sessions/"
+                    + session.getId() + "/cancel?explanation=The%20tutor%20is%20sick", null, HttpStatus.NO_CONTENT);
+
+            for (String login : List.of(FIRST_COURSE_STUDENT1_LOGIN, selfRegisteredStudent.getLogin())) {
+                assertThat(notificationsOf(login)).singleElement().satisfies(notification -> {
+                    assertThat(notification.relativeWebAppUrl()).isEqualTo("/courses/" + exampleCourseId + "/tutorial-groups/" + firstCourseTutorialGroup1.getId());
+                    assertThat(notification.payload()).isInstanceOfSatisfying(TutorialGroupSessionCancelledPayloadDTO.class, payload -> {
+                        assertThat(payload.groupTitle()).isEqualTo(firstCourseTutorialGroup1.getTitle());
+                        assertThat(payload.sessionDate()).startsWith("15.01.2099 10:00");
+                        assertThat(payload.notificationText()).isEqualTo("The tutor is sick");
+                    });
+                });
+            }
+            assertThat(notificationsOf("firstcoursestudent3")).as("not registered").isEmpty();
+            assertThat(notificationsOf(FIRST_COURSE_TUTOR1_LOGIN)).as("cancelled the session").isEmpty();
+        }
+
+        private List<CourseNotificationDTO> notificationsOf(String login) {
+            User user = userRepository.findOneByLogin(login).orElseThrow();
+            return courseNotificationService.getCourseNotifications(Pageable.ofSize(20), exampleCourseId, user.getId()).content();
         }
     }
 

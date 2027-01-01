@@ -337,6 +337,12 @@
                 "content": "Die Übungsgruppe {{groupTitle}} wurde gelöscht.",
                 "settingsTitle": "Übungsgruppe gelöscht"
             },
+            "tutorialGroupSessionCancelledNotification": {
+                "title": "Übungsgruppentermin abgesagt",
+                "content": "Der Termin der Übungsgruppe {{groupTitle}} am {{sessionDate}} wurde abgesagt.",
+                "contentWithNotificationText": "Der Termin der Übungsgruppe {{groupTitle}} am {{sessionDate}} wurde abgesagt: {{notificationText}}",
+                "settingsTitle": "Übungsgruppentermin abgesagt"
+            },
             "irisResponseNotification": {
                 "title": "Iris hat geantwortet - {{chatTitle}}",
                 "content": "{{messagePreview}}",

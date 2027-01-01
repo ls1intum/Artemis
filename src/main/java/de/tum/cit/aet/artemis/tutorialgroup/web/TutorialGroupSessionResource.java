@@ -5,6 +5,7 @@ import static de.tum.cit.aet.artemis.tutorialgroup.service.TutorialGroupSchedule
 import java.net.URISyntaxException;
 import java.time.DateTimeException;
 import java.time.ZoneId;
+import java.time.ZonedDateTime;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
@@ -250,6 +251,10 @@ public class TutorialGroupSessionResource {
             sessionToCancel.setStatusExplanation(explanation.trim());
         }
         tutorialGroupSessionRepository.save(sessionToCancel);
+        // Nobody can miss a session that is already over
+        if (sessionToCancel.getEnd().isAfter(ZonedDateTime.now())) {
+            tutorialGroupService.notifyStudentsAboutCancelledSession(tutorialGroup, sessionToCancel);
+        }
         return ResponseEntity.noContent().build();
     }
 

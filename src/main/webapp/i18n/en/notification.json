@@ -337,6 +337,12 @@
                 "content": "Tutorial group {{groupTitle}} was deleted.",
                 "settingsTitle": "Tutorial deleted"
             },
+            "tutorialGroupSessionCancelledNotification": {
+                "title": "Tutorial session cancelled",
+                "content": "The session of tutorial group {{groupTitle}} on {{sessionDate}} was cancelled.",
+                "contentWithNotificationText": "The session of tutorial group {{groupTitle}} on {{sessionDate}} was cancelled: {{notificationText}}",
+                "settingsTitle": "Tutorial session cancelled"
+            },
             "irisResponseNotification": {
                 "title": "Iris responded - {{chatTitle}}",
                 "content": "{{messagePreview}}",

@@ -28,6 +28,7 @@ import { RegisteredToTutorialGroupPayload } from 'app/openapi/model/registered-t
 import { RemovedFromChannelPayload } from 'app/openapi/model/removed-from-channel-payload';
 import { TutorialGroupAssignedPayload } from 'app/openapi/model/tutorial-group-assigned-payload';
 import { TutorialGroupDeletedPayload } from 'app/openapi/model/tutorial-group-deleted-payload';
+import { TutorialGroupSessionCancelledPayload } from 'app/openapi/model/tutorial-group-session-cancelled-payload';
 import { TutorialGroupUnassignedPayload } from 'app/openapi/model/tutorial-group-unassigned-payload';
 
 function checkBranch(notification: WireNotification) {
@@ -113,6 +114,9 @@ function checkBranch(notification: WireNotification) {
         case 'tutorialGroupDeletedNotification':
             expectTypeOf(notification.payload).toEqualTypeOf<TutorialGroupDeletedPayload | undefined>();
             return;
+        case 'tutorialGroupSessionCancelledNotification':
+            expectTypeOf(notification.payload).toEqualTypeOf<TutorialGroupSessionCancelledPayload | undefined>();
+            return;
         case 'tutorialGroupUnassignedNotification':
             expectTypeOf(notification.payload).toEqualTypeOf<TutorialGroupUnassignedPayload | undefined>();
             return;
@@ -122,7 +126,7 @@ function checkBranch(notification: WireNotification) {
 }
 
 describe('generated course notification type contracts', () => {
-    it('narrows all 28 complete envelopes without a cast or a nested discriminator', () => {
+    it('narrows all 29 complete envelopes without a cast or a nested discriminator', () => {
         const shared = { notificationId: 0, courseId: 0, creationDate: '2026-03-29T01:30:00Z', category: 'GENERAL', status: 'UNSEEN' } as const;
         const notifications: WireNotification[] = [
             { ...shared, notificationType: 'addedToChannelNotification' },
@@ -152,10 +156,11 @@ describe('generated course notification type contracts', () => {
             { ...shared, notificationType: 'removedFromChannelNotification' },
             { ...shared, notificationType: 'tutorialGroupAssignedNotification' },
             { ...shared, notificationType: 'tutorialGroupDeletedNotification' },
+            { ...shared, notificationType: 'tutorialGroupSessionCancelledNotification' },
             { ...shared, notificationType: 'tutorialGroupUnassignedNotification' },
         ];
         notifications.forEach(checkBranch);
-        expect(notifications).toHaveLength(28);
+        expect(notifications).toHaveLength(29);
         expectTypeOf<keyof WireNotification>().toEqualTypeOf<
             | 'notificationType'
             | 'notificationId'

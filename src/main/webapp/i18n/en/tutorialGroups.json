@@ -279,6 +279,12 @@
                     "deleteSession": {
                         "header": "Delete Session?",
                         "message": "Do you really want to delete this session?"
+                    },
+                    "cancelSession": {
+                        "header": "Cancel session?",
+                        "message": "All registered students will be notified that this session does not take place.",
+                        "acceptButtonLabel": "Cancel session",
+                        "rejectButtonLabel": "Keep session"
                     }
                 },
                 "sessionTableColumnTitle": {

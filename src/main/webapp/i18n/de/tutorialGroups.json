@@ -279,6 +279,12 @@
                     "deleteSession": {
                         "header": "Session löschen?",
                         "message": "Willst du wirklich diese Session löschen?"
+                    },
+                    "cancelSession": {
+                        "header": "Session absagen?",
+                        "message": "Alle registrierten Studierenden werden benachrichtigt, dass diese Session nicht stattfindet.",
+                        "acceptButtonLabel": "Session absagen",
+                        "rejectButtonLabel": "Session beibehalten"
                     }
                 },
                 "sessionTableColumnTitle": {

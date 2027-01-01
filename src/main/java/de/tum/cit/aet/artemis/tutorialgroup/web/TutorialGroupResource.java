@@ -5,7 +5,6 @@ import java.nio.charset.StandardCharsets;
 import java.time.ZoneId;
 import java.util.Comparator;
 import java.util.List;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 
@@ -425,8 +424,11 @@ public class TutorialGroupResource {
         var currentUser = userRepository.getUser();
         var tutorialGroupDeletedNotification = new TutorialGroupDeletedNotification(course.getId(), course.getTitle(), course.getCourseIcon(), tutorialGroup.getTitle(),
                 tutorialGroup.getId(), currentUser.getName());
-        courseNotificationService.sendCourseNotification(tutorialGroupDeletedNotification,
-                tutorialGroupService.findUsersToNotify(tutorialGroup).stream().filter((user -> !Objects.equals(currentUser.getId(), user.getId()))).toList());
+        // Students are not notified: a group is usually deleted to clean up after the course
+        var tutor = tutorialGroup.getTeachingAssistant();
+        if (tutor != null && !tutor.equals(currentUser)) {
+            courseNotificationService.sendCourseNotification(tutorialGroupDeletedNotification, List.of(tutor));
+        }
 
         return ResponseEntity.noContent().build();
     }

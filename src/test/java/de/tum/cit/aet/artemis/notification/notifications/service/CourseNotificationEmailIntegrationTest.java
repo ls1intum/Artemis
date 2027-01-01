@@ -455,6 +455,31 @@ class CourseNotificationEmailIntegrationTest extends AbstractSpringIntegrationIn
         assertThat(body).contains("Physik");
     }
 
+    // -- Tutorial group session cancelled notification --
+
+    @Test
+    void tutorialGroupSessionCancelledNotification_shouldRenderAndDeliverInEnglish() throws Exception {
+        var params = Map.of("groupTitle", (Object) "Tutorial Group F", "courseTitle", "Physics", "sessionDate", "15.01.2099 10:00 CET", "notificationText", "The tutor is sick");
+
+        sendCourseNotificationEmail("tutorialGroupSessionCancelledNotification", params, "en");
+
+        String body = getDeliveredEmailBody();
+        assertThat(body).contains("The session of tutorial group &quot;Tutorial Group F&quot; in &quot;Physics&quot; on 15.01.2099 10:00 CET was cancelled.");
+        assertThat(body).contains("Reason: The tutor is sick");
+    }
+
+    @Test
+    void tutorialGroupSessionCancelledNotification_withoutReason_shouldRenderAndDeliverInGerman() throws Exception {
+        recipient.setLangKey("de");
+        var params = Map.of("groupTitle", (Object) "Gruppe F", "courseTitle", "Physik", "sessionDate", "15.01.2099 10:00 CET");
+
+        sendCourseNotificationEmail("tutorialGroupSessionCancelledNotification", params, "de");
+
+        String body = getDeliveredEmailBody();
+        assertThat(body).contains("Gruppe F").contains("Physik").contains("am 15.01.2099 10:00 CET wurde abgesagt.");
+        assertThat(body).doesNotContain("Grund:");
+    }
+
     // -- Atlas competency update notification --
 
     @Test

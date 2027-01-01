@@ -41,6 +41,7 @@ import de.tum.cit.aet.artemis.notification.domain.course_notifications.Registere
 import de.tum.cit.aet.artemis.notification.domain.course_notifications.RemovedFromChannelNotification;
 import de.tum.cit.aet.artemis.notification.domain.course_notifications.TutorialGroupAssignedNotification;
 import de.tum.cit.aet.artemis.notification.domain.course_notifications.TutorialGroupDeletedNotification;
+import de.tum.cit.aet.artemis.notification.domain.course_notifications.TutorialGroupSessionCancelledNotification;
 import de.tum.cit.aet.artemis.notification.domain.course_notifications.TutorialGroupUnassignedNotification;
 
 class CourseNotificationDeliveryPolicyTest {
@@ -94,6 +95,8 @@ class CourseNotificationDeliveryPolicyTest {
                 Arguments.of(TutorialGroupAssignedNotification.class, CourseNotificationCategory.GENERAL, 7,
                         List.of(NotificationChannelOption.EMAIL, NotificationChannelOption.WEBAPP, NotificationChannelOption.PUSH)),
                 Arguments.of(TutorialGroupDeletedNotification.class, CourseNotificationCategory.GENERAL, 7,
+                        List.of(NotificationChannelOption.EMAIL, NotificationChannelOption.WEBAPP, NotificationChannelOption.PUSH)),
+                Arguments.of(TutorialGroupSessionCancelledNotification.class, CourseNotificationCategory.GENERAL, 7,
                         List.of(NotificationChannelOption.EMAIL, NotificationChannelOption.WEBAPP, NotificationChannelOption.PUSH)),
                 Arguments.of(AttachmentChangedNotification.class, CourseNotificationCategory.GENERAL, 7, List.of(NotificationChannelOption.WEBAPP, NotificationChannelOption.PUSH)),
                 Arguments.of(NewExerciseNotification.class, CourseNotificationCategory.GENERAL, 14,

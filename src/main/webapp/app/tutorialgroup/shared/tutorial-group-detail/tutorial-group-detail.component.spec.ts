@@ -656,9 +656,25 @@ describe('TutorialGroupDetailComponent', () => {
         expect(deleteSessionEmitSpy).toHaveBeenCalledWith({ courseId: 1, tutorialGroupId: 1, tutorialGroupSessionId: 1 });
     });
 
-    it('should emit cancel session event when cancel session button is clicked', () => {
+    it('should ask before cancelling an upcoming session because the students are notified', () => {
         fixture.componentRef.setInput('loggedInUserAccessLevel', TutorialGroupDetailAccessLevel.INSTRUCTOR_OF_GROUP_OR_ADMIN);
-        const session = createRawTutorialGroupSessionDTO();
+        const session = createRawTutorialGroupSessionDTO({ start: dayjs().add(1, 'day').toISOString(), end: dayjs().add(25, 'hours').toISOString() });
+        fixture.componentRef.setInput('tutorialGroup', createTutorialGroupDetailData({ sessions: [session] }));
+        fixture.detectChanges();
+        const confirmSpy = vi.spyOn(fixture.debugElement.injector.get(TumAetUiConfirmationService), 'confirm').mockImplementation(() => {});
+        const cancelSessionEmitSpy = vi.spyOn(component.onCancelSession, 'emit');
+
+        fixture.debugElement.query(By.css('[data-testid="cancel-session-button"]')).triggerEventHandler('click');
+
+        expect(confirmSpy).toHaveBeenCalledOnce();
+        expect(cancelSessionEmitSpy).not.toHaveBeenCalled();
+        confirmSpy.mock.calls[0][0].accept?.();
+        expect(cancelSessionEmitSpy).toHaveBeenCalledWith({ courseId: 1, tutorialGroupId: 1, tutorialGroupSessionId: 1 });
+    });
+
+    it('should emit cancel session event without asking when the session is already over', () => {
+        fixture.componentRef.setInput('loggedInUserAccessLevel', TutorialGroupDetailAccessLevel.INSTRUCTOR_OF_GROUP_OR_ADMIN);
+        const session = createRawTutorialGroupSessionDTO({ start: dayjs().subtract(2, 'hours').toISOString(), end: dayjs().subtract(1, 'hour').toISOString() });
         const tutorialGroup = createTutorialGroupDetailData({ sessions: [session] });
         fixture.componentRef.setInput('tutorialGroup', tutorialGroup);
         fixture.detectChanges();

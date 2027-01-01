@@ -257,6 +257,26 @@ export class TutorialGroupDetailComponent {
         }
     }
 
+    /** Cancelling an upcoming session notifies the registered students, so it asks first. A past session is cancelled directly. */
+    confirmSessionCancellation(sessionId: number) {
+        const session = this.tutorialGroup().sessions.find((session) => session.id === sessionId);
+        if (!session?.end.isAfter(dayjs())) {
+            this.cancelTutorialGroupSession(sessionId);
+            return;
+        }
+        const translationBase = 'artemisApp.pages.tutorialGroupDetail.confirmationDialog.cancelSession';
+        this.confirmationService.confirm({
+            message: this.translateService.instant(`${translationBase}.message`),
+            header: this.translateService.instant(`${translationBase}.header`),
+            rejectLabel: this.translateService.instant(`${translationBase}.rejectButtonLabel`),
+            acceptLabel: this.translateService.instant(`${translationBase}.acceptButtonLabel`),
+            acceptSeverity: 'danger',
+            accept: () => {
+                this.cancelTutorialGroupSession(sessionId);
+            },
+        });
+    }
+
     cancelTutorialGroupSession(sessionId: number) {
         const courseId = this.courseId();
         if (!courseId) return;

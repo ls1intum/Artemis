@@ -1331,6 +1331,8 @@ model/tutorial-group-free-period.ts
 model/tutorial-group-import-data.ts
 model/tutorial-group-import-errors.ts
 model/tutorial-group-schedule.ts
+model/tutorial-group-session-cancelled-course-notification.ts
+model/tutorial-group-session-cancelled-payload.ts
 model/tutorial-group-session-count.ts
 model/tutorial-group-session-status.ts
 model/tutorial-group-session.ts
