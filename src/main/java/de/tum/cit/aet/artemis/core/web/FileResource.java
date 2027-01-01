@@ -777,22 +777,6 @@ public class FileResource {
     }
 
     /**
-     * Parses HTTP range headers and maps malformed range syntax to a client error response.
-     *
-     * @param requestHeaders request headers that may contain a Range entry
-     * @return parsed list of HTTP ranges (empty if no Range header was sent)
-     */
-    private List<HttpRange> parseRequestedRangesOrThrowBadRequest(HttpHeaders requestHeaders) {
-        String rangeHeader = requestHeaders.getFirst(HttpHeaders.RANGE);
-        try {
-            return HttpRange.parseRanges(rangeHeader);
-        }
-        catch (IllegalArgumentException ex) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid Range header", ex);
-        }
-    }
-
-    /**
      * Builds an attachment response for a path that already contains the filename.
      *
      * @param path            file path including the file name
@@ -831,7 +815,7 @@ public class FileResource {
             return response.build();
         }
 
-        List<HttpRange> ranges = parseRequestedRangesOrThrowBadRequest(requestHeaders);
+        List<HttpRange> ranges = FileHttpRequestValidator.parseRequestedRangesOrThrowBadRequest(requestHeaders);
         if (!ranges.isEmpty() && !FileHttpRequestValidator.ifRangeMatches(requestHeaders, lastModified)) {
             ranges = List.of();
         }
